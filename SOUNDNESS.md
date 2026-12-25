@@ -3142,6 +3142,7 @@ A delegation to a precompile address runs no code, by [EIP-7702](https://eips.et
 A message to a precompile address with precompiles off ends with no error, no output and the gas meter it starts with, whatever its code.
 `processMessage_callMessage_of_delegatedPrecompile` (`Proofs/Evm/Call/Instructions.lean`) proves it for the message of a call that follows a delegation.
 `processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it, from Pectra, for a call transaction whose recipient delegates: it ends with no error and no output.
+Its premise that `precompileOverDelegation` is false at the recipient holds in every block; only a simulation after code that an override set at a precompile address runs the precompile at an address whose code delegates.
 The precompile is the one that the transaction maps the address to.
 In a simulated block, a delegation to an address that a move or a code override takes out of the map runs the code at that address, as any delegation does.
 While the transaction maps the address to a precompile, the code that the state holds there never runs through a delegation, even when it is not empty.
@@ -12032,6 +12033,8 @@ A simulated block differs from a real one in these places:
 - without validation, a call pays nothing for its gas when its fee cap is 0, and nothing for its blob gas when its blob fee cap is 0 or omitted, even below a price that the request sets;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml) says;
+- in a later block, a call to such an address runs the precompile again, even when that code is a delegation of EIP-7702: after an earlier block of the request set code at a precompile address (`setsPrecompileCode`), `delegateOf` follows no delegation where `precompileOverDelegation` holds, and `test_precompile_runs_again_after_delegation` checks it ([#7291](https://github.com/ethereum/EthLib/issues/7291));
+- otherwise the simulation follows a delegation at a precompile address, as block execution does by execution-specs 391d8a05, where geth runs the precompile; only an authorization signed with the key of a precompile address reaches that case, and nobody can produce one;
 - the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends;
 - the notes fix no answer for a call that names more gas than the budget left, so EthLib chooses one;
 - without validation, such a call runs with the budget left as its gas limit, and the block holds it with that gas limit;
@@ -12055,6 +12058,7 @@ Each runs from its filled sender, with the overrides of the block, under the sam
 The gas budget of the simulation then falls by exactly the cumulative gas used of the receipts of that run.
 That run is the pass that fills the calls, not the run of the block body that gives the header and the results.
 With validation and no overrides, a simulated block agrees with the state transition (`stateTransition_of_simulateBlock`).
+No earlier block of the request may have set code at a precompile address, since a later block then runs a precompile over a delegation there, which a block never does.
 The fork must be active at the block.
 Its calls must be signed transactions whose signatures give their senders and name the chain.
 Each gas limit must be at most `2^32 - 1` at every fork, and their blob gas must fit 64 bits.
@@ -12064,7 +12068,7 @@ The block must be from Paris on, one number above its parent, later in time, and
 The parent's gas limit must be at least 5,000, and its excess blob gas and blob gas used must add up to less than `2^64`.
 The block with those transactions and their root must fit the size limit, which depends on the signatures.
 When the state holds the code of each account, its transition gives the state after the simulated block, or fails at a sender with code by EIP-3607, which the simulation skips.
-The parent, fork, number, time, gas limit, blob gas and size hypotheses alone make the block with those transactions pass the checks of a block (`checkBlock_simulateBlock`).
+The parent, fork, number, time, gas limit, blob gas and size hypotheses alone make the block with those transactions pass the checks of a block (`checkBlock_simulateBlock`), whatever the earlier blocks set.
 Before Paris, the simulated difficulty is that of the base block, which the difficulty rule need not accept, so both theorems start at Paris.
 
 Where the source is silent or conflicts with itself for the blocks, EthLib follows the fixtures, else decides:

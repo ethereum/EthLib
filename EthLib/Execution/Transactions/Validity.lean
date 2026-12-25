@@ -421,6 +421,10 @@ structure LiftedRules where
 
   The check of that cap against its price passes, and the transaction pays nothing for that gas. -/
   zeroFee : Bool := false
+  /-- Run the precompile at a precompile address whose code is a delegation, not the delegate.
+
+  A simulation does so in later blocks, where the code of an earlier override stays. -/
+  precompilesOverDelegations : Bool := false
   deriving DecidableEq, Repr
 
 /-- Check the type, the fees, the gas limit and the nonce of a transaction from `sender` at `fork`.

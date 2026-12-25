@@ -668,7 +668,10 @@ private theorem delegationUp (s : Evm fork M) (a : Address) (n : Nat) :
   unfold accessDelegation bindDelegation
   refine sameUp fun code => ?_
   simp only [accessUp, pair]
-  cases (if fork ≥ .pectra then delegatedAddress code else none) with
+  change SimUp _ (match delegateOf s.message.txEnv a code with
+    | some delegate => _ | none => _) fun g => match delegateOf s.message.txEnv a code with
+    | some delegate => _ | none => _
+  cases delegateOf s.message.txEnv a code with
   | none => exact pureUp _ _
   | some _ =>
     refine checkUp (M := M) ?_

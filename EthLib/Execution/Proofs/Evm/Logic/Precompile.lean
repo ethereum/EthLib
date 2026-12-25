@@ -181,8 +181,8 @@ private theorem callKindPrecompile_route
           -- Its return data is the output of the precompile.
           child.output after := by
   intro expand call
-  refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel hdepth
-    (by simpa only [routeCost, Nat.add_zero] using hgas)).toUnder.consequence
+  refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel
+    nofun hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)).toUnder.consequence
     (fun _ h => h) ?_
   rintro after ⟨caller, msg, child, sends, hcallee, -, hat⟩
   refine ⟨caller, msg, sends, ?_⟩

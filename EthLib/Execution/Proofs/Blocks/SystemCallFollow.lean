@@ -81,7 +81,7 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
   · -- The code of the recipient names the delegate, so it is not empty.
     have hcode_ne : run.code ≠ .empty := by
       intro hempty
-      rw [hempty, delegatedAddress_empty, ite_self] at hdel
+      rw [hempty, delegateOf_eq_none delegatedAddress_empty] at hdel
       cases hdel
     -- When the frame follows a delegation indicator, its target has code.
     have hs1_nc : HasNonceOrCode s1 target := .inr (hhash_of_nonempty hcode_ne)

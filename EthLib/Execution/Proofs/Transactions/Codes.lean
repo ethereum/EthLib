@@ -189,7 +189,7 @@ private theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : N
       rcases Base.bind_eq_error h with h | ⟨code', -, h⟩
       · rw [TransactionState.getAccountCode, hcode] at h
         cases h
-      generalize (if fork ≥ .pectra then delegatedAddress code' else none) = delegate at h
+      generalize delegateOf message.txEnv target code' = delegate at h
       rcases delegate with _ | delegate
       · cases h
       · obtain ⟨code'', hcode''⟩ := (v2.recordAccountRead delegate).1 delegate

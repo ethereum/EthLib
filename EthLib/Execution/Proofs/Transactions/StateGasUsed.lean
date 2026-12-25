@@ -157,10 +157,8 @@ theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId : Nat}
       · obtain rfl : target = t := Option.some.inj ht
         exact hheld hsz
     · -- A delegate comes from a delegation indicator, which is not empty.
-      have hsz : run.code.size ≠ 0 := by
-        split at hd
-        · exact size_ne_zero_of_delegatedAddress hd
-        · cases hd
+      have hsz : run.code.size ≠ 0 :=
+        size_ne_zero_of_delegatedAddress (delegateOf_eq_some hd).2
       refine ⟨?_, rfl, nofun, fun t ht _ => ?_⟩
       · show ((run.read.recordAccountRead target).recordAccountRead delegate).freshSlots ⊆ _
         rw [freshSlots_recordAccountRead, freshSlots_recordAccountRead]

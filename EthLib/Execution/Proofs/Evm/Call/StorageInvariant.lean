@@ -56,11 +56,10 @@ def NoCollision (code : ByteArray) (start : BurnStart fork Meter) : Prop :=
   ReachesAll (fun reached => ¬Collides code reached.output) start
 
 /-- The code names no delegate at any fork. -/
-theorem CodeHyp.noDelegateAt {code : ByteArray} (hyp : CodeHyp code) :
-    (if fork ≥ .pectra then delegatedAddress code else none) = none := by
-  split
-  · exact hyp.noDelegate
-  · rfl
+theorem CodeHyp.noDelegateAt {code : ByteArray} (hyp : CodeHyp code)
+    {txEnv : TransactionEnvironment fork} {at_ : Address} :
+    delegateOf txEnv at_ code = none :=
+  delegateOf_eq_none hyp.noDelegate
 
 /-- The code is not empty. -/
 theorem CodeHyp.size_ne {code : ByteArray} (hyp : CodeHyp code) : code.size ≠ 0 := by

@@ -320,7 +320,9 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     let state := state.recordAccountRead target
     let code ← (state.getAccountCode target).mapError (.state ·, state)
     -- From Pectra, a code that is a delegation indicator names a delegate.
-    match if fork ≥ .pectra then delegatedAddress code else none with
+    --
+    -- In a simulation, a precompile address runs its precompile instead.
+    match delegateOf message.txEnv target code with
     | some delegate =>
       -- The access to the delegate costs the price of a warm access if it is accessed, else cold.
       --
@@ -504,7 +506,8 @@ def runTransactionWith {fork : Fork} (Meter : Type) [GasMeter Meter] [LawfulGasM
   -- Each call runs the precompile that the given map assigns to its code address.
   let txEnv : TransactionEnvironment fork :=
     { origin := sender, gasPrice := included.gasPrice,
-      blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
+      blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+      precompilesOverDelegations := lifted.precompilesOverDelegations }
   -- The gas limit minus the intrinsic gas: the paper's `g = T_g - g_0` before Glamsterdam.
   --
   -- From Glamsterdam, it splits into execution gas and a reservoir of state gas, by EIP-8037.

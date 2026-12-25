@@ -241,9 +241,20 @@ The cap at `2^32 - 1` on the gas limit never applies.
 
 Without validation, the nonce check and the caps at `2^24` of EIP-7825 and EIP-8037 do not apply.
 
-Without validation, a zero fee cap waives the fee for its gas or blob gas. -/
-def simulateLifted (validation : Bool) : LiftedRules :=
-  { nonce := !validation, gasCap := !validation, totalGasCap := true, zeroFee := !validation }
+Without validation, a zero fee cap waives the fee for its gas or blob gas.
+
+`precompileCode` says whether an earlier block of the request set code at a precompile address.
+
+After one did, a call to a precompile address runs the precompile, even over a delegation. -/
+def simulateLifted (validation precompileCode : Bool) : LiftedRules :=
+  { nonce := !validation, gasCap := !validation, totalGasCap := true, zeroFee := !validation
+    precompilesOverDelegations := precompileCode }
+
+/-- Whether the overrides set code at an address that holds a precompile at some fork.
+
+Such code stays in the state of the later blocks, where the precompile runs again. -/
+def setsPrecompileCode (overrides : List (Address × AccountOverride)) : Bool :=
+  overrides.any fun (a, o) => o.code.isSome && (Evm.Precompiles.addedAt a.toU256.toNat).isSome
 
 /-! ## The defaults of a call -/
 
@@ -277,12 +288,12 @@ def defaultCallGas (fork : Fork) (validation : Bool) (gasLimit : Nat) (used : Bl
   min left budget
 
 /-- Fill one call of a simulated block, run it under the hash guard, and charge its gas. -/
-def fillCall {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
+def fillCall {fork : Fork} (env : BlockEnvironment fork) (validation precompileCode : Bool)
     (precompiles : Address → Option Address)
     (acc : BodyOutput fork × List (Transaction × Address) × Nat)
     (indexed : GenericTransaction × Nat) :
     Except RpcError (BodyOutput fork × List (Transaction × Address) × Nat) := do
-  let lifted := simulateLifted validation
+  let lifted := simulateLifted validation precompileCode
   let (before, filled, budget) := acc
   let (call, index) := indexed
   let sender := call.sender.getD (Vector.replicate 20 0)
@@ -330,11 +341,11 @@ def fillCall {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
 The gas that each call uses comes off the `budget` of the simulation, which is returned.
 
 `body` is the block after its first system calls. -/
-def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
+def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation precompileCode : Bool)
     (precompiles : Address → Option Address) (body : BodyState) (budget : Nat)
     (calls : List GenericTransaction) :
     Except RpcError (List (Transaction × Address) × Nat) := do
-  let (_, filled, budget) ← calls.zipIdx.foldlM (fillCall env validation precompiles)
+  let (_, filled, budget) ← calls.zipIdx.foldlM (fillCall env validation precompileCode precompiles)
     (⟨body, .zero, 0, [], [], []⟩, [], budget)
   return (filled, budget)
 
@@ -355,9 +366,11 @@ structure SimulatedBlock where
 
 The block `base` is the base block of the simulation, and `budget` the gas that it has left.
 
+`precompileCode` says whether an earlier block of the request set code at a precompile address.
+
 It returns the chain after the block, the gas left, and the block. -/
 def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (number time : Nat)
-    (request : BlockStateCall) (validation : Bool) (budget : Nat) :
+    (request : BlockStateCall) (validation precompileCode : Bool) (budget : Nat) :
     Except RpcError (BlockChain × Nat × SimulatedBlock) := do
   let some parent := chain.recent.getLast? | throw (callInternalError "no parent block")
   -- The header holds the excess blob gas in 64 bits, so a larger excess builds no block.
@@ -389,11 +402,12 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   let body ← (startSystemCalls env parentHash (.init start)).mapError fun _ =>
     callInternalError "the system calls aborted"
   -- The calls with their defaults, then the body of a real block with the overrides.
-  let (filled, budget) ← fillCalls env validation precompiles body budget request.calls
+  let (filled, budget) ←
+    fillCalls env validation precompileCode precompiles body budget request.calls
   let senders := filled.map (·.2)
   -- Without validation, the block access list need not fit the gas limit, as a fixture shows.
   let overrides : BodyOverrides :=
-    { senders := (senders[·]?), precompiles, lifted := simulateLifted validation
+    { senders := (senders[·]?), precompiles, lifted := simulateLifted validation precompileCode
       enforceItemCap := validation, parentHash := lastHash }
   let block : Block fork Transaction :=
     ⟨header, filled.map (·.1), [], fun _ => o.withdrawals.getD []⟩
@@ -429,6 +443,8 @@ structure SimulateStep where
   time : Nat
   /-- The blocks so far, gap blocks included. -/
   blocks : List SimulatedBlock
+  /-- Whether a block so far set code at a precompile address. -/
+  precompileCode : Bool := false
 
 /-- Simulate a block of the request after the empty blocks that fill the gap before it. -/
 def SimulateStep.simulateNextBlock (config : ChainConfig) (base : RecentBlock) (validation : Bool)
@@ -440,11 +456,14 @@ def SimulateStep.simulateNextBlock (config : ChainConfig) (base : RecentBlock) (
   let s ← gaps.foldlM (init := s) fun s (number, time) => do
     let some fork := config.activeFork number time
       | throw (callInternalError "no fork for the block")
-    let (chain, budget, block) ← simulateBlock s.chain base fork number time {} validation s.budget
-    return { chain, budget, number, time, blocks := s.blocks ++ [block] }
-  let (chain, budget, block) ←
-    simulateBlock s.chain base fork b.number b.time b.request validation s.budget
-  return { chain, budget, number := b.number, time := b.time, blocks := s.blocks ++ [block] }
+    let (chain, budget, block) ←
+      simulateBlock s.chain base fork number time {} validation s.precompileCode s.budget
+    return { s with chain, budget, number, time, blocks := s.blocks ++ [block] }
+  let (chain, budget, block) ← simulateBlock s.chain base fork b.number b.time b.request
+    validation s.precompileCode s.budget
+  -- Code that the overrides set at a precompile address stays for the later blocks.
+  return { chain, budget, number := b.number, time := b.time, blocks := s.blocks ++ [block]
+           precompileCode := s.precompileCode || setsPrecompileCode b.request.stateOverrides }
 
 /-- The blocks of a simulation on top of the block that `p` names, gap blocks included.
 

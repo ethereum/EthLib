@@ -327,6 +327,7 @@ theorem accessDelegation (t : Tracks start meter low high) (address : Base.Addre
   rintro code _ rfl
   obtain ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t
   dsimp only
+  rw [show (withStateGas low m).message = low.message from rfl]
   split
   · rename_i delegate _
     have t' := (Tracks.accessAddress ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ delegate)

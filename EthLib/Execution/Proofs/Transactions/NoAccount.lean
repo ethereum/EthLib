@@ -56,10 +56,7 @@ theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
   refine run.result_of (fun _ => ?_) fun delegate _ hd => ?_
   · exact fun size => settled_of_getAccount (.inr (codeHash_ne_of_getCode run.codeOk size))
   · -- The code of the recipient names the delegate, so it is a delegation indicator.
-    have size : run.code.size ≠ 0 := by
-      split at hd
-      · exact size_ne_zero_of_delegatedAddress hd
-      · cases hd
+    have size : run.code.size ≠ 0 := size_ne_zero_of_delegatedAddress (delegateOf_eq_some hd).2
     exact fun _ => settled_of_getAccount (.inr (codeHash_ne_of_getCode run.codeOk size))
 
 /-- A message that runs at the address it calls never fails for a storage write with no account.

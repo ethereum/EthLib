@@ -27,6 +27,52 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type}
 
+/-! ## The delegate that a message follows -/
+
+/-- A transaction that runs no precompile over a delegation runs none at any address.
+
+A block always does so, and a call that `eth_call` runs too. -/
+theorem precompileOverDelegation_of_flag {txEnv : TransactionEnvironment fork}
+    {address : Base.Address}
+    -- The transaction runs no precompile over a delegation.
+    (h : txEnv.precompilesOverDelegations = false) :
+    -- The check is false at `address`.
+    precompileOverDelegation txEnv address = false := by
+  simp [precompileOverDelegation, h]
+
+/-- Where no precompile runs over the delegation, a message follows the delegate the code names.
+
+This is the delegate of EIP-7702 from Pectra, which a block always follows. -/
+theorem delegateOf_of_not_precompileOverDelegation {txEnv : TransactionEnvironment fork}
+    {address : Base.Address} {code : ByteArray}
+    -- No precompile runs over the delegation at `address`.
+    (h : precompileOverDelegation txEnv address = false) :
+    -- The delegate is the one that the code names, from Pectra.
+    delegateOf txEnv address code = if fork ≥ .pectra then delegatedAddress code else none := by
+  simp [delegateOf, h]
+
+/-- A message follows a delegate only from Pectra, and only one that its code names. -/
+theorem delegateOf_eq_some {txEnv : TransactionEnvironment fork} {address delegate : Base.Address}
+    {code : ByteArray}
+    -- The message follows the delegate `delegate`.
+    (h : delegateOf txEnv address code = some delegate) :
+    -- The fork is Pectra or later, and the code names `delegate`.
+    fork ≥ .pectra ∧ delegatedAddress code = some delegate := by
+  unfold delegateOf at h
+  split at h
+  · exact ⟨(by assumption : fork ≥ .pectra ∧ _).1, h⟩
+  · cases h
+
+/-- A message follows no delegate at code that names none. -/
+theorem delegateOf_eq_none {txEnv : TransactionEnvironment fork} {address : Base.Address}
+    {code : ByteArray}
+    -- The code names no delegate.
+    (h : delegatedAddress code = none) :
+    -- The message follows none.
+    delegateOf txEnv address code = none := by
+  unfold delegateOf
+  split <;> simp [h]
+
 /-! ## Prices -/
 
 /-- The state gas of a new account is 120 bytes at 1530 gas each.

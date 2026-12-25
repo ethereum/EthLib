@@ -42,6 +42,8 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
     (hcode : first.state.getCode (first.state.getAccount target).codeHash = .ok code)
     -- That code is a delegation indicator that delegates to `delegate`.
     (hdel : delegatedAddress code = some delegate)
+    -- No precompile runs over the delegation at the recipient, as in every block.
+    (hfollow : precompileOverDelegation message.txEnv target = false)
     -- The transaction maps `delegate` to the address `precompile`.
     (hmap : message.txEnv.precompiles delegate = some precompile)
     -- The address `precompile` is a precompile of the fork.
@@ -64,12 +66,13 @@ theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : 
     simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
     rw [Except.ok.inj (hcode0.symm.trans hcode)] at hnone
-    simp [hpectra, hdel] at hnone
+    simp [delegateOf, hpectra, hdel, hfollow] at hnone
   · -- With a delegate, the code of the recipient names it, so it is `delegate`.
     simp only [FirstFrame.ofMeter, State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead] at hcode hcode0
     rw [Except.ok.inj (hcode0.symm.trans hcode)] at hsome
-    obtain rfl : delegate' = delegate := by simpa [hpectra, hdel] using hsome.symm
+    obtain rfl : delegate' = delegate := by
+      simpa [delegateOf, hpectra, hdel, hfollow] using hsome.symm
     rw [processMessageCall_unfold, hfirst] at h
     simp only [htarget] at h
     obtain ⟨⟨evm, within⟩, hrun, h⟩ := bind_ok_iff.mp h

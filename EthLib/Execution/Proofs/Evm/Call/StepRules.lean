@@ -561,7 +561,7 @@ end StepRules
 theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after))
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    (hnone : (if fork ≥ .pectra then delegatedAddress code else none) = none) :
+    (hnone : delegateOf evm.message.txEnv address code = none) :
     callee.code = code := by
   unfold accessDelegation at h
   obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
@@ -583,7 +583,7 @@ theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {
 It is asked only of a code that names no delegate at the fork. -/
 def CallsCode (state : TransactionState) (message : Message fork) : Prop :=
   ∀ code, state.getCode (state.getAccount message.currentTarget).codeHash = .ok code →
-    (if fork ≥ .pectra then delegatedAddress code else none) = none → message.code = code
+    delegateOf message.txEnv message.currentTarget code = none → message.code = code
 
 omit [GasMeter Meter] in
 /-- A message that runs the code of a frame after a static step runs that of the frame before. -/
@@ -681,7 +681,7 @@ private theorem sends_finishCall
     (hread : call.address ∈ evm.state.accountReads)
     -- The callee runs the code of the called address unless, from Pectra, that code delegates.
     (hcode : ∀ code, evm.state.getCode (evm.state.getAccount call.address).codeHash = .ok code →
-      (if fork ≥ .pectra then delegatedAddress code else none) = none → callee.code = code)
+      delegateOf evm.message.txEnv call.address code = none → callee.code = code)
     -- The paid call finishes with the result `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     -- The result says what it sends from the frame.
@@ -709,7 +709,8 @@ private theorem sends_finishCall
   · -- CALL and STATICCALL run the code of the address they call.
     intro _ hne code hc hnone
     by_cases hk : kind = .call ∨ kind = .staticcall
-    · simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at hc hne ⊢
+    · simp only [code_callMessage, currentTarget_callMessage, txEnv_callMessage, hk, ↓reduceIte]
+        at hc hne hnone ⊢
       rw [getAccount_of_staticStep pre, pre.tracker.rest] at hc
       exact hcode code hc hnone
     · exact absurd (by simp [hk]) hne
@@ -748,6 +749,7 @@ private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
         intro code hc hnone
         have p5 := (staticStep_accessDelegation h4).trans (staticStep_payCall h5)
         rw [getAccount_of_staticStep p5, p5.tracker.rest] at hc
+        rw [payCall_message h5, accessDelegation_message h4] at hnone
         exact accessDelegation_code h4 hc hnone
       rotate_left
       · exact ((staticStep_accessDelegation h4).trans (staticStep_payCall h5)).tracker.accountReads
