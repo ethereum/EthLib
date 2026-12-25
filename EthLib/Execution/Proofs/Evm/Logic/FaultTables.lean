@@ -41,11 +41,7 @@ From Dencun, so does MCOPY short of that price.
 
 From Byzantium, so does RETURNDATACOPY short of that price.
 
-So does LOGn short of its price with the growth of memory, in a static frame too.
-
-So does RETURN short of the price of the growth of memory.
-
-From Byzantium, so does REVERT short of that price.
+So does LOGn, RETURN or REVERT from Byzantium short of its price with the growth of memory.
 
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 

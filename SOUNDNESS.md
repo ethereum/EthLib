@@ -2653,7 +2653,7 @@ MCOPY and RETURNDATACOPY pop three words and push none, so they cannot overflow 
 The price of LOGn is `G_log` of 375 plus `G_logtopic` of 375 for each topic and `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
 The price of RETURN and REVERT is `G_zero` of 0 (Yellow Paper Appendix G), and EIP-140 §Specification gives REVERT the price of RETURN.
 Each adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
-No part of these prices changes with the fork.
+The rules for LOGn and RETURN hold at every fork: those opcodes exist from Frontier, and no part of these prices changes with the fork.
 The premise on the fork of REVERT names Byzantium, where EIP-140 adds it.
 Before Byzantium, the fork has no opcode at the byte 0xfd.
 The frame halts out of gas (Yellow Paper section 9.4.2, Exceptional Halting) and keeps its starting state and substate.

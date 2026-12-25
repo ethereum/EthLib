@@ -18,10 +18,11 @@ Not yet released.
   The price of LOGn is `G_log` of 375 plus `G_logtopic` of 375 for each topic and `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
   The price of RETURN and REVERT is `G_zero` of 0 (Yellow Paper Appendix G; EIP-140 §Specification for REVERT).
   Each adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
-  `returnStep_eq_error_of_gas_lt` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) states the failure of the step of RETURN.
+  `returnStep_eq_error_of_gas_lt` (new, same file) states the failure of the step of RETURN.
   The rule for REVERT reaches it through `revertStep_eq`, and the rule for LOG uses `logStep_of_gas_lt`.
   REVERT short of its price halts out of gas and does not revert (EIP-140 §Specification).
-  LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas.
+  LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas (Yellow Paper section 9.4.2, Exceptional Halting).
+  No existing statement changes.
 
 - In Lean, from Gloas, the chain from the anchor block to any node of a fork choice store has the shape that the serving rule for envelopes by range takes ([#7314](https://github.com/ethereum/EthLib/pull/7314)).
   `Store.Reachable.getAncestorRoots_committed` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the chain from the anchor block to any fork choice node of a reachable store, in the form that `chainPayloads` takes.
