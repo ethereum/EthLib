@@ -53,7 +53,7 @@ Not yet released.
   - `bodyInvariant_hasCodes` (now public, `Execution/Proofs/Blocks/Codes.lean`).
   - `checkInclusion_of_sender` (now public, `Execution/Proofs/Blocks/AccessListAgrees.lean`).
 
-- In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block.
+- In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block ([#7320](https://github.com/ethereum/EthLib/pull/7320)).
   `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
   Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
   It must not be the anchor block, and from Gloas the store must have verified its payload.
