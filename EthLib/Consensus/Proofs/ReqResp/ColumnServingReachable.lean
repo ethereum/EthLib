@@ -28,16 +28,22 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {store : Store preset fork} {allowed : BlockSources preset fork → Prop}
 
 /-- From Gloas, a payload that a reachable store has verified is that of a known block. -/
-private theorem known_of_isPayloadVerified {root : Root} (gloas : .glamsterdam ≤ fork)
+theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
+    -- The store is reachable from the anchor state and anchor block.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Gloas or later.
+    {root : Root} (gloas : .glamsterdam ≤ fork)
+    -- The store has verified the payload of the block at `root`.
     (verified : store.isPayloadVerified gloas root = true) :
+    -- The store knows a block at `root`.
     ∃ block, store.blocks[root]? = some block := by
   -- The fact passes through each step that keeps the blocks and the payloads.
-  have kept {s t : Store preset fork} (step : QuietStep s t)
-      (same : t.payloads gloas = s.payloads gloas)
-      (verified : t.isPayloadVerified gloas root = true)
-      (holds : s.isPayloadVerified gloas root = true → ∃ block, s.blocks[root]? = some block) :
-      ∃ block, t.blocks[root]? = some block :=
+  have kept {previous next : Store preset fork} (step : QuietStep previous next)
+      (same : next.payloads gloas = previous.payloads gloas)
+      (verified : next.isPayloadVerified gloas root = true)
+      (holds : previous.isPayloadVerified gloas root = true →
+        ∃ block, previous.blocks[root]? = some block) :
+      ∃ block, next.blocks[root]? = some block :=
     step.blocks ▸ holds (by simpa only [isPayloadVerified, same] using verified)
   induction reachable with
   | anchor made =>
@@ -65,9 +71,11 @@ private theorem known_of_isPayloadVerified {root : Root} (gloas : .glamsterdam �
     · obtain ⟨_, held, -⟩ := onExecutionPayloadEnvelope_ok accepted
       exact earlier.known_of_blockState held
 
-/-- From Fulu, each block with blobs that passed the data check has its sampled columns, valid.
+/-- From Fulu, each block of the store with blobs, but the anchor block, has valid sampled columns.
 
-At Fulu the handler of blocks runs that check, and from Gloas the handler of envelopes. -/
+From Gloas the store must also have verified its payload.
+
+At Fulu the handler of blocks runs the data check, and from Gloas the handler of envelopes. -/
 theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {root : Root}
     {block : BeaconBlock preset fork}
     -- The fork is Fulu or later.
@@ -99,12 +107,12 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
       columnsValid config sources.setup root #[sidecar] block.bidCommitments = true :=
     columnsValid_iff.mpr (by simpa [← same] using checks)
   -- The premises pass back through each step that keeps the blocks and the payloads.
-  have kept {s t : Store preset fork} (step : QuietStep s t)
-      (same : ∀ gloas, t.payloads gloas = s.payloads gloas)
-      (found : t.blocks[root]? = some block)
-      (verified : ∀ gloas : .glamsterdam ≤ fork, t.isPayloadVerified gloas root = true) :
-      s.blocks[root]? = some block ∧
-        ∀ gloas : .glamsterdam ≤ fork, s.isPayloadVerified gloas root = true :=
+  have kept {previous next : Store preset fork} (step : QuietStep previous next)
+      (same : ∀ gloas, next.payloads gloas = previous.payloads gloas)
+      (found : next.blocks[root]? = some block)
+      (verified : ∀ gloas : .glamsterdam ≤ fork, next.isPayloadVerified gloas root = true) :
+      previous.blocks[root]? = some block ∧
+        ∀ gloas : .glamsterdam ≤ fork, previous.isPayloadVerified gloas root = true :=
     ⟨step.blocks ▸ found, fun gloas => by
       simpa only [isPayloadVerified, same gloas] using verified gloas⟩
   induction reached with
@@ -123,13 +131,12 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
     rcases onBlock_same_or_insert added with same | ⟨blockRoot, rooted, fresh, blocks, -⟩
     · exact holds (same ▸ found) verified
     rw [blocks, getElem?_insert_root] at found
-    split at found
-    · rename_i same
-      subst same
-      cases found
+    by_cases same : blockRoot = root
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst same found
       by_cases gloas : .glamsterdam ≤ fork
       · -- From Gloas, the store has no verified payload of a new block.
-        obtain ⟨_, known⟩ := known_of_isPayloadVerified gloas earlier.reachable (verified gloas)
+        obtain ⟨_, known⟩ := earlier.reachable.known_of_isPayloadVerified gloas (verified gloas)
         exact absurd (fresh.symm.trans known) (by simp)
       · -- At Fulu, the handler checked the columns against the commitments of the body.
         have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
@@ -139,7 +146,8 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
         exact ⟨_, allow, sidecars, returned, fun column sampled =>
           (all column sampled).imp fun _ ⟨member, same, checks⟩ =>
             ⟨member, same, valid (funext fun after => absurd after gloas) checks⟩⟩
-    · exact holds found verified
+    · simp only [same, ↓reduceIte] at found
+      exact holds found verified
   | attestation _ attested holds =>
     exact (kept (.of_onAttestation attested) (onAttestation_payloads attested) found
       verified).elim holds
@@ -265,7 +273,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_columnBlocks
     (∃ block, store.blocks[b.root]? = some block ∧ BeaconApi.blockCommitments block ≠ []) ∧
       ∀ _ : .glamsterdam ≤ fork,
         store.isAncestor node { root := b.root, payloadStatus := .full } = .ok true
-  have exact : ∀ slot root, (slot, root) ∈ (above.filter listed).map (fun b => (b.slot, b.root)) ↔
+  have listedIff : ∀ slot root,
+      (slot, root) ∈ (above.filter listed).map (fun b => (b.slot, b.root)) ↔
       root ∈ above.map ResponseBlock.root ∧
         (∃ block, store.blocks[root]? = some block ∧ block.slot = slot ∧
           BeaconApi.blockCommitments block ≠ []) ∧
@@ -283,9 +292,9 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_columnBlocks
       cases (block_ok_iff.mp held).symm.trans known
       exact ⟨b, ⟨mem, ⟨_, known, blobs⟩, onChain⟩, slot, rfl⟩
   refine ⟨above.map ResponseBlock.root, (above.filter listed).map (fun b => (b.slot, b.root)),
-    walked, List.pairwise_map.mpr (slots.filter _), exact, ?_⟩
+    walked, List.pairwise_map.mpr (slots.filter _), listedIff, ?_⟩
   rintro ⟨slot, root⟩ member
-  obtain ⟨passed, ⟨block, known, rfl, blobs⟩, onChain⟩ := (exact slot root).mp member
+  obtain ⟨passed, ⟨block, known, rfl, blobs⟩, onChain⟩ := (listedIff slot root).mp member
   obtain ⟨b, mem, rfl⟩ := List.mem_map.mp passed
   obtain ⟨_, held, -, slot, -⟩ := elems b mem
   cases (block_ok_iff.mp held).symm.trans known

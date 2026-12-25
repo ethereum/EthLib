@@ -9,6 +9,22 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block ([#7320](https://github.com/ethereum/EthLib/pull/7320)).
+  `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
+  Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
+  It must not be the anchor block, and from Gloas the store must have verified its payload.
+  The sources that returned columns for that block must sample each requested column that the node holds.
+  `Store.Reachable.getAncestorRoots_columnBlocks` (new, same file) gives such a list for the chain of a fork choice node.
+  It needs an anchor block that is not after the anchor state, and a full node needs a verified payload.
+  `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build, where each block and envelope has allowed sources.
+  Such a store is reachable (`Store.ReachableWithSources.reachable`, new, same file).
+  `Store.ReachableWithSources.sampled_of_block` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about each block of the store with blobs, but the anchor block, and from Gloas with a verified payload.
+  Some allowed sources returned a valid sidecar of each column that they sample for it.
+  From Gloas the data check reads neither the slot nor the root that a sidecar names.
+  `Store.Reachable.known_of_isPayloadVerified` (new, same file): a reachable store verifies a payload only for a known block.
+  The premise on the sampling reads every allowed source of the run.
+  So a source that samples fewer columns, such as one from before the custody count grew, must return no column for a later listed block.
+  No existing statement changes.
 - In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition, unless two codes collide (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
   The two states after the block have the same accounts and words.
   `stateTransitionFromAccessList` (new, same file) is a model of such a client.
@@ -52,19 +68,6 @@ Not yet released.
   - `bodyInvariant_emptyAccountsHoldNoStorage` (now public, `Execution/Proofs/Blocks/EmptyStorage.lean`).
   - `bodyInvariant_hasCodes` (now public, `Execution/Proofs/Blocks/Codes.lean`).
   - `checkInclusion_of_sender` (now public, `Execution/Proofs/Blocks/AccessListAgrees.lean`).
-
-- In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block ([#7320](https://github.com/ethereum/EthLib/pull/7320)).
-  `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
-  Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
-  It must not be the anchor block, and from Gloas the store must have verified its payload.
-  The sources that returned columns for that block must sample each requested column that the node holds.
-  `Store.Reachable.getAncestorRoots_columnBlocks` (new, same file) gives such a list for the chain of a fork choice node.
-  It needs an anchor block that is not after the anchor state, and a full node needs a verified payload.
-  `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build, where each block and envelope has allowed sources.
-  Such a store is reachable (`Store.ReachableWithSources.reachable`, new, same file).
-  `Store.ReachableWithSources.sampled_of_block` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about each block with blobs that passed the data check, but the anchor block.
-  Some allowed sources returned a valid sidecar of each column that they sample for it.
-  No existing statement changes.
 
 - In Lean, LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price with the growth of memory halt the frame ([#7315](https://github.com/ethereum/EthLib/pull/7315)).
   `price_shortG_of_log`, `price_shortG_of_return`, `price_shortG_of_revert` and their `Spec` forms `price_short_of_log`, `price_short_of_return` and `price_short_of_revert` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.

@@ -5942,6 +5942,7 @@ So at Fulu each block of the store but the anchor block has passed that check.
 From Gloas each block whose payload the store has verified has passed it.
 For such a block with blobs, some allowed sources returned a valid sidecar of each column that they sample for it.
 `Store.ReachableWithSources.sampled_of_block` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states this, and leaves the anchor block out at every fork.
+Its proof uses that a reachable store verifies a payload only for a known block (`Store.Reachable.known_of_isPayloadVerified`, same file).
 
 `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about the items that `serveColumnsByRange` names.
 For each item, some allowed sources returned a valid sidecar of that block, with the index of the item.
@@ -5951,11 +5952,12 @@ From Gloas the store must also have verified its payload.
 The allowed sources that returned columns for such a block must sample each requested column that the node holds.
 Sources with `BlockSources.withSampling` do so for the custody columns of the node.
 Two theorems show this: `BlockSources.mem_sampled_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) and `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`).
-A node that starts from a checkpoint MUST backfill older columns ([Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1)).
+A node that starts from a recent checkpoint MUST backfill its columns to at least the range that it serves ([Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1)).
 So its list can have blocks that its store does not know.
 The theorem still covers each request whose range has none of these blocks.
 A node whose custody count grows SHOULD move its earliest slot up to that point ([Fulu validator text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/validator.md#validator-custody)).
 Its older sources sample fewer columns, but the premise does not read them for a later block if they returned no column for it.
+The premise reads every allowed source of the run, so such a source must return no column for a later listed block.
 
 So a node that keeps what it gets has each sidecar that such an answer names.
 EthLib does not model the storage of a node, so no theorem says that the node keeps them.
