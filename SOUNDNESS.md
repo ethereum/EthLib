@@ -15188,19 +15188,29 @@ A reorganization during the download is not covered.
 An accepted answer of a snap peer gives a part of the state whose root was checked, as `State.PartOf` asks.
 At each address that an accepted AccountRange answer covers, it has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, `Execution/Proofs/Network/SnapRangePart.lean`).
 So the accounts that a node takes from it are a part of the state, and no covered account is missing (`partOf_of_verifyAccountRange`, same file).
-That part also has all slots of each address that the answer proves absent.
+The part is on the addresses that the node reads, in a finite list.
+That part also has all slots of each listed address that the answer proves absent.
 This assumes that the state holds no word at an address without an account.
 The same holds for the words that a node takes from a StorageRanges answer, checked against the storage root of the account (`partOf_of_verifyStorageRanges`, same file).
-The only other case is a Keccak-256 collision at a covered address or slot key (`CollidesInRange`, same file).
+The part is then on a finite list of slot keys.
+The only other case is a Keccak-256 collision at a covered address or slot key of the list (`CollidesInRange`, same file).
 It is one of two trie nodes, of two addresses or of two slot keys.
+The lists matter, since a node keeps its entries under hashes.
+A slot key has 32 bytes, as its hash has, so another key with the same hash likely exists.
+The node reads the word of the first key at the second one, where the state has none.
+No search finds such a key, so the theorems speak only of the keys that the node reads.
 These facts hold at every fork, since they read no rule of a fork.
 An answer covers the hashes from the requested one to its last entry (`RangeAnswer.Covers`, same file).
 If the check shows that no key follows, it covers every hash from the requested one on.
 By the specification of snap, a proof of the starting hash prevents a reply that skips ahead ([GetAccountRange (0x00)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getaccountrange-0x00), Caveats).
+By the same section, a proof shows that no key follows the last entry, since the nodes to the right of its path are empty.
+The check proves this.
 So an accepted answer with a proof and no entry shows that the trie has no key from the requested hash on.
 An answer with no proof and no entry is the empty reply of a peer without the state, and it covers nothing.
 The refusal of an answer is no way out of these facts.
 The check accepts an honest answer, or a search returns a Keccak-256 collision.
+These theorems take a trie with the root, as a list of accounts sorted by hash, and not a state.
+No theorem builds that list from a state.
 Such an answer has the first entries from the requested hash on, with the proofs of that hash and of the last entry (`verifyAccountRange_complete` and `verifyStorageRanges_complete`, `Execution/Proofs/Network/SnapRangeComplete.lean`).
 If no key follows, it has only the proof of the requested hash (`verifyAccountRange_complete_nil` and `verifyStorageRanges_complete_nil`, same file).
 It can also be a whole trie with no proof (`verifyAccountRange_whole` and `verifyStorageRanges_whole`, same file).

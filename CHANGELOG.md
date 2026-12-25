@@ -9,6 +9,24 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, what a node takes from an accepted snap answer, AccountRange or StorageRanges, is a part of the state whose root was checked ([#7325](https://github.com/ethereum/EthLib/pull/7325)).
+  The only other case is a Keccak-256 collision at an address or a slot key that the answer covers.
+  It is one of two trie nodes, of two addresses or of two slot keys (`CollidesInRange`, new, `Execution/Proofs/Network/SnapRangePart.lean`).
+  At each covered address, the answer has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, new, same file).
+  So the accounts that the node takes are a part of the state, and no covered account is missing (`partOf_of_verifyAccountRange`, new, same file).
+  The part is on the addresses that the node reads, in a finite list, and the collision is at one of them.
+  That part also has all slots of each listed address that the answer proves absent.
+  This assumes that the state holds no word at an address without an account.
+  `partOf_of_verifyStorageRanges` (new, same file) says the same of the words of one account on a finite list of slot keys, checked against its storage root.
+  An answer covers the hashes from the requested one to its last entry, or every hash from the requested one on if no key follows (`RangeAnswer.Covers`, new, same file).
+  In a StorageRanges answer, each range but the last covers every slot key, and the last one starts at 0 when the request names several accounts (`RangeAnswer.CoversSlot`, new, same file).
+  So an accepted answer with a proof and no entry shows that the trie has no key from the requested hash on.
+  The empty reply of a peer without the state covers nothing.
+  `accountAt?` and `wordAt?` (new, same file) read an answer at an address and at a slot key.
+  Two parts of one state, written one over the other, are a part of it that covers both (`partOf_writePart`, new, `Execution/Proofs/Network/SnapSync.lean`).
+  So each part that `agreesOn_snapSync` takes can come from several answers.
+  No existing statement changes.
+
 - In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block ([#7320](https://github.com/ethereum/EthLib/pull/7320)).
   `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
   Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
@@ -27,7 +45,6 @@ Not yet released.
   `Store.Reachable.known_of_isPayloadVerified` (new, same file): a reachable store verifies a payload only for a known block.
   The premise on the sampling reads every allowed source of the run.
   So a source that samples fewer columns, such as one from before the custody count grew, must return no column for a later listed block.
-  No existing statement changes.
 
 - In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition, unless two codes collide (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
   The two states after the block have the same accounts and words.
@@ -86,23 +103,6 @@ Not yet released.
   The rule for REVERT reaches it through `revertStep_eq`, and the rule for LOG uses `logStep_of_gas_lt`.
   REVERT short of its price halts out of gas, not with the revert error, so the frame keeps no gas (EIP-140 §Specification).
   LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas (Yellow Paper section 9.4.2, Exceptional Halting).
-  No existing statement changes.
-
-- In Lean, what a node takes from an accepted snap answer, AccountRange or StorageRanges, is a part of the state whose root was checked ([#7325](https://github.com/ethereum/EthLib/pull/7325)).
-  The only other case is a Keccak-256 collision at an address or a slot key that the answer covers.
-  It is one of two trie nodes, of two addresses or of two slot keys (`CollidesInRange`, new, `Execution/Proofs/Network/SnapRangePart.lean`).
-  At each covered address, the answer has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, new, same file).
-  So the accounts that the node takes are a part of the state, and no covered account is missing (`partOf_of_verifyAccountRange`, new, same file).
-  That part also has all slots of each address that the answer proves absent.
-  This assumes that the state holds no word at an address without an account.
-  `partOf_of_verifyStorageRanges` (new, same file) says the same of the words of one account, checked against its storage root.
-  An answer covers the hashes from the requested one to its last entry, or every hash from the requested one on if no key follows.
-  `RangeAnswer.Covers` and `RangeAnswer.CoversSlot` (new, same file) say this for accounts and for slots.
-  So an accepted answer with a proof and no entry shows that the trie has no key from the requested hash on.
-  The empty reply of a peer without the state covers nothing.
-  `accountAt?` and `wordAt?` (new, same file) read an answer at an address and at a slot key.
-  Two parts of one state, written one over the other, are a part of it that covers both (`partOf_writePart`, new, `Execution/Proofs/Network/SnapSync.lean`).
-  So each part that `agreesOn_snapSync` takes can come from several answers.
   No existing statement changes.
 
 - In Lean, from Gloas, the chain from the anchor block to any node of a fork choice store has the shape that the serving rule for envelopes by range takes ([#7314](https://github.com/ethereum/EthLib/pull/7314)).

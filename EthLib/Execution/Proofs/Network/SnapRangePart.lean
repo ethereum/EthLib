@@ -2,8 +2,9 @@ module
 
 public import EthLib.Execution.Proofs.Network.SnapRangeBinding
 public import EthLib.Execution.Proofs.State.Agreement
-public import EthLib.Execution.Proofs.State.Root
+public import EthLib.Execution.State.Root
 import EthLib.Execution.Proofs.State.Account
+import EthLib.Execution.Proofs.State.Root
 import EthLib.Serialization.Proofs.Rlp.Codec
 
 /-!
@@ -17,7 +18,7 @@ The only other case is a Keccak-256 collision.
 
 By GetAccountRange (0x00), a proof of the starting hash prevents a reply that skips ahead.
 
-Source: [`execution/snap.md`][snap], AccountRange (0x01) and StorageRanges (0x03).
+Source: [`execution/snap.md`][snap], from AccountRange (0x01) to StorageRanges (0x03).
 
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md
 -/
@@ -155,10 +156,14 @@ theorem accountAt?_of_verifyAccountRange
 
 /-- What a node takes from an accepted AccountRange answer is a part of the state.
 
-The only other case is a Keccak-256 collision. -/
+It is a part on the addresses that the node reads, which form a finite list.
+
+The only other case is a Keccak-256 collision at one of them. -/
 theorem partOf_of_verifyAccountRange
     -- A state, and what the store of the node reads at each address, by the hash of the address.
     {state part : State}
+    -- The addresses that the node reads, such as those of the blocks after the pivot.
+    {addresses : List Address}
     -- The entries of the trie of the state, and its root.
     {data : List (ByteArray × ByteArray)} {root' : Hash32}
     -- An answer with its proof, the hash that it starts from, and what the check says.
@@ -173,25 +178,25 @@ theorem partOf_of_verifyAccountRange
       state.getStorage address key = 0)
     -- The check accepts the answer against that root.
     (hverify : verifyAccountRange root' start accounts proof = .ok answer)
-    -- At each address that the answer covers, the node takes the account of the answer.
-    (reads : ∀ address : Address,
+    -- At each listed address that the answer covers, the node takes the account of the answer.
+    (reads : ∀ address ∈ addresses,
       answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩) →
         part.getAccountOptional address = (accountAt? accounts address).map (·.1))
     -- The node takes no account at any other address.
-    (outside : ∀ address : Address,
-      ¬answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩) →
+    (outside : ∀ address : Address, ¬(address ∈ addresses ∧
+      answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩)) →
         part.getAccountOptional address = none)
     -- The node takes no word of storage.
     (noWords : ∀ address key, StorageMap.slot part.storage address key = none) :
-    -- Case 1: the node has a part of the state, which misses no account that the answer covers.
-    part.PartOf (fun address =>
+    -- Case 1: the node has a part of the state, which misses no listed account that it covers.
+    part.PartOf (fun address => address ∈ addresses ∧
         answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩))
-      -- Nor does it miss a slot of an address that the answer proves absent.
-      (fun address _ =>
+      -- Nor does it miss a slot of a listed address that the answer proves absent.
+      (fun address _ => address ∈ addresses ∧
         answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩) ∧
           accountAt? accounts address = none) state ∨
-      -- Case 2: take an address that the answer covers.
-      ∃ address : Address,
+      -- Case 2: take a listed address that the answer covers.
+      ∃ address ∈ addresses,
         answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩) ∧
         -- There, two trie nodes have one hash, or two addresses do.
         CollidesInRange data root' start
@@ -199,13 +204,13 @@ theorem partOf_of_verifyAccountRange
             (fullAccount account.data).map fun value => (account.hash, value))
           proof ⟨address.toArray⟩ := by
   refine Classical.or_iff_not_imp_right.mpr fun intact => ?_
-  have same : ∀ address : Address,
+  have same : ∀ address, address ∈ addresses ∧
       answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩) →
         state.getAccountOptional address = part.getAccountOptional address := by
-    intro address covered
+    rintro address ⟨listed, covered⟩
     have held := (accountAt?_of_verifyAccountRange hdata hroot hverify covered).resolve_right
-      fun found => intact ⟨address, covered, found⟩
-    rw [reads address covered]
+      fun found => intact ⟨address, listed, covered, found⟩
+    rw [reads address listed covered]
     split at held
     · obtain ⟨_, -, held⟩ := held
       rw [held, ‹state.getAccountOptional address = _›]
@@ -213,13 +218,13 @@ theorem partOf_of_verifyAccountRange
     · rw [held, ‹state.getAccountOptional address = _›]
       rfl
   refine ⟨fun address found held => ?_, fun address key word held => ?_, ⟨same, ?_⟩⟩
-  · by_cases covered :
+  · by_cases covered : address ∈ addresses ∧
       answer.Covers start (accounts.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩)
     · exact (same address covered).trans held
     · cases (outside address covered).symm.trans held
   · cases (noWords address key).symm.trans held
-  · rintro address key ⟨covered, absent⟩
-    have missing := (same address covered).trans (reads address covered)
+  · rintro address key ⟨listed, covered, absent⟩
+    have missing := (same address ⟨listed, covered⟩).trans (reads address listed covered)
     rw [noStorage address key (missing.trans (congrArg _ absent))]
     simp [State.getStorage, noWords]
 
@@ -230,19 +235,23 @@ theorem partOf_of_verifyAccountRange
 An account with no range in the answer has no covered key. -/
 def RangeAnswer.CoversSlot (answer : RangeAnswer) (roots : List Hash32) (start : Hash32)
     (ranges : List (List (RangeEntry ByteArray))) (index : Nat) (key : Bytes32) : Prop :=
-  -- Each range but the last is the whole storage of its account, so it covers every key.
+  -- By GetStorageRanges (0x02), each range but the last is a whole storage, so it covers every key.
   (answer ≠ .noState ∧ index + 1 < ranges.length) ∨
-    -- The last range starts at the requested hash for one account, and at 0 for several.
+    -- In EthLib's reading of GetStorageRanges (0x02), a request for several accounts starts at 0.
     (index + 1 = ranges.length ∧
       answer.Covers (if roots.length = 1 then start else Vector.replicate 32 0)
         ((ranges[index]?.bind List.getLast?).map (·.hash)) (keccak256 ⟨key.toArray⟩))
 
 /-- What a node takes from one range of an accepted StorageRanges answer is a part of the state.
 
-The only other case is a Keccak-256 collision. -/
+It is a part on the slot keys that the node reads, which form a finite list.
+
+The only other case is a Keccak-256 collision at one of them. -/
 theorem partOf_of_verifyStorageRanges
     -- A state, and what the store of the node reads at each slot, by its hashes.
     {state part : State}
+    -- The slot keys that the node reads, such as those of the blocks after the pivot.
+    {keys : List Bytes32}
     -- An address, the entries of its storage trie, and the root of that trie.
     {address : Address} {data : List (ByteArray × ByteArray)} {root' : Hash32}
     -- The storage roots and the starting hash of the request.
@@ -262,19 +271,21 @@ theorem partOf_of_verifyStorageRanges
     (hrange : ranges[index]? = some range)
     -- The root at place `index` is that of the address.
     (hrootIndex : roots[index]? = some root')
-    -- At each key that the range covers, the node takes the word of the range.
-    (reads : ∀ key, answer.CoversSlot roots start ranges index key →
+    -- At each listed key that the range covers, the node takes the word of the range.
+    (reads : ∀ key ∈ keys, answer.CoversSlot roots start ranges index key →
       StorageMap.slot part.storage address key = wordAt? range key)
     -- The node takes no other word.
-    (outside : ∀ other key, ¬(other = address ∧ answer.CoversSlot roots start ranges index key) →
+    (outside : ∀ other key,
+      ¬(other = address ∧ key ∈ keys ∧ answer.CoversSlot roots start ranges index key) →
       StorageMap.slot part.storage other key = none)
     -- The node takes no account.
     (noAccounts : ∀ other, part.getAccountOptional other = none) :
-    -- Case 1: the node has a part of the state, which misses no word that the range covers.
+    -- Case 1: the node has a part of the state, which misses no listed word that the range covers.
     part.PartOf (fun _ => False)
-        (fun other key => other = address ∧ answer.CoversSlot roots start ranges index key) state ∨
-      -- Case 2: take a slot key that the range covers.
-      ∃ key : Bytes32, answer.CoversSlot roots start ranges index key ∧
+        (fun other key =>
+          other = address ∧ key ∈ keys ∧ answer.CoversSlot roots start ranges index key) state ∨
+      -- Case 2: take a listed slot key that the range covers.
+      ∃ key ∈ keys, answer.CoversSlot roots start ranges index key ∧
         -- There, two trie nodes have one hash, or two slot keys do.
         CollidesInRange data root' (if roots.length = 1 then start else Vector.replicate 32 0)
           (range.map fun slot => (slot.hash, slot.data))
@@ -282,13 +293,13 @@ theorem partOf_of_verifyStorageRanges
   refine Classical.or_iff_not_imp_right.mpr fun intact => ?_
   obtain ⟨entries, hentries, htrie⟩ := storageRoot_eq_ok_iff.mp hroot
   cases hdata.symm.trans hentries
-  have same : ∀ key, answer.CoversSlot roots start ranges index key →
-      state.getStorage address key = (wordAt? range key).getD 0 := fun key covered => by
+  have same : ∀ key ∈ keys, answer.CoversSlot roots start ranges index key →
+      state.getStorage address key = (wordAt? range key).getD 0 := fun key listed covered => by
     have value := (find_key_or_collides (verifyStorageRanges_sound hverify
       (covered.elim (·.1) (·.2.1)) hranges hrange hrootIndex htrie (storageEntries_nodup hdata) _
       (covered.imp (·.2) fun ⟨_, _, after, before⟩ => ⟨after, before.imp_right fun last => by
         simpa [hrange, Option.all_map, Function.comp_def] using last⟩))).resolve_right
-      fun found => intact ⟨key, covered, found⟩
+      fun found => intact ⟨key, listed, covered, found⟩
     have held : wordAt? range key =
         ((data.find? fun entry => entry.1 = ⟨key.toArray⟩).map Prod.snd).bind
           fun value => (Codec.decode value : Except RlpError U256).toOption := by
@@ -307,13 +318,13 @@ theorem partOf_of_verifyStorageRanges
       rfl
   refine ⟨fun other found held => ?_, fun other key word held => ?_, ⟨nofun, ?_⟩⟩
   · cases (noAccounts other).symm.trans held
-  · by_cases covered : other = address ∧ answer.CoversSlot roots start ranges index key
-    · obtain ⟨rfl, covered⟩ := covered
-      rw [same key covered, ← reads key covered, held]
+  · by_cases covered : other = address ∧ key ∈ keys ∧ answer.CoversSlot roots start ranges index key
+    · obtain ⟨rfl, listed, covered⟩ := covered
+      rw [same key listed covered, ← reads key listed covered, held]
       rfl
     · cases (outside other key covered).symm.trans held
-  · rintro other key ⟨rfl, covered⟩
-    rw [same key covered, ← reads key covered]
+  · rintro other key ⟨rfl, listed, covered⟩
+    rw [same key listed covered, ← reads key listed covered]
     rfl
 
 end EthLib.Execution.Network
