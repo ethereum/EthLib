@@ -596,15 +596,6 @@ def CodesCollide (block : BlockState) (state : State) : Prop :=
     -- The two codes differ, and Keccak-256 gives them the same hash.
     IsCollision keccak256 (first, second)
 
-/-- A state and the block state with no write on it hold the same codes, so the case can fail. -/
-theorem not_codesCollide_self (state : State) :
-    ¬CodesCollide
-      { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
-        storageClears := ∅ } state := by
-  rintro ⟨codeHash, first, second, held, claimed, distinct, -⟩
-  rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState, claimed] at held
-  exact distinct (Except.ok.inj held).symm
-
 /-- From Dencun, a list with the changes of some transactions gives the state after them.
 
 The transactions run in order, after the system calls at the start of a block.
@@ -626,10 +617,16 @@ theorem readsAlike_applyAccessList_of_applyTransactions
         storageClears := ∅ })
     -- Assumed of it too: it holds the code of each account.
     (available : pre.HasCodes)
-    -- Assumed of it too: codes match hashes, no delegation at nonce 0.
-    (ready : RebuildReady pre
+    -- Assumed of it too: each code read in it has its hash.
+    (hcode : ∀ hash code,
+      (TransactionState.ofBlock
+        { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getCode hash = .ok code →
+        keccak256 code = hash)
+    -- Assumed of it too: no account with nonce 0 has the code hash of a delegation indicator.
+    (hdelegations : DelegationsHaveNonce (.ofBlock
       { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
-        storageClears := ∅ })
+        storageClears := ∅ }))
     -- There are fewer than 2^32 transactions, so each position fits in 32 bits.
     (hlength : transactions.length < 2 ^ 32)
     -- The system calls at the start run on that state, and give `started`.
@@ -652,8 +649,9 @@ theorem readsAlike_applyAccessList_of_applyTransactions
       -- Case 2: two codes are a Keccak-256 collision.
       CodesCollide output.block
         (applyAccessList pre (last.build.upTo (UInt32.ofNat transactions.length))) := by
-  refine Classical.or_iff_not_imp_right.mpr fun free => ?_
+  refine Classical.or_iff_not_imp_right.mpr fun noCollision => ?_
   have paris : .paris ≤ fork := Nat.le_trans (by decide) hfork
+  have ready := RebuildReady.start hcode hdelegations
   -- The builder follows the block through the system calls and the transactions.
   have keeps := keepsFollowable_rebuildReady hfork pre env
   obtain ⟨startReady, -, startTracks, startIndex⟩ :=
@@ -716,7 +714,7 @@ theorem readsAlike_applyAccessList_of_applyTransactions
       | some account => exact exists_getCode_applyAccessList _ (available address) read
     rw [held, ← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState, claimed]
     -- Both codes have the code hash of the account, so they are equal or collide.
-    refine congrArg Except.ok (Classical.byContradiction fun distinct => free
+    refine congrArg Except.ok (Classical.byContradiction fun distinct => noCollision
       ⟨_, first, second, held, claimed, Ne.symm distinct, (after.code _ _ held).trans
         (keccak256_eq_of_getCode_applyAccessList _ (fun codeHash code read => ?_) claimed).symm⟩)
     exact ready.code codeHash code (by

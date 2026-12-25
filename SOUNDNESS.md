@@ -14822,7 +14822,7 @@ Only a creation at one of them wipes its storage, and a creation reaches none of
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
 
 A block access list also enables parallel transaction validation ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract)).
-The EIP gives no algorithm for parallel runs, so EthLib chooses a model (`applyTransactionsFromAccessList`, `Execution/Blocks/TransactionsFromAccessList.lean`).
+The EIP gives no algorithm for parallel runs, and each client chooses its own, so the proofs state a model (`applyTransactionsFromAccessList`, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
 Each transaction runs alone, on the state before the block with the changes that the list has at earlier positions.
 The system calls at the start have position 0, and the transactions have the positions from 1 ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment)).
 No run reads a write of another one, so a client can run them at the same time.
@@ -14852,7 +14852,9 @@ The withdrawals and each call to a request contract run alike on two block state
 
 Both theorems assume that no account of the state before the block is empty.
 An entry of the list without a change deletes an empty account (see A1), so a run alone finds no account there.
-If such an account signs an authorization, only the run alone pays the state gas of a new account ([EIP-2780](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing)).
+If such an account signs an authorization, the two runs charge it differently.
+Up to BPO5, only the run in order refunds the authority, which has an account ([EIP-7702](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior)).
+From Glamsterdam, only the run alone pays the state gas of a new account ([EIP-2780](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing)).
 EIP-7523 states that no chain past Paris has an empty account ([EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification)).
 Both theorems also assume that no empty or absent account holds a word of storage other than 0.
 An entry without a change also deletes the words at an address without an account.
@@ -14860,7 +14862,7 @@ If such an address delegates to code that reads one of these words, the run alon
 A state trie holds storage only under an account, so the state of a chain has no such word.
 Both theorems also assume that the state holds the code of each account (`State.HasCodes`, `Execution/Proofs/Blocks/Codes.lean`), which a block keeps (`stateTransition_hasCodes`, same file).
 The type of a state allows a missing code, and then a run alone can fail on a valid block.
-Both theorems need fewer than `2^32` transactions, as each valid block from Fusaka has.
+Both theorems need fewer than `2^32` transactions, as each block from Fusaka that passes its checks has (`length_transactions_lt_of_checkBlock`, `Execution/Proofs/Blocks/Transition.lean`).
 The other hypotheses are those of the rebuild above.
 
 One of them is the hypothesis on wiped storage (`WipeAllowed`).

@@ -102,7 +102,7 @@ def WipesIn (W : Address → Prop) (block : BlockState) : Prop :=
 def ClearsLe (block block' : BlockState) : Prop :=
   ∀ address ∈ block.storageClears, address ∈ block'.storageClears
 
-private theorem ClearsLe.trans {a b c : BlockState} (hab : ClearsLe a b) (hbc : ClearsLe b c) :
+theorem ClearsLe.trans {a b c : BlockState} (hab : ClearsLe a b) (hbc : ClearsLe b c) :
     ClearsLe a c :=
   fun address h => hbc address (hab address h)
 

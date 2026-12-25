@@ -81,15 +81,6 @@ def newCodes (changes : AccountChanges) : List (Hash32 × ByteArray) :=
 
 end AccountChanges
 
-/-- The list with, in each entry, only the changes at a position of at most `j`. -/
-def BlockAccessList.upTo (bal : BlockAccessList) (j : BlockAccessIndex) : BlockAccessList :=
-  bal.map fun e => { e with
-    storageChanges := e.storageChanges.map fun s =>
-      { s with changes := s.changes.filter (·.blockAccessIndex ≤ j) }
-    balanceChanges := e.balanceChanges.filter (·.blockAccessIndex ≤ j)
-    nonceChanges := e.nonceChanges.filter (·.blockAccessIndex ≤ j)
-    codeChanges := e.codeChanges.filter (·.blockAccessIndex ≤ j) }
-
 /-- The state after the changes of one entry of a block access list.
 
 The [encoding][eip7928rlp] of the list has no field for a deletion.

@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Execution.Blocks.ApplyAccessList
 public import EthLib.Execution.Proofs.Blocks.AccessListBuilder
 public import EthLib.Execution.Proofs.State.Tracker
 
@@ -65,6 +64,15 @@ def storageAfter (bal : BlockAccessList) (address : Address) (key : Bytes32) (ba
     U256 :=
   ((((bal.entry? address).bind fun e => e.storageChanges.find? (·.slot = U256.fromBeBytes key)).bind
     (·.changes.getLast?)).map (·.value)).getD base
+
+/-- The list with, in each entry, only the changes at a position of at most `j`. -/
+def upTo (bal : BlockAccessList) (j : BlockAccessIndex) : BlockAccessList :=
+  bal.map fun e => { e with
+    storageChanges := e.storageChanges.map fun s =>
+      { s with changes := s.changes.filter (·.blockAccessIndex ≤ j) }
+    balanceChanges := e.balanceChanges.filter (·.blockAccessIndex ≤ j)
+    nonceChanges := e.nonceChanges.filter (·.blockAccessIndex ≤ j)
+    codeChanges := e.codeChanges.filter (·.blockAccessIndex ≤ j) }
 
 end BlockAccessList
 

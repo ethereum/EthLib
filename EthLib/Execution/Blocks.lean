@@ -20,7 +20,6 @@ public import EthLib.Execution.Blocks.Requests
 public import EthLib.Execution.Blocks.Roots
 public import EthLib.Execution.Blocks.Size
 public import EthLib.Execution.Blocks.SystemCall
-public import EthLib.Execution.Blocks.TransactionsFromAccessList
 public import EthLib.Execution.Blocks.Transition
 public import EthLib.Execution.Blocks.Validity
 public import EthLib.Execution.Blocks.Withdrawal
