@@ -156,6 +156,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
       -- The bids link when each state of the store names hashes of the bid of its block.
       --
       -- A reachable store has this property when the anchor state has it for the anchor block.
+      --
+      -- Unlike linked bids, it needs no premise on the parent root of the anchor block.
       (store.StatesKeepBidHashes →
         -- Each bid builds on the payload of the block before, or on the one that block builds on.
         committed.IsChain fun a b => b.parentHash = a.blockHash ∨ b.parentHash = a.parentHash) := by
@@ -236,9 +238,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
 
 /-- From Gloas, a reachable store has verified the payload of each full ancestor below a node.
 
-A full head of a store has a verified payload too.
-
-So the store has verified each payload that is part of the chain of its head. -/
+The node itself is left out, since a store starts without the payload of its anchor block. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_full
     {node : ForkChoiceNode} {root : Root}
     -- The fork is Gloas or later.
@@ -293,7 +293,8 @@ With no expected hash, the head counts as full.
 
 With an expected hash, the head counts as full exactly when that is the block hash of its bid.
 
-The expected hash decides, since a bid can name one hash as its parent hash and as its own. -/
+The expected hash decides, since the type lets a bid name one hash as its parent hash and its own.
+-/
 theorem payloadsOnChain_eq_chainPayloads {optimistic : OptimisticStore preset fork}
     {below : List ResponseEnvelope} {head : ResponseEnvelope} {expected : Option Hash32}
     -- The fork is Gloas or later.

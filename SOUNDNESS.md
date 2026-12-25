@@ -5722,7 +5722,8 @@ It reads the roots of blocks in an optimistic store, newest first, and takes an 
 The optimistic store must know each block of that chain.
 With no expected hash, the head counts as full.
 With an expected hash, the head counts as full exactly when that hash is the block hash of its bid.
-The expected hash decides, since a bid can name one hash as its parent hash and as its block hash.
+The expected hash decides, since the type lets a bid name one hash as its parent hash and as its block hash.
+The state transition rejects such a bid.
 When a block is below the head, the theorem leaves out a hash that the bid of the head does not name.
 With such a hash, the optimistic store can miss a payload of the chain.
 
@@ -5746,7 +5747,7 @@ Its slots increase, and a payload is part of the chain exactly when its block is
 A full node counts as its own ancestor, so the payload of a full head is part of its chain.
 The source also states the rule by the fork choice: clients MUST NOT include envelopes for blocks whose node in the chain is empty.
 By the same theorem, `chainPayloads` never picks the payload of such a block.
-Every other block of the chain of a head is full, since a head is never pending (`getHead_ne_pending`, `Consensus/Proofs/ForkChoice/Head.lean`).
+A head is never pending (`getHead_ne_pending`, `Consensus/Proofs/ForkChoice/Head.lean`), so each block of its chain whose node is not empty is full.
 `Store.Reachable.isPayloadVerified_of_isAncestor_full` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that the store has verified the payload of each full ancestor below a fork choice node.
 `isPayloadVerified_of_getHead` (`Consensus/Proofs/ForkChoice/Head.lean`) shows the same for a full head.
 The store can also verify a payload that the chain skipped, when that payload comes late.
