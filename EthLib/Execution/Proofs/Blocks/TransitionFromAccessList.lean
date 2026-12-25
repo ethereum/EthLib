@@ -141,7 +141,7 @@ theorem stateTransitionWith_eq_stateTransitionBy (hFork : .glamsterdam ≤ fork)
 The client runs it on the state of the list, and the transition on the state in order. -/
 
 /-- Two bodies read alike: their block states do, and their builders hold the same records. -/
-private structure BodyState.ReadsAlike (body other : BodyState) : Prop where
+structure BodyState.ReadsAlike (body other : BodyState) : Prop where
   /-- The block states read alike. -/
   blockState : body.blockState.ReadsAlike other.blockState
   /-- The block states at the start of the position read alike. -/
@@ -152,7 +152,7 @@ private structure BodyState.ReadsAlike (body other : BodyState) : Prop where
     positionStartState := other.accessListBuilder.positionStartState }
 
 /-- Two calls that agree join two bodies that read alike, and leave two that read alike. -/
-private theorem BodyState.ReadsAlike.joinCall {body other next : BodyState}
+theorem BodyState.ReadsAlike.joinCall {body other next : BodyState}
     {tx tx' : TransactionState}
     -- The bodies before the calls read alike.
     (alike : body.ReadsAlike other)
@@ -182,11 +182,7 @@ private theorem BodyState.ReadsAlike.joinCall {body other next : BodyState}
       exact agrees.getCode_eq (account ▸ code address)) record
   rw [← alike.builder] at record'
   refine ⟨_, by unfold BodyState.joinCall; rw [record']; rfl, ?_, ?_, rfl⟩
-  · refine agrees.incorporateTxIntoBlock.blockState.mono (fun _ _ => .inr trivial)
-      (fun _ _ _ => .inr (.inr trivial)) ?_
-    rintro _ ⟨address, rfl⟩
-    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    exact code address
+  · exact readsAlike_incorporateTxIntoBlock origin agrees
   · rw [(AccessListBuilder.recordCall_position record).2]
     exact alike.start
 
@@ -198,7 +194,7 @@ private theorem keepsCodeOrigin_withdrawalState {block : BlockState}
     (fun _ _ _ step => .modifyState_of_keeps (fun _ _ credit => codeHash_credit credit) step) h
 
 /-- Each account after a system call has no code, a written code, or its code hash before. -/
-private theorem keepsCodeOrigin_systemCall {env : BlockEnvironment fork} {block : BlockState}
+theorem keepsCodeOrigin_systemCall {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
     KeepsCodeOrigin (.ofBlock block) out.postState := by
@@ -314,10 +310,10 @@ private theorem applyAfterTransactions_of_readsAlike {config : ChainConfig}
 
 /-- The steps of a block that passes when `run` runs its transactions.
 
-It also passes with each run that gives the same output there, but for a body that reads alike.
+On any other state it passes too, with a run that gives the same output on a body that reads alike.
 
 That body must hold the same records. -/
-private theorem stateTransitionBy_steps {result : BodyResult fork}
+theorem stateTransitionBy_steps {result : BodyResult fork}
     {run : BlockEnvironment fork → BodyState → Except BlockError (BodyOutput fork)}
     -- The block passes when `run` runs its transactions, and gives `result`.
     (h : stateTransitionBy hFork chain block checkSeal run = .ok result) :
@@ -335,19 +331,24 @@ private theorem stateTransitionBy_steps {result : BodyResult fork}
       block.transactions.length < 2 ^ 32 ∧
       result.output.body.accessListBuilder.SameChangesThrough
         (UInt32.ofNat block.transactions.length) txs.body.accessListBuilder ∧
+      -- Take another state, on which the system calls at the start give `started'`.
+      ∀ {state started'},
+        startSystemCalls (blockEnvironment chain.config hashes block.header) block.header.parentHash
+          (.init { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+                   storageClears := ∅ }) = .ok started' →
       -- Take a run that gives the same output there, but another body.
-      ∀ run' body, run' (blockEnvironment chain.config hashes block.header) started =
+      ∀ run' body, run' (blockEnvironment chain.config hashes block.header) started' =
           .ok { txs with body } →
         -- The two bodies hold the same records, and their block states read alike.
         body.accessListBuilder.accounts = txs.body.accessListBuilder.accounts →
         txs.block.ReadsAlike body.blockState →
-        -- Then the block passes with that run, and gives some `result'`.
-        ∃ result', stateTransitionBy hFork chain block checkSeal run' = .ok result' ∧
+        -- Then the block passes on that state with that run, and gives some `result'`.
+        ∃ result', stateTransitionBy hFork { chain with state } block checkSeal run' = .ok result' ∧
           -- The two builders at the end hold the same records.
           result'.output.body.accessListBuilder.accounts =
             result.output.body.accessListBuilder.accounts ∧
-          -- The two states after the block have the same accounts and words.
-          result.postState.AgreesOn (fun _ => True) (fun _ _ => True) result'.postState := by
+          -- The two states after the block read alike.
+          result.postState.ReadsAlike result'.postState := by
   rw [stateTransitionBy] at h
   split at h
   swap
@@ -364,16 +365,11 @@ private theorem stateTransitionBy_steps {result : BodyResult fork}
   have hlength := length_transactions_lt_of_checkBlock (Nat.le_trans (by decide) hFork) checksOk
   refine ⟨hashes, started, txs, hashesOk, mapError_ok_iff.mp startedOk, ran, by omega,
     applyAfterTransactions_sameChangesThrough hlength outputOk,
-    fun run' body ran' records same => ?_⟩
+    fun startedOk' run' body ran' records same => ?_⟩
+  have startedOk := (mapError_ok_iff (g := BlockError.aborted)).mpr startedOk'
   obtain ⟨after, outputOk', records', same'⟩ :=
     applyAfterTransactions_of_readsAlike records same outputOk
-  have agrees : output.block.applyChanges.AgreesOn (fun _ => True) (fun _ _ => True)
-      after.blockState.applyChanges := by
-    refine ⟨fun address _ => ?_, fun address key _ => ?_⟩
-    · rw [BlockState.getAccountOptional_applyChanges, BlockState.getAccountOptional_applyChanges]
-      exact same'.account address trivial
-    · rw [BlockState.getStorage_applyChanges, BlockState.getStorage_applyChanges]
-      exact same'.slot address key trivial
+  have agrees := same'.applyChanges
   -- The two states have the same root, so the checks of the header pass for both.
   have rootsOk' : outputRoots block.transactions block.withdrawals { output with body := after }
       after.blockState.applyChanges = .ok roots := by
@@ -449,9 +445,8 @@ theorem stateTransition_of_stateTransitionFromAccessList {post : State}
         ∀ address ∈ before.block.storageClears, WipeAllowed chain.state address)
     -- The client accepts the block with the list `bal`, and gives the state `post`.
     (h : stateTransitionFromAccessList hFork chain block bal checkSeal = .ok post) :
-    -- Case 1: the block passes the transition, with the same accounts and words after it.
-    (∃ ordered, stateTransition chain block checkSeal = .ok ordered ∧
-      post.AgreesOn (fun _ => True) (fun _ _ => True) ordered) ∨
+    -- Case 1: the block passes the transition, and the two states after it read alike.
+    (∃ ordered, stateTransition chain block checkSeal = .ok ordered ∧ post.ReadsAlike ordered) ∨
       -- Case 2: two codes are a Keccak-256 collision.
       CodesCollideInBlock chain block bal := by
   obtain ⟨result, passed, h⟩ := bind_ok_iff.mp h
@@ -470,8 +465,8 @@ theorem stateTransition_of_stateTransitionFromAccessList {post : State}
       noStorage available hcode hdelegations hlength startedOk aloneOk confirmed
       (hwipes hashes started hashesOk startedOk)
   · obtain ⟨result', passed', -, agrees⟩ :=
-      passes (fun env body => applyTransactions env body block.transactions) body ordered records
-        same.symm
+      passes startedOk (fun env body => applyTransactions env body block.transactions) body ordered
+        records same.symm
     refine .inl ⟨result'.postState, ?_, agrees⟩
     rw [stateTransition, stateTransitionWith_eq_stateTransitionBy hFork, passed']
     rfl
@@ -517,9 +512,9 @@ theorem stateTransitionFromAccessList_of_stateTransition {ordered : State}
     (h : stateTransition chain block checkSeal = .ok ordered)
     -- The list has the hash in the header.
     (hbal : BlockAccessList.hash bal = .ok (block.header.blockAccessListHash hFork)) :
-    -- Case 1: the client accepts the block, with the same accounts and words after it.
+    -- Case 1: the client accepts the block, and the two states after it read alike.
     (∃ post, stateTransitionFromAccessList hFork chain block bal checkSeal = .ok post ∧
-      ordered.AgreesOn (fun _ => True) (fun _ _ => True) post) ∨
+      ordered.ReadsAlike post) ∨
       -- Case 2: the list and the one that the block built are a Keccak-256 collision.
       CollidesWithBuilt chain block bal ∨
       -- Case 3: two codes are a Keccak-256 collision.
@@ -552,11 +547,12 @@ theorem stateTransitionFromAccessList_of_stateTransition {ordered : State}
   swap
   · exact .inr (.inr ⟨hashes, started, hashesOk, startedOk, collide⟩)
   obtain ⟨result', passed', records', agrees⟩ :=
-    passes (runTransactionsFromAccessList chain.state _ block.transactions)
+    passes startedOk (runTransactionsFromAccessList chain.state _ block.transactions)
       { blockState := { preState := _, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
                         storageClears := ∅ }
         accessListBuilder := body.accessListBuilder }
       (by rw [runTransactionsFromAccessList, aloneOk]; rfl) records same
+  replace passed' : stateTransitionBy hFork chain block checkSeal _ = _ := passed'
   have same' : result'.output.body.accessListBuilder.build =
       result.output.body.accessListBuilder.build := by
     simp only [AccessListBuilder.build, records']

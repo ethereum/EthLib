@@ -15019,14 +15019,13 @@ The other steps are those of `stateTransitionBy` (same file), which gets the run
 With the run in order, it gives the same result or the same error as the state transition (`stateTransitionWith_eq_stateTransitionBy`, same file).
 
 Two theorems say what this client accepts, under the hypotheses that the next paragraph names.
-A block that it accepts passes the state transition, with the same accounts and words after it (`stateTransition_of_stateTransitionFromAccessList`, same file).
+A block that it accepts passes the state transition, and the two states after it read alike (`stateTransition_of_stateTransitionFromAccessList`, same file).
 The theorem holds for any claimed list, right or wrong.
 The only other case is a Keccak-256 collision of two codes after some transactions of the block (`CodesCollideInBlock`, same file).
 A converse holds, under its own hypothesis on wiped storage (`stateTransitionFromAccessList_of_stateTransition`, same file).
 The client accepts each block that passes the state transition, from any list with the hash in the header.
 There, the encodings of the claimed list and of the built one can be a collision too (`CollidesWithBuilt`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 Both runs check the state root in the header, so the two states after the block have the same root.
-The theorems state only that the two states have the same accounts and words.
 
 Both theorems on whole blocks take the hypotheses on the state that `applyTransactions_of_applyTransactionsFromAccessList` takes.
 The checks of the block bound the number of its transactions (`length_transactions_lt_of_checkBlock`, above), so no hypothesis does.
@@ -15041,8 +15040,26 @@ No account is empty (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/
 No empty or absent account holds a word of storage other than 0 (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
 The state holds the code of each account (`stateTransition_hasCodes`, `Execution/Proofs/Blocks/Codes.lean`).
 Codes match hashes, and no account with nonce 0 has a delegation (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-The state of the client has the same accounts and words.
-No theorem says that it holds the codes that the next block needs.
+Outside a collision of codes, the state of the client reads like the state in order (`State.ReadsAlike`, `Execution/Proofs/State/Agreement.lean`).
+The accounts, the words and the code of each account are the same.
+So the same runs of blocks pass on both states, by the next paragraph.
+No theorem is about a client that validates each block of a run from its list.
+
+From Glamsterdam, a block that passes on a state also passes on each state that reads alike (`stateTransition_of_readsAlike`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+The two states after the block read alike again.
+So the same runs of blocks pass on two states that read alike (`chainRun_iff_of_readsAlike`, same file).
+The two chains have the same configuration and the same recent blocks.
+These theorems have no other hypothesis on the states, and no collision case.
+They ignore each code that no account has: a state can lack it, or hold another code under its hash.
+
+A node can check the code of an account only by its hash.
+From Glamsterdam, two states with the same accounts and words pass the same runs of blocks, if both hold their codes (`chainRun_iff_of_agreesOn`, same file).
+Each state must hold the code of each account, and each of its codes must match its hash.
+The only other case is a Keccak-256 collision of two codes in the two states before the run (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
+A call can fail on a state that lacks the code that it runs, so the hypotheses on codes stay.
+A state of EthLib drops no code (`getCode_applyChanges`, `Execution/Proofs/State/Tracker.lean`), so it keeps the code of a contract that one transaction created and deleted.
+A list records no code for that contract, since its code after the transaction is the one before ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative)).
+So a node that syncs after that transaction does not get this code, and it does not need it.
 
 A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
 It checks the list of each block against its header, and applies the list while it still downloads the state.
@@ -15169,6 +15186,12 @@ The transition of the last block checks that root against its header (`of_stateT
 So the comparison of step 7 of the EIP passes, if the pivot moved at least once.
 No single theorem joins these three steps.
 The codes are not covered, since a state root holds only their hashes.
+With the right accounts and words, the code of each account is enough to go on from the last pivot (`chainRun_iff_of_agreesOn`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+Both states must hold the code of each account, and each of their codes must match its hash.
+Then the node passes the same runs of blocks as the state of the pivot.
+On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and `rebuildReady_stateTransition`, above).
+The only other case is a Keccak-256 collision of two codes.
+No theorem says that the node has fetched these codes.
 
 Each part must be one of the state at the block whose list was applied last (`State.PartOf`, `Execution/Proofs/State/Agreement.lean`).
 The first part must be one of the state at the first pivot.
