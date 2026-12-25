@@ -243,9 +243,9 @@ theorem chainRun_iff_of_stateRoot {root : Hash32}
     (forks : ∀ block ∈ blocks, .glamsterdam ≤ block.1)
     -- The state of the chain has the state root `root`.
     (hroot : stateRoot keccak256 chain.state = .ok root)
-    -- So has the state of the node, as a header gives it.
+    -- So has the state of the node.
     (hroot' : stateRoot keccak256 other = .ok root)
-    -- Assumed of the chain, as a fact that blocks keep implies it: no word without an account.
+    -- Assumed of the state of the chain: no address without an account has a word other than 0.
     (noStorage : ∀ address key, chain.state.getAccountOptional address = none →
       chain.state.getStorage address key = 0)
     -- Nor has such an address a word in the state of the node, where the root does not show it.

@@ -13,7 +13,7 @@ Not yet released.
   Both must have the same configuration and the same recent blocks.
   The state root must be that of the full node.
   The node must hold the code of each account, and each of its codes must match its hash.
-  No word of storage may stand at an address without an account, since the root does not show it.
+  No word other than 0 may stand at an address without an account, since the root does not show it.
   The only other cases are Keccak-256 collisions: `findStateCollision` returns one for the two states, or two different codes of the two states have one hash (`CodesCollide`).
   The theorem assumes the same of the state of the full node, and nothing of how the node got its state.
   No existing statement changes.

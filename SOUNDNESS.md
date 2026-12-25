@@ -3858,14 +3858,6 @@ Two states with one state root give every address the same account, and at every
 Storage at an address without an account is outside `stateEntries`, and code is committed only through `codeHash`.
 So the state root binds no storage at an address without an account, does not separate a key set to `0` from an unset key, and binds nothing in the code map beyond each account's `codeHash`.
 The storage and state searches are proved to return only collisions, and none for an input compared with itself.
-From Glamsterdam, two states with one state root pass the same runs of blocks (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
-The two chains have the same configuration and the same recent blocks.
-The root shows neither the codes nor a word at an address without an account, so these are hypotheses on both states.
-Each state must hold the code of each account, and each of its codes must match its hash.
-Neither state may hold a word of storage at an address without an account.
-On the state of the full node, a stronger fact implies this, and also covers the empty accounts.
-Each block from Paris keeps that fact (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
-The only other cases are a collision that `findStateCollision` returns, and one of two codes of the two states (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages or two states with one root that differ, with the hash a random oracle.
 The storage and state roots take their hash in any monad, so the experiments run the roots of the specification with a hash that queries the oracle.
 `prEvent_storageWins_le` bounds by `Q^2 / 2^256` the probability that an adversary outputs two storages with one root that give a key two words.
@@ -3873,6 +3865,15 @@ The storage and state roots take their hash in any monad, so the experiments run
 Each experiment then queries the inputs of the binding search at every key of either storage, or at every address of either state.
 So the pair that `findStorageCollision` or `findStateCollision` returns, run with a table that agrees with the cache, is a collision of the oracle.
 As for the trie bound below, `Q` counts every hash call of the experiment, the extraction's included.
+From Glamsterdam, two states with one state root pass the same runs of blocks, under the hypotheses below (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+The two chains have the same configuration and the same recent blocks.
+The root shows neither the codes nor a word at an address without an account, so these are hypotheses on both states.
+Each state must hold the code of each account, and each of its codes must match its hash.
+Neither state may hold a word other than 0 at an address without an account.
+The predicate `EmptyAccountsHoldNoStorage` (`Execution/Proofs/State/EmptyStorage.lean`) covers the empty accounts too, and implies this hypothesis.
+No theorem states that step.
+Each block from Paris keeps that predicate (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+The only other cases are a collision that `findStateCollision` returns, and one of two codes of the two states (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 The indexed roots in `Execution/Blocks/Roots.lean` also build tries directly, with the RLP encoding of each index as its key.
 `indexedEntries_nodup` (`Execution/Proofs/Blocks/Roots.lean`) supplies their distinct keys, since the RLP decoder reads each index back from its encoding.
 Applied to the plain tries of two lists with these distinct keys, `root_binding` shows that two lists with one root give every key one value.
@@ -15199,9 +15200,9 @@ Both states must hold the code of each account, and each of their codes must mat
 Then the node passes the same runs of blocks as the state of the pivot.
 On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and `rebuildReady_stateTransition`, above).
 The only other case is a Keccak-256 collision of two codes.
-The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, same file).
-That theorem takes a state with plain addresses and keys, and not a store that keeps its entries under hashes.
 No theorem says that the node has fetched these codes.
+The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+That theorem takes a state with plain addresses and keys, and not a store that keeps its entries under hashes.
 
 Each part must be one of the state at the block whose list was applied last (`State.PartOf`, `Execution/Proofs/State/Agreement.lean`).
 The first part must be one of the state at the first pivot.
