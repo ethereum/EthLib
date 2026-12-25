@@ -1,11 +1,13 @@
 module
 
 public import EthLib.Execution.Network.SnapCatchUp
+public import EthLib.Execution.Network.SnapRange
 public import EthLib.Execution.Proofs.Blocks.AccessListChain
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.Forall2
 import EthLib.Execution.Proofs.Blocks.AccessListComplete
 import EthLib.Execution.Proofs.Network.Snap
+import EthLib.Execution.Proofs.Trie.Range
 
 /-!
 # Proofs: the block access lists of a peer give a node the right state
@@ -44,6 +46,15 @@ theorem CatchUpError.code_injective (e₁ e₂ : CatchUpError) (h : e₁.code = 
 /-- An error of an answer with access lists never has the code of a snap message error. -/
 theorem CatchUpError.code_ne_snap (e : CatchUpError) (r : SnapError) : e.code ≠ r.code := by
   cases e <;> cases r <;> simp only [CatchUpError.code, SnapError.code] <;> decide
+
+/-- An error of an answer with access lists never has the code of a range answer error. -/
+theorem CatchUpError.code_ne_range (e : CatchUpError) (r : SnapRangeError) : e.code ≠ r.code := by
+  cases r with
+  | range r =>
+    have := Trie.RangeError.le_code r
+    cases e <;> simp only [CatchUpError.code, SnapRangeError.code] <;> intro h <;>
+      rw [← h] at this <;> exact absurd this (by decide)
+  | _ => cases e <;> simp only [CatchUpError.code, SnapRangeError.code] <;> decide
 
 /-- An entry of an answer is a Keccak-256 collision with the list that its block builds.
 

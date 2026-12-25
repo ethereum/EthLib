@@ -40,11 +40,11 @@ def catch_up(state: bytes, response: bytes, expected: Sequence[bytes]) -> tuple[
     """Apply the lists of a BlockAccessLists `response` to a state, up to the first absent one."""
     # The state is the one before the first requested block, with no empty account.
     # Any other state passes every check, and can give a wrong root with no error.
-    # On a part of the state, the root is that of the part, and not the one in a header.
+    # On a part of the state, the root is that of the part, so it can differ from the header's.
     # The result is the state root, the state after these lists, and their number.
     # Ask again from the block after the last list applied.
     # The caller checks the headers that hold the `expected` hashes, and the request ID.
-    # An answer with a wrong list raises SnapError, and none of its lists is applied.
+    # A wrong list, or an entry before the gap that is no list, raises SnapError: nothing applies.
     return _native.snap_catch_up(state, response, list(expected))
 
 

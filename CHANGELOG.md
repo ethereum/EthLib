@@ -7344,12 +7344,13 @@ Not yet released.
   An answer with a wrong list, or with more entries than hashes, raises `SnapError` with code 9.
   Code 10 is for an entry before the first absent list that has the right hash and encodes no list.
   The codes come from `CatchUpError.code` (new, `Execution/Network/SnapCatchUp.lean`).
-  They differ from each other (`CatchUpError.code_injective`, new, `Execution/Proofs/Network/SnapCatchUp.lean`), and from those of a snap message error (`CatchUpError.code_ne_snap`, new, same file).
+  They differ from each other (`CatchUpError.code_injective`, new, `Execution/Proofs/Network/SnapCatchUp.lean`), from those of a snap message error (`CatchUpError.code_ne_snap`, new, same file), and from those of a range answer (`CatchUpError.code_ne_range`, new, same file).
   A response that is no BlockAccessLists data raises `SnapError` with code 2, and another argument that does not read with code 0.
   The C symbol is `eth_snap_catch_up`, from `catchUpExport` over `catchUpOf` (new, `Execution/Exports/SnapCatchUp.lean`).
   The caller checks the headers, and `access_lists_answer` checks the request ID of the answer.
   The state must hold no empty account, by EIP-7523 from Paris, since a list can delete one that its block keeps.
-  On a part of the state, the root is that of the part, and what the part lacks need not be right.
+  On a part of the state, the root is that of the part.
+  The result then need not be right at an account or a slot that the part lacks.
 
 - In Lean, `catchUp` (new, `Execution/Network/SnapCatchUp.lean`) moves the state of a node on snap/2 over blocks that it missed, with the access lists that a peer sends ([#7317](https://github.com/ethereum/EthLib/pull/7317)).
   This is the catch-up of EIP-8189.
