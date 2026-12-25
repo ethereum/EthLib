@@ -7203,7 +7203,7 @@ Not yet released.
 
 ### Additions
 
-- In Lean, `needsFetch` (new, `Execution/Blocks/ApplyAccessList.lean`) says whether a node on snap/2 fetches a field again when the chain reorganizes past its pivot block.
+- In Lean, `needsFetch` (new, `Execution/Blocks/ApplyAccessList.lean`) says whether a node on snap/2 fetches a field again when the chain reorganizes past its pivot block ([#7316](https://github.com/ethereum/EthLib/pull/7316)).
   EIP-8189 names the state entries that the old fork mutated and the new fork did not, and it does not define an entry.
   EthLib chooses one field as the entry: a nonce, a balance, a code or one word of storage (`StateField`, new, same file).
   With an account as the entry, a field that only the old fork writes can stay wrong at an account that both forks write.
