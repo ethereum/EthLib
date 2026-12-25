@@ -7334,7 +7334,7 @@ Not yet released.
   Two states that agree at every address and at every slot of each account of the second have the same state root (`stateRoot_eq_of_agreesOn`, new, `Execution/Proofs/Network/SnapSync.lean`).
   No existing statement changes.
 
-- In C and Python, `catch_up` (new, `ethlib.execution.network.snap`) applies the block access lists of a snap/2 answer to a state, as `catchUp` does in Lean.
+- In C and Python, `catch_up` (new, `ethlib.execution.network.snap`) applies the block access lists of a snap/2 answer to a state, as `catchUp` does in Lean ([#7327](https://github.com/ethereum/EthLib/pull/7327)).
   In this way, a node on snap/2 moves its state over the blocks that it missed, by EIP-8189.
   The function takes the state before the first requested block, the BlockAccessLists data of a peer, and the list hashes from the headers.
   Any other state passes every check, and can give a wrong root with no error.
