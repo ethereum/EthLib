@@ -359,38 +359,24 @@ private theorem getExpectedWithdrawals_builder
 
 /-! ## What the step keeps -/
 
-/-- What a step keeps of the builders: the size, each withdrawable epoch and each key. -/
+/-- What a step keeps of the builders: all of each but its balance. -/
 private def BuildersKept (gloas : .glamsterdam ≤ fork) (state after : BeaconState preset fork) :
     Prop :=
-  (after.builders gloas).data.size = (state.builders gloas).data.size ∧
-    (∀ i : Nat, ((after.builders gloas).data[i]?).map (·.withdrawableEpoch) =
-      ((state.builders gloas).data[i]?).map (·.withdrawableEpoch)) ∧
-    ∀ i : Nat, ((after.builders gloas).data[i]?).map (·.pubkey) =
-      ((state.builders gloas).data[i]?).map (·.pubkey)
-
-/-- Two steps that keep the builders keep them in turn. -/
-private theorem BuildersKept.trans {gloas : .glamsterdam ≤ fork}
-    {first second third : BeaconState preset fork} (one : BuildersKept gloas first second)
-    (two : BuildersKept gloas second third) : BuildersKept gloas first third :=
-  ⟨two.1.trans one.1, fun i => (two.2.1 i).trans (one.2.1 i),
-    fun i => (two.2.2 i).trans (one.2.2 i)⟩
+  (after.builders gloas).data.map (fun builder => { builder with balance := 0 }) =
+    (state.builders gloas).data.map (fun builder => { builder with balance := 0 })
 
 /-- A step that keeps the builders keeps what is kept of them. -/
 private theorem BuildersKept.of_eq {gloas : .glamsterdam ≤ fork}
-    (builders : after.builders = state.builders) : BuildersKept gloas state after :=
-  ⟨by rw [builders], fun _ => by rw [builders], fun _ => by rw [builders]⟩
+    (builders : after.builders = state.builders) : BuildersKept gloas state after := by
+  rw [BuildersKept, builders]
 
 /-- A withdrawal keeps all of each builder but its balance. -/
 private theorem applyWithdrawal_kept (gloas : .glamsterdam ≤ fork) {withdrawal : Withdrawal}
     (computed : applyWithdrawal state withdrawal = .ok after) : BuildersKept gloas state after := by
   obtain ⟨run, ⟨named, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases computed
   · have read := getBuilder_eq_ok_iff.mp (run.builderOk named)
-    refine ⟨by simp [BeaconState.putBuilder], fun i => ?_, fun i => ?_⟩
-    all_goals
-      by_cases same : i = (convertValidatorIndexToBuilderIndex withdrawal.validatorIndex).toNat
-      · subst same
-        simp [BeaconState.putBuilder, read]
-      · simp [BeaconState.putBuilder, Ne.symm same]
+    simp only [BuildersKept, BeaconState.putBuilder]
+    grind
   · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     exact BuildersKept.of_eq rfl
 
@@ -402,9 +388,8 @@ private theorem applyExpectedWithdrawals_kept (gloas : .glamsterdam ≤ fork)
   obtain ⟨applied, appliedOk, -, builders⟩ := applyExpectedWithdrawals_balances computed
   unfold applyWithdrawals at appliedOk
   rw [← Array.foldlM_toList] at appliedOk
-  exact (foldlM_ok_rel (BuildersKept gloas) (fun _ => BuildersKept.of_eq rfl)
-    BuildersKept.trans (fun _ _ _ ok => applyWithdrawal_kept gloas ok) appliedOk).trans
-    (BuildersKept.of_eq builders)
+  exact (BuildersKept.of_eq builders).trans (foldlM_ok_rel (BuildersKept gloas) (fun _ => rfl)
+    (fun one two => two.trans one) (fun _ _ _ ok => applyWithdrawal_kept gloas ok) appliedOk)
 
 /-- From Gloas, the withdrawals of a block keep each builder's debt covered. -/
 theorem BuilderDebtSettled.processWithdrawals
@@ -431,7 +416,7 @@ theorem BuilderDebtSettled.processWithdrawals
     exact holds
   -- From Gloas, after a full parent, a block pays the withdrawals that the state expects.
   obtain ⟨expected, expectedOk, appliedOk, -⟩ := processWithdrawals_recorded gloas full computed
-  obtain ⟨size, epochs, -⟩ := applyExpectedWithdrawals_kept gloas appliedOk
+  have kept := applyExpectedWithdrawals_kept gloas appliedOk
   have payments := processWithdrawals_payments gloas computed
   have queue := (applyExpectedWithdrawals_builderQueues gloas appliedOk).2
   have slot := (payloadInputs_processWithdrawals computed).slot
@@ -489,8 +474,8 @@ theorem BuilderDebtSettled.processWithdrawals
         have := holds.exitedClear index builder read far
         omega
   · -- The exit epoch of each builder is kept.
-    have epoch := epochs index.toNat
-    rw [found] at epoch
+    have epoch := congrArg (fun builders => (builders[index.toNat]?).map (·.withdrawableEpoch)) kept
+    simp only [Array.getElem?_map, Option.map_map, Function.comp_def, found] at epoch
     cases read : (state.builders gloas).data[index.toNat]? with
     | none => rw [read] at epoch; cases epoch
     | some old =>
@@ -501,23 +486,30 @@ theorem BuilderDebtSettled.processWithdrawals
   · rw [slot] at later
     simpa only [paymentAt, payments] using holds.laterEmpty position later
 
+/-- From Gloas, the withdrawals of a block keep all of each builder but its balance. -/
+theorem processWithdrawals_builders {gloas : .glamsterdam ≤ fork}
+    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    (computed : processWithdrawals state capella payload = .ok after) :
+    (after.builders gloas).data.map (fun builder => { builder with balance := 0 }) =
+      (state.builders gloas).data.map (fun builder => { builder with balance := 0 }) :=
+  processWithdrawals_of (BuildersKept gloas) rfl
+    (fun _ applied => applyExpectedWithdrawals_kept gloas applied) computed
+
 /-- From Gloas, the withdrawals of a block keep the number of builders. -/
 theorem processWithdrawals_builders_size {gloas : .glamsterdam ≤ fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) :
-    (after.builders gloas).data.size = (state.builders gloas).data.size :=
-  processWithdrawals_of (fun a b => (b.builders gloas).data.size = (a.builders gloas).data.size)
-    rfl (fun _ applied => (applyExpectedWithdrawals_kept gloas applied).1) computed
+    (after.builders gloas).data.size = (state.builders gloas).data.size := by
+  simpa using congrArg Array.size (processWithdrawals_builders (gloas := gloas) computed)
 
 /-- From Gloas, the withdrawals of a block keep the key of each builder. -/
 theorem processWithdrawals_builderKeys {gloas : .glamsterdam ≤ fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) (i : Nat) :
     ((after.builders gloas).data[i]?).map (·.pubkey) =
-      ((state.builders gloas).data[i]?).map (·.pubkey) :=
-  processWithdrawals_of (fun a b => ((b.builders gloas).data[i]?).map (·.pubkey) =
-      ((a.builders gloas).data[i]?).map (·.pubkey))
-    rfl (fun _ applied => (applyExpectedWithdrawals_kept gloas applied).2.2 i) computed
+      ((state.builders gloas).data[i]?).map (·.pubkey) := by
+  simpa [Function.comp_def] using congrArg (fun builders => (builders[i]?).map (·.pubkey))
+    (processWithdrawals_builders (gloas := gloas) computed)
 
 /-- From Gloas, the expected withdrawals take from each registered builder at most its balance. -/
 theorem BuilderDebtSettled.withdrawnFrom_le
