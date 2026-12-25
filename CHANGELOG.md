@@ -7333,6 +7333,10 @@ Not yet released.
   Shared lemmas support them: `itemsInRange_eq_filter`, `itemsInRange_eq_filter_take_limit`, `itemsInRange_sublist`, `length_itemsInRange_le`, `inCountRange_of_mem_itemsInRange` and `isChain_itemsInRange` (new, `Consensus/Proofs/ReqResp/Serving.lean`), and `ResponseEnvelope.ofBlock_eq_ok_iff` (new, `Consensus/Proofs/ReqResp/ResponseReads.lean`).
   No existing public statement changes.
 
+- In Lean, `serveEnvelopesByRoot` (new, `Consensus/ReqResp/EnvelopeServing.lean`) serves held Gloas payload envelopes in request order by beacon block root, skipping missing ones.
+  `isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) proves that the response passes the check.
+  A root occurs in the response exactly when the request names it and the node holds an envelope for it (`exists_mem_serveEnvelopesByRoot_iff`, new, same file).
+
 - In Lean, `updateV4` (new, `Networking/Enr/V4.lean`) builds the next v4 node record: new pairs, signed at the next sequence number ([#7252](https://github.com/ethereum/EthLib/pull/7252)).
   EIP-778 says that nodes should increase the sequence number whenever the record changes.
   The update fails with the new error `seqExhausted` (code 19) at `2^64 - 1`, and wherever the builder of a record fails, as on more than 300 bytes.

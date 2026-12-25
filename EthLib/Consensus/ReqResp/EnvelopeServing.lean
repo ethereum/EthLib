@@ -6,13 +6,13 @@ public import EthLib.Consensus.ReqResp.Serving
 /-!
 # `Consensus.ReqResp.EnvelopeServing`
 
-What a node serves to a request for payload envelopes by range, from Gloas.
+What a node serves to a request for payload envelopes by range or by root, from Gloas.
 
 A block carries only a bid, and its payload comes later, in an envelope.
 
 The block fixes what a response check reads from the envelope: a slot, a root and two hashes.
 
-A node serves the payloads that the next block builds on, and that of a full head.
+For a range request, a node serves the payloads its chain builds on and that of a full head.
 
 It serves none that the chain skipped.
 
@@ -88,5 +88,15 @@ def serveEnvelopesByRange (config : Config) (fork : Base.Fork) (history : Envelo
     -- At most `MAX_REQUEST_PAYLOADS` too, the limit of the list of the response.
     let limit := min (config.maxRequestBlocks fork).toNat config.MAX_REQUEST_PAYLOADS.toNat
     .envelopes (itemsInRange ResponseEnvelope.slot request.startSlot request.count limit payloads)
+
+/-- The payload envelopes that a node serves by beacon block root.
+
+The caller supplies metadata for the envelopes the node holds and enforces retention. -/
+def serveEnvelopesByRoot {config : Config} (held : List ResponseEnvelope)
+    (request : ExecutionPayloadEnvelopesByRootRequest config) : List ResponseEnvelope :=
+  -- Read the requested roots in order, with a separate lookup for each occurrence.
+  request.data.toList.filterMap fun root =>
+    -- Serve the first held envelope at this root, if any.
+    held.find? fun envelope => envelope.beaconBlockRoot == root
 
 end EthLib.Consensus

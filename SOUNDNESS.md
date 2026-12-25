@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1498 | 102 |
-| altair | 1518 | 104 |
-| bellatrix | 1527 | 104 |
-| shapella | 1538 | 104 |
-| dencun | 1550 | 104 |
-| pectra | 1577 | 104 |
-| fusaka | 1584 | 104 |
-| glamsterdam | 1696 | 111 |
+| phase0 | 1499 | 102 |
+| altair | 1519 | 104 |
+| bellatrix | 1528 | 104 |
+| shapella | 1539 | 104 |
+| dencun | 1551 | 104 |
+| pectra | 1578 | 104 |
+| fusaka | 1585 | 104 |
+| glamsterdam | 1697 | 111 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -5806,7 +5806,7 @@ It takes two facts of the chain.
 The slots increase, and each bid builds on the payload of the block before it, or on the payload that this block builds on.
 The check does not find every wrong answer.
 It can accept the payload of an empty head after the others, or a skipped payload at the end of a response.
-EthLib has no serving rule for a request for envelopes by root, only the check of its response.
+`serveEnvelopesByRoot` gives the separate rule for requests by root.
 
 `Store.Reachable.getAncestorRoots_committed` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) reads such a chain from a fork choice store that the handlers build, from Gloas.
 The chain goes from the anchor block to any fork choice node: a known block with a status of its payload, such as the head.
@@ -5831,6 +5831,17 @@ So a genesis state whose latest block hash is not zero does not name hashes of t
 A store holds the blocks of one fork, so no theorem covers a chain that crosses into Gloas.
 A node that backfills also serves payloads of blocks below the anchor block, which no theorem covers.
 No theorem says either that the envelope served is the one that the store holds.
+
+### Serving payload envelopes by root
+
+The [Gloas request by root](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/p2p-interface.md#executionpayloadenvelopesbyroot-v1) names the beacon block roots of held payload envelopes.
+`serveEnvelopesByRoot` (`Consensus/ReqResp/EnvelopeServing.lean`) takes metadata for the envelopes the node holds.
+For each requested root in order, it serves the first held match if there is one.
+If the request repeats a root with a held match, the answer repeats that match.
+The caller supplies the available envelopes and applies the retention rules.
+`mem_held_and_requested_of_mem_serveEnvelopesByRoot` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) shows that each served envelope is held and has a requested root.
+`isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` shows that the answer passes the existing check.
+`exists_mem_serveEnvelopesByRoot_iff` shows that a root occurs in the response exactly when the request names it and the node holds an envelope for it.
 
 ### Serving data columns by range
 
