@@ -11679,6 +11679,14 @@ characterized dencun EthLib.Consensus.serveColumnsByRange
 characterized pectra EthLib.Consensus.serveColumnsByRange
 characterized fusaka EthLib.Consensus.serveColumnsByRange
 characterized glamsterdam EthLib.Consensus.serveColumnsByRange
+touched phase0 EthLib.Consensus.serveColumnsByRoot
+touched altair EthLib.Consensus.serveColumnsByRoot
+touched bellatrix EthLib.Consensus.serveColumnsByRoot
+touched shapella EthLib.Consensus.serveColumnsByRoot
+touched dencun EthLib.Consensus.serveColumnsByRoot
+touched pectra EthLib.Consensus.serveColumnsByRoot
+touched fusaka EthLib.Consensus.serveColumnsByRoot
+touched glamsterdam EthLib.Consensus.serveColumnsByRoot
 touched phase0 EthLib.Consensus.serveEnvelopesByRange
 touched altair EthLib.Consensus.serveEnvelopesByRange
 touched bellatrix EthLib.Consensus.serveEnvelopesByRange

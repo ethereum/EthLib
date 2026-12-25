@@ -7320,6 +7320,11 @@ Not yet released.
   Shared lemmas support these theorems: `mem_joinColumnSidecars`, `joinColumnSidecars_pairwise`, `isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars` and `eq_of_pairwise_before` (now public, `Consensus/Proofs/ReqResp/ColumnJoin.lean`), and `length_joinColumnSidecars_le` (new, same file).
   No existing public statement changes.
 
+- In Lean, `serveColumnsByRoot` (new, `Consensus/ReqResp/ColumnServing.lean`) serves held Fulu data column sidecars by block root and column index.
+  It serves the first held match for each pair in request order and skips missing pairs.
+  `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) proves that the response passes the check.
+  It is nonempty exactly when the node holds a requested sidecar (`serveColumnsByRoot_ne_nil_iff`, new, same file).
+
 - In Lean, `findnodeResult` (new, `Networking/Discv5/Exchange.lean`) gives the records that a discv5 node returns for a FINDNODE, from its own record and its node table ([#7256](https://github.com/ethereum/EthLib/pull/7256)).
   It follows FINDNODE Request of `discv5-wire.md` and the liveness rule of `discv5-theory.md`.
   The own record comes first when distance 0 is requested.

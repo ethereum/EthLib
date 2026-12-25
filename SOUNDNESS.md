@@ -5903,7 +5903,16 @@ The custody columns of a node are below `NUMBER_OF_COLUMNS`, by `mem_getCustodyC
 
 `selectColumns` (`Consensus/BeaconApi/Blocks.lean`) also picks the requested sidecars among those that a node holds, for the Beacon API.
 That function reads one block, and keeps the order of its input.
-EthLib has no serving rule for column sidecars by root, nor for blob sidecars, whose protocols the Fulu networking text deprecates.
+EthLib has no serving rule for blob sidecars, whose protocols the Fulu networking text deprecates.
+
+### Serving data columns by root
+
+The [Fulu request by root](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyroot-v1) names a block root and the column indices requested for that block.
+`serveColumnsByRoot` (`Consensus/ReqResp/ColumnServing.lean`) reads the metadata of the sidecars the caller can serve.
+For each requested pair it picks the first held match or skips the pair.
+The response follows request order, and a repeated pair can produce a repeated sidecar.
+`held_and_requested_of_mem_serveColumnsByRoot` (`Consensus/Proofs/ReqResp/ColumnServing.lean`) shows that every served sidecar is held and that the request names its root and index together.
+`isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` proves that the response passes the existing check, and `serveColumnsByRoot_ne_nil_iff` that it is nonempty exactly when the node holds a requested sidecar.
 
 ### The response stream of req/resp
 

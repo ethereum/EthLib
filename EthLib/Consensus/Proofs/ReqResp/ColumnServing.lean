@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ReqResp.Validity
 public import EthLib.Consensus.ReqResp.ColumnServing
+import EthLib.Base.Proofs.List
 import EthLib.Consensus.Proofs.ReqResp.ColumnJoin
 import EthLib.Consensus.Proofs.ReqResp.Serving
 
@@ -136,5 +137,61 @@ theorem isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange
     -- The empty response is the join of no block.
     · exact ColumnJoin.isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars (keys := [])
         .nil nofun nofun (Nat.zero_le _)
+
+section
+
+variable {rootRequest : DataColumnSidecarsByRootRequest preset config}
+  {held : List ResponseSidecar}
+
+/-- Each sidecar served for a request by root is held and has a requested root and index. -/
+theorem held_and_requested_of_mem_serveColumnsByRoot
+    -- The sidecar occurs in the response.
+    {sidecar : ResponseSidecar} (mem : sidecar ∈ serveColumnsByRoot held rootRequest) :
+    -- The node holds the sidecar.
+    sidecar ∈ held ∧
+      -- The request names its block root and column index together.
+      ∃ identifier ∈ rootRequest.data,
+        identifier.blockRoot = sidecar.blockRoot ∧ sidecar.index ∈ identifier.columns.data := by
+  unfold serveColumnsByRoot at mem
+  obtain ⟨identifier, requested, inRow⟩ := List.mem_flatMap.mp mem
+  obtain ⟨index, column, found⟩ := List.mem_filterMap.mp inRow
+  have matched := List.find?_some found
+  have same : identifier.blockRoot = sidecar.blockRoot ∧ sidecar.index = index :=
+    of_decide_eq_true matched
+  exact ⟨List.mem_of_find?_eq_some found, identifier, Array.mem_toList_iff.mp requested, same.1,
+    by simpa only [same.2, Array.mem_toList_iff] using column⟩
+
+/-- The response check accepts the sidecars served for a request by root. -/
+theorem isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot :
+    isValidDataColumnSidecarsByRootResponse rootRequest (serveColumnsByRoot held rootRequest) =
+      true := by
+  rw [Validity.isValidDataColumnSidecarsByRootResponse_iff]
+  refine ⟨?_, fun _ mem => (held_and_requested_of_mem_serveColumnsByRoot mem).2⟩
+  -- Each requested index contributes at most one sidecar to the response.
+  rw [serveColumnsByRoot, List.length_flatMap]
+  refine Base.sum_map_le_sum_map fun identifier _ => ?_
+  rw [← Array.length_toList]
+  exact List.length_filterMap_le _ _
+
+/-- The response is nonempty exactly when the node holds a requested sidecar. -/
+theorem serveColumnsByRoot_ne_nil_iff :
+    -- The node serves at least one sidecar.
+    serveColumnsByRoot held rootRequest ≠ [] ↔
+      -- The node holds a sidecar with a root and index that the request names together.
+      ∃ sidecar ∈ held, ∃ identifier ∈ rootRequest.data,
+        identifier.blockRoot = sidecar.blockRoot ∧ sidecar.index ∈ identifier.columns.data := by
+  constructor
+  · intro nonempty
+    obtain ⟨sidecar, served⟩ := List.exists_mem_of_ne_nil _ nonempty
+    exact ⟨sidecar, held_and_requested_of_mem_serveColumnsByRoot served⟩
+  · rintro ⟨sidecar, available, identifier, requested, root, index⟩ empty
+    unfold serveColumnsByRoot at empty
+    have emptyRow := List.flatMap_eq_nil_iff.mp empty identifier
+      (Array.mem_toList_iff.mpr requested)
+    have missing := List.filterMap_eq_nil_iff.mp emptyRow sidecar.index
+      (Array.mem_toList_iff.mpr index)
+    exact (List.find?_eq_none.mp missing sidecar available) (by simp [root])
+
+end
 
 end EthLib.Consensus.Proofs.ReqResp.ColumnServing

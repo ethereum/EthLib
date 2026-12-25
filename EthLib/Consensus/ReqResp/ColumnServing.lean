@@ -5,11 +5,11 @@ public import EthLib.Consensus.ReqResp.Serving
 /-!
 # `Consensus.ReqResp.ColumnServing`
 
-What a node serves to a request for data column sidecars by range, from Fulu.
+What a node serves to a request for data column sidecars by range or by root, from Fulu.
 
 [EIP-7594] adds the data columns.
 
-The Fulu networking specification gives the rule, §DataColumnSidecarsByRange v1.
+The Fulu networking specification gives the range rule, §DataColumnSidecarsByRange v1.
 
 It does not say what a node serves for a requested column that it does not hold.
 
@@ -77,5 +77,19 @@ def serveColumnsByRange {preset : Preset} (config : Config) (history : ColumnHis
     --
     -- EthLib chooses that the node skips it.
     .sidecars ((blocks.flatMap request.columnRow).filter (·.index ∈ history.columns))
+
+/-- The held data column sidecars named by a request by root.
+
+The caller supplies the metadata of sidecars that the node can serve. -/
+def serveColumnsByRoot {preset : Preset} {config : Config} (held : List ResponseSidecar)
+    (request : DataColumnSidecarsByRootRequest preset config) : List ResponseSidecar :=
+  -- Serve at most one sidecar for each occurrence of a pair in the request.
+  --
+  -- EthLib follows the order of the identifiers and then the order of their column indices.
+  request.data.toList.flatMap fun identifier =>
+    identifier.columns.data.toList.filterMap fun index =>
+      -- Use the first held match for the root and index, and skip the pair if there is none.
+      held.find? fun sidecar => decide (identifier.blockRoot = sidecar.blockRoot ∧
+        sidecar.index = index)
 
 end EthLib.Consensus
