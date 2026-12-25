@@ -2655,8 +2655,8 @@ The price of RETURN and REVERT is `G_zero` of 0 (Yellow Paper Appendix G), and E
 Each adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
 No part of these prices changes with the fork.
 The premise on the fork of REVERT names Byzantium, where EIP-140 adds it.
-Before Byzantium, the byte 0xfd decodes to no such opcode.
-The frame halts out of gas (Yellow Paper §9.4.2) and keeps its starting state and substate.
+Before Byzantium, the fork has no opcode at the byte 0xfd.
+The frame halts out of gas (Yellow Paper section 9.4.2, Exceptional Halting) and keeps its starting state and substate.
 So REVERT short of its price does not revert, and the frame does not keep its gas left.
 EIP-140 §Specification says so: without gas for its price, REVERT has the effect of an out-of-gas exception.
 `logStep_of_gas_lt` (`Proofs/Evm/Instructions/LogData.lean`) states that the step of LOGn fails out of gas, on its charge after its pops.
@@ -2664,7 +2664,7 @@ EIP-140 §Specification says so: without gas for its price, REVERT has the effec
 The rule for REVERT uses it through `revertStep_eq`, which gives the step of REVERT as that of RETURN with the revert error.
 The rule for LOG has no premise that the frame is not static, unlike `Logic.log`.
 The step charges before it checks for a static frame, so it fails out of gas in a static frame too.
-There the Yellow Paper halts by `Z` (§9.4.2) whatever the gas.
+There the Yellow Paper halts by `Z` (Yellow Paper section 9.4.2, Exceptional Halting) whatever the gas.
 Both halts are exceptional and consume all the gas, so only the reported error can differ.
 That error does not abort the run.
 The halt keeps the frame from before the step, without the growth of memory, but the rules state only its state and substate.

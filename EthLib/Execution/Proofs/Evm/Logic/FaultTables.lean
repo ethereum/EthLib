@@ -1604,12 +1604,6 @@ theorem price_short_of_returndatacopy
 
 /-- With the one-counter meter, LOGn short of its price halts the frame.
 
-The price is `G_log` of 375 plus `G_logtopic` of 375 for each topic (Yellow Paper Appendix G).
-
-It adds `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
-
-It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
-
 The frame may be static.
 
 The step is monotone in gas, since it also fails with less gas. -/
@@ -1623,6 +1617,12 @@ theorem price_shortG_of_log {n : Fin 5} {byte : UInt8} {start size : U256} {word
     -- The byte decodes to LOGn.
     (decoded : Op.decode byte = some (.log n))
     -- The frame holds less gas than the price of the log plus the growth of memory.
+    --
+    -- The price is `G_log` of 375, plus `G_logtopic` of 375 per topic (Yellow Paper Appendix G).
+    --
+    -- It adds `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
+    --
+    -- It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
     (hgas : gas < logCost n.val size + (extendMemory memory.size [(start, size)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
@@ -1634,7 +1634,9 @@ theorem price_shortG_of_log {n : Fin 5} {byte : UInt8} {start size : U256} {word
     rw [← hlen] at hgas
     -- The step charges before it checks for a static frame, and the charge fails.
     --
-    -- In a static frame, the Yellow Paper halts by `Z` (§9.4.2) whatever the gas.
+    -- In a static frame, the Yellow Paper halts by `Z` whatever the gas.
+    --
+    -- Yellow Paper section 9.4.2, Exceptional Halting, defines `Z`.
     rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode decoded (Fork.frontier_le _))
       (instruction_log n), ← hlen, logStep_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
     rfl
@@ -1732,7 +1734,7 @@ theorem price_shortG_of_revert
     (hbyte : code[pc] = 0xfd)
     -- The frame holds less gas than the price of the growth of memory.
     --
-    -- EIP-140 §Specification sets the price of RETURN.
+    -- EIP-140 §Specification gives REVERT the price of RETURN.
     (hgas : gas < (extendMemory memory.size [(start, size)]).cost) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
