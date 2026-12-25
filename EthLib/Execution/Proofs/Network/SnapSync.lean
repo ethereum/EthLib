@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Network.SnapSync
 public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 public import EthLib.Execution.Proofs.Blocks.Replay
+import EthLib.Execution.Proofs.State.Root
 
 /-!
 # Proofs: what a node on snap/2 downloads is right at its last pivot
@@ -11,9 +12,11 @@ EthLib chooses to apply each entry of a list, even at an account that the node l
 
 Each field there is then right or unset, so a later download only has to add.
 
-The theorem assumes that the account of a slot comes before the slot, or with it.
+The node must write the account of a slot before the slot, or with it.
 
 Without that, an entry can delete the slots that the node holds at an account that it lacks.
+
+When the node holds every address and every slot, its state root is that of the last pivot.
 
 Sources: Synchronization Algorithm of [EIP-8189][eip8189] and of [snap][snap].
 
@@ -196,7 +199,7 @@ private theorem Synced.writePart {state part pivot : State} {account more : Addr
       exact fun empty => noEmpty address (partOf.accounts address _ (found.trans empty))
     | none => exact h.noEmpty address
 
-/-- The last change of a field is its value on every base, and no change leaves the base. -/
+/-- A field that a list sets has the same value on any base, and another stays right or unset. -/
 private theorem getD_or {α : Type} {last : Option α} {held right unset : α}
     (h : held = right ∨ held = unset) :
     last.getD held = last.getD right ∨ last.getD held = unset := by
@@ -246,7 +249,9 @@ private theorem Synced.applyAccessList {pre post state : State} (builder : Acces
 
 /-- From Glamsterdam, each account and each slot that a node downloaded is right at its last pivot.
 
-The parts may come in any order, with the account of a slot before the slot or with it.
+The parts may come in any order, but the account of a slot must come before the slot, or with it.
+
+snap does not fix this order of writes, so EthLib requires it of the node.
 
 A download only adds, so nothing that the lists wrote before has to be deleted.
 
@@ -260,7 +265,6 @@ theorem agreesOn_snapSync
     -- Each block passes its transition on the chain after the blocks before it.
     (run : ChainRunTo first blocks last)
     -- The next four are assumed of the state of the first pivot, as on mainnet.
-    --
     -- No account there is empty.
     (noEmpty : first.state.NoEmptyAccount)
     -- No empty or absent account there holds a word of storage other than 0.
@@ -294,16 +298,17 @@ theorem agreesOn_snapSync
     (parts : ∀ i bal part pivot, moves[i]? = some (bal, part) →
       ChainRunTo first (blocks.take (i + 1)) pivot →
         part.PartOf (account (i + 1)) (slot (i + 1)) pivot.state)
-    -- The node downloads the account of a slot before the slot, or with it.
-    (owned : ∀ i address key, slot i address key → ∃ j ≤ i, account j address) :
+    -- Up to the last pivot, the node writes the account of a slot before the slot, or with it.
+    (owned : ∀ i ≤ blocks.length, ∀ address key, slot i address key →
+      ∃ j ≤ i, account j address) :
     -- Case 1: what the node downloaded at some block is as in the state of the last pivot.
     (snapSync held moves).AgreesOn (fun address => ∃ i ≤ blocks.length, account i address)
         (fun address key => ∃ i ≤ blocks.length, slot i address key) last.state ∨
       -- Case 2: take a position `i` of the run, with the block `block`.
       ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
-        (part : State) (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
         -- The list given for that block is `bal`.
-        moves[i]? = some (bal, part) ∧
+        (moves.map Prod.fst)[i]? = some bal ∧
         -- The blocks before it lead from the first pivot to `before`.
         ChainRunTo first (blocks.take i) before ∧
         -- That list and the one that the block built on `before` are a Keccak-256 collision.
@@ -311,7 +316,7 @@ theorem agreesOn_snapSync
   -- Take what the node holds at a pivot, and the downloads after it.
   have all : ∀ {known : Address → Prop} {knownSlots : Address → Bytes32 → Prop},
       Synced known knownSlots held first.state →
-      (∀ i address key, slot (i + 1) address key →
+      (∀ i < blocks.length, ∀ address key, slot (i + 1) address key →
         known address ∨ ∃ j ≤ i, account (j + 1) address) →
       (snapSync held moves).AgreesOn
           (fun address => known address ∨ ∃ i < blocks.length, account (i + 1) address)
@@ -319,8 +324,8 @@ theorem agreesOn_snapSync
             knownSlots address key ∨ ∃ i < blocks.length, slot (i + 1) address key)
           last.state ∨
         ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
-          (part : State) (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
-          moves[i]? = some (bal, part) ∧ ChainRunTo first (blocks.take i) before ∧
+          (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+          (moves.map Prod.fst)[i]? = some bal ∧ ChainRunTo first (blocks.take i) before ∧
           CollidesWithBuilt before block bal := by
     clear start owned
     induction run generalizing held moves account slot with
@@ -338,44 +343,70 @@ theorem agreesOn_snapSync
         intro known knownSlots h owned
         obtain ⟨hashes, output, hhashes, hbody, hhash, rebuilt⟩ :=
           stateTransition_rebuild_of_wipeAllowed hFork hcode hdelegations wipes transition
-        rcases agreesOn_applyAccessList_of_stateTransition hFork noEmpty noStorage hcode
-          hdelegations wipes transition hbal h.owned h.agrees with agrees | collided
-        · rcases BlockAccessList.hash_binding hbal hhash with
-            rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
-          · -- The block keeps each premise on the state, so the rest of the run meets them too.
-            have noEmptyPost := stateTransition_noEmptyAccount paris noEmpty transition
-            have ready := rebuildReady_stateTransition (Nat.le_trans (by decide) hFork)
-              (.start hcode hdelegations) transition
-            have next := (h.applyAccessList _ agrees rebuilt).writePart
-              (parts 0 _ _ _ rfl (.cons checkSeal transition (.nil _))) noEmptyPost
-              fun address key asked => (owned 0 address key asked).imp_right
+        rcases BlockAccessList.hash_binding hbal hhash with
+          rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
+        · -- The list is the one that the block built, so the two do not collide.
+          have agrees := (agreesOn_applyAccessList_of_stateTransition hFork noEmpty noStorage
+            hcode hdelegations wipes transition hbal h.owned h.agrees).resolve_right
+            (not_collidesWithBuilt_build hhashes hbody)
+          -- The block keeps each premise on the state, so the rest of the run meets them too.
+          have noEmptyPost := stateTransition_noEmptyAccount paris noEmpty transition
+          have ready := rebuildReady_stateTransition (Nat.le_trans (by decide) hFork)
+            (.start hcode hdelegations) transition
+          have next := (h.applyAccessList _ agrees rebuilt).writePart
+            (parts 0 _ _ _ rfl (.cons checkSeal transition (.nil _))) noEmptyPost
+            fun address key asked =>
+              (owned 0 (Nat.zero_lt_succ _) address key asked).imp_right
                 fun ⟨j, le, found⟩ => Nat.le_zero.mp le ▸ found
-            refine (ih (account := fun i => account (i + 1)) (slot := fun i => slot (i + 1))
-              noEmptyPost (emptyAccountsHoldNoStorage_stateTransition paris noStorage transition)
-              ready.code ready.delegations rest (fun i fork block before found first =>
-                hwipes (i + 1) fork block before found (.cons checkSeal transition first))
-              (fun i bal part pivot found first =>
-                parts (i + 1) bal part pivot found (.cons checkSeal transition first)) next
-              fun i address key asked => ?_).imp (fun agrees => ?_) ?_
-            · rcases owned (i + 1) address key asked with old | ⟨_ | j, le, found⟩
-              · exact .inl (.inl old)
-              · exact .inl (.inr found)
-              · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
-            · simp only [List.length_cons, Nat.exists_lt_succ_left, ← or_assoc]
-              exact agrees
-            · rintro ⟨i, _, _, _, _, _, found, given, first, collided⟩
-              exact ⟨i + 1, _, _, _, _, _, found, given, .cons checkSeal transition first,
-                collided⟩
-          · exact .inr ⟨0, _, _, _, _, _, rfl, rfl, .nil _, hashes, output, bytes, built, hhashes,
-              hbody, hbytes, hbuilt, hcollide⟩
-        · exact .inr ⟨0, _, _, _, _, _, rfl, rfl, .nil _, collided⟩
+          refine (ih (account := fun i => account (i + 1)) (slot := fun i => slot (i + 1))
+            noEmptyPost (emptyAccountsHoldNoStorage_stateTransition paris noStorage transition)
+            ready.code ready.delegations rest (fun i fork block before found first =>
+              hwipes (i + 1) fork block before found (.cons checkSeal transition first))
+            (fun i bal part pivot found first =>
+              parts (i + 1) bal part pivot found (.cons checkSeal transition first)) next
+            fun i inside address key asked => ?_).imp (fun agrees => ?_) ?_
+          · rcases owned (i + 1) (Nat.succ_lt_succ inside) address key asked with
+              old | ⟨_ | j, le, found⟩
+            · exact .inl (.inl old)
+            · exact .inl (.inr found)
+            · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
+          · simp only [List.length_cons, Nat.exists_lt_succ_left, ← or_assoc]
+            exact agrees
+          · rintro ⟨i, _, _, _, _, found, given, first, collided⟩
+            exact ⟨i + 1, _, _, _, _, found, given, .cons checkSeal transition first, collided⟩
+        · exact .inr ⟨0, _, _, _, _, rfl, rfl, .nil _, hashes, output, bytes, built, hhashes,
+            hbody, hbytes, hbuilt, hcollide⟩
   refine (all (synced_of_partOf start noEmpty fun address key asked => ?_)
-    fun i address key asked => ?_).imp_left fun agrees => ?_
-  · obtain ⟨j, le, found⟩ := owned 0 address key asked
+    fun i inside address key asked => ?_).imp_left fun agrees => ?_
+  · obtain ⟨j, le, found⟩ := owned 0 (Nat.zero_le _) address key asked
     exact Nat.le_zero.mp le ▸ found
-  · rcases owned (i + 1) address key asked with ⟨_ | j, le, found⟩
+  · rcases owned (i + 1) inside address key asked with ⟨_ | j, le, found⟩
     · exact .inl found
     · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
   · simpa only [← Nat.lt_succ_iff, Nat.exists_lt_succ_left] using agrees
 
 end EthLib.Execution.Network
+
+namespace EthLib.Execution.State
+
+open EthLib.Base
+
+/-! ## The state root at the last pivot -/
+
+/-- Two states that agree at every address, and at each slot of an account of the second, have one
+root. -/
+theorem stateRoot_eq_of_agreesOn (hash : ByteArray → Hash32) {state other : State}
+    {account : Address → Prop} {slot : Address → Bytes32 → Prop}
+    -- The two states agree on the addresses `account` and the slots `slot`.
+    (agrees : state.AgreesOn account slot other)
+    -- The addresses are all of them.
+    (accounts : ∀ address, account address)
+    -- The slots are all those at each account of `other`.
+    (slots : ∀ address ∈ other.accounts, ∀ key, slot address key) :
+    -- The two state roots are equal, or fail with the same error.
+    stateRoot hash state = stateRoot hash other :=
+  (stateRoot_congr hash (fun address => agrees.account address (accounts address))
+    fun address held key => by
+      simpa only [getD_storage] using agrees.slot address key (slots address held key)).symm
+
+end EthLib.Execution.State

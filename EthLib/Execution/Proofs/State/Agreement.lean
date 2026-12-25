@@ -39,7 +39,7 @@ structure State.AgreesOn (account : Address → Prop) (slot : Address → Bytes3
 
 Outside the two sets, it may hold some accounts and words of the other state.
 
-Their codes may differ. -/
+The two states may hold different codes. -/
 structure State.PartOf (account : Address → Prop) (slot : Address → Bytes32 → Prop)
     (part whole : State) : Prop where
   /-- Each account of the part is the one of the whole state. -/

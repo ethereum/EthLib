@@ -32,7 +32,9 @@ The part has accounts, words of storage and codes of the state at the pivot.
 
 On the wire, it comes in AccountRange, StorageRanges and ByteCodes answers.
 
-EthLib chooses to add only: an account or a word that the part lacks stays as it is. -/
+EthLib chooses to add only: an account or a word that the part lacks stays as it is.
+
+EthLib does not check the codes of the part against their hashes here. -/
 def writePart (state part : State) : State :=
   -- EthLib writes the part as the writes of a block that deletes and wipes nothing.
   BlockState.applyChanges
@@ -42,11 +44,15 @@ def writePart (state part : State) : State :=
       codeWrites := part.code
       storageClears := ∅ }
 
-/-- The state of a node on snap/2 after its pivot moved over some blocks, and not the protocol.
+/-- The state of a node on snap/2 after its pivot moved over some blocks.
 
-`held` is what the node downloaded at its first pivot.
+It models the state that the node holds, and not the messages.
+
+The node starts with what it downloaded at its first pivot.
 
 Each move has the list of the next block and what the node downloads there, which may be empty.
+
+So the answers that the node writes at one pivot form one part.
 
 EthLib chooses to apply each entry of a list, even at an account that the node lacks. -/
 def snapSync (held : State) (moves : List (BlockAccessList × State)) : State :=
@@ -54,7 +60,7 @@ def snapSync (held : State) (moves : List (BlockAccessList × State)) : State :=
   --
   -- snap applies the state diff to the partial flat state.
   --
-  -- EthLib applies the whole list, so an account that the node lacks reads as the empty one.
+  -- EthLib applies the whole list, so it starts from the empty account where the node lacks one.
   moves.foldl (fun state (bal, part) => writePart (applyAccessList state bal) part) held
 
 end EthLib.Execution.Network

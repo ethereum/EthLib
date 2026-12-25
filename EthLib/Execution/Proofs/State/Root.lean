@@ -3,7 +3,6 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.State.Root
 public import EthLib.Execution.State.Tracker
-public import EthLib.Execution.Proofs.State.Agreement
 public import EthLib.Execution.Proofs.Trie.Binding
 import EthLib.Execution.Proofs.State.Account
 
@@ -107,17 +106,6 @@ theorem stateRoot_congr (hash : ByteArray → Hash32) {state1 state2 : State}
       (Option.isSome_of_mem (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member))
     rw [storageRoot_congr hash (words entry.1 held)]
   rw [stateRoot_eq, stateRoot_eq, entries]
-
-/-- Two states that agree at every address and at every slot of an account have the same root. -/
-theorem State.AgreesOn.stateRoot_eq (hash : ByteArray → Hash32) {state other : State}
-    {account : Address → Prop} {slot : Address → Bytes32 → Prop}
-    (agrees : state.AgreesOn account slot other)
-    (accounts : ∀ address, account address)
-    (slots : ∀ address ∈ other.accounts, ∀ key, slot address key) :
-    stateRoot hash state = stateRoot hash other :=
-  (stateRoot_congr hash (fun address => agrees.account address (accounts address))
-    fun address held key => by
-      simpa only [getD_storage] using agrees.slot address key (slots address held key)).symm
 
 /-! ## Zero words and the empty state -/
 
