@@ -88,7 +88,7 @@ Not yet released.
   LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas (Yellow Paper section 9.4.2, Exceptional Halting).
   No existing statement changes.
 
-- In Lean, what a node takes from an accepted snap answer, AccountRange or StorageRanges, is a part of the state whose root was checked.
+- In Lean, what a node takes from an accepted snap answer, AccountRange or StorageRanges, is a part of the state whose root was checked ([#7325](https://github.com/ethereum/EthLib/pull/7325)).
   The only other case is a Keccak-256 collision at an address or a slot key that the answer covers.
   It is one of two trie nodes, of two addresses or of two slot keys (`CollidesInRange`, new, `Execution/Proofs/Network/SnapRangePart.lean`).
   At each covered address, the answer has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, new, same file).
