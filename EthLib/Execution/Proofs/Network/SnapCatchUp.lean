@@ -35,9 +35,9 @@ open EthLib.Execution.State
 open EthLib.Execution.Transactions
 open EthLib.Serialization.Rlp
 
-/-- An applied entry of an answer is a Keccak-256 collision with the list that its block builds.
+/-- An entry of an answer is a Keccak-256 collision with the list that its block builds.
 
-The applied entries are those before the first list that the peer does not have. -/
+The entry stands before the first list that the peer does not have. -/
 def AnswerCollides (chain : BlockChain) (blocks : List ((fork : Fork) × Block fork Transaction))
     (lists : List Encoded) : Prop :=
   ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (entry : Encoded)

@@ -53,8 +53,6 @@ The number tells the node from which block to ask again. -/
 def catchUp (state : State) (expected : List Hash32) (lists : List Encoded) :
     Except CatchUpError (State × Nat) := do
   -- EIP-8189, §Validation: each list must have the hash in the header of its block.
-  --
-  -- EthLib chooses to refuse the whole answer when one list has another hash.
   ensure (accessListsAnswer expected lists) .wrongAnswer
   -- Each list is read from the bytes that the check hashed.
   let bals : List BlockAccessList ← (listsBeforeGap lists).mapM fun entry =>

@@ -5479,8 +5479,7 @@ Nor does one cover a reorganization past the pivot, which EIP-8189 handles after
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
 `ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
 Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them.
-By induction, a run of such blocks keeps them too.
-Three theorems show this for one block: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
+Three theorems show this for one block, and applied block by block they cover a run: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
 The hypothesis on wiped storage is on each block, so it stays an assumption on the blocks of the next answer.
 After an answer that holds a collision, no theorem speaks of the part that the node holds.
 The paragraphs on snap/2 under A2 explain the hypotheses on the state and on wiped storage.
