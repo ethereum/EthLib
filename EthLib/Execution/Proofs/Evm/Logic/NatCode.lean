@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Evm.Machine.Memory
 
 A proof about a code needs facts about its bytes.
 
-These are its size, the byte at a position, the data of a PUSH and its valid jump destinations.
+These are its size, the byte at a position, PUSH data, opcode positions and valid jump destinations.
 
 On a literal array, such a fact costs time that grows with the position.
 
@@ -250,5 +250,22 @@ theorem shiftRight_mod_two_pow (n s w W : Nat) (h : s + w ≤ W) :
   by_cases hi : i < w
   · simp [hi, show s + i < W by omega]
   · simp [hi]
+
+/-! ## The opcode positions -/
+
+/-- The opcode positions from `pc`, in at most `fuel` opcodes, read from the number. -/
+def positionsFrom (n size : Nat) : (fuel pc : Nat) → List Nat
+  | 0, _ => []
+  | fuel + 1, pc =>
+    -- List `pc` while it is inside the code, then walk on from the next opcode.
+    if pc < size then pc :: positionsFrom n size fuel (nextPc n size pc) else []
+
+/-- From any start and fuel, the opcode positions of the stored code are those of the walk. -/
+theorem opcodePositionsFrom_ofNat (n size : Nat) :
+    ∀ fuel pc, opcodePositionsFrom (ofNat n size) fuel pc = positionsFrom n size fuel pc
+  | 0, _ => rfl
+  | fuel + 1, pc => by
+    rw [opcodePositionsFrom, positionsFrom, size_ofNat, nextOpcode_ofNat,
+      opcodePositionsFrom_ofNat n size fuel]
 
 end EthLib.Execution.Evm.Logic.NatCode

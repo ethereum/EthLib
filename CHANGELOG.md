@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the opcode positions of a code stored as one number can be read from that number ([#7308](https://github.com/ethereum/EthLib/pull/7308)).
+  `NatCode.positionsFrom` (new, `Execution/Proofs/Evm/Logic/NatCode.lean`) walks the opcodes on the number.
+  `NatCode.opcodePositionsFrom_ofNat` (new, same file) states that, from any start and fuel, they are the opcode positions of the stored code.
+  The four request contracts prove their `supportedCode_CODE` through it, which cuts the kernel time of these proofs.
+  No existing statement changes.
+
 - In Lean, `ChainRunTo.agreesOn_foldl_applyAccessList` (new, `Execution/Proofs/Blocks/AccessListChain.lean`) is about the block access lists of a run of blocks from Glamsterdam ([#7307](https://github.com/ethereum/EthLib/pull/7307)).
   A node on snap/2 applies the lists of the blocks that it missed, in block order.
   The part of the state that it holds then agrees with the state after the run.

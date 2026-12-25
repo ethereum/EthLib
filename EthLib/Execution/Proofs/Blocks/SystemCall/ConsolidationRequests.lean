@@ -101,6 +101,9 @@ def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 414
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
 theorem supportedCode_CODE : SupportedCode CODE = true := by
+  -- Read the positions and bytes from the number, where a byte costs about the same anywhere.
+  simp only [CODE, SupportedCode, opcodePositions, NatCode.size_ofNat,
+    NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-! ## The operations -/
