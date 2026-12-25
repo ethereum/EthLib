@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the check for supported opcodes of a code stored as one number can read every byte from that number.
+  `supportedCode_ofNat` (new, `Execution/Proofs/Evm/Logic/MeterReach.lean`) states that `SupportedCode` of such a code is that check on the positions of `NatCode.positionsFrom`.
+  `NatCode.positionsFrom` (new, `Execution/Proofs/Evm/Logic/NatCode.lean`) walks the opcodes on the number.
+  `NatCode.opcodePositionsFrom_ofNat` (new, same file) states that they are the opcode positions of the code.
+  The four request contracts prove their `supportedCode_CODE` through it.
+  No existing statement changes.
+
 - In Lean, `ChainRunTo.agreesOn_foldl_applyAccessList` (new, `Execution/Proofs/Blocks/AccessListChain.lean`) is about the block access lists of a run of blocks from Glamsterdam ([#7307](https://github.com/ethereum/EthLib/pull/7307)).
   A node on snap/2 applies the lists of the blocks that it missed, in block order.
   The part of the state that it holds then agrees with the state after the run.
