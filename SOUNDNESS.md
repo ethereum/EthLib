@@ -5907,11 +5907,12 @@ EthLib has no serving rule for blob sidecars, whose protocols the Fulu networkin
 
 ### Serving data columns by root
 
-The [Fulu request by root](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyroot-v1) names a block root and the column indices requested for that block.
+The [Fulu request by root](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyroot-v1) names a list of block roots, each with the column indices requested for that block.
 `serveColumnsByRoot` (`Consensus/ReqResp/ColumnServing.lean`) reads the metadata of the sidecars the caller can serve.
 For each requested pair it picks the first held match or skips the pair.
 The response follows request order, and a repeated pair can produce a repeated sidecar.
 `held_and_requested_of_mem_serveColumnsByRoot` (`Consensus/Proofs/ReqResp/ColumnServing.lean`) shows that every served sidecar is held and that the request names its root and index together.
+`exists_mem_serveColumnsByRoot_of_held` shows the converse: for each requested pair that the node holds, it serves a sidecar with that root and index.
 `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` proves that the response passes the existing check, and `serveColumnsByRoot_ne_nil_iff` that it is nonempty exactly when the node holds a requested sidecar.
 
 ### The response stream of req/resp

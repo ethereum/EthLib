@@ -173,6 +173,32 @@ theorem isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot :
   rw [← Array.length_toList]
   exact List.length_filterMap_le _ _
 
+/-- For each requested pair that the node holds, it serves a sidecar with that root and index.
+
+The served sidecar is the first held one with that root and index, so it may differ in slot. -/
+theorem exists_mem_serveColumnsByRoot_of_held
+    -- The node holds the sidecar.
+    {sidecar : ResponseSidecar} (available : sidecar ∈ held)
+    -- An identifier of the request.
+    {identifier : DataColumnsByRootIdentifier preset} (requested : identifier ∈ rootRequest.data)
+    -- The identifier has the root of the sidecar.
+    (root : identifier.blockRoot = sidecar.blockRoot)
+    -- The identifier names the index of the sidecar.
+    (index : sidecar.index ∈ identifier.columns.data) :
+    -- The response has a sidecar with the same root and index.
+    ∃ served ∈ serveColumnsByRoot held rootRequest,
+      served.blockRoot = sidecar.blockRoot ∧ served.index = sidecar.index := by
+  obtain ⟨served, found⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome.mpr ⟨sidecar, available, by simp [root]⟩ :
+      (held.find? fun other => decide (identifier.blockRoot = other.blockRoot ∧
+        other.index = sidecar.index)).isSome)
+  have matched := List.find?_some found
+  have same : identifier.blockRoot = served.blockRoot ∧ served.index = sidecar.index :=
+    of_decide_eq_true matched
+  refine ⟨served, ?_, same.1 ▸ root, same.2⟩
+  exact List.mem_flatMap.mpr ⟨identifier, Array.mem_toList_iff.mpr requested,
+    List.mem_filterMap.mpr ⟨sidecar.index, Array.mem_toList_iff.mpr index, found⟩⟩
+
 /-- The response is nonempty exactly when the node holds a requested sidecar. -/
 theorem serveColumnsByRoot_ne_nil_iff :
     -- The node serves at least one sidecar.
@@ -184,13 +210,10 @@ theorem serveColumnsByRoot_ne_nil_iff :
   · intro nonempty
     obtain ⟨sidecar, served⟩ := List.exists_mem_of_ne_nil _ nonempty
     exact ⟨sidecar, held_and_requested_of_mem_serveColumnsByRoot served⟩
-  · rintro ⟨sidecar, available, identifier, requested, root, index⟩ empty
-    unfold serveColumnsByRoot at empty
-    have emptyRow := List.flatMap_eq_nil_iff.mp empty identifier
-      (Array.mem_toList_iff.mpr requested)
-    have missing := List.filterMap_eq_nil_iff.mp emptyRow sidecar.index
-      (Array.mem_toList_iff.mpr index)
-    exact (List.find?_eq_none.mp missing sidecar available) (by simp [root])
+  · rintro ⟨sidecar, available, identifier, requested, root, index⟩
+    obtain ⟨served, mem, -⟩ :=
+      exists_mem_serveColumnsByRoot_of_held available requested root index
+    exact List.ne_nil_of_mem mem
 
 end
 
