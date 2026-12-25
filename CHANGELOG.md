@@ -9,14 +9,15 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, the chain from the anchor block to any node of a fork choice store meets the hypotheses of the serving rule for envelopes by range ([#7314](https://github.com/ethereum/EthLib/pull/7314)).
+- In Lean, from Gloas, the chain from the anchor block to any node of a fork choice store has the shape that the serving rule for envelopes by range takes ([#7314](https://github.com/ethereum/EthLib/pull/7314)).
   `Store.Reachable.getAncestorRoots_committed` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the chain from the anchor block to any fork choice node of a reachable store, in the form that `chainPayloads` takes.
   The slots of that chain increase, and a payload is part of the chain exactly when its block is a full ancestor of that node.
   The bids of the chain link when each state of the store names hashes of the bid of its block.
   `Store.Reachable.isPayloadVerified_of_isAncestor_full` (new, same file) proves that the store has verified the payload of each full ancestor below a fork choice node.
   Both theorems need an anchor block that is not after the anchor state.
   `payloadsOnChain_eq_chainPayloads` (new, same file) is about an optimistic store that knows the blocks of the chain.
-  It picks the same payloads if the bids link and, when a block is below the head, any expected hash is a hash of the bid of the head.
+  It picks the roots of the same payloads if the bids link above the oldest block.
+  When a block is below the head, any expected hash must be a hash of the bid of the head.
   `bidParentHash_of_stateTransition` (now public, `Consensus/Proofs/ForkChoice/Reachable.lean`) states that a block builds on a hash of its parent's bid, if the state before the block names such hashes.
   No existing statement changes.
 

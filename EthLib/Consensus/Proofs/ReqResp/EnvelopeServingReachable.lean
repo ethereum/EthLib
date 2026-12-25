@@ -32,7 +32,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## The chain of a node -/
 
-/-- Along a chain of known blocks up to a node, the walk back from the node reaches each block.
+/-- Along a chain of known blocks up to a node, the walk back from the node reaches the first block.
 
 The walk reaches a block as full exactly when the payload of the block is part of the chain. -/
 private theorem getAncestor_full_iff_mem_chainPayloads {node : ForkChoiceNode}
@@ -157,7 +157,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
       --
       -- A reachable store has this property when the anchor state has it for the anchor block.
       --
-      -- Unlike linked bids, it needs no premise on the parent root of the anchor block.
+      -- Unlike the linked-bids invariant, it needs no premise on the parent root of the anchor.
       (store.StatesKeepBidHashes →
         -- Each bid builds on the payload of the block before, or on the one that block builds on.
         committed.IsChain fun a b => b.parentHash = a.blockHash ∨ b.parentHash = a.parentHash) := by
@@ -238,11 +238,13 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
 
 /-- From Gloas, a reachable store has verified the payload of each full ancestor below a node.
 
-The node itself is left out, since a store starts without the payload of its anchor block. -/
+The node itself is left out: a full node need not have a verified payload.
+
+The anchor block, or a block whose envelope has not arrived, has none. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_full
     {node : ForkChoiceNode} {root : Root}
     -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
+    (gloas : .glamsterdam ≤ fork)
     -- The anchor block slot does not exceed the anchor state slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The store is reachable from the anchor state and anchor block.
@@ -293,12 +295,11 @@ With no expected hash, the head counts as full.
 
 With an expected hash, the head counts as full exactly when that is the block hash of its bid.
 
-The expected hash decides, since the type lets a bid name one hash as its parent hash and its own.
--/
+The expected hash decides, since the type lets a bid name one hash as its parent and block hash. -/
 theorem payloadsOnChain_eq_chainPayloads {optimistic : OptimisticStore preset fork}
     {below : List ResponseEnvelope} {head : ResponseEnvelope} {expected : Option Hash32}
     -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
+    (gloas : .glamsterdam ≤ fork)
     -- The optimistic store knows the block of each entry, whose bid has the hashes of the entry.
     (read : ∀ payload ∈ below ++ [head], ∃ block,
       optimistic.blocks[payload.beaconBlockRoot]? = some block ∧

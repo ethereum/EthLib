@@ -5718,7 +5718,7 @@ It keeps the payload of the head when the head is full.
 `mem_chainPayloads_iff` states that rule, and `chainPayloads_sublist` that the payloads keep the order of the blocks.
 `OptimisticStore.payloadsOnChain` (`Consensus/ForkChoice/OptimisticSync.lean`) picks the payloads of a chain too.
 It reads the roots of blocks in an optimistic store, newest first, and takes an expected hash in place of the status of the head.
-`payloadsOnChain_eq_chainPayloads` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that both functions pick the same payloads of a chain whose bids link above the oldest block.
+`payloadsOnChain_eq_chainPayloads` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that both functions pick the same payloads of a chain whose bids link above the oldest block, as roots for the optimistic store.
 The optimistic store must know each block of that chain.
 With no expected hash, the head counts as full.
 With an expected hash, the head counts as full exactly when that hash is the block hash of its bid.
