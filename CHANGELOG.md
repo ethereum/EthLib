@@ -41,7 +41,7 @@ Not yet released.
   For any block, `BlockRecord.sum_blobGasUsed_receiptInfos` (new, same file) gives their blob gas as `GAS_PER_BLOB` per versioned hash, and `BlockRecord.sum_blobFee_receiptInfos` (new, same file) their blob fees as that gas times the price.
   `sum_calculateTotalBlobGas` (new, `Execution/Proofs/Blocks/ExcessBlobGas.lean`) gives the blob gas of a block's transactions in the same form.
 
-- In Lean, from Gloas, a builder keeps its payout address along any chain of steps, until a new builder takes its position.
+- In Lean, from Gloas, a builder keeps its payout address along any chain of steps, until a new builder takes its position ([#7301](https://github.com/ethereum/EthLib/pull/7301)).
   So no top-up in a block changes the address that a builder is paid at, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups) promises.
   `builder_kept_or_replaced_of_chainSteps` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) proves it, and that only the balance and the withdrawable epoch of the builder change.
   `BuilderReplaced` (new, same file) states what holds when a new builder takes the position.
@@ -50,6 +50,7 @@ Not yet released.
   `getBuildersSweepWithdrawals_address_of_chainSteps` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) joins the two for the sweep of a state of the chain.
   `BuilderRegistryStep` (new, same file) states what a block does to the registry of builders, and the proofs on the keys of builders now read it.
   No existing public statement changes.
+
 - In Lean, a call from a sender at the nonce `2^64 - 1` makes the whole `eth_simulateV1` request return an error ([#7295](https://github.com/ethereum/EthLib/pull/7295)).
   This holds with validation or without, as the [notes of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#nonce-limit) require.
   `ChainView.simulateCallState` (new, `Execution/Proofs/Rpc/SimulateBlocks.lean`) gives the state just before a call of the request, after the earlier blocks, the gap blocks and the earlier calls.
