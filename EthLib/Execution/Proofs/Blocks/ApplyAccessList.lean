@@ -216,7 +216,7 @@ theorem getD_getAccountOptional_applyAccessList {state : State} {bal : BlockAcce
     · simp [here, BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
         BlockAccessList.codeHashAfter, BlockAccessList.entry?]
 
-/-- No list leaves an empty account at an address where the state held none. -/
+/-- No list leaves an empty account at an address where the state held no empty account. -/
 theorem getAccountOptional_applyAccessList_ne_empty {state : State} (bal : BlockAccessList)
     {address : Address} (noEmpty : state.getAccountOptional address ≠ some EMPTY_ACCOUNT) :
     (applyAccessList state bal).getAccountOptional address ≠ some EMPTY_ACCOUNT := by
@@ -230,21 +230,6 @@ theorem getAccountOptional_applyAccessList_ne_empty {state : State} (bal : Block
     · split <;> simp_all
     · exact noEmpty
 
-/-- A list with no entry at an address keeps the account there. -/
-private theorem getAccountOptional_foldl_of_entry?_eq_none {state : State} {bal : BlockAccessList}
-    {address : Address} (absent : bal.entry? address = none) :
-    (bal.foldl applyAccountChanges state).getAccountOptional address =
-      state.getAccountOptional address := by
-  induction bal generalizing state with
-  | nil => rfl
-  | cons changes rest ih =>
-    have other : changes.address ≠ address := by
-      simpa using List.find?_eq_none.mp absent changes List.mem_cons_self
-    have absent : BlockAccessList.entry? rest address = none :=
-      List.find?_eq_none.mpr fun entry member =>
-        List.find?_eq_none.mp absent entry (.tail _ member)
-    rw [List.foldl_cons, ih absent, getAccountOptional_applyAccountChanges, ite_eq_right other]
-
 /-- A list with distinct addresses and slots gives each key its last word in the list.
 
 A key with no change keeps its word, but the list leaves no word at an account that it deletes. -/
@@ -256,9 +241,10 @@ theorem getStorage_applyAccessList {state : State} {bal : BlockAccessList}
     (address : Address) (key : Bytes32) :
     -- The word at a key after the list is as below.
     (applyAccessList state bal).getStorage address key =
-      -- It is 0 when the list names the address and leaves no account there.
-      if (bal.entry? address).isSome ∧
-        (applyAccessList state bal).getAccountOptional address = none then 0
+      -- It is 0 when the entry of the address leaves its account empty.
+      if (bal.entry? address).map
+          (·.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT)) =
+        some EMPTY_ACCOUNT then 0
       -- Else it is the last word in the list, or else the word before.
       else bal.storageAfter address key (state.getStorage address key) := by
   unfold applyAccessList
@@ -271,13 +257,15 @@ theorem getStorage_applyAccessList {state : State} {bal : BlockAccessList}
     by_cases here : changes.address = address
     · subst here
       obtain ⟨found, absent⟩ := entry?_cons_self addresses
-      rw [getAccountOptional_foldl_of_entry?_eq_none absent, getAccountOptional_applyAccountChanges]
       by_cases empty : changes.accountAfter ((state.getAccountOptional changes.address).getD
         EMPTY_ACCOUNT) = EMPTY_ACCOUNT <;>
         simp [BlockAccessList.storageAfter, absent, found, empty]
-    · simp [here, BlockAccessList.storageAfter, BlockAccessList.entry?]
+    · simp [here, BlockAccessList.storageAfter, BlockAccessList.entry?,
+        getAccountOptional_applyAccountChanges]
 
-/-- After any list, an address whose code the state held still has its code there. -/
+/-- After any list, the state holds the code of the account at an address.
+
+It needs the state before to hold the code of the account there, if it had one. -/
 theorem exists_getCode_applyAccessList {state : State} (bal : BlockAccessList) {address : Address}
     {account : Account}
     -- The state holds the code of the account at the address, if there is one.
@@ -357,6 +345,25 @@ def CollidesWithBuilt {fork : Fork} (chain : BlockChain) (block : Block fork Tra
     -- The two encodings differ, and Keccak-256 gives them the same hash.
     IsCollision keccak256 (bytes, built)
 
+/-- The list that the block builds is no collision with that list, so the case can fail. -/
+theorem not_collidesWithBuilt_build {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {hashes : List Hash32} {output : BlockOutput fork}
+    -- The hashes `hashes` come from the recent blocks of the chain.
+    (hhashes : recentHashes chain.recent = .ok hashes)
+    -- The body runs on the state of the chain and gives `output`.
+    (hbody : applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } = .ok output) :
+    ¬ CollidesWithBuilt chain block output.body.accessListBuilder.build := by
+  rintro ⟨hashes', output', bytes, built, hhashes', hbody', hbytes, hbuilt, distinct, -⟩
+  rw [hhashes] at hhashes'
+  cases hhashes'
+  rw [hbody] at hbody'
+  cases hbody'
+  rw [hbytes] at hbuilt
+  cases hbuilt
+  exact distinct rfl
+
 /-- Two optional accounts that are not the empty account are equal when they read the same. -/
 private theorem eq_of_getD_eq {first second : Option Account}
     (noEmpty : first ≠ some EMPTY_ACCOUNT) (noEmptySecond : second ≠ some EMPTY_ACCOUNT)
@@ -414,10 +421,24 @@ private theorem reads_applyAccessList {pre post state : State} (builder : Access
     rw [getD_getAccountOptional_applyAccessList addresses, ← same, ← balance, ← nonce, ← codeHash]
   refine ⟨account, fun key word => ?_⟩
   have read := getStorage_applyAccessList (state := state) addresses slots address key
-  rw [← account, ← word, ← words key] at read
+  rw [← same, ← word, ← words key] at read
   split at read
-  · rename_i deleted
-    exact .inr ⟨deleted.2, read⟩
+  · -- The entry leaves the account empty, so `post` has none there.
+    rename_i deleted
+    obtain ⟨changes, found, empty⟩ := Option.map_eq_some_iff.mp deleted
+    have after : (post.getAccountOptional address).getD EMPTY_ACCOUNT =
+        changes.accountAfter ((pre.getAccountOptional address).getD EMPTY_ACCOUNT) := by
+      rw [account, getD_getAccountOptional_applyAccessList addresses, ← same]
+      simp only [BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
+        BlockAccessList.codeHashAfter, found, Option.bind_some, AccountChanges.accountAfter,
+        valueAfter_eq]
+      -- The code hash is left, since its type stands there as the digest of Keccak-256.
+      exact congrArg (Account.mk _ _) (valueAfter_eq _ _ _).symm
+    rw [empty] at after
+    refine .inr ⟨?_, read⟩
+    cases held : post.getAccountOptional address with
+    | none => rfl
+    | some other => exact absurd (by simpa [held] using after) (held ▸ noEmptyPost)
   · exact .inl read.symm
 
 /-- From Glamsterdam, the list of a block updates the part of the state that a node holds.

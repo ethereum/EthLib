@@ -14595,7 +14595,7 @@ Every state that a state trie holds meets it, since the storage of an account is
 From the whole state before the block, the list gives the state root in the header, or such a collision (`stateRoot_applyAccessList_of_stateTransition`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 This needs no hypothesis on storage without an account, since the root reads none.
 The root covers the hash of each code, and not the code that a node stores under it.
-After any list, an address whose code the state held still has its code there (`exists_getCode_applyAccessList`, same file).
+After any list, the state holds the code of the account at an address, if it held the code of the account there before (`exists_getCode_applyAccessList`, same file).
 Each code read still has the hash that it is read under, if that held before (`keccak256_eq_of_getCode_applyAccessList`, same file).
 These theorems are about one block.
 They do not cover the download itself.

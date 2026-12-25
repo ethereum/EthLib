@@ -10,11 +10,13 @@ The state after a block, from the state before it and the block access list of t
 
 No transaction runs, since the list of [EIP-7928][eip7928] holds the new values.
 
-A node on snap/2 applies the list to the part of the state that it holds, by [EIP-8189][eip8189].
+A node on snap/2 applies the lists while it still downloads the state, by [EIP-8189][eip8189].
 
-Where it has not downloaded the account yet, an entry starts from the empty account.
+So it applies them to the part of the state that it holds.
 
-The result there may not be the account after the block, so the node fetches it from the new state.
+Here an entry at an address with no account starts from the empty account.
+
+The result there need not be the account after the block.
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
@@ -28,9 +30,13 @@ open EthLib.Base
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT EMPTY_CODE_HASH State)
 
-/-- The value of a field after its changes: the value of the last one, or `before` with none. -/
+/-- The value of a field after its changes: the value of the last one, or `before` with none.
+
+The changes come by ascending block access index, by [EIP-7928][eip7928order].
+
+[eip7928order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism -/
 def valueAfter {α β : Type} (changes : List α) (value : α → β) (before : β) : β :=
-  -- The changes come by ascending block access index, so the last one holds after the block.
+  -- The last change holds after the block.
   match changes.getLast? with
   | some change => value change
   -- A field with no change keeps its value.
@@ -47,7 +53,14 @@ def accountAfter (changes : AccountChanges) (before : Account) : Account :=
     -- A cleared delegation is recorded as empty code, with the hash of an account with no code.
     codeHash := valueAfter changes.codeChanges (keccak256 ·.code) before.codeHash }
 
-/-- Each storage key that the entry writes, with the word of its slot after the block. -/
+/-- Each storage key that the entry writes, with the word of its slot after the block.
+
+[EIP-7928][eip7928order] gives each slot at least one change.
+
+Its [encoding][eip7928rlp] holds the key as a number.
+
+[eip7928order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
+[eip7928rlp]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding -/
 def wordsAfter (changes : AccountChanges) : List (Bytes32 × U256) :=
   changes.storageChanges.filterMap fun slotChanges =>
     -- EIP-7928 allows no slot without a change here, and such a slot would write no word.
@@ -55,7 +68,9 @@ def wordsAfter (changes : AccountChanges) : List (Bytes32 × U256) :=
     -- The key is a number in the list, and its 32 big-endian bytes in the state.
     slotChanges.changes.getLast?.map fun change => (slotChanges.slot.toBeBytes, change.value)
 
-/-- Each code that the entry records and that is not empty, with its Keccak-256 hash. -/
+/-- Each code that the entry records and that is not empty, with its Keccak-256 hash.
+
+It keeps every recorded code, not only the last one. -/
 def newCodes (changes : AccountChanges) : List (Hash32 × ByteArray) :=
   changes.codeChanges.filterMap fun change =>
     let codeHash : Hash32 := keccak256 change.code
@@ -66,10 +81,14 @@ end AccountChanges
 
 /-- The state after the changes of one entry of a block access list.
 
-The list records no deletion.
+The [encoding][eip7928rlp] of the list has no field for a deletion.
 
-An account that its entry leaves empty is deleted, since [EIP-7523][eip7523] allows none.
+An account that its entry leaves empty is deleted, as [EIP-161][eip161] deletes a touched one.
 
+[EIP-7523][eip7523] then leaves no empty account in the state.
+
+[eip7928rlp]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
+[eip161]: https://eips.ethereum.org/EIPS/eip-161#specification
 [eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
 def applyAccountChanges (state : State) (changes : AccountChanges) : State :=
   -- An address with no account starts from the empty account.

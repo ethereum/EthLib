@@ -63,7 +63,7 @@ theorem stateRoot_eq (hash : ByteArray → Hash32) (state : State) :
 
 /-! ## States that read the same -/
 
-/-- The word that the storage root reads at a key is the word that the state gives there. -/
+/-- The storage map of an address, read at a key with 0 for no entry, gives the state's word. -/
 theorem getD_storage (state : State) (address : Address) (key : Bytes32) :
     (state.storage.getD address ∅).getD key 0 = state.getStorage address key := by
   unfold State.getStorage StorageMap.slot
