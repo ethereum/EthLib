@@ -7264,7 +7264,7 @@ Not yet released.
   In both cases a caller sees the error only by comparing the root with the one in the header.
   On a part of the state, the result need not be right at an account or a slot that the part lacks.
 
-- In Lean, `catchUp` (new, `Execution/Network/SnapCatchUp.lean`) moves the state of a node on snap/2 over blocks that it missed, with the access lists that a peer sends.
+- In Lean, `catchUp` (new, `Execution/Network/SnapCatchUp.lean`) moves the state of a node on snap/2 over blocks that it missed, with the access lists that a peer sends ([#7317](https://github.com/ethereum/EthLib/pull/7317)).
   This is the catch-up of EIP-8189.
   `catchUp` checks the answer against the hashes in the headers, and decodes each list from the bytes that the check hashed.
   It applies the lists before the first one that the peer does not have, in block order, and returns their number.
