@@ -22,6 +22,7 @@ Not yet released.
   - `applyTransaction_of_readsAlike` (now public, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`): it also says that the block states after the two runs read alike.
   - `BodyState.ReadsAlike`, `BodyState.ReadsAlike.joinCall` and `keepsCodeOrigin_systemCall` (now public, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
   - `stateTransitionBy_steps` (now public, same file): it also covers a chain with another state.
+
 - In Lean, what a node takes from an accepted snap answer, AccountRange or StorageRanges, is a part of the state whose root was checked ([#7325](https://github.com/ethereum/EthLib/pull/7325)).
   The only other case is a Keccak-256 collision at an address or a slot key that the answer covers.
   It is one of two trie nodes, of two addresses or of two slot keys (`CollidesInRange`, new, `Execution/Proofs/Network/SnapRangePart.lean`).
