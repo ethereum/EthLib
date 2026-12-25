@@ -744,7 +744,7 @@ end PreviousSlot
 section Helpers
 
 /-- For a block other than the anchor, its stored state holds its bid at the slot of its header. -/
-theorem stored_latestBid
+private theorem stored_latestBid
     -- The store, block root, block and stored state.
     {s : Store preset fork} {r : Root} {parent : BeaconBlock preset fork}
     {post : BeaconState preset fork}

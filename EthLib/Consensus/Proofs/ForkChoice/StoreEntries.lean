@@ -687,9 +687,10 @@ private theorem ParentsVerifiedOrAnchor.insert
 
 end Store
 
-/-- From Gloas, each held block but the anchor has a held parent, whose payload is verified if full.
--/
-theorem Store.Reachable.parentVerified_or_anchor
+/-- From Gloas, each held block is the anchor block, or has a held parent.
+
+If the block builds on the payload of that parent, the store has verified that payload. -/
+theorem Store.Reachable.anchor_or_parentVerified
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The fork is Gloas or later.
@@ -740,7 +741,7 @@ theorem Store.Reachable.fullParentsVerified
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (absent : store.blocks[anchorBlock.parentRoot]? = none)
     (gloas : .glamsterdam ≤ fork) : store.FullParentsVerified gloas := by
-  have holds := reachable.parentVerified_or_anchor gloas
+  have holds := reachable.anchor_or_parentVerified gloas
   intro root block parent found parentFound full
   rcases holds root block found with same | ⟨parent', parentFound', verified⟩
   · subst same

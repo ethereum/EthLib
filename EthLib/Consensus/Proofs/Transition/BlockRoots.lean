@@ -489,6 +489,13 @@ private theorem advanceSlots_keeps :
       obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
       exact ⟨genesisKept, hashKept, bidKept⟩)
 
+/-- One slot step keeps the latest bid. -/
+theorem advanceSlot_latestBid (computed : advanceSlot config checks state = .ok after) :
+    after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by
+  obtain ⟨_, cachedOk, -, -, -, -, bidKept, -⟩ := advanceSlot_cachedRoots computed
+  obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+  exact bidKept
+
 /-- The slots keep the latest block hash and the latest bid. -/
 theorem processSlots_latestBid {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
