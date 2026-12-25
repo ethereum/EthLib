@@ -7148,7 +7148,7 @@ Not yet released.
   `length_findnodeResult_le`, `head?_findnodeResult_of_zero_mem`, `mem_findnodeResult` and `nodesMatch_findnodeResult` (new, `Networking/Proofs/Discv5/Exchange.lean`) state the limit, the own record, where each record comes from, and that the requester's check accepts the result.
   The Python function `discv5.findnode_result` (new) computes it from the nodes that a node has seen.
 
-- In Lean, from Gloas, `serveEnvelopesByRange` (new, `Consensus/ReqResp/EnvelopeServing.lean`) gives the answer of a node to a request for payload envelopes by range.
+- In Lean, from Gloas, `serveEnvelopesByRange` (new, `Consensus/ReqResp/EnvelopeServing.lean`) gives the answer of a node to a request for payload envelopes by range ([#7306](https://github.com/ethereum/EthLib/pull/7306)).
   As the networking specification of Gloas says, it holds only payloads that are part of the chain of the current head.
   `chainPayloads` (new, same file) picks them: the payloads that the next block builds on, and the payload of a full head.
   `EnvelopeHistory` and `EnvelopesByRangeAnswer` (new, same file) are the chain of a node and its answer.
