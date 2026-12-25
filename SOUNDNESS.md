@@ -6599,6 +6599,35 @@ The theorem does not construct a network execution across a fork upgrade, and an
 Honest votes at their deadlines in the next epoch then have source `(e, C)` and target the next boundary block.
 Synchrony alone supplies neither a whole epoch of common heads nor a proposer with room.
 
+### LMD-GHOST
+
+LMD-GHOST finds the head of the fork choice.
+From a start block, it moves to the heaviest child until it reaches a leaf.
+The weight of a block is the stake of the validators whose latest vote is in its subtree.
+The model in `Consensus/Proofs/Models/ForkChoice/LmdGhost.lean` follows Algorithm 3.1 of [Gasper](https://arxiv.org/abs/2003.03052v3), with the weight of Definition 3.4.
+It fixes one validator set and one stake function.
+From Gloas, `Consensus/Proofs/Models/ForkChoice/PayloadTree.lean` runs the model over nodes, each a block with its payload pending, empty or full, as EIP-7732 says.
+
+`Store.getHead_eq_ghost` (`Consensus/Proofs/ForkChoice/Ghost.lean`) shows that the head the store finds is the head of the model, before Gloas and without a boost.
+The model starts at the justified block, and runs over the viable blocks, their ancestors and the latest votes of the store.
+Its voters are the validators active and not slashed in the state of the justified checkpoint, and their stakes are their effective balances.
+An equivocator has no vote, and a tie goes to the greater root, as bytes.
+`Store.getHead_eq_ghost_withBoost` adds the boost as one more vote, for the boosted block, whose stake is the score of the boost.
+
+`Store.getHead_eq_ghost_of_gloas` and `Store.getHead_eq_ghost_withBoost_of_gloas` (`Consensus/Proofs/ForkChoice/PayloadGhost.lean`) state the same from Gloas, over nodes, when some node is viable.
+They need that no viable node is a payload decision of the previous slot.
+The payload committee and the proposer decide there, which the model leaves out.
+`Store.getHead_eq_ghost_full_of_gloas` and `Store.getHead_eq_ghost_full_withBoost_of_gloas` take every payload as present.
+Each known block builds on the full node of its parent, and each vote cast in a later slot than its block says that the payload is present.
+The full node of each viable block is also viable.
+The head is then a full node, and its root is the head of the model over blocks, the rule before Gloas.
+
+`Store.ancestor_getHead_of_majority` and `Store.ancestor_getHead_of_majority_withBoost` (`Ghost.lean`) apply the model before Gloas.
+When the votes of a viable block exceed half of the stake plus the score of the boost, the head is in its subtree.
+`Store.ancestor_getHead_of_majority_withBoost_of_gloas` (`PayloadGhost.lean`) states the same for a viable node from Gloas.
+
+Each of these theorems needs each known block to sit at a later slot than its known parent (`Store.ParentsBelow`).
+
 ### Fast confirmation rule
 
 `Consensus/ForkChoice/FastConfirmation.lean` holds the fast confirmation rule of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4).
