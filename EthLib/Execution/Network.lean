@@ -12,6 +12,7 @@ public import EthLib.Execution.Network.Session
 public import EthLib.Execution.Network.Snap
 public import EthLib.Execution.Network.SnapCatchUp
 public import EthLib.Execution.Network.SnapRange
+public import EthLib.Execution.Network.SnapSync
 public import EthLib.Execution.Network.Status
 public import EthLib.Execution.Network.Transactions
 

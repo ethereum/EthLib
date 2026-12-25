@@ -5473,8 +5473,9 @@ For valid blocks with the checked hashes in their headers, such an answer holds 
 So `catchUp` accepts the answer of an honest peer for these blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, same file).
 Each entry of such an answer is the empty string or encodes the list that its block built, with at most one entry for each block.
 No theorem says that a peer sends a list: `catchUp` accepts an answer without one, and changes nothing.
-Nor does one cover the choice of the next peer, or step 7 of EIP-8189, the check of the state root at the end.
+Nor does one cover the choice of the next peer.
 Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
+The paragraph on `snapSync` under A2 covers step 7 of EIP-8189, the check of the state root at the end.
 
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
 `ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
@@ -15002,6 +15003,57 @@ A list deletes an account that it leaves empty, with its storage.
 So a node that applies the lists before it fetches the entries again can lose a word that neither fork writes.
 
 The theorems above, for one block, a run or two forks, do not cover the download itself.
+The next paragraphs do.
+
+A node on snap/2 downloads the state in parts while its pivot block moves ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm), steps 3 to 6).
+The specification of [snap](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm) describes the same algorithm, steps 2 to 4.
+`snapSync` (`Execution/Network/SnapSync.lean`) gives the state that the node holds after these steps, and does not model the messages.
+For each new block, it applies the list of the block, and then writes what the node downloads there (`writePart`, same file).
+It takes one part per block, so the answers that the node writes at one pivot form one part.
+Neither document says how a download meets what the node already holds.
+EthLib chooses that it only adds: an account or a word that the part lacks stays as it is.
+Neither says what to do with an entry at an account that the node lacks.
+EthLib chooses to apply it on top of the empty account.
+Take an account that a list creates after the download has passed its range.
+For it, this is the only right choice.
+snap does not restart the iteration of the state when the pivot moves.
+So such an account reaches the node only through the lists.
+
+From Glamsterdam, each account and each slot that the node downloaded is as in the state of the last pivot (`agreesOn_snapSync`, `Execution/Proofs/Network/SnapSync.lean`).
+The only other case is a collision of one of the lists with the one that its block built.
+The proof shows that at an account that the node lacks, each field is right after the lists, or it is unset.
+Unset means 0, or the hash of the empty code.
+So where the pivot has no account, or the word 0 at a slot, the node holds the same, and nothing has to be deleted.
+
+The specification of snap requests ranges in key order, and the theorem allows any order of the parts.
+But the node must write the account of a slot before the slot, or with it.
+A request for slots names their accounts, and the caller is expected to only ever query existing accounts ([GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getstorageranges-0x02)).
+It does not fix the order in which the node writes accounts and slots into its state, so EthLib requires this order of the node.
+The limit comes from the second choice: an entry that leaves an account empty deletes it with its storage.
+A list holds an entry even for an address with no state change ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion)).
+So the node can lose a slot that it holds at an account that it lacks, even when the list only reads the account.
+A node that leaves out the entries at the accounts that the download has not reached yet is not covered.
+
+Outside a collision, take a node that downloaded every address and every slot of each account of the last pivot.
+An address that an AccountRange answer proves absent counts as downloaded there, with all its slots.
+Its state root is then that of the last pivot (`stateRoot_eq_of_agreesOn`, `Execution/Proofs/Network/SnapSync.lean`).
+The transition of the last block checks that root against its header (`of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`).
+So the comparison of step 7 of the EIP passes, if the pivot moved at least once.
+No single theorem joins these three steps.
+The codes are not covered, since a state root holds only their hashes.
+
+Each part must be one of the state at the block whose list was applied last (`State.PartOf`, `Execution/Proofs/State/Agreement.lean`).
+The first part must be one of the state at the first pivot.
+So an answer for an older pivot is not covered.
+On the wire, a part is the accounts in a range of address hashes.
+It can also be the slots of one account in a range of key hashes.
+The check of an AccountRange answer binds it to the state root (`verifyAccountRange_sound`, `Execution/Proofs/Network/SnapRangeBinding.lean`).
+The check of a StorageRanges answer binds it to the storage root of its account (`verifyStorageRanges_sound`, same file).
+No theorem joins these checks to `State.PartOf`.
+A node keeps accounts and slots under their hashes, and the model keeps them under addresses and keys.
+
+The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
+A reorganization during the download is not covered.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 

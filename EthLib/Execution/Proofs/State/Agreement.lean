@@ -11,6 +11,8 @@ The theorems say when two transaction states agree.
 They also say which lookups and updates keep them in agreement.
 
 Two plain states can agree too, on a set of addresses and a set of slots.
+
+A plain state can also be a part of another one.
 -/
 
 @[expose] public section
@@ -32,6 +34,22 @@ structure State.AgreesOn (account : Address → Prop) (slot : Address → Bytes3
   /-- Each slot of the second set has the same storage word in both states. -/
   slot : ∀ address key, slot address key →
     other.getStorage address key = state.getStorage address key
+
+/-- A state is a part of another one, and it misses nothing on two sets: of addresses and of slots.
+
+Outside the two sets, it may hold some accounts and words of the other state.
+
+The two states may hold different codes. -/
+structure State.PartOf (account : Address → Prop) (slot : Address → Bytes32 → Prop)
+    (part whole : State) : Prop where
+  /-- Each account of the part is the one of the whole state. -/
+  accounts : ∀ address found, part.getAccountOptional address = some found →
+    whole.getAccountOptional address = some found
+  /-- Each word of the part is the one of the whole state. -/
+  words : ∀ address key word, StorageMap.slot part.storage address key = some word →
+    whole.getStorage address key = word
+  /-- The part has all that the whole state has on the two sets. -/
+  complete : part.AgreesOn account slot whole
 
 /-! ## Agreement of two block states -/
 
