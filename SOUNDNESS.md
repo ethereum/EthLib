@@ -2594,6 +2594,7 @@ A creation pops three or four words and pushes one, so it cannot overflow the st
 
 From Berlin to before Glamsterdam, with the one-counter meter, `Logic.price_short_of_callStep_of_routes` (`Proofs/Evm/Logic/FaultTables.lean`) covers CALL and CALLCODE with value zero, DELEGATECALL and STATICCALL.
 The state must hold the code of the target and, from Pectra, of any delegate it names.
+As for every route rule, a route through a delegate needs `follow`: no precompile runs over the delegation at the target, which holds in every block.
 Before passing on gas the call must cover the target access (EIP-2929 §Specification) and any delegate access (EIP-7702 §Gas Costs).
 The price also includes memory growth for both ranges.
 Each cold access costs 2600 (`COLD_ACCOUNT_ACCESS_COST`) and each warm access costs 100 (`WARM_STORAGE_READ_COST`), by EIP-2929 §Parameters.
@@ -3607,6 +3608,7 @@ This initial set alone does not account for addresses that join during preparati
 `WarmAtFirstFrame` describes that set, which for a creation is the starting set.
 A call also warms the authorities recovered from tuples in scope.
 From Pectra, it then reads the recipient's code and warms the delegate that code names, if any.
+In a simulation that runs a precompile over a delegation at the recipient, no delegate joins (`delegateOf`).
 If two accepted tuples change the recipient's delegation, only the target named by the final code joins by this rule.
 The earlier target can still be warm for another reason.
 

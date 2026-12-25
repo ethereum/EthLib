@@ -1069,6 +1069,9 @@ theorem price_shortG_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op 
     (hcode : state.getCode (state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The route gives the code of the delegate, if any (EIP-7702 §Delegation Indicator).
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked a) = false)
     -- The gas falls short of the price before the call passes on gas.
     (hgas : gas < callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
       -- It adds the delegate access, priced once the target is accessed (EIP-7702 §Gas Costs).
@@ -1084,17 +1087,17 @@ theorem price_shortG_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op 
         (routeSub { substate with
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked a) } route)) := by
   apply Triple.of_step
-  rintro evm ⟨hc, -, -, hpc, hst, hmem, hg, running, -, -, hs, hss, -⟩
-  subst hc hpc hmem hg hs hss
+  rintro evm ⟨hc, -, hm, hpc, hst, hmem, hg, running, -, -, hs, hss, -⟩
+  subst hc hm hpc hmem hg hs hss
   have decoded : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact hop
   -- The step returns the halted frame with its reads, so the logic takes a next step.
-  obtain ⟨_, _, halt⟩ := callStep_halts_of_routes hfork hpre hst hcode hroute hgas
+  obtain ⟨_, _, halt⟩ := callStep_halts_of_routes hfork hpre hst hcode hroute follow hgas
   have hstep := (step_of_messageInstruction (evm := evm) hlt decoded hnone hrun).trans halt
   refine ⟨_, ⟨Step.next running hstep, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- Less gas leaves the route and its price unchanged, so the call still fails.
   rintro k low rfl
   rw [step_of_messageInstruction (evm := low) hlt decoded hnone hrun]
-  exact .inl (callStep_fails_of_routes hfork hst hcode hroute
+  exact .inl (callStep_fails_of_routes hfork hst hcode hroute follow
     (Nat.lt_of_le_of_lt (Nat.le_add_right low.gas k) hgas))
 
 /-- From Berlin to before Glamsterdam, a call with no value halts below its accesses and memory. -/
@@ -1119,6 +1122,9 @@ theorem price_short_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op :
     (hcode : state.getCode (state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The route gives the code of the delegate, if any (EIP-7702 §Delegation Indicator).
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked a) = false)
     -- The gas falls short of the price before the call passes on gas.
     (hgas : gas < callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
       -- It adds the delegate access, priced once the target is accessed (EIP-7702 §Gas Costs).
@@ -1133,7 +1139,8 @@ theorem price_short_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op :
       (Faulted .outOfGas (routeState (state.recordAccountRead (toAddressMasked a)) route)
         (routeSub { substate with
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked a) } route)) :=
-  (price_shortG_of_callStep_of_routes hlt hbyte hop hnone hrun hfork hpre hcode hroute hgas).toSpec
+  (price_shortG_of_callStep_of_routes hlt hbyte hop hnone hrun hfork hpre hcode hroute follow
+    hgas).toSpec
 
 /-- From Glamsterdam, SELFDESTRUCT with less gas than its known price fails.
 

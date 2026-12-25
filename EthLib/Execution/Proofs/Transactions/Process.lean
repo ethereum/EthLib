@@ -184,10 +184,10 @@ A delegate joins by [its rule for transaction origination][origination].
 
 [behavior]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 [origination]: https://eips.ethereum.org/EIPS/eip-7702#transaction-origination -/
-def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (recipient : Option Address)
-    (state : State.TransactionState) (accessed : Std.ExtTreeSet Address)
-    (meter : Meter) (paid : Std.ExtTreeSet Address) (auths : List Authorization)
-    (address : Address) : Prop :=
+def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (txEnv : TransactionEnvironment fork)
+    (recipient : Option Address) (state : State.TransactionState)
+    (accessed : Std.ExtTreeSet Address) (meter : Meter) (paid : Std.ExtTreeSet Address)
+    (auths : List Authorization) (address : Address) : Prop :=
   -- Every starting address stays; a creation adds nothing else.
   address ∈ accessed ∨ ∃ target, recipient = some target ∧
     -- A call counts only when the fold of its tuples ends without error.
@@ -197,9 +197,9 @@ def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (recipient : Option Address)
           recoverAuthority auth = some address) ∨
         -- Only the code of the recipient after all tuples decides which delegate joins.
         --
-        -- A code names a delegate only from Pectra.
+        -- A code names a delegate only from Pectra, and a simulation may run a precompile instead.
         ∃ code, done.state.getAccountCode target = .ok code ∧
-          (if fork ≥ .pectra then delegatedAddress code else none) = some address)
+          delegateOf txEnv target code = some address)
 
 omit [LawfulGasMeter Meter] in
 /-- The first frame holds exactly the addresses warm on entry. -/
@@ -209,7 +209,7 @@ theorem mem_accessedAddresses_prepareFirstFrame_iff {first : FirstFrame fork Met
       .ok first) {address : Address} :
     -- Membership means the starting set, a recovered authority in scope or the resolved delegate.
     address ∈ first.substate.accessedAddresses ↔
-      WarmAtFirstFrame fork chainId message.target state substate.accessedAddresses
+      WarmAtFirstFrame fork chainId message.txEnv message.target state substate.accessedAddresses
         (GasMeter.start message.gas message.reservoir : Meter) paid auths address := by
   cases target : message.target with
   | none =>
@@ -757,6 +757,17 @@ theorem gas_transactionMessage {env : BlockEnvironment fork} {txEnv : Transactio
     {sender target : Address} {gas : Nat} {tx : Transaction} {message : Message fork}
     (h : transactionMessage env txEnv sender target gas tx = .ok message) :
     message.gas = gas := by
+  cases transactionMessage_eq.symm.trans h
+  rfl
+
+/-- The message of a transaction carries the transaction environment it is given. -/
+theorem txEnv_transactionMessage {env : BlockEnvironment fork}
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} {message : Message fork}
+    -- The transaction gives the message `message`.
+    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
+    -- Its transaction environment is `txEnv`.
+    message.txEnv = txEnv := by
   cases transactionMessage_eq.symm.trans h
   rfl
 
@@ -1577,6 +1588,11 @@ theorem runTransactionWith_inv_of_firstFrameInputs
       message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
       -- It holds the reservoir of state gas of the transaction, 0 before Glamsterdam.
       message.reservoir = (allocateGas fork tx included.intrinsicGas lifted).reservoir →
+      -- It carries the transaction environment of the run.
+      message.txEnv =
+        { origin := included.sender, gasPrice := included.gasPrice,
+          blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+          precompilesOverDelegations := lifted.precompilesOverDelegations } →
       -- The first frame comes from the starting substate and the authorizations of the transaction.
       prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
         (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -1600,7 +1616,8 @@ theorem runTransactionWith_inv_of_firstFrameInputs
     (runs _ state target · ht (Base.mapError_ok_iff.mp bought)
       (by simp only [(target_transactionMessage hm).1])
       (by simp only [depth_transactionMessage hm])
-      (by simp only [gas_transactionMessage hm]) rfl) start hcall
+      (by simp only [gas_transactionMessage hm]) rfl
+      (by simp only [txEnv_transactionMessage hm])) start hcall
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   cases run
@@ -1642,7 +1659,7 @@ theorem runTransactionWith_inv_of_firstFrameRuns
     -- The state after the run satisfies the invariant.
     inv r.2 :=
   runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles lifted
-    authorize authorizes (fun message state target first ht _ _ depth gas _ =>
+    authorize authorizes (fun message state target first ht _ _ depth gas _ _ =>
       runs message state target first ht depth gas) start run
 
 /-- An observed run at every meter keeps an invariant that each run of its first frame keeps. -/
