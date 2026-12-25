@@ -13,6 +13,8 @@ They also say which lookups and updates keep them in agreement.
 Two plain states can agree too, on a set of addresses and a set of slots.
 
 A plain state can also be a part of another one.
+
+Two plain states read alike if they agree on all of that, and on the code of each account.
 -/
 
 @[expose] public section
@@ -123,6 +125,56 @@ theorem BlockState.ReadsAlike.symm {block other : BlockState} (h : block.ReadsAl
   rintro _ ⟨address, rfl⟩
   refine (h.code _ ⟨address, ?_⟩).symm
   simp only [TransactionState.getAccount, h.account address trivial]
+
+/-! ## Two states that read alike -/
+
+/-- Two states have the same accounts and words, and the same code of each account.
+
+A code that no account has may still differ. -/
+structure State.ReadsAlike (state other : State) : Prop
+    extends State.AgreesOn (fun _ => True) (fun _ _ => True) state other where
+  /-- The code hash of each account fetches the same code in both states. -/
+  code : ∀ address account, state.getAccountOptional address = some account →
+    other.getCode account.codeHash = state.getCode account.codeHash
+
+/-- Reading alike is symmetric. -/
+theorem State.ReadsAlike.symm {state other : State} (h : state.ReadsAlike other) :
+    other.ReadsAlike state where
+  account address _ := (h.account address trivial).symm
+  slot address key _ := (h.slot address key trivial).symm
+  code address account held :=
+    (h.code address account ((h.account address trivial).symm.trans held)).symm
+
+/-- Two states that read alike start two blocks alike. -/
+theorem State.ReadsAlike.blockState {state other : State} (h : state.ReadsAlike other) :
+    BlockState.ReadsAlike
+      { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }
+      { preState := other, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } := by
+  refine ⟨fun address _ => ?_, fun address key _ => ?_, ?_⟩
+  · simpa only [← BlockState.getAccountOptional_applyChanges, BlockState.applyChanges_ofPreState]
+      using h.account address trivial
+  · simpa only [← BlockState.getStorage_applyChanges, BlockState.applyChanges_ofPreState]
+      using h.slot address key trivial
+  · rintro _ ⟨address, rfl⟩
+    simp only [TransactionState.getAccount, ← BlockState.getAccountOptional_applyChanges,
+      ← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState]
+    cases held : state.getAccountOptional address with
+    | none => simp [State.getCode, EMPTY_ACCOUNT]
+    | some account => exact h.code address account held
+
+/-- Two block states that read alike end two blocks alike. -/
+theorem BlockState.ReadsAlike.applyChanges {block other : BlockState} (h : block.ReadsAlike other) :
+    block.applyChanges.ReadsAlike other.applyChanges where
+  account address _ := by
+    simpa only [BlockState.getAccountOptional_applyChanges] using h.account address trivial
+  slot address key _ := by
+    simpa only [BlockState.getStorage_applyChanges] using h.slot address key trivial
+  code address account held := by
+    rw [BlockState.getAccountOptional_applyChanges] at held
+    simpa only [BlockState.getCode_applyChanges] using
+      h.code _ ⟨address, by simp [TransactionState.getAccount, held]⟩
 
 namespace TransactionState
 

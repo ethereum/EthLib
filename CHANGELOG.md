@@ -9,6 +9,22 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, two states with the same accounts and words pass the same runs of blocks, if both hold their codes (`chainRun_iff_of_agreesOn`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+  Each state must hold the code of each account, and each of its codes must match its hash.
+  The only other case is a Keccak-256 collision of two codes.
+  A code that no account has can be missing in one of the states, as in a node after its sync over snap/2.
+  Two states read alike if they have the same accounts and words, and the same code of each account (`State.ReadsAlike`, new, `Execution/Proofs/State/Agreement.lean`).
+  A block that passes on one of them passes on the other, and the states after it read alike again (`stateTransition_of_readsAlike`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+  The same holds for a run of blocks (`ChainRunTo.of_readsAlike` and `chainRun_iff_of_readsAlike`, new, same file).
+  Two theorems on a client that validates a block from its list get stronger (`stateTransition_of_stateTransitionFromAccessList` and `stateTransitionFromAccessList_of_stateTransition`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+  They now say that its state reads like the state in order, and not only that the accounts and words are the same.
+  Both are still about one block.
+  Both theorems are unreleased, and the new form gives the old one (`State.ReadsAlike.toAgreesOn`).
+  The proofs add these declarations or make them public:
+  - `State.ReadsAlike.symm`, `State.ReadsAlike.blockState` and `BlockState.ReadsAlike.applyChanges` (new, `Execution/Proofs/State/Agreement.lean`).
+  - `applyTransaction_of_readsAlike` (now public, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`): it also says that the block states after the two runs read alike.
+  - `BodyState.ReadsAlike`, `BodyState.ReadsAlike.joinCall` and `keepsCodeOrigin_systemCall` (now public, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+  - `stateTransitionBy_steps` (now public, same file): it also covers a chain with another state.
 - In Lean, what a node takes from an accepted snap answer, AccountRange or StorageRanges, is a part of the state whose root was checked ([#7325](https://github.com/ethereum/EthLib/pull/7325)).
   The only other case is a Keccak-256 collision at an address or a slot key that the answer covers.
   It is one of two trie nodes, of two addresses or of two slot keys (`CollidesInRange`, new, `Execution/Proofs/Network/SnapRangePart.lean`).
@@ -59,7 +75,6 @@ Not yet released.
   The only other cases are a Keccak-256 collision of two codes (`CodesCollideInBlock`, new, same file) and, in the second theorem, one of two lists.
   Both theorems make the assumptions of `applyTransactions_of_applyTransactionsFromAccessList` on the state before the block.
   Both exclude a wipe of storage at an account with nonce 0 and no code, since the list does not show that wipe.
-  They are about one block, and do not say that the state of the client holds the codes that the next block needs.
   No existing public statement changes.
   The proofs add these declarations or make them public:
   - `applyAfterTransactions` and `runTransactionsFromAccessList` (new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`): the other parts of the model.

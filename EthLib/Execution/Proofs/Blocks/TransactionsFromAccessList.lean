@@ -165,7 +165,7 @@ end AccessListBuilder
 A transaction reads only accounts, words and codes of accounts from its block state. -/
 
 /-- From Paris, a transaction enters the body alike on two block states that read alike. -/
-private theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {index : Nat}
+theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {index : Nat}
     {before next : BodyOutput fork} {tx : Transaction} {body : BodyState}
     -- The fork is Paris or later.
     (hfork : .paris ≤ fork)
@@ -181,6 +181,8 @@ private theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {in
       applyTransaction env index { before with body } tx = .ok { next with body := after } ∧
       -- The builders after the two runs hold the same records.
       after.accessListBuilder.accounts = next.body.accessListBuilder.accounts ∧
+      -- The block states after the two runs read alike.
+      next.block.ReadsAlike after.blockState ∧
       -- Each wipe after the second run is one of the first run, or stood in its state before.
       ∀ address ∈ after.blockState.storageClears,
         address ∈ next.block.storageClears ∨ address ∈ body.blockState.storageClears := by
@@ -227,7 +229,18 @@ private theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {in
       outcomeOk := run.outcomeOk
       outcomeBefore := fun pre => absurd (Nat.le_trans (by decide) hfork) pre }
   refine ⟨run'.body, applyTransaction_eq_result run',
-    by rw [show run.result.body = run.body from rfl, joined], fun address member => ?_⟩
+    by rw [show run.result.body = run.body from rfl, joined], ?_, fun address member => ?_⟩
+  · -- The two runs agree on every account and word, and not only on those that they read.
+    obtain ⟨_, outOk', -, agrees⟩ := processTransaction_agrees hfork
+      ⟨fun address _ => ⟨address, rfl⟩⟩ alike run.outOk ⟨fun _ _ => trivial, fun _ _ _ => trivial⟩
+    obtain rfl := Except.ok.inj (outOk.symm.trans outOk')
+    rw [show run.result.block = run.body.blockState from rfl, joined]
+    refine agrees.incorporateTxIntoBlock.blockState.mono (fun _ _ => .inr trivial)
+      (fun _ _ _ => .inr (.inr trivial)) ?_
+    rintro _ ⟨address, rfl⟩
+    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+    exact ((keepsCodeOrigin_processTransaction run.outOk).2.2 address).imp_right
+      (.imp_right fun kept => ⟨address, kept.symm⟩)
   -- The two runs wipe the same storage.
   rw [show run.result.block = run.body.blockState from rfl, joined]
   refine (mem_storageClears_incorporateTxIntoBlock.mp member).imp
@@ -345,7 +358,7 @@ private theorem applyTransactionsOn_of_readsAlike {W : Address → Prop}
     intro hi output h
     obtain ⟨before, ran, step⟩ := (applyTransactionsOn_take_succ hi).mp h
     obtain ⟨body, ran', records, wipes, same⟩ := ih (Nat.le_of_lt hi) before ran
-    obtain ⟨after, step', records', wipes'⟩ := applyTransaction_of_readsAlike
+    obtain ⟨after, step', records', -, wipes'⟩ := applyTransaction_of_readsAlike
       (before := { before with body := { before.body with blockState := state i before } })
       (body := { body with blockState := state' i { before with body } }) hfork same records step
     have ran := (applyTransactionsOn_take_succ hi).mpr ⟨_, ran', step'⟩
