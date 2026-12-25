@@ -97,6 +97,26 @@ theorem ResponseEnvelope.ofSigned_eq (gloas : .glamsterdam ≤ fork)
         parentHash := envelope.message.payload.parentHash
         blockHash := envelope.message.payload.blockHash } := rfl
 
+/-- What a block fixes for a response check is computed exactly when the root of the block is.
+
+It is then the slot of the block, that root and the two hashes of its bid. -/
+theorem ResponseEnvelope.ofBlock_eq_ok_iff {block : BeaconBlock preset fork}
+    {response : ResponseEnvelope}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} :
+    -- The block fixes `response`.
+    ResponseEnvelope.ofBlock gloas block = .ok response ↔
+      -- The block has some root `root`.
+      ∃ root, SszType.hashTreeRoot block = .ok root ∧
+        -- And `response` has the slot of the block, that root and the two hashes of the bid.
+        response =
+          { slot := block.slot
+            beaconBlockRoot := root
+            parentHash := (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+            blockHash := (block.body.signedExecutionPayloadBid gloas).message.blockHash } := by
+  simp only [ResponseEnvelope.ofBlock, bind_ok_iff]
+  simp [pure, Except.pure, eq_comm]
+
 /-- Version 1 of the status protocol carries the status of Phase 0, and version 2 that of Fulu.
 
 No other version carries one.

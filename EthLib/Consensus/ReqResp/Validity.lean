@@ -488,6 +488,23 @@ def ResponseEnvelope.ofSigned {preset : Preset} {fork : Fork} (gloas : .glamster
     parentHash := payload.parentHash
     blockHash := payload.blockHash }
 
+/-- What a response check reads from the envelope of a block, as the block fixes it.
+
+These are the slot and the root of the block, and the two hashes of its bid.
+
+They are known before the envelope comes, and also when the builder never reveals the payload.
+
+It fails when the root of the block cannot be computed. -/
+def ResponseEnvelope.ofBlock {preset : Preset} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (block : BeaconBlock preset fork) : Except Err ResponseEnvelope := do
+  -- The slot and the root of the block, and the parent hash and hash that its bid names.
+  let bid := (block.body.signedExecutionPayloadBid gloas).message
+  let beaconBlockRoot ← SszType.hashTreeRoot block
+  return { slot := block.slot
+           beaconBlockRoot
+           parentHash := bid.parentBlockHash
+           blockHash := bid.blockHash }
+
 /-- Whether a payload envelope may follow another in a response by range. -/
 def ResponseEnvelope.mayFollow (a b : ResponseEnvelope) : Bool :=
   -- `b` has a higher slot, and the parent hash of its payload is the hash of the payload of `a`.
