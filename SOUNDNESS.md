@@ -14588,9 +14588,9 @@ The theorem says nothing of the other addresses and slots, whatever the state ho
 It needs the account of each held slot to be held too.
 At an account that the state lacks, an entry starts from the empty account, so it can delete the storage there.
 Two more hypotheses are on the whole state before the block.
-No account is empty (see A1), and no address without an account holds a word of storage other than 0 (`EmptyAccountsHoldNoStorage`, `Execution/Proofs/Transactions/Refund.lean`).
+No account is empty (see A1), and no empty or absent account holds a word of storage other than 0 (`EmptyAccountsHoldNoStorage`, `Execution/Proofs/Transactions/Refund.lean`).
 The second is needed: a block that only reads an address without an account keeps the words there, and the entry deletes them.
-Every state that a state trie holds meets it, since the storage of an account is under its leaf.
+With no empty account, every state that a state trie holds meets it, since the storage of an account is under its leaf.
 
 From the whole state before the block, the list gives the state root in the header, or such a collision (`stateRoot_applyAccessList_of_stateTransition`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 This needs no hypothesis on storage without an account, since the root reads none.

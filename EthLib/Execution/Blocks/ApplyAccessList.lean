@@ -10,9 +10,7 @@ The state after a block, from the state before it and the block access list of t
 
 No transaction runs, since the list of [EIP-7928][eip7928] holds the new values.
 
-A node on snap/2 applies the lists while it still downloads the state, by [EIP-8189][eip8189].
-
-So it applies them to the part of the state that it holds.
+A node on snap/2 applies the lists while it downloads the state, by [EIP-8189][eip8189].
 
 Here an entry at an address with no account starts from the empty account.
 
@@ -68,7 +66,9 @@ def wordsAfter (changes : AccountChanges) : List (Bytes32 × U256) :=
     -- The key is a number in the list, and its 32 big-endian bytes in the state.
     slotChanges.changes.getLast?.map fun change => (slotChanges.slot.toBeBytes, change.value)
 
-/-- Each code that the entry records and that is not empty, with its Keccak-256 hash.
+/-- Each code that the entry records, with its Keccak-256 hash.
+
+A code with the hash of the empty code is left out.
 
 It keeps every recorded code, not only the last one. -/
 def newCodes (changes : AccountChanges) : List (Hash32 × ByteArray) :=

@@ -443,7 +443,8 @@ theorem StorageOverride.getElem?_apply_full {slots : List (Bytes32 × U256)}
       match slots.lookup k with
       | some v => if v = 0 then none else some v
       | none => none := by
-  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots, getElem?_ofList hslots]
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots,
+    getElem?_ofList_eq_lookup hslots]
   cases slots.lookup k <;> simp
 
 /-- `stateDiff` sets each slot that it names, with no entry for a zero slot, and keeps the rest.
@@ -455,7 +456,8 @@ theorem StorageOverride.getElem?_apply_diff {slots : List (Bytes32 × U256)}
       match slots.lookup k with
       | some v => if v = 0 then none else some v
       | none => storage[k]? := by
-  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots, getElem?_ofList hslots]
+  simp only [StorageOverride.apply, State.BlockState.getElem?_applySlots,
+    getElem?_ofList_eq_lookup hslots]
   cases slots.lookup k <;> rfl
 
 /-- `state` with only zero slots leaves an empty storage, whatever the storage before. -/

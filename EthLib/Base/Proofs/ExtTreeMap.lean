@@ -17,7 +17,7 @@ namespace EthLib.Base
 variable {α β : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α]
 
 /-- A map built from a list of entries with distinct keys reads each key as the list does. -/
-theorem getElem?_ofList [BEq α] [LawfulBEq α] {entries : List (α × β)}
+theorem getElem?_ofList_eq_lookup [BEq α] [LawfulBEq α] {entries : List (α × β)}
     (distinct : (entries.map (·.1)).Nodup) (key : α) :
     (Std.ExtTreeMap.ofList entries compare)[key]? = entries.lookup key := by
   cases h : entries.lookup key with

@@ -7152,6 +7152,8 @@ Not yet released.
   After the list, it agrees with the state after the block on the same part (`agreesOn_applyAccessList_of_stateTransition`, new, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
   From the whole state before the block, the list gives the state root in the header (`stateRoot_applyAccessList_of_stateTransition`, new, same file).
   The only other case is a Keccak-256 collision with the list that the block built (`CollidesWithBuilt`, new, same file), by `BlockAccessList.hash_binding` (new, `Execution/Proofs/Blocks/BlockAccessList.lean`).
+  That case can fail: the list that the block builds is no collision with itself (`not_collidesWithBuilt_build`, new, same file).
+  Shared lemmas support them: `stateRoot_congr`, `storageRoot_congr` and `getD_storage` (new or now public, `Execution/Proofs/State/Root.lean`), `getElem?_ofList_eq_lookup` and `mem_of_getElem?_ofList` (new, `Base/Proofs/ExtTreeMap.lean`) and `nodup_slots_of_checkAccount` (new).
   The premises are those of `stateTransition_rebuild_of_wipeAllowed` and no empty account before the block, and for a part also no storage without an account.
   No existing public statement changes.
 

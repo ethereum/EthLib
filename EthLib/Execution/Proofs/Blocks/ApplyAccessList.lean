@@ -122,7 +122,8 @@ theorem getStorage_applyAccountChanges (state : State) {changes : AccountChanges
       -- At another address, it is the word before.
       else state.getStorage address key := by
   obtain ⟨distinct, found⟩ := lookup_wordsAfter slots key
-  rw [applyAccountChanges, BlockState.getStorage_applyChanges, ← found, ← getElem?_ofList distinct]
+  rw [applyAccountChanges, BlockState.getStorage_applyChanges, ← found,
+    ← getElem?_ofList_eq_lookup distinct]
   by_cases empty : changes.accountAfter ((state.getAccountOptional changes.address).getD
     EMPTY_ACCOUNT) = EMPTY_ACCOUNT <;> by_cases here : changes.address = address
   · subst here
@@ -354,6 +355,7 @@ theorem not_collidesWithBuilt_build {fork : Fork} {chain : BlockChain}
     (hbody : applyBody chain.config (blockEnvironment chain.config hashes block.header) block
       { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ } = .ok output) :
+    -- That list and the list that the body built are no Keccak-256 collision.
     ¬ CollidesWithBuilt chain block output.body.accessListBuilder.build := by
   rintro ⟨hashes', output', bytes, built, hhashes', hbody', hbytes, hbuilt, distinct, -⟩
   rw [hhashes] at hhashes'
