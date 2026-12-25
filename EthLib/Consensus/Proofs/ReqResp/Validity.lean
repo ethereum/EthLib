@@ -339,6 +339,20 @@ theorem _root_.EthLib.Consensus.ResponseSidecar.Before.trans (a b c : ResponseSi
   · exact Or.inl (ab ▸ bc)
   · exact Or.inr ⟨ab.trans bc, rab.trans rbc, UInt64.lt_trans iab ibc⟩
 
+/-- Two sidecar lists in strict sidecar order with the same members are equal. -/
+theorem eq_of_pairwise_before {xs ys : List ResponseSidecar}
+    (hx : xs.Pairwise ResponseSidecar.Before) (hy : ys.Pairwise ResponseSidecar.Before)
+    (mem : ∀ s, s ∈ xs ↔ s ∈ ys) : xs = ys := by
+  have irrefl (a : ResponseSidecar) : ¬ ResponseSidecar.Before a a := by
+    rintro (lt | ⟨-, -, lt⟩) <;> exact UInt64.lt_irrefl _ lt
+  have nodup {zs : List ResponseSidecar} (ordered : zs.Pairwise ResponseSidecar.Before) :
+      zs.Nodup := by
+    refine ordered.imp fun {_ _} before same => ?_
+    subst same
+    exact irrefl _ before
+  exact List.Perm.eq_of_pairwise (fun _ _ _ _ ab ba => (irrefl _ (.trans _ _ _ ab ba)).elim) hx hy
+    ((List.perm_ext_iff_of_nodup (nodup hx) (nodup hy)).mpr mem)
+
 /-- When each sidecar of a list comes before the later ones, two at one slot name one block.
 
 The earlier of the two has the lower index. -/

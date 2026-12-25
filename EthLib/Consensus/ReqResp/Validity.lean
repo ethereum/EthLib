@@ -446,6 +446,19 @@ def isValidDataColumnSidecarsByRangeResponse (preset : Preset) (config : Config)
     (ResponseSidecar.groupBySlot sidecars).all (fun block =>
       request.columns.data.all (fun column => block.any (·.index == column)))
 
+/-- The columns that a request by range names, each once, in increasing order of index. -/
+def DataColumnSidecarsByRangeRequest.sortedColumns {preset : Preset}
+    (request : DataColumnSidecarsByRangeRequest preset) : List DataAvailability.ColumnIndex :=
+  request.columns.data.toList.eraseDups.mergeSort (· ≤ ·)
+
+/-- The sidecars of one block that a request by range names, in increasing order of index.
+
+There is one sidecar for each requested column, and the block is given by its slot and its root. -/
+def DataColumnSidecarsByRangeRequest.columnRow {preset : Preset}
+    (request : DataColumnSidecarsByRangeRequest preset) (block : Slot × Root) :
+    List ResponseSidecar :=
+  request.sortedColumns.map fun index => { slot := block.1, blockRoot := block.2, index }
+
 /-- The number of column sidecars that a request by root names. -/
 def DataColumnSidecarsByRootRequest.columnCount {preset : Preset} {config : Config}
     (request : DataColumnSidecarsByRootRequest preset config) : Nat :=

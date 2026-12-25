@@ -1,0 +1,77 @@
+module
+
+public import EthLib.Consensus.ReqResp.Serving
+
+/-!
+# `Consensus.ReqResp.ColumnServing`
+
+What a node serves to a request for data column sidecars by range, from Fulu.
+
+A request names a range of slots and a list of columns, in any order.
+
+A node serves the requested columns that it holds, and skips the others.
+
+[EIP-7594] adds the data columns.
+
+The Fulu networking specification gives this rule, §DataColumnSidecarsByRange v1.
+
+[EIP-7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus
+
+/-- The data columns of its chain that a node holds.
+
+The theorems on the served sidecars assume that the slots of the blocks increase.
+
+The theorem on validity also assumes that each held column is below the number of columns. -/
+structure ColumnHistory where
+  /-- The slot from which the node holds its columns of every block of its chain that has columns.
+
+  It may lie before Fulu, since no block before Fulu has columns. -/
+  earliestAvailableSlot : Slot
+  /-- The columns that the node holds, the same ones for each block, such as its custody columns. -/
+  columns : List DataAvailability.ColumnIndex
+  /-- The slot and the root of each block of its chain whose columns the node holds.
+
+  A block without blobs has no columns, so it is not in the list.
+
+  From Gloas, the caller chooses whether the list has a block whose payload the chain skipped. -/
+  blocks : List (Slot × Root)
+  deriving DecidableEq, Repr
+
+/-- The answer of a node to a request for data column sidecars by range. -/
+inductive ColumnsByRangeAnswer where
+  /-- The sidecars of the response. -/
+  | sidecars (sidecars : List ResponseSidecar)
+  /-- The error ResourceUnavailable: the node does not hold the start of the range. -/
+  | resourceUnavailable
+  deriving DecidableEq, Repr
+
+/-- The answer of a node to a request for data column sidecars by range.
+
+A range that starts below the earliest available slot gets ResourceUnavailable.
+
+Otherwise the node serves its first blocks in the range, up to a limit on their number.
+
+For each block, the answer has every requested column that the node holds, in increasing order. -/
+def serveColumnsByRange {preset : Preset} (config : Config) (history : ColumnHistory)
+    (request : DataColumnSidecarsByRangeRequest preset) : ColumnsByRangeAnswer :=
+  -- The node does not hold the columns of the blocks before its earliest available slot.
+  if request.startSlot < history.earliestAvailableSlot then .resourceUnavailable
+  else
+    -- The source limits the response to `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS` sidecars.
+    --
+    -- Here the limit is `MAX_REQUEST_BLOCKS_DENEB` blocks, as for a request for blocks from Deneb.
+    --
+    -- So the limit never cuts a block.
+    let blocks := itemsInRange Prod.fst request.startSlot request.count
+      config.MAX_REQUEST_BLOCKS_DENEB.toNat history.blocks
+    -- The source: "Only response chunks with known data columns should therefore be sent."
+    --
+    -- Read for one column, that means that a node skips a requested column that it does not hold.
+    .sidecars ((blocks.flatMap request.columnRow).filter (·.index ∈ history.columns))
+
+end EthLib.Consensus
