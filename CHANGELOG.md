@@ -45,6 +45,7 @@ Not yet released.
   `Store.Reachable.known_of_isPayloadVerified` (new, same file): a reachable store verifies a payload only for a known block.
   The premise on the sampling reads every allowed source of the run.
   So a source that samples fewer columns, such as one from before the custody count grew, must return no column for a later listed block.
+  No existing statement changes.
 
 - In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition, unless two codes collide (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
   The two states after the block have the same accounts and words.
