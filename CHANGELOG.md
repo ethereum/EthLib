@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when no receipt log of a simulated block comes from `0xee…ee`, its answer without traced transfers is its answer with them, with the logs from `0xee…ee` dropped and the logs left numbered again ([#7309](https://github.com/ethereum/EthLib/pull/7309)).
+  `simulateBlock_json_dropTransferLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) states it.
+  `SimulatedBlock.dropTransferLogs` (new, same file) drops those logs from the result of each call, and `callsJson_false_dropTransferLogs` (new, same file) states that dropping them changes no untraced call result, which reads only the receipt logs.
+
 - In Lean, the opcode positions of a code stored as one number can be read from that number ([#7308](https://github.com/ethereum/EthLib/pull/7308)).
   `NatCode.positionsFrom` (new, `Execution/Proofs/Evm/Logic/NatCode.lean`) walks the opcodes on the number.
   `NatCode.opcodePositionsFrom_ofNat` (new, same file) states that, from any start and fuel, they are the opcode positions of the stored code.

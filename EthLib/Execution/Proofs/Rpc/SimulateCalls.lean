@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.SimulatedLogs
 public import EthLib.Execution.Proofs.Rpc.SimulateBlocks
+import EthLib.Base.Proofs.Forall2
 
 /-!
 # Proofs: the transfer logs of `eth_simulateV1`
@@ -285,5 +286,61 @@ theorem simulate_traceTransfers_of_first_calls {v : ChainView} {payload : Simula
       v.simulate payload p choices :=
   simulate_traceTransfers_of_plan (fun plan h =>
     (planSimulate_glamsterdam_le_or_nil_iff_first h).mpr (firstCalls plan h)) trace
+
+/-! ## Traced and untraced answers of a block, less the logs from `0xee…ee`
+
+Suppose that no receipt log comes from `0xee…ee`.
+
+Then a block's traced answer less those logs, with the rest numbered again, is its untraced one. -/
+
+/-- The block with the logs from `0xee…ee` dropped from the simulated logs of each result. -/
+def SimulatedBlock.dropTransferLogs (b : SimulatedBlock) : SimulatedBlock :=
+  { b with results := b.results.map fun result =>
+      { result with simulatedLogs := result.simulatedLogs.filter fun log =>
+          log.address != Evm.SIMULATED_TRANSFER_ADDRESS } }
+
+/-- Without traced transfers, dropping the logs from `0xee…ee` changes no call result. -/
+theorem callsJson_false_dropTransferLogs (b : SimulatedBlock) :
+    b.dropTransferLogs.callsJson false = b.callsJson false := by
+  have first : ∀ index, b.dropTransferLogs.firstLog false index = b.firstLog false index := by
+    intro index
+    simp [SimulatedBlock.firstLog, SimulatedBlock.dropTransferLogs, callLogs, List.zip_map_right,
+      Function.comp_def]
+  unfold SimulatedBlock.callsJson
+  simp only [SimulatedBlock.callLogInfos, first]
+  simp [SimulatedBlock.dropTransferLogs, List.zip_map_right, List.zipIdx_map, Function.comp_def,
+    callLogs, callResultJson]
+
+/-- Without traced transfers, a simulated block answers as with them, less the transfer logs.
+
+The logs from `0xee…ee` are dropped from each call, and the logs left are numbered again.
+
+It assumes that no receipt log of the block comes from `0xee…ee`.
+
+Code at that address, from the chain or from a state override, can emit such a log. -/
+theorem simulateBlock_json_dropTransferLogs {chain chain' : BlockChain} {base : RecentBlock}
+    {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation : Bool}
+    {budget budget' : Nat} {b : SimulatedBlock}
+    -- The block simulates to `b`.
+    (h : simulateBlock chain base fork number time request validation budget =
+      .ok (chain', budget', b))
+    -- No log of a receipt of `b` comes from `0xee…ee`.
+    (noSimulatedAddress : ∀ receipt ∈ b.record.receipts, ∀ log ∈ receipt.2.logs,
+      log.address ≠ Evm.SIMULATED_TRANSFER_ADDRESS)
+    -- Whether the transactions are given in full, and whether the simulation validates.
+    (full validated : Bool) :
+    -- The untraced answer is the traced answer of `b` without the transfer logs.
+    b.json full validated false = b.dropTransferLogs.json full validated true := by
+  -- Each receipt holds the simulated logs of its result, less those from `0xee…ee`.
+  have logs : b.results.map (fun result => result.simulatedLogs.filter fun log =>
+      log.address != Evm.SIMULATED_TRANSFER_ADDRESS) = b.record.receipts.map (·.2.logs) := by
+    rw [← List.forall₂_eq_eq_eq, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+    exact (Base.forall₂_imp_of_mem (simulateBlock_callLogs h).flip fun receipt _ member extended =>
+      (extended.eq_filter (noSimulatedAddress receipt member)).symm).flip
+  have traced := callsJson_trace (b := b.dropTransferLogs)
+    (by simpa [SimulatedBlock.dropTransferLogs, Function.comp_def] using logs)
+  unfold SimulatedBlock.json
+  rw [traced, callsJson_false_dropTransferLogs]
+  rfl
 
 end EthLib.Execution.Rpc
