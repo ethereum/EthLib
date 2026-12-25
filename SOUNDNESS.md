@@ -3858,6 +3858,12 @@ Two states with one state root give every address the same account, and at every
 Storage at an address without an account is outside `stateEntries`, and code is committed only through `codeHash`.
 So the state root binds no storage at an address without an account, does not separate a key set to `0` from an unset key, and binds nothing in the code map beyond each account's `codeHash`.
 The storage and state searches are proved to return only collisions, and none for an input compared with itself.
+From Glamsterdam, two states with one state root pass the same runs of blocks (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+The two chains have the same configuration and the same recent blocks.
+The root does not show two things, so they are hypotheses on both states.
+Each state must hold the code of each account, and each of its codes must match its hash.
+Neither state may hold a word of storage at an address without an account.
+The only other cases are a collision that `findStateCollision` returns, and one of two codes of the two states (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages or two states with one root that differ, with the hash a random oracle.
 The storage and state roots take their hash in any monad, so the experiments run the roots of the specification with a hash that queries the oracle.
 `prEvent_storageWins_le` bounds by `Q^2 / 2^256` the probability that an adversary outputs two storages with one root that give a key two words.
@@ -15191,6 +15197,8 @@ Both states must hold the code of each account, and each of their codes must mat
 Then the node passes the same runs of blocks as the state of the pivot.
 On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and `rebuildReady_stateTransition`, above).
 The only other case is a Keccak-256 collision of two codes.
+The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, same file).
+That theorem takes a state with plain addresses and keys, and not a store that keeps its entries under hashes.
 No theorem says that the node has fetched these codes.
 
 Each part must be one of the state at the block whose list was applied last (`State.PartOf`, `Execution/Proofs/State/Agreement.lean`).
