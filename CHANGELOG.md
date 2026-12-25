@@ -7332,6 +7332,23 @@ Not yet released.
   `head?_serveBlocksByHead_eq_some_of_lookup` (new, same file) shows that a held head in those epochs comes first when the request takes a block, and `serveBlocksByHead_eq_nil_of_slot_lt` (new, same file) that a head below them gets no blocks.
   `slot_lt_windowStart_of_length_serveBlocksByHead_lt` (new, same file) shows that a short answer whose last block has a held parent stopped because that parent lies below those epochs.
 
+- In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2.
+  It reads the access lists that are available at the node, by block hash.
+  `accessListsWanted` (new, same file) gives the entries that a request asks for.
+  Each one is the list of its block, or the RLP empty string, `0x80`, when that list is unavailable.
+  An answer follows the rule when it is the start of these entries.
+  It breaks the rule when it skips an unavailable list and goes on with the next list.
+  It also breaks the rule when it sends the empty list, `0xc0`, for an unavailable list.
+  On snap/2 a node may truncate its answer from the tail, and EthLib reads the soft limit of eth/71 as such a cut too.
+  No source asks for at least one entry, so EthLib lets an answer without an entry pass.
+  The rule leaves out the limit on the size, which is soft.
+  `servesAccessLists_eq_true_iff` (new, `Execution/Proofs/Network/Snap.lean`) states the rule position by position.
+  In an answer by the rule, an entry is the empty string exactly when no list of its block is available (`item_eq_empty_iff_of_servesAccessLists`, new, same file).
+  An answer by the rule passes the check of the requester when each available list has the hash in the header of its block (`accessListsAnswer_of_servesAccessLists`, new, same file).
+  If these lists also encode access lists, `catchUp` accepts the answer and moves over the lists before the first absent one (`exists_catchUp_eq_ok_of_servesAccessLists`, new, `Execution/Proofs/Network/SnapCatchUp.lean`).
+  There is at least one when the answer has an entry and the first requested list is available (`length_listsBeforeGap_pos_of_servesAccessLists`, new, same file).
+  No existing statement changes.
+
 - In Lean, `serveColumnsByRoot` (new, `Consensus/ReqResp/ColumnServing.lean`) serves held Fulu data column sidecars by block root and column index ([#7323](https://github.com/ethereum/EthLib/pull/7323)).
   It serves the first held match for each pair in request order and skips missing pairs.
   `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) proves that the response passes the check.
