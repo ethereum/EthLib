@@ -251,4 +251,19 @@ theorem shiftRight_mod_two_pow (n s w W : Nat) (h : s + w ≤ W) :
   · simp [hi, show s + i < W by omega]
   · simp [hi]
 
+/-! ## The opcode positions -/
+
+/-- The opcode positions from `pc`, in at most `fuel` opcodes, read from the number. -/
+def positionsFrom (n size : Nat) : (fuel pc : Nat) → List Nat
+  | 0, _ => []
+  | fuel + 1, pc => if pc < size then pc :: positionsFrom n size fuel (nextPc n size pc) else []
+
+/-- The opcode positions of the code stored in a number are those that the number gives. -/
+theorem opcodePositionsFrom_ofNat (n size : Nat) :
+    ∀ fuel pc, opcodePositionsFrom (ofNat n size) fuel pc = positionsFrom n size fuel pc
+  | 0, _ => rfl
+  | fuel + 1, pc => by
+    rw [opcodePositionsFrom, positionsFrom, size_ofNat, nextOpcode_ofNat,
+      opcodePositionsFrom_ofNat n size fuel]
+
 end EthLib.Execution.Evm.Logic.NatCode

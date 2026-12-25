@@ -101,6 +101,8 @@ def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 414
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
 theorem supportedCode_CODE : SupportedCode CODE = true := by
+  -- The check reads each byte from `CODE_NUMBER`, which the kernel does much faster.
+  rw [CODE, supportedCode_ofNat]
   decide +kernel
 
 /-! ## The operations -/

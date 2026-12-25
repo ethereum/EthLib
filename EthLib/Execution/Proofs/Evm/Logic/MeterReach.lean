@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Logic.MeterStorage
 public import EthLib.Execution.Proofs.Evm.Logic.MeterCall
+public import EthLib.Execution.Proofs.Evm.Logic.NatCode
 public import EthLib.Base.Proofs.Except
 
 /-!
@@ -76,6 +77,24 @@ def SupportedCode (code : ByteArray) : Bool :=
     -- GAS takes one byte, so the next opcode is right after it.
     meterSupported op || op == .gas &&
       (Op.decode (byteAtOrZero code (pc + 1))).any fun next => (callKindOf next).isSome
+
+/-- The check of a code stored in a number reads each byte from the number.
+
+The kernel reads a byte of the number in one step.
+
+A byte of the array takes it longer the further the byte is, so long codes check this form. -/
+theorem supportedCode_ofNat (n size : Nat) :
+    -- The check of the code stored in `n`, of `size` bytes, is the scan below.
+    SupportedCode (NatCode.ofNat n size) =
+      -- The same opcode positions, walked on the number.
+      (NatCode.positionsFrom n size size 0).all fun pc =>
+        -- The same test of each position, on the bytes of the number.
+        (Op.decode (NatCode.natByte n size pc)).all fun op =>
+          meterSupported op || op == .gas &&
+            (Op.decode (NatCode.natByte n size (pc + 1))).any fun next =>
+              (callKindOf next).isSome := by
+  simp only [SupportedCode, opcodePositions, NatCode.size_ofNat, NatCode.opcodePositionsFrom_ofNat,
+    NatCode.byteAtOrZero_ofNat]
 
 /-- The bytes that an instruction takes: its own, the data of a PUSH, or an immediate byte. -/
 def opWidth : Op → Nat
