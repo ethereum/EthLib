@@ -420,7 +420,7 @@ private theorem mem_flatten_of_find? {old : List BlockAccessList} {bal : BlockAc
   ⟨List.mem_flatten.mpr ⟨bal, member, List.mem_of_find?_eq_some found⟩,
     by simpa using List.find?_some found⟩
 
-/-- An account is to fetch exactly when the fetch rule names its nonce, its balance or its code. -/
+/-- An account is in the result exactly when the fetch rule names its nonce, balance or code. -/
 theorem mem_fst_entriesToFetch_iff (old new : List BlockAccessList) (address : Address) :
     address ∈ (entriesToFetch old new).1 ↔
       needsFetch old new (.nonce address) ∨ needsFetch old new (.balance address) ∨
@@ -434,7 +434,7 @@ theorem mem_fst_entriesToFetch_iff (old new : List BlockAccessList) (address : A
     obtain ⟨changes, found, -⟩ := (Option.any_eq_true _ _).mp writes
     exact List.mem_map.mpr ⟨changes, mem_flatten_of_find? member found⟩
 
-/-- A slot is to fetch exactly when the fetch rule names it. -/
+/-- A slot is in the result exactly when the fetch rule names it. -/
 theorem mem_snd_entriesToFetch_iff (old new : List BlockAccessList) (address : Address)
     (key : Bytes32) :
     (address, key) ∈ (entriesToFetch old new).2 ↔ needsFetch old new (.slot address key) := by
@@ -450,12 +450,12 @@ theorem mem_snd_entriesToFetch_iff (old new : List BlockAccessList) (address : A
     List.mem_map.mpr ⟨slotChanges, List.mem_of_find?_eq_some held, ?_⟩⟩
   rw [same, U256.toBeBytes_fromBeBytes]
 
-/-- Each account to fetch comes once. -/
+/-- Each account in the result comes once. -/
 theorem nodup_fst_entriesToFetch (old new : List BlockAccessList) :
     (entriesToFetch old new).1.Nodup :=
   (nodup_eraseDups _).filter _
 
-/-- Each slot to fetch comes once. -/
+/-- Each slot in the result comes once. -/
 theorem nodup_snd_entriesToFetch (old new : List BlockAccessList) :
     (entriesToFetch old new).2.Nodup :=
   (nodup_eraseDups _).filter _

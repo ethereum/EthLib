@@ -52,7 +52,7 @@ def entries_to_fetch(
     old: Sequence[bytes], new: Sequence[bytes]
 ) -> tuple[list[bytes], list[tuple[bytes, bytes]]]:
     """Give the accounts and the slots to fetch after a reorganization past the pivot block."""
-    # The access lists of each fork start after the common ancestor, and end at its pivot block.
+    # The access lists of each fork start after the common ancestor, and end at that fork's pivot.
     # The caller checks each list against its header, and fetches before the lists of `new` apply.
     # An account is here for its nonce, balance and code, and a slot has its address and its key.
     # Both forks can write such an account, if only the old one writes one of these fields.

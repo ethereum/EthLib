@@ -28,7 +28,7 @@ open EthLib.Execution.Blocks (BlockAccessList applyAccessList)
 open EthLib.Execution.State (State)
 open EthLib.Serialization.Rlp
 
-/-- Why a node refuses an answer with block access lists, or one list. -/
+/-- Why a node refuses an answer with block access lists, or why a list does not decode. -/
 inductive CatchUpError where
   /-- The answer fails the check against the hashes in the headers. -/
   | wrongAnswer

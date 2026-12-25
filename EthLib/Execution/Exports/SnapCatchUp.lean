@@ -74,18 +74,18 @@ def entriesToFetchOf (args : List ByteArray × List ByteArray) :
 
 /-- Give the accounts and the slots that a node on snap/2 fetches after a reorganization.
 
+It returns the addresses of the accounts, then each slot as its address and its key.
+
 The access lists of each fork start after the common ancestor, and end at the pivot of that fork.
 
 The caller checks each list against its header, and fetches before the new fork's lists apply.
 
-The caller deletes each slot first, and also fetches the account of each slot at the new pivot.
-
-The caller drops the slots of an account that the new pivot lacks, though the result names them. -/
+It can name a slot of an account that the new pivot lacks, and the caller drops that slot. -/
 @[export eth_snap_entries_to_fetch]
 def entriesToFetchExport (args : PyValue) : Result PyValue :=
-  -- A slot that is absent at the new pivot comes in no answer, so the old word has to go first.
+  -- The caller deletes each slot first: one that is absent at the new pivot comes in no answer.
   --
-  -- A slot is checked against the storage root of its account, and no list holds a storage root.
+  -- It checks a slot against the storage root of its account there, which no list holds.
   --
   -- An account that does not exist there goes with its storage, so its slots need no request.
   pyExport entriesToFetchOf args

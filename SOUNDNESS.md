@@ -15166,12 +15166,13 @@ A slot has the condition `KeepsSlot` here too, so the order of the steps matters
 The EIP has the node fetch the entries before it applies the lists.
 A list deletes an account that it leaves empty, with its storage.
 So a node that applies the lists before it fetches the entries again can lose a word that neither fork writes.
-`entriesToFetch` (`Execution/Blocks/ApplyAccessList.lean`) gives the accounts and the slots to fetch, and C and Python have it as `entries_to_fetch`.
+
+`entriesToFetch` (`Execution/Blocks/ApplyAccessList.lean`) gives the accounts and the slots to fetch, and C has it as `eth_snap_entries_to_fetch` and Python as `entries_to_fetch`.
 Its accounts are those whose nonce, balance or code the rule names, for any lists (`mem_fst_entriesToFetch_iff`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
 Its slots are those that the rule names (`mem_snd_entriesToFetch_iff`, same file).
 Each entry comes once (`nodup_fst_entriesToFetch` and `nodup_snd_entriesToFetch`, same file).
 To check a slot, the node also needs its account at the new pivot, since a block access list holds no storage root.
-A slot that only the old fork sets is absent there and comes in no answer, so the node deletes each slot before it fetches.
+A slot that is absent at the new pivot comes in no answer, so the node deletes each slot before it fetches.
 An account that only the old fork creates does not exist there, so the node deletes it with its storage.
 The node drops the slots of that account from the result, and asks for none of them.
 A peer gives an empty reply to a request that names a missing account ([GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getstorageranges-0x02)).

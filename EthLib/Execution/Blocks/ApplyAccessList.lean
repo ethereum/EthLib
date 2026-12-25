@@ -157,9 +157,7 @@ def needsFetch (old new : List BlockAccessList) (field : StateField) : Bool :=
 
 /-- The accounts and the slots that EthLib has a node on snap/2 fetch again after a reorganization.
 
-A node deletes each slot before it fetches, and an account only when the new pivot lacks it.
-
-An account stands for its nonce, balance and code, since [snap][snap] serves whole accounts.
+An account stands for its nonce, balance and code hash, since [snap][snap] serves whole accounts.
 
 Each entry comes once, in the order in which the lists of the old fork name them.
 
