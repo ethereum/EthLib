@@ -3556,14 +3556,13 @@ The transition checks the block before its body runs, and the list exists only f
 A simulation of `eth_simulateV1` runs a body without the checks of a block and with overrides of the state, so neither bound is proved there.
 
 From Dencun, the nonces of an entry of a built list rise strictly from one position to the next (`nonces_rise_of_mem_build`, `Execution/Proofs/Blocks/AccessListNonces.lean`).
-Each of them is above the nonce that the account had before the block, so none is 0 (`nonce_ne_zero_of_mem_build`, same file).
+Each of them is above the nonce that the account had before the block (`nonce_gt_of_mem_build`, same file), so none is 0 (`nonce_ne_zero_of_mem_build`, same file).
 Only the rise needs a body with fewer than `2^32 - 1` transactions, so that its positions ascend.
 A list records the nonce after a position only when it differs from the nonce before the position ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#nonce)).
 No step of a block from Dencun lowers a nonce, so a recorded nonce is above each one before it.
-From Glamsterdam, the header of a block commits to its list, and it may commit to a wrong one.
-A client can refuse a list with a nonce of 0, or with two nonces of one entry that do not rise.
-This check needs no run of the block, and it is partial.
-An entry with the nonces 1 and then 3 passes it, even where the block gives 1 and then 2.
+From Glamsterdam, a header holds the hash of its list, and a received header may hold the hash of a list that the body does not build.
+A list with a nonce of 0, or with two nonces of one entry that do not rise, is never the list that a body builds, and this shows without a run of the block.
+It shows only some wrong lists: an entry with the nonces 1 and then 3 rises, even where the block gives 1 and then 2.
 EIP-7928 asks for no such check, and the checks of a list alone (`BlockAccessList.check`, `Execution/Blocks/BlockAccessList.lean`) do not make it.
 
 The nonce of a transaction has two widths.

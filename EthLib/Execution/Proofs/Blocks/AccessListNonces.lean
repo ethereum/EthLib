@@ -216,9 +216,33 @@ private theorem applyBody_noncesRise (hfork : .dencun ≤ fork)
   · rw [(RequestsOutput.mk.inj (noRequests pectra)).1]
     exact withdrawn
 
-/-- From Dencun, the nonces of an entry rise from above the nonce of its account before the block.
+/-- Each nonce that an entry of a built list records is held by the builder at its position. -/
+private theorem getElem?_nonces_of_mem_build {b : AccessListBuilder} {changes : AccountChanges}
+    (listed : changes ∈ b.build) {change : NonceChange} (recorded : change ∈ changes.nonceChanges) :
+    (b.nonces changes.address)[change.blockAccessIndex]? = some change.nonce := by
+  obtain ⟨address, record, found, rfl⟩ := AccessListBuilder.mem_build_iff.mp listed
+  obtain ⟨⟨j, nonce⟩, stored, rfl⟩ := List.mem_map.mp recorded
+  change (b.nonces address)[j]? = some nonce
+  simpa [AccessListBuilder.nonces, found] using
+    Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp stored
 
-Only the rise needs fewer than 2^32 - 1 transactions.
+/-- From Dencun, each nonce of an entry is above the nonce of its account before the block. -/
+theorem nonce_gt_of_mem_build
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The body of the block runs from the block state `start` and gives `output`.
+    (h : applyBody config env block start = .ok output)
+    -- Take an entry of the list that its builder gives, and a nonce that the entry records.
+    {changes : AccountChanges} (listed : changes ∈ output.body.accessListBuilder.build)
+    {change : NonceChange} (recorded : change ∈ changes.nonceChanges) :
+    -- The nonce is above the nonce of the account before the block.
+    ((TransactionState.ofBlock start).getAccount changes.address).nonce < change.nonce := by
+  obtain ⟨_, _, _, -, -, above, -, -⟩ := applyBody_noncesRise hfork h changes.address
+  exact (above _ _ (getElem?_nonces_of_mem_build listed recorded)).1
+
+/-- From Dencun, the nonces of an entry rise from one position to the next.
+
+The positions must fit in 32 bits, so the block has fewer than 2^32 - 1 transactions.
 
 From Fusaka, the block size cap of [EIP-7934][eip7934] gives that bound to each valid block.
 
@@ -228,36 +252,25 @@ theorem nonces_rise_of_mem_build
     (hfork : .dencun ≤ fork)
     -- The body of the block runs from the block state `start` and gives `output`.
     (h : applyBody config env block start = .ok output)
+    -- The block has fewer than 2^32 - 1 transactions, so that each position fits in 32 bits.
+    (fits : block.transactions.length < 2 ^ 32 - 1)
     -- Take an entry of the list that its builder gives.
     {changes : AccountChanges} (listed : changes ∈ output.body.accessListBuilder.build) :
-    -- Each nonce that the entry records is above the nonce of the account before the block.
-    (∀ change ∈ changes.nonceChanges,
-      ((TransactionState.ofBlock start).getAccount changes.address).nonce < change.nonce) ∧
-      -- Take fewer than 2^32 - 1 transactions, so that each position fits in 32 bits.
-      --
-      -- Then each nonce that the entry records is above every nonce that it records before it.
-      (block.transactions.length < 2 ^ 32 - 1 →
-        changes.nonceChanges.Pairwise fun earlier later => earlier.nonce < later.nonce) := by
-  obtain ⟨address, record, found, rfl⟩ := AccessListBuilder.mem_build_iff.mp listed
-  obtain ⟨_, _, _, -, -, recorded, -, rise⟩ := applyBody_noncesRise hfork h address
-  have held : ∀ change ∈ (record.toChanges address).nonceChanges,
-      (output.body.accessListBuilder.nonces address)[change.blockAccessIndex]? =
-        some change.nonce := fun change member => by
-    obtain ⟨⟨j, nonce⟩, stored, rfl⟩ := List.mem_map.mp member
-    simpa [AccessListBuilder.nonces, found] using
-      Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp stored
-  refine ⟨fun change member => (recorded _ _ (held change member)).1,
-    fun fits => List.Pairwise.imp_of_mem (fun {_ _} before after lt => rise fits _ _ _ _
-      (UInt32.lt_iff_toNat_lt.mpr lt) (held _ before) (held _ after)) (List.pairwise_map.mp
-      (pairwise_lt_positions record.nonceChanges (fun i v => (⟨i, v⟩ : NonceChange))
-        (·.blockAccessIndex) fun _ _ => rfl))⟩
+    -- Each nonce that the entry records is above every nonce that it records before it.
+    changes.nonceChanges.Pairwise fun earlier later => earlier.nonce < later.nonce := by
+  obtain ⟨_, _, _, -, -, -, -, rise⟩ := applyBody_noncesRise hfork h changes.address
+  obtain ⟨address, record, -, rfl⟩ := AccessListBuilder.mem_build_iff.mp listed
+  exact List.Pairwise.imp_of_mem (fun {_ _} before after lt => rise fits _ _ _ _
+    (UInt32.lt_iff_toNat_lt.mpr lt) (getElem?_nonces_of_mem_build listed before)
+    (getElem?_nonces_of_mem_build listed after)) (List.pairwise_map.mp
+    (pairwise_lt_positions record.nonceChanges (fun i v => (⟨i, v⟩ : NonceChange))
+      (·.blockAccessIndex) fun _ _ => rfl))
 
 /-- From Dencun, the access list that a block builds holds no nonce of 0. -/
 theorem nonce_ne_zero_of_mem_build (hfork : .dencun ≤ fork)
     (h : applyBody config env block start = .ok output)
     {changes : AccountChanges} (listed : changes ∈ output.body.accessListBuilder.build)
     {change : NonceChange} (recorded : change ∈ changes.nonceChanges) : change.nonce ≠ 0 :=
-  fun zero => absurd (zero ▸ (nonces_rise_of_mem_build hfork h listed).1 change recorded)
-    UInt64.not_lt_zero
+  fun zero => absurd (zero ▸ nonce_gt_of_mem_build hfork h listed recorded) UInt64.not_lt_zero
 
 end EthLib.Execution.Blocks

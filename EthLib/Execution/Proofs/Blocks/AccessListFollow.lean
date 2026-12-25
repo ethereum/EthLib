@@ -548,7 +548,9 @@ private theorem recordCall_field
   | some w =>
     exact point.2.2 (a, w) (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hw) rfl
 
-/-- Recording a call sets the nonce change of an account at the position of the builder.
+/-- Recording a call sets the nonce change of each account it wrote, at the builder's position.
+
+The change is cleared when the nonce written equals the nonce at the start of the position.
 
 It keeps every other nonce change. -/
 theorem recordCall_nonces {b b' : AccessListBuilder} {tx : TransactionState}
@@ -575,7 +577,9 @@ theorem recordCall_nonces {b b' : AccessListBuilder} {tx : TransactionState}
       unfold positionStartAccount
       rw [hs]) a j
 
-/-- Recording a call sets the balance change of an account at the position of the builder.
+/-- Recording a call sets the balance change of each account it wrote, at the builder's position.
+
+The change is cleared when the balance written equals the balance at the start of the position.
 
 It keeps every other balance change. -/
 private theorem recordCall_balances {b b' : AccessListBuilder} {tx : TransactionState}
@@ -601,11 +605,11 @@ private theorem recordCall_balances {b b' : AccessListBuilder} {tx : Transaction
       unfold positionStartAccount
       rw [hs]) a j
 
-/-- Recording a call sets the code change of an account at the position of the builder.
+/-- Recording a call sets the code change of each account it wrote, at the builder's position.
 
-It keeps every other code change.
+The code has changed when its hash differs from the hash at the start of the position.
 
-The code has changed when its hash differs from the hash at the start of the position. -/
+Otherwise the change there is cleared, and every other code change is kept. -/
 private theorem recordCall_codes {b b' : AccessListBuilder} {tx : TransactionState}
     -- Recording the call `tx` in `b` succeeds and gives `b'`.
     (hrecord : b.recordCall tx = .ok b')
