@@ -8,11 +8,11 @@ public import EthLib.Consensus.Transition.Basic
 /-!
 # `Consensus.ReqResp.Serving`
 
-What a node serves to a request for blocks by range, and how it backfills the blocks it serves.
+What a node serves to requests for blocks by range or by head, and how it backfills blocks.
 
 A node holds the blocks of its chain from its earliest available slot.
 
-It answers a request that starts below that slot with the error ResourceUnavailable.
+A range request that starts below that slot gets ResourceUnavailable.
 
 It must hold the blocks of the recent epochs of block requests, and those from its finalized epoch.
 
@@ -97,6 +97,37 @@ def requiredEarliestSlot (config : Config) (fork : Base.Fork)
   let finalizedStart ← computeStartSlotAtEpoch preset finalizedEpoch
   -- The lower of the two first slots.
   return if windowStart ≤ finalizedStart then windowStart else finalizedStart
+
+/-! ## Serving blocks by head -/
+
+/-- Follow held blocks by root, newest first, with an optional exclusive upper slot. -/
+def blocksByHeadFrom (lookup : Root → Option ResponseBlock) (earliestSlot : Slot) :
+    (remaining : Nat) → (root : Root) → (childSlot : Option Slot) → List ResponseBlock
+  | 0, _, _ => []
+  | remaining + 1, root, childSlot =>
+    -- A missing block ends the response.
+    match lookup root with
+    | none => []
+    | some block =>
+      -- The root must match the lookup key, and the slot must be at or after the first serving slot.
+      --
+      -- A parent must be below its child.
+      if block.root = root ∧ earliestSlot ≤ block.slot ∧
+          childSlot.all (fun slot => block.slot < slot) = true then
+        -- The next block is the parent of this one.
+        block :: blocksByHeadFrom lookup earliestSlot remaining block.parentRoot (some block.slot)
+      else []
+
+/-- From Fulu, serve blocks along the ancestry of the requested root, newest first.
+
+The caller supplies held block metadata by root and the earliest slot it serves.
+
+A head below that slot gets an empty response. -/
+def serveBlocksByHead (config : Config) (lookup : Root → Option ResponseBlock) (earliestSlot : Slot)
+    (request : BeaconBlocksByHeadRequest) : List ResponseBlock :=
+  -- Start at the requested root and serve at most the count and the Deneb request limit.
+  blocksByHeadFrom lookup earliestSlot
+    (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none
 
 /-! ## Backfill -/
 

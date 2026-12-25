@@ -7327,6 +7327,12 @@ Not yet released.
   In both cases a caller sees the error only by comparing the root with the one in the header.
   On a part of the state, the result need not be right at an account or a slot that the part lacks.
 
+- In Lean, `serveBlocksByHead` (new, `Consensus/ReqResp/Serving.lean`) serves held blocks from the requested root toward their ancestors, from Fulu.
+  The response is bounded by the count and the Deneb limit.
+  Each returned block is at or after the first serving slot.
+  `isValidBlocksByHeadResponse_of_serveBlocksByHead` (new, `Consensus/Proofs/ReqResp/Serving.lean`) proves that the response passes the check.
+  `head?_serveBlocksByHead_eq_some_of_lookup` (new, same file) shows that with positive budget a held block at the requested root appears first if its slot is at or after the first serving slot.
+
 - In Lean, `splitNodes` (new, `Networking/Discv5/Exchange.lean`) gives the NODES messages that carry the records of a FINDNODE answer, a given number of records in each ([#7258](https://github.com/ethereum/EthLib/pull/7258)).
   It follows NODES Response of `discv5-wire.md`, which allows several NODES messages for one query and fixes no count of records per message.
   `splitRecords` (new, same file) cuts the records into groups of that count, which must be positive, and an empty answer still gets one message.

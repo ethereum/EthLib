@@ -5757,6 +5757,19 @@ For a node that lacks blocks of that period the source sets no rule, and EthLib 
 `le_advertisedEarliestSlot` shows that a node never gives a slot below its earliest block, and `serveBlocksByRange_of_advertised` that a request from the slot it gives never gets ResourceUnavailable.
 `advertisedEarliestSlot_of_le` shows that a node that serves all sidecars of the period gives the slot of its earliest block.
 
+### Serving blocks by head
+
+From Fulu, the [request for blocks by head](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#beaconblocksbyhead-v1) asks for a block by root and then for its ancestors.
+`serveBlocksByHead` (`Consensus/ReqResp/Serving.lean`) follows held blocks from the requested root in descending slot order.
+The caller supplies the lookup and the first slot of the serving window.
+The response has at most the lower of the requested count and the Deneb request limit.
+The walk ends at a missing block, a block below the first serving slot, or a parent whose slot is at or above its child.
+The walk also ends if the root of a block differs from its lookup key.
+EthLib gives an empty response when the requested head is below the window.
+`isValidBlocksByHeadResponse_of_serveBlocksByHead` (`Consensus/Proofs/ReqResp/Serving.lean`) proves that the response passes the existing check.
+`lookup_eq_some_and_earliest_le_of_mem_serveBlocksByHead` shows that each served block is held under its root and is at or after the first serving slot.
+`head?_serveBlocksByHead_eq_some_of_lookup` shows that with positive budget a head at or after the first serving slot is first when the lookup finds it under its own requested root.
+
 ### Serving payload envelopes by range
 
 From Gloas, a block carries only a bid, and its payload follows in an envelope.

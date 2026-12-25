@@ -11663,6 +11663,14 @@ touched dencun EthLib.Consensus.secondsToMilliseconds
 touched pectra EthLib.Consensus.secondsToMilliseconds
 touched fusaka EthLib.Consensus.secondsToMilliseconds
 touched glamsterdam EthLib.Consensus.secondsToMilliseconds
+touched phase0 EthLib.Consensus.serveBlocksByHead
+touched altair EthLib.Consensus.serveBlocksByHead
+touched bellatrix EthLib.Consensus.serveBlocksByHead
+touched shapella EthLib.Consensus.serveBlocksByHead
+touched dencun EthLib.Consensus.serveBlocksByHead
+touched pectra EthLib.Consensus.serveBlocksByHead
+touched fusaka EthLib.Consensus.serveBlocksByHead
+touched glamsterdam EthLib.Consensus.serveBlocksByHead
 touched phase0 EthLib.Consensus.serveBlocksByRange
 touched altair EthLib.Consensus.serveBlocksByRange
 touched bellatrix EthLib.Consensus.serveBlocksByRange

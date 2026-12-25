@@ -438,6 +438,93 @@ theorem requiredEarliestSlot_toNat {config : Config} {fork : Base.Fork}
     have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp lt)
     omega
 
+/-! ## Serving blocks by head -/
+
+private theorem blocksByHeadFrom_spec (lookup : Root → Option ResponseBlock) (earliestSlot : Slot)
+    (remaining : Nat) (root : Root) (childSlot : Option Slot) :
+    -- The response below the optional child slot.
+    let blocks := blocksByHeadFrom lookup earliestSlot remaining root childSlot
+    -- The walk stays within its budget.
+    blocks.length ≤ remaining ∧
+    -- It serves held blocks at or after the first slot of the window.
+    (∀ block ∈ blocks, lookup block.root = some block ∧ earliestSlot ≤ block.slot) ∧
+    -- It starts at the requested root, below the child slot if there is one.
+    (∀ block ∈ blocks.head?, block.root = root ∧
+      childSlot.all (fun slot => block.slot < slot) = true) ∧
+    -- Each next block has a lower slot and is the parent of the block before it.
+    blocks.IsChain
+      (fun child parent => parent.slot < child.slot ∧ child.parentRoot = parent.root) := by
+  induction remaining generalizing root childSlot with
+  | zero => simp [blocksByHeadFrom]
+  | succ remaining ih =>
+    cases found : lookup root with
+    | none => simp [blocksByHeadFrom, found]
+    | some block =>
+      simp only [blocksByHeadFrom, found]
+      split
+      · rename_i eligible
+        obtain ⟨short, held, first, linked⟩ := ih block.parentRoot (some block.slot)
+        refine ⟨Nat.succ_le_succ short, ?_, ?_, linked.cons ?_⟩
+        · intro entry mem
+          rcases List.mem_cons.mp mem with rfl | later
+          · exact ⟨eligible.1.symm ▸ found, eligible.2.1⟩
+          · exact held entry later
+        · intro entry mem
+          have same : block = entry := Option.some.inj (Option.mem_def.mp mem)
+          subst entry
+          exact ⟨eligible.1, eligible.2.2⟩
+        · intro parent mem
+          obtain ⟨parentRoot, below⟩ := first parent mem
+          exact ⟨by simpa using below, parentRoot.symm⟩
+      · simp
+
+/-- Serving blocks by head gives a valid response to the request. -/
+theorem isValidBlocksByHeadResponse_of_serveBlocksByHead (config : Config)
+    (lookup : Root → Option ResponseBlock) (earliestSlot : Slot)
+    (request : BeaconBlocksByHeadRequest) :
+    isValidBlocksByHeadResponse config request
+      (serveBlocksByHead config lookup earliestSlot request) = true := by
+  obtain ⟨short, _, first, linked⟩ :=
+    blocksByHeadFrom_spec lookup earliestSlot
+      (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none
+  have limits := Nat.le_min.mp short
+  refine (Validity.isValidBlocksByHeadResponse_iff _ _ _).mpr
+    ⟨limits.1, limits.2, ?_, List.isChain_iff_getElem.mp linked⟩
+  intro positive
+  apply (first _ ?_).1
+  simpa only [serveBlocksByHead, Option.mem_def, List.head?_eq_getElem?] using
+    (List.getElem?_eq_getElem positive)
+
+/-- A served block is held under its root and is at or after the first slot of the window. -/
+theorem lookup_eq_some_and_earliest_le_of_mem_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {earliestSlot : Slot}
+    {request : BeaconBlocksByHeadRequest} {block : ResponseBlock}
+    (mem : block ∈ serveBlocksByHead config lookup earliestSlot request) :
+    lookup block.root = some block ∧ earliestSlot ≤ block.slot :=
+  (blocksByHeadFrom_spec lookup earliestSlot
+    (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none).2.1
+    block mem
+
+/-- With positive budget, a held head at or after the first serving slot comes first. -/
+theorem head?_serveBlocksByHead_eq_some_of_lookup {config : Config}
+    -- The request, lookup, window start, and held block.
+    {lookup : Root → Option ResponseBlock} {request : BeaconBlocksByHeadRequest}
+    {earliestSlot : Slot} {block : ResponseBlock}
+    -- The lookup returns the block at the requested root.
+    (found : lookup request.beaconRoot = some block)
+    -- The returned block has that root.
+    (root : block.root = request.beaconRoot)
+    -- The head is at or after the window start.
+    (inWindow : earliestSlot ≤ block.slot)
+    -- The request can take at least one block.
+    (positive : 0 < min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) :
+    -- The held block is first in the response.
+    (serveBlocksByHead config lookup earliestSlot request).head? = some block := by
+  unfold serveBlocksByHead
+  cases budget : min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat with
+  | zero => simp [budget] at positive
+  | succ remaining => simp [blocksByHeadFrom, found, root, inWindow]
+
 /-! ## Backfill -/
 
 /-- A backfilled block is the parent of the block above it, at a lower slot. -/
