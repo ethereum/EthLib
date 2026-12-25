@@ -993,6 +993,17 @@ theorem step_eq_child_currentRead {evm caller : Evm fork Meter} {message : Messa
     message.currentTarget ∈ caller.state.accountReads :=
   (sends_step h).2.2.2.1
 
+/-- A step that sends a message runs code. -/
+theorem code_size_ne_zero_of_step_child {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) : evm.code.size ≠ 0 := by
+  unfold Evm.step Evm.stepWith at h
+  dsimp (config := { zeta := false }) only [id] at h
+  split at h
+  · omega
+  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
+    cases h
+
 /-- The frame that resumes after a message has the context of the caller that takes in the child.
 
 So it has the message, the state, the substate and the code of that caller. -/

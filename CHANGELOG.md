@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, three private copies of public theorems are gone ([#7300](https://github.com/ethereum/EthLib/pull/7300)).
+  `Cryptography/Proofs/Bls/G1SubgroupSpan.lean` reads `prime_sq_dvd_card_of_independent` of `Bls/CofactorSpan.lean` in place of its own copy, and drops the copy of `prime_dvd_card_of_annihilated` that only that one used.
+  `Execution/Proofs/Evm/Call/EmptyStorage.lean` reads `code_size_ne_zero_of_step_child` in place of its own copy.
+  That theorem moves from `Call/CreatesPlain.lean` to `Call/StepRules.lean`, which both files already import, as on `pq`.
+  No existing statement changes.
+
 - In Lean, `eq_of_mem_beaconCommittees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two beacon committees of one epoch, without the registry limit ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
   It still needs the active count times the committee count of the epoch to fit in 64 bits.
   `eq_of_mem_getBeaconCommittee` now follows from it and keeps its statement.
