@@ -35,7 +35,7 @@ Not yet released.
   That theorem moves from `Call/CreatesPlain.lean` to `Call/StepRules.lean`, which both files already import, as on `pq`.
   No existing statement changes.
 
-- In Lean, `ChainRunTo.agreesOn_foldl_applyAccessList` (new, `Execution/Proofs/Blocks/AccessListChain.lean`) is about the block access lists of a run of blocks from Glamsterdam.
+- In Lean, `ChainRunTo.agreesOn_foldl_applyAccessList` (new, `Execution/Proofs/Blocks/AccessListChain.lean`) is about the block access lists of a run of blocks from Glamsterdam ([#7307](https://github.com/ethereum/EthLib/pull/7307)).
   A node on snap/2 applies the lists of the blocks that it missed, in block order.
   The part of the state that it holds then agrees with the state after the run.
   The only other case is a Keccak-256 collision of one list with the one that its block built.
