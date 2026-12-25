@@ -16,7 +16,7 @@ It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
-From Dencun, each block keeps such codes and delegations, and a nonce or code where one was.
+From Dencun, each block keeps such codes and delegations, and a nonzero nonce or code.
 
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
@@ -278,7 +278,9 @@ private structure FitStep (before after : TransactionState) : Prop where
   plain : ∀ address, ¬HasNonceOrCode after address →
     ¬HasNonceOrCode before address ∧ KeptOrWiped address before after
 
-/-- A state with the same codes, nonces and code hashes, that keeps or wipes storage, is a step. -/
+/-- From a state whose codes fit, one with the same codes, nonces and code hashes is a step.
+
+It must also keep or wipe the storage of each account. -/
 private theorem FitStep.of_same {tx tx' : TransactionState} (fits : CodesFit tx)
     (codes : ∀ hash, tx'.getCode hash = tx.getCode hash)
     (accounts : ∀ address, (tx'.getAccount address).nonce = (tx.getAccount address).nonce ∧
@@ -394,18 +396,19 @@ theorem rebuildReady_stateTransition {fork : Fork} {chain : BlockChain}
 
 From Dencun, SELFDESTRUCT deletes only an account that the same transaction created.
 
-A creation starts only at an account with no nonce or code, so no other account loses both.
+A creation starts only at an account with no nonce or code, so no other account ends with neither.
 
-Source: [EIP-6780, Specification][eip6780].
+Sources: [EIP-6780, Specification][eip6780], [EIP-684, Specification][eip684].
 
-[eip6780]: https://eips.ethereum.org/EIPS/eip-6780#specification -/
+[eip6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
+[eip684]: https://eips.ethereum.org/EIPS/eip-684#specification -/
 
-/-- From Dencun, an account with a nonce or code before a block has one after it. -/
+/-- From Dencun, an account with a nonzero nonce or code before a block has one after it. -/
 theorem hasNonceOrCode_stateTransition {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
-    -- The state before the block is ready for the rebuild of the block, as the proof needs.
+    -- Assumed of the state before, as on mainnet: codes match hashes, no delegation at nonce 0.
     (ready : RebuildReady chain.state
       { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ })
@@ -429,7 +432,7 @@ theorem keptOrWiped_stateTransition {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
-    -- The state before the block is ready for the rebuild of the block, as the proof needs.
+    -- Assumed of the state before, as on mainnet: codes match hashes, no delegation at nonce 0.
     (ready : RebuildReady chain.state
       { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ })

@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Dencun, no block adds an account to those that hold storage with nonce 0 and no code, the accounts of EIP-7610 ([#7312](https://github.com/ethereum/EthLib/pull/7312)).
+- In Lean, from Dencun, no block adds an account to those that hold storage with nonce 0 and no code, the accounts that EIP-8253 lists ([#7312](https://github.com/ethereum/EthLib/pull/7312)).
+  Two theorems give this fact together.
   An account with a nonce above 0 or a code before the block has one of them after it (`hasNonceOrCode_stateTransition`, new, `Execution/Proofs/Blocks/BodyFollow.lean`).
   An account that the block leaves with neither keeps the storage that it had, or loses it whole (`keptOrWiped_stateTransition`, new, same file).
   Both theorems take the premise of the existing `rebuildReady_stateTransition` on the state before the block.
