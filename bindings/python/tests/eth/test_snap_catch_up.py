@@ -87,9 +87,10 @@ def test_second_answer(run: Run) -> None:
 
 def test_state_of_another_block(run: Run) -> None:
     # The state is the one before the first block, and the answer starts at the second block.
-    root, _, count = catch_up(run.states[0], _entries(run, [1, 2]), run.hashes[1:])
+    root, accounts, count = catch_up(run.states[0], _entries(run, [1, 2]), run.hashes[1:])
     # Every check passes, so only the root shows the error.
     assert count == 2
+    assert root == state.state_root(accounts)
     assert root != run.roots[3]
 
 
@@ -140,9 +141,16 @@ def test_entry_that_is_no_list() -> None:
     [
         (b"\x80", _answer([]), bytes(32), 0, "state is not an RLP list"),
         (EMPTY_STATE, b"\x80", bytes(32), 2, "message data is not RLP of the expected shape"),
+        (
+            EMPTY_STATE,
+            rlp.encode([b"\x07"]),
+            bytes(32),
+            2,
+            "message data is not RLP of the expected shape",
+        ),
         (EMPTY_STATE, _answer([]), bytes(31), 0, "expected 32 bytes, got 31"),
     ],
-    ids=["state", "response", "hash"],
+    ids=["state", "response", "short response", "hash"],
 )
 def test_argument_that_does_not_read(
     accounts: bytes, response: bytes, digest: bytes, code: int, message: str

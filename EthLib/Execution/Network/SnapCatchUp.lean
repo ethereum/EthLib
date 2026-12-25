@@ -38,7 +38,9 @@ inductive CatchUpError where
 
 /-- The stable code of an error, one per constructor, for the C exports.
 
-The codes 1 to 8 belong to the errors of a message and of a range answer, so these start at 9.
+The codes 1 to 8 and 201 to 207 belong to the errors of a message and of a range answer.
+
+So these take 9 and 10.
 
 A new constructor takes a new code, so that each code keeps its meaning. -/
 def CatchUpError.code : CatchUpError → UInt32
