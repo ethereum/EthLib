@@ -23,7 +23,7 @@ Not yet released.
   `simulateBlock_json_dropTransferLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) states it.
   `SimulatedBlock.dropTransferLogs` (new, same file) drops those logs from the result of each call, and `callsJson_false_dropTransferLogs` (new, same file) states that dropping them changes no untraced call result, which reads only the receipt logs.
 
-- In Lean, from Dencun, the nonces of an entry of a block access list rise strictly from one position to the next (`nonces_rise_of_mem_build`, new, `Execution/Proofs/Blocks/AccessListNonces.lean`).
+- In Lean, from Dencun, the nonces of an entry of a block access list rise strictly from one position to the next (`nonces_rise_of_mem_build`, new, `Execution/Proofs/Blocks/AccessListNonces.lean`) ([#7313](https://github.com/ethereum/EthLib/pull/7313)).
   Each of them is above the nonce that the account had before the block, so none is 0 (`nonce_ne_zero_of_mem_build`, new, same file).
   The theorems are about the list that a body builds.
   Only the rise needs a block with fewer than `2^32 - 1` transactions, as each valid block from Fusaka has.
