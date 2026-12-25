@@ -14878,18 +14878,22 @@ If it had none, it needs a balance there, or the slot held 0 before the run.
 The chain can reorganize past the pivot block.
 [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm) then has the node delete some state entries, fetch them again, and apply the lists of the new fork.
 They are the entries that the old fork mutated and the new fork did not.
-The EIP does not define an entry, and EthLib chooses one field as the entry.
+[snap](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#reorg-past-the-current-pivot) takes accounts and storage slots as those entries, step 2.
+EthLib departs from that choice, and takes one field as the entry.
 So the node fetches a field again if a list of the old fork writes it and no list of the new fork does (`needsFetch`, `Execution/Blocks/ApplyAccessList.lean`).
-The rule names no other field (`needsFetch_eq_true_iff`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
-With an account as the entry, a field that only the old fork writes can stay wrong at an account that both forks write.
+With an account as the entry, an account that both forks write is not fetched again.
+A field there that only the old fork writes then keeps its value at the old pivot, and the state is wrong.
 From Glamsterdam, the lists of the new fork then give a field its value at the new pivot (`ChainRunTo.same_foldl_applyAccessList_of_reorg`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
 A field that one of these lists writes may hold any value before them.
 Any other field must come from the old pivot, the common ancestor or the new pivot.
-If it comes from the old pivot, `needsFetch` must be `false` for it.
-The messages of snap/2 serve whole accounts ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01)) and ranges of slots ([StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03)).
-So a node can fetch more than the fields that the rule names.
-The theorem covers that, since each fetched field then comes from the ancestor or from the new pivot.
+If it comes from the old pivot, the rule must not name it.
+The theorem does not show that each field the rule names is wrong at the old pivot.
 A field that the old fork writes back to its value at the ancestor is fetched without need, and that does no harm.
+The messages of snap/2 serve whole accounts ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01)) and ranges of slots ([StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03)).
+A single nonce, balance or code cannot be fetched alone, so the node fetches the whole account of such a field.
+snap fetches the entries at a new pivot on the new fork, step 3.
+So each fetched field comes from the new pivot, and the theorem covers a node that fetches more than the rule names.
+A code that only the old fork writes also needs its bytes, by ByteCodes, since a field compares codes by their hash.
 The only other case is a collision of a list on one of the two forks.
 The hypotheses on the state are on the state of the common ancestor.
 Those on the blocks are on both forks.
@@ -14897,7 +14901,8 @@ A node on snap/2 runs no block, so it does not check that the blocks of the old 
 The theorem assumes that they are.
 A slot has the condition `KeepsSlot` here too, so the order of the steps matters.
 The EIP has the node fetch the entries before it applies the lists.
-A node that deletes entries and applies the lists before it fetches them again can lose a word that neither fork writes.
+A list deletes an account that it leaves empty, with its storage.
+So a node that applies the lists before it fetches the entries again can lose a word that neither fork writes.
 
 The theorems above, for one block, a run or two forks, do not cover the download itself.
 

@@ -8,7 +8,7 @@ public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 
 A field that no list writes must be right before, and a slot has a condition on its account too.
 
-After a reorganization, EthLib chooses one field as the state entry that a node fetches again.
+After a reorganization, EthLib takes one field as the state entry that a node fetches again.
 
 The lists of the new fork then give each field its value at the new pivot.
 
@@ -46,9 +46,9 @@ def StateField.Same (state other : State) (field : StateField) : Prop :=
 
 A list can leave an account empty in `state`, which deletes the account with its storage.
 
-No body builds a list with a nonce of 0, so an account with a nonce above 0 in `state` is safe.
+From Dencun, no body builds a list with a nonce of 0, so a nonce above 0 in `state` is enough.
 
-A contract from before the run is not safe if `state` lacks its account, as its nonce is then 0. -/
+A contract from before the run fails the condition if `state` lacks its account. -/
 def KeepsSlot (before state : State) (address : Address) (key : Bytes32) : Prop :=
   let old := (before.getAccountOptional address).getD EMPTY_ACCOUNT
   let held := (state.getAccountOptional address).getD EMPTY_ACCOUNT
@@ -166,7 +166,7 @@ private theorem Rebuilds.same_applyAccessList {bal : BlockAccessList} {pre post 
     (h : Rebuilds bal pre post)
     -- The list writes the field, or `state` holds its value in `pre`.
     {field : StateField} (reason : bal.writes field ∨ field.Same state pre)
-    -- If the field is a slot at an address that the list names, its account meets `KeepsSlot`.
+    -- If the field is a slot at an address that the list names, its account keeps the slot.
     (held : ∀ address key, field = .slot address key → address ∈ bal.map (·.address) →
       KeepsSlot pre state address key) :
     -- After the list, the field has its value in `post`.
@@ -219,7 +219,7 @@ private theorem RebuiltBy.same_foldl_applyAccessList {before after state : State
     {bals : List BlockAccessList} (h : RebuiltBy before bals after)
     -- If no list writes the field, `state` holds its value in `before`.
     {field : StateField} (kept : (∀ bal ∈ bals, ¬bal.writes field) → field.Same state before)
-    -- If the field is a slot at an address that a list names, its account meets `KeepsSlot`.
+    -- If the field is a slot at an address that a list names, its account keeps the slot.
     (held : ∀ address key, field = .slot address key →
       (∃ bal ∈ bals, address ∈ bal.map (·.address)) → KeepsSlot before state address key) :
     -- After the lists, the field has its value in `after`.
@@ -382,7 +382,7 @@ theorem ChainRunTo.same_foldl_applyAccessList
     (kept : (∀ bal ∈ bals, ¬bal.writes field) → field.Same state chain.state)
     -- Take a slot at an address that some list names.
     --
-    -- Its account in `state` meets `KeepsSlot`, so no list deletes a word there.
+    -- Its account in `state` keeps the slot, so no list deletes a word there.
     (held : ∀ address key, field = .slot address key →
       (∃ bal ∈ bals, address ∈ bal.map (·.address)) → KeepsSlot chain.state state address key) :
     -- Case 1: after the lists, the field has its value after the run.
@@ -396,17 +396,13 @@ theorem ChainRunTo.same_foldl_applyAccessList
 
 /-! ## A reorganization past the pivot block -/
 
-/-- The rule names a field exactly when some list of the old fork writes it and no new one does. -/
-theorem needsFetch_eq_true_iff {old new : List BlockAccessList} {field : StateField} :
-    needsFetch old new field = true ↔
-      (∃ bal ∈ old, bal.writes field) ∧ ∀ bal ∈ new, ¬bal.writes field := by
-  simp [needsFetch]
-
 /-- From Glamsterdam, the lists of the new fork give a field its value at the new pivot.
 
 A field that none of them writes must come from the old pivot, the ancestor or the new pivot.
 
-If it comes from the old pivot, `needsFetch` must be `false` for it.
+If it comes from the old pivot, the rule must not name it.
+
+A node may fetch more than the rule names, such as a whole account, at the new pivot.
 
 A slot has a condition on its account, and the only other case is a collision of a list. -/
 theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
@@ -458,7 +454,7 @@ theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
         field.Same state ancestor.state ∨ field.Same state last.state)
     -- Take a slot at an address that some list of the new fork names.
     --
-    -- Its account in `state` meets `KeepsSlot`, so no list of the new fork deletes a word there.
+    -- Its account in `state` keeps the slot, so no list of the new fork deletes a word there.
     (held : ∀ address key, field = .slot address key →
       (∃ bal ∈ bals, address ∈ bal.map (·.address)) →
         KeepsSlot ancestor.state state address key) :
@@ -477,8 +473,10 @@ theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
       -- No new list writes the field, so its value at the ancestor is the one at the new pivot.
       rcases kept silent with ⟨same, known⟩ | same | same
       · refine same.trans (oldLists.same_of_silent fun bal member writes => ?_)
-        exact Bool.noConfusion
-          ((needsFetch_eq_true_iff.mpr ⟨⟨bal, member, writes⟩, silent⟩).symm.trans known)
+        obtain ⟨other, mem, fetched⟩ :=
+          (by simpa [needsFetch] using known : ∀ bal ∈ oldBals, bal.writes field →
+            ∃ other ∈ bals, other.writes field) bal member writes
+        exact silent other mem fetched
       · exact same
       · exact same.trans (lists.same_of_silent silent)
     · exact .inr ⟨_, .tail _ List.mem_cons_self, collided⟩
