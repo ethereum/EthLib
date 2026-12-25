@@ -7539,7 +7539,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and in the Python bindings, the merge check of the fork choice accepts a terminal block of proof of work whose parent hash is zero, as consensus-specs PR 5952 (ce7e716e50) does ([#6978](https://github.com/ethereum/EthLib/issues/6978)).
+- In Lean and in the Python bindings, the merge check of the fork choice accepts a terminal block of proof of work whose parent hash is zero, as consensus-specs PR 5952 (ce7e716e50) does ([#7331](https://github.com/ethereum/EthLib/pull/7331), [#6978](https://github.com/ethereum/EthLib/issues/6978)).
   Without a configured terminal block hash, `validateMergeBlock` (`Consensus/ForkChoice/Handlers.lean`) still looks up the block that the payload follows first, and fails with `unknownPowBlock` when it is missing.
   When that block's parent hash is zero, it then checks only the terminal total difficulty and fails with `notTerminalPowBlock` below it, where it failed with `unknownPowBlock` on the missing parent before.
   No shipped network reaches this path: Holesky and Hoodi start merged at slot 0, and mainnet and Sepolia never offer a terminal block at execution genesis.
