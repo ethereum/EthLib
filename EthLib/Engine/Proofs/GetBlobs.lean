@@ -612,7 +612,7 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
             (∃ items : List Lean.Json, hs = .arr items.toArray ∧
               List.Forall₂ (fun i h => CaseFoldsTo i (.str (hexString h.bytes.toList))) items
                 hashes) ∧
-            -- The item `bj` is `0x` and 32 hex digits in either case, which encode `b`.
+            -- The item `bj` is `0x` and 32 digits in either case, whose lowercase forms encode `b`.
             CaseFoldsTo bj (.str (hexString b.toList)) := by
   simp only [← Execution.Rpc.array_versionedHash_true_eq_ok_iff (what := "hashes")
       (w := "versioned hash"),
@@ -681,7 +681,7 @@ private theorem proofOfJson_dataJson (p : KZGProof) :
   rw [Serialization.JsonRpc.fixedBytes_dataJson]
   rfl
 
-/-- A proof decodes exactly from a text that lowercases to the JSON string of its bytes. -/
+/-- A proof decodes exactly from `0x` and digits that lowercase to the hex of its bytes. -/
 private theorem proofOfJson_eq_ok_iff {j : Lean.Json} {p : KZGProof} :
     proofOfJson j = .ok p ↔ CaseFoldsTo j (.str (hexString p.bytes.toList)) := by
   obtain ⟨b⟩ := p

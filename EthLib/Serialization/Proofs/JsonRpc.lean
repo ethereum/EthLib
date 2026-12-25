@@ -538,7 +538,7 @@ It reads back whether or not it accepts uppercase digits.
 
 Without uppercase, no other text decodes to the number, as proved below.
 
-With uppercase allowed, exactly the texts that lowercase to it do. -/
+With uppercase allowed, exactly the texts whose digits after `0x` lowercase to it do. -/
 theorem uint_quantityJson {upper : Bool} (what : String) (v : Nat) :
     uint what (quantityJson v) upper = .ok v := by
   unfold uint
@@ -781,8 +781,9 @@ theorem quantity_eq {upper : Bool} (what : String) (bits : Nat) (j : Lean.Json) 
 
 It reads back whether or not it accepts uppercase digits.
 
-Without uppercase, no other text decodes to the number; with it, exactly those that lowercase to it.
--/
+Without uppercase, no other text decodes to the number.
+
+With uppercase allowed, exactly the texts whose digits after `0x` lowercase to it do. -/
 theorem quantity_toDigits {upper : Bool} (what : String) {bits v : Nat} (hv : v < 2 ^ bits) :
     quantity what bits (quantityJson v) upper = .ok v := by
   rw [quantity_eq, uint_quantityJson]
@@ -1170,7 +1171,7 @@ theorem address_eq_ok_iff_map_toLower {what : String} {j : Lean.Json} {a : Addre
 
 /-! ## Hex in either case, as the Engine API reads it -/
 
-/-- Whether the second JSON value is the first with every character after `0x` lowercased.
+/-- Whether the second JSON value is the first with every ASCII letter after `0x` lowercased.
 
 Both are strings that start with the marker `0x`, which stays lowercase.
 
@@ -1194,7 +1195,7 @@ private theorem hexString_eq_marked (data : List UInt8) :
   apply String.ext
   simp [toList_hexString]
 
-/-- With uppercase allowed, bytes decode exactly from a text that lowercases to their hex. -/
+/-- With uppercase allowed, bytes decode exactly from `0x` and digits lowercasing to their hex. -/
 theorem bytesOf_true_eq_ok_iff_caseFoldsTo {what : String} {j : Lean.Json} {b : ByteArray} :
     bytesOf what true j = .ok b ↔ CaseFoldsTo j (.str (hexString b.data.toList)) := by
   rw [bytesOf_true_eq_ok_iff, CaseFoldsTo, hexString_eq_marked]
@@ -1233,7 +1234,7 @@ theorem array_eq_ok_iff_of_rel {α : Type} {what : String} {f : Lean.Json → Re
 
 /-- With uppercase allowed, a list of fixed-size byte strings decodes exactly from such an array.
 
-The array has one item per item of the list, in order, that lowercases to its encoding. -/
+The array has one item per item of the list, in order, whose digits lowercase to its encoding. -/
 theorem array_fixedBytes_true_eq_ok_iff {what w : String} {n : Nat} {j : Lean.Json}
     {l : List (Vector UInt8 n)} :
     array what (fixedBytes w n · true) j = .ok l ↔ ∃ items : List Lean.Json,

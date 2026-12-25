@@ -10446,8 +10446,9 @@ The marker `0x` stays lowercase; only the digits may be uppercase.
 The shared readers have a switch that allows uppercase digits, and the Engine API turns it on for every value that it reads.
 The execution JSON-RPC API leaves it off, so it refuses uppercase digits outside addresses and the slot keys of `eth_simulateV1`.
 So does `testing_buildBlockV1`, whose parameters have those base types.
-With the switch on, a string decodes as bytes exactly when its lowercase form is their hex (`bytesOf_true_eq_ok_iff_caseFoldsTo`).
-A string decodes as a number below its bound exactly when its lowercase form is the encoding of the number (`uint_true_eq_ok_iff`, `quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`).
+With the switch on, a string decodes as bytes exactly when it is `0x` and digits whose lowercase forms are their hex (`bytesOf_true_eq_ok_iff_caseFoldsTo`).
+It decodes as a number exactly when it is `0x` and digits whose lowercase forms are those of the number, without leading zeros (`uint_true_eq_ok_iff`).
+With a bound, the number must also be below it (`quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`).
 So a number with a leading zero, such as `0x0A`, is refused in either case.
 An address decodes exactly from `0x` and two hex digits for each byte, in either case, whose lowercase forms encode the address (`address_eq_ok_iff_map_toLower`).
 A 64-bit number decodes to `x` exactly when the number read with the bound `2^64` is `x` (`uint64_eq_ok_iff`).

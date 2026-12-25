@@ -265,7 +265,7 @@ theorem bodiesByHashParams_eq_ok_iff {params : Lean.Json} {hashes : List Hash32}
       ∃ hs, params = .arr #[hs] ∧
         -- That item is an array of one value per hash, in order.
         ∃ items : List Lean.Json, hs = .arr items.toArray ∧
-          -- Each value lowercases to the hex of its hash.
+          -- Each value is `0x` and digits that lowercase to the hex of its hash.
           List.Forall₂ (fun i h => Serialization.JsonRpc.CaseFoldsTo i (.str (hexString h.toList)))
             items hashes := by
   simp only [← Serialization.JsonRpc.array_fixedBytes_true_eq_ok_iff (what := "hashes")
@@ -294,9 +294,9 @@ theorem bodiesByRangeParams_eq_ok_iff {params : Lean.Json} {start count : UInt64
     bodiesByRangeParams params = .ok { start, count } ↔
       -- The value holds two items `s` and `c`.
       ∃ s c, params = .arr #[s, c] ∧
-        -- The item `s` lowercases to the encoding of the start.
+        -- The item `s` is `0x` and digits that lowercase to the encoding of the start.
         Serialization.JsonRpc.CaseFoldsTo s (Serialization.JsonRpc.quantityJson start.toNat) ∧
-        -- The item `c` lowercases to the encoding of the count.
+        -- The item `c` is `0x` and digits that lowercase to the encoding of the count.
         Serialization.JsonRpc.CaseFoldsTo c (Serialization.JsonRpc.quantityJson count.toNat) := by
   cases params with
   | arr items =>

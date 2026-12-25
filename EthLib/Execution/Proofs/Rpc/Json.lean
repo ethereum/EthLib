@@ -122,7 +122,7 @@ theorem versionedHash_true_eq_ok_iff {what : String} {j : Lean.Json}
 
 /-- With uppercase allowed, a list of versioned hashes decodes exactly from such an array.
 
-The array has one item per hash, in order, that lowercases to the hex of the hash. -/
+The array has one item per hash, in order, whose digits lowercase to the hex of the hash. -/
 theorem array_versionedHash_true_eq_ok_iff {what w : String} {j : Lean.Json}
     {l : List Cryptography.Kzg.VersionedHash} :
     array what (versionedHash w · true) j = .ok l ↔ ∃ items : List Lean.Json,

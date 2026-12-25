@@ -7509,7 +7509,7 @@ Not yet released.
   The readers of the execution JSON-RPC API and of `testing_buildBlockV1` still refuse uppercase digits, outside addresses and the slot keys of `eth_simulateV1`.
   `bytes`, `uintDigits`, `uint`, `quantity`, `bytesMax`, `uint64` (`Serialization/JsonRpc.lean`), `Execution.Rpc.withdrawal`, `Execution.Rpc.versionedHash` (`Execution/Rpc/Json.lean`) and `Engine.payloadAttributesOfJson` (`Engine/ForkchoiceUpdated.lean`) take a last argument `upper`, `false` by default, that allows uppercase digits.
   `hexNumber` reads a digit in either case, and `hexNumber_eq` (`Serialization/Proofs/JsonRpc.lean`) states it so; `hexNumber_eq_of_isSome` (new) states it for digits that all read under one rule.
-  `CaseFoldsTo` (new, same file) says that the second JSON value is the first with every character after `0x` lowercased.
+  `CaseFoldsTo` (new, same file) says that the second JSON value is the first with every ASCII letter after `0x` lowercased.
   `bytesOf_true_eq_ok_iff_caseFoldsTo`, `fixedBytes_true_eq_ok_iff`, `array_fixedBytes_true_eq_ok_iff`, `uint_true_eq_ok_iff`, `quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`, `caseFoldsTo_hexString` and `caseFoldsTo_quantityJson` (new, same file) state what the readers take with uppercase allowed.
   `array_eq_ok_iff_of_rel` (new, same file) states the read of an array item by item, with `List.Forall₂`, and `asciiHexValue_true_of_asciiHexValue` is now public.
   `versionedHash_true_eq_ok_iff` and `array_versionedHash_true_eq_ok_iff` (new, `Execution/Proofs/Rpc/Json.lean`) do the same for versioned hashes.
