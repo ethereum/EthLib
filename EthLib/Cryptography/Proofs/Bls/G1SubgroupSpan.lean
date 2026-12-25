@@ -6,6 +6,7 @@ public import EthLib.Cryptography.Proofs.Bls.G1Cardinality
 public import EthLib.Cryptography.Proofs.Bls.G1Endomorphism
 public import Mathlib.GroupTheory.Index
 public import Mathlib.Data.ZMod.QuotientGroup
+import EthLib.Cryptography.Proofs.Bls.CofactorSpan
 
 /-!
 # Proofs: the `G1` generator spans every point of order `r`
@@ -28,45 +29,6 @@ namespace EthLib.Cryptography.Bls.G1
 
 open WeierstrassCurve.Jacobian
 
-/-- By Lagrange's theorem, a nonzero `q`-torsion element of prime order `q` forces `q | Nat.card G`. -/
-private theorem prime_dvd_card_of_annihilated {G : Type*} [AddCommGroup G] [Finite G]
-    {q : Nat} (hq : q.Prime) (P : G) (hP : q • P = 0) (hne : P ≠ 0) : q ∣ Nat.card G := by
-  let _ : Fact q.Prime := ⟨hq⟩
-  rw [← addOrderOf_eq_prime hP hne]
-  exact addOrderOf_dvd_natCard P
-
-/-- A `q`-torsion `Q` outside `zmultiples P` (the subgroup of integer multiples of `P`) gives `q^2 | Nat.card G`. -/
-private theorem prime_sq_dvd_card_of_independent {G : Type*} [AddCommGroup G] [Finite G]
-    {q : Nat} (hq : q.Prime) (P Q : G) (hP : q • P = 0) (hQ : q • Q = 0) (hne : P ≠ 0)
-    (hind : ∀ i : Fin q, Q ≠ i.val • P) : q ^ 2 ∣ Nat.card G := by
-  classical
-  let _ : Fact q.Prime := ⟨hq⟩
-  have hpord : addOrderOf P = q := addOrderOf_eq_prime hP hne
-  let S : AddSubgroup G := AddSubgroup.zmultiples P
-  -- Because `P` has prime order `q`, every element of `S` has the form `[i] * P` with `i < q`.
-  have hnotmem : Q ∉ S := by
-    intro hm
-    change Q ∈ AddSubgroup.zmultiples P at hm
-    rw [mem_zmultiples_iff_mem_range_addOrderOf, hpord] at hm
-    obtain ⟨i, hi, he⟩ := Finset.mem_image.mp hm
-    exact hind ⟨i, Finset.mem_range.mp hi⟩ he.symm
-  -- The image of `Q` in `G / S` is a nonzero `q`-torsion element, so `q` divides `Nat.card (G / S)`.
-  have hquot : q • (QuotientAddGroup.mk Q : G ⧸ S) = 0 := by
-    change q • (QuotientAddGroup.mk' S Q) = 0
-    rw [← map_nsmul, hQ, _root_.map_zero]
-  have hquotne : (QuotientAddGroup.mk Q : G ⧸ S) ≠ 0 := by
-    intro h
-    exact hnotmem ((QuotientAddGroup.eq_zero_iff Q).mp h)
-  have hdiv : q ∣ Nat.card (G ⧸ S) :=
-    prime_dvd_card_of_annihilated hq _ hquot hquotne
-  -- Multiply `q | Nat.card (G / S)` by `Nat.card S = q` via Lagrange's index identity.
-  rw [S.card_eq_card_quotient_mul_card_addSubgroup,
-    show Nat.card S = q by dsimp [S]; rw [Nat.card_zmultiples, hpord]]
-  obtain ⟨k, hk⟩ := hdiv
-  refine ⟨k, ?_⟩
-  rw [hk]
-  ring
-
 /-- Rules out a rank-2 `r`-torsion subgroup inside `E(Fp)` once `#E(Fp) <= 2 * p + 1` meets Lagrange's theorem. -/
 theorem modulus_sq_gt_card_bound : 2 * Fp.modulus + 1 < Fr.modulus ^ 2 := by
   decide +kernel
@@ -82,7 +44,7 @@ theorem exists_nsmul_generator_of_modulus_smul_eq_zero {Q : curve.toAffine.Point
     exact hnot ⟨i.val, i.isLt, he⟩
   -- An independent `r`-torsion point forces `r^2 | #E(Fp)`, contradicting `#E(Fp) <= 2 * p + 1 < r^2`.
   have hd : Fr.modulus ^ 2 ∣ Nat.card curve.toAffine.Point :=
-    prime_sq_dvd_card_of_independent Fr.modulus_prime
+    CofactorSpan.prime_sq_dvd_card_of_independent Fr.modulus_prime
       (toPoint generator) Q modulus_smul_generator hQ toPoint_generator_ne_zero hind
   have hle := Nat.le_of_dvd (Nat.card_pos (α := curve.toAffine.Point)) hd
   have hc := card_point_le

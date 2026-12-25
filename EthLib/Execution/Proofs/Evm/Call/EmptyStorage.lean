@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.StorageAway
 public import EthLib.Execution.Proofs.State.EmptyStorage
+import EthLib.Execution.Proofs.Evm.Call.CreatesPlain
 
 /-!
 # Proofs: from Paris, no call or creation leaves storage at an empty or absent account
@@ -117,13 +118,6 @@ private theorem stepRules_keepsEmpty (hfork : .paris ≤ fork) :
     · rw [state_incorporateChild]
       exact h.2
 
-/-- A frame with no code takes no step that sends a message. -/
-private theorem size_ne_zero_of_step_eq_child {evm caller : Evm fork Meter}
-    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) : evm.code.size ≠ 0 := fun h0 => by
-  rw [step_of_size_le (by omega)] at h
-  cases h
-
 /-! ## A step -/
 
 /-- From Paris, a step in a frame at a settled address keeps every empty account free of storage. -/
@@ -144,7 +138,7 @@ theorem emptyAccountsHoldNoStorage_step_child {evm caller : Evm fork Meter}
     (empty : evm.state.EmptyAccountsHoldNoStorage)
     (h : step fork evm = .ok (.child caller message resume)) :
     caller.state.EmptyAccountsHoldNoStorage :=
-  ((stepRules_keepsEmpty hfork).step h).1.2 empty (hosts (size_ne_zero_of_step_eq_child h))
+  ((stepRules_keepsEmpty hfork).step h).1.2 empty (hosts (code_size_ne_zero_of_step_child h))
 
 /-! ## Calls and creations -/
 
