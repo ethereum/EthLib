@@ -88,6 +88,8 @@ def entriesToFetchExport (args : PyValue) : Result PyValue :=
   -- It checks a slot against the storage root of its account there, which no list holds.
   --
   -- An account that does not exist there goes with its storage, so its slots need no request.
+  --
+  -- An account holds the hash of its code, so a code that the node lacks needs its own request.
   pyExport entriesToFetchOf args
 
 end EthLib.Execution.Network.Snap.Exports

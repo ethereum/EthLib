@@ -7311,7 +7311,7 @@ Not yet released.
   It takes the block access lists of the old fork and of the new fork, which blocks have from Glamsterdam.
   The lists of each fork start after the common ancestor, and end at the pivot of that fork.
   The result is the addresses of the accounts, then each slot as its address and its key.
-  It is that of `entriesToFetch` in Lean (new, `Execution/Blocks/ApplyAccessList.lean`), which follows the fetch rule `needsFetch`.
+  It returns the result of `entriesToFetch` in Lean (new, `Execution/Blocks/ApplyAccessList.lean`), which follows the fetch rule `needsFetch`.
   For any lists, an account is in the result exactly when the rule names its nonce, its balance or its code.
   A slot is in the result exactly when the rule names it (`mem_fst_entriesToFetch_iff` and `mem_snd_entriesToFetch_iff`, new, `Execution/Proofs/Blocks/AccessListRepair.lean`).
   So an account that both forks write is in the result if only the old fork writes one of these three fields.
@@ -7320,6 +7320,7 @@ Not yet released.
   An account that only the old fork creates comes with its slots, though none of them exists at the new pivot.
   A list that does not decode raises `SnapError` with code 10, and an argument that does not read raises it with code 0.
   The C symbol is `eth_snap_entries_to_fetch`, from `entriesToFetchExport` over `entriesToFetchOf` (new, `Execution/Exports/SnapCatchUp.lean`).
+  An account holds the hash of its code, so a code that the node lacks needs its own request.
   The caller checks each list against the hash in its header.
   No existing statement changes.
 
