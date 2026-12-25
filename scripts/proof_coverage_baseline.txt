@@ -2995,6 +2995,14 @@ touched dencun EthLib.Consensus.DOMAIN_BLS_TO_EXECUTION_CHANGE
 touched pectra EthLib.Consensus.DOMAIN_BLS_TO_EXECUTION_CHANGE
 touched fusaka EthLib.Consensus.DOMAIN_BLS_TO_EXECUTION_CHANGE
 touched glamsterdam EthLib.Consensus.DOMAIN_BLS_TO_EXECUTION_CHANGE
+touched phase0 EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched altair EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched bellatrix EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched shapella EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched dencun EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched pectra EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched fusaka EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
+touched glamsterdam EthLib.Consensus.DOMAIN_BUILDER_DEPOSIT
 touched phase0 EthLib.Consensus.DOMAIN_BUILDER_REQUEST_AUTH
 touched altair EthLib.Consensus.DOMAIN_BUILDER_REQUEST_AUTH
 touched bellatrix EthLib.Consensus.DOMAIN_BUILDER_REQUEST_AUTH
