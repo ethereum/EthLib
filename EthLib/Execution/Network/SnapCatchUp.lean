@@ -36,6 +36,17 @@ inductive CatchUpError where
   | decoding (error : RlpError)
   deriving DecidableEq, Repr
 
+/-- The stable code of an error, one per constructor, for the C exports.
+
+The codes 1 to 8 and 201 to 207 belong to the errors of a message and of a range answer.
+
+So these take 9 and 10.
+
+A new constructor takes a new code, so that each code keeps its meaning. -/
+def CatchUpError.code : CatchUpError → UInt32
+  | .wrongAnswer => 9
+  | .decoding _ => 10
+
 /-- The entries of an answer before the first list that the peer does not have.
 
 EthLib chooses to leave out every entry after it, since the lists apply in strict block order. -/
