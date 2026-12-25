@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Evm.OpTables
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
 import EthLib.Execution.Proofs.Evm.Logic.Copy
 import EthLib.Execution.Proofs.Evm.Logic.Create
+import EthLib.Execution.Proofs.Evm.Logic.Log
 import EthLib.Execution.Proofs.Evm.Logic.Rules
 
 /-!
@@ -39,6 +40,8 @@ So does KECCAK256, CALLDATACOPY or CODECOPY short of its price with the growth o
 From Dencun, so does MCOPY short of that price.
 
 From Byzantium, so does RETURNDATACOPY short of that price.
+
+So does LOGn, RETURN or REVERT from Byzantium short of its price with the growth of memory.
 
 So does a full stack with gas for the price, at an environment opcode that reads a word.
 
@@ -1594,6 +1597,174 @@ theorem price_short_of_returndatacopy
       -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_returndatacopy hfork hlt hbyte hgas).toSpec
+
+/-- With the one-counter meter, LOGn short of its price halts the frame.
+
+The frame may be static.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_log {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U256}
+    -- The list `words` holds `n` words, the topics of the log.
+    (hlen : words.length = n.val)
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to LOGn.
+    (decoded : Op.decode byte = some (.log n))
+    -- The frame holds less gas than the price of the log plus the growth of memory.
+    --
+    -- The price is `G_log` of 375, plus `G_logtopic` of 375 per topic (Yellow Paper Appendix G).
+    --
+    -- It adds `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
+    --
+    -- It adds `C_mem` of the growth (Yellow Paper Appendix H.1).
+    (hgas : gas < logCost n.val size + (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [← hlen] at hgas
+    -- The step charges before it checks for a static frame, and the charge fails.
+    --
+    -- In a static frame, the Yellow Paper halts by `Z` whatever the gas.
+    --
+    -- Yellow Paper section 9.4.2, Exceptional Halting, defines `Z`.
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode decoded (Fork.frontier_le _))
+      (instruction_log n), ← hlen, logStep_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, LOGn short of its price halts the frame.
+
+The frame may be static. -/
+theorem price_short_of_log {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U256}
+    -- The list `words` holds `n` words, the topics of the log.
+    (hlen : words.length = n.val)
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to LOGn.
+    (decoded : Op.decode byte = some (.log n))
+    -- The frame holds less gas than the price of the log plus the growth of memory.
+    (hgas : gas < logCost n.val size + (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
+        returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_log hlen hlt hbyte decoded hgas).toSpec
+
+/-- RETURN with less gas than the price of the growth of memory fails out of gas.
+
+The price is `G_zero` of 0 (Yellow Paper Appendix G).
+
+It adds `C_mem` of the growth (Yellow Paper Appendix H.1). -/
+theorem returnStep_eq_error_of_gas_lt {evm : Evm fork Nat} {start size : U256} {rest : List U256}
+    -- The stack holds the start and the size of the range, on top of `rest`.
+    (hst : evm.stack.val = start :: size :: rest)
+    -- The frame holds less gas than the price of the growth of memory.
+    (hgas : evm.gas < (extendMemory evm.memory.size [(start, size)]).cost) :
+    -- The step fails out of gas.
+    returnStep evm = .error .outOfGas := by
+  rw [returnStep_cons hst]
+  simp [GasMeter.charge, hgas, Except.map]
+
+/-- With the one-counter meter, RETURN short of its price halts the frame.
+
+The price is that of the growth of memory.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_return {start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds RETURN at the program counter.
+    (hbyte : code[pc] = 0xf3)
+    -- The frame holds less gas than the price of the growth of memory.
+    (hgas : gas < (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    rw [step_of_instruction hlt
+      (by rw [hbyte]; exact ofByte_of_decode (op := .«return») rfl (Fork.frontier_le _))
+      instruction_return, returnStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- With the one-counter meter, RETURN short of its price halts the frame.
+
+The price is that of the growth of memory. -/
+theorem price_short_of_return {start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds RETURN at the program counter.
+    (hbyte : code[pc] = 0xf3)
+    -- The frame holds less gas than the price of the growth of memory.
+    (hgas : gas < (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_return hlt hbyte hgas).toSpec
+
+/-- From Byzantium, with the one-counter meter, REVERT short of its price halts the frame.
+
+The price is that of the growth of memory.
+
+It halts out of gas, not with the revert error, so it keeps no gas (EIP-140 §Specification).
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem price_shortG_of_revert
+    -- The fork is Byzantium or later, where EIP-140 adds REVERT.
+    (hfork : .byzantium ≤ fork)
+    -- The start and the size of the range, and the stack below them.
+    {start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds REVERT at the program counter.
+    (hbyte : code[pc] = 0xfd)
+    -- The frame holds less gas than the price of the growth of memory.
+    --
+    -- EIP-140 §Specification gives REVERT the price of RETURN.
+    (hgas : gas < (extendMemory memory.size [(start, size)]).cost) :
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
+    SpecG fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem _ hle => by
+    subst hcode hpc hmem
+    -- REVERT is RETURN with the revert error, so its step fails where the step of RETURN fails.
+    rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode (op := .revert) rfl hfork)
+      (instruction_revert hfork), revertStep_eq,
+      returnStep_eq_error_of_gas_lt hst (Nat.lt_of_le_of_lt hle hgas)]
+    rfl
+
+/-- From Byzantium, with the one-counter meter, REVERT short of its price halts the frame.
+
+The price is that of the growth of memory.
+
+It halts out of gas, not with the revert error, so it keeps no gas (EIP-140 §Specification). -/
+theorem price_short_of_revert
+    -- The fork is Byzantium or later, where EIP-140 adds REVERT.
+    (hfork : .byzantium ≤ fork)
+    -- The start and the size of the range, and the stack below them.
+    {start size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds REVERT at the program counter.
+    (hbyte : code[pc] = 0xfd)
+    -- The frame holds less gas than the price of the growth of memory.
+    (hgas : gas < (extendMemory memory.size [(start, size)]).cost) :
+    -- The frame at `pc` stops.
+    Spec fork (At code message pc (start :: size :: rest) memory gas state substate returnData)
+      -- The frame halted out of gas, with no output, no gas, and its starting state and substate.
+      (Faulted .outOfGas state substate) :=
+  (price_shortG_of_revert hfork hlt hbyte hgas).toSpec
 
 open Lean.Parser.Tactic
 
