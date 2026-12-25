@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 /-!
 # Proofs: the access lists of a run of blocks repair every field that they write
 
-A field that no list writes must be right before, and a slot has a condition on its account too.
+A field that no list writes must be right before, and some slots have a condition on their account.
 
 After a reorganization, EthLib takes one field as the state entry that a node fetches again.
 
@@ -347,7 +347,7 @@ private theorem ChainRunTo.rebuiltBy {chain last : BlockChain}
 
 A field that no list writes must hold its value from before the run.
 
-A slot has a condition on its account too.
+A slot at an address that a list names has a condition on its account too.
 
 After the lists, in block order, the field holds its value after the run, or a list collides. -/
 theorem ChainRunTo.same_foldl_applyAccessList
@@ -412,7 +412,9 @@ A field that none of them writes must come from the old pivot, the ancestor or t
 
 If it comes from the old pivot, the fetch rule of EthLib must not name it.
 
-A slot has a condition on its account, and the only other case is a collision of a list. -/
+A slot at an address that a new list names has a condition on its account.
+
+The only other case is a collision of a list. -/
 theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
     -- The common ancestor, the old pivot and the new one.
     {ancestor pivot last : BlockChain}

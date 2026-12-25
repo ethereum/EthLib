@@ -124,6 +124,7 @@ inductive StateField where
   | code (address : Address)
   /-- The word at a key of the storage of an account. -/
   | slot (address : Address) (key : Bytes32)
+  deriving DecidableEq, Repr
 
 /-- Whether a list writes a field, so that the first entry of its address holds a change of it.
 

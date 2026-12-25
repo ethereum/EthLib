@@ -14862,6 +14862,7 @@ Its hypotheses on the state hold there, by the three theorems above, block by bl
 
 From Glamsterdam, whatever a field held before, it is right after the lists of a run, if one of them writes it (`ChainRunTo.same_foldl_applyAccessList`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
 A field that no list writes must be right before the run.
+The only other case is a collision of one of the lists with the one that its block built.
 A field is a nonce, a balance, a code (by its hash) or one word of storage.
 `BlockAccessList.writes` (`Execution/Blocks/ApplyAccessList.lean`) says whether a list writes a field.
 `ChainRunTo.agreesOn_foldl_applyAccessList` starts from right values on the held part, and this theorem allows any value for a field that a list writes.
@@ -14882,7 +14883,7 @@ They are the entries that the old fork mutated and the new fork did not.
 EthLib departs from that choice, and takes one field as the entry.
 So by the fetch rule of EthLib, the node fetches a field again if a list of the old fork writes it and no list of the new fork does (`needsFetch`, `Execution/Blocks/ApplyAccessList.lean`).
 With an account as the entry, an account that both forks write is not fetched again.
-A field there that only the old fork writes then keeps its value at the old pivot, and the state is wrong.
+A field there that only the old fork writes then keeps its value at the old pivot, which can be wrong.
 From Glamsterdam, the lists of the new fork then give a field its value at the new pivot (`ChainRunTo.same_foldl_applyAccessList_of_reorg`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
 A field that one of these lists writes may hold any value before them.
 Any other field must come from the old pivot, the common ancestor or the new pivot.
