@@ -5759,16 +5759,22 @@ For a node that lacks blocks of that period the source sets no rule, and EthLib 
 
 ### Serving blocks by head
 
-From Fulu, the [request for blocks by head](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#beaconblocksbyhead-v1) asks for a block by root and then for its ancestors.
-`serveBlocksByHead` (`Consensus/ReqResp/Serving.lean`) follows held blocks from the requested root in descending slot order.
-The caller supplies the lookup and the first slot of the serving window.
-The response has at most the lower of the requested count and the Deneb request limit.
-The walk ends at a missing block, a block below the first serving slot, or a parent whose slot is at or above its child.
-The walk also ends if the root of a block differs from its lookup key.
-EthLib gives an empty response when the requested head is below the window.
-`isValidBlocksByHeadResponse_of_serveBlocksByHead` (`Consensus/Proofs/ReqResp/Serving.lean`) proves that the response passes the existing check.
-`lookup_eq_some_and_earliest_le_of_mem_serveBlocksByHead` shows that each served block is held under its root and is at or after the first serving slot.
-`head?_serveBlocksByHead_eq_some_of_lookup` shows that with positive budget a head at or after the first serving slot is first when the lookup finds it under its own requested root.
+From Fulu, the [request for blocks by head](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#beaconblocksbyhead-v1) asks for a block by root and then for its ancestors, in descending slot order.
+`serveBlocksByHead` (`Consensus/ReqResp/Serving.lean`) walks the blocks that the node holds by root, from the requested root.
+The source stops the walk at `min(count, MAX_REQUEST_BLOCKS_DENEB)` blocks, or before the next ancestor that falls outside the epochs `[current_epoch - compute_min_epochs_for_block_requests(), current_epoch]`.
+`blockRequestWindowStart` gives the first slot of those epochs, at the fork of the current epoch, so the walk follows the Gloas formula from Gloas.
+Unlike `requiredEarliestSlot`, it leaves out the finalized epoch: the section of the request asks nothing about the blocks after the finalized checkpoint.
+The walk also stops at a block that the node does not hold, which the source allows since clients MAY limit the number of blocks.
+It stops too at a block whose root differs from the root it is held under, or whose slot is not below that of its child.
+Neither happens when the lookup holds each block under its own root, at a lower slot than its child, as every block that passes the state transition is.
+EthLib checks only the lower end of the epochs: the walk only descends, and the lookup is assumed to hold no block from an epoch after the current one.
+For a head below the epochs, the source allows ResourceUnavailable or no blocks; EthLib gives no blocks (`serveBlocksByHead_eq_nil_of_slot_lt`).
+A count of 0 gives no blocks even when the node holds the head: the source bounds the answer by the count, and the response check does too.
+The lookup stands for the blocks that the node would serve, so the rule that clients SHOULD NOT serve blocks that fail the state transition stays with the caller.
+`isValidBlocksByHeadResponse_of_serveBlocksByHead` (`Consensus/Proofs/ReqResp/Serving.lean`) shows that the answer passes the existing response check.
+`lookup_eq_some_of_mem_serveBlocksByHead` shows that each served block is held under its root, and `windowStart_le_slot_of_mem_serveBlocksByHead` that it lies in the epochs of block requests.
+`head?_serveBlocksByHead_eq_some_of_lookup` draws the rule that clients MUST answer with at least one block when they hold the block at the requested root: that block comes first when it lies in the epochs and the count is positive.
+`slot_lt_windowStart_of_length_serveBlocksByHead_lt` shows that an answer shorter than its budget, whose last block has a held parent below it, stopped because that parent lies below the epochs.
 
 ### Serving payload envelopes by range
 
