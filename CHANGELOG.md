@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+- In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
   The two states after the block have the same accounts and words.
   `stateTransitionFromAccessList` (new, same file) is a model of such a client.
   Each transaction runs alone on the list, and the withdrawals and the requests run on the state that the list gives after the last one.
