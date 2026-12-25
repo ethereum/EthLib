@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1492 | 101 |
-| altair | 1512 | 103 |
-| bellatrix | 1521 | 103 |
-| shapella | 1532 | 103 |
-| dencun | 1544 | 103 |
-| pectra | 1571 | 103 |
-| fusaka | 1578 | 103 |
-| glamsterdam | 1689 | 109 |
+| phase0 | 1493 | 101 |
+| altair | 1513 | 103 |
+| bellatrix | 1522 | 103 |
+| shapella | 1533 | 103 |
+| dencun | 1545 | 103 |
+| pectra | 1572 | 103 |
+| fusaka | 1579 | 103 |
+| glamsterdam | 1690 | 109 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -13997,11 +13997,36 @@ A dropped key may return at another position, through a new deposit whose signat
 This proof does not read the signature check, so it holds with every setting of the checks.
 Both results come from one induction over the run, `Run.builderKeysHold`, for any law of the list of keys that the empty list meets and a new key keeps (`BuilderKeyLaw`).
 A new key is one that the list lacks, with a deposit signature that the check accepts.
+For a block, that induction and the theorems on the payout address below share one relation, `BuilderRegistryStep` (`Consensus/Proofs/Transition/BuilderRegistry.lean`).
 No theorem outside `Consensus/Proofs/Transition/BuilderKeys.lean` uses `BuilderKeysValid` or `BuilderKeysDistinct`: the run theorems still read only `KeysValid`.
 A builder key may equal the key of a validator, and no theorem relates the keys of the two registries.
 After the fork to Gloas, [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#motivation) keys the two registries independently.
 EIP-8282 keeps the onboarding of EIP-7732 at the fork, which never converts the key of an existing or pending validator.
 Unlike EIP-7732, EthLib also keys the two registries independently at the fork, as the paragraph on `onboardDeposit` above records.
+
+`builder_kept_or_replaced_of_chainSteps` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) states that from Gloas a builder keeps its payout address along any chain of steps, until a new builder takes its position.
+It also keeps its key, its version and its deposit epoch: only its balance and its withdrawable epoch change.
+So no top-up in a block changes the address that a builder is paid at, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups) promises.
+The theorem assumes only that the chain starts at Gloas or later.
+The upgrade to Gloas can also top up a builder, from a pending deposit, and no theorem covers its address there.
+`BuilderReplaced` (same file) states what holds when one step of the chain gives the position to a new builder.
+Just before that step, the old builder has a balance of 0.
+If `MIN_BUILDER_WITHDRAWABILITY_DELAY` is positive, its withdrawable epoch is at most the epoch of the step.
+That delay is 64 epochs on mainnet, per the [time parameters of EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#time-parameters), and 2 in the minimal configuration (`Consensus/Config.lean`).
+With a delay of 0, the payload of the step may first top up an empty builder with 0.
+That can move its withdrawable epoch to the current epoch, and a later deposit of the payload can then take its position.
+The deposit epoch of the new builder is the epoch of the step.
+With at least two slots in an epoch, its key is another one.
+No theorem states that the payout address of the new builder is the one that its deposit names.
+None states that the owner of an address agreed to it.
+
+`getBuildersSweepWithdrawals_address` (`Consensus/Proofs/Transition/Withdrawals.lean`) states that the sweep of builders pays each builder at its payout address.
+`getBuildersSweepWithdrawals_address_of_chainSteps` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) states that this is its address in any earlier state of the chain from Gloas.
+The exception is a builder whose position a new builder has taken since.
+That theorem is about the sweep of a state of the chain.
+The sweep inside a block runs after the requests of the parent payload, and the theorem does not cover it.
+The queued withdrawals of builders are not part of that sweep.
+Each of them pays the fee recipient of its entry (`getBuilderWithdrawals_pays`, `Consensus/Proofs/Transition/Withdrawals.lean`).
 
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
 The registry must also be within its limit, and the sum of effective balances below `2^64`.

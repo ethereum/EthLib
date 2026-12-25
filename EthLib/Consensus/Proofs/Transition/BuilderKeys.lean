@@ -1,17 +1,11 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.BuilderRegistry
 public import EthLib.Consensus.Proofs.Transition.Trace
-import EthLib.Consensus.Proofs.Builders
 import EthLib.Consensus.Proofs.Transition.DepositKeys
 import EthLib.Consensus.Proofs.Transition.BuilderRequests
-import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
-import EthLib.Consensus.Proofs.Transition.BuilderDebtBid
-import EthLib.Consensus.Proofs.Transition.BuilderDebtOperations
 import EthLib.Consensus.Proofs.Transition.BuilderDebtSlots
-import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
-import EthLib.Consensus.Proofs.Transition.ParentPayload
 import EthLib.Consensus.Proofs.Transition.StateTransition
-import EthLib.Consensus.Proofs.Transition.Upgrade
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -139,94 +133,74 @@ theorem addBuilderToRegistry
     intro _
     simpa [builderKeys, Array.toList_push] using lawful.appended (held gloas) fresh signed
 
+/-- A step of the registry keeps a law of new keys, since only a new key joins it. -/
+theorem _root_.EthLib.Consensus.BuilderKeyLaw.of_registryStep
+    -- The law holds for the empty list and is kept by each new key with an accepted signature.
+    (lawful : BuilderKeyLaw config checks law) {epoch : Epoch} {before after : Array Builder}
+    -- A step leads from the builders `before` to the builders `after`.
+    (step : BuilderRegistryStep config checks epoch before after)
+    -- The keys of `before` meet the law.
+    (held : law (before.toList.map (·.pubkey))) :
+    -- The keys of `after` meet the law.
+    law (after.toList.map (·.pubkey)) := by
+  obtain ⟨deposited, deposits, kept⟩ := step
+  -- A registration holds the key, so the same registrations keep the law.
+  have registered {one two : Array Builder}
+      (same : two.map Builder.registration = one.map Builder.registration)
+      (held : law (one.toList.map (·.pubkey))) : law (two.toList.map (·.pubkey)) := by
+    have keys := congrArg (fun builders => builders.toList.map (·.pubkey)) same
+    simp only [Array.toList_map, List.map_map] at keys
+    exact Eq.mpr (congrArg law keys) held
+  refine registered kept ?_
+  clear kept
+  induction deposits with
+  | refl => exact held
+  | tail _ step ih =>
+    cases step with
+    | replaced _ _ joins =>
+      obtain ⟨_, _, -, accepted⟩ := joins.accepted
+      simpa [Array.toList_set, List.map_set] using lawful.replaced _ ih joins.fresh accepted
+    | added joins =>
+      obtain ⟨_, _, -, accepted⟩ := joins.accepted
+      simpa [Array.toList_push] using lawful.appended ih joins.fresh accepted
+    | toppedUp _ same _ _ => exact registered (by grind) ih
+
 /-- A builder deposit request keeps a law of new keys. -/
 theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
     {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
     {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
-    BuilderKeysHold law after := by
-  unfold Consensus.processBuilderDepositRequest at computed
-  split at computed
-  · cases computed
-    exact held
-  split at computed
-  · -- A new key joins only when the check accepts its signature, in the builder deposit domain.
-    rename_i unknown
-    simp only [bind_ok_iff] at computed
-    obtain ⟨accepted, acceptedOk, computed⟩ := computed
-    split at computed
-    · rename_i yes
-      subst yes
-      exact held.addBuilderToRegistry lawful unknown acceptedOk computed
-    · cases computed
-      exact held
-  · -- A known key keeps its builder, with a new balance and withdrawable epoch.
-    dsimp only at computed
-    obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-    split at computed
-    all_goals
-      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-      obtain ⟨_, -, computed⟩ := bind_ok_iff.mp computed
-      cases computed
-      exact held.putBuilder_same _ rfl
+    BuilderKeysHold law after :=
+  fun gloas => lawful.of_registryStep
+    ⟨_, (builderDepositStep_processBuilderDepositRequest computed).to_reflTransGen, rfl⟩
+    (held gloas)
 
 /-- A builder exit request keeps the law. -/
 theorem processBuilderExitRequest {state after : BeaconState preset fork}
     (held : BuilderKeysHold law state) {gloas : .glamsterdam ≤ fork} {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    BuilderKeysHold law after := by
-  rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
-  · exact held
-  simp only [initiateBuilderExit, bind_ok_iff] at exited
-  obtain ⟨builder, found, _, -, set⟩ := exited
-  obtain ⟨inside, rfl⟩ := setBuilder_ok set
-  refine held.putBuilder_same inside ?_
-  have read := getBuilder_eq_ok_iff.mp found
-  simp only [Array.getElem?_eq_getElem inside, Option.some.injEq] at read
-  rw [read]
+    BuilderKeysHold law after :=
+  held.of_keys fun _ i => by
+    simpa [Function.comp_def, Builder.registration] using
+      congrArg (fun builders => (builders[i]?).map (·.pubkey))
+        (map_registration_processBuilderExitRequest computed)
 
 /-- The payload of the parent keeps a law of new keys. -/
 theorem processParentExecutionPayload (lawful : BuilderKeyLaw config checks law)
     {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
     {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
-    BuilderKeysHold law after := by
-  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, rfl⟩
-  · exact held
-  -- The payment and the requests of validators keep the builders.
-  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
-  have consolidated := (held.of_eq (settleParentPayment_builders settledOk)).of_eq frame.builders
-  -- The requests of builders keep the law one at a time.
-  have deposited := foldlM_ok_invariant (BuilderKeysHold law)
-    (fun _ _ _ before ok => before.processBuilderDepositRequest lawful ok) consolidated buildersOk
-  exact (foldlM_ok_invariant (BuilderKeysHold law)
-    (fun _ _ _ before ok => before.processBuilderExitRequest ok) deposited exitsOk).of_eq rfl
+    BuilderKeysHold law after :=
+  fun gloas =>
+    lawful.of_registryStep (builderRegistryStep_processParentExecutionPayload computed) (held gloas)
 
 /-- A block keeps a law of new keys. -/
 theorem processBlock (lawful : BuilderKeyLaw config checks law)
     {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
-    BuilderKeysHold law after := by
-  refine if gloas : .glamsterdam ≤ fork then ?_ else of_lt after (Nat.lt_of_not_le gloas)
-  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, payload, parentOk, headedOk,
-    withdrawnOk, biddedOk, votedFrame, operatedOk, afterFrame, -, -⟩ :=
-    processBlock_gloas_steps gloas computed
-  have parentedHeld := held.processParentExecutionPayload lawful parentOk
-  -- The header writes no builder.
-  have headedHeld : BuilderKeysHold law headed := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
-    exact parentedHeld.of_eq rfl
-  -- The withdrawals write only balances of builders.
-  have withdrawnHeld : BuilderKeysHold law withdrawn :=
-    headedHeld.of_keys fun gloas' i =>
-      processWithdrawals_builderKeys (gloas := gloas') withdrawnOk i
-  have biddedHeld := withdrawnHeld.of_eq (processExecutionPayloadBid_builders gloas biddedOk)
-  have votedHeld := biddedHeld.of_eq votedFrame.builders
-  have operatedHeld := votedHeld.of_eq (processOperations_builders gloas operatedOk)
-  exact operatedHeld.of_eq afterFrame.builders
+    BuilderKeysHold law after :=
+  fun gloas => lawful.of_registryStep (builderRegistryStep_processBlock gloas computed) (held gloas)
 
 /-- Onboarding one pending deposit keeps a law of new keys. -/
 theorem onboardDeposit (lawful : BuilderKeyLaw config checks law)
