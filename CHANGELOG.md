@@ -7179,12 +7179,13 @@ Not yet released.
 
 - In Lean, from Fulu, `serveColumnsByRange` (new, `Consensus/ReqResp/ColumnServing.lean`) gives the answer of a node to a request for data column sidecars by range ([#7311](https://github.com/ethereum/EthLib/pull/7311)).
   For each of its first blocks in the range, the node serves every requested column that it holds, once, in increasing order of index.
+  The node skips a requested column that it does not hold, a choice of EthLib, since the source has no rule for it.
   The limit counts blocks, a choice of EthLib, so the limit never cuts a block.
   `ColumnHistory` and `ColumnsByRangeAnswer` (new, same file) are the columns that a node holds and the answer of the node.
   `serveColumnsByRange_eq_sidecars_iff` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) states the served sidecars for held blocks whose slots increase, and `serveColumnsByRange_eq_resourceUnavailable_iff` (new, same file) states when any node answers ResourceUnavailable.
   `isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange` (new, same file) proves, for such blocks and columns below `NUMBER_OF_COLUMNS`, that a nonempty answer passes the check exactly when the node holds every requested column.
   `DataColumnSidecarsByRangeRequest.sortedColumns` and `DataColumnSidecarsByRangeRequest.columnRow` (new, `Consensus/ReqResp/Validity.lean`) give the sorted requested columns and the sidecars of one block, and `joinColumnSidecars` now uses both, with the same values.
-  Shared lemmas support these theorems: `mem_joinColumnSidecars`, `joinColumnSidecars_pairwise`, `length_joinColumnSidecars_le` and `isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`), and `eq_of_pairwise_before` (new, `Consensus/Proofs/ReqResp/Validity.lean`).
+  Shared lemmas support these theorems: `mem_joinColumnSidecars`, `joinColumnSidecars_pairwise`, `length_joinColumnSidecars_le`, `isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars` and `eq_of_pairwise_before` (new, `Consensus/Proofs/ReqResp/ColumnJoin.lean`).
   No existing public statement changes.
 
 - In Lean, `findnodeResult` (new, `Networking/Discv5/Exchange.lean`) gives the records that a discv5 node returns for a FINDNODE, from its own record and its node table ([#7256](https://github.com/ethereum/EthLib/pull/7256)).

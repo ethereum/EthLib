@@ -236,6 +236,17 @@ theorem joinColumnSidecars_pairwise (req : DataColumnSidecarsByRangeRequest pres
       exact kl
     exact Or.inl lt
 
+/-- Two sidecar lists in strict sidecar order with the same members are equal. -/
+theorem eq_of_pairwise_before {xs ys : List ResponseSidecar}
+    (hx : xs.Pairwise ResponseSidecar.Before) (hy : ys.Pairwise ResponseSidecar.Before)
+    (mem : ∀ s, s ∈ xs ↔ s ∈ ys) : xs = ys := by
+  refine eq_of_pairwise_asymm ?_ hx hy mem
+  rintro a b (lt | ⟨eqSlot, _, lt⟩) (gt | ⟨eqSlot', _, gt⟩)
+  · exact UInt64.lt_asymm lt gt
+  · exact UInt64.ne_of_lt lt eqSlot'.symm
+  · exact UInt64.ne_of_lt gt eqSlot.symm
+  · exact UInt64.lt_asymm lt gt
+
 /-- Grouping the join by slot recovers its exact row list. -/
 private theorem groupBySlot_joinColumnSidecars {keys : List SlotRoot}
     (sorted : keys.Pairwise (fun u v => u.1 < v.1)) {index : UInt64}

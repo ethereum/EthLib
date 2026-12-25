@@ -85,7 +85,7 @@ theorem serveColumnsByRange_eq_sidecars_iff
     exact ⟨ordered, fun _ => by
       rw [List.mem_filter, ColumnJoin.mem_joinColumnSidecars, decide_eq_true_eq, and_assoc]⟩
   -- Two lists of the same sidecars in increasing order of slot, then of index, are equal.
-  · refine Validity.eq_of_pairwise_before ordered before fun sidecar => ?_
+  · refine ColumnJoin.eq_of_pairwise_before ordered before fun sidecar => ?_
     rw [members sidecar, List.mem_filter, ColumnJoin.mem_joinColumnSidecars, decide_eq_true_eq,
       and_assoc]
 
