@@ -256,7 +256,9 @@ theorem shiftRight_mod_two_pow (n s w W : Nat) (h : s + w ≤ W) :
 /-- The opcode positions from `pc`, in at most `fuel` opcodes, read from the number. -/
 def positionsFrom (n size : Nat) : (fuel pc : Nat) → List Nat
   | 0, _ => []
-  | fuel + 1, pc => if pc < size then pc :: positionsFrom n size fuel (nextPc n size pc) else []
+  | fuel + 1, pc =>
+    -- List `pc` while it is inside the code, then walk on from the next opcode.
+    if pc < size then pc :: positionsFrom n size fuel (nextPc n size pc) else []
 
 /-- The opcode positions of the code stored in a number are those that the number gives. -/
 theorem opcodePositionsFrom_ofNat (n size : Nat) :
