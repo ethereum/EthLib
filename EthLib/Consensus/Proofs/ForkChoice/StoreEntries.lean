@@ -687,6 +687,53 @@ private theorem ParentsVerifiedOrAnchor.insert
 
 end Store
 
+/-- From Gloas, each held block is the anchor block, or has a held parent.
+
+If the block builds on the payload of that parent, the store has verified that payload. -/
+theorem Store.Reachable.anchor_or_parentVerified
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) :
+    -- Take any held block.
+    ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      -- It is the anchor block, or the store holds its parent.
+      block = anchorBlock ∨ ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
+        -- When the block builds on the payload of that parent, the store has verified it.
+        (Store.parentPayloadStatus block parent = .full →
+          store.isPayloadVerified gloas block.parentRoot = true) := by
+  change Store.ParentsVerifiedOrAnchor anchorBlock store gloas
+  induction reachable with
+  | anchor made =>
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    intro root block found
+    rw [blocks, getElem?_insert_root] at found
+    split at found
+    · exact .inl (Option.some.inj found).symm
+    · simp at found
+  | tick _ ticked ih =>
+    exact ih.of_kept (onTick_frame ticked).2.2.1
+      fun r v => by simpa [isPayloadVerified, onTick_payloads ticked gloas] using v
+  | block _ added ih =>
+    rcases onBlock_same_or_insert added with same | ⟨blockRoot, root, fresh, blocks, -⟩
+    · exact same ▸ ih
+    · exact ih.insert fresh blocks (onBlock_payloads added gloas)
+        (onBlock_validateParentPayload root
+          (by simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]) added)
+  | attestation _ attested ih =>
+    exact ih.of_kept (onAttestation_frame attested).2.1
+      fun r v => by simpa [isPayloadVerified, onAttestation_payloads attested gloas] using v
+  | attesterSlashing _ slashed ih =>
+    exact ih.of_kept (onAttesterSlashing_frame slashed).2.1
+      fun r v => by simpa [isPayloadVerified, onAttesterSlashing_payloads slashed gloas] using v
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih
+  | envelope _ accepted ih =>
+    have kept r v := (onExecutionPayloadEnvelope_isPayloadVerified_iff accepted r).mpr (.inl v)
+    obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
+    exact ih.of_kept rfl kept
+
 /-- From Gloas, a reachable store keeps verified the payload of each full parent of a held block.
 
 The store must hold no block at the anchor's parent root. -/
@@ -694,38 +741,7 @@ theorem Store.Reachable.fullParentsVerified
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (absent : store.blocks[anchorBlock.parentRoot]? = none)
     (gloas : .glamsterdam ≤ fork) : store.FullParentsVerified gloas := by
-  have holds : Store.ParentsVerifiedOrAnchor anchorBlock store gloas := by
-    clear absent
-    induction reachable with
-    | anchor made =>
-      obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
-      intro root block found
-      rw [blocks, getElem?_insert_root] at found
-      split at found
-      · exact .inl (Option.some.inj found).symm
-      · simp at found
-    | tick _ ticked ih =>
-      exact ih.of_kept (onTick_frame ticked).2.2.1
-        fun r v => by simpa [isPayloadVerified, onTick_payloads ticked gloas] using v
-    | block _ added ih =>
-      rcases onBlock_same_or_insert added with same | ⟨blockRoot, root, fresh, blocks, -⟩
-      · exact same ▸ ih
-      · exact ih.insert fresh blocks (onBlock_payloads added gloas)
-          (onBlock_validateParentPayload root
-            (by simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]) added)
-    | attestation _ attested ih =>
-      exact ih.of_kept (onAttestation_frame attested).2.1
-        fun r v => by simpa [isPayloadVerified, onAttestation_payloads attested gloas] using v
-    | attesterSlashing _ slashed ih =>
-      exact ih.of_kept (onAttesterSlashing_frame slashed).2.1
-        fun r v => by simpa [isPayloadVerified, onAttesterSlashing_payloads slashed gloas] using v
-    | payloadAttestation _ voted ih =>
-      obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
-      exact ih
-    | envelope _ accepted ih =>
-      have kept r v := (onExecutionPayloadEnvelope_isPayloadVerified_iff accepted r).mpr (.inl v)
-      obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
-      exact ih.of_kept rfl kept
+  have holds := reachable.anchor_or_parentVerified gloas
   intro root block parent found parentFound full
   rcases holds root block found with same | ⟨parent', parentFound', verified⟩
   · subst same

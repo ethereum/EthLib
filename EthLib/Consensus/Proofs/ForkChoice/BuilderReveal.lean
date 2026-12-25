@@ -765,7 +765,7 @@ private theorem stored_latestBid
   obtain ⟨run, rfl⟩ := stateTransition_steps ok
   have processed := run.block.processedOk
   rw [msg] at processed
-  exact ⟨latestExecutionPayloadBid_processBlock gloas processed,
+  exact ⟨reach.blockState_latestBid found held other gloas,
     latestExecutionPayloadBid_slot_processBlock gloas processed⟩
 
 /-- Empty slots keep the slot of the latest block header. -/
