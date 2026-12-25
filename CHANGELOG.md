@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Dencun, no block adds an account to those that hold storage with nonce 0 and no code, the accounts that EIP-8253 lists ([#7312](https://github.com/ethereum/EthLib/pull/7312)).
+  Two theorems give this fact together.
+  An account with a nonce above 0 or a code before the block has one of them after it (`hasNonceOrCode_stateTransition`, new, `Execution/Proofs/Blocks/BodyFollow.lean`).
+  An account that the block leaves with neither keeps the storage that it had, or loses it whole (`keptOrWiped_stateTransition`, new, same file).
+  Both theorems take the premise of the existing `rebuildReady_stateTransition` on the state before the block.
+  Each code matches its hash, and no account with nonce 0 has the code hash of a delegation indicator.
+  Mainnet meets the premise, and a block from Dencun keeps it for the next one.
+  `RebuildEnd.keptOrWiped` (new, `Execution/Proofs/Evm/Call/Rebuild.lean`) states the fact on storage for a transaction state with the rebuild property.
+  No existing statement changes.
+
 - In Lean, when no receipt log of a simulated block comes from `0xee…ee`, its answer without traced transfers is its answer with them, with the logs from `0xee…ee` dropped and the logs left numbered again ([#7309](https://github.com/ethereum/EthLib/pull/7309)).
   `simulateBlock_json_dropTransferLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) states it.
   `SimulatedBlock.dropTransferLogs` (new, same file) drops those logs from the result of each call, and `callsJson_false_dropTransferLogs` (new, same file) states that dropping them changes no untraced call result, which reads only the receipt logs.

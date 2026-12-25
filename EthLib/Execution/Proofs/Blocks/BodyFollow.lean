@@ -16,7 +16,7 @@ It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
-From Dencun, each block keeps such codes and delegations for the next one.
+From Dencun, each block keeps such codes and delegations, and a nonzero nonce or code.
 
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
@@ -31,6 +31,8 @@ open EthLib.Base
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.State
+open EthLib.Execution.State.TransactionState (KeptOrWiped keptOrWiped_createEther
+  keptOrWiped_moveEther)
 open EthLib.Execution.Transactions
 
 /-- On a state where no account with nonce 0 and no code holds storage, every wipe is allowed. -/
@@ -268,48 +270,109 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
 private def CodesFit (tx : TransactionState) : Prop :=
   (∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash) ∧ DelegationsHaveNonce tx
 
-/-- A state with the same codes, nonces and code hashes keeps the property. -/
-private theorem CodesFit.of_same {tx tx' : TransactionState} (fits : CodesFit tx)
+/-- What a step of a block body leaves, from the state `before` to the state `after`. -/
+private structure FitStep (before after : TransactionState) : Prop where
+  /-- After the step, each code read has its hash, and each delegation comes with a nonce. -/
+  codes : CodesFit after
+  /-- An account left with no nonce or code had none, and its storage stays or is wiped whole. -/
+  plain : ∀ address, ¬HasNonceOrCode after address →
+    ¬HasNonceOrCode before address ∧ KeptOrWiped address before after
+
+/-- From a state whose codes fit, one with the same codes, nonces and code hashes is a step.
+
+It must also keep or wipe the storage of each account. -/
+private theorem FitStep.of_same {tx tx' : TransactionState} (fits : CodesFit tx)
     (codes : ∀ hash, tx'.getCode hash = tx.getCode hash)
     (accounts : ∀ address, (tx'.getAccount address).nonce = (tx.getAccount address).nonce ∧
-      (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash) : CodesFit tx' := by
-  refine ⟨fun hash code read => fits.1 hash code (codes hash ▸ read), fun address code zero => ?_⟩
-  rw [(accounts address).1] at zero
-  exact (accounts address).2 ▸ fits.2 address code zero
+      (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash)
+    (storage : ∀ address, KeptOrWiped address tx tx') : FitStep tx tx' := by
+  refine ⟨⟨fun hash code read => fits.1 hash code (codes hash ▸ read),
+    fun address code zero => ?_⟩, fun address none => ⟨fun held => none ?_, storage address⟩⟩
+  · rw [(accounts address).1] at zero
+    exact (accounts address).2 ▸ fits.2 address code zero
+  · unfold HasNonceOrCode
+    rw [(accounts address).1, (accounts address).2]
+    exact held
 
-/-- The writes of a transaction state, put into its block state, keep the property. -/
-private theorem CodesFit.incorporate {tx : TransactionState} (fits : CodesFit tx) :
-    CodesFit (.ofBlock tx.incorporateTxIntoBlock.blockState) :=
-  fits.of_same (TransactionState.getCode_incorporateTxIntoBlock tx) fun address => by
-    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]; exact ⟨rfl, rfl⟩
+/-- Two steps in a row are a step. -/
+private theorem FitStep.trans {a b c : TransactionState} (first : FitStep a b)
+    (second : FitStep b c) : FitStep a c :=
+  ⟨second.codes, fun address none =>
+    let ⟨middle, later⟩ := second.plain address none
+    let ⟨start, earlier⟩ := first.plain address middle
+    ⟨start, earlier.trans later⟩⟩
 
-/-- From Dencun, the steps of a block body keep the property.
+/-- A step to a transaction state is a step to the block state that takes its writes. -/
+private theorem FitStep.incorporate {start tx : TransactionState} (taken : FitStep start tx) :
+    FitStep start (.ofBlock tx.incorporateTxIntoBlock.blockState) :=
+  taken.trans (.of_same taken.codes (TransactionState.getCode_incorporateTxIntoBlock tx)
+    (fun _ => by rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]; exact ⟨rfl, rfl⟩)
+    fun address => .of_eq (TransactionState.getStorage_incorporateTxIntoBlock tx address))
+
+/-- A call that keeps the rebuild property is a step. -/
+private theorem FitStep.of_rebuildEnd {block : BlockState} {tx : TransactionState}
+    (valid : RebuildEnd block tx) : FitStep (.ofBlock block) tx :=
+  ⟨⟨valid.code, valid.delegations⟩, fun address none =>
+    ⟨(valid.plain address none).1, valid.keptOrWiped none⟩⟩
+
+/-- From Dencun, the steps of a block body make one step from the state `start`.
 
 The tracking of the builder drops its property after the requests, so this pass is separate. -/
-private theorem bodyInvariant_codesFit {fork : Fork} (hfork : .dencun ≤ fork) :
-    BodyInvariant fork (fun b => CodesFit (.ofBlock b.blockState))
-      (fun before after => CodesFit before → CodesFit after) where
-  refl _ := id
-  trans first second fits := second (first fits)
-  -- A move or a creation of ether changes only balances.
-  move moved fits := fits.of_same (fun _ => by rw [TransactionState.getCode_moveEther moved])
-    (TransactionState.moveEther_nonce_codeHash moved)
-  create created fits := fits.of_same
+private theorem bodyInvariant_fitStep {fork : Fork} (hfork : .dencun ≤ fork)
+    (start : TransactionState) :
+    BodyInvariant fork (fun b => FitStep start (.ofBlock b.blockState))
+      (fun before after => CodesFit before → FitStep before after) where
+  refl _ fits := .of_same fits (fun _ => rfl) (fun _ => ⟨rfl, rfl⟩) fun _ => .refl _ _
+  trans first second fits := (first fits).trans (second (first fits).codes)
+  -- A move or a creation of ether changes only balances, or deletes an empty account.
+  move moved fits := .of_same fits
+    (fun _ => by rw [TransactionState.getCode_moveEther moved])
+    (TransactionState.moveEther_nonce_codeHash moved) fun _ => keptOrWiped_moveEther moved
+  create created fits := .of_same fits
     (fun _ => by rw [TransactionState.getCode_modifyState created])
-    fun address => (TransactionState.getAccount_createEther created address).2
-  reset _ fits := fits
-  index _ _ fits := fits
-  incorporate fits step := (step fits).incorporate
-  join fits step joined := by
+    (fun address => (TransactionState.getAccount_createEther created address).2)
+    fun _ => keptOrWiped_createEther created
+  reset _ held := held
+  index _ _ held := held
+  incorporate held step := (held.trans (step held.codes)).incorporate
+  join held step joined := by
     obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok joined
-    exact (step fits).incorporate
-  system called fits :=
-    let kept := systemCall_rebuildState (Nat.le_trans (by decide) hfork) fits.1 fits.2 called
-    ⟨kept.code, kept.delegations⟩
-  transaction checked ran fits :=
-    let kept := processTransaction_rebuildEnd hfork fits.1 fits.2 ran
-      (checkInclusion_sender_nonce_ne checked)
-    ⟨kept.code, kept.delegations⟩
+    exact (held.trans (step held.codes)).incorporate
+  system called fits := .of_rebuildEnd
+    (systemCall_rebuildState (Nat.le_trans (by decide) hfork) fits.1 fits.2 called).toRebuildEnd
+  transaction checked ran fits := .of_rebuildEnd (processTransaction_rebuildEnd hfork fits.1
+    fits.2 ran (checkInclusion_sender_nonce_ne checked))
+
+/-- From Dencun, a block is a step from the state before it to the state after it. -/
+private theorem fitStep_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The state before the block is ready for the rebuild of the block.
+    (ready : RebuildReady chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The states before and after the block, each with no write on it, make a step.
+    FitStep
+      (.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ })
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) := by
+  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  have inv := bodyInvariant_fitStep hfork (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+  have body := inv.applyBody (inv.refl _ ⟨ready.code, ready.delegations⟩) hbody
+  -- The state after the block gives the codes, the accounts and the storage that the body left.
+  exact body.trans (.of_same body.codes
+    (fun _ => by rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState,
+      BlockState.getCode_applyChanges]; rfl)
+    (fun address => by rw [BlockState.getAccount_applyChanges]; exact ⟨rfl, rfl⟩)
+    fun address => .of_eq fun key => by
+      rw [← BlockState.getStorage_applyChanges, BlockState.applyChanges_ofPreState,
+        BlockState.getStorage_applyChanges]; rfl)
 
 /-- From Dencun, a block keeps the state of its chain ready for the rebuild of the next block. -/
 theorem rebuildReady_stateTransition {fork : Fork} {chain : BlockChain}
@@ -325,14 +388,69 @@ theorem rebuildReady_stateTransition {fork : Fork} {chain : BlockChain}
     -- The state after the block is ready for the rebuild of a block on it.
     RebuildReady post
       { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
-        storageClears := ∅ } := by
-  obtain ⟨-, -, _, _, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  have fits := (bodyInvariant_codesFit hfork).applyBody ⟨ready.code, ready.delegations⟩ hbody
-  -- The state after the block gives the codes and the accounts that the body left.
-  have kept := fits.of_same (tx' := .ofBlock ⟨BlockState.applyChanges _, ∅, ∅, ∅, ∅⟩)
-    (fun _ => by rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState,
-      BlockState.getCode_applyChanges])
-    fun address => by rw [BlockState.getAccount_applyChanges]; exact ⟨rfl, rfl⟩
-  exact .start kept.1 kept.2
+        storageClears := ∅ } :=
+  let fits := (fitStep_stateTransition hfork ready h).codes
+  .start fits.1 fits.2
+
+/-! ## Accounts with no nonce or code
+
+From Dencun, SELFDESTRUCT deletes only an account that the same transaction created.
+
+A creation starts only at an account with no nonce or code, so no other account ends with neither.
+
+Sources: [EIP-6780, Specification][eip6780], [EIP-684, Specification][eip684].
+
+[eip6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
+[eip684]: https://eips.ethereum.org/EIPS/eip-684#specification -/
+
+/-- From Dencun, an account with a nonzero nonce or code before a block has one after it. -/
+theorem hasNonceOrCode_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- Assumed of the state before, as on mainnet: codes match hashes, no delegation at nonce 0.
+    (ready : RebuildReady chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The account has a nonce above 0 or a code before the block.
+    (held : HasNonceOrCode
+      (.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) address) :
+    -- It has a nonce above 0 or a code after the block.
+    HasNonceOrCode
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) address :=
+  Classical.byContradiction fun plain =>
+    ((fitStep_stateTransition hfork ready h).plain address plain).1 held
+
+/-- From Dencun, a block keeps or wipes the storage of an account left with no nonce or code. -/
+theorem keptOrWiped_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- Assumed of the state before, as on mainnet: codes match hashes, no delegation at nonce 0.
+    (ready : RebuildReady chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The account has nonce 0 and no code after the block.
+    (plain : ¬HasNonceOrCode
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) address) :
+    -- Its storage after the block reads as before the block, or reads 0 at every key.
+    KeptOrWiped address
+      (.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ })
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) :=
+  ((fitStep_stateTransition hfork ready h).plain address plain).2
 
 end EthLib.Execution.Blocks
