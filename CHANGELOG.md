@@ -15,11 +15,13 @@ Not yet released.
   It must not be the anchor block, and from Gloas the store must have verified its payload.
   The sources that returned columns for that block must sample each requested column that the node holds.
   `Store.Reachable.getAncestorRoots_columnBlocks` (new, same file) gives such a list for the chain of a fork choice node.
-  It needs an anchor block that is not after the anchor state, and a full node needs a verified payload.
+  It needs an anchor block that is not after the anchor state.
+  From Gloas, a fork choice node with a full payload needs that payload verified.
   `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build, where each block and envelope has allowed sources.
   Such a store is reachable (`Store.ReachableWithSources.reachable`, new, same file).
   `Store.ReachableWithSources.sampled_of_block` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about each block of the store with blobs, but the anchor block, and from Gloas with a verified payload.
   Some allowed sources returned a valid sidecar of each column that they sample for it.
+  No theorem ties the slot in a returned sidecar to the item.
   From Gloas the data check reads neither the slot nor the root that a sidecar names.
   `Store.Reachable.known_of_isPayloadVerified` (new, same file): a reachable store verifies a payload only for a known block.
   The premise on the sampling reads every allowed source of the run.

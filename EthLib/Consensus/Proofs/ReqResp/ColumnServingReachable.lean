@@ -10,9 +10,9 @@ import EthLib.Consensus.Proofs.ReqResp.EnvelopeServingReachable
 import EthLib.Consensus.Proofs.ReqResp.Serving
 
 /-!
-# Proofs: the data columns that a node can serve from its fork-choice store
+# Proofs: the data columns that a node can serve from its fork choice store
 
-Each block with blobs that passed the data check of the fork choice has its sampled columns, valid.
+Each block with blobs that passed the data check got a valid sidecar of each column that it sampled.
 
 So the sources of a node returned each sidecar that it serves, as for the chain of its head.
 -/
@@ -86,7 +86,9 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
     (found : store.blocks[root]? = some block)
     -- The block is not the anchor block.
     --
-    -- At Fulu no handler checks that block, and from Gloas nothing ties the bid in its state to it.
+    -- At Fulu no handler checks the columns of that block.
+    --
+    -- From Gloas nothing ties the bid in its state to it.
     (other : block ≠ anchorBlock)
     -- The block has at least one blob.
     (blobs : BeaconApi.blockCommitments block ≠ [])
@@ -175,7 +177,9 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
 
 /-- **For each item that a node serves, its sources returned a valid sidecar of that column.**
 
-Each listed block in the range must have blobs, pass the data check, and not be the anchor block.
+Each listed block in the range must be a known block at its slot, with blobs, not the anchor.
+
+From Gloas the store must also have verified its payload.
 
 The sources that return columns for it must sample each requested column that the node holds. -/
 theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColumnsByRange
@@ -194,7 +198,7 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColum
           ∀ gloas : .glamsterdam ≤ fork, store.isPayloadVerified gloas entry.2 = true)
     -- Take allowed sources that return columns for such a block.
     --
-    -- They sample each requested column that the node holds for it.
+    -- They sample for it each requested column that the node holds.
     (covers : ∀ entry ∈ history.blocks, InCountRange request.startSlot request.count entry.1 →
       ∀ sources, allowed sources → ∀ sidecars, sources.columns entry.2 = some sidecars →
         ∀ column ∈ request.columns.data, column ∈ history.columns →

@@ -5952,12 +5952,12 @@ From Gloas the store must also have verified its payload.
 The allowed sources that returned columns for such a block must sample each requested column that the node holds.
 Sources with `BlockSources.withSampling` do so for the custody columns of the node.
 Two theorems show this: `BlockSources.mem_sampled_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) and `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`).
-A node that starts from a recent checkpoint MUST backfill its columns to at least the range that it serves ([Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1)).
+A node that starts from a recent weak subjectivity checkpoint MUST backfill its columns to at least the range that it serves ([Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1)).
 So its list can have blocks that its store does not know.
 The theorem still covers each request whose range has none of these blocks.
-A node whose custody count grows SHOULD move its earliest slot up to that point ([Fulu validator text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/validator.md#validator-custody)).
-Its older sources sample fewer columns, but the premise does not read them for a later block if they returned no column for it.
-The premise reads every allowed source of the run, so such a source must return no column for a later listed block.
+A node whose custody count grows SHOULD set its earliest available slot to the slot of that change ([Fulu validator text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/validator.md#validator-custody)).
+Its older sources sample fewer columns.
+The premise reads every allowed source of the run, so it holds only if they return no column for a later listed block.
 
 So a node that keeps what it gets has each sidecar that such an answer names.
 EthLib does not model the storage of a node, so no theorem says that the node keeps them.
@@ -5969,7 +5969,7 @@ At Fulu the list has exactly the blocks of that chain above the anchor block tha
 From Gloas it has exactly those of them whose payload is part of the chain.
 Whether a list has a block whose payload the chain skipped is the choice of the caller, and this list has none.
 `Store.ReachableWithSources.sampled_of_serveColumnsByRange` covers such a block too, once the store has verified its payload.
-From Gloas a full node must have a verified payload, as a full head has (`isPayloadVerified_of_getHead`, `Consensus/Proofs/ForkChoice/Head.lean`).
+From Gloas, when the fork choice node has a full payload, the theorem needs that payload verified, as a full head has (`isPayloadVerified_of_getHead`, `Consensus/Proofs/ForkChoice/Head.lean`).
 The theorem on the list needs an anchor block that is not after the anchor state.
 The theorem on the chain needs this too (`Store.Reachable.getAncestorRoots_chain`, `Consensus/Proofs/ReqResp/ServingReachable.lean`).
 The slots of the list of the chain increase, so `serveColumnsByRange_eq_sidecars_iff` (`Consensus/Proofs/ReqResp/ColumnServing.lean`) applies to it.
