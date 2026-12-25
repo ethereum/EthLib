@@ -9,6 +9,26 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block ([#7320](https://github.com/ethereum/EthLib/pull/7320)).
+  `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
+  Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
+  It must not be the anchor block, and from Gloas the store must have verified its payload.
+  Each allowed source with columns for that block must sample each requested column that the node holds.
+  `Store.Reachable.getAncestorRoots_columnBlocks` (new, same file) gives such a list for the chain of a fork choice node.
+  It needs an anchor block that is not after the anchor state.
+  From Gloas, a fork choice node with a full payload needs that payload verified.
+  `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build with allowed sources for each data check.
+  These are the sources of each block before Gloas, and those of each envelope.
+  Such a store is reachable (`Store.ReachableWithSources.reachable`, new, same file).
+  `Store.ReachableWithSources.sampled_of_block` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about each block of the store with blobs, but the anchor block, and from Gloas with a verified payload.
+  Some allowed sources returned a valid sidecar of each column that they sample for it.
+  No theorem ties the slot in a returned sidecar to the item.
+  From Gloas the data check reads neither the slot nor the root that a sidecar names.
+  `Store.Reachable.known_of_isPayloadVerified` (new, same file): a reachable store verifies a payload only for a known block.
+  The premise on the sampling reads every allowed source of the run.
+  So a source that samples fewer columns, such as one from before the custody count grew, must return no column for a later listed block.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition, unless two codes collide (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
   The two states after the block have the same accounts and words.
   `stateTransitionFromAccessList` (new, same file) is a model of such a client.

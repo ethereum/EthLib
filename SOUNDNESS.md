@@ -2345,6 +2345,7 @@ With `BlockSources.withSampling`, `onBlock_sampling_of_withSampling` and `onExec
 Their other hypotheses are those of `onBlock_sampled` and `onExecutionPayloadEnvelope_sampled`, and the sidecars come from the source before the node adds its requests.
 The custody columns are among the sampling columns (`custodyColumns_subset_samplingColumns`), so each custody column that the custody search finds also has one.
 These theorems say nothing about whether other nodes can get the data, or whether the node keeps it.
+The end of the section "Serving data columns by range" ties the sidecars that a node serves to those that it got.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.
@@ -5892,7 +5893,7 @@ A block without blobs has no columns, so the list must leave a block without blo
 If the list had a block without blobs, the rule would serve sidecars that do not exist, and the response check would accept them.
 From Gloas, a builder may never publish the blobs that a block commits to, and then no node holds the columns of that block.
 As for blocks, nothing in the type ties the earliest slot to the list.
-The list is an input, and no theorem ties the list to a fork choice store.
+The list is an input, and the end of this section ties it to a fork choice store.
 EthLib does not model which columns a node must keep, nor for how many epochs.
 EthLib does not model either that the chain leads to the finalized block of the Status message.
 No data column exists before Fulu.
@@ -5933,6 +5934,59 @@ The response follows request order, and a repeated pair can produce a repeated s
 `held_and_requested_of_mem_serveColumnsByRoot` (`Consensus/Proofs/ReqResp/ColumnServing.lean`) shows that every served sidecar is held and that the request names its root and index together.
 `exists_mem_serveColumnsByRoot_of_held` shows the converse: for each requested pair that the node holds, it serves a sidecar with that root and index.
 `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` proves that the response passes the existing check, and `serveColumnsByRoot_ne_nil_iff` that it is nonempty exactly when the node holds a requested sidecar.
+
+`Store.ReachableWithSources` (`Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a fork choice store that the handlers build from an anchor, with allowed sources for each data check.
+These are the sources of each block before Gloas, and those of each envelope.
+From Gloas the handler of blocks reads no column, so its sources need not be allowed.
+The allowed sources are those that the node used, so they give the columns that it got and those that it sampled.
+At Fulu the handler of blocks runs the data check on the sampled columns, and from Gloas the handler of envelopes runs it.
+So at Fulu each block of the store but the anchor block has passed that check.
+From Gloas each block whose payload the store has verified has passed it.
+For such a block with blobs, some allowed sources returned a valid sidecar of each column that they sample for it.
+`Store.ReachableWithSources.sampled_of_block` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states this, and leaves the anchor block out at every fork.
+Its proof uses that a reachable store verifies a payload only for a known block (`Store.Reachable.known_of_isPayloadVerified`, same file).
+
+`Store.ReachableWithSources.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about the items that `serveColumnsByRange` names.
+For each item, some allowed sources returned a valid sidecar of that block, with the index of the item.
+The premises read only the listed blocks in the range of the request.
+Each of them must be a block of the store with blobs, at the listed slot, and not the anchor block.
+From Gloas the store must also have verified its payload.
+Each allowed source with columns for such a block must sample each requested column that the node holds.
+Sources with `BlockSources.withSampling` do so for the custody columns of the node.
+Two theorems show this: `BlockSources.mem_sampled_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) and `custodyColumns_subset_samplingColumns` (`Consensus/Proofs/DataAvailability/Sampling.lean`).
+A node that starts from a recent weak subjectivity checkpoint MUST backfill its columns to at least the range that it serves ([Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1)).
+So its list can have blocks that its store does not know.
+The theorem still covers each request whose range has none of these blocks.
+A node whose custody count grows SHOULD set its earliest available slot to the slot of that change ([Fulu validator text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/validator.md#validator-custody)).
+Its older sources sample fewer columns.
+The premise reads every allowed source of the run, so it holds only if they return no column for a later listed block.
+
+So a node that keeps what it gets has each sidecar that such an answer names.
+EthLib does not model the storage of a node, so no theorem says that the node keeps them.
+The [Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1) asks this of a client for a range of recent epochs.
+It says that "Clients MUST keep a record of data column sidecars seen on the epoch range `data_column_serve_range`".
+
+`Store.Reachable.getAncestorRoots_columnBlocks` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) gives such a list for the chain of any fork choice node, such as the head.
+At Fulu the list has exactly the blocks of that chain above the anchor block that have blobs, each at its slot.
+From Gloas it has exactly those of them whose payload is part of the chain.
+Whether a list has a block whose payload the chain skipped is the choice of the caller, and this list has none.
+`Store.ReachableWithSources.sampled_of_serveColumnsByRange` covers such a block too, once the store has verified its payload.
+From Gloas, when the fork choice node has a full payload, the theorem needs that payload verified, as a full head has (`isPayloadVerified_of_getHead`, `Consensus/Proofs/ForkChoice/Head.lean`).
+The theorem on the list needs an anchor block that is not after the anchor state.
+The theorem on the chain needs this too (`Store.Reachable.getAncestorRoots_chain`, `Consensus/Proofs/ReqResp/ServingReachable.lean`).
+The slots of the list of the chain increase, so `serveColumnsByRange_eq_sidecars_iff` (`Consensus/Proofs/ReqResp/ColumnServing.lean`) applies to it.
+By that theorem the answer has each requested column that the node holds, for each listed block of the range up to the limit.
+So an empty answer does not follow the rule when the range has a listed block and the node holds a requested column.
+
+These theorems do not cover every column that a node serves.
+At Fulu no handler checks the columns of the anchor block.
+From Gloas the handler of envelopes checks them against the bid in the anchor state, and no premise ties that bid to the anchor block.
+No theorem covers the columns that a node backfills below the anchor block, or adds to older blocks when its custody count grows.
+A store holds the blocks of one fork, so no theorem covers a chain that crosses from Fulu into Gloas.
+Nor does one cover a store after the removal of an invalid payload (`Store.ReachableWithInvalidPayloads`, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
+No theorem says that the slot in a returned sidecar is that of the item.
+At Fulu the root of its header is that of the block, which fixes the slot up to a SHA-256 collision.
+From Gloas the data check reads neither the slot nor the root that a sidecar names.
 
 ### The response stream of req/resp
 
