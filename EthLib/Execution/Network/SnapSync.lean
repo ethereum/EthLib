@@ -32,33 +32,32 @@ The part has accounts, words of storage and codes of the state at the pivot.
 
 On the wire, it comes in AccountRange, StorageRanges and ByteCodes answers.
 
-EthLib chooses to add only: an account or a word that the part lacks stays as it is.
-
-EthLib does not check the codes of the part against their hashes here. -/
+EthLib chooses to add only: an account or a word that the part lacks stays as it is. -/
 def writePart (state part : State) : State :=
   -- EthLib writes the part as the writes of a block that deletes and wipes nothing.
   BlockState.applyChanges
     { preState := state
       accountWrites := part.accounts.map fun _ account => some account
       storageWrites := part.storage
+      -- EthLib does not check the codes of the part against their hashes here.
       codeWrites := part.code
       storageClears := ∅ }
 
-/-- The state of a node on snap/2 after its pivot moved over some blocks.
-
-It models the state that the node holds, and not the messages.
-
-The node starts with what it downloaded at its first pivot.
+/-- The state that a node on snap/2 holds after its pivot moved over some blocks, not the messages.
 
 Each move has the list of the next block and what the node downloads there, which may be empty.
 
-So the answers that the node writes at one pivot form one part.
-
 EthLib chooses to apply each entry of a list, even at an account that the node lacks. -/
 def snapSync (held : State) (moves : List (BlockAccessList × State)) : State :=
+  -- The node starts with what it downloaded at its first pivot.
+  --
   -- The list brings what the node holds to the next block, and the download goes on there.
   --
+  -- The answers that the node writes at one pivot form one part.
+  --
   -- snap applies the state diff to the partial flat state.
+  --
+  -- Each list comes decoded and checked against its header, as the catch-up of EIP-8189 does.
   --
   -- EthLib applies the whole list, so it starts from the empty account where the node lacks one.
   moves.foldl (fun state (bal, part) => writePart (applyAccessList state bal) part) held

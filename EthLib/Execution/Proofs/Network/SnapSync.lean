@@ -16,8 +16,6 @@ The node must write the account of a slot before the slot, or with it.
 
 Without that, an entry can delete the slots that the node holds at an account that it lacks.
 
-When the node holds every address and every slot, its state root is that of the last pivot.
-
 Sources: Synchronization Algorithm of [EIP-8189][eip8189] and of [snap][snap].
 
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
@@ -251,8 +249,6 @@ private theorem Synced.applyAccessList {pre post state : State} (builder : Acces
 
 The parts may come in any order, but the account of a slot must come before the slot, or with it.
 
-snap does not fix this order of writes, so EthLib requires it of the node.
-
 A download only adds, so nothing that the lists wrote before has to be deleted.
 
 The only other case is a collision of a list with the one that its block built. -/
@@ -265,6 +261,7 @@ theorem agreesOn_snapSync
     -- Each block passes its transition on the chain after the blocks before it.
     (run : ChainRunTo first blocks last)
     -- The next four are assumed of the state of the first pivot, as on mainnet.
+    --
     -- No account there is empty.
     (noEmpty : first.state.NoEmptyAccount)
     -- No empty or absent account there holds a word of storage other than 0.
@@ -298,7 +295,7 @@ theorem agreesOn_snapSync
     (parts : ∀ i bal part pivot, moves[i]? = some (bal, part) →
       ChainRunTo first (blocks.take (i + 1)) pivot →
         part.PartOf (account (i + 1)) (slot (i + 1)) pivot.state)
-    -- Up to the last pivot, the node writes the account of a slot before the slot, or with it.
+    -- Since EthLib applies each entry, the account of a slot comes before the slot, or with it.
     (owned : ∀ i ≤ blocks.length, ∀ address key, slot i address key →
       ∃ j ≤ i, account j address) :
     -- Case 1: what the node downloaded at some block is as in the state of the last pivot.
@@ -393,8 +390,7 @@ open EthLib.Base
 
 /-! ## The state root at the last pivot -/
 
-/-- Two states that agree at every address, and at each slot of an account of the second, have one
-root. -/
+/-- Two states that agree at all addresses and all slots of the second's accounts have one root. -/
 theorem stateRoot_eq_of_agreesOn (hash : ByteArray → Hash32) {state other : State}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop}
     -- The two states agree on the addresses `account` and the slots `slot`.

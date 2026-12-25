@@ -15014,8 +15014,10 @@ Neither document says how a download meets what the node already holds.
 EthLib chooses that it only adds: an account or a word that the part lacks stays as it is.
 Neither says what to do with an entry at an account that the node lacks.
 EthLib chooses to apply it on top of the empty account.
-For an account that a list creates after the download has passed its range, this is the only right choice.
-snap does not restart the iteration of the state when the pivot moves, so such an account reaches the node only through the lists.
+Take an account that a list creates after the download has passed its range.
+For it, this is the only right choice.
+snap does not restart the iteration of the state when the pivot moves.
+So such an account reaches the node only through the lists.
 
 From Glamsterdam, each account and each slot that the node downloaded is as in the state of the last pivot (`agreesOn_snapSync`, `Execution/Proofs/Network/SnapSync.lean`).
 The only other case is a collision of one of the lists with the one that its block built.
@@ -15033,6 +15035,7 @@ So the node can lose a slot that it holds at an account that it lacks, even when
 A node that leaves out the entries at the accounts that the download has not reached yet is not covered.
 
 Outside a collision, take a node that downloaded every address and every slot of each account of the last pivot.
+An address that an AccountRange answer proves absent counts as downloaded there, with all its slots.
 Its state root is then that of the last pivot (`stateRoot_eq_of_agreesOn`, `Execution/Proofs/Network/SnapSync.lean`).
 The transition of the last block checks that root against its header (`of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`).
 So the comparison of step 7 of the EIP passes, if the pivot moved at least once.
@@ -15040,6 +15043,7 @@ No single theorem joins these three steps.
 The codes are not covered, since a state root holds only their hashes.
 
 Each part must be one of the state at the block whose list was applied last (`State.PartOf`, `Execution/Proofs/State/Agreement.lean`).
+The first part must be one of the state at the first pivot.
 So an answer for an older pivot is not covered.
 On the wire, a part is the accounts in a range of address hashes.
 It can also be the slots of one account in a range of key hashes.

@@ -7235,9 +7235,10 @@ Not yet released.
   From Glamsterdam, each account and each slot that the node downloaded is as in the state of the last pivot (`agreesOn_snapSync`, new, `Execution/Proofs/Network/SnapSync.lean`).
   The only other case is a Keccak-256 collision of a list with the one that its block built.
   The parts may come in any order, but the node must write the account of a slot before the slot, or with it.
-  snap does not fix this order, so EthLib requires it of the node.
+  The requirement comes from the choice to apply each entry at an account that the node lacks, and snap does not fix this order.
   `getAccountOptional_writePart`, `getStorage_writePart` and `getCode_writePart` (new, same file) say what a state reads after a download.
   Each part must be one of the state at the block whose list the node applied last (`State.PartOf`, new, `Execution/Proofs/State/Agreement.lean`).
+  The first part must be one of the state at the first pivot.
   The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
   Two states that agree at every address and at every slot of each account of the second have the same state root (`stateRoot_eq_of_agreesOn`, new, `Execution/Proofs/Network/SnapSync.lean`).
   No existing statement changes.
