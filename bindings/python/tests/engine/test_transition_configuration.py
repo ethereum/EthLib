@@ -75,6 +75,16 @@ def test_block_number_zero() -> None:
     assert result == EXAMPLE.result
 
 
+def test_uppercase_hex() -> None:
+    """A hash and numbers in uppercase hex decode, as the Engine encoding allows."""
+    params = _params()
+    params[0]["terminalTotalDifficulty"] = "0x" + format(MAINNET_TTD, "X")
+    params[0]["terminalBlockHash"] = "0x" + "AB" * 32
+    params[0]["terminalBlockNumber"] = "0xABC"
+    result = engine.exchange_transition_configuration(0, ZERO_HASH, 1, METHOD, params)
+    assert result == EXAMPLE.result
+
+
 @pytest.mark.parametrize(
     ("key", "value", "reason"),
     [

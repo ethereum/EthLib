@@ -68,6 +68,8 @@ REJECTED = [
     pytest.param("byte", "0x123", "byte: not one or two hex digits", id="byte-three-digits"),
     pytest.param("uint", "0x01", "uint: leading zero", id="uint-leading-zero"),
     pytest.param("uint", "0x", "uint: no digits", id="uint-no-digits"),
+    pytest.param("uint", "0xAB", "uint: not a hex digit", id="uint-uppercase"),
+    pytest.param("uint64", "0xAB", "uint64: not a hex digit", id="uint64-uppercase"),
     pytest.param("uint", 5, "uint: not a string", id="uint-json-number"),
     # Python bytes have no JSON form, though the extension would carry them as hex text.
     pytest.param("uint", b"0x1", "uint: not a JSON value", id="uint-python-bytes"),

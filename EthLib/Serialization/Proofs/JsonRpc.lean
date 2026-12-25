@@ -9,6 +9,8 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Bytes
 public import Std.Data.TreeMap.Raw.WF
 public import Std.Data.TreeMap.Raw.Lemmas
+public import Batteries.Data.List.Basic
+import Batteries.Data.List.Lemmas
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Base.Proofs.Nat
 import EthLib.Base.Proofs.List
@@ -39,8 +41,8 @@ theorem asciiHexValue_hexDigitChar (upper : Bool) (n : Fin 16) :
   decide +revert
 
 /-- A decoded number is below the bound that the decoder checks. -/
-theorem lt_of_quantity {what : String} {bits : Nat} {j : Lean.Json} {value : Nat}
-    (h : quantity what bits j = .ok value) : value < 2 ^ bits := by
+theorem lt_of_quantity {what : String} {bits : Nat} {j : Lean.Json} {upper : Bool} {value : Nat}
+    (h : quantity what bits j upper = .ok value) : value < 2 ^ bits := by
   unfold quantity at h
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   -- The digit count, then the number, is compared with the bound.
@@ -53,8 +55,8 @@ theorem lt_of_quantity {what : String} {bits : Nat} {j : Lean.Json} {value : Nat
   · cases h
 
 /-- A decoded 64-bit number is the number read with the bound `2^64`, so it does not wrap. -/
-theorem quantity_of_uint64 {what : String} {j : Lean.Json} {x : UInt64}
-    (h : uint64 what j = .ok x) : quantity what 64 j = .ok x.toNat := by
+theorem quantity_of_uint64 {what : String} {j : Lean.Json} {upper : Bool} {x : UInt64}
+    (h : uint64 what j upper = .ok x) : quantity what 64 j upper = .ok x.toNat := by
   unfold uint64 at h
   obtain ⟨value, hq, hx⟩ := bind_ok_iff.mp h
   cases hx
@@ -62,8 +64,8 @@ theorem quantity_of_uint64 {what : String} {j : Lean.Json} {x : UInt64}
   rw [hq, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' (lt_of_quantity hq)]
 
 /-- A byte string decoded with a limit has at most that many bytes. -/
-theorem size_le_of_bytesMax {what : String} {n : Nat} {j : Lean.Json} {b : ByteArray}
-    (h : bytesMax what n j = .ok b) : b.size ≤ n := by
+theorem size_le_of_bytesMax {what : String} {n : Nat} {j : Lean.Json} {upper : Bool}
+    {b : ByteArray} (h : bytesMax what n j upper = .ok b) : b.size ≤ n := by
   unfold bytesMax at h
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   split at h
@@ -72,16 +74,17 @@ theorem size_le_of_bytesMax {what : String} {n : Nat} {j : Lean.Json} {b : ByteA
   · cases h
 
 /-- A 64-bit number decodes to `x` exactly when the number read with the bound `2^64` is `x`. -/
-theorem uint64_eq_ok_iff {what : String} {j : Lean.Json} {x : UInt64} :
-    uint64 what j = .ok x ↔ quantity what 64 j = .ok x.toNat := by
+theorem uint64_eq_ok_iff {what : String} {j : Lean.Json} {upper : Bool} {x : UInt64} :
+    uint64 what j upper = .ok x ↔ quantity what 64 j upper = .ok x.toNat := by
   refine ⟨quantity_of_uint64, fun h => ?_⟩
   unfold uint64
   rw [h]
   simp [bind, Except.bind, pure, Except.pure]
 
 /-- A byte string decodes within a limit exactly when it decodes and fits the limit. -/
-theorem bytesMax_eq_ok_iff {what : String} {n : Nat} {j : Lean.Json} {b : ByteArray} :
-    bytesMax what n j = .ok b ↔ bytes what j = .ok b ∧ b.size ≤ n := by
+theorem bytesMax_eq_ok_iff {what : String} {n : Nat} {j : Lean.Json} {upper : Bool}
+    {b : ByteArray} :
+    bytesMax what n j upper = .ok b ↔ bytes what j upper = .ok b ∧ b.size ≤ n := by
   unfold bytesMax
   constructor
   · intro h
@@ -211,7 +214,7 @@ private theorem asciiHexValue_of_asciiHexValue_true {upper : Bool} {c v : UInt8}
   · exact h
 
 /-- A code that the decoder reads as a digit has the same value when uppercase is allowed. -/
-private theorem asciiHexValue_true_of_asciiHexValue {upper : Bool} {c v : UInt8}
+theorem asciiHexValue_true_of_asciiHexValue {upper : Bool} {c v : UInt8}
     (h : asciiHexValue upper c = some v) : asciiHexValue true c = some v := by
   cases upper
   · have := asciiHexValue_true_eq_false_lt c.toNat c.toNat_lt
@@ -289,9 +292,9 @@ theorem bytesOf_hexString (what : String) (upper : Bool) (data : List UInt8) :
   exact ⟨hv1, hv2⟩
 
 /-- The decoder of byte strings reads back the bytes of their hex encoding. -/
-theorem bytes_hexString (what : String) (data : List UInt8) :
-    bytes what (.str (hexString data)) = .ok data.toByteArray :=
-  bytesOf_hexString what false data
+theorem bytes_hexString {upper : Bool} (what : String) (data : List UInt8) :
+    bytes what (.str (hexString data)) upper = .ok data.toByteArray :=
+  bytesOf_hexString what upper data
 
 /-- The decoder of byte strings of a size reads back the bytes of their hex encoding. -/
 theorem fixedBytes_hexString (what : String) (n : Nat) (v : Vector UInt8 n) (upper : Bool) :
@@ -430,17 +433,43 @@ private theorem digitChar_code_zero : ∀ n, n < 16 →
   simp only [Base.digitChar_eq]
   decide
 
-/-- The number that hex digits write is the fold of their values, the high digit first. -/
+/-- Hex digits in either case write the fold of their values, the high digit first. -/
 theorem hexNumber_eq (digits : ByteArray) :
-    hexNumber digits = digits.data.toList.foldl (fun a c => 16 * a + digitValue c) 0 := by
+    hexNumber digits =
+      digits.data.toList.foldl (fun a c => 16 * a + ((asciiHexValue true c).getD 0).toNat) 0 := by
   rw [hexNumber, ofHexDigits_eq, List.foldl_map]
-  rfl
+
+/-- Digits that all read under a rule write the fold of their values under that rule. -/
+theorem hexNumber_eq_of_isSome {upper : Bool} {digits : ByteArray}
+    (h : ∀ c ∈ digits.data.toList, (asciiHexValue upper c).isSome = true) :
+    hexNumber digits =
+      digits.data.toList.foldl (fun a c => 16 * a + ((asciiHexValue upper c).getD 0).toNat) 0 := by
+  rw [hexNumber_eq]
+  suffices key : ∀ (ds : List UInt8) (acc : Nat),
+      (∀ c ∈ ds, (asciiHexValue upper c).isSome = true) →
+      ds.foldl (fun a c => 16 * a + ((asciiHexValue true c).getD 0).toNat) acc =
+        ds.foldl (fun a c => 16 * a + ((asciiHexValue upper c).getD 0).toNat) acc from
+    key _ 0 h
+  intro ds
+  induction ds with
+  | nil => intro _ _; rfl
+  | cons c cs ih =>
+    intro acc hall
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (hall c (by simp))
+    simp only [List.foldl_cons, hv, asciiHexValue_true_of_asciiHexValue hv]
+    exact ih _ fun x hx => hall x (by simp [hx])
+
+/-- Each digit that Lean core writes for a value below 16 reads as its value, uppercase or not. -/
+private theorem asciiHexValue_upper_digitChar (upper : Bool) (n : Nat) (hn : n < 16) :
+    asciiHexValue upper (Nat.digitChar n).val.toUInt8 = some n.toUInt8 := by
+  rw [digitChar_eq_hexDigitChar n hn]
+  exact asciiHexValue_hexDigitChar upper ⟨n, hn⟩
 
 /-- What the reader of digits checks about the digits it returns. -/
-private theorem uintDigits_eq_ok {what : String} {j : Lean.Json} {digits : ByteArray}
-    (h : uintDigits what j = .ok digits) :
+private theorem uintDigits_eq_ok {what : String} {j : Lean.Json} {upper : Bool} {digits : ByteArray}
+    (h : uintDigits what j upper = .ok digits) :
     hexDigits what j = .ok digits ∧ digits.size ≠ 0 ∧ ¬(digits.size > 1 ∧ digits[0]? = some 48) ∧
-      ∀ c ∈ digits.data.toList, (asciiHexValue false c).isSome = true := by
+      ∀ c ∈ digits.data.toList, (asciiHexValue upper c).isSome = true := by
   unfold uintDigits at h
   obtain ⟨ds, hd, h⟩ := bind_ok_iff.mp h
   split at h
@@ -458,8 +487,8 @@ private theorem uintDigits_eq_ok {what : String} {j : Lean.Json} {digits : ByteA
   · cases h
 
 /-- The reader of digits returns the digits of a quantity. -/
-private theorem uintDigits_quantityJson (what : String) (v : Nat) :
-    uintDigits what (quantityJson v) =
+private theorem uintDigits_quantityJson (what : String) (v : Nat) (upper : Bool) :
+    uintDigits what (quantityJson v) upper =
       .ok (List.map (fun c => c.val.toUInt8) (Nat.toDigits 16 v)).toByteArray := by
   unfold quantityJson
   obtain ⟨hall, -, hhead⟩ := toDigits_hex v
@@ -477,7 +506,7 @@ private theorem uintDigits_quantityJson (what : String) (v : Nat) :
   rw [ite_eq_right (by rw [hsize]; exact fun h => hne (List.length_eq_zero_iff.mp h))]
   -- The first digit is `0` only for the number 0, which has no other digit.
   rw [ite_eq_right]
-  · -- Every digit is a lowercase hex digit.
+  · -- Every digit is a lowercase hex digit, which reads with or without uppercase.
     rw [ite_eq_left]
     · rfl
     rw [Array.all_eq_true_iff_forall_mem]
@@ -486,7 +515,7 @@ private theorem uintDigits_quantityJson (what : String) (v : Nat) :
       simpa [← Array.mem_toList_iff] using hc
     obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hmem
     obtain ⟨d, hd, rfl⟩ := hall c' hc'
-    rw [(asciiHexValue_digitChar d hd).1]
+    rw [asciiHexValue_upper_digitChar upper d hd]
     rfl
   · rintro ⟨hgt, hzero⟩
     obtain ⟨x, xs, hx⟩ := List.exists_cons_of_ne_nil hne
@@ -505,15 +534,27 @@ private theorem uintDigits_quantityJson (what : String) (v : Nat) :
 
 The text is `0x` and the digits of the number, without leading zeros, and `0x0` for zero.
 
-The converse, that no other text decodes to the number, is proved below. -/
-theorem uint_quantityJson (what : String) (v : Nat) : uint what (quantityJson v) = .ok v := by
+It reads back whether or not it accepts uppercase digits.
+
+Without uppercase, no other text decodes to the number, as proved below.
+
+With uppercase allowed, exactly the texts whose digits after `0x` lowercase to it do. -/
+theorem uint_quantityJson {upper : Bool} (what : String) (v : Nat) :
+    uint what (quantityJson v) upper = .ok v := by
   unfold uint
   rw [uintDigits_quantityJson]
   simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq]
-  rw [hexNumber_eq, List.data_toByteArray]
-  exact (toDigits_hex v).2.1
+  rw [hexNumber_eq_of_isSome (upper := false), List.data_toByteArray]
+  · exact (toDigits_hex v).2.1
+  -- Each digit is one that Lean core writes, a lowercase hex digit.
+  · intro c hc
+    rw [List.data_toByteArray] at hc
+    obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+    obtain ⟨d, hd, rfl⟩ := (toDigits_hex v).1 c' hc'
+    rw [(asciiHexValue_digitChar d hd).1]
+    rfl
 
-/-! ## Only the canonical text decodes -/
+/-! ## Without uppercase, only the canonical text decodes -/
 
 /-- The fact below, checked by the kernel on each of the 256 codes. -/
 private theorem digitChar_digitValue_lt : ∀ n, n < 256 →
@@ -534,8 +575,8 @@ private theorem digitChar_digitValue (c : UInt8) (h : (asciiHexValue false c).is
   exact this h
 
 /-- Digits read from a positive first digit give a number at least that digit. -/
-private theorem foldl_digits_pos {ds : List UInt8} {acc : Nat} (h : 0 < acc) :
-    0 < ds.foldl (fun a c => 16 * a + digitValue c) acc := by
+private theorem foldl_digits_pos {f : UInt8 → Nat} {ds : List UInt8} {acc : Nat} (h : 0 < acc) :
+    0 < ds.foldl (fun a c => 16 * a + f c) acc := by
   induction ds generalizing acc with
   | nil => exact h
   | cons c ds ih => exact ih (by simp only; omega)
@@ -626,7 +667,7 @@ theorem eq_of_hexDigits {what s t : String} {digits : ByteArray}
   rw [← String.toUTF8_eq_toByteArray, ← String.toUTF8_eq_toByteArray]
   exact ByteArray.ext (Array.ext' es)
 
-/-- The decoder of numbers of any size returns a number exactly when the text is its canonical text.
+/-- Without uppercase, the unbounded decoder reads a number exactly from its canonical text.
 
 That text is `0x` and the lowercase hex digits of the number, without leading zeros.
 
@@ -642,9 +683,8 @@ theorem uint_eq_ok_iff {what : String} {j : Lean.Json} {v : Nat} :
       obtain ⟨digits, hds, h'⟩ := bind_ok_iff.mp h'
       obtain ⟨hd, hsize, hlead, hall⟩ := uintDigits_eq_ok hds
       -- The value is that of the digits, each of them a hex digit.
-      have hval : v = digits.data.toList.foldl (fun a c => 16 * a + digitValue c) 0 := by
-        rw [← hexNumber_eq]
-        exact (Except.ok.inj h').symm
+      have hval : v = digits.data.toList.foldl (fun a c => 16 * a + digitValue c) 0 :=
+        (Except.ok.inj h').symm.trans (hexNumber_eq_of_isSome hall)
       -- Those digits are the canonical digits of the number.
       have hcanon := digits_canonical _ _ rfl
         (fun hnil => hsize (by simp [ByteArray.size, ← Array.length_toList, hnil]))
@@ -676,25 +716,39 @@ theorem uint_eq_ok_iff {what : String} {j : Lean.Json} {v : Nat} :
     exact uint_quantityJson what v
 
 /-- Digits read from a start value give at least the start value times sixteen per digit. -/
-private theorem foldl_digits_ge (ds : List UInt8) (acc : Nat) :
-    16 ^ ds.length * acc ≤ ds.foldl (fun a c => 16 * a + digitValue c) acc := by
+private theorem foldl_digits_ge (f : UInt8 → Nat) (ds : List UInt8) (acc : Nat) :
+    16 ^ ds.length * acc ≤ ds.foldl (fun a c => 16 * a + f c) acc := by
   induction ds generalizing acc with
   | nil => simp
   | cons c ds ih =>
     simp only [List.foldl_cons, List.length_cons, Nat.pow_succ]
     calc 16 ^ ds.length * 16 * acc = 16 ^ ds.length * (16 * acc) := by rw [Nat.mul_assoc]
-      _ ≤ 16 ^ ds.length * (16 * acc + digitValue c) := Nat.mul_le_mul_left _ (by omega)
+      _ ≤ 16 ^ ds.length * (16 * acc + f c) := Nat.mul_le_mul_left _ (by omega)
       _ ≤ _ := ih _
+
+/-- The fact below, checked by the kernel on each of the 256 codes, with and without uppercase. -/
+private theorem pos_of_asciiHexValue_lt : ∀ n, n < 256 → ∀ upper : Bool,
+    (asciiHexValue upper n.toUInt8).isSome = true → n.toUInt8 ≠ 48 →
+      0 < ((asciiHexValue true n.toUInt8).getD 0).toNat := by
+  decide +kernel
+
+/-- A digit other than `0`, in either case, has a positive value. -/
+private theorem pos_of_asciiHexValue {upper : Bool} {c : UInt8}
+    (h : (asciiHexValue upper c).isSome = true) (h48 : c ≠ 48) :
+    0 < ((asciiHexValue true c).getD 0).toNat := by
+  have := pos_of_asciiHexValue_lt c.toNat c.toNat_lt upper
+  simp only [show c.toNat.toUInt8 = c from UInt8.ofNat_toNat] at this
+  exact this h h48
 
 /-- The bounded reader is the reader of any size followed by the bound.
 
 Its early test of the digit count rejects only numbers that the bound rejects. -/
-theorem quantity_eq (what : String) (bits : Nat) (j : Lean.Json) :
-    quantity what bits j = (do
-      let value ← uint what j
+theorem quantity_eq {upper : Bool} (what : String) (bits : Nat) (j : Lean.Json) :
+    quantity what bits j upper = (do
+      let value ← uint what j upper
       if value < 2 ^ bits then pure value else reject s!"{what}: above 2^{bits}") := by
   unfold quantity uint
-  cases h : uintDigits what j with
+  cases h : uintDigits what j upper with
   | error e => rfl
   | ok digits =>
     simp only [bind, Except.bind, pure, Except.pure]
@@ -709,33 +763,40 @@ theorem quantity_eq (what : String) (bits : Nat) (j : Lean.Json) :
       | cons c cs =>
         have hsize : (ByteArray.mk ⟨c :: cs⟩).size = cs.length + 1 := by simp [ByteArray.size]
         have hc48 : c ≠ 48 := fun hc => hlead ⟨by omega, by rw [hc]; rfl⟩
-        have hc := (digitChar_digitValue c (hall c (by simp))).2.2 hc48
+        have hc := pos_of_asciiHexValue (hall c (by simp)) hc48
         have hge : 2 ^ bits ≤ hexNumber (ByteArray.mk ⟨c :: cs⟩) := by
           rw [hexNumber_eq]
           simp only [List.foldl_cons]
-          refine Nat.le_trans ?_ (foldl_digits_ge cs _)
+          refine Nat.le_trans ?_ (foldl_digits_ge _ cs _)
           have hpow : 2 ^ bits ≤ 16 ^ cs.length := by
             rw [show (16 : Nat) = 2 ^ 4 from rfl, ← Nat.pow_mul]
             exact Nat.pow_le_pow_right (by decide) (by omega)
           calc 2 ^ bits ≤ 16 ^ cs.length := hpow
-            _ ≤ 16 ^ cs.length * (16 * 0 + digitValue c) := Nat.le_mul_of_pos_right _ (by omega)
+            _ ≤ 16 ^ cs.length * (16 * 0 + ((asciiHexValue true c).getD 0).toNat) :=
+              Nat.le_mul_of_pos_right _ (by omega)
         rw [ite_eq_right (by omega)]
     · rfl
 
 /-- The decoder of numbers reads back a number below its bound, written in lowercase hex.
 
-The converse also holds: no other text decodes to the number. -/
-theorem quantity_toDigits (what : String) {bits v : Nat} (hv : v < 2 ^ bits) :
-    quantity what bits (quantityJson v) = .ok v := by
+It reads back whether or not it accepts uppercase digits.
+
+Without uppercase, no other text decodes to the number.
+
+With uppercase allowed, exactly the texts whose digits after `0x` lowercase to it do. -/
+theorem quantity_toDigits {upper : Bool} (what : String) {bits v : Nat} (hv : v < 2 ^ bits) :
+    quantity what bits (quantityJson v) upper = .ok v := by
   rw [quantity_eq, uint_quantityJson]
   simp [hv, bind, Except.bind, pure, Except.pure]
 
-/-- The decoder of 64-bit numbers reads back any 64-bit number, written in lowercase hex. -/
-theorem uint64_toDigits (what : String) (x : UInt64) :
-    uint64 what (quantityJson x.toNat) = .ok x :=
+/-- The decoder of 64-bit numbers reads back any 64-bit number, written in lowercase hex.
+
+It reads back whether or not it accepts uppercase digits. -/
+theorem uint64_toDigits {upper : Bool} (what : String) (x : UInt64) :
+    uint64 what (quantityJson x.toNat) upper = .ok x :=
   uint64_eq_ok_iff.mpr (quantity_toDigits what x.toNat_lt)
 
-/-- The decoder of numbers returns a number exactly when the text is the canonical text of it.
+/-- Without uppercase, the bounded decoder reads a number exactly from its canonical text.
 
 That text is `0x` and the lowercase hex digits of the number, without leading zeros.
 
@@ -764,7 +825,7 @@ theorem uint64_eq_ok_iff_quantityJson {what : String} {j : Lean.Json} {x : UInt6
   rw [uint64_eq_ok_iff, quantity_eq_ok_iff]
   exact and_iff_right x.toNat_lt
 
-/-! ## Only the canonical text decodes to bytes -/
+/-! ## Without uppercase, only the canonical text decodes to bytes -/
 
 /-- A code that the decoder reads as a lowercase hex digit is the code of the digit of its value.
 
@@ -1108,9 +1169,264 @@ theorem address_eq_ok_iff_map_toLower {what : String} {j : Lean.Json} {a : Addre
   rw [address_eq_ok_iff, bytesOf_true_eq_ok_iff]
   exact Iff.rfl
 
+/-! ## Hex in either case, as the Engine API reads it -/
+
+/-- Whether the second JSON value is the first with every ASCII letter after `0x` lowercased.
+
+Both are strings that start with the marker `0x`, which stays lowercase.
+
+After the marker, the second holds the characters of the first, each in lowercase.
+
+When the second is lowercase hex, the first is that hex with its digits in either case. -/
+@[expose] def CaseFoldsTo (j t : Lean.Json) : Prop :=
+  ∃ ds : List Char,
+    j = .str ("0x" ++ String.ofList ds) ∧ t = .str ("0x" ++ String.ofList (ds.map Char.toLower))
+
+/-- Two texts behind the marker `0x` are equal exactly when their characters after it are. -/
+private theorem marked_inj {a b : List Char} :
+    "0x" ++ String.ofList a = "0x" ++ String.ofList b ↔ a = b := by
+  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
+  have := congrArg String.toList h
+  simpa using this
+
+/-- The hex encoding of bytes is `0x`, then the two digits of each byte. -/
+private theorem hexString_eq_marked (data : List UInt8) :
+    hexString data = "0x" ++ String.ofList (data.flatMap byteHexDigits) := by
+  apply String.ext
+  simp [toList_hexString]
+
+/-- With uppercase allowed, bytes decode exactly from `0x` and digits lowercasing to their hex. -/
+theorem bytesOf_true_eq_ok_iff_caseFoldsTo {what : String} {j : Lean.Json} {b : ByteArray} :
+    bytesOf what true j = .ok b ↔ CaseFoldsTo j (.str (hexString b.data.toList)) := by
+  rw [bytesOf_true_eq_ok_iff, CaseFoldsTo, hexString_eq_marked]
+  refine exists_congr fun ds => and_congr_right fun _ => ?_
+  rw [Lean.Json.str.injEq, marked_inj, eq_comm]
+
+/-- With uppercase allowed, a byte string of a fixed size decodes exactly from such a text.
+
+That text is `0x` and two hex digits per byte, in either case, whose lowercase forms encode it. -/
+theorem fixedBytes_true_eq_ok_iff {what : String} {n : Nat} {j : Lean.Json} {v : Vector UInt8 n} :
+    fixedBytes what n j true = .ok v ↔ CaseFoldsTo j (.str (hexString v.toList)) := by
+  rw [fixedBytes_eq_ok_iff, bytesOf_true_eq_ok_iff_caseFoldsTo]
+  exact Iff.rfl
+
+/-- A list decodes exactly from an array whose items relate to its items, in order.
+
+This holds for every reader of items that decodes a value exactly from the related JSON values. -/
+theorem array_eq_ok_iff_of_rel {α : Type} {what : String} {f : Lean.Json → Read α}
+    {R : Lean.Json → α → Prop} (hf : ∀ j a, f j = .ok a ↔ R j a) {j : Lean.Json} {l : List α} :
+    array what f j = .ok l ↔
+      ∃ items : List Lean.Json, j = .arr items.toArray ∧ List.Forall₂ R items l := by
+  cases j with
+  | arr items =>
+    obtain ⟨xs⟩ := items
+    simp only [array, List.mapM_eq_ok_iff_forall₂, hf]
+    constructor
+    · intro h
+      exact ⟨xs, rfl, h⟩
+    · rintro ⟨items, h, h'⟩
+      have hx : xs = items := by
+        have := congrArg Array.toList (Lean.Json.arr.inj h)
+        simpa using this
+      exact hx ▸ h'
+  -- Any other JSON value is not an array, so the read fails at once.
+  | _ => simp [array]
+
+/-- With uppercase allowed, a list of fixed-size byte strings decodes exactly from such an array.
+
+The array has one item per item of the list, in order, whose digits lowercase to its encoding. -/
+theorem array_fixedBytes_true_eq_ok_iff {what w : String} {n : Nat} {j : Lean.Json}
+    {l : List (Vector UInt8 n)} :
+    array what (fixedBytes w n · true) j = .ok l ↔ ∃ items : List Lean.Json,
+      j = .arr items.toArray ∧
+        List.Forall₂ (fun i v => CaseFoldsTo i (.str (hexString v.toList))) items l :=
+  array_eq_ok_iff_of_rel fun _ _ => fixedBytes_true_eq_ok_iff
+
+/-- The fact below, checked by the kernel on each of the 256 codes, with and without uppercase. -/
+private theorem eq_zero_digit_lt : ∀ n, n < 256 → ∀ upper : Bool,
+    (n.toUInt8 = 48 ↔ asciiHexValue upper n.toUInt8 = some 0) := by
+  decide +kernel
+
+/-- Only the code of `0` reads as the digit 0, with or without uppercase. -/
+private theorem eq_zero_digit (c : UInt8) (upper : Bool) :
+    c = 48 ↔ asciiHexValue upper c = some 0 := by
+  have := eq_zero_digit_lt c.toNat c.toNat_lt upper
+  simpa only [show c.toNat.toUInt8 = c from UInt8.ofNat_toNat] using this
+
+/-- Two texts whose digits read alike, place by place, under two rules decode to the same number. -/
+private theorem uint_congr {what : String} {j j' : Lean.Json} {u u' : Bool} {d d' : List UInt8}
+    (hd : hexDigits what j = .ok d.toByteArray) (hd' : hexDigits what j' = .ok d'.toByteArray)
+    (hval : d.map (asciiHexValue u) = d'.map (asciiHexValue u')) :
+    uint what j u = uint what j' u' := by
+  have hlen : d.length = d'.length := by simpa using congrArg List.length hval
+  -- The first digit is `0` on one side exactly when it is on the other.
+  have hzero : d.toByteArray[0]? = some 48 ↔ d'.toByteArray[0]? = some 48 := by
+    cases d with
+    | nil => cases d' with
+      | nil => exact Iff.rfl
+      | cons _ _ => simp at hlen
+    | cons x xs => cases d' with
+      | nil => simp at hlen
+      | cons y ys =>
+        simp only [List.map_cons, List.cons.injEq] at hval
+        have ex : (x :: xs).toByteArray[0]? = some x := by simp
+        have ey : (y :: ys).toByteArray[0]? = some y := by simp
+        rw [ex, ey, Option.some.injEq, Option.some.injEq, eq_zero_digit x u, eq_zero_digit y u',
+          hval.1]
+  -- Every digit reads on one side exactly when every digit reads on the other.
+  have hall : (d.toByteArray.data.all fun c => (asciiHexValue u c).isSome) =
+      (d'.toByteArray.data.all fun c => (asciiHexValue u' c).isSome) := by
+    have := congrArg (fun l => l.all Option.isSome) hval
+    simpa [List.all_map, Function.comp_def] using this
+  -- When every digit reads, both sides write the same number.
+  have hnum : (d.toByteArray.data.all fun c => (asciiHexValue u c).isSome) = true →
+      hexNumber d.toByteArray = hexNumber d'.toByteArray := by
+    intro h
+    have h' := hall ▸ h
+    rw [Array.all_eq_true_iff_forall_mem] at h h'
+    rw [hexNumber_eq_of_isSome (upper := u) fun c hc => h c (Array.mem_toList_iff.mp hc),
+      hexNumber_eq_of_isSome (upper := u') fun c hc => h' c (Array.mem_toList_iff.mp hc)]
+    simp only [List.data_toByteArray, List.toList_toArray]
+    rw [← List.foldl_map (f := asciiHexValue u) (g := fun a o => 16 * a + (o.getD 0).toNat),
+      ← List.foldl_map (f := asciiHexValue u') (g := fun a o => 16 * a + (o.getD 0).toNat), hval]
+  unfold uint uintDigits
+  rw [hd, hd']
+  simp only [bind, Except.bind, List.size_toByteArray, hlen, hzero, ← hall]
+  by_cases h0 : d'.length = 0
+  · simp only [ite_eq_left_of_eq_true _ _ (eq_true h0)]
+  simp only [ite_eq_right_of_eq_false _ _ (eq_false h0)]
+  by_cases h1 : d'.length > 1 ∧ d'.toByteArray[0]? = some 48
+  · simp only [ite_eq_left_of_eq_true _ _ (eq_true h1)]
+  simp only [ite_eq_right_of_eq_false _ _ (eq_false h1)]
+  by_cases h2 : (d.toByteArray.data.all fun c => (asciiHexValue u c).isSome) = true
+  · simp only [ite_eq_left_of_eq_true _ _ (eq_true h2), pure, Except.pure, hnum h2]
+  · simp only [ite_eq_right_of_eq_false _ _ (eq_false h2)]
+
+/-- A character that lowercases to a hex digit reads, uppercase allowed, as that digit reads. -/
+private theorem asciiHexValue_true_toLower {c : Char} {n : Fin 16}
+    (h : c.toLower = hexDigitChar n) :
+    asciiHexValue true c.val.toUInt8 = asciiHexValue false c.toLower.val.toUInt8 := by
+  rw [(asciiHexValue_of_toLower h).2, h]
+  exact (asciiHexValue_hexDigitChar false n).symm
+
+/-- A text of digits in either case reads, uppercase allowed, as its lowercase form. -/
+private theorem uint_true_toLower (what : String) {ds : List Char}
+    (h : ∀ c ∈ ds, ∃ n : Fin 16, c.toLower = hexDigitChar n) :
+    uint what (.str ("0x" ++ String.ofList ds)) true =
+      uint what (.str ("0x" ++ String.ofList (ds.map Char.toLower))) false := by
+  have hascii : ∀ c ∈ ds, c.val ≤ 0x7F := fun c hc => by
+    obtain ⟨n, hn⟩ := h c hc
+    exact (asciiHexValue_of_toLower hn).1
+  have hlower : ∀ c ∈ ds.map Char.toLower, c.val ≤ 0x7F := fun c hc => by
+    obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+    obtain ⟨n, hn⟩ := h c' hc'
+    rw [hn]
+    exact hexDigitChar_ascii n
+  refine uint_congr (hexDigits_ascii what ds hascii) (hexDigits_ascii what _ hlower) ?_
+  rw [List.map_map, List.map_map, List.map_map]
+  apply List.map_congr_left
+  intro c hc
+  obtain ⟨n, hn⟩ := h c hc
+  exact asciiHexValue_true_toLower hn
+
+/-- With uppercase allowed, a number decodes exactly from a text whose digits encode it.
+
+That text is `0x` and the digits of the number in either case, without leading zeros. -/
+theorem uint_true_eq_ok_iff {what : String} {j : Lean.Json} {v : Nat} :
+    uint what j true = .ok v ↔ CaseFoldsTo j (quantityJson v) := by
+  constructor
+  · intro h
+    have h' := h
+    unfold uint at h'
+    obtain ⟨digits, hds, -⟩ := bind_ok_iff.mp h'
+    obtain ⟨hd, -, -, hall⟩ := uintDigits_eq_ok hds
+    -- Each code is the code of an ASCII character that lowercases to a hex digit.
+    have hcode : ∀ c ∈ digits.data.toList, ∃ n : Fin 16,
+        (Char.ofNat c.toNat).toLower = hexDigitChar n ∧ (Char.ofNat c.toNat).val.toUInt8 = c := by
+      intro c hc
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hall c hc)
+      refine ⟨⟨w.toNat, (asciiHexValue_lt hw).2⟩, toLower_ofNat_of_asciiHexValue ?_⟩
+      simpa using hw
+    obtain ⟨ds, hdsdef⟩ : ∃ ds, ds = digits.data.toList.map fun c => Char.ofNat c.toNat :=
+      ⟨_, rfl⟩
+    have hlow : ∀ c ∈ ds, ∃ n : Fin 16, c.toLower = hexDigitChar n := by
+      intro c hc
+      rw [hdsdef] at hc
+      obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+      obtain ⟨n, hn, -⟩ := hcode c' hc'
+      exact ⟨n, hn⟩
+    have hascii : ∀ c ∈ ds, c.val ≤ 0x7F := fun c hc => by
+      obtain ⟨n, hn⟩ := hlow c hc
+      exact (asciiHexValue_of_toLower hn).1
+    have hdig : (ds.map fun c => c.val.toUInt8).toByteArray = digits := by
+      rw [hdsdef, List.map_map]
+      have : (digits.data.toList.map
+          ((fun c : Char => c.val.toUInt8) ∘ fun c => Char.ofNat c.toNat)) =
+          digits.data.toList := by
+        refine (List.map_congr_left (g := id) fun c hc => ?_).trans (List.map_id _)
+        obtain ⟨_, -, e⟩ := hcode c hc
+        exact e
+      rw [this]
+      apply ByteArray.ext
+      simp
+    -- So the text is `0x` and these characters, and its lowercase form is the quantity.
+    cases j with
+    | str s =>
+      have hs : s = "0x" ++ String.ofList ds :=
+        eq_of_hexDigits hd (by rw [hexDigits_ascii _ _ hascii, hdig])
+      subst hs
+      refine ⟨ds, rfl, ?_⟩
+      exact (uint_eq_ok_iff.mp ((uint_true_toLower what hlow).symm.trans h)).symm
+    | _ => simp [hexDigits] at hd
+  · rintro ⟨ds, rfl, hq⟩
+    -- The lowercase characters are the digits of the number.
+    have hlow : ds.map Char.toLower = Nat.toDigits 16 v := by
+      unfold quantityJson at hq
+      exact (marked_inj.mp (Lean.Json.str.inj hq)).symm
+    have hdig : ∀ c ∈ ds, ∃ n : Fin 16, c.toLower = hexDigitChar n := by
+      intro c hc
+      have hm : c.toLower ∈ Nat.toDigits 16 v := hlow ▸ List.mem_map_of_mem hc
+      obtain ⟨d, hd, hdc⟩ := (toDigits_hex v).1 _ hm
+      exact ⟨⟨d, hd⟩, hdc.trans (digitChar_eq_hexDigitChar d hd)⟩
+    rw [uint_true_toLower what hdig, ← hq]
+    exact uint_quantityJson what v
+
+/-- With uppercase allowed, a number below a bound decodes exactly from such a text.
+
+That text is `0x` and the digits of the number in either case, without leading zeros. -/
+theorem quantity_true_eq_ok_iff {what : String} {bits : Nat} {j : Lean.Json} {v : Nat} :
+    quantity what bits j true = .ok v ↔ v < 2 ^ bits ∧ CaseFoldsTo j (quantityJson v) := by
+  rw [quantity_eq]
+  constructor
+  · intro h
+    obtain ⟨w, hw, h⟩ := bind_ok_iff.mp h
+    split at h
+    · cases h
+      exact ⟨by assumption, uint_true_eq_ok_iff.mp hw⟩
+    · cases h
+  · rintro ⟨hv, hc⟩
+    rw [uint_true_eq_ok_iff.mpr hc]
+    simp [hv, bind, Except.bind, pure, Except.pure]
+
+/-- With uppercase allowed, a 64-bit number decodes exactly from a text whose digits encode it. -/
+theorem uint64_true_eq_ok_iff {what : String} {j : Lean.Json} {x : UInt64} :
+    uint64 what j true = .ok x ↔ CaseFoldsTo j (quantityJson x.toNat) := by
+  rw [uint64_eq_ok_iff, quantity_true_eq_ok_iff]
+  exact and_iff_right x.toNat_lt
+
+/-- The hex encoding of bytes is already lowercase. -/
+theorem caseFoldsTo_hexString (data : List UInt8) :
+    CaseFoldsTo (.str (hexString data)) (.str (hexString data)) := by
+  have h := bytesOf_true_eq_ok_iff_caseFoldsTo.mp (bytesOf_hexString "" true data)
+  simpa using h
+
+/-- The hex encoding of a number is already lowercase. -/
+theorem caseFoldsTo_quantityJson (n : Nat) : CaseFoldsTo (quantityJson n) (quantityJson n) :=
+  uint_true_eq_ok_iff.mp (uint_quantityJson "" n)
+
 /-! ## The encoders
 
-The decoder of numbers takes only the text that the encoder writes, at any bound above the number.
+Without uppercase, the decoder of numbers takes only the text that the encoder writes.
 
 So two numbers never share a text, however large they are.
 
@@ -1335,8 +1651,8 @@ theorem array_listJson_of {α : Type} (what : String) {f : Lean.Json → Read α
   array_listJson_of_mem what fun x _ => h x
 
 /-- The decoder of byte strings reads back a byte string that holds its bytes as data. -/
-theorem bytes_dataJson (what : String) (b : ByteArray) :
-    bytes what (dataJson b.data.toList) = .ok b := by
+theorem bytes_dataJson {upper : Bool} (what : String) (b : ByteArray) :
+    bytes what (dataJson b.data.toList) upper = .ok b := by
   rw [dataJson, bytes_hexString]
   congr 1
   apply ByteArray.ext
@@ -1344,14 +1660,15 @@ theorem bytes_dataJson (what : String) (b : ByteArray) :
   simp
 
 /-- The decoder of lists of byte strings reads back a list written as data. -/
-theorem array_bytes_listJson (what w : String) (l : List ByteArray) :
-    array what (bytes w) (listJson (dataJson ·.data.toList) l) = .ok l :=
+theorem array_bytes_listJson {upper : Bool} (what w : String) (l : List ByteArray) :
+    array what (bytes w · upper) (listJson (dataJson ·.data.toList) l) = .ok l :=
   array_listJson_of what (bytes_dataJson w) l
 
 /-- The decoder of lists of byte strings of a size reads back a list written as data. -/
-theorem array_fixedBytes_listJson {n : Nat} (what w : String) (l : List (Vector UInt8 n)) :
-    array what (fixedBytes w n) (listJson (dataJson ·.toList) l) = .ok l :=
-  array_listJson_of what (fun v => fixedBytes_dataJson w v false) l
+theorem array_fixedBytes_listJson {upper : Bool} {n : Nat} (what w : String)
+    (l : List (Vector UInt8 n)) :
+    array what (fixedBytes w n · upper) (listJson (dataJson ·.toList) l) = .ok l :=
+  array_listJson_of what (fun v => fixedBytes_dataJson w v upper) l
 
 /-- A value or `null` reads back from its encoding, when no value is written as `null`. -/
 theorem nullable_optionJson {α : Type} {f : Lean.Json → Read α} {g : α → Lean.Json}

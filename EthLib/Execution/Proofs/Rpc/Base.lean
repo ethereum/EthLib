@@ -188,7 +188,7 @@ theorem byte_eq_ok_iff {what : String} {j : Lean.Json} {b : UInt8} :
             rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hall]
             simp only [pure, Except.pure, Except.ok.injEq]
             rw [hexNumber_eq, hc]
-            simp [digitValue, hv]
+            simp [asciiHexValue_true_of_asciiHexValue hv]
           exact uint_eq_ok_iff.mp hu
       · -- Two digits: the text is the two lowercase digits of the byte.
         obtain ⟨c₁, c₂, hc⟩ : ∃ a b, digits.data.toList = [a, b] := by

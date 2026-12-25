@@ -7504,6 +7504,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, the readers of the Engine API take hex digits in either case, as the [encoding](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding) of the Engine API allows ([#7329](https://github.com/ethereum/EthLib/pull/7329)).
+  The marker `0x` stays lowercase, the writers still write lowercase, and a number with a leading zero is still refused.
+  The readers of the execution JSON-RPC API and of `testing_buildBlockV1` still refuse uppercase digits, outside addresses and the slot keys of `eth_simulateV1`.
+  `bytes`, `uintDigits`, `uint`, `quantity`, `bytesMax`, `uint64` (`Serialization/JsonRpc.lean`), `Execution.Rpc.withdrawal`, `Execution.Rpc.versionedHash` (`Execution/Rpc/Json.lean`) and `Engine.payloadAttributesOfJson` (`Engine/ForkchoiceUpdated.lean`) take a last argument `upper`, `false` by default, that allows uppercase digits.
+  `hexNumber` reads a digit in either case, and `hexNumber_eq` (`Serialization/Proofs/JsonRpc.lean`) states it so; `hexNumber_eq_of_isSome` (new) states it for digits that all read under one rule.
+  `CaseFoldsTo` (new, same file) says that the second JSON value is the first with every ASCII letter after `0x` lowercased.
+  `bytesOf_true_eq_ok_iff_caseFoldsTo`, `fixedBytes_true_eq_ok_iff`, `array_fixedBytes_true_eq_ok_iff`, `uint_true_eq_ok_iff`, `quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`, `caseFoldsTo_hexString` and `caseFoldsTo_quantityJson` (new, same file) state what the readers take with uppercase allowed.
+  `array_eq_ok_iff_of_rel` (new, same file) states the read of an array item by item, with `List.Forall₂`, and `asciiHexValue_true_of_asciiHexValue` is now public.
+  `versionedHash_true_eq_ok_iff` and `array_versionedHash_true_eq_ok_iff` (new, `Execution/Proofs/Rpc/Json.lean`) do the same for versioned hashes.
+  `lift_mapM_eq_ok_iff_rel` (new, `Engine/Proofs/Json.lean`) states the read of an optional value up to a relation.
+  The theorems that state exactly what an Engine reader takes now state it with `CaseFoldsTo`: `payloadStatusOfJson_eq_ok_iff`, `forkchoiceUpdatedResponseOfJson_eq_ok_iff`, `getPayloadParams_eq_ok_iff`, `getBlobsParams_eq_ok_iff`, `blobAndProofV1OfJson_eq_ok_iff`, `blobAndProofV2OfJson_eq_ok_iff`, `bodiesByHashParams_eq_ok_iff`, `bodiesByRangeParams_eq_ok_iff`, `transitionConfigurationOfJson_eq_ok_iff` and `clientVersionOfJson_eq_ok_iff` (`Engine/Proofs`).
+  `payloadV4_eq_ok_iff`, `forkchoiceStateOfJson_eq_ok_iff` and `payloadAttributesOfVersion_eq_error_iff` state their reads with `upper` set, and `payloadAttributesOfJson_wrong_fields` takes `upper`.
+  The read-back and bound lemmas of `Serialization/Proofs/JsonRpc.lean` and `Execution/Proofs/Rpc/Json.lean`, such as `bytes_hexString`, `uint_quantityJson`, `quantity_toDigits`, `uint64_eq_ok_iff` and `withdrawal_withdrawalJson`, take an implicit `upper`.
+
 - In Lean and in the Python bindings, the events of the fork choice no longer fail on the old head block when an invalid payload removes it ([#7285](https://github.com/ethereum/EthLib/pull/7285)).
   The depth of the reorganization is measured on the blocks of the earlier store.
   On the pinned case `bellatrix/sync/optimistic/pyspec_tests/from_syncing_to_invalid` they give a head event and a reorganization of depth 3, which the Python suite checks.

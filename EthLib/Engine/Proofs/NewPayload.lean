@@ -713,13 +713,13 @@ open EthLib.Serialization.JsonRpc (listJson dataJson array fixedBytes bytes arra
 /-- The hashes, the root and the requests read back from their JSON. -/
 private theorem params_read_back (hashes : List VersionedHash) (beaconRoot : Hash32)
     (requests : List ByteArray) :
-    array "expectedBlobVersionedHashes" (Execution.Rpc.versionedHash "versioned hash")
+    array "expectedBlobVersionedHashes" (Execution.Rpc.versionedHash "versioned hash" · true)
         (listJson Execution.Rpc.versionedHashJson hashes) = .ok hashes ∧
-      fixedBytes "parentBeaconBlockRoot" 32 (dataJson beaconRoot.toList) = .ok beaconRoot ∧
-      array "executionRequests" (bytes "request")
+      fixedBytes "parentBeaconBlockRoot" 32 (dataJson beaconRoot.toList) true = .ok beaconRoot ∧
+      array "executionRequests" (bytes "request" · true)
         (listJson (dataJson ·.data.toList) requests) = .ok requests := by
   refine ⟨Execution.Rpc.array_versionedHash_listJson _ _ hashes,
-    fixedBytes_dataJson _ beaconRoot false, ?_⟩
+    fixedBytes_dataJson _ beaconRoot true, ?_⟩
   · rw [array_listJson]
     refine (mapM_eq_ok_map (g := id) fun r _ => ?_).trans (by simp)
     rw [dataJson, bytes_hexString]

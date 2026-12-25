@@ -199,12 +199,15 @@ def getBlobsParams (version : Nat) (params : Json) : Decode GetBlobsParams := do
   match params, decide (count = 2) with
   -- Versions 1 to 3, request: one parameter, an `Array of DATA` of 32 bytes each.
   | [hashes], false =>
-    return { versionedHashes := ← array "hashes" (versionedHash "versioned hash") hashes
-             indicesBitarray := none }
+    return {
+      versionedHashes := ← array "hashes" (versionedHash "versioned hash" (upper := true)) hashes
+      indicesBitarray := none }
   -- Version 4, request: that array, then the bitarray of cell indices, `DATA` of 16 bytes.
   | [hashes, bits], true =>
-    return { versionedHashes := ← array "hashes" (versionedHash "versioned hash") hashes
-             indicesBitarray := some (← fixedBytes "indices_bitarray" CELL_BITARRAY_BYTES bits) }
+    return {
+      versionedHashes := ← array "hashes" (versionedHash "versioned hash" (upper := true)) hashes
+      indicesBitarray :=
+        some (← fixedBytes "indices_bitarray" CELL_BITARRAY_BYTES bits (upper := true)) }
   -- The source names no error for other parameters, and EthLib gives `-32602`, invalid params.
   | _, _ => invalid s!"params: got {params.length}, expected {count}"
 
@@ -313,7 +316,7 @@ def blobCellsJson (x : BlobCellsAndProofsV1) : Json :=
 
 /-- A KZG proof: 48 bytes, not yet checked as a point. -/
 def proofOfJson (j : Json) : Read KZGProof :=
-  KZGProof.mk <$> fixedBytes "proof" 48 j
+  KZGProof.mk <$> fixedBytes "proof" 48 j (upper := true)
 
 /-- A blob and its proof: exactly the two fields. -/
 def blobAndProofV1OfJson (j : Json) : Read BlobAndProofV1 := do
@@ -324,7 +327,8 @@ def blobAndProofV1OfJson (j : Json) : Read BlobAndProofV1 := do
   unless hasExactly fs ["blob", "proof"] do reject "blobAndProof: not the fields of version 1"
   return {
     -- The blob is `FIELD_ELEMENTS_PER_BLOB * BYTES_PER_FIELD_ELEMENT = 4096 * 32 = 131072` bytes.
-    blob := ← fixedBytes "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob")
+    blob :=
+      ← fixedBytes "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob") (upper := true)
     -- The proof is a `KZGProof` of 48 bytes.
     proof := ← proofOfJson (← field "blobAndProof" fs "proof") }
 
@@ -336,7 +340,7 @@ def blobAndProofV2OfJson (j : Json) : Read BlobAndProofV2 := do
   -- Not in the source: EthLib rejects any other member.
   unless hasExactly fs ["blob", "proofs"] do reject "blobAndProof: not the fields of version 2"
   -- The blob is `4096 * 32 = 131072` bytes.
-  let blob ← fixedBytes "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob")
+  let blob ← fixedBytes "blob" BYTES_PER_BLOB (← field "blobAndProof" fs "blob") (upper := true)
   -- Each proof is a `KZGProof` of 48 bytes.
   let proofs ← array "proofs" proofOfJson (← field "blobAndProof" fs "proofs")
   -- `proofs` contains exactly `CELLS_PER_EXT_BLOB` cell proofs.
@@ -364,7 +368,7 @@ def blobCellsOfJson (j : Json) : Read BlobCellsAndProofsV1 := do
   -- The structure gives each cell 64 field elements of 32 bytes, that is 2048 bytes.
   --
   -- That is the size of the cells of the KZG cell proofs of EthLib.
-  let cells ← array "blob_cells" (nullable (fixedBytes "cell" BYTES_PER_CELL))
+  let cells ← array "blob_cells" (nullable (fixedBytes "cell" BYTES_PER_CELL (upper := true)))
     (← field "blobCells" fs "blob_cells")
   -- Each proof is a `KZGProof` of 48 bytes, or `null`.
   let proofs ← array "proofs" (nullable proofOfJson) (← field "blobCells" fs "proofs")
