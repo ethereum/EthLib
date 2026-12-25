@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, along a run within one fork, Gloas or later, queued builder withdrawals are charged after a bounded number of blocks on a full parent (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Run.chargedWithdrawals_of_queued` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives each of the first entries of the queue its own charged withdrawal, in order, once enough blocks of a run build on a full parent.
+  Those entries have then left the queue.
+  Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries, 15 on mainnet, or all entries if there are fewer.
+  `Step.onFullParent` and `Run.fullParentCount` (new, same file) say which blocks these are and count them.
+  No existing statement changes.
+
 - In Lean, builder withhold safety of EIP-7732 now covers both ways to pay for a late block ([#7303](https://github.com/ethereum/EthLib/pull/7303), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Execution.paymentNotReleased_of_withheld` (new, `Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) covers a run within one fork, from the late block through the end of the next epoch.
   No slot step and no block of the run releases the payment, and neither does the slot step that ends the next epoch.

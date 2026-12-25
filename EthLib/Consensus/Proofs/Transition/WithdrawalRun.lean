@@ -2,12 +2,14 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.BlockStep
+import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
 import EthLib.Consensus.Proofs.Transition.BuilderPayments
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.RegistryWrites
 import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Withdrawals
+import Mathlib.Data.List.Forall2
 
 /-!
 # Proofs: the withdrawal ledger along a run
@@ -19,6 +21,8 @@ The next withdrawal index advances by the number of charged withdrawals, across 
 From Gloas, a block on a full parent counts as charged the list it records for the next payload.
 
 Slots, upgrades and blocks on an empty parent keep that record, so it is a suffix of the charges.
+
+A block on a full parent first charges the withdrawals queued for builders, in queue order.
 -/
 
 @[expose] public section
@@ -667,5 +671,290 @@ theorem Run.payloadExpectedWithdrawals_suffix
   · exact .inr ⟨none, ‹_›, Array.toList_inj.mp same⟩
   · rw [same]
     exact .inl List.nil_suffix
+
+/-! ## Queued builder withdrawals -/
+
+/-- Whether a step is a block that builds on the payload of its parent, from Gloas on. -/
+def Step.onFullParent {x y : ForkedBeaconState preset} : Step config checks x y → Bool
+  | .slot _ => false
+  | .block (fork := fork) (before := before) _ signed _ _ =>
+    if gloas : .glamsterdam ≤ fork then
+      -- A full parent: the bid builds on the hash of the latest bid.
+      decide ((signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (before.latestExecutionPayloadBid gloas).blockHash)
+    else false
+
+/-- The number of blocks of a run that build on the payload of their parent, from Gloas on. -/
+def Run.fullParentCount {first last : ForkedBeaconState preset} :
+    Run config checks first last → Nat
+  | .nil => 0
+  | .snoc pre step => pre.fullParentCount + step.onFullParent.toNat
+
+/-- A withdrawal pays an entry of the queue of builder withdrawals. -/
+private def Pays (withdrawal : Withdrawal) (pending : BuilderPendingWithdrawal) : Prop :=
+  withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
+    withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount
+
+/-- The loop pays the front of the queue, up to its limit, after the withdrawals so far. -/
+private theorem getBuilderWithdrawals_loop_front {prior : Array Withdrawal} {limit : UInt64} :
+    -- The rest `queue`, the `withdrawals` so far, the `next` index and the count `processed`.
+    ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
+      (next : WithdrawalIndex) (processed : Nat) {result : WithdrawalsPart},
+    -- The loop over the queued builder withdrawals gives `result`.
+    getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
+      -- It reads the whole queue, or as many entries as places are left.
+      result.processedCount = processed +
+          min queue.length (limit.toNat - (prior.size + withdrawals.size)) ∧
+        -- It adds one withdrawal for each entry that it reads, in order.
+        ∃ paid, result.withdrawals.toList = withdrawals.toList ++ paid ∧
+          List.Forall₂ Pays paid (queue.take (limit.toNat - (prior.size + withdrawals.size)))
+  | [], _, _, _, _, computed => by
+    simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    exact ⟨by simp, [], by simp, by simp⟩
+  | pending :: rest, withdrawals, _, processed, _, computed => by
+    simp only [getBuilderWithdrawals.loop] at computed
+    split at computed
+    · rename_i reached
+      simp only [pure, Except.pure, Except.ok.injEq] at computed
+      subst computed
+      rw [Nat.sub_eq_zero_of_le reached]
+      exact ⟨by simp, [], by simp, by simp⟩
+    · rename_i below
+      simp only [bind_ok_iff, liftAccessor_ok] at computed
+      obtain ⟨⟨appended, following⟩, appendedOk, loopOk⟩ := computed
+      simp only [appendWithdrawal, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at appendedOk
+      obtain ⟨_, _, rfl, rfl⟩ := appendedOk
+      dsimp only at loopOk
+      obtain ⟨count, paid, whole, pays⟩ := getBuilderWithdrawals_loop_front rest _ _ _ loopOk
+      rw [Array.size_push] at count pays
+      have places : limit.toNat - (prior.size + withdrawals.size) =
+          limit.toNat - (prior.size + (withdrawals.size + 1)) + 1 := by omega
+      rw [Array.toList_push, List.append_assoc, List.singleton_append] at whole
+      refine ⟨by rw [count, List.length_cons]; omega, _, whole, ?_⟩
+      · rw [places, List.take_succ_cons]
+        exact .cons ⟨rfl, rfl, rfl⟩ pays
+
+/-- What a step does to the queue of builder withdrawals, with the withdrawals that it charges.
+
+It appends entries, then drops the front entries that it reads.
+
+The charged withdrawals start with one for each entry that it reads, in order. -/
+private def QueueMoves (before after : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (read : Nat) (charged : List Withdrawal) : Prop :=
+  ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
+      ((before.builderPendingWithdrawals gloas).data.toList ++ more).drop read ∧
+    ∃ paid, paid <+: charged ∧ List.Forall₂ Pays paid
+      (((before.builderPendingWithdrawals gloas).data.toList ++ more).take read)
+
+/-- A slot appends to the queue of builder withdrawals, and reads none. -/
+private theorem queueMoves_slot {gloas : .glamsterdam ≤ fork}
+    {before after : BeaconState preset fork}
+    (computed : advanceSlot config checks before = .ok after) :
+    QueueMoves before after gloas 0 [] := by
+  obtain ⟨_, cached, -, -, cachedFrame, ⟨-, rfl⟩ | ⟨-, pending, paid, -, early, paidOk, late⟩⟩ :=
+    advanceSlot_builderSplit (gloas := gloas) computed
+  · exact ⟨[], by simp [cachedFrame.withdrawals], [], List.nil_prefix, by simp⟩
+  · obtain ⟨quorum, -, queue, -⟩ := processBuilderPendingPayments_spec paidOk
+    rw [early.withdrawals, cachedFrame.withdrawals] at queue
+    refine ⟨releasedPayments (pending.builderPendingPayments gloas).elements.toList
+      preset.SLOTS_PER_EPOCH.toNat quorum, ?_, [], List.nil_prefix, by simp⟩
+    rw [List.drop_zero, congrFun late.withdrawals gloas]
+    exact queue
+
+/-- The payload of a parent appends to the queue of builder withdrawals. -/
+private theorem processParentExecutionPayload_queue {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
+      (state.builderPendingWithdrawals gloas).data.toList ++ more := by
+  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
+    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, rfl⟩
+  · exact ⟨[], (List.append_nil _).symm⟩
+  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
+  obtain ⟨-, -, withdrawals, -⟩ := builderRequests_paymentFields buildersOk exitsOk
+  have kept := congrFun (withdrawals.trans frame.withdrawals) gloas
+  dsimp only
+  rw [kept]
+  unfold settleParentPayment at settledOk
+  split at settledOk
+  · obtain ⟨_, -, queued⟩ := settleBuilderPayment_spec (liftAccessor_ok.mp settledOk)
+    exact ⟨_, queued⟩
+  · dsimp only at settledOk
+    split at settledOk <;> cases settledOk
+    · exact ⟨_, Array.toList_push ..⟩
+    · exact ⟨[], (List.append_nil _).symm⟩
+
+/-- On a full parent, a block reads up to its limit from the front of the queue.
+
+On an empty parent it keeps the queue. -/
+private theorem queueMoves_block {gloas : .glamsterdam ≤ fork}
+    {engine : ExecutionEngine preset fork} {before after : BeaconState preset fork}
+    {block : BeaconBlock preset fork}
+    -- The block takes `before` to `after`.
+    (computed : processBlock config checks engine before block = .ok after) :
+    -- On a full parent, it reads and charges up to the limit.
+    ((block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (before.latestExecutionPayloadBid gloas).blockHash →
+      QueueMoves before after gloas (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1)
+        (after.payloadExpectedWithdrawals gloas).data.toList) ∧
+    -- On an empty parent, it reads and charges none.
+    ((block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+        (before.latestExecutionPayloadBid gloas).blockHash →
+      QueueMoves before after gloas 0 []) := by
+  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, payload, parentOk, headedOk,
+    withdrawnOk, biddedOk, votedFrame, operatedOk, syncedFrame, -⟩ :=
+    processBlock_gloas_steps gloas computed
+  obtain ⟨_, _, withdrawn', _, parentOk', headedOk', withdrawnOk', -, -, recorded⟩ :=
+    payloadExpectedWithdrawals_processBlock gloas computed
+  obtain ⟨more, appended⟩ := processParentExecutionPayload_queue parentOk
+  -- The header keeps the queue, and no step after the withdrawals changes it.
+  obtain ⟨_, -, headedEq⟩ := processBlockHeader_eq headedOk
+  have headedQueue : headed.builderPendingWithdrawals gloas =
+      parented.builderPendingWithdrawals gloas := by rw [headedEq]
+  have rest : after.builderPendingWithdrawals gloas =
+      withdrawn.builderPendingWithdrawals gloas := by
+    obtain ⟨_, biddedEq⟩ := processExecutionPayloadBid_eq biddedOk
+    rw [syncedFrame.withdrawals, (PaymentCancel.processOperations operatedOk).withdrawals,
+      votedFrame.withdrawals, biddedEq]
+  have bid : headed.latestExecutionPayloadBid gloas = before.latestExecutionPayloadBid gloas := by
+    rw [headedEq]
+    exact congrFun (payloadInputs_processParentExecutionPayload parentOk).latestExecutionPayloadBid
+      gloas
+  refine ⟨fun full => ?_, fun empty => ?_⟩
+  · have known : isParentBlockFull headed gloas = true := by
+      simp only [isParentBlockFull, beq_iff_eq]
+      have hash : headed.latestBlockHash = parented.latestBlockHash := by rw [headedEq]
+      rw [bid, hash]
+      exact latestBlockHash_of_parentFull parentOk full
+    cases parentOk'.symm.trans parentOk
+    cases headedOk'.symm.trans headedOk
+    -- Both descriptions of the block read the same expected withdrawals.
+    obtain ⟨expected, found, applied, -⟩ := processWithdrawals_recorded gloas known withdrawnOk
+    obtain ⟨_, found', -, charged⟩ := processWithdrawals_recorded gloas known withdrawnOk'
+    cases found'.symm.trans found
+    obtain ⟨builders, _, _, _, _, _, _, _, count, _, _, _, whole, counted, buildersOk, -⟩ :=
+      getExpectedWithdrawals_parts found
+    have readOk := buildersOk gloas
+    unfold getBuilderWithdrawals at readOk
+    simp only [bind_ok_iff, ensure_ok_iff] at readOk
+    obtain ⟨limit, limitOk, _, -, loopOk⟩ := readOk
+    have room := room_of_subChecked limitOk
+    obtain ⟨read, paid, builderPaid, pays⟩ := getBuilderWithdrawals_loop_front _ _ _ _ loopOk
+    have limitEq : limit.toNat = preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 := by omega
+    simp only [Array.size_empty, Nat.zero_add, Nat.add_zero, Nat.sub_zero, limitEq] at read pays
+    rw [headedQueue, appended] at read pays
+    refine ⟨more, ?_, paid, ?_, pays⟩
+    · rw [rest, (applyExpectedWithdrawals_builderQueues gloas applied).2, headedQueue, appended,
+        counted, read]
+      -- Reading more entries than the queue holds drops them all.
+      rcases Nat.le_total ((before.builderPendingWithdrawals gloas).data.toList ++ more).length
+        (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) with all | some
+      · rw [Nat.min_eq_left all, List.drop_length, List.drop_of_length_le all]
+      · rw [Nat.min_eq_right some]
+    · rw [recorded, charged, whole]
+      rw [List.nil_append] at builderPaid
+      simp only [Array.toList_append, List.append_assoc]
+      rw [builderPaid]
+      exact List.prefix_append _ _
+  · obtain (⟨-, same⟩ | ⟨known, -⟩) := (processWithdrawals_eq_ok_iff_of_le gloas).mp withdrawnOk
+    · refine ⟨more, ?_, [], List.nil_prefix, by simp⟩
+      rw [List.drop_zero, rest, same, headedQueue, appended]
+    · obtain ⟨checked, -⟩ := processExecutionPayloadBid_ok biddedOk
+      have builds := (checkExecutionPayloadBid_ok_iff.mp checked).2.2.2.2.1
+      simp only [isParentBlockFull, beq_iff_eq] at known
+      rw [(payloadInputs_processWithdrawals withdrawnOk).latestBlockHash, known, bid] at builds
+      exact absurd builds empty
+
+/-- The first queued builder withdrawals are charged once enough blocks build on a full parent.
+
+Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` queued entries, or all if fewer.
+
+The run stays within one fork, Gloas or later.
+
+The payload of that block must carry what it charges. -/
+theorem Run.chargedWithdrawals_of_queued
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks ⟨fork, first⟩ ⟨fork, last⟩)
+    {count : Nat}
+    -- The blocks on a full parent have places for `count` queued withdrawals.
+    (enough : count ≤ (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) :
+    -- Some of the withdrawals that the run charges, in their order.
+    ∃ paid, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
+      -- They are one for each of the first `count` entries that the first state queues, in order.
+      List.Forall₂ (fun withdrawal pending =>
+          -- Each names the builder of its entry.
+          withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
+          -- It names the amount and the recipient of the entry.
+          withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount)
+        paid ((first.builderPendingWithdrawals gloas).data.toList.take count) ∧
+      -- The last queue is what is left of the first one after those places, and later entries.
+      ∃ later, (last.builderPendingWithdrawals gloas).data.toList =
+        (first.builderPendingWithdrawals gloas).data.toList.drop
+          ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) ++ later := by
+  -- The blocks so far charge the front of the first queue, and the rest of it leads the queue.
+  suffices moves : ∀ {last : ForkedBeaconState preset} (run : Run config checks ⟨fork, first⟩ last)
+      {state : BeaconState preset fork}, last = ⟨fork, state⟩ →
+      ∃ paid later, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
+        List.Forall₂ Pays paid ((first.builderPendingWithdrawals gloas).data.toList.take
+          ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)) ∧
+        (state.builderPendingWithdrawals gloas).data.toList =
+          (first.builderPendingWithdrawals gloas).data.toList.drop
+            ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) ++ later by
+    obtain ⟨paid, later, charged, pays, left⟩ := moves run rfl
+    refine ⟨paid.take count, (List.take_sublist _ _).trans charged, ?_, later, left⟩
+    have front := List.forall₂_take count pays
+    rwa [List.take_take, Nat.min_eq_left enough] at front
+  intro last run
+  induction run with
+  | nil =>
+    intro state same
+    cases same
+    exact ⟨[], [], List.nil_sublist _, by simp [Run.fullParentCount],
+      by simp [Run.fullParentCount]⟩
+  | @snoc middle last pre step ih =>
+    intro state same
+    subst same
+    obtain rfl : middle.fork = fork := Fork.ctorIdx_injective (Nat.le_antisymm
+      step.chainStep.fork_le (fork_le_of_chainSteps pre.chainSteps))
+    obtain ⟨_, before⟩ := middle
+    have stepMoves : ∃ read, read = (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) *
+        step.onFullParent.toNat ∧ QueueMoves before state gloas read step.chargedWithdrawals := by
+      cases step with
+      | slot ok =>
+        obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+        cases processUpgrades_eq_of_fork_le upgraded (Nat.le_refl _)
+        exact ⟨0, by simp [Step.onFullParent], queueMoves_slot advancedOk⟩
+      | block engine signed due ok =>
+        obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+        have capella : Base.Fork.shapella ≤ _ := Nat.le_trans (by decide) gloas
+        obtain ⟨full, empty⟩ := queueMoves_block (gloas := gloas) blockRun.processedOk
+        dsimp only [Step.onFullParent, Step.chargedWithdrawals]
+        simp only [capella, gloas, ↓reduceDIte]
+        split
+        · rename_i builds
+          exact ⟨_, by simp [builds], full builds⟩
+        · rename_i skips
+          exact ⟨0, by simp [skips], empty skips⟩
+    obtain ⟨read, readEq, more, queue, now, within, reads⟩ := stepMoves
+    obtain ⟨paid, later, charged, pays, left⟩ := ih rfl
+    rw [Run.stepList, Run.fullParentCount, Nat.mul_add, ← readEq]
+    dsimp only at queue reads left
+    generalize (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * pre.fullParentCount = done at *
+    generalize (first.builderPendingWithdrawals gloas).data.toList = start at *
+    rw [left, List.append_assoc] at queue reads
+    rw [List.take_append] at reads
+    rw [List.drop_append, List.drop_drop] at queue
+    -- The step reads the front of what is left of the first queue before any later entry.
+    have front := List.forall₂_take_append _ _ _ reads
+    refine ⟨paid ++ now.take ((start.drop done).take read).length, _,
+      charged.append ((List.take_sublist _ _).trans within.sublist), ?_, queue⟩
+    rw [List.take_add]
+    exact List.rel_append pays front
 
 end EthLib.Consensus
