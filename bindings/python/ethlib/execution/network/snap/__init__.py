@@ -58,7 +58,7 @@ def entries_to_fetch(
     # Both forks can write such an account, if only the old one writes one of these fields.
     # Delete each slot first, since one that is absent at the new pivot comes in no answer.
     # To check a slot, ask for its account at the new pivot too, for the storage root.
-    # An account that does not exist there goes with its storage: ask for none of its slots.
+    # An account that does not exist there goes with its storage: drop its slots from the request.
     # An account holds the hash of its code, so a code that is not held needs its own request.
     return _native.snap_entries_to_fetch(list(old), list(new))
 

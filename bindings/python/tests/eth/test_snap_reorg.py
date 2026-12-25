@@ -175,3 +175,9 @@ def test_list_that_does_not_decode(old: list[bytes], new: list[bytes]) -> None:
     with raises(SnapError, message) as error:
         entries_to_fetch(old, new)
     assert error.value.code == 10
+
+
+def test_argument_that_does_not_read() -> None:
+    with raises(SnapError, "expected bytes") as error:
+        entries_to_fetch([1], [])  # ty: ignore[invalid-argument-type]
+    assert error.value.code == 0

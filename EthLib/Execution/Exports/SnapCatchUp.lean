@@ -11,7 +11,7 @@ The C-ABI exports of the catch-up on snap/2, and of what to fetch after a reorga
 
 The state takes the form of the state root export, and the answer is its BlockAccessLists data.
 
-Data of another form has code 2, and a refused answer or list has the code of its fault.
+Answer data of another form has code 2, and a refused answer or list has the code of its fault.
 
 Any other argument that does not read has code 0.
 -/
@@ -78,14 +78,16 @@ The access lists of each fork start after the common ancestor, and end at the pi
 
 The caller checks each list against its header, and fetches before the new fork's lists apply.
 
-It deletes each slot first, and it also asks for the account of each slot at the new pivot. -/
+The caller deletes each slot first, and also fetches the account of each slot at the new pivot.
+
+The caller drops the slots of an account that the new pivot lacks, though the result names them. -/
 @[export eth_snap_entries_to_fetch]
 def entriesToFetchExport (args : PyValue) : Result PyValue :=
   -- A slot that is absent at the new pivot comes in no answer, so the old word has to go first.
   --
   -- A slot is checked against the storage root of its account, and no list holds a storage root.
   --
-  -- An account that does not exist there goes with its storage, so ask for none of its slots.
+  -- An account that does not exist there goes with its storage, so its slots need no request.
   pyExport entriesToFetchOf args
 
 end EthLib.Execution.Network.Snap.Exports

@@ -15395,7 +15395,7 @@
       {"constructor": "decoding", "code": 10}]}],
    "error_class": "SnapError",
    "docstring":
-   "Give the accounts and the slots that a node on snap/2 fetches after a reorganization.\n\nThe access lists of each fork start after the common ancestor, and end at the pivot of that fork.\n\nThe caller checks each list against its header, and fetches before the new fork's lists apply.\n\nIt deletes each slot first, and it also asks for the account of each slot at the new pivot."},
+   "Give the accounts and the slots that a node on snap/2 fetches after a reorganization.\n\nThe access lists of each fork start after the common ancestor, and end at the pivot of that fork.\n\nThe caller checks each list against its header, and fetches before the new fork's lists apply.\n\nThe caller deletes each slot first, and also fetches the account of each slot at the new pivot.\n\nThe caller drops the slots of an account that the new pivot lacks, though the result names them."},
   {"summary":
    "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.",
    "signature": "(request: bytes, response: bytes) -> bool",

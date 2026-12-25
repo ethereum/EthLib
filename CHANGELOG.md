@@ -7313,9 +7313,9 @@ Not yet released.
   The result is the addresses of the accounts, then each slot as its address and its key.
   It is that of `entriesToFetch` in Lean (new, `Execution/Blocks/ApplyAccessList.lean`), which follows the fetch rule `needsFetch`.
   For any lists, an account is in the result exactly when the rule names its nonce, its balance or its code.
-  A slot is in the result exactly when the rule names it (`mem_entriesToFetch_iff`, new, `Execution/Proofs/Blocks/AccessListRepair.lean`).
+  A slot is in the result exactly when the rule names it (`mem_fst_entriesToFetch_iff` and `mem_snd_entriesToFetch_iff`, new, `Execution/Proofs/Blocks/AccessListRepair.lean`).
   So an account that both forks write is in the result if only the old fork writes one of these three fields.
-  Each entry comes once (`nodup_entriesToFetch`, new, same file).
+  Each entry comes once (`nodup_fst_entriesToFetch` and `nodup_snd_entriesToFetch`, new, same file).
   A slot can come without its account, while a node checks it against the storage root of that account at the new pivot.
   An account that only the old fork creates comes with its slots, though none of them exists at the new pivot.
   A list that does not decode raises `SnapError` with code 10, and an argument that does not read raises it with code 0.
