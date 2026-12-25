@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the check for supported opcodes of a code stored as one number can read every byte from that number.
+- In Lean, the check for supported opcodes of a code stored as one number can read every byte from that number ([#7308](https://github.com/ethereum/EthLib/pull/7308)).
   `supportedCode_ofNat` (new, `Execution/Proofs/Evm/Logic/MeterReach.lean`) states that `SupportedCode` of such a code is that check on the positions of `NatCode.positionsFrom`.
   `NatCode.positionsFrom` (new, `Execution/Proofs/Evm/Logic/NatCode.lean`) walks the opcodes on the number.
   `NatCode.opcodePositionsFrom_ofNat` (new, same file) states that they are the opcode positions of the code.
