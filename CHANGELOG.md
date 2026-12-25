@@ -53,6 +53,19 @@ Not yet released.
   - `bodyInvariant_hasCodes` (now public, `Execution/Proofs/Blocks/Codes.lean`).
   - `checkInclusion_of_sender` (now public, `Execution/Proofs/Blocks/AccessListAgrees.lean`).
 
+- In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block.
+  `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
+  Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.
+  It must not be the anchor block, and from Gloas the store must have verified its payload.
+  The sources that returned columns for that block must sample each requested column that the node holds.
+  `Store.Reachable.getAncestorRoots_columnBlocks` (new, same file) gives such a list for the chain of a fork choice node.
+  It needs an anchor block that is not after the anchor state, and a full node needs a verified payload.
+  `Store.ReachableWithSources` (new, `Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a store that the handlers build, where each block and envelope has allowed sources.
+  Such a store is reachable (`Store.ReachableWithSources.reachable`, new, same file).
+  `Store.ReachableWithSources.sampled_of_block` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about each block with blobs that passed the data check, but the anchor block.
+  Some allowed sources returned a valid sidecar of each column that they sample for it.
+  No existing statement changes.
+
 - In Lean, LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price with the growth of memory halt the frame ([#7315](https://github.com/ethereum/EthLib/pull/7315)).
   `price_shortG_of_log`, `price_shortG_of_return`, `price_shortG_of_revert` and their `Spec` forms `price_short_of_log`, `price_short_of_return` and `price_short_of_revert` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter, the frame halts out of gas and keeps its starting state and substate.
   The premises are the opcode at a program counter inside the code, the words on top of the stack, gas below a price, and for REVERT the fork, Byzantium or later (EIP-140).

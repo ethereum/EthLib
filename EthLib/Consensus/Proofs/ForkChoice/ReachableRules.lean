@@ -218,6 +218,58 @@ inductive ForwardReachableWith (config : Config) (checks : SignatureChecks)
       store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
       ForwardReachableWith config checks anchorState anchorBlock after
 
+/-- A store that the handlers build from an anchor, each block and envelope with allowed sources.
+
+The allowed sources are those that a node used: the columns that it got, and those it sampled.
+
+It has the cases of a reachable store, and only the block and the envelope ask more. -/
+inductive ReachableWithSources (config : Config) (allowed : BlockSources preset fork → Prop)
+    (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork) :
+    Store preset fork → Prop where
+  /-- The store built from the anchor. -/
+  | anchor {store : Store preset fork} :
+    getForkchoiceStore config anchorState anchorBlock = .ok store →
+      ReachableWithSources config allowed anchorState anchorBlock store
+  /-- The store after a tick. -/
+  | tick {store after : Store preset fork} {timeMs : UInt64} :
+    ReachableWithSources config allowed anchorState anchorBlock store →
+      store.onTick config timeMs = .ok after →
+      ReachableWithSources config allowed anchorState anchorBlock after
+  /-- The store after a signed block. -/
+  | block {store after : Store preset fork} {checks : SignatureChecks}
+      {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
+    ReachableWithSources config allowed anchorState anchorBlock store →
+      -- At Fulu, the node takes the columns of the block from these sources.
+      allowed sources → store.onBlock config checks sources signed = .ok after →
+      ReachableWithSources config allowed anchorState anchorBlock after
+  /-- The store after an attestation, from the wire or from a block. -/
+  | attestation {store after : Store preset fork} {checks : SignatureChecks}
+      {attestation : Attestation preset fork} {isFromBlock : Bool} :
+    ReachableWithSources config allowed anchorState anchorBlock store →
+      store.onAttestation config checks attestation isFromBlock = .ok after →
+      ReachableWithSources config allowed anchorState anchorBlock after
+  /-- The store after an attester slashing. -/
+  | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}
+      {slashing : AttesterSlashing preset fork} :
+    ReachableWithSources config allowed anchorState anchorBlock store →
+      store.onAttesterSlashing config checks slashing = .ok after →
+      ReachableWithSources config allowed anchorState anchorBlock after
+  /-- From Gloas, the store after a vote of a member of the payload committee. -/
+  | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
+      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool} :
+    ReachableWithSources config allowed anchorState anchorBlock store →
+      store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
+      ReachableWithSources config allowed anchorState anchorBlock after
+  /-- From Gloas, the store after a signed envelope. -/
+  | envelope {store after : Store preset fork} {checks : SignatureChecks}
+      {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+      {signed : SignedExecutionPayloadEnvelope preset fork} :
+    ReachableWithSources config allowed anchorState anchorBlock store →
+      -- The node takes the columns of the payload from these sources.
+      allowed sources →
+      store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
+      ReachableWithSources config allowed anchorState anchorBlock after
+
 /-- A store with a forward clock is reachable.
 
 So every result on reachable stores applies to it. -/
@@ -251,6 +303,19 @@ theorem ForwardReachableWith.reachable {checks : SignatureChecks}
     (reached : ForwardReachableWith config checks anchorState anchorBlock store) :
     Reachable config anchorState anchorBlock store :=
   reached.forwardReachable.reachable
+
+/-- A store built with allowed sources is reachable. -/
+theorem ReachableWithSources.reachable {allowed : BlockSources preset fork → Prop}
+    (reached : ReachableWithSources config allowed anchorState anchorBlock store) :
+    Reachable config anchorState anchorBlock store := by
+  induction reached with
+  | anchor made => exact .anchor made
+  | tick _ ticked holds => exact holds.tick ticked
+  | block _ _ added holds => exact holds.block added
+  | attestation _ attested holds => exact holds.attestation attested
+  | attesterSlashing _ slashed holds => exact holds.attesterSlashing slashed
+  | payloadAttestation _ voted holds => exact holds.payloadAttestation voted
+  | envelope _ _ accepted holds => exact holds.envelope accepted
 
 /-- Rules that prove a property of every store that the handlers build from an anchor.
 
