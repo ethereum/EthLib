@@ -109,7 +109,7 @@ def blocksByHeadFrom (lookup : Root → Option ResponseBlock) (earliestSlot : Sl
     match lookup root with
     | none => []
     | some block =>
-      -- The root must match the lookup key, and the slot must be at or after the first serving slot.
+      -- The root must match the lookup key, and the slot must be at least the first serving slot.
       --
       -- A parent must be below its child.
       if block.root = root ∧ earliestSlot ≤ block.slot ∧
