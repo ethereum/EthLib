@@ -14133,9 +14133,11 @@ A later payload then pays that withdrawal; no theorem here states that the queue
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
 
-`Run.slotPaymentPaid_of_quorum` (same file) drops the assumption that the payment is still open at the last state.
+`Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (same file) drops the assumption that the payment is still open at the last state.
 It takes a positive amount at the start of the run, which is after the slot, and the facts on the payments there.
 The run stays in one fork from Gloas on, and each registry of its last state holds at most `2^40` entries.
+It gives the lists of the steps as a `PaymentChain` and the release of the last slot step.
+Each release in them appends its withdrawals to the queue exactly, so the outcome below is about the withdrawals that the steps append.
 Exactly one of two outcomes then holds at the end of the epoch after the slot.
 
 - The payment is released once.
@@ -14177,8 +14179,13 @@ If the block includes the vote in the proposal epoch, the epoch step copies the 
 If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
 The flag stays there until the step that ends that epoch.
 
-`Execution.slotPaymentPaid_of_included_votes` (same file) has the premises of that theorem, with the amount at the start of the run in place of the end.
-It puts the votes into `Run.slotPaymentPaid_of_quorum`, so the withdrawal of a proposer that no block slashes is queued once, whether or not its payload is delivered.
+`Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (same file) has the network premises of that theorem.
+Its payment premises are those of `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum`.
+The amount and the facts on the payments hold at the start of the run, and the run stays in one fork.
+An epoch has two slots or more, and each registry holds at most `2^40` entries.
+It puts the votes into that theorem.
+So the payment of a proposer that no block slashes is released once, and its withdrawal is queued.
+This holds whether or not its payload is delivered, under the quorum premises in both cases.
 It assumes that the payment names the proposer of the proposal.
 
 `AnchoredEpoch.included_of_packed_votes` (`Consensus/Proofs/VoteInclusion.lean`) supplies the inclusion premise for all the tracked voters.
@@ -14200,7 +14207,7 @@ The initial weight plus the voters' stake must reach the quorum, even with full 
 The network model alone derives neither the packing conditions nor the quorum ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
 The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
 The theorems that release the payment at the end of the next epoch also need it to stay open until then.
-`Execution.slotPaymentPaid_of_included_votes` covers the two ways in which it closes earlier: a delivered payload and a slashed proposer.
+`Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` covers the two ways in which it closes earlier: a delivered payload and a slashed proposer.
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.

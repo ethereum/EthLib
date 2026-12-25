@@ -422,10 +422,10 @@ theorem Execution.headAtDeadline_of_synchronous_proposal :
   rw [← same, status]
   exact payload parentHead extend chosen decision
 
-/-- With votes at quorum included in time, a timely proposal has its payment released exactly once.
+/-- With votes at quorum included in time, a timely proposal has its payment released once.
 
 This holds whether or not the payload is delivered, unless a block slashes the proposer first. -/
-theorem Execution.slotPaymentPaid_of_included_votes
+theorem Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes
     -- The payment quorum is at least one gwei.
     (positive : preset.PaymentQuorumPositive)
     -- An epoch has at least two slots.
@@ -438,9 +438,9 @@ theorem Execution.slotPaymentPaid_of_included_votes
     (run : Run config checks ⟨runFork, first⟩ ⟨runFork, middle⟩)
     -- The run starts after the proposal slot.
     (started : slot < first.slot)
-    -- At the start of the run, the payment of the proposal has a positive amount.
+    -- At the start of the run, the payment of the slot has a positive amount.
     (funded : PaymentInWindow first gloas slot)
-    -- That payment names the proposer.
+    -- An assumption: that payment names the proposer of the proposal.
     (named : ∀ position, slotPaymentPosition first slot = some position →
       (paymentAt first gloas position.toNat).proposerIndex = v)
     -- Before each step, the state reads the proposal root at the slot if it is not slot zero.
@@ -483,19 +483,25 @@ theorem Execution.slotPaymentPaid_of_included_votes
     (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤
       (⟨runFork, first⟩ : ForkedBeaconState preset).slotPaymentWeight slot +
         Models.stake balance voters) :
-    -- The steps from `first` to `next` release the payments of a list and queue withdrawals.
-    ∃ released queued, PaymentRun first gloas next released queued ∧
+    -- The slots and blocks from `first` to `middle` release the payments of a list.
+    ∃ released queued more,
+      PaymentChain config checks ⟨runFork, first⟩ ⟨runFork, middle⟩ released queued ∧
+      -- The slot step to `next` releases the payments of another list.
+      PaymentRelease middle next gloas more ∧
+      -- That list holds exactly the slots whose payments reach the quorum.
+      (∀ other, other ∈ more ↔ ReachesQuorum config checks middle gloas other) ∧
       -- The payment is closed at `next`, so no later step releases it.
       ¬ PaymentOpen next gloas slot ∧
-      -- Either the steps release the payment once, and queue the withdrawal of the bid.
-      ((released.count slot = 1 ∧ openWithdrawal first gloas slot ∈ queued) ∨
+      -- Either the steps release the payment once, and queue the withdrawal read at `first`.
+      (((released ++ more).count slot = 1 ∧
+          openWithdrawal first gloas slot ∈ queued ++ more.map (openWithdrawal middle gloas)) ∨
       -- Or no step releases it, and the proposer is slashed at `middle`.
-        (slot ∉ released ∧ slashedFlagAt middle v.toNat = some true ∧
+        (slot ∉ released ++ more ∧ slashedFlagAt middle v.toNat = some true ∧
           -- A slashing in a block of the run names the proposer.
           ∃ u w, ∃ step : Step config checks u w, run.Contains step ∧
             step.SlashingNames v.toNat)) :=
-  run.slotPaymentPaid_of_quorum positive twoSlots apart slot started funded named voters balance
-    unflagged
+  run.slotPaymentReleasedOnce_or_cancelled_of_quorum positive twoSlots apart slot started funded
+    named voters balance unflagged
     (fun i member => run.slotEpochFlags_of_included apart rfl gloas following target
       (included i member))
     (fun i member u w step contains data vote epochEq =>

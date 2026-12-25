@@ -457,18 +457,27 @@ private theorem processAttestation_eq_recordPaymentWeight
     rw [epochs, ← run.slotEpochOk]
     simpa using current
 
-/-- From Gloas, an attestation keeps the withdrawal and the proposer of each payment. -/
-theorem paymentAt_processAttestation {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, an attestation keeps the withdrawal of each payment. -/
+theorem paymentAt_processAttestation_withdrawal {gloas : .glamsterdam ≤ fork}
     {parentSlot : Slot} {attestation : Attestation preset fork}
     (computed : processAttestation config checks state parentSlot attestation = .ok after)
     (position : Nat) :
-    (paymentAt after gloas position).withdrawal = (paymentAt state gloas position).withdrawal ∧
-      (paymentAt after gloas position).proposerIndex =
-        (paymentAt state gloas position).proposerIndex := by
+    (paymentAt after gloas position).withdrawal = (paymentAt state gloas position).withdrawal := by
   obtain ⟨raised, _, _, _, _, _, frame, -, -, weighed⟩ :=
     processAttestation_eq_recordPaymentWeight (gloas := gloas) computed
   rw [← frame.paymentAt gloas position]
-  refine ⟨paymentAt_recordPaymentWeight_withdrawal weighed position, ?_⟩
+  exact paymentAt_recordPaymentWeight_withdrawal weighed position
+
+/-- From Gloas, an attestation keeps the proposer that each payment names. -/
+theorem paymentAt_processAttestation_proposerIndex {gloas : .glamsterdam ≤ fork}
+    {parentSlot : Slot} {attestation : Attestation preset fork}
+    (computed : processAttestation config checks state parentSlot attestation = .ok after)
+    (position : Nat) :
+    (paymentAt after gloas position).proposerIndex =
+      (paymentAt state gloas position).proposerIndex := by
+  obtain ⟨raised, _, _, _, _, _, frame, -, -, weighed⟩ :=
+    processAttestation_eq_recordPaymentWeight (gloas := gloas) computed
+  rw [← frame.paymentAt gloas position]
   unfold recordPaymentWeight at weighed
   dsimp only at weighed
   split at weighed

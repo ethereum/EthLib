@@ -13,7 +13,7 @@ import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 
 From Gloas, the builder of a block owes the proposer the value of its bid.
 
-A child block that settles the payload pays it, or the epoch transition does on a quorum of votes.
+A child block that settles the payload queues the payment, or the epoch transition does on a quorum.
 
 [EIP-7732] states this property as proposer unconditional payment.
 
@@ -355,7 +355,8 @@ private theorem Settles.of_operations {state after : BeaconState preset fork}
       Settles.trans (fun found slashable slashedOk => .of_slashValidator found slashable slashedOk)
       (foldlM_slashIfSlashable_of_processAttesterSlashing ok)
   · exact .of_read (.of_frame (frame_processAttestation ok)) (frame_processAttestation ok).slot
-      fun position => paymentAt_processAttestation ok position
+      fun position => ⟨paymentAt_processAttestation_withdrawal ok position,
+        paymentAt_processAttestation_proposerIndex ok position⟩
   · exact .of_frame (.of_frame (frame_processVoluntaryExit ok).toFrame)
       (builderFrame_initiateValidatorExit (processVoluntaryExit_initiates ok))
   · have persists := SlashedPersistence.of_frame (frame_processBlsToExecutionChange ok).toFrame
@@ -673,12 +674,10 @@ private theorem Owes.paymentChain {first last : BeaconState preset fork} {releas
 
 end Settlement
 
-/-- From Gloas, a payment whose voters can bring it to the quorum is released exactly once.
+/-- From Gloas, a payment whose voters can bring it to the quorum is released once, or cancelled.
 
-A child block that settles the payload releases it, or else the end of the next epoch does.
-
-Only a slashing of its proposer before that cancels it, and then no step releases it. -/
-theorem Run.slotPaymentPaid_of_quorum
+A step up to the end of the next epoch releases it, unless a slashing of its proposer cancels it. -/
+theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
     -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
     -- An epoch has at least two slots.
@@ -693,7 +692,7 @@ theorem Run.slotPaymentPaid_of_quorum
     (started : slot < first.slot)
     -- At the start of the run, the payment has a positive amount.
     (funded : PaymentInWindow first gloas slot)
-    -- That payment names the proposer of the block of the slot.
+    -- `proposer` is the proposer that the payment names.
     {proposer : ValidatorIndex} (named : ∀ position,
       slotPaymentPosition first slot = some position →
         (paymentAt first gloas position.toNat).proposerIndex = proposer)
@@ -731,14 +730,20 @@ theorem Run.slotPaymentPaid_of_quorum
     (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤
       (⟨fork, first⟩ : ForkedBeaconState preset).slotPaymentWeight slot +
         Models.stake balance voters) :
-    -- The steps from `first` to `next` release the payments of a list and queue withdrawals.
-    ∃ released queued, PaymentRun first gloas next released queued ∧
+    -- The slots and blocks from `first` to `middle` release the payments of a list.
+    ∃ released queued more,
+      PaymentChain config checks ⟨fork, first⟩ ⟨fork, middle⟩ released queued ∧
+      -- The slot step to `next` releases the payments of another list.
+      PaymentRelease middle next gloas more ∧
+      -- That list holds exactly the slots whose payments reach the quorum.
+      (∀ other, other ∈ more ↔ ReachesQuorum config checks middle gloas other) ∧
       -- The payment is closed at `next`, so no later step releases it.
       ¬ PaymentOpen next gloas slot ∧
       -- Either the steps release the payment once, and queue the withdrawal read at `first`.
-      ((released.count slot = 1 ∧ openWithdrawal first gloas slot ∈ queued) ∨
+      (((released ++ more).count slot = 1 ∧
+          openWithdrawal first gloas slot ∈ queued ++ more.map (openWithdrawal middle gloas)) ∨
       -- Or no step releases it, and the proposer is slashed at `middle`.
-        (slot ∉ released ∧ slashedFlagAt middle proposer.toNat = some true ∧
+        (slot ∉ released ++ more ∧ slashedFlagAt middle proposer.toNat = some true ∧
           -- A proposer slashing or an attester slashing in a block of the run names the proposer.
           ∃ u w, ∃ step : Step config checks u w, run.Contains step ∧
             step.SlashingNames proposer.toNat)) := by
@@ -755,7 +760,7 @@ theorem Run.slotPaymentPaid_of_quorum
   have owed : Owes first gloas slot (paymentAt first gloas position.toNat).withdrawal proposer :=
     ⟨position, located, rfl, named position located⟩
   rw [(owed.inWindow amount).2]
-  refine ⟨_, _, whole, ?_⟩
+  refine ⟨released, queued, more, chain, release, pays ends, ?_⟩
   -- A payment in the list of the steps is released once, and closed after them.
   have once : slot ∈ released ++ more → ¬ PaymentOpen next gloas slot ∧
       (released ++ more).count slot = 1 := fun member =>

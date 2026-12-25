@@ -1495,9 +1495,13 @@ private theorem KeepStep.of_each {fork : Fork} {gloas : .glamsterdam ≤ fork} {
 /-- The bid of a block keeps the payment in the window of each other slot. -/
 theorem paymentAt_processExecutionPayloadBid_of_ne {fork : Fork} {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} {signed : SignedExecutionPayloadBid preset fork}
+    -- The bid takes `state` to `after`.
     (computed : processExecutionPayloadBid config checks state gloas signed = .ok after)
+    -- The slot is not the slot of the state, which is the slot of the bid.
     {slot : Slot} (other : slot ≠ state.slot) {position : UInt64}
+    -- The window holds the payment of that slot at `position`.
     (located : slotPaymentPosition state slot = some position) :
+    -- The bid leaves the payment at that position as it was.
     paymentAt after gloas position.toNat = paymentAt state gloas position.toNat := by
   obtain ⟨checked, recorded, recordOk, rfl⟩ := processExecutionPayloadBid_ok computed
   have bidSlot : signed.message.slot = state.slot :=

@@ -11,12 +11,12 @@ Not yet released.
 
 - In Lean, from Gloas, take a payment that is funded at the start of a run, after the slot of its block, and whose votes reach the quorum ([#7297](https://github.com/ethereum/EthLib/pull/7297), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   Its slot is released exactly once, and the withdrawal read at the start is queued, unless a block first slashes the proposer that the payment names.
-  `Run.slotPaymentPaid_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) covers the steps from after the slot to the end of the next epoch.
+  `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) covers the steps from after the slot to the end of the next epoch.
   A block that settles the payload of the slot can release the payment, and the end of that epoch releases it otherwise; the statement does not say which step does.
   A slashing of that proposer before the release cancels the payment, and then no step releases it.
-  `Execution.slotPaymentPaid_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) states it for a timely honest proposal and its included votes.
+  `Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (new, `Consensus/Proofs/ForkChoice/ProposerPayment.lean`) states it for a timely honest proposal and its included votes.
   Unlike the theorems that release the payment by the quorum, neither assumes that the payment is still open at the end of that epoch.
-  `paymentAt_processAttestation` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) states that an attestation keeps the withdrawal and the proposer of each payment.
+  `paymentAt_processAttestation_withdrawal` and `paymentAt_processAttestation_proposerIndex` (new, `Consensus/Proofs/Transition/BuilderDebtOperations.lean`) state that an attestation keeps the withdrawal and the proposer of each payment.
   `paymentAt_processExecutionPayloadBid_of_ne` (new, `Consensus/Proofs/PaymentWeight.lean`) states that a bid keeps the payment of each other slot.
   `PaymentChain.fork_le` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) is now public.
   No existing statement changes.
