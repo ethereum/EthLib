@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, builder withhold safety of EIP-7732 now covers both ways to pay for a late block (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Execution.paymentNotReleased_of_withheld` (new, `Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) covers a run within one fork, from the late block through the end of the next epoch.
+  The payment reaches the quorum at no epoch end, and no block of the run releases it.
+  One honest store must hold the late block and each block of the run built directly on it, and must have received no envelope for the late block with a valid signature of the builder.
+  The starting weight of the payment plus the dishonest stake of the slot must be below the quorum, each member at the larger of its effective balances at the two ends of the run.
+  `Store.Reachable.parentVerified_or_anchor` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) states that, from Gloas, a reachable store verified the payload of each full parent of a held block other than the anchor.
+  `stored_latestBid` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, three private copies of public theorems are gone ([#7300](https://github.com/ethereum/EthLib/pull/7300)).
   `Cryptography/Proofs/Bls/G1SubgroupSpan.lean` reads `prime_sq_dvd_card_of_independent` of `Bls/CofactorSpan.lean` in place of its own copy, and drops the copy of `prime_dvd_card_of_annihilated` that only that one used.
   `Execution/Proofs/Evm/Call/EmptyStorage.lean` reads `code_size_ne_zero_of_step_child` in place of its own copy.
