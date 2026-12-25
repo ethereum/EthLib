@@ -1102,14 +1102,14 @@ private theorem selfdestructWrite_keeps {beneficiary : Address} {access : Access
       (selfdestructCreatesAccount fork evm.state evm.message.currentTarget beneficiary)) with
     e | f4
   · -- Drop the steps after the failed charge, so the kernel does not compare them.
-    simp only [bind, Except.bind]
+    simp only [Base.error_bind]
     exact ⟨fun _ h => h, fun _ h => by cases h⟩
   simp only [Base.ok_bind]
   rcases h5 : chargeStateGas f4 (selfdestructStateGas fork
       (selfdestructCreatesAccount fork evm.state evm.message.currentTarget beneficiary)) with
     e | f5
   · -- Drop the steps after the failed charge, so the kernel does not compare them.
-    simp only [bind, Except.bind]
+    simp only [Base.error_bind]
     exact ⟨fun _ h => h, fun _ h => by cases h⟩
   simp only [Base.ok_bind]
   have c5 := (chargeGas_sameContext h4).trans (chargeStateGas_sameContext h5)

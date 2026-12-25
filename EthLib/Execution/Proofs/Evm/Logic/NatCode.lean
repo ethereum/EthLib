@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Evm.Machine.Memory
 
 A proof about a code needs facts about its bytes.
 
-These are its size, the byte at a position, the data of a PUSH and its valid jump destinations.
+These are its size, the byte at a position, PUSH data, opcode positions and valid jump destinations.
 
 On a literal array, such a fact costs time that grows with the position.
 
@@ -260,7 +260,7 @@ def positionsFrom (n size : Nat) : (fuel pc : Nat) → List Nat
     -- List `pc` while it is inside the code, then walk on from the next opcode.
     if pc < size then pc :: positionsFrom n size fuel (nextPc n size pc) else []
 
-/-- The opcode positions of the code stored in a number are those that the number gives. -/
+/-- From any start and fuel, the opcode positions of the stored code are those of the walk. -/
 theorem opcodePositionsFrom_ofNat (n size : Nat) :
     ∀ fuel pc, opcodePositionsFrom (ofNat n size) fuel pc = positionsFrom n size fuel pc
   | 0, _ => rfl
