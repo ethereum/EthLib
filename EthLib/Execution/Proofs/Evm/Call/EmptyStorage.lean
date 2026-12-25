@@ -3,7 +3,6 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.StorageAway
 public import EthLib.Execution.Proofs.State.EmptyStorage
-import EthLib.Execution.Proofs.Evm.Call.CreatesPlain
 
 /-!
 # Proofs: from Paris, no call or creation leaves storage at an empty or absent account

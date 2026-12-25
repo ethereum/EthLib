@@ -109,13 +109,6 @@ theorem CodeAtNonceOrCode.keeps {a b : Evm fork Meter} (ha : CodeAtNonceOrCode a
   rw [hab.1.2.1]
   exact hab.1.1.1.2 _ (ha (hab.1.2.2 ▸ hs))
 
-/-- A step that sends a message runs code. -/
-theorem code_size_ne_zero_of_step_child {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) : evm.code.size ≠ 0 := fun h0 => by
-  rw [step_of_size_le (by omega)] at h
-  cases h
-
 /-- A message that a step sends meets the hypothesis that its kind of message asks for. -/
 theorem childRelByKind_of_step
     -- The relations of a call and of a creation with the frame that ends it.
