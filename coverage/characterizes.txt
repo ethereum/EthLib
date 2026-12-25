@@ -90,6 +90,7 @@ EthLib.Consensus.ResponseBlock.ancestryLinked EthLib.Consensus.ResponseBlock.anc
 EthLib.Consensus.ResponseSidecar.ofBlob EthLib.Consensus.ResponseSidecar.ofBlob_eq_ok_iff
 EthLib.Consensus.ResponseSidecar.ofColumn EthLib.Consensus.ResponseSidecar.ofColumn_eq_ok_iff
 EthLib.Consensus.ResponseEnvelope.ofSigned EthLib.Consensus.ResponseEnvelope.ofSigned_eq
+EthLib.Consensus.ResponseEnvelope.ofBlock EthLib.Consensus.ResponseEnvelope.ofBlock_eq_ok_iff
 EthLib.Consensus.statusForkOfVersion EthLib.Consensus.statusForkOfVersion_eq_some_iff
 EthLib.Consensus.computeProposerIndices EthLib.Consensus.computeProposerIndices_eq_ok_iff
 EthLib.Consensus.computeSlotAtTimeMs EthLib.Consensus.computeSlotAtTimeMs_ok_iff

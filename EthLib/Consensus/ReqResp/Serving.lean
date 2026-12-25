@@ -31,6 +31,21 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork}
 
+/-! ## The items of a range -/
+
+/-- The items of a list that answer a request for a range of slots, up to a limit.
+
+The given function reads the slot of each item.
+
+The caller passes the items in increasing order of slot, and the answer keeps that order. -/
+def itemsInRange {α : Type} (slotOf : α → Slot) (startSlot : Slot) (count : UInt64) (limit : Nat)
+    (items : List α) : List α :=
+  -- The items from the start slot, while they lie in the range.
+  let fromStart := items.dropWhile (fun item => slotOf item < startSlot)
+  let inRange := fromStart.takeWhile (fun item => InCountRange startSlot count (slotOf item))
+  -- At most the count of the request, and at most the limit.
+  inRange.take (min count.toNat limit)
+
 /-! ## Serving blocks by range -/
 
 /-- The blocks of its chain that a node holds, from its earliest available slot.
@@ -60,12 +75,9 @@ def serveBlocksByRange (config : Config) (fork : Base.Fork) (history : BlockHist
     (request : BeaconBlocksByRangeRequest) : BlocksByRangeAnswer :=
   -- The node does not hold the blocks before its earliest available slot.
   if request.startSlot < history.earliestAvailableSlot then .resourceUnavailable
-  else
-    -- The blocks from the start slot, while they lie in the range.
-    let fromStart := history.blocks.dropWhile (fun block => block.slot < request.startSlot)
-    let inRange := fromStart.takeWhile (fun block => request.containsSlot block.slot)
-    -- At most the count of the request, and at most the request limit of the fork.
-    .blocks (inRange.take (min request.count.toNat (config.maxRequestBlocks fork).toNat))
+  -- Else the blocks of the range, at most the count of the request and the limit of the fork.
+  else .blocks (itemsInRange ResponseBlock.slot request.startSlot request.count
+    (config.maxRequestBlocks fork).toNat history.blocks)
 
 /-- The first slot whose block a node must serve; the caller passes the fork of the current epoch.
 

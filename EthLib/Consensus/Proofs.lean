@@ -301,6 +301,7 @@ public import EthLib.Consensus.Proofs.ReqResp.Bounds
 public import EthLib.Consensus.Proofs.ReqResp.Chunk
 public import EthLib.Consensus.Proofs.ReqResp.ColumnJoin
 public import EthLib.Consensus.Proofs.ReqResp.Concurrency
+public import EthLib.Consensus.Proofs.ReqResp.EnvelopeServing
 public import EthLib.Consensus.Proofs.ReqResp.Handshake
 public import EthLib.Consensus.Proofs.ReqResp.Messages
 public import EthLib.Consensus.Proofs.ReqResp.ResponseBounds

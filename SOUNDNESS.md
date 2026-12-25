@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1493 | 101 |
-| altair | 1513 | 103 |
-| bellatrix | 1522 | 103 |
-| shapella | 1533 | 103 |
-| dencun | 1545 | 103 |
-| pectra | 1572 | 103 |
-| fusaka | 1579 | 103 |
-| glamsterdam | 1690 | 109 |
+| phase0 | 1497 | 101 |
+| altair | 1517 | 103 |
+| bellatrix | 1526 | 103 |
+| shapella | 1537 | 103 |
+| dencun | 1549 | 103 |
+| pectra | 1576 | 103 |
+| fusaka | 1583 | 103 |
+| glamsterdam | 1695 | 110 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -5677,6 +5677,47 @@ The source adds that a node that serves all blocks of the retention period of si
 For a node that lacks blocks of that period the source sets no rule, and EthLib gives the slot of its earliest block.
 `le_advertisedEarliestSlot` shows that a node never gives a slot below its earliest block, and `serveBlocksByRange_of_advertised` that a request from the slot it gives never gets ResourceUnavailable.
 `advertisedEarliestSlot_of_le` shows that a node that serves all sidecars of the period gives the slot of its earliest block.
+
+### Serving payload envelopes by range
+
+From Gloas, a block carries only a bid, and its payload follows in an envelope.
+`Consensus/ReqResp/EnvelopeServing.lean` models what a node serves for a request for these envelopes by range, from the networking specification of Gloas.
+The source says that the envelopes of an answer MUST be those of payloads that are part of the chain of the current head.
+They MUST NOT be those of payloads that this chain skipped.
+For the rest, the source refers to the rule on blocks.
+By that rule, a node MUST send at least the first envelope that exists in the range, if it has it.
+It MAY limit their number, and EthLib serves all of them up to the limits.
+An `EnvelopeHistory` holds an earliest slot, and the status that the fork choice gives the payload of the head.
+For each block of that chain, it holds what a response check reads from its envelope.
+These are the slot and the root of the block, and the two hashes of its bid.
+The model assumes that the node has the envelope of every payload of its chain from that slot.
+As for blocks, nothing in the type ties the two.
+The chain and the status of its head are inputs, and no theorem ties them to a fork choice store.
+EthLib does not model that this chain leads to the finalized block of the Status message, nor which epochs of envelopes a node must keep.
+
+`ResponseEnvelope.ofBlock` (`Consensus/ReqResp/Validity.lean`) reads these values from a block.
+EthLib reads the block and not the envelope, since the builder of a skipped payload may never reveal it.
+`ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) shows that an envelope that passes its check on the state after its block has the same values.
+
+`chainPayloads` keeps a payload when the bid of the next block names its hash as the parent hash.
+It keeps the payload of the head when the head is full.
+`mem_chainPayloads_iff` states that rule, and `chainPayloads_sublist` that the payloads keep the order of the blocks.
+`OptimisticStore.payloadsOnChain` (`Consensus/ForkChoice/OptimisticSync.lean`) picks the payloads of a chain too.
+It reads the roots of blocks in an optimistic store, newest first, and takes an expected hash in place of the status of the head.
+No theorem relates the two.
+
+`serveEnvelopesByRange` answers ResourceUnavailable when the range starts below the earliest slot, as for blocks.
+Otherwise it answers the payloads of the chain in the range, up to the count, the request limit of blocks and `MAX_REQUEST_PAYLOADS`.
+`serveEnvelopesByRange_eq_resourceUnavailable_iff` states the first case.
+`serveEnvelopesByRange_eq_filter` states the second for a chain whose slots increase, and that the count never cuts the answer.
+`mem_chainPayloads_of_serveEnvelopesByRange` draws that a node serves no payload that the chain skipped.
+
+`isValidExecutionPayloadEnvelopesByRangeResponse_of_serveEnvelopesByRange` shows that the answer passes the response check of `Consensus/ReqResp/Validity.lean`.
+It takes two facts of the chain.
+The slots increase, and each bid builds on the payload of the block before it, or on the payload that this block builds on.
+The check does not find every wrong answer.
+It can accept the payload of an empty head after the others, or a skipped payload at the end of a response.
+EthLib has no serving rule for a request for envelopes by root, only the check of its response.
 
 ### The response stream of req/resp
 
