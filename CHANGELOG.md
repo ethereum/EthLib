@@ -20,7 +20,7 @@ Not yet released.
   Each adds the price of the growth of memory (C_mem, Yellow Paper Appendix H.1).
   `returnStep_eq_error_of_gas_lt` (new, same file) states the failure of the step of RETURN.
   The rule for REVERT reaches it through `revertStep_eq`, and the rule for LOG uses `logStep_of_gas_lt`.
-  REVERT short of its price halts out of gas and does not revert (EIP-140 §Specification).
+  REVERT short of its price halts out of gas, not with the revert error, so the frame keeps no gas (EIP-140 §Specification).
   LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas (Yellow Paper section 9.4.2, Exceptional Halting).
   No existing statement changes.
 

@@ -2657,7 +2657,7 @@ The rules for LOGn and RETURN hold at every fork: those opcodes exist from Front
 The premise on the fork of REVERT names Byzantium, where EIP-140 adds it.
 Before Byzantium, the fork has no opcode at the byte 0xfd.
 The frame halts out of gas (Yellow Paper section 9.4.2, Exceptional Halting) and keeps its starting state and substate.
-So REVERT short of its price does not revert, and the frame does not keep its gas left.
+So REVERT short of its price halts out of gas, not with the revert error, and the frame does not keep its gas left.
 EIP-140 §Specification says so: without gas for its price, REVERT has the effect of an out-of-gas exception.
 `logStep_of_gas_lt` (`Proofs/Evm/Instructions/LogData.lean`) states that the step of LOGn fails out of gas, on its charge after its pops.
 `Logic.returnStep_eq_error_of_gas_lt` (`Proofs/Evm/Logic/FaultTables.lean`) states the same for RETURN.

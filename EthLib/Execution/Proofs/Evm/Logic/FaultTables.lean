@@ -1716,7 +1716,7 @@ theorem price_short_of_return {start size : U256} {rest : List U256}
 
 The price is that of the growth of memory.
 
-It halts out of gas, so it does not revert (EIP-140 §Specification).
+It halts out of gas, not with the revert error, so it keeps no gas (EIP-140 §Specification).
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_revert
@@ -1748,7 +1748,7 @@ theorem price_shortG_of_revert
 
 The price is that of the growth of memory.
 
-It halts out of gas, so it does not revert (EIP-140 §Specification). -/
+It halts out of gas, not with the revert error, so it keeps no gas (EIP-140 §Specification). -/
 theorem price_short_of_revert
     -- The fork is Byzantium or later, where EIP-140 adds REVERT.
     (hfork : .byzantium ≤ fork)
