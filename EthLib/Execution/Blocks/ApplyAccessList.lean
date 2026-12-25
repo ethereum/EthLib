@@ -112,4 +112,41 @@ It takes one pass over the list, and does not check the list. -/
 def applyAccessList (state : State) (bal : BlockAccessList) : State :=
   bal.foldl applyAccountChanges state
 
+/-- One field of a state, as the changes of a block access list name it. -/
+inductive StateField where
+  /-- The nonce of an account. -/
+  | nonce (address : Address)
+  /-- The balance of an account. -/
+  | balance (address : Address)
+  /-- The code of an account. -/
+  | code (address : Address)
+  /-- The word at a key of the storage of an account. -/
+  | slot (address : Address) (key : Bytes32)
+
+/-- Whether a list writes a field, so that the first entry of its address holds a change of it.
+
+A key that the entry only reads is not written. -/
+def BlockAccessList.writes (bal : BlockAccessList) : StateField → Bool
+  | .nonce address => (bal.find? (·.address = address)).any (!·.nonceChanges.isEmpty)
+  | .balance address => (bal.find? (·.address = address)).any (!·.balanceChanges.isEmpty)
+  | .code address => (bal.find? (·.address = address)).any (!·.codeChanges.isEmpty)
+  -- The key is a number in the list, and its 32 big-endian bytes in the state.
+  | .slot address key => ((bal.find? (·.address = address)).bind fun changes =>
+      changes.storageChanges.find? (·.slot = U256.fromBeBytes key)).any (!·.changes.isEmpty)
+
+/-- Whether a node on snap/2 fetches a field again when the chain reorganizes past its pivot block.
+
+The lists of each fork start after the common ancestor, and those of the old fork end at the pivot.
+
+[EIP-8189][eip8189] names the state entries that the old fork mutated and the new fork did not.
+
+The EIP does not define an entry, and EthLib chooses one field as the entry.
+
+[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm -/
+def needsFetch (old new : List BlockAccessList) (field : StateField) : Bool :=
+  -- EthLib chooses one field as the entry.
+  --
+  -- With a whole account as the entry, a field that only the old fork writes could stay wrong.
+  old.any (·.writes field) && !new.any (·.writes field)
+
 end EthLib.Execution.Blocks

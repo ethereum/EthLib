@@ -7203,6 +7203,26 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `needsFetch` (new, `Execution/Blocks/ApplyAccessList.lean`) says whether a node on snap/2 fetches a field again when the chain reorganizes past its pivot block.
+  EIP-8189 names the state entries that the old fork mutated and the new fork did not, and it does not define an entry.
+  EthLib chooses one field as the entry: a nonce, a balance, a code or one word of storage (`StateField`, new, same file).
+  With an account as the entry, a field that only the old fork writes can stay wrong at an account that both forks write.
+  `BlockAccessList.writes` (new, same file) says whether a block access list writes a field, and both functions are executable.
+  `needsFetch_eq_true_iff` (new, `Execution/Proofs/Blocks/AccessListRepair.lean`) says exactly which fields the rule names.
+  From Glamsterdam, the lists of a run of blocks repair every field that they write, whatever it held before (`ChainRunTo.same_foldl_applyAccessList`, new, same file).
+  A field that no list writes must be right before the run (`StateField.Same`, new, same file).
+  After a reorganization, the lists of the new fork give a field its value at the new pivot (`ChainRunTo.same_foldl_applyAccessList_of_reorg`, new, same file).
+  A field that none of them writes must come from the old pivot, the common ancestor or the new pivot.
+  If it comes from the old pivot, `needsFetch` must be `false` for it.
+  A slot at an address that a list names has a condition on its account in the state that the lists update (`KeepsSlot`, new, same file).
+  Any account with a nonce above 0 there meets it.
+  A contract from before the lists does not, if its account is missing there.
+  Each block must be valid, and its list must have the hash in its header.
+  Each block may wipe storage only at an account that had a nonzero nonce, a code or no storage before it.
+  The premises on the state before the blocks are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, except that an account may be empty.
+  The only other case is a Keccak-256 collision of a list with the one that its block built.
+  No existing statement changes.
+
 - In C and Python, `apply_block_access_list` (new, `ethlib.execution.blocks`) applies a block access list to a state, as `applyAccessList` does in Lean ([#7310](https://github.com/ethereum/EthLib/pull/7310)).
   From Glamsterdam, a header commits to such a list, by EIP-7928.
   The list is in RLP form, and the state has the form that `state_transition` takes and returns.
