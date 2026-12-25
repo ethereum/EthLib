@@ -8243,6 +8243,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the mainnet limits of the theorems on slots and on chains of blocks are wider, since mainnet passed the old ones.
+  Two mainnet blocks passed the old limit on slashings, and the finalized state of 24 December 2026 held 44.9 million ETH, more than either theorem covered.
+  `RunStart.mainnet` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) allows 53 million ETH in balances and pending deposits, where it allowed 36 million, and inactivity scores up to `2^12`, where it allowed only zero.
+  `BlockLimits.mainnet` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) allows a block to deposit 200,000 ETH, where it allowed 10,000, and a `blockSlashingCount` of 131,088, where it allowed 1,024.
+  `BlockStep.mainnet` (same file) allows the chain to deposit 8 million ETH, where it allowed a million, with a larger reserve and larger whistle and slashed bounds.
+  `processSlotsAcross_exists_ok_mainnet` still covers 2,250,000 epochs and `processSlotsAcross_exists_ok_of_chain_mainnet` still covers 6,500, with the same text.
+  The facts that they return name the new, larger bounds, and a proof that unfolds one of the three definitions must use the new numbers.
+  `blockSlashingCount_le_mainnet` (new, same file) proves the limit on slashings for every mainnet block body, at any fork.
+  `BlockBounded.mainnet` (same file) no longer takes `slashings`, and its `deposits` reads `2 * 10^14` Gwei, where it read `10^13`.
+  To migrate, replace `BlockBounded.mainnet before deposits slashings` by `BlockBounded.mainnet before (deposits.trans (by decide))`.
+  `Preset.horizon_mainnet` (`Consensus/Proofs/Transition/Totality/Horizon.lean`) states the horizon from scores of `2^12`, where it stated it from zero.
+
 - In Lean, the call invariant of fast confirmation no longer assumes that early justified checkpoints read the call's source checkpoint ([#7477](https://github.com/ethereum/EthLib/pull/7477), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `MemberObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) drops `EarlyJustifiedReadsSource`, so each theorem that takes `CallObligations` assumes less.
   `MemberObligations` no longer takes the argument `checkpoint` between `head` and `source`, and a proof of it drops that conjunct.

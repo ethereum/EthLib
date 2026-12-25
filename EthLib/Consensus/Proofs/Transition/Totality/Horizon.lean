@@ -15,7 +15,7 @@ So a bound on the scores holds only for a number of epochs, the horizon.
 
 It counts the epochs before the largest cap on an effective balance times a score reaches `2^64`.
 
-From scores of zero on mainnet, it is at least `2.25 * 10^6` epochs, about 27 years.
+From scores of at most `2^12` on mainnet, it is at least `2.25 * 10^6` epochs, about 27 years.
 -/
 
 @[expose] public section
@@ -122,14 +122,15 @@ theorem RewardsFit.of_scoreBound {preset : Preset} {config : Config}
     RewardsFit preset config budget other :=
   { fit with scorePenalty := fits }
 
-/-- On mainnet, from scores of zero, the horizon is at least `2.25 * 10^6` epochs.
+/-- On mainnet, from scores of at most `2^12`, the horizon is at least `2.25 * 10^6` epochs.
 
 An epoch of mainnet lasts 6.4 minutes, so that is about 27 years.
 
 It is 32 slots of 12 seconds, from the Phase 0 beacon chain specification.
 
 The 32 slots are in §Presets, Time parameters, and the 12 seconds in §Configs, Time parameters. -/
-theorem Preset.horizon_mainnet : 2250000 ≤ Preset.mainnet.horizon Config.mainnet 0 := by
+theorem Preset.horizon_mainnet :
+    2250000 ≤ Preset.mainnet.horizon Config.mainnet (2 ^ 12) := by
   decide
 
 /-- On minimal, from scores of zero, the horizon is at least `2.25 * 10^6` epochs too. -/
