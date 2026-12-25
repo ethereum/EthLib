@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `eq_of_mem_committees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two committees of one epoch, with no limit on the registry.
+- In Lean, `eq_of_mem_committees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two committees of one epoch, with no limit on the registry ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
   A committee with a value comes from a checked read of the active indices, so no index is active twice.
   `eq_of_mem_getBeaconCommittee` now reads it, and keeps its statement.
   `Consensus/Proofs/LivenessVotes.lean` drops its private copy of the proof.
