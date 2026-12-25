@@ -11,7 +11,7 @@ What a node serves to a request for data column sidecars by range, from Fulu.
 
 The Fulu networking specification gives the rule, §DataColumnSidecarsByRange v1.
 
-It has no rule for a requested column that the node does not hold.
+It does not say what a node serves for a requested column that it does not hold.
 
 EthLib chooses that the node skips such a column, and serves the other requested columns.
 
@@ -52,7 +52,7 @@ inductive ColumnsByRangeAnswer where
 
 /-- The answer of a node to a request for data column sidecars by range.
 
-A range that starts below the earliest available slot gets ResourceUnavailable.
+EthLib answers ResourceUnavailable to a range below the earliest available slot, as for blocks.
 
 Otherwise the node serves its first blocks in the range, up to a limit on their number.
 
@@ -60,20 +60,22 @@ For each block, it serves the requested columns that it holds, in order, and ski
 def serveColumnsByRange {preset : Preset} (config : Config) (history : ColumnHistory)
     (request : DataColumnSidecarsByRangeRequest preset) : ColumnsByRangeAnswer :=
   -- The node does not hold the columns of the blocks before its earliest available slot.
+  --
+  -- EthLib refuses the whole range, even when the node holds its later blocks.
   if request.startSlot < history.earliestAvailableSlot then .resourceUnavailable
   else
-    -- The Fulu networking specification caps a response at the most sidecars of a request.
+    -- The source caps a response at `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS` sidecars.
     --
-    -- That cap is `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS` sidecars.
+    -- It is the most sidecars of one request, in the Fulu networking specification, §Helpers.
     --
     -- EthLib limits the blocks to `MAX_REQUEST_BLOCKS_DENEB` instead, as for blocks from Deneb.
     --
     -- So the limit never cuts a block.
     let blocks := itemsInRange Prod.fst request.startSlot request.count
       config.MAX_REQUEST_BLOCKS_DENEB.toNat history.blocks
-    -- The source: "Only response chunks with known data columns should therefore be sent."
+    -- The source does not say what to serve for a requested column that the node does not hold.
     --
-    -- EthLib reads it for one column: a node skips a requested column that it does not hold.
+    -- EthLib chooses that the node skips it.
     .sidecars ((blocks.flatMap request.columnRow).filter (·.index ∈ history.columns))
 
 end EthLib.Consensus

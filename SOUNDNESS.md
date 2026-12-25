@@ -5739,12 +5739,16 @@ A node MAY limit the number of sidecars.
 A `ColumnHistory` holds an earliest slot and the columns that a node holds.
 A `ColumnHistory` also lists the slot and the root of each block of the chain whose columns the node holds.
 The model assumes that the node holds the same columns of each listed block.
+A node that raises its custody count moves its earliest slot, as its Status message does, so one set fits from that slot on.
+A node that rebuilds the missing columns of a block holds more columns of that block, and the model does not cover it.
 The model also assumes that, from the earliest slot, the list has each block of the chain that has columns, but for one case.
 That case, left to the caller, is a block of Gloas whose payload the chain skipped.
-The source does not say whether a node serves the columns of such a block.
+The Fulu text, which Gloas keeps, ties the columns to the blocks of the chain of the head, and such a block is on that chain.
+From Gloas the data of a block comes with its payload, and that payload is not on the chain.
+So a requester has no use for those columns.
 A block without blobs has no columns, so the list must leave a block without blobs out.
 If the list had a block without blobs, the rule would serve sidecars that do not exist, and the response check would accept them.
-From Gloas, a builder may never publish the blobs that a block commits to, and such a block has no columns either.
+From Gloas, a builder may never publish the blobs that a block commits to, and then no node holds the columns of that block.
 As for blocks, nothing in the type ties the earliest slot to the list.
 The list is an input, and no theorem ties the list to a fork choice store.
 EthLib does not model which columns a node must keep, nor for how many epochs.
@@ -5758,7 +5762,7 @@ Otherwise the node serves its first blocks in the range.
 For each of these blocks, the answer has every requested column that the node holds, once, in increasing order of index.
 The answer is empty when the node holds no requested column, or when no listed block is in the range.
 A range can start below the earliest slot while its first blob-carrying block is at or after that slot.
-The source wants the sidecars of that block, so ResourceUnavailable for the whole range is then a choice of EthLib.
+The source wants the sidecars of that block, so ResourceUnavailable for the whole range then departs from the source, as for blocks.
 The source limits the [list of the response](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#new-datacolumnsidecars) to `MAX_REQUEST_BLOCKS_DENEB * NUMBER_OF_COLUMNS` sidecars.
 EthLib limits the answer to `MAX_REQUEST_BLOCKS_DENEB` blocks instead, as for a request for blocks from Deneb, so the limit never cuts a block.
 For a request with few columns, the source allows more blocks than EthLib serves.
@@ -5769,13 +5773,14 @@ The rule reads no fork, so each fact below holds from Fulu on, also for a range 
 Such blocks never share a slot, so the count of the request never cuts the answer.
 `isValidDataColumnSidecarsByRangeResponse_iff_of_serveColumnsByRange` states exactly when the answer passes the response check, for held blocks whose slots increase.
 The answer passes when the node holds every requested column, or when the answer is empty, and in no other case.
-So a node should ask a peer only for columns that the peer holds, or the check can refuse an honest answer.
+So the serving rule and the check read "all" in two ways that clash when the node lacks a requested column.
+Under either reading, a node should ask a peer only for columns that the peer holds.
 That theorem also assumes that each held column is below `NUMBER_OF_COLUMNS`, since the type of a `ColumnHistory` allows higher ones.
 The custody columns of a node are below `NUMBER_OF_COLUMNS`, by `mem_getCustodyColumns` and `mem_computeColumnsForCustodyGroup` (`Consensus/Proofs/DataAvailability/Custody.lean`).
 
 `selectColumns` (`Consensus/BeaconApi/Blocks.lean`) also picks the requested sidecars among those that a node holds, for the Beacon API.
 That function reads one block, and keeps the order of its input.
-EthLib has no serving rule for column sidecars by root, nor for blob sidecars, whose protocols Fulu deprecates.
+EthLib has no serving rule for column sidecars by root, nor for blob sidecars, whose protocols the Fulu networking text deprecates.
 
 ### The response stream of req/resp
 
