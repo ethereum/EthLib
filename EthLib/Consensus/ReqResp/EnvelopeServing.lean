@@ -44,7 +44,9 @@ structure EnvelopeHistory where
 
   A block before Gloas has no envelope, so it is not in the list. -/
   committed : List ResponseEnvelope
-  /-- The status that the fork choice gives the payload of the head. -/
+  /-- The status that the fork choice gives the payload of the head.
+
+  A pending head counts as not full; the fork choice never gives one as its head. -/
   headStatus : PayloadStatus
   deriving DecidableEq, Repr
 

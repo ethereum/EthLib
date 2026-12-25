@@ -32,6 +32,8 @@ open EthLib.Consensus EthLib.Base
 
 /-- An envelope that passes its check after its block has the values that the block fixes.
 
+The transition of the block must check its state root, so that the block root is the one checked.
+
 So a response check reads the same from the envelope as from the block. -/
 theorem _root_.EthLib.Consensus.ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope
     {preset : Preset} {fork : Base.Fork} {config : Config}

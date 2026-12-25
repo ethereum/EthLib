@@ -5685,7 +5685,7 @@ From Gloas, a block carries only a bid, and its payload follows in an envelope.
 The source says that the envelopes of an answer MUST be those of payloads that are part of the chain of the current head.
 They MUST NOT be those of payloads that this chain skipped.
 For the rest, the source refers to the rule on blocks.
-By that rule, a node MUST send at least the first envelope that exists in the range, if it has it.
+By that rule, a node MUST send at least the first envelope of its chain in the range, if it has it.
 It MAY limit their number, and EthLib serves all of them up to the limits.
 An `EnvelopeHistory` holds an earliest slot, and the status that the fork choice gives the payload of the head.
 For each block of that chain, it holds what a response check reads from its envelope.

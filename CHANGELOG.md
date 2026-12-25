@@ -7152,7 +7152,7 @@ Not yet released.
   As the networking specification of Gloas says, the answer has only payloads that are part of the chain of the current head.
   `chainPayloads` (new, same file) picks them: the payloads that the next block builds on, and the payload of a full head.
   `EnvelopeHistory` and `EnvelopesByRangeAnswer` (new, same file) are the chain of a node and its answer.
-  `mem_chainPayloads_iff`, `chainPayloads_sublist`, `mem_chainPayloads_of_serveEnvelopesByRange`, `serveEnvelopesByRange_eq_filter` and `serveEnvelopesByRange_eq_resourceUnavailable_iff` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) state the answer exactly.
+  `mem_chainPayloads_iff`, `chainPayloads_sublist`, `mem_chainPayloads_of_serveEnvelopesByRange`, `serveEnvelopesByRange_eq_filter` and `serveEnvelopesByRange_eq_resourceUnavailable_iff` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) state the answer exactly, for a chain whose slots increase.
   `isValidExecutionPayloadEnvelopesByRangeResponse_of_serveEnvelopesByRange` (new, same file) proves that the answer is a valid response, when the slots of the chain increase and its bids link.
   `ResponseEnvelope.ofBlock` (new, `Consensus/ReqResp/Validity.lean`) reads from a block what a response check reads from its envelope, and `ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) shows that an accepted envelope has those values.
   `itemsInRange` (new, `Consensus/ReqResp/Serving.lean`) cuts a list to a range of slots, and `serveBlocksByRange` now uses it, with the same answers.
