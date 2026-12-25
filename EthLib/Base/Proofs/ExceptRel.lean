@@ -9,7 +9,7 @@ A relation on values, lifted to two computations that can fail.
 
 The two are related when both fail with the same error, or both succeed with related values.
 
-A map, a change of the error and a sequence of two steps keep the lifted relation.
+A map, a change of the error, a sequence of two steps and a fold over a list keep it.
 
 Proofs that run the same step on two related inputs use it to compare the two runs.
 -/

@@ -416,9 +416,9 @@ private theorem applyTransactionsFromAccessList_eq_applyTransactionsOn (l : List
 
 The only other case is a Keccak-256 collision of two codes.
 
-A client gets the premise `confirmed` when its own builder `last` ends with the claimed list.
+A client has `confirmed` when its builder after the withdrawals and requests builds the list.
 
-The steps after the transactions change nothing that the builder holds at earlier positions. -/
+Those last steps change nothing that the builder holds at earlier positions. -/
 theorem applyTransactions_of_applyTransactionsFromAccessList
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
@@ -434,7 +434,7 @@ theorem applyTransactions_of_applyTransactionsFromAccessList
         storageClears := ∅ })
     -- Assumed of the state before, as on mainnet: it holds the code of each account.
     --
-    -- The list does not show the code of a contract that the block destroys.
+    -- The result compares the code of every account, and the type of a state allows a missing one.
     (available : pre.HasCodes)
     -- Assumed of the state before, as on mainnet: each code read in it has its hash.
     (hcode : ∀ hash code,
@@ -519,7 +519,7 @@ theorem applyTransactionsFromAccessList_of_applyTransactions
         storageClears := ∅ })
     -- Assumed of the state before, as on mainnet: it holds the code of each account.
     --
-    -- The list does not show the code of a contract that the block destroys.
+    -- The result compares the code of every account, and the type of a state allows a missing one.
     (available : pre.HasCodes)
     -- Assumed of the state before, as on mainnet: each code read in it has its hash.
     (hcode : ∀ hash code,
