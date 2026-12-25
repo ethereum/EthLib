@@ -7246,7 +7246,7 @@ Not yet released.
   `flatten_splitRecords`, `length_le_of_mem_splitRecords`, `length_eq_of_mem_dropLast_splitRecords`, `length_splitNodes`, `mem_splitNodes_iff`, `valid_of_mem_splitNodes` and `acceptNodes_splitNodes` (new, `Networking/Proofs/Discv5/Exchange.lean`) state that the groups join back to the records, the size of each group, the number of messages, the form and validity of each message, and that a requester whose limit covers that number keeps every message.
   The Python function `discv5.split_nodes` (new) gives the encoded messages.
 
-- In Lean, from Dencun, transactions that run alone on a block access list and record its changes give the same output in order (`applyTransactions_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
+- In Lean, from Dencun, transactions that run alone on a block access list and record its changes give the same output in order (`applyTransactions_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`) ([#7318](https://github.com/ethereum/EthLib/pull/7318)).
   `applyTransactionsFromAccessList` (new, `Execution/Blocks/TransactionsFromAccessList.lean`) runs each transaction alone, on the state before the block with the changes that the list has at earlier positions.
   EIP-7928 says that such a list enables parallel transaction validation, and a block has one from Glamsterdam.
   The EIP gives no algorithm for parallel runs, so EthLib chooses this model.
