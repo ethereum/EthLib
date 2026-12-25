@@ -10,6 +10,7 @@ public import EthLib.Execution.Network.Protocol
 public import EthLib.Execution.Network.Receipts
 public import EthLib.Execution.Network.Session
 public import EthLib.Execution.Network.Snap
+public import EthLib.Execution.Network.SnapCatchUp
 public import EthLib.Execution.Network.SnapRange
 public import EthLib.Execution.Network.Status
 public import EthLib.Execution.Network.Transactions

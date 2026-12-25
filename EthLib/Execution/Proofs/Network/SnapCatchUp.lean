@@ -1,0 +1,274 @@
+module
+
+public import EthLib.Execution.Network.SnapCatchUp
+public import EthLib.Execution.Proofs.Blocks.AccessListChain
+import EthLib.Base.Proofs.Forall2
+import EthLib.Execution.Proofs.Blocks.AccessListComplete
+import EthLib.Execution.Proofs.Network.Snap
+
+/-!
+# Proofs: the block access lists of a peer give a node the right state
+
+From Glamsterdam, an accepted answer updates the part of the state that a node holds.
+
+That part stays right, or an entry and the list that its block built collide under Keccak-256.
+
+Four premises are on the state before the blocks, and the node has the hash in each header.
+
+Each block passes its transition, with premises on its fork and on the storage that it wipes.
+
+Source: [EIP-8189, Synchronization Algorithm][eip8189], steps 4 and 5.
+
+[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Network
+
+open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
+open EthLib.Execution.Blocks
+open EthLib.Execution.Evm
+open EthLib.Execution.State
+open EthLib.Execution.Transactions
+open EthLib.Serialization.Rlp
+
+/-- An answer holds a Keccak-256 collision with the list that some block of a run builds. -/
+def AnswerCollides (chain : BlockChain) (blocks : List ((fork : Fork) × Block fork Transaction))
+    (lists : List Encoded) : Prop :=
+  ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (entry : Encoded)
+    (before : BlockChain) (hashes : List Hash32) (output : BlockOutput fork) (built : ByteArray),
+    -- The block at position `i` of the run is `block`.
+    blocks[i]? = some ⟨fork, block⟩ ∧
+    -- The entry of the answer at that position is `entry`.
+    lists[i]? = some entry ∧
+    -- The blocks before it lead from the first chain to `before`.
+    ChainRunTo chain (blocks.take i) before ∧
+    -- The hashes `hashes` come from the recent blocks of `before`.
+    recentHashes before.recent = .ok hashes ∧
+    -- The body of the block runs on the state of `before` and gives `output`.
+    applyBody before.config (blockEnvironment before.config hashes block.header) block
+      { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } = .ok output ∧
+    -- The list that the body built encodes to `built`.
+    Codec.encode output.body.accessListBuilder.build = .ok built ∧
+    -- The bytes of the entry differ from `built`, and Keccak-256 gives them the same hash.
+    IsCollision keccak256 (entry.bytes, built)
+
+variable {state : State} {expected : List Hash32} {lists : List Encoded}
+
+/-- An answer is accepted exactly when it passes the check and encodes lists up to its first gap.
+
+The first gap is an entry for an absent list, or the end of the answer.
+
+The new state comes from these lists, applied in order, and the count is their number. -/
+theorem catchUp_eq_ok_iff {next : State} {count : Nat} :
+    -- The node accepts the answer, with the new state `next` and the count `count`.
+    catchUp state expected lists = .ok (next, count) ↔
+      -- The answer passes the check against the hashes.
+      accessListsAnswer expected lists ∧
+        ∃ (front rest : List Encoded) (bals : List BlockAccessList),
+          -- The answer is `front`, then `rest`.
+          lists = front ++ rest ∧
+          -- No entry of `front` is the empty string, and each one encodes its list in `bals`.
+          List.Forall₂ (fun entry bal =>
+            entry.item ≠ .bytes .empty ∧ Codec.encode bal = .ok entry.bytes) front bals ∧
+          -- The answer ends after `front`, or the peer does not have the next list.
+          (∀ entry ∈ rest.head?, entry.item = .bytes .empty) ∧
+          -- The lists applied in order give the new state.
+          bals.foldl applyAccessList state = next ∧
+          -- The count is their number.
+          bals.length = count := by
+  simp only [catchUp, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq,
+    Prod.mk.injEq, exists_and_left, exists_const]
+  refine and_congr_right fun _ => ⟨?_, ?_⟩
+  · rintro ⟨bals, decoded, folded, counted⟩
+    have listed : List.Forall₂ (fun (entry : Encoded) bal => entry.item ≠ .bytes .empty ∧
+        Codec.encode bal = .ok entry.bytes) (listsBeforeGap lists) bals :=
+      (forall₂_mem_of_mapM_ok decoded).imp fun _ _ ⟨member, read⟩ =>
+        ⟨by simpa using List.all_eq_true.mp List.all_takeWhile _ member,
+          Codec.encode_decode (mapError_ok_iff.mp read)⟩
+    refine ⟨_, _, List.takeWhile_append_dropWhile.symm, bals, listed, fun entry first => ?_,
+      folded, counted⟩
+    -- The rest starts with the first entry that is not kept, which is the empty string.
+    have stopped := List.head?_dropWhile_not (fun entry : Encoded => entry.item != .bytes .empty)
+      lists
+    rw [Option.mem_def.mp first] at stopped
+    simpa using stopped
+  · rintro ⟨front, rest, same, bals, listed, gap, folded, counted⟩
+    have before : listsBeforeGap lists = front := by
+      rw [same]
+      refine List.takeWhile_append_of_head? (fun entry member => ?_) fun entry first => ?_
+      · obtain ⟨_, -, present, -⟩ := exists_mem_of_forall₂ listed member
+        simpa using present
+      · simpa using gap entry first
+    refine ⟨bals, ?_, folded, counted⟩
+    rw [before]
+    exact mapM_eq_ok_iff.mpr ⟨listed.length_eq.symm, fun i inside => mapError_ok_iff.mpr
+      (Codec.decode_encode ((List.forall₂_iff_get.mp listed).2 i inside _).2)⟩
+
+/-- An entry of a checked answer that is not the empty string has the hash at its position. -/
+private theorem hash_of_accessListsAnswer {i : Nat} {entry : Encoded}
+    -- The answer passes the check against the hashes.
+    (checked : accessListsAnswer expected lists)
+    -- The entry stands at the position `i` of the answer.
+    (sent : lists[i]? = some entry)
+    -- It is not the empty string, which stands for an absent list.
+    (present : entry.item ≠ .bytes .empty) :
+    -- The hash at that position is the hash of its bytes.
+    expected[i]? = some (keccak256 entry.bytes) := by
+  obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp sent
+  obtain ⟨short, each⟩ := accessListsAnswer_eq_true_iff.mp checked
+  have inHashes := Nat.lt_of_lt_of_le inside short
+  exact List.getElem?_eq_some_iff.mpr
+    ⟨inHashes, ((each i inside inHashes).resolve_left present).symm⟩
+
+/-- From Glamsterdam, an accepted answer updates the part of the state that a node holds.
+
+For valid blocks with the hashes in their headers, that part agrees with the state after them.
+
+Or the answer holds a collision with the list that one of these blocks built. -/
+theorem _root_.EthLib.Execution.Blocks.ChainRunTo.agreesOn_of_catchUp
+    -- The chains before and after a run of blocks, and these blocks.
+    {chain last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- The new state of the node, the held addresses and the held slots.
+    {next : State} {account : Address → Prop} {slot : Address → Bytes32 → Prop}
+    -- The node accepts the answer, and moves over as many blocks as the run has.
+    (caught : catchUp state expected lists = .ok (next, blocks.length))
+    -- Each block is from Glamsterdam or later, and the node has the hash in its header.
+    (hashes : ∀ (i : Nat) (fork : Fork) (block : Block fork Transaction),
+      blocks[i]? = some ⟨fork, block⟩ → ∃ hFork : .glamsterdam ≤ fork,
+        expected[i]? = some (block.header.blockAccessListHash hFork))
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRunTo chain blocks last)
+    -- Assumed of the state before the run, as on mainnet: no account is empty.
+    (noEmpty : chain.state.NoEmptyAccount)
+    -- Assumed there, as in any state trie: no empty or absent account holds a nonzero word.
+    (noStorage : EmptyAccountsHoldNoStorage
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- Assumed there, as on mainnet: each code read has its hash.
+    (hcode : ∀ hash code,
+      (TransactionState.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getCode hash = .ok code →
+        keccak256 code = hash)
+    -- Assumed there, as on mainnet: no account with nonce 0 has the code hash of a delegation.
+    (hdelegations : DelegationsHaveNonce (.ofBlock
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }))
+    -- Assumed of each block: an account whose storage it wipes had a nonce or code, or no storage.
+    (hwipes : ∀ i fork (block : Block fork Transaction) before, blocks[i]? = some ⟨fork, block⟩ →
+      ChainRunTo chain (blocks.take i) before →
+      ∀ hashes output, recentHashes before.recent = .ok hashes →
+        applyBody before.config (blockEnvironment before.config hashes block.header) block
+          { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+            storageClears := ∅ } = .ok output →
+        ∀ address ∈ output.block.storageClears, WipeAllowed before.state address)
+    -- Each held slot is at a held address.
+    (owned : ∀ address key, slot address key → account address)
+    -- The state of the node agrees with the state before the run on the held part.
+    (agrees : state.AgreesOn account slot chain.state) :
+    -- Case 1: its new state agrees with the state after the run on the same part.
+    next.AgreesOn account slot last.state ∨
+      -- Case 2: the answer holds a Keccak-256 collision with the list of one of the blocks.
+      AnswerCollides chain blocks lists := by
+  obtain ⟨checked, front, rest, bals, rfl, given, -, rfl, count⟩ := catchUp_eq_ok_iff.mp caught
+  -- Each applied list encodes to the bytes of its entry, which have the hash at its position.
+  have encoded (i : Nat) (inside : i < bals.length) : ∃ entry, (front ++ rest)[i]? = some entry ∧
+      Codec.encode bals[i] = .ok entry.bytes ∧ expected[i]? = some (keccak256 entry.bytes) := by
+    have inFront : i < front.length := given.length_eq ▸ inside
+    obtain ⟨present, bytes⟩ := (List.forall₂_iff_get.mp given).2 i inFront inside
+    have sent : (front ++ rest)[i]? = some front[i] := by
+      rw [List.getElem?_append_left inFront, List.getElem?_eq_getElem inFront]
+    exact ⟨_, sent, bytes, hash_of_accessListsAnswer checked sent present⟩
+  have listed : List.Forall₂ (fun bal entry => ∃ hFork : .glamsterdam ≤ entry.1,
+      BlockAccessList.hash bal = .ok (entry.2.header.blockAccessListHash hFork)) bals blocks := by
+    refine List.forall₂_iff_get.mpr ⟨count, fun i inside inRun => ?_⟩
+    obtain ⟨entry, -, bytes, hash⟩ := encoded i inside
+    obtain ⟨hFork, header⟩ := hashes i _ _ (List.getElem?_eq_getElem inRun)
+    exact ⟨hFork, bind_ok_iff.mpr
+      ⟨_, bytes, congrArg Except.ok (Option.some.inj (hash.symm.trans header))⟩⟩
+  refine (run.agreesOn_foldl_applyAccessList noEmpty noStorage hcode hdelegations listed hwipes
+    owned agrees).imp_right ?_
+  rintro ⟨i, fork, block, bal, before, found, applied, first, recent, output, bytes, built, hrecent,
+    hbody, hbytes, hbuilt, collided⟩
+  obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp applied
+  obtain ⟨entry, sent, same, -⟩ := encoded i inside
+  cases same.symm.trans hbytes
+  exact ⟨i, fork, block, entry, before, recent, output, built, found, sent, first, hrecent, hbody,
+    hbuilt, collided⟩
+
+/-- A checked answer for valid blocks from Glamsterdam is refused only when it holds a collision.
+
+The hashes of the check must be those in the headers of these blocks.
+
+After the check, the only reason left to refuse is an entry that encodes no list. -/
+theorem _root_.EthLib.Execution.Blocks.ChainRunTo.answerCollides_of_catchUp
+    -- The chains before and after a run of blocks, these blocks, and an error.
+    {chain last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
+    {error : CatchUpError}
+    -- The answer passes the check against the hashes.
+    (checked : accessListsAnswer expected lists)
+    -- The node refuses the answer.
+    (refused : catchUp state expected lists = .error error)
+    -- The run has a block for each entry before the first list that the peer does not have.
+    (covered : (listsBeforeGap lists).length ≤ blocks.length)
+    -- Each block is from Glamsterdam or later, and the node has the hash in its header.
+    (hashes : ∀ (i : Nat) (fork : Fork) (block : Block fork Transaction),
+      blocks[i]? = some ⟨fork, block⟩ → ∃ hFork : .glamsterdam ≤ fork,
+        expected[i]? = some (block.header.blockAccessListHash hFork))
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRunTo chain blocks last) :
+    -- The answer holds a Keccak-256 collision with the list of one of the blocks.
+    AnswerCollides chain blocks lists := by
+  -- The answer passes the check, so some entry before the gap does not decode.
+  have failed : (listsBeforeGap lists).mapM (fun entry => (Codec.decode (α := BlockAccessList)
+      entry.bytes).mapError CatchUpError.decoding) = .error error := by
+    simp only [catchUp, ensure, checked, ↓reduceIte, bind, Except.bind] at refused
+    split at refused
+    · rename_i failed
+      cases refused
+      exact failed
+    · cases refused
+  obtain ⟨i, inside, undecoded, -⟩ := mapM_error failed
+  obtain ⟨_, undecoded, -⟩ := mapError_eq_error_iff.mp undecoded
+  have front : listsBeforeGap lists <+: lists := List.takeWhile_prefix _
+  have sent : lists[i]? = some (listsBeforeGap lists)[i] := by
+    rw [front.getElem inside, List.getElem?_eq_getElem]
+  have hash := hash_of_accessListsAnswer checked sent
+    (by simpa using List.all_eq_true.mp List.all_takeWhile _ (List.getElem_mem inside))
+  have found := List.getElem?_eq_getElem (Nat.lt_of_lt_of_le inside covered)
+  obtain ⟨before, _, _, first, transition, -⟩ := run.exists_split found
+  obtain ⟨hFork, header⟩ := hashes i _ _ found
+  obtain ⟨recent, output, hrecent, hbody, hhash⟩ := stateTransition_accessList hFork transition
+  obtain ⟨built, hbuilt, hashed⟩ := bind_ok_iff.mp hhash
+  refine ⟨i, _, _, _, before, recent, output, built, found, sent, first, hrecent, hbody, hbuilt,
+    fun same => ?_, (Option.some.inj (hash.symm.trans header)).trans (Except.ok.inj hashed).symm⟩
+  -- The encoding of the built list decodes, and the bytes of the entry do not.
+  dsimp only at same
+  rw [same, Codec.decode_encode hbuilt] at undecoded
+  cases undecoded
+
+/-- When each entry encodes the list that its block builds, the collision case fails. -/
+theorem not_answerCollides_of_built {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- Each entry is the encoding of the list that its block builds after the blocks before it.
+    (built : ∀ i fork (block : Block fork Transaction) entry before hashes output,
+      blocks[i]? = some ⟨fork, block⟩ → lists[i]? = some entry →
+      ChainRunTo chain (blocks.take i) before → recentHashes before.recent = .ok hashes →
+      applyBody before.config (blockEnvironment before.config hashes block.header) block
+        { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ } = .ok output →
+        Codec.encode output.body.accessListBuilder.build = .ok entry.bytes) :
+    -- The answer holds no collision with the list of a block of the run.
+    ¬AnswerCollides chain blocks lists := by
+  rintro ⟨i, fork, block, entry, before, hashes, output, bytes, found, sent, first, hhashes, hbody,
+    hbytes, distinct, -⟩
+  cases (built i fork block entry before hashes output found sent first hhashes hbody).symm.trans
+    hbytes
+  exact distinct rfl
+
+end EthLib.Execution.Network
