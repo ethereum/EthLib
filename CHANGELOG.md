@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, two states with the same accounts and words pass the same runs of blocks, if both hold their codes (`chainRun_iff_of_agreesOn`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+- In Lean, from Glamsterdam, two states with the same accounts and words pass the same runs of blocks, if both hold their codes (`chainRun_iff_of_agreesOn`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7326](https://github.com/ethereum/EthLib/pull/7326)).
   Each state must hold the code of each account, and each of its codes must match its hash.
   The only other case is a Keccak-256 collision of two codes.
   A code that no account has can be missing in one of the states, as in a node after its sync over snap/2.
