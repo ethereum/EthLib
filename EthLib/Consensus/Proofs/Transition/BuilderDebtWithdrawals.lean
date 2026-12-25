@@ -487,7 +487,7 @@ theorem BuilderDebtSettled.processWithdrawals
     simpa only [paymentAt, payments] using holds.laterEmpty position later
 
 /-- From Gloas, the withdrawals of a block keep all of each builder but its balance. -/
-theorem processWithdrawals_builders {gloas : .glamsterdam ≤ fork}
+theorem processWithdrawals_builders_balanceOnly {gloas : .glamsterdam ≤ fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) :
     (after.builders gloas).data.map (fun builder => { builder with balance := 0 }) =
@@ -500,7 +500,8 @@ theorem processWithdrawals_builders_size {gloas : .glamsterdam ≤ fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) :
     (after.builders gloas).data.size = (state.builders gloas).data.size := by
-  simpa using congrArg Array.size (processWithdrawals_builders (gloas := gloas) computed)
+  simpa using
+    congrArg Array.size (processWithdrawals_builders_balanceOnly (gloas := gloas) computed)
 
 /-- From Gloas, the withdrawals of a block keep the key of each builder. -/
 theorem processWithdrawals_builderKeys {gloas : .glamsterdam ≤ fork}
@@ -509,7 +510,7 @@ theorem processWithdrawals_builderKeys {gloas : .glamsterdam ≤ fork}
     ((after.builders gloas).data[i]?).map (·.pubkey) =
       ((state.builders gloas).data[i]?).map (·.pubkey) := by
   simpa [Function.comp_def] using congrArg (fun builders => (builders[i]?).map (·.pubkey))
-    (processWithdrawals_builders (gloas := gloas) computed)
+    (processWithdrawals_builders_balanceOnly (gloas := gloas) computed)
 
 /-- From Gloas, the expected withdrawals take from each registered builder at most its balance. -/
 theorem BuilderDebtSettled.withdrawnFrom_le

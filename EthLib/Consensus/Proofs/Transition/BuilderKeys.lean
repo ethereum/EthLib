@@ -134,7 +134,7 @@ theorem addBuilderToRegistry
     simpa [builderKeys, Array.toList_push] using lawful.appended (held gloas) fresh signed
 
 /-- A step of the registry keeps a law of new keys, since only a new key joins it. -/
-theorem of_registryStep
+theorem _root_.EthLib.Consensus.BuilderKeyLaw.of_registryStep
     -- The law holds for the empty list and is kept by each new key with an accepted signature.
     (lawful : BuilderKeyLaw config checks law) {epoch : Epoch} {before after : Array Builder}
     -- A step leads from the builders `before` to the builders `after`.
@@ -171,8 +171,8 @@ theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
     {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BuilderKeysHold law after :=
-  fun gloas => of_registryStep lawful
-    ⟨_, (builderDepositSteps_processBuilderDepositRequest computed).to_reflTransGen, rfl⟩
+  fun gloas => lawful.of_registryStep
+    ⟨_, (builderDepositStep_processBuilderDepositRequest computed).to_reflTransGen, rfl⟩
     (held gloas)
 
 /-- A builder exit request keeps the law. -/
@@ -192,7 +192,7 @@ theorem processParentExecutionPayload (lawful : BuilderKeyLaw config checks law)
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BuilderKeysHold law after :=
   fun gloas =>
-    of_registryStep lawful (builderRegistryStep_processParentExecutionPayload computed) (held gloas)
+    lawful.of_registryStep (builderRegistryStep_processParentExecutionPayload computed) (held gloas)
 
 /-- A block keeps a law of new keys. -/
 theorem processBlock (lawful : BuilderKeyLaw config checks law)
@@ -200,7 +200,7 @@ theorem processBlock (lawful : BuilderKeyLaw config checks law)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
     BuilderKeysHold law after :=
-  fun gloas => of_registryStep lawful (builderRegistryStep_processBlock gloas computed) (held gloas)
+  fun gloas => lawful.of_registryStep (builderRegistryStep_processBlock gloas computed) (held gloas)
 
 /-- Onboarding one pending deposit keeps a law of new keys. -/
 theorem onboardDeposit (lawful : BuilderKeyLaw config checks law)

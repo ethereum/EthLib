@@ -12,7 +12,9 @@ The payout address of a builder receives the balance that is left once it has ex
 
 From Gloas, a block runs deposits of builders, then writes only balances and withdrawable epochs.
 
-A builder is replaced only by a deposit for a new key, and only once its balance is 0.
+A deposit of a new builder replaces a builder only once its balance is 0.
+
+With at least two slots in an epoch, the new builder has another key.
 
 [EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups
 -/
@@ -200,7 +202,7 @@ private theorem balance_eq_zero_of_topUp {old amount balance : Gwei}
   exact UInt64.toNat_inj.mp (by simp at sum ⊢; omega)
 
 /-- A builder deposit request is at most one deposit on the builders of the registry. -/
-theorem builderDepositSteps_processBuilderDepositRequest {state after : BeaconState preset fork}
+theorem builderDepositStep_processBuilderDepositRequest {state after : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     Relation.ReflGen (BuilderDepositStep config checks (getCurrentEpoch state))
@@ -286,7 +288,7 @@ theorem builderRegistryStep_processParentExecutionPayload {state after : BeaconS
       Relation.ReflTransGen (BuilderDepositStep config checks (getCurrentEpoch state))
         (state.builders gloas).data (s.builders gloas).data)
     (fun _ _ _ held ok => by
-      have more := (builderDepositSteps_processBuilderDepositRequest ok).to_reflTransGen
+      have more := (builderDepositStep_processBuilderDepositRequest ok).to_reflTransGen
       rw [getCurrentEpoch, held.1] at more
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact ⟨held.1, held.2.trans more⟩)
@@ -315,7 +317,7 @@ theorem builderRegistryStep_processBlock
     rfl
   -- After the header, only the withdrawals write builders, and they write only balances.
   have paid := congrArg (Array.map Builder.registration)
-    (processWithdrawals_builders (gloas := gloas) withdrawnOk)
+    (processWithdrawals_builders_balanceOnly (gloas := gloas) withdrawnOk)
   simp only [Array.map_map, header] at paid
   refine ⟨deposited, deposits, Eq.trans ?_ kept⟩
   rw [afterFrame.builders, processOperations_builders gloas operatedOk, votedFrame.builders,
@@ -425,6 +427,8 @@ theorem getBuildersSweepWithdrawals_address_of_chainSteps
     {withdrawal : Withdrawal} (member : withdrawal ∈ swept) :
     -- It names a builder index, with the builder flag set.
     ∃ index, withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex index ∧
+      -- The last registry holds a builder at that index.
+      (∃ holder, getBuilder last.state later index = .ok holder) ∧
       -- For the builder at that index of the first registry, one of two things holds.
       ∀ builder, (first.state.builders gloas).data[index.toNat]? = some builder →
         -- The withdrawal pays its address, or a step of the chain replaced it.
@@ -432,7 +436,7 @@ theorem getBuildersSweepWithdrawals_address_of_chainSteps
           BuilderReplaced config checks first last index.toNat builder := by
   obtain ⟨index, holder, named, holderOk, pays⟩ :=
     getBuildersSweepWithdrawals_address computed withdrawal member
-  refine ⟨index, named, fun builder found =>
+  refine ⟨index, named, ⟨holder, holderOk⟩, fun builder found =>
     (builder_kept_or_replaced_of_chainSteps chain gloas later found).imp_left ?_⟩
   rintro ⟨_, _, read⟩
   rw [getBuilder_eq_ok_iff.mp holderOk] at read

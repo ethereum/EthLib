@@ -13978,12 +13978,11 @@ By `keyValidatePoint_of_isValidDepositMessageSignature`, a signature that either
 A new builder may take the position of a builder whose withdrawable epoch is at most the current epoch and whose balance is zero, and then that position holds the new key.
 Every other step keeps the key at each position of the builder registry.
 Top-ups, exits and withdrawals write only other fields of a builder.
-Validity needs no other check of those two steps.
+For validity the proof needs no other check of those two steps.
 It does not need the builder credential prefix, or the lookup `findBuilderByPubkey`: a key that names no builder needs only the signature, and a known key stays as it is.
-It does not depend on which position `addBuilderToRegistry` picks (`getIndexForNewBuilder`, `isReusableBuilder`).
-It does not depend on the 64-bit overflow checks of the index, the balance and the withdrawable epoch of a top-up.
-It does not depend on the amount; neither step checks a minimum.
-In the upgrade it does not depend on whether the key names a validator or a pending deposit kept so far.
+It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBuilder`, `isReusableBuilder`), or the 64-bit overflow checks of the index, the balance and the withdrawable epoch of a top-up.
+It does not read the amount; neither step checks a minimum.
+In the upgrade it does not read whether the key names a validator or a pending deposit kept so far.
 No theorem proves the converse: that a builder registry whose keys pass validation comes from such a run.
 
 `BuilderKeysDistinct` (same file) states that no two builders of the registry share a key.
@@ -13995,7 +13994,7 @@ So the new key differs from every key of the registry, whether it takes a reused
 A reused position drops the key it held, so the keys are distinct within each state but not tied to positions.
 Along a run, a position may hold several keys in turn.
 A dropped key may return at another position, through a new deposit whose signature the check accepts.
-This result does not depend on the signature check, so it holds with every setting of the checks.
+This proof does not read the signature check, so it holds with every setting of the checks.
 Both results come from one induction over the run, `Run.builderKeysHold`, for any law of the list of keys that the empty list meets and a new key keeps (`BuilderKeyLaw`).
 A new key is one that the list lacks, with a deposit signature that the check accepts.
 For a block, that induction and the theorems on the payout address below share one relation, `BuilderRegistryStep` (`Consensus/Proofs/Transition/BuilderRegistry.lean`).

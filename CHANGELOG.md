@@ -49,6 +49,7 @@ Not yet released.
   `getBuildersSweepWithdrawals_address` (new, `Consensus/Proofs/Transition/Withdrawals.lean`) proves that the sweep of builders pays each builder at its payout address.
   `getBuildersSweepWithdrawals_address_of_chainSteps` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) joins the two for the sweep of a state of the chain.
   `BuilderRegistryStep` (new, same file) states what a block does to the registry of builders, and the proofs on the keys of builders now read it.
+  `processWithdrawals_builders_balanceOnly` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) proves that the withdrawals of a block write only the balances of builders.
   No existing public statement changes.
 
 - In Lean, a call from a sender at the nonce `2^64 - 1` makes the whole `eth_simulateV1` request return an error ([#7295](https://github.com/ethereum/EthLib/pull/7295)).
