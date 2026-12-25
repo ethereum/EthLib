@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, along a run within one fork, Gloas or later, queued builder withdrawals are charged after a bounded number of blocks on a full parent (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, along a run within one fork, Gloas or later, queued builder withdrawals are charged after a bounded number of blocks on a full parent ([#7305](https://github.com/ethereum/EthLib/pull/7305), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Run.chargedWithdrawals_of_queued` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives each of the first entries of the queue its own charged withdrawal, in order, once enough blocks of a run build on a full parent.
   Those entries have then left the queue.
   Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries, 15 on mainnet, or all entries if there are fewer.
