@@ -584,8 +584,10 @@ theorem Reachable.statesKeepBidHashes
     exact ⟨anchorBlock, rfl, found ▸ anchorHashes⟩
   · simp [same] at found
 
-/-- From Gloas, a block run on the state of its parent builds on a hash of the parent's bid. -/
-private theorem bidParentHash_of_stateTransition
+/-- From Gloas, a block builds on a hash of a bid that the state before it names.
+
+That bid is called the bid of the parent here, as in the state after the parent block. -/
+theorem bidParentHash_of_stateTransition
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- The checks, the engine, the block, the states before and after it, and the parent block.
