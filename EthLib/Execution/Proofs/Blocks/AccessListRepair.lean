@@ -406,6 +406,54 @@ theorem ChainRunTo.same_foldl_applyAccessList
 
 /-! ## A reorganization past the pivot block -/
 
+/-- For any lists, the accounts and the slots to fetch are those that the fetch rule names. -/
+theorem mem_entriesToFetch_iff (old new : List BlockAccessList) :
+    -- An account is among them exactly when the rule names its nonce, its balance or its code.
+    (∀ address, address ∈ (entriesToFetch old new).1 ↔
+      needsFetch old new (.nonce address) ∨ needsFetch old new (.balance address) ∨
+        needsFetch old new (.code address)) ∧
+      -- A slot is among them exactly when the rule names it.
+      ∀ address key, (address, key) ∈ (entriesToFetch old new).2 ↔
+        needsFetch old new (.slot address key) := by
+  -- Some list of the old fork writes a field that the rule names.
+  have written {field : StateField} (needed : needsFetch old new field) :
+      ∃ bal ∈ old, bal.writes field := by
+    simp only [needsFetch, Bool.and_eq_true, List.any_eq_true] at needed
+    exact needed.1
+  -- The entry that such a list has for an address is an entry of the old fork.
+  have listed {bal : BlockAccessList} {address : Address} {changes : AccountChanges}
+      (member : bal ∈ old) (found : bal.find? (·.address = address) = some changes) :
+      changes ∈ old.flatten ∧ changes.address = address :=
+    ⟨List.mem_flatten.mpr ⟨bal, member, List.mem_of_find?_eq_some found⟩,
+      by simpa using List.find?_some found⟩
+  constructor
+  · intro address
+    simp only [entriesToFetch, List.mem_eraseDups, List.mem_filter, List.any_cons, List.any_nil,
+      Bool.or_false, Bool.or_eq_true]
+    refine and_iff_right_of_imp fun needed => ?_
+    rcases needed with needed | needed | needed
+    all_goals
+      obtain ⟨bal, member, writes⟩ := written needed
+      obtain ⟨changes, found, -⟩ := (Option.any_eq_true _ _).mp writes
+      exact List.mem_map.mpr ⟨changes, listed member found⟩
+  · intro address key
+    simp only [entriesToFetch, List.mem_eraseDups, List.mem_filter]
+    refine and_iff_right_of_imp fun needed => ?_
+    obtain ⟨bal, member, writes⟩ := written needed
+    obtain ⟨slotChanges, bound, -⟩ := (Option.any_eq_true _ _).mp writes
+    obtain ⟨changes, found, held⟩ := Option.bind_eq_some_iff.mp bound
+    obtain ⟨inOld, rfl⟩ := listed member found
+    -- The number of the key in the list gives back its 32 bytes.
+    have same : slotChanges.slot = U256.fromBeBytes key := by simpa using List.find?_some held
+    refine List.mem_flatMap.mpr ⟨changes, inOld,
+      List.mem_map.mpr ⟨slotChanges, List.mem_of_find?_eq_some held, ?_⟩⟩
+    rw [same, U256.toBeBytes_fromBeBytes]
+
+/-- Each account and each slot to fetch comes once. -/
+theorem nodup_entriesToFetch (old new : List BlockAccessList) :
+    (entriesToFetch old new).1.Nodup ∧ (entriesToFetch old new).2.Nodup :=
+  ⟨(nodup_eraseDups _).filter _, (nodup_eraseDups _).filter _⟩
+
 /-- From Glamsterdam, the lists of the new fork give a field its value at the new pivot.
 
 A field that none of them writes must come from the old pivot, the ancestor or the new pivot.

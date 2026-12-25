@@ -7307,6 +7307,22 @@ Not yet released.
 
 ### Additions
 
+- In C and Python, `entries_to_fetch` (new, `ethlib.execution.network.snap`) gives what a node on snap/2 fetches again after a reorganization past its pivot block.
+  It takes the block access lists of the old fork and of the new fork, which blocks have from Glamsterdam.
+  The lists of each fork start after the common ancestor, and end at the pivot of that fork.
+  The result is the addresses of the accounts, then each slot as its address and its key.
+  It is that of `entriesToFetch` in Lean (new, `Execution/Blocks/ApplyAccessList.lean`), which follows the fetch rule `needsFetch`.
+  For any lists, an account is in the result exactly when the rule names its nonce, its balance or its code.
+  A slot is in the result exactly when the rule names it (`mem_entriesToFetch_iff`, new, `Execution/Proofs/Blocks/AccessListRepair.lean`).
+  So an account that both forks write is in the result if only the old fork writes one of these three fields.
+  Each entry comes once (`nodup_entriesToFetch`, new, same file).
+  A slot can come without its account, while a node checks it against the storage root of that account at the new pivot.
+  An account that only the old fork creates comes with its slots, though none of them exists at the new pivot.
+  A list that does not decode raises `SnapError` with code 10, and an argument that does not read raises it with code 0.
+  The C symbol is `eth_snap_entries_to_fetch`, from `entriesToFetchExport` over `entriesToFetchOf` (new, `Execution/Exports/SnapCatchUp.lean`).
+  The caller checks each list against the hash in its header.
+  No existing statement changes.
+
 - In Lean, `serveBlocksByHead` (new, `Consensus/ReqResp/Serving.lean`) answers a request for blocks by head, a protocol of Fulu, with the held blocks along the ancestry of the requested root ([#7322](https://github.com/ethereum/EthLib/pull/7322)).
   It stops at the count, the Deneb request limit, a block the node lacks, a block whose root or slot breaks the chain, or an ancestor below the epochs of block requests.
   `blockRequestWindowStart` (new, same file) gives the first slot of those epochs, and `requiredEarliestSlot` now uses it, with the same answers.

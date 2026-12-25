@@ -155,4 +155,23 @@ def needsFetch (old new : List BlockAccessList) (field : StateField) : Bool :=
   -- The node fetches the account of a named nonce, balance or code, and a named slot.
   old.any (·.writes field) && !new.any (·.writes field)
 
+/-- The accounts and the slots that EthLib has a node on snap/2 fetch again after a reorganization.
+
+The node deletes them first, and some of them do not exist at the new pivot.
+
+An account stands for its nonce, balance and code, since [snap][snap] serves whole accounts.
+
+Each entry comes once, in the order in which the lists of the old fork name them.
+
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01 -/
+def entriesToFetch (old new : List BlockAccessList) : List Address × List (Address × Bytes32) :=
+  let accounts := old.flatten.map (·.address)
+  let slots := old.flatten.flatMap fun changes =>
+    -- The key is a number in the list, and its 32 big-endian bytes in the state.
+    changes.storageChanges.map fun slotChanges => (changes.address, slotChanges.slot.toBeBytes)
+  -- A list names each field that it writes, so the rule holds for no other account or slot.
+  (accounts.eraseDups.filter fun address =>
+      [StateField.nonce address, .balance address, .code address].any (needsFetch old new),
+    slots.eraseDups.filter fun (address, key) => needsFetch old new (.slot address key))
+
 end EthLib.Execution.Blocks

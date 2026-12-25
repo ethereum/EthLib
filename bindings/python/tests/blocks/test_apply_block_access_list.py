@@ -1,5 +1,6 @@
 """A block access list applied to a state, against the state that the block gives."""
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -33,12 +34,14 @@ CHAIN = [
 STATE_ROOT, ACCESS_LIST_HASH = 3, 21
 
 
-def _lists(chain_config: dict[str, object], accounts: bytes) -> list[bytes]:
+def _lists(
+    chain_config: dict[str, object], accounts: bytes, chain: Sequence[tuple[str, bytes]] = CHAIN
+) -> list[bytes]:
     """The list of each block after the genesis, in RLP form, from a node that runs the chain."""
-    head = block_hash(CHAIN[-1])
-    requests = [request_text("debug_getRawBlockAccessList", [hex(n)]) for n in range(1, len(CHAIN))]
+    head = block_hash(chain[-1])
+    requests = [request_text("debug_getRawBlockAccessList", [hex(n)]) for n in range(1, len(chain))]
     texts = rpc.serve(
-        chain_config, accounts, CHAIN, (head, head, head), 1, requests, check_seal=False
+        chain_config, accounts, chain, (head, head, head), 1, requests, check_seal=False
     )
     results = [as_str(parse(text), "result") for text in texts if text is not None]
     return [bytes.fromhex(result.removeprefix("0x")) for result in results]

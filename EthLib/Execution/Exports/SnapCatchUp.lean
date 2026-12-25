@@ -7,11 +7,11 @@ public import EthLib.Execution.Network.SnapCatchUp
 /-!
 # `Exports.SnapCatchUp`
 
-The C-ABI export of the catch-up on snap/2, callable from the Python C extension.
+The C-ABI exports of the catch-up on snap/2, and of what to fetch after a reorganization.
 
 The state takes the form of the state root export, and the answer is its BlockAccessLists data.
 
-Data of another form has code 2, and a refused answer has the code of its fault.
+Data of another form has code 2, and a refused answer or list has the code of its fault.
 
 Any other argument that does not read has code 0.
 -/
@@ -22,7 +22,7 @@ namespace EthLib.Execution.Network.Snap.Exports
 
 open EthLib.Exports (ExportError Result PyValue UnreadArgument oneLine pyExport toResult)
 
-/-- A refused answer with block access lists reaches Python with its code, on one line. -/
+/-- A refused answer or list reaches Python with its code, on one line. -/
 instance : ExportError CatchUpError where
   code := CatchUpError.code
   message := oneLine
@@ -59,5 +59,33 @@ It returns the state root, the accounts of the state as RLP, and the number of l
 @[export eth_snap_catch_up]
 def catchUpExport (args : PyValue) : Result PyValue :=
   pyExport catchUpOf args
+
+/-- Give the accounts and the slots that a node on snap/2 fetches after a reorganization.
+
+It takes the block access lists of the old fork and of the new fork. -/
+def entriesToFetchOf (args : List ByteArray × List ByteArray) :
+    Result (List Base.Address × List (Base.Address × Base.Bytes32)) := do
+  let (old, new) := args
+  -- A list that does not decode has the error code of such an entry in an answer.
+  let decoded (lists : List ByteArray) : Result (List Blocks.BlockAccessList) :=
+    toResult "access lists rejected" <| lists.mapM fun bal =>
+      (Serialization.Rlp.Codec.decode bal).mapError CatchUpError.decoding
+  return Blocks.entriesToFetch (← decoded old) (← decoded new)
+
+/-- Give the accounts and the slots that a node on snap/2 fetches after a reorganization.
+
+The access lists of each fork start after the common ancestor, and end at the pivot of that fork.
+
+The caller checks each list against its header, and fetches before the new fork's lists apply.
+
+It deletes each slot first, and it also asks for the account of each slot at the new pivot. -/
+@[export eth_snap_entries_to_fetch]
+def entriesToFetchExport (args : PyValue) : Result PyValue :=
+  -- A slot that is absent at the new pivot comes in no answer, so the old word has to go first.
+  --
+  -- A slot is checked against the storage root of its account, and no list holds a storage root.
+  --
+  -- An account that does not exist there goes with its storage, so ask for none of its slots.
+  pyExport entriesToFetchOf args
 
 end EthLib.Execution.Network.Snap.Exports

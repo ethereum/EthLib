@@ -321,7 +321,7 @@ class EthWireError(EthLibError, ValueError):
 
 
 class SnapError(EthLibError, ValueError):
-    """A snap message or answer was rejected, with its error code, or 0 for a bad argument."""
+    """A snap message, answer or list was rejected, with its code, or 0 for a bad argument."""
 
 
 class Era1Error(EthLibError, ValueError):
