@@ -282,10 +282,15 @@ private theorem ChainRunTo.rebuiltBy {chain last : BlockChain}
         ∀ address ∈ output.block.storageClears, WipeAllowed before.state address) :
     -- Case 1: each list rebuilds the state after its block from the state before it.
     RebuiltBy chain.state bals last.state ∨
-      -- Case 2: at some position of the run, the list collides with the one that the block built.
+      -- Case 2: take a position `i` of the run, with the block `block`.
       ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
-        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧ bals[i]? = some bal ∧
-        ChainRunTo chain (blocks.take i) before ∧ CollidesWithBuilt before block bal := by
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        -- The list given for that block is `bal`.
+        bals[i]? = some bal ∧
+        -- The blocks before it lead from the first chain to `before`.
+        ChainRunTo chain (blocks.take i) before ∧
+        -- That list and the one that the block built on `before` are a Keccak-256 collision.
+        CollidesWithBuilt before block bal := by
   induction run generalizing bals with
   | nil => cases hbals; exact .inl (.nil _)
   | @cons chain _ _ _ post _ checkSeal transition tail ih =>
@@ -387,10 +392,15 @@ theorem ChainRunTo.same_foldl_applyAccessList
       (∃ bal ∈ bals, address ∈ bal.map (·.address)) → KeepsSlot chain.state state address key) :
     -- Case 1: after the lists, the field has its value after the run.
     field.Same (bals.foldl applyAccessList state) last.state ∨
-      -- Case 2: at some position of the run, the list collides with the one that the block built.
+      -- Case 2: take a position `i` of the run, with the block `block`.
       ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
-        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧ bals[i]? = some bal ∧
-        ChainRunTo chain (blocks.take i) before ∧ CollidesWithBuilt before block bal :=
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        -- The list given for that block is `bal`.
+        bals[i]? = some bal ∧
+        -- The blocks before it lead from the first chain to `before`.
+        ChainRunTo chain (blocks.take i) before ∧
+        -- That list and the one that the block built on `before` are a Keccak-256 collision.
+        CollidesWithBuilt before block bal :=
   (run.rebuiltBy noStorage (.start hcode hdelegations) hbals hwipes).imp_left fun lists =>
     lists.same_foldl_applyAccessList kept held
 
@@ -400,9 +410,7 @@ theorem ChainRunTo.same_foldl_applyAccessList
 
 A field that none of them writes must come from the old pivot, the ancestor or the new pivot.
 
-If it comes from the old pivot, the rule must not name it.
-
-A node may fetch more than the rule names, such as a whole account, at the new pivot.
+If it comes from the old pivot, the fetch rule of EthLib must not name it.
 
 A slot has a condition on its account, and the only other case is a collision of a list. -/
 theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
@@ -447,10 +455,10 @@ theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
         ∀ address ∈ output.block.storageClears, WipeAllowed before.state address)
     -- Take a field that no list of the new fork writes.
     --
-    -- `state` holds it from the old pivot, and the rule does not name it.
+    -- `state` holds it from the old pivot, and the fetch rule of EthLib does not name it.
     (kept : (∀ bal ∈ bals, ¬bal.writes field) →
       field.Same state pivot.state ∧ needsFetch oldBals bals field = false ∨
-        -- Or `state` holds it from the ancestor or from the new pivot.
+        -- Or `state` holds it from the ancestor or from the new pivot, where a node fetches it.
         field.Same state ancestor.state ∨ field.Same state last.state)
     -- Take a slot at an address that some list of the new fork names.
     --
@@ -460,11 +468,16 @@ theorem ChainRunTo.same_foldl_applyAccessList_of_reorg
         KeepsSlot ancestor.state state address key) :
     -- Case 1: after the new lists, the field has its value at the new pivot.
     field.Same (bals.foldl applyAccessList state) last.state ∨
-      -- Case 2: on one of the forks, a list collides with the one that its block built.
+      -- Case 2: take one of the forks, and a position `i` of it, with the block `block`.
       ∃ run ∈ [(oldBlocks, oldBals), (blocks, bals)], ∃ (i : Nat) (fork : Fork)
         (block : Block fork Transaction) (bal : BlockAccessList) (before : BlockChain),
-        run.1[i]? = some ⟨fork, block⟩ ∧ run.2[i]? = some bal ∧
-        ChainRunTo ancestor (run.1.take i) before ∧ CollidesWithBuilt before block bal := by
+        run.1[i]? = some ⟨fork, block⟩ ∧
+        -- The list given for that block is `bal`.
+        run.2[i]? = some bal ∧
+        -- The blocks before it lead from the ancestor to `before`.
+        ChainRunTo ancestor (run.1.take i) before ∧
+        -- That list and the one that the block built on `before` are a Keccak-256 collision.
+        CollidesWithBuilt before block bal := by
   have ready := RebuildReady.start hcode hdelegations
   rcases old.rebuiltBy noStorage ready hold (hwipes _ List.mem_cons_self) with oldLists | collided
   · rcases new.rebuiltBy noStorage ready hbals (hwipes _ (.tail _ List.mem_cons_self)) with

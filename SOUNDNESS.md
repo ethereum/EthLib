@@ -14864,7 +14864,7 @@ From Glamsterdam, whatever a field held before, it is right after the lists of a
 A field that no list writes must be right before the run.
 A field is a nonce, a balance, a code (by its hash) or one word of storage.
 `BlockAccessList.writes` (`Execution/Blocks/ApplyAccessList.lean`) says whether a list writes a field.
-`ChainRunTo.agreesOn_foldl_applyAccessList` starts from right values, and this theorem starts from any values.
+`ChainRunTo.agreesOn_foldl_applyAccessList` starts from right values on the held part, and this theorem allows any value for a field that a list writes.
 This theorem also allows empty accounts before the run.
 The other hypotheses on the blocks and on the state before the run are the same.
 A slot at an address that a list names has one more condition, on its account in the state that the lists update (`KeepsSlot`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
@@ -14880,7 +14880,7 @@ The chain can reorganize past the pivot block.
 They are the entries that the old fork mutated and the new fork did not.
 [snap](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#reorg-past-the-current-pivot) takes accounts and storage slots as those entries, step 2.
 EthLib departs from that choice, and takes one field as the entry.
-So the node fetches a field again if a list of the old fork writes it and no list of the new fork does (`needsFetch`, `Execution/Blocks/ApplyAccessList.lean`).
+So by the fetch rule of EthLib, the node fetches a field again if a list of the old fork writes it and no list of the new fork does (`needsFetch`, `Execution/Blocks/ApplyAccessList.lean`).
 With an account as the entry, an account that both forks write is not fetched again.
 A field there that only the old fork writes then keeps its value at the old pivot, and the state is wrong.
 From Glamsterdam, the lists of the new fork then give a field its value at the new pivot (`ChainRunTo.same_foldl_applyAccessList_of_reorg`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
@@ -14890,10 +14890,12 @@ If it comes from the old pivot, the rule must not name it.
 The theorem does not show that each field the rule names is wrong at the old pivot.
 A field that the old fork writes back to its value at the ancestor is fetched without need, and that does no harm.
 The messages of snap/2 serve whole accounts ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01)) and ranges of slots ([StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03)).
-A single nonce, balance or code cannot be fetched alone, so the node fetches the whole account of such a field.
+A single nonce, balance or code cannot be fetched alone.
+So the node fetches the whole account of such a field.
 snap fetches the entries at a new pivot on the new fork, step 3.
 So each fetched field comes from the new pivot, and the theorem covers a node that fetches more than the rule names.
-A code that only the old fork writes also needs its bytes, by ByteCodes, since a field compares codes by their hash.
+A code that only the old fork writes also needs its bytes, by [GetByteCodes (0x04)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04), since a field compares codes by their hash.
+The recovery steps of EIP-8189 and snap do not name that message.
 The only other case is a collision of a list on one of the two forks.
 The hypotheses on the state are on the state of the common ancestor.
 Those on the blocks are on both forks.

@@ -16,6 +16,8 @@ Here an entry at an address with no account starts from the empty account.
 
 The result there need not be the account after the block.
 
+After a reorganization past its pivot, the node fetches again some fields that the old fork wrote.
+
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 -/
@@ -138,13 +140,9 @@ def BlockAccessList.writes (bal : BlockAccessList) : StateField → Bool
 
 The lists of each fork start after the common ancestor, and those of the old fork end at the pivot.
 
-[EIP-8189][eip8189] has the node fetch the entries that the old fork mutated and the new one did not.
+[EIP-8189][eip8189] fetches the entries that the old fork mutated and the new one did not.
 
-[snap][snap] takes accounts and storage slots as those entries.
-
-EthLib departs from that, and takes one field as the entry.
-
-The node fetches the account of a named nonce, balance or code, and a named slot, at the new pivot.
+[snap][snap] takes accounts and slots as those entries, and EthLib takes one field instead.
 
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#reorg-past-the-current-pivot -/
@@ -152,6 +150,8 @@ def needsFetch (old new : List BlockAccessList) (field : StateField) : Bool :=
   -- With a whole account as the entry, an account that both forks write is not fetched.
   --
   -- A field there that only the old fork writes then keeps its value at the old pivot.
+  --
+  -- The node fetches the account of a named nonce, balance or code, and a named slot.
   old.any (·.writes field) && !new.any (·.writes field)
 
 end EthLib.Execution.Blocks
