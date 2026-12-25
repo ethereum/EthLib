@@ -11164,9 +11164,9 @@ A call reports the simulated logs of its result with traced transfers, and the l
 At every fork, the logs that a call of a simulated block reports with traced transfers are those it reports without, in the same order, with transfer logs from `0xee…ee` inserted (`simulateBlock_callLogs`, `Proofs/Rpc/SimulateCalls.lean`).
 Only blocks before Glamsterdam get those inserted logs (`SimulatedLogsExtend.eq_of_glamsterdam`, `Proofs/Evm/Call/SimulatedLogs.lean`).
 The numbers of the logs can differ, since `callLogInfos` numbers the logs of a call after all the logs that the earlier calls of the block report.
-Suppose that no log of a receipt of a simulated block comes from `0xee…ee`, which a state override that puts code there can break.
+Suppose that no log of a receipt of a simulated block comes from `0xee…ee`, which code at that address, from the chain or from a state override, can break.
 Then the block without traced transfers answers as the block with them, with the logs from `0xee…ee` dropped from each call and the logs left numbered again (`simulateBlock_json_dropTransferLogs`, `Proofs/Rpc/SimulateCalls.lean`).
-No theorem relates the two answers of a whole simulation.
+In that case, no theorem relates the two answers of the whole simulation.
 
 `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml) report base fees, gas ratios and tips, and the base fee per blob gas of the block after the latest one (`Execution/Rpc/Fees.lean`).
 The text of `eth_feeHistory` computes the threshold of a reward percentile as `G * p / 100` in binary64 arithmetic, truncated to an integer.
