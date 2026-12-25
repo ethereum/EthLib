@@ -5441,6 +5441,49 @@ Each entry is the RLP empty string, or the bytes it was decoded from have that h
 The caller gives the access list hash of each requested block, in the order of the request.
 The check trusts these hashes: it reads neither the block hashes of the request nor their number.
 
+A node that syncs over snap/2 asks a peer for the lists of the blocks that it missed, and applies them ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
+`catchUp` (`Execution/Network/SnapCatchUp.lean`) takes the entries of an answer, and the hash in the header of each block that the node asked for.
+It checks the whole answer against these hashes with `accessListsAnswer`.
+It then decodes each list from the bytes that the check hashed, and applies the lists in block order.
+The type of an entry does not tie its item to its bytes, but `SnapMessage.encodedItemsAgree_of_decode` shows that the decoder does.
+`catchUp` reads the item only to tell an absent list from the others, so the theorem on its new state needs no premise on this.
+A peer sends the RLP empty string for a list that it does not have ([GetBlockAccessLists](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#getblockaccesslists-0x08)).
+`catchUp` applies the lists before the first absent one, and returns their number, so the node knows from which block to ask again.
+EIP-8189 does not say what to do with the other lists of an answer when one is wrong or absent.
+EthLib chooses to refuse an answer with a wrong list, and to leave out every list after an absent one.
+The check still covers the entries after an absent list, but `catchUp` never decodes them.
+The snap/2 spec says that a peer that sends a list with another hash is misbehaving ([BlockAccessLists](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09), Caveats).
+It says nothing on the other lists of its answer either.
+A node can also keep the other lists of such an answer, and apply them in block order later.
+`ChainRunTo.agreesOn_foldl_applyAccessList` (`Execution/Proofs/Blocks/AccessListChain.lean`) covers that node, since it takes any lists with the hashes in the headers.
+
+Take an answer that `catchUp` accepts, and the blocks from Glamsterdam whose lists it applies.
+These blocks must be valid, and the hashes given to `catchUp` must be those in their headers.
+So the node must have the right headers first.
+While it downloads the state, a node holds only a part of it.
+If that part is right before these blocks, it is right after them (`ChainRunTo.agreesOn_of_catchUp`, `Execution/Proofs/Network/SnapCatchUp.lean`).
+The theorem also takes the hypotheses of `ChainRunTo.agreesOn_foldl_applyAccessList` on the state and on wiped storage.
+The only other case is a Keccak-256 collision of an entry before the first absent list with the list that its block built (`AnswerCollides`, same file).
+So whatever a peer sends for these blocks, that part stays right, the node refuses the answer, or an applied entry collides in this way.
+The collision case fails when each entry before the first absent list encodes the list that its block built (`not_answerCollides_of_built`, same file).
+`catchUp` accepts an answer exactly when it passes the check and each entry before the first absent list encodes a list (`catchUp_eq_ok_iff`, same file).
+So it refuses every answer with a list that has another hash.
+It also refuses an answer that passes the check when an entry before the first absent list encodes no list.
+For valid blocks with the checked hashes in their headers, such an answer holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, same file).
+So `catchUp` accepts the answer of an honest peer for these blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, same file).
+Each entry of such an answer is the empty string or encodes the list that its block built, with at most one entry for each block.
+No theorem says that a peer sends a list: `catchUp` accepts an answer without one, and changes nothing.
+Nor does one cover the choice of the next peer, or step 7 of EIP-8189, the check of the state root at the end.
+Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
+
+A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
+`ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
+Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them.
+Three theorems show this for one block, and applied block by block they cover a run: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
+The hypothesis on wiped storage is on each block, so it stays an assumption on the blocks of the next answer.
+After an answer that holds a collision, no theorem speaks of the part that the node holds.
+The paragraphs on snap/2 under A2 explain the hypotheses on the state and on wiped storage.
+
 `trieNodesAnswer` (`Execution/Network/Snap.lean`) checks a TrieNodes answer of snap/1 against the paths of its GetTrieNodes request, after "GetTrieNodes (0x06)" in [`caps/snap.md` at `a1d196b`](https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06).
 Each list of paths names one account node, or nodes of the storage trie of the account at its first path.
 The check reads the first path of a list of more than one path as the hash of the account, plain 32 bytes; `readAccountHash_of_size` and `readAccountHash_of_size_ne` (`Execution/Proofs/Network/Snap.lean`) state that only 32 bytes read.

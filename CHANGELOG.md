@@ -7228,6 +7228,22 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `catchUp` (new, `Execution/Network/SnapCatchUp.lean`) moves the state of a node on snap/2 over blocks that it missed, with the access lists that a peer sends ([#7317](https://github.com/ethereum/EthLib/pull/7317)).
+  This is the catch-up of EIP-8189.
+  `catchUp` checks the answer against the hashes in the headers, and decodes each list from the bytes that the check hashed.
+  It applies the lists before the first one that the peer does not have, in block order, and returns their number.
+  EIP-8189 does not say what to do with the other lists of an answer when one is wrong or absent.
+  EthLib chooses to refuse an answer with a wrong list (`CatchUpError`, new, same file), and to leave out every list after an absent one (`listsBeforeGap`, new, same file).
+  An answer is accepted exactly when it passes the check and each entry before the first absent list encodes a list (`catchUp_eq_ok_iff`, new, `Execution/Proofs/Network/SnapCatchUp.lean`).
+  Take valid blocks from Glamsterdam with the checked hashes in their headers, and an accepted answer whose applied lists are for these blocks.
+  The new state agrees with the state after these blocks on the part that the node holds (`ChainRunTo.agreesOn_of_catchUp`, new, same file).
+  The other premises are those of `ChainRunTo.agreesOn_foldl_applyAccessList`.
+  The only other case is a Keccak-256 collision of an entry before the first absent list with the list that its block built (`AnswerCollides`, new, same file).
+  That case fails when each entry before the first absent list encodes the list that its block built (`not_answerCollides_of_built`, new, same file).
+  An answer for such blocks that passes the check and is refused holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, new, same file).
+  So `catchUp` accepts the answer of an honest peer for such blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, new, same file).
+  No existing statement changes.
+
 - In Lean, `needsFetch` (new, `Execution/Blocks/ApplyAccessList.lean`) says whether a node on snap/2 fetches a field again when the chain reorganizes past its pivot block ([#7316](https://github.com/ethereum/EthLib/pull/7316)).
   EIP-8189 names the state entries that the old fork mutated and the new fork did not.
   snap takes accounts and storage slots as the entries.
