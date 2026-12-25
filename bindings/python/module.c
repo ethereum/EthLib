@@ -1266,6 +1266,8 @@ static PyMethodDef methods[] = {
   {"block_dao_extra_data_valid", py_block_dao_extra_data_valid, METH_VARARGS,
    DOC_block_dao_extra_data_valid},
   {"state_transition", py_state_transition, METH_VARARGS, DOC_state_transition},
+  {"apply_block_access_list", py_apply_block_access_list, METH_VARARGS,
+   DOC_apply_block_access_list},
   {"genesis_block", py_genesis_block, METH_VARARGS, DOC_genesis_block},
   {"genesis_block_of_file", py_genesis_block_of_file, METH_VARARGS,
    DOC_genesis_block_of_file},

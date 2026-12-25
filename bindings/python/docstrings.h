@@ -1706,6 +1706,9 @@
 #define DOC_state_transition \
   "Run the state transition of a block on a chain, and give the state after it."
 
+#define DOC_apply_block_access_list \
+  "Apply the block access list of a block from Glamsterdam to the state before the block."
+
 #define DOC_genesis_block \
   "The genesis block at a fork, in RLP form."
 

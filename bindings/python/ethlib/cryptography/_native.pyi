@@ -2331,6 +2331,10 @@ def state_transition(config: dict[str, Any], state: bytes, recent: list[tuple[st
     """Run the state transition of a block on a chain, and give the state after it."""
     ...
 
+def apply_block_access_list(state: bytes, block_access_list: bytes, /) -> tuple[bytes, bytes]:
+    """Apply the block access list of a block from Glamsterdam to the state before the block."""
+    ...
+
 def genesis_block(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], state: bytes, /) -> bytes:
     """The genesis block at a fork, in RLP form."""
     ...
