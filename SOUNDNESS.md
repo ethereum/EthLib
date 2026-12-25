@@ -14012,7 +14012,7 @@ The upgrade to Gloas can also top up a builder, from a pending deposit, and no t
 `BuilderReplaced` (same file) states what holds when one step of the chain gives the position to a new builder.
 Just before that step, the old builder has a balance of 0.
 If `MIN_BUILDER_WITHDRAWABILITY_DELAY` is positive, its withdrawable epoch is at most the epoch of the step.
-That delay is 64 epochs on mainnet and 2 on minimal.
+That delay is 64 epochs on mainnet, per the [time parameters of EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#time-parameters), and 2 in the minimal configuration (`Consensus/Config.lean`).
 With a delay of 0, the payload of the step may first top up an empty builder with 0.
 That can move its withdrawable epoch to the current epoch, and a later deposit of the payload can then take its position.
 The deposit epoch of the new builder is the epoch of the step.

@@ -60,10 +60,11 @@ structure BuilderJoins (config : Config) (checks : SignatureChecks) (epoch : Epo
     (builders : Array Builder) (new : Builder) : Prop where
   /-- No builder of the registry has its key. -/
   fresh : new.pubkey ∉ builders.toList.map (·.pubkey)
-  /-- The check accepts a deposit signature under its key. -/
-  accepted : ∃ domainType withdrawalCredentials amount signature,
-    isValidDepositMessageSignature config checks domainType new.pubkey withdrawalCredentials
-      amount signature = .ok true
+  /-- The check accepts a builder deposit of its balance under its key, naming its address. -/
+  accepted : ∃ withdrawalCredentials signature,
+    credentialAddress withdrawalCredentials = new.executionAddress ∧
+      isValidDepositMessageSignature config checks DOMAIN_BUILDER_DEPOSIT new.pubkey
+        withdrawalCredentials new.balance signature = .ok true
   /-- Its deposit epoch is the epoch of the block. -/
   deposited : new.depositEpoch = epoch
   /-- It has not started to exit. -/
@@ -226,10 +227,10 @@ theorem builderDepositStep_processBuilderDepositRequest {state after : BeaconSta
       · rename_i inside
         cases computed
         exact .single (.replaced inside (isReusableBuilder_of_getIndexForNewBuilder_lt inside)
-          { fresh, accepted := ⟨_, _, _, _, acceptedOk⟩, deposited := rfl, unexited := rfl })
+          { fresh, accepted := ⟨_, _, rfl, acceptedOk⟩, deposited := rfl, unexited := rfl })
       · cases computed
         exact .single (.added
-          { fresh, accepted := ⟨_, _, _, _, acceptedOk⟩, deposited := rfl, unexited := rfl })
+          { fresh, accepted := ⟨_, _, rfl, acceptedOk⟩, deposited := rfl, unexited := rfl })
     · cases computed
       exact .refl
   · rename_i index _
@@ -408,7 +409,7 @@ theorem builder_kept_or_replaced_of_chainSteps
 
 /-- Along a chain, the sweep of builders pays a builder at one address until it is replaced.
 
-That is the address of the builder in the first registry.
+For a builder already in the first registry, that is its address there.
 
 A block sweeps after the requests of its parent payload, which this theorem leaves out. -/
 theorem getBuildersSweepWithdrawals_address_of_chainSteps

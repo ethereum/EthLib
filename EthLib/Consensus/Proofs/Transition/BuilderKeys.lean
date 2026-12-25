@@ -158,10 +158,10 @@ theorem _root_.EthLib.Consensus.BuilderKeyLaw.of_registryStep
   | tail _ step ih =>
     cases step with
     | replaced _ _ joins =>
-      obtain ⟨_, _, _, _, accepted⟩ := joins.accepted
+      obtain ⟨_, _, -, accepted⟩ := joins.accepted
       simpa [Array.toList_set, List.map_set] using lawful.replaced _ ih joins.fresh accepted
     | added joins =>
-      obtain ⟨_, _, _, _, accepted⟩ := joins.accepted
+      obtain ⟨_, _, -, accepted⟩ := joins.accepted
       simpa [Array.toList_push] using lawful.appended ih joins.fresh accepted
     | toppedUp _ same _ _ => exact registered (by grind) ih
 
