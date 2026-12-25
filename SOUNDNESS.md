@@ -14205,7 +14205,6 @@ With the quorum premises of the theorem above, exactly one of two outcomes then 
 
 In both cases the payment is closed at the end, so no later step releases it (`PaymentStep.keepsClosed`).
 The theorem states that the withdrawal is queued, and does not state that a payload pays it.
-`Run.chargedWithdrawals_of_queued` below states when a block charges a queued withdrawal.
 It does not derive that an honest proposer is not slashed.
 
 One case lies outside the theorem, since the payment then has no amount at the start of the run.
@@ -14213,19 +14212,25 @@ A block can slash its own proposer, which cancels the payment of that block.
 A first child that builds on its payload two or more epochs later still queues the value of the bid.
 That path reads only the latest bid, as noted above for the late path of the bid; no theorem here states this case.
 
-`Run.chargedWithdrawals_of_queued` (`Consensus/Proofs/Transition/WithdrawalRun.lean`) states when a block charges a withdrawal queued there.
+`Run.chargedWithdrawals_of_queued` (`Consensus/Proofs/Transition/WithdrawalRun.lean`) states when a block charges an entry that is in the queue of builder withdrawals at the start of a run.
 Charged means that the block lists it among the withdrawals that the next payload must carry.
-Each block that builds on a full parent charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries of the queue, 15 on mainnet, or all entries if there are fewer.
+Each block that builds on a full parent charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries of the queue, or all entries if there are fewer.
+The Capella beacon chain specification sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` on mainnet (§Presets, Execution), so such a block charges up to 15 entries.
 So on mainnet the first `n` entries of the queue are charged once `n / 15` such blocks follow, with the quotient rounded up.
 The run then charges one withdrawal for each of these entries, in the order of the queue, and no withdrawal answers for two entries.
-Each names the builder, the amount and the recipient of its entry.
+Each names the builder, the recipient and the amount of its entry.
 The match is by these values only.
-Equal entries are told apart by their order, and the theorem does not name the withdrawal index that answers for an entry, or the slot that an entry comes from.
-The final queue starts with the original queue after dropping `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries per full-parent block, 15 on mainnet, or all if fewer, followed by later entries.
-The run stays within one fork, Gloas or later, so the theorem gives no bound across a fork upgrade.
-The theorem assumes nothing on the votes or on dishonest validators, but it takes the number of such blocks as given.
-It does not show that the balance of the builder covers the amount, that this payload is delivered, or that the execution layer credits the recipient.
-The queue itself may never be empty, since new entries can join its end.
+A withdrawal of the sweep of builders that names the same values can stand for an entry.
+Equal entries are told apart by their order.
+The theorem does not name the withdrawal index that answers for an entry, or the slot that an entry comes from.
+`Run.builderPendingWithdrawals_drop_fullParentCount` (same file) shows that these entries leave the queue.
+The final queue is the original queue less its first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries for each such block, or less all of them, followed by later entries.
+The run stays within one fork, Gloas or later, so the theorems give no bound across a fork upgrade.
+They assume nothing on the votes or on dishonest validators, but they take the number of such blocks as given.
+They do not show that the balance of the builder covers the amount, that the next payload is delivered, or that the execution layer credits the recipient.
+For a payment released during the run, split the run at the release with `Run.append`.
+The number of blocks needed then depends on how many entries precede the payment, and no theorem here bounds that number.
+The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
 
 `Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.

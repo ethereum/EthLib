@@ -22,7 +22,7 @@ From Gloas, a block on a full parent counts as charged the list it records for t
 
 Slots, upgrades and blocks on an empty parent keep that record, so it is a suffix of the charges.
 
-A block on a full parent first charges the withdrawals queued for builders, in queue order.
+A block on a full parent first charges the front of the queue of builder withdrawals, in order.
 -/
 
 @[expose] public section
@@ -674,7 +674,7 @@ theorem Run.payloadExpectedWithdrawals_suffix
 
 /-! ## Queued builder withdrawals -/
 
-/-- Whether a step is a block that builds on the payload of its parent, from Gloas on. -/
+/-- Whether a step is a block whose bid builds on the payload of its parent, from Gloas on. -/
 def Step.onFullParent {x y : ForkedBeaconState preset} : Step config checks x y → Bool
   | .slot _ => false
   | .block (fork := fork) (before := before) _ signed _ _ =>
@@ -690,13 +690,16 @@ def Run.fullParentCount {first last : ForkedBeaconState preset} :
   | .nil => 0
   | .snoc pre step => pre.fullParentCount + step.onFullParent.toNat
 
-/-- A withdrawal pays an entry of the queue of builder withdrawals. -/
-private def Pays (withdrawal : Withdrawal) (pending : BuilderPendingWithdrawal) : Prop :=
+/-- A withdrawal names the builder, the recipient and the amount of a queued builder withdrawal. -/
+def PaysBuilderPendingWithdrawal (withdrawal : Withdrawal) (pending : BuilderPendingWithdrawal) :
+    Prop :=
+  -- It names the builder of the entry.
   withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
+    -- It pays the amount of the entry to its fee recipient.
     withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount
 
-/-- The loop pays the front of the queue, up to its limit, after the withdrawals so far. -/
-private theorem getBuilderWithdrawals_loop_front {prior : Array Withdrawal} {limit : UInt64} :
+/-- The loop adds a withdrawal per front entry of the queue, up to its limit, after earlier ones. -/
+theorem getBuilderWithdrawals_loop_front {prior : Array Withdrawal} {limit : UInt64} :
     -- The rest `queue`, the `withdrawals` so far, the `next` index and the count `processed`.
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat) {result : WithdrawalsPart},
@@ -707,7 +710,8 @@ private theorem getBuilderWithdrawals_loop_front {prior : Array Withdrawal} {lim
           min queue.length (limit.toNat - (prior.size + withdrawals.size)) ∧
         -- It adds one withdrawal for each entry that it reads, in order.
         ∃ paid, result.withdrawals.toList = withdrawals.toList ++ paid ∧
-          List.Forall₂ Pays paid (queue.take (limit.toNat - (prior.size + withdrawals.size)))
+          List.Forall₂ PaysBuilderPendingWithdrawal paid
+            (queue.take (limit.toNat - (prior.size + withdrawals.size)))
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -745,7 +749,7 @@ private def QueueMoves (before after : BeaconState preset fork) (gloas : .glamst
     (read : Nat) (charged : List Withdrawal) : Prop :=
   ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
       ((before.builderPendingWithdrawals gloas).data.toList ++ more).drop read ∧
-    ∃ paid, paid <+: charged ∧ List.Forall₂ Pays paid
+    ∃ paid, paid <+: charged ∧ List.Forall₂ PaysBuilderPendingWithdrawal paid
       (((before.builderPendingWithdrawals gloas).data.toList ++ more).take read)
 
 /-- A slot appends to the queue of builder withdrawals, and reads none. -/
@@ -835,7 +839,7 @@ private theorem queueMoves_block {gloas : .glamsterdam ≤ fork}
     obtain ⟨expected, found, applied, -⟩ := processWithdrawals_recorded gloas known withdrawnOk
     obtain ⟨_, found', -, charged⟩ := processWithdrawals_recorded gloas known withdrawnOk'
     cases found'.symm.trans found
-    obtain ⟨builders, _, _, _, _, _, _, _, count, _, _, _, whole, counted, buildersOk, -⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, whole, counted, buildersOk, -⟩ :=
       getExpectedWithdrawals_parts found
     have readOk := buildersOk gloas
     unfold getBuilderWithdrawals at readOk
@@ -868,48 +872,22 @@ private theorem queueMoves_block {gloas : .glamsterdam ≤ fork}
       rw [(payloadInputs_processWithdrawals withdrawnOk).latestBlockHash, known, bid] at builds
       exact absurd builds empty
 
-/-- The first queued builder withdrawals are charged once enough blocks build on a full parent.
+/-- Along a run within one fork, Gloas or later, the blocks so far charge the front of the queue.
 
-Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` queued entries, or all if fewer.
-
-The run stays within one fork, Gloas or later.
-
-The payload of that block must carry what it charges. -/
-theorem Run.chargedWithdrawals_of_queued
-    -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
-    {first last : BeaconState preset fork}
-    -- A run of slots and blocks inside that fork.
-    (run : Run config checks ⟨fork, first⟩ ⟨fork, last⟩)
-    {count : Nat}
-    -- The blocks on a full parent have places for `count` queued withdrawals.
-    (enough : count ≤ (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) :
-    -- Some of the withdrawals that the run charges, in their order.
-    ∃ paid, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
-      -- They are one for each of the first `count` entries that the first state queues, in order.
-      List.Forall₂ (fun withdrawal pending =>
-          -- Each names the builder of its entry.
-          withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
-          -- It names the amount and the recipient of the entry.
-          withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount)
-        paid ((first.builderPendingWithdrawals gloas).data.toList.take count) ∧
-      -- The last queue is what is left of the first one after those places, and later entries.
-      ∃ later, (last.builderPendingWithdrawals gloas).data.toList =
+What is left of the first queue then leads the queue. -/
+private theorem queuedFront_run {gloas : .glamsterdam ≤ fork} {first : BeaconState preset fork} :
+    -- A run from the first state, and the state at its end, inside the fork.
+    ∀ {last : ForkedBeaconState preset} (run : Run config checks ⟨fork, first⟩ last)
+      {state : BeaconState preset fork}, last = ⟨fork, state⟩ →
+    -- Some of the charged withdrawals, in order, one for each of the entries read.
+    ∃ paid later, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
+      List.Forall₂ PaysBuilderPendingWithdrawal paid
+        ((first.builderPendingWithdrawals gloas).data.toList.take
+          ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)) ∧
+      -- The last queue is the rest of the first one, then later entries.
+      (state.builderPendingWithdrawals gloas).data.toList =
         (first.builderPendingWithdrawals gloas).data.toList.drop
           ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) ++ later := by
-  -- The blocks so far charge the front of the first queue, and the rest of it leads the queue.
-  suffices moves : ∀ {last : ForkedBeaconState preset} (run : Run config checks ⟨fork, first⟩ last)
-      {state : BeaconState preset fork}, last = ⟨fork, state⟩ →
-      ∃ paid later, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
-        List.Forall₂ Pays paid ((first.builderPendingWithdrawals gloas).data.toList.take
-          ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)) ∧
-        (state.builderPendingWithdrawals gloas).data.toList =
-          (first.builderPendingWithdrawals gloas).data.toList.drop
-            ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) ++ later by
-    obtain ⟨paid, later, charged, pays, left⟩ := moves run rfl
-    refine ⟨paid.take count, (List.take_sublist _ _).trans charged, ?_, later, left⟩
-    have front := List.forall₂_take count pays
-    rwa [List.take_take, Nat.min_eq_left enough] at front
   intro last run
   induction run with
   | nil =>
@@ -956,5 +934,51 @@ theorem Run.chargedWithdrawals_of_queued
       charged.append ((List.take_sublist _ _).trans within.sublist), ?_, queue⟩
     rw [List.take_add]
     exact List.rel_append pays front
+
+/-- The first queued builder withdrawals are charged once enough blocks build on a full parent.
+
+Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` queued entries, or all if fewer.
+
+The run stays within one fork, Gloas or later.
+
+Charged means listed among the withdrawals that the next payload must carry. -/
+theorem Run.chargedWithdrawals_of_queued
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks ⟨fork, first⟩ ⟨fork, last⟩) :
+    -- Some of the withdrawals that the run charges, in their order.
+    ∃ paid, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
+      -- One for each entry that the first state queues, for as many as the blocks have places.
+      List.Forall₂ (fun withdrawal pending =>
+          -- Each names the builder of its entry.
+          withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
+          -- It names the recipient and the amount of the entry.
+          withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount)
+        paid ((first.builderPendingWithdrawals gloas).data.toList.take
+          ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)) := by
+  obtain ⟨paid, -, charged, pays, -⟩ := queuedFront_run run rfl
+  exact ⟨paid, charged, pays⟩
+
+/-- Along a run within one fork, Gloas or later, the blocks on a full parent drop the queue front.
+
+Each drops the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries, or all if fewer.
+
+Entries that join later follow what is left of the first queue. -/
+theorem Run.builderPendingWithdrawals_drop_fullParentCount
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks ⟨fork, first⟩ ⟨fork, last⟩) :
+    -- The last queue is what is left of the first one after those places, then later entries.
+    ∃ later, (last.builderPendingWithdrawals gloas).data.toList =
+      (first.builderPendingWithdrawals gloas).data.toList.drop
+        ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) ++ later := by
+  obtain ⟨-, later, -, -, left⟩ := queuedFront_run run rfl
+  exact ⟨later, left⟩
 
 end EthLib.Consensus
