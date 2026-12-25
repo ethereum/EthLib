@@ -80,7 +80,7 @@ def SupportedCode (code : ByteArray) : Bool :=
 
 /-- The check of a code stored in a number reads each byte from the number.
 
-The kernel reads a byte of the number in one step.
+The kernel reads a byte by shifting the number instead of indexing the constructed array.
 
 A byte of the array takes it longer the further the byte is, so long codes check this form. -/
 theorem supportedCode_ofNat (n size : Nat) :
