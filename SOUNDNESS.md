@@ -5463,9 +5463,9 @@ So the node must have the right headers first.
 While it downloads the state, a node holds only a part of it.
 If that part is right before these blocks, it is right after them (`ChainRunTo.agreesOn_of_catchUp`, `Execution/Proofs/Network/SnapCatchUp.lean`).
 The theorem also takes the hypotheses of `ChainRunTo.agreesOn_foldl_applyAccessList` on the state and on wiped storage.
-The only other case is a Keccak-256 collision of an entry with the list that its block built (`AnswerCollides`, same file).
-So whatever a peer sends for these blocks, that part stays right, the node refuses the answer, or an entry collides in this way.
-The collision case fails when each entry other than the empty string encodes the list that its block built (`not_answerCollides_of_built`, same file).
+The only other case is a Keccak-256 collision of an entry before the first absent list with the list that its block built (`AnswerCollides`, same file).
+So whatever a peer sends for these blocks, that part stays right, the node refuses the answer, or an applied entry collides in this way.
+The collision case fails when each entry before the first absent list encodes the list that its block built (`not_answerCollides_of_built`, same file).
 `catchUp` accepts an answer exactly when it passes the check and each entry before the first absent list encodes a list (`catchUp_eq_ok_iff`, same file).
 So it refuses every answer with a list that has another hash.
 It also refuses an answer that passes the check when an entry before the first absent list encodes no list.
@@ -5478,7 +5478,8 @@ Nor does one cover a reorganization past the pivot, which EIP-8189 handles after
 
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
 `ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
-Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them, so by induction a run of such blocks keeps them.
+Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them.
+By induction, a run of such blocks keeps them too.
 Three theorems show this for one block: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
 The hypothesis on wiped storage is on each block, so it stays an assumption on the blocks of the next answer.
 After an answer that holds a collision, no theorem speaks of the part that the node holds.

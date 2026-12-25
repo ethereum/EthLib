@@ -7274,8 +7274,8 @@ Not yet released.
   Take valid blocks from Glamsterdam with the checked hashes in their headers, and an accepted answer whose applied lists are for these blocks.
   The new state agrees with the state after these blocks on the part that the node holds (`ChainRunTo.agreesOn_of_catchUp`, new, same file).
   The other premises are those of `ChainRunTo.agreesOn_foldl_applyAccessList`.
-  The only other case is a Keccak-256 collision of an entry with the list that its block built (`AnswerCollides`, new, same file).
-  That case fails when each entry other than the empty string encodes the list that its block built (`not_answerCollides_of_built`, new, same file).
+  The only other case is a Keccak-256 collision of an entry before the first absent list with the list that its block built (`AnswerCollides`, new, same file).
+  That case fails when each entry before the first absent list encodes the list that its block built (`not_answerCollides_of_built`, new, same file).
   An answer for such blocks that passes the check and is refused holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, new, same file).
   So `catchUp` accepts the answer of an honest peer for such blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, new, same file).
   No existing statement changes.
