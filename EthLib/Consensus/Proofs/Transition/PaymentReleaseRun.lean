@@ -348,7 +348,7 @@ theorem PaymentChain.nodup {first last : ForkedBeaconState preset} {released : L
   chain.nodup_closed.1
 
 /-- A run of slots and blocks never moves the fork back. -/
-private theorem PaymentChain.fork_le {first last : ForkedBeaconState preset}
+theorem PaymentChain.fork_le {first last : ForkedBeaconState preset}
     {released : List Slot} {queued : List BuilderPendingWithdrawal}
     (chain : PaymentChain config checks first last released queued) :
     first.fork ≤ last.fork := by

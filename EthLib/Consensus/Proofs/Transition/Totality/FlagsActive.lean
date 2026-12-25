@@ -789,10 +789,7 @@ theorem FlagsActive.of_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨after, afterOk, rfl⟩ := computed
     have validators := (upgradeToGloas_spec afterOk).1
-    unfold upgradeToGloas at afterOk
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp afterOk
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps afterOk
     exact holds.of_upgrade (show Fork.altair ≤ .fusaka by decide) kept slot
       (Nat.le_of_eq (by rw [validators]))
       (fun _ => kept_of_eq rfl) (fun _ => kept_of_eq rfl)

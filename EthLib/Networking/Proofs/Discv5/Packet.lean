@@ -222,12 +222,13 @@ theorem Authdata.le_length_encode (a : Authdata) : 24 ≤ a.encode.length := by
 
 /-- A packet that the encoder writes is the masking IV, the masked header and the message.
 
-It has at most 1280 bytes. -/
+It has at most 1280 bytes, and its message is empty when it is a WHOAREYOU packet. -/
 theorem Packet.encode_eq_ok {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) :
     ∃ header, p.header.encode = .ok header ∧
       bytes = ⟨(p.maskingIv.toList ++ mask destId p.maskingIv header ++
-        p.message.data.toList).toArray⟩ ∧ bytes.size ≤ MAX_PACKET_SIZE := by
+        p.message.data.toList).toArray⟩ ∧ bytes.size ≤ MAX_PACKET_SIZE ∧
+      (p.header.authdata.flag = 1 → p.message.size = 0) := by
   unfold Packet.encode at h
   cases hh : p.header.encode with
   | error e => simp [hh, bind, Except.bind] at h
@@ -235,23 +236,29 @@ theorem Packet.encode_eq_ok {destId : NodeId} {p : Packet} {bytes : ByteArray}
     simp only [hh, bind, Except.bind, pure, Except.pure] at h
     split at h
     · cases h
+    rename_i silent
+    split at h
+    · cases h
     · rename_i hle
       cases h
-      exact ⟨header, rfl, rfl, Nat.le_of_not_lt hle⟩
+      exact ⟨header, rfl, rfl, Nat.le_of_not_lt hle, fun whoareyou =>
+        Classical.byContradiction fun nonempty => silent ⟨whoareyou, nonempty⟩⟩
+
+/-- A WHOAREYOU packet that the encoder writes carries no message. -/
+theorem Packet.message_size_eq_zero_of_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
+    (h : p.encode destId = .ok bytes) (whoareyou : p.header.authdata.flag = 1) :
+    p.message.size = 0 :=
+  (Packet.encode_eq_ok h).choose_spec.2.2.2 whoareyou
 
 /-- A packet that the encoder writes has at most 1280 bytes. -/
 theorem Packet.size_le_of_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
     (h : p.encode destId = .ok bytes) : bytes.size ≤ MAX_PACKET_SIZE :=
-  (Packet.encode_eq_ok h).choose_spec.2.2
+  (Packet.encode_eq_ok h).choose_spec.2.2.1
 
-/-- A packet that the encoder writes decodes back.
-
-A WHOAREYOU packet must also carry no message, as the decoder requires. -/
+/-- A packet that the encoder writes decodes back. -/
 theorem Packet.decode_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
-    (h : p.encode destId = .ok bytes)
-    (hw : p.header.authdata.flag = 1 → p.message.size = 0) :
-    Packet.decode destId bytes = .ok p := by
-  obtain ⟨hb, hh, rfl, hmax⟩ := Packet.encode_eq_ok h
+    (h : p.encode destId = .ok bytes) : Packet.decode destId bytes = .ok p := by
+  obtain ⟨hb, hh, rfl, hmax, hw⟩ := Packet.encode_eq_ok h
   obtain ⟨iv, ⟨nonce, a⟩, msg⟩ := p
   dsimp only at hw hh hmax
   -- The header bytes, with the length of the authdata below 2^16.
@@ -368,13 +375,10 @@ theorem Packet.size_messageAd_add {destId : NodeId} {p : Packet} {bytes ad : Byt
   simp only [ByteArray.size, List.size_toArray, List.length_append, length_mask,
     Array.length_toList]
 
-/-- Bytes that decode to a packet are its encoding, and they pass the checks of the decoder.
-
-The checks are the size limits, and a WHOAREYOU packet with no message. -/
+/-- Bytes that decode to a packet are its encoding, and they pass the size limits of the decoder. -/
 private theorem Packet.encode_and_checks_of_decode {destId : NodeId} {bytes : ByteArray}
     {p : Packet} (h : Packet.decode destId bytes = .ok p) :
-    p.encode destId = .ok bytes ∧ MIN_PACKET_SIZE ≤ bytes.size ∧ bytes.size ≤ MAX_PACKET_SIZE ∧
-      (p.header.authdata.flag = 1 → p.message.size = 0) := by
+    p.encode destId = .ok bytes ∧ MIN_PACKET_SIZE ≤ bytes.size ∧ bytes.size ≤ MAX_PACKET_SIZE := by
   unfold Packet.decode at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
   split at h
@@ -436,35 +440,33 @@ private theorem Packet.encode_and_checks_of_decode {destId : NodeId} {bytes : By
   have hmasked : mask destId iv (P.take (23 + L)) = R.take (23 + L) := by
     rw [mask_take, ← hP, mask_mask]
   have hle : bytes.size ≤ MAX_PACKET_SIZE := by omega
-  refine ⟨?_, by omega, hle, fun hone => ?_⟩
+  -- A WHOAREYOU packet passed the check that its message is empty.
+  have hempty : flag = 1 → (⟨(R.drop (23 + L)).toArray⟩ : ByteArray).size = 0 := by
+    intro hone
+    have hdrop : R.drop (23 + L) = [] :=
+      Classical.byContradiction fun hne => hwho ⟨hone, hne⟩
+    simp [ByteArray.size, hdrop]
+  rw [← hflagEq] at hempty
+  refine ⟨?_, by omega, hle⟩
   · -- The bytes are the masking IV, the masked header and the message, within the size limit.
     have hbytes : (⟨(iv.toList ++ R.take (23 + L) ++ R.drop (23 + L)).toArray⟩ : ByteArray) =
         bytes := by
       rw [toList_of_vectorOf hiv, List.append_assoc, List.take_append_drop, ← hR,
         List.take_append_drop]
+    have hsilent : ¬(a.flag = 1 ∧ (⟨(R.drop (23 + L)).toArray⟩ : ByteArray).size ≠ 0) :=
+      fun ⟨one, nonempty⟩ => nonempty (hempty one)
     simp only [Packet.encode, hencode, hmasked, bind, Except.bind, pure, Except.pure,
-      hbytes, Nat.not_lt.mpr hle, ↓reduceIte]
-  -- A WHOAREYOU packet passed the check that its message is empty.
-  · have hempty : R.drop (23 + L) = [] :=
-      Classical.byContradiction fun hne => hwho ⟨by rw [← hflagEq]; exact hone, hne⟩
-    simp [ByteArray.size, hempty]
+      hbytes, Nat.not_lt.mpr hle, ite_eq_right hsilent, ↓reduceIte]
 
 /-- Bytes that decode to a packet are the encoding of that packet. -/
 theorem Packet.encode_of_decode {destId : NodeId} {bytes : ByteArray} {p : Packet}
     (h : Packet.decode destId bytes = .ok p) : p.encode destId = .ok bytes :=
   (Packet.encode_and_checks_of_decode h).1
 
-/-- Bytes decode to a packet exactly when they are its encoding.
-
-A WHOAREYOU packet must also carry no message.
-
-The size limits need no mention: every packet that the encoder writes is within them. -/
+/-- Bytes decode to a packet exactly when they are its encoding. -/
 theorem Packet.decode_eq_ok_iff (destId : NodeId) (bytes : ByteArray) (p : Packet) :
-    Packet.decode destId bytes = .ok p ↔
-      p.encode destId = .ok bytes ∧ (p.header.authdata.flag = 1 → p.message.size = 0) :=
-  ⟨fun h => ⟨(Packet.encode_and_checks_of_decode h).1,
-      (Packet.encode_and_checks_of_decode h).2.2.2⟩,
-    fun ⟨he, hw⟩ => Packet.decode_encode he hw⟩
+    Packet.decode destId bytes = .ok p ↔ p.encode destId = .ok bytes :=
+  ⟨Packet.encode_of_decode, Packet.decode_encode⟩
 
 /-- The header bytes that the encoder writes, with the size of the authdata below 2^16. -/
 private theorem Header.encode_eq_ok {h : Header} {hb : List UInt8} (he : h.encode = .ok hb) :
@@ -596,15 +598,7 @@ theorem decryptMessage_encryptMessage {key : Aes.Key .aes128} {nonce : Vector UI
     simp only [he, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
     subst h
     -- The tag has 16 bytes, so the split before the last 16 bytes finds the ciphertext.
-    have hT : T.size = TAG_SIZE := by
-      unfold Aes.Gcm.encrypt at he
-      cases hc : Aes.Gcm.checkLengths TAG_SIZE ⟨nonce.toArray⟩ plaintext ad with
-      | error e => simp [hc, bind, Except.bind] at he
-      | ok u =>
-        simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-          Prod.mk.injEq] at he
-        rw [← he.2]
-        exact Aes.Gcm.size_tag _ tagSize_mem _ _ _ _
+    have hT : T.size = TAG_SIZE := (Aes.Gcm.size_encrypt _ _ _ _ _ _ _ he).2
     have hn : (c ++ T).size - TAG_SIZE = c.size := by rw [ByteArray.size_append, hT]; omega
     unfold decryptMessage
     simp only [hn]
@@ -646,16 +640,12 @@ theorem Header.length_encode {h : Header} {bytes : List UInt8} (he : h.encode = 
     bytes.length = 23 + h.authdata.encode.length :=
   (Header.encode_size_field [] he).1
 
-/-- A sealed message packet decodes back, and opens to its plaintext under the same key.
-
-The packet must not be a WHOAREYOU packet, whose message the decoder requires to be empty. -/
+/-- A sealed message packet decodes back, and opens to its plaintext under the same key. -/
 theorem openPacket_sealPacket {ε : Type} {packetError : PacketError → ε}
     {encryptionError decryptionError : Aes.Gcm.Error → ε} {key : Aes.Key .aes128}
     {destId : NodeId} {maskingIv : Vector UInt8 16} {header : Header} {plaintext bytes : ByteArray}
     -- Sealing the plaintext under `key` gives the packet `bytes`.
-    (h : sealPacket packetError encryptionError key destId maskingIv header plaintext = .ok bytes)
-    -- The packet is not a WHOAREYOU packet.
-    (hflag : header.authdata.flag ≠ 1) :
+    (h : sealPacket packetError encryptionError key destId maskingIv header plaintext = .ok bytes) :
     -- The packet decodes to its masking IV, its header and a message,
     ∃ message, Packet.decode destId bytes = .ok { maskingIv, header, message } ∧
       -- which opens to the plaintext under the same key.
@@ -674,7 +664,7 @@ theorem openPacket_sealPacket {ε : Type} {packetError : PacketError → ε}
       | ok packetBytes =>
         simp only [hb, Except.ok.injEq] at h
         subst h
-        refine ⟨message, Packet.decode_encode hb fun one => absurd one hflag, ?_⟩
+        refine ⟨message, Packet.decode_encode hb, ?_⟩
         -- The additional data depends only on the masking IV and the header.
         have had : Packet.messageAd ⟨maskingIv, header, message⟩ = .ok ad := by
           simpa [Packet.messageAd] using ha

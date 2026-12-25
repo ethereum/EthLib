@@ -312,21 +312,12 @@ private theorem of_processRegistryUpdates (ok : processRegistryUpdates config s 
   by_cases electra : .pectra ≤ fork
   · refine processRegistryUpdates_invariant_of_electra electra (CredentialMoves P s)
       (fun _ _ state _ _ before ok => before.trans ?_) (refl s) ok
-    simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨validator, found, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, set⟩ := ok
-      exact of_setValidatorAt found set (.inl rfl)
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, exited⟩ := ok
-      exact of_initiateValidatorExit exited
-    split at ok
-    · rw [liftAccessor_ok] at ok
-      exact of_setValidatorAt found ok (.inl rfl)
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      exact ok ▸ refl _
+    obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+      updateRegistryEntryElectra_steps ok
+    · exact of_setValidatorAt found set (.inl rfl)
+    · exact of_initiateValidatorExit exited
+    · exact of_setValidatorAt found set (.inl rfl)
+    · exact refl _
   obtain ⟨updated, _, updatedOk, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) ok
   refine (foldlM_ok_rel (CredentialMoves P) refl (fun one two => one.trans two)
@@ -382,10 +373,7 @@ private theorem of_advanceSlot (ok : advanceSlot config checks s = .ok t) :
 
 private theorem of_queuePreActivation {electra : .pectra ≤ fork} {i : ValidatorIndex}
     (ok : queuePreActivation s electra i = .ok t) : CredentialMoves P s t := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨validator, found, _, -, _, -, _, setBalanceOk, _, setValidatorOk, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok setBalanceOk
+  obtain ⟨validator, _, _, _, _, found, -, -, setValidatorOk, rfl⟩ := queuePreActivation_steps ok
   have reset := of_setValidator (P := P) (old := validator) (by exact found) setValidatorOk
     (.inl rfl)
   exact CredentialMoves.trans (by exact of_data rfl) (reset.trans (of_data rfl))

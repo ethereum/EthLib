@@ -104,6 +104,12 @@ version = "eth-ssz-specs 0.2.0"
 source = "the README.md and generate.py of the directory"
 imports = ["ssz"]
 
+[generators."EthLib script on py-ecc 8.0.0"]
+computes = "a script of EthLib that writes RLP and Keccak-256 itself, signs with py-ecc and never calls EthLib"
+version = "py-ecc 8.0.0"
+source = "the README.md and generate.py of the directory"
+imports = ["py_ecc"]
+
 # BLS and the other cryptographic suites.
 
 [generators."kzg-ceremony-verifier"]
@@ -474,6 +480,10 @@ generator = "EthLib script on eth-ssz-specs 0.2.0"
 [[directories."tests/serialization/ssz_proofs"]]
 cases = ["cases.json"]
 generator = "EthLib script on eth-ssz-specs 0.2.0"
+
+[[directories."tests/networking/enr"]]
+cases = ["cases.json"]
+generator = "EthLib script on py-ecc 8.0.0"
 
 # The cryptographic suites.
 

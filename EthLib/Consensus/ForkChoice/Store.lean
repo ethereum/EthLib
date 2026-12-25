@@ -323,6 +323,10 @@ inductive ForkChoiceError where
 
   The error gives the root of the block, then the fork of the state. -/
   | blockStateOfOtherFork (root : Root) (fork : Fork)
+  /-- From Fulu to PQ, a block from `ATTESTER_SLASHINGS_DISABLED_EPOCH` has an attester slashing.
+
+  The error gives the root of the block. -/
+  | attesterSlashingsDisabled (root : Root)
   deriving Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -380,6 +384,7 @@ def ForkChoiceError.code : ForkChoiceError → UInt32
   | .ptcPositionOutOfRange .. => 55
   | .blockOfOtherFork .. => 56
   | .blockStateOfOtherFork .. => 57
+  | .attesterSlashingsDisabled _ => 61
 
 /-- A root or a hash in hex, for the message of an error. -/
 def ForkChoiceError.hex {n : Nat} (bytes : Vector UInt8 n) : String :=
@@ -466,6 +471,8 @@ instance : ToString ForkChoiceError where
     | .blockOfOtherFork root fork => s!"the block {hex root} is of the other fork {fork.name}"
     | .blockStateOfOtherFork root fork =>
       s!"the state after the block {hex root} is of the other fork {fork.name}"
+    | .attesterSlashingsDisabled root =>
+      s!"the block {hex root} carries attester slashings, which are disabled from its epoch"
 
 variable (preset : Preset) (fork : Fork)
 

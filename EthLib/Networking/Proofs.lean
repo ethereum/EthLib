@@ -11,8 +11,10 @@ public import EthLib.Networking.Proofs.Discv5.Handshake
 public import EthLib.Networking.Proofs.Discv5.Identity
 public import EthLib.Networking.Proofs.Discv5.Message
 public import EthLib.Networking.Proofs.Discv5.Node
+public import EthLib.Networking.Proofs.Discv5.NonceWrap
 public import EthLib.Networking.Proofs.Discv5.Packet
 public import EthLib.Networking.Proofs.Discv5.Session
+public import EthLib.Networking.Proofs.Discv5.Table
 public import EthLib.Networking.Proofs.Devp2p.ForkId
 public import EthLib.Networking.Proofs.Devp2p.P2p
 public import EthLib.Networking.Proofs.Devp2p.Session

@@ -259,9 +259,7 @@ theorem upgradeNext_proposerLookahead {pre : ForkedBeaconState preset}
   case fusaka =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
-    simp only [upgradeToGloas, bind_ok_iff] at upgraded
-    obtain ⟨_, _, _, _, onboarded⟩ := upgraded
-    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     rfl
   case glamsterdam =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -306,8 +304,7 @@ private theorem ChainStep.proposerLookaheadShifted {x y : ForkedBeaconState pres
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have frame := frame_processBlock blockRun.processedOk
     have look := processBlock_proposerLookahead blockRun.processedOk
-    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch state := by
-      simp only [getCurrentEpoch, frame.slot]
+    have epoch : getCurrentEpoch blockRun.result = getCurrentEpoch state := frame.epochs.1
     unfold ProposerLookaheadShifted currentEpochStart
     refine ⟨Nat.le_of_eq (by dsimp only; rw [epoch]), fun early _ _ _ _ => ?_⟩
     dsimp only

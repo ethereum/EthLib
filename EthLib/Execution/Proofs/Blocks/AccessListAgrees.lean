@@ -67,7 +67,7 @@ private theorem BlockAccessList.Covers.readsIn {bal : BlockAccessList} {tx : Tra
       (by simpa [Std.ExtTreeMap.getD_eq_getD_getElem?, hkeys] using hkey)
 
 /-- A transaction accepted on one state is accepted alike on a state with the same sender. -/
-private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
+theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
     -- The environment, the block gas used so far, the two states, the transaction and its result.
     {env : BlockEnvironment fork} {used : BlockGas} {state other : TransactionState}
     {tx : Transaction} {included : Included}

@@ -488,22 +488,14 @@ private theorem registryEntry_departureQueues {fork : Fork} {s t : BeaconState p
     (ok : updateRegistryEntryElectra config activation s index = .ok t) :
     departureQueues electra t = departureQueues electra s ∨
       ∃ validatorIndex, initiateValidatorExit config s validatorIndex = .ok t := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨validator, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨epoch, _, set⟩ := ok
-    obtain ⟨_, rfl⟩ := setValidatorAt_ok set
+  obtain ⟨_, -, ⟨-, _, -, set⟩ | ⟨-, -, i, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+    updateRegistryEntryElectra_steps ok
+  · obtain ⟨_, rfl⟩ := setValidatorAt_ok set
     exact .inl rfl
-  · split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨validatorIndex, _, exited⟩ := ok
-      exact .inr ⟨validatorIndex, exited⟩
-    · split at ok
-      · obtain ⟨_, rfl⟩ := setValidatorAt_ok (liftAccessor_ok.mp ok)
-        exact .inl rfl
-      · cases ok
-        exact .inl rfl
+  · exact .inr ⟨i, exited⟩
+  · obtain ⟨_, rfl⟩ := setValidatorAt_ok set
+    exact .inl rfl
+  · exact .inl rfl
 
 /-- Before Gloas every successful exit rate is bounded by the configured shared cap. -/
 private theorem exitChurnLimitAtFork_le_cap {fork : Fork} {s : BeaconState preset fork}
@@ -645,11 +637,8 @@ private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
       obtain ⟨_, upgraded, rfl⟩ := nextOk
       refine ⟨?_, (upgradeToGloas_spec upgraded).1, (upgradeToGloas_spec upgraded).2.1,
         (upgradeToGloas_kept upgraded).2.1⟩
-      unfold upgradeToGloas at upgraded
-      obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
-      obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-      -- Onboarding the builders changes only the builders and the pending deposits.
-      obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+      -- The upgrade carries the departure queues of the Fulu state.
+      obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps upgraded
       rfl
     · simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at nextOk
       obtain ⟨_, upgraded, rfl⟩ := nextOk

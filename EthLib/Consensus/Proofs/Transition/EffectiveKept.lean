@@ -533,19 +533,12 @@ theorem effectiveKept_processDeposit {f : Fork} {s t : BeaconState preset f}
 theorem effectiveKept_registryElectra {f : Fork} {s t : BeaconState preset f}
     {epoch : Epoch} {index : Nat}
     (ok : updateRegistryEntryElectra config epoch s index = .ok t) : EffectiveKept s t := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    exact effectiveKept_setValidatorAt found set rfl
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, exited⟩ := ok
-    exact effectiveKept_exit exited
-  split at ok
-  · exact effectiveKept_setValidatorAt found (liftAccessor_ok.mp ok) rfl
-  · cases ok; exact EffectiveKept.refl _
+  obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+    updateRegistryEntryElectra_steps ok
+  · exact effectiveKept_setValidatorAt found set rfl
+  · exact effectiveKept_exit exited
+  · exact effectiveKept_setValidatorAt found set rfl
+  · exact EffectiveKept.refl _
 
 /-- Registry updates keep the effective balance of every validator. -/
 theorem effectiveKept_registry {f : Fork} {s t : BeaconState preset f}
@@ -1076,10 +1069,7 @@ private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
   have reset {f : Fork} {a b : BeaconState preset f} {electra : .pectra ≤ f}
       {index : ValidatorIndex} (ok : queuePreActivation a electra index = .ok b) :
       effectiveAt ⟨f, b⟩ i ≤ effectiveAt ⟨f, a⟩ i := by
-    simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok balance
+    obtain ⟨_, _, _, _, _, _, _, _, validator, rfl⟩ := queuePreActivation_steps ok
     obtain ⟨inside, rfl⟩ := setValidator_ok validator
     by_cases eq : i = index.toNat
     · subst i
@@ -1380,10 +1370,7 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
       {index : ValidatorIndex} (different : index.toNat ≠ i)
       (ok : queuePreActivation a electra index = .ok b) :
       effectiveAt ⟨f, b⟩ i = effectiveAt ⟨f, a⟩ i := by
-    simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-      Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, _, _, _, balance, _, validator, rfl⟩ := ok
-    obtain ⟨_, rfl⟩ := setBalance_ok balance
+    obtain ⟨_, _, _, _, _, _, _, _, validator, rfl⟩ := queuePreActivation_steps ok
     obtain ⟨inside, rfl⟩ := setValidator_ok validator
     simp [effectiveAt, BeaconState.putValidator, BeaconState.putBalance,
       Serialization.Ssz.RootedForkList.data_set, different]
@@ -2328,34 +2315,14 @@ private theorem admissionFunded_passConsolidations {f : Fork} {n : Nat} {nextEpo
   induction entries generalizing s result with
   | nil => cases ok; exact holds
   | cons entry rest ih =>
-    unfold passPendingConsolidations at ok
-    simp only [bind, Except.bind, pure, Except.pure] at ok
-    split at ok
-    · cases ok
-    split at ok
-    · split at ok
-      · cases ok
-      rename_i output passed
-      cases ok
-      exact ih (result := output) holds
+    obtain ⟨_, -, ⟨-, output, read, passed, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, output, read, -, loweredOk, raisedOk, passed, rfl⟩⟩ :=
+      passPendingConsolidations_steps ok
+    · exact ih (result := (output, read)) holds
         (fun entry mem => old entry (List.mem_cons_of_mem _ mem)) passed
-    split at ok
-    · cases ok; exact holds
-    split at ok
-    · cases ok
-    split at ok
-    · cases ok
-    rename_i lowered loweredOk
-    split at ok
-    · cases ok
-    rename_i raised raisedOk
-    split at ok
-    · cases ok
-    rename_i output passed
-    cases ok
-    exact ih (result := output) (admissionFunded_increase
-      (admissionFunded_decrease holds (old entry (List.mem_cons_self))
-        (liftAccessor_ok.mp loweredOk)) (liftAccessor_ok.mp raisedOk))
+    · exact holds
+    exact ih (result := (output, read)) (admissionFunded_increase
+      (admissionFunded_decrease holds (old entry (List.mem_cons_self)) loweredOk) raisedOk)
       (fun entry mem => old entry (List.mem_cons_of_mem _ mem)) passed
 
 private theorem admissionFunded_consolidations {f : Fork} {s t : BeaconState preset f}

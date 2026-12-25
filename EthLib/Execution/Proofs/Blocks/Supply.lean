@@ -184,14 +184,10 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
           none chain.verifiers)
         block.header by
     rwa [← burned]
-  -- The gas of the body is the gas used that its receipts add up, with no state gas.
   obtain ⟨bodyRun, rfl⟩ := applyBody_steps hOutput
-  have hExecution := applyTransactions_execution_of_lt hFork bodyRun.txsOk
-  have hState := applyTransactions_state_of_lt hFork bodyRun.txsOk
-  have hUsed : bodyRun.result.cumulativeGasUsed = block.header.gasUsed := by
-    -- The gas counts and the gas used of the output are those of its transactions.
-    rw [← (of_outputChecks hChecks).1, BlockGas.gasUsed, hState, hExecution]
-    exact (Nat.max_eq_left (Nat.zero_le _)).symm
+  -- The header records the gas used that the receipts add up, with no state gas.
+  have hUsed : bodyRun.result.cumulativeGasUsed = block.header.gasUsed :=
+    (applyTransactions_gasUsed_of_lt hFork bodyRun.txsOk).symm.trans (of_outputChecks hChecks).1
   -- The burned fees are the base fee per gas times the gas used after the refunds.
   --
   -- They add the base fee per blob gas times the blob gas, by EIP-1559 and EIP-4844.

@@ -9,6 +9,7 @@ public import EthLib.Networking.Discv5.Node
 public import EthLib.Networking.Discv5.Packet
 public import EthLib.Networking.Discv5.Handshake
 public import EthLib.Networking.Discv5.Session
+public import EthLib.Networking.Discv5.Table
 
 /-!
 # `Exports.Discv5`
@@ -59,6 +60,18 @@ def publicKeyOf (bytes : ByteArray) : Result Point :=
 @[export eth_discv5_log_distance]
 def logDistanceExport (a b : ByteArray) : Result UInt64 := do
   return (logDistance (← nodeIdOf a) (← nodeIdOf b)).toUInt64
+
+/-- The k-bucket of a node ID in the table of a node, or none for its own ID. -/
+def bucketIndexOf (args : ByteArray × ByteArray) : Result (Option Nat) := do
+  let (selfId, nodeId) := args
+  return (bucketIndex (← nodeIdOf selfId) (← nodeIdOf nodeId)).map (·.val)
+
+/-- The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID.
+
+Bucket `i` holds the node IDs at logarithmic distance `i + 1`. -/
+@[export eth_discv5_bucket_index]
+def bucketIndexExport (args : PyValue) : Result PyValue :=
+  pyExport bucketIndexOf args
 
 /-- The 33-byte shared secret of a private key and a public key. -/
 @[export eth_discv5_ecdh]
@@ -272,13 +285,15 @@ Another message comes back with code 0. -/
 def talkResponseExport (args : PyValue) : Result PyValue :=
   pyExport talkResponseOf args
 
+/-- A record of a message, as the RLP item that its bytes encode. -/
+def recordItemOf (bytes : ByteArray) : Result Serialization.Rlp.Item :=
+  toResult none ((Serialization.Rlp.decode bytes).mapError fun _ =>
+    UnreadArgument.mk "record is not one RLP item")
+
 /-- Whether records match the distances of a FINDNODE, from the node ID of its recipient. -/
 def nodesMatchOf (args : ByteArray × List Nat × List ByteArray) : Result Bool := do
   let (recipient, distances, records) := args
-  let items ← records.mapM fun bytes =>
-    toResult none ((Serialization.Rlp.decode bytes).mapError fun _ =>
-      UnreadArgument.mk "record is not one RLP item")
-  return nodesMatch (← nodeIdOf recipient) distances items
+  return nodesMatch (← nodeIdOf recipient) distances (← records.mapM recordItemOf)
 
 /-- Whether records match the distances of a FINDNODE, from the node ID of its recipient.
 
@@ -290,6 +305,57 @@ Bytes that are not one RLP item come back with code 0. -/
 @[export eth_discv5_nodes_match]
 def nodesMatchExport (args : PyValue) : Result PyValue :=
   pyExport nodesMatchOf args
+
+/-- The table of a node, from its node ID and the nodes that it sees, in order.
+
+Each node is its node ID, its record and its liveness flag. -/
+def tableOf (ownId : NodeId) (entries : List (ByteArray × ByteArray × Bool)) : Result Table :=
+  entries.foldlM (init := Table.empty ownId) fun table (id, record, verified) => do
+    let entry : Entry := { id := ← nodeIdOf id, record := ← recordItemOf record, verified }
+    match table.insert entry with
+    | .updated next => pure next
+    -- Not in the source: the export does not revalidate, so a node past a full bucket is refused.
+    | .full _ => rejectArgument none "the bucket of a node is full"
+
+/-- The records that a node returns for a FINDNODE, as their RLP bytes. -/
+def findnodeResultOf (args : ByteArray × ByteArray × List (ByteArray × ByteArray × Bool) ×
+    List Nat) : Result (List ByteArray) := do
+  let (ownId, ownRecord, entries, distances) := args
+  let table ← tableOf (← nodeIdOf ownId) entries
+  let items := findnodeResult (← recordItemOf ownRecord) table distances
+  items.mapM fun item => toResult none ((Serialization.Rlp.encode item).mapError fun _ =>
+    UnreadArgument.mk "record has no RLP encoding")
+
+/-- The records that a node returns for a FINDNODE, from its node ID, its record and its table.
+
+The table holds the nodes that the node has seen, in order, each with its record and flag.
+
+A node with the own node ID is left out of the table.
+
+A full bucket, or bytes that are not one RLP item, come back with code 0. -/
+@[export eth_discv5_findnode_result]
+def findnodeResultExport (args : PyValue) : Result PyValue :=
+  pyExport findnodeResultOf args
+
+/-- The NODES plaintexts that answer a FINDNODE, with a count of records in each. -/
+def splitNodesOf (args : ByteArray × List ByteArray × Nat) : Result (List ByteArray) := do
+  let (requestId, records, perMessage) := args
+  if MAX_REQUEST_ID_SIZE < requestId.size then
+    rejectArgument none s!"request ID has {requestId.size} bytes, more than {MAX_REQUEST_ID_SIZE}"
+  let items ← records.mapM recordItemOf
+  if positive : 0 < perMessage then
+    (splitNodes requestId items perMessage positive).mapM fun m =>
+      toResult none (m.encode.mapError fun _ => UnreadArgument.mk "message has no RLP encoding")
+  else rejectArgument none "a NODES message must hold at least one record"
+
+/-- The NODES plaintexts that answer a FINDNODE, with a count of records in each.
+
+There are `ceil(n / per_message)` messages for `n` records, one for none, and no size check.
+
+A request ID over 8 bytes, a count of 0, or bytes that are not one RLP item give code 0. -/
+@[export eth_discv5_split_nodes]
+def splitNodesExport (args : PyValue) : Result PyValue :=
+  pyExport splitNodesOf args
 
 /-! ## Session packets -/
 

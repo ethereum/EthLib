@@ -330,50 +330,24 @@ theorem shareSum_passPendingConsolidations
     subst computed
     exact Nat.le_refl _
   | consolidation :: rest, s, result, sources, computed => by
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    rename_i source found
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      have later := shareSum_passPendingConsolidations late
-        (fun c member => sources c (List.mem_cons_of_mem _ member)) recur
-      exact later
-    split at computed
-    · cases computed
-      exact Nat.le_refl _
-    split at computed
-    · cases computed
-    rename_i balance held
-    split at computed
-    · cases computed
-    rename_i lowered loweredOk
-    split at computed
-    · cases computed
-    rename_i raised raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
+    obtain ⟨source, read, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨notSlashed, ready, _, _, raised, _, _, held, loweredEq, raisedEq, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact (shareSum_passPendingConsolidations late
+        (fun c member => sources c (List.mem_cons_of_mem _ member)) recur :)
+    · exact Nat.le_refl _
     -- The source is unslashed, has an exit and can withdraw by the next epoch.
-    have read := liftAccessor_ok.mp found
-    have unslashed : source.slashed = false := by simpa using ‹¬source.slashed = true›
+    have unslashed : source.slashed = false := by simpa using notSlashed
     have withdrawable : source.withdrawableEpoch.toNat ≤ epoch := by
-      have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ‹¬nextEpoch < source.withdrawableEpoch›)
+      have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ready)
       omega
     obtain ⟨validator, stored, exiting⟩ := sources consolidation List.mem_cons_self
     obtain ⟨inside, atIndex⟩ := Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)
     have same : validator = source := by
       rw [Array.getElem?_eq_getElem inside, atIndex] at stored
       exact (Option.some.inj stored).symm
-    have loweredEq := liftAccessor_ok.mp loweredOk
-    have raisedEq := liftAccessor_ok.mp raisedOk
     have step := shareSum_consolidate read unslashed (same ▸ exiting) withdrawable
-      (liftAccessor_ok.mp held) loweredEq raisedEq
+      held loweredEq raisedEq
     -- The pass keeps the registry, so the other sources still have an exit.
     have kept : raised.validators = s.validators :=
       (increaseBalance_validators raisedEq).trans (decreaseBalance_validators loweredEq)

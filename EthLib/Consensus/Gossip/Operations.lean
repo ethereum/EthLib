@@ -110,7 +110,28 @@ def checkAttestingIndices (number : Nat) (attestation : IndexedAttestation prese
   rejectUnless (indices == sortedSet indices)
     s!"indexed attestation {number} indices are not sorted and unique"
 
-/-- The checks of an attester slashing on its topic.
+/-- Whether the topic still takes attester slashings, at a time in milliseconds.
+
+From Fulu to PQ, it does while `ATTESTER_SLASHINGS_DISABLED_EPOCH` is ahead of the clock.
+
+The networking specification adds `MAXIMUM_GOSSIP_CLOCK_DISPARITY` to the clock.
+
+So the pause starts that much early.
+
+Before Fulu, and from PQ, it reads no clock: EIP-8560 ends the pause at PQ, which it calls Izar.
+
+EIP-8560, §Attester Slashings Outside Blocks, and §Activation and End.
+
+The Fulu networking specification, §Modified `attester_slashing`. -/
+def attesterSlashingsOpen (config : Config) (fork : Fork) (store : Store preset)
+    (currentTimeMs : UInt64) : Except ForkChoiceError Bool :=
+  if .fusaka ≤ fork ∧ fork < .pq then
+    store.isFutureEpoch config config.ATTESTER_SLASHINGS_DISABLED_EPOCH currentTimeMs
+  else pure true
+
+/-- The checks of an attester slashing on its topic, at a time in milliseconds.
+
+From Fulu to PQ they first read the clock, against `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
 
 From PQ each validity check verifies a STARK proof, so the cheaper checks run first.
 
@@ -118,8 +139,11 @@ They are the range of the second attestation, the indices of both, and the slash
 
 Run cheapest first, the checks give the same outcome; only the reason of a rejection can differ. -/
 def validateAttesterSlashing (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset) (slashing : AttesterSlashing preset fork) :
-    Except ForkChoiceError ValidationResult :=
+    (store : Store preset) (slashing : AttesterSlashing preset fork)
+    (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult := do
+  -- From Fulu to PQ, IGNORE unless `ATTESTER_SLASHINGS_DISABLED_EPOCH` is still in the future.
+  let opened ← attesterSlashingsOpen config fork store currentTimeMs
+  (ignoreUnless opened "attester slashings are disabled").andThenM fun _ =>
   -- The validators that both attestations name.
   let slashable := slashableIndices slashing
   -- IGNORE unless one of them is not yet among the validators of valid attester slashings.

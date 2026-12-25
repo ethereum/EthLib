@@ -804,10 +804,7 @@ private theorem upgradeNext_scores {pre : ForkedBeaconState preset}
     -- The upgrade to Gloas onboards builders, and carries the scores.
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
-    unfold upgradeToGloas at upgraded
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     rfl
   case glamsterdam =>
     -- The upgrade to Heze carries the scores.
@@ -862,8 +859,7 @@ private theorem ScoresBelowAt.step_all {m l : ForkedBeaconState preset}
     -- A block keeps its slot and the scores of the registry before it.
     obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
     have processed := run.processedOk
-    have same : getCurrentEpoch run.result = getCurrentEpoch before := by
-      simp only [getCurrentEpoch, (frame_processBlock processed).slot]
+    have same := (frame_processBlock processed).epochs.1
     show ScoresBelowAt n (fun i => bound i + config.INACTIVITY_SCORE_BIAS.toNat *
       ((getCurrentEpoch run.result).toNat - (getCurrentEpoch before).toNat)) ⟨_, run.result⟩
     simp only [same, Nat.sub_self, Nat.mul_zero, Nat.add_zero]

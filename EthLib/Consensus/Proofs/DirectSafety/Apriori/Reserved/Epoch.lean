@@ -373,21 +373,12 @@ private theorem TaggedPass.reserved_of_pass {x : ForkedBeaconState preset} {high
       by simpa using counters, cover, retired, .nil, .nil, rfl, future⟩
   | cons tag tags ih =>
     rw [List.map_cons] at passed
-    unfold passPendingConsolidations at passed
-    simp only [bind, Except.bind, pure, Except.pure] at passed
-    split at passed
-    · cases passed
-    rename_i v looked
-    have found := liftAccessor_ok.mp looked
-    have read := getValidator_eq_ok_iff.mp found
-    split at passed
+    obtain ⟨v, found, ⟨slashed, _, _, recur, rfl⟩ | ⟨unslashedBool, later, rfl⟩ |
+      ⟨unslashedBool, ready, b, d, u, _, _, balance, debited, credited, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps passed
+    all_goals have read := getValidator_eq_ok_iff.mp found
     -- A slashed source is dropped.
-    · rename_i slashed
-      split at passed
-      · cases passed
-      rename_i recur
-      cases passed
-      obtain ⟨suffix, consumed, payments, allocations, after, tagged, read', history, cut, assigned,
+    · obtain ⟨suffix, consumed, payments, allocations, after, tagged, read', history, cut, assigned,
           counted, covered, activated, owned, baselines, finalSlot, finalFuture⟩ :=
         ih recur (reserveCut_drop_head reserve) (assignmentCut_drop_head assignment) counters
           nextOk exits delay caps (List.nodup_cons.mp unique).2
@@ -398,33 +389,13 @@ private theorem TaggedPass.reserved_of_pass {x : ForkedBeaconState preset} {high
         .slashed found slashed tagged, by simp [read'],
         .slashed found slashed reserve assignment history,
         cut, assigned, counted, covered, activated, owned, baselines, finalSlot, finalFuture⟩
-    rename_i unslashedBool
-    have unslashed : v.slashed = false := by simpa using unslashedBool
-    split at passed
     -- An unslashed source that cannot withdraw at `next` stops the pass.
-    · rename_i later
-      cases passed
+    · have unslashed : v.slashed = false := by simpa using unslashedBool
       exact ⟨tag :: tags, [], [], [], before, .waiting found unslashed later, rfl,
         .waiting found unslashed later reserve assignment, reserve, assignment,
         by simpa using counters, cover, retired, .nil, .nil, rfl, future⟩
-    rename_i ready
+    have unslashed : v.slashed = false := by simpa using unslashedBool
     have due : v.withdrawableEpoch ≤ next := UInt64.not_lt.mp ready
-    split at passed
-    · cases passed
-    rename_i b balanceOk
-    have balance := liftAccessor_ok.mp balanceOk
-    split at passed
-    · cases passed
-    rename_i d debitedOk
-    have debited := liftAccessor_ok.mp debitedOk
-    split at passed
-    · cases passed
-    rename_i u creditedOk
-    have credited := liftAccessor_ok.mp creditedOk
-    split at passed
-    · cases passed
-    rename_i recur
-    cases passed
     -- Any other source pays its target.
     have different := apart tag List.mem_cons_self
     have apartNat := fun same => different (UInt64.toNat_inj.mp same)

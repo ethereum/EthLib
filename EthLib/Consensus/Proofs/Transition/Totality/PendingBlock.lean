@@ -65,11 +65,7 @@ private theorem PendingWellFormed.of_pendingFrame (frame : PendingFrame state af
     (wellFormed : PendingWellFormed state) : PendingWellFormed after := by
   intro before
   obtain ⟨previous, current⟩ := wellFormed before
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   have grows := frame.registryGrows
   refine ⟨fun attestation member => ?_, fun attestation member => ?_⟩
   · rw [frame.previousPending before] at member
@@ -97,11 +93,7 @@ private theorem PendingEpochs.of_wellFormed (wellFormed : PendingWellFormed stat
 private theorem PendingEpochs.of_pendingFrame (frame : PendingFrame state after)
     (epochs : PendingEpochs state) : PendingEpochs after := by
   intro before
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   rw [frame.previousPending before, frame.currentPending before, currentEq, previousEq]
   exact epochs before
 
@@ -188,11 +180,7 @@ private theorem PendingWellFormed.of_processAttestation
   obtain ⟨previous, current⟩ := wellFormed before
   have frame := frame_processAttestation computed
   have registry := processAttestation_registry computed
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   obtain ⟨-, slotEpoch, early, -⟩ := processAttestation_checks before computed
   obtain ⟨pending, -, dataEq, delayEq, proposerOk, inPrevious, inCurrent⟩ :=
     processAttestation_lists before computed
@@ -242,8 +230,7 @@ private theorem PendingResolved.of_processAttestation {parentSlot : Slot}
   have fresh : ∃ signers, getPendingAttestingIndices config state pending = .ok signers := by
     unfold getPendingAttestingIndices
     rw [dataEq, committeeOk, bits]
-    simp only [bind, Except.bind, committeeAttesters, sized, Nat.zero_add, Nat.lt_irrefl,
-      and_false, ↓reduceIte, Except.ok.injEq, exists_eq']
+    exact ⟨_, committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩⟩
   rcases member with inAfter | inAfter
   · rcases inPrevious other inAfter with old | ⟨rfl, -⟩
     · exact resolved before other (.inl old)
@@ -261,11 +248,7 @@ private theorem PendingEpochs.of_processAttestation {parentSlot : Slot}
   intro before
   obtain ⟨previous, current⟩ := epochs before
   have frame := frame_processAttestation computed
-  have currentEq : getCurrentEpoch after = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
-  have previousEq : getPreviousEpoch after = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := frame.epochs
   obtain ⟨-, slotEpoch, -⟩ := processAttestation_checks before computed
   obtain ⟨pending, -, dataEq, -, -, inPrevious, inCurrent⟩ :=
     processAttestation_lists before computed

@@ -302,32 +302,76 @@ end ProposerSlashing
 section AttesterSlashing
 
 variable {slashing : AttesterSlashing preset fork} {valid1 valid2 : Bool}
+  {currentTimeMs : UInt64} {opened : Bool}
+
+/-- Before Fulu the topic takes attester slashings, and it reads no clock. -/
+theorem attesterSlashingsOpen_of_lt_fulu
+    -- The fork is before Fulu.
+    (before : ¬ .fusaka ≤ fork) :
+    -- The topic takes attester slashings.
+    attesterSlashingsOpen config fork store currentTimeMs = .ok true := by
+  simp [attesterSlashingsOpen, before, pure, Except.pure]
+
+/-- From PQ the topic takes attester slashings again, and it reads no clock.
+
+EIP-8560, §Activation and End. -/
+theorem attesterSlashingsOpen_of_pq
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork) :
+    -- The topic takes attester slashings.
+    attesterSlashingsOpen config fork store currentTimeMs = .ok true := by
+  have early : ¬ fork < .pq := Nat.not_lt_of_ge pq
+  simp [attesterSlashingsOpen, early, pure, Except.pure]
+
+/-- Once the topic takes no attester slashing, it ignores every one, before any other check.
+
+EIP-8560, §Attester Slashings Outside Blocks. -/
+theorem validateAttesterSlashing_of_closed
+    -- The topic takes no attester slashing at the time.
+    (closed : attesterSlashingsOpen config fork store currentTimeMs = .ok false) :
+    -- The slashing is ignored, whatever the seen validators, the head and the signatures.
+    validateAttesterSlashing config checks seen store slashing currentTimeMs =
+      .ok (.ignore "attester slashings are disabled") := by
+  simp [validateAttesterSlashing, closed, bind, Except.bind, ignoreUnless, andThenM, pure,
+    Except.pure]
 
 /-- An attester slashing whose every slashable validator is already recorded is ignored.
 
-This holds when the two attestations share no validator, since then nothing is new. -/
+This holds when the two attestations share no validator, since then nothing is new.
+
+The reason is the seen one when the topic still takes attester slashings.
+
+From Fulu, the topic reads the clock for that. -/
 theorem validateAttesterSlashing_of_seen
+    -- The topic still takes attester slashings at the time.
+    (opened : attesterSlashingsOpen config fork store currentTimeMs = .ok true)
     (known : ∀ index ∈ slashableIndices slashing,
       index ∈ seen.attesterSlashingIndices) :
-    validateAttesterSlashing config checks seen store slashing =
+    validateAttesterSlashing config checks seen store slashing currentTimeMs =
       .ok (.ignore "all attester slashing indices already seen") := by
   have none_new : (slashableIndices slashing).any
       (!seen.attesterSlashingIndices.contains ·) = false := by
     simpa [seenKeys_contains_eq_false] using known
-  simp [validateAttesterSlashing, none_new, pure, Except.pure]
+  simp [validateAttesterSlashing, opened, none_new, bind, Except.bind, pure, Except.pure]
 
 /-- A valid attester slashing records its slashable validators.
 
-So the same slashing is then ignored. -/
-theorem validateAttesterSlashing_recordAttesterSlashing :
+So the same slashing is then ignored, for the same reason while the topic takes them. -/
+theorem validateAttesterSlashing_recordAttesterSlashing
+    -- The topic still takes attester slashings at the time.
+    (opened : attesterSlashingsOpen config fork store currentTimeMs = .ok true) :
     validateAttesterSlashing config checks (seen.recordAttesterSlashing slashing) store
-        slashing =
+        slashing currentTimeMs =
       .ok (.ignore "all attester slashing indices already seen") :=
-  validateAttesterSlashing_of_seen fun index mem => by
+  validateAttesterSlashing_of_seen opened fun index mem => by
     simp [Seen.recordAttesterSlashing, mem]
 
-/-- Once its inputs are computed, the outcome of an attester slashing is its chain of checks. -/
-theorem validateAttesterSlashing_eq (before : fork < .pq)
+/-- Before PQ, once its inputs are computed, the outcome of an attester slashing is its checks. -/
+theorem validateAttesterSlashing_eq
+    -- The fork is before PQ.
+    (before : fork < .pq)
+    -- The topic takes attester slashings at the time exactly when `opened` holds.
+    (clock : attesterSlashingsOpen config fork store currentTimeMs = .ok opened)
     -- The state after the head is `state`.
     (head : store.headState config fork checks = .ok state)
     -- The validity of the first attestation in `state`, its signature included, is `valid1`.
@@ -337,9 +381,11 @@ theorem validateAttesterSlashing_eq (before : fork < .pq)
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
     -- The outcome is the chain of checks below, in order.
-    validateAttesterSlashing config checks seen store slashing =
-      -- Ignore the slashing unless a validator that both attestations name is not yet seen.
-      .ok ((ignoreUnless ((slashableIndices slashing).any
+    validateAttesterSlashing config checks seen store slashing currentTimeMs =
+      -- Ignore the slashing unless the topic still takes attester slashings.
+      .ok ((ignoreUnless opened "attester slashings are disabled").andThen fun _ =>
+        -- Ignore it unless a validator that both attestations name is not yet seen.
+        (ignoreUnless ((slashableIndices slashing).any
           (!seen.attesterSlashingIndices.contains ·))
           "all attester slashing indices already seen").andThen fun _ =>
         -- Reject it unless the two data are slashable together: a double or a surround vote.
@@ -359,10 +405,12 @@ theorem validateAttesterSlashing_eq (before : fork < .pq)
         rejectUnless ((slashableIndices slashing).any (isSlashableIndex state))
           "no slashable validators in intersection") := by
   unfold validateAttesterSlashing
-  simp only [head, attestation1, attestation2, before, ↓reduceIte, bind, Except.bind, pure,
-    Except.pure, Except.mapError,
-    ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
-    apply_ite (Except.ok (ε := ForkChoiceError))]
+  cases opened
+  · simp [clock, bind, Except.bind, pure, Except.pure]
+  · simp only [clock, head, attestation1, attestation2, before, ↓reduceIte, bind, Except.bind,
+      pure, Except.pure, Except.mapError,
+      ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+      apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- The checks of the indices of an attestation pass exactly when the indices are well shaped.
 
@@ -406,13 +454,19 @@ private theorem checkAttestingIndices_of_valid {number : Nat}
 /-- From PQ, the outcome of an attester slashing is its chain of checks, cheapest first.
 
 This holds once the head state and the validity of both attestations are computed. -/
-theorem validateAttesterSlashing_eq_of_pq (pq : .pq ≤ fork)
+theorem validateAttesterSlashing_eq_of_pq
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork)
+    -- The state after the head is `state`.
     (head : store.headState config fork checks = .ok state)
+    -- The validity of the first attestation in `state`, its signature included, is `valid1`.
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
+    -- The validity of the second attestation in `state`, its signature included, is `valid2`.
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
-    validateAttesterSlashing config checks seen store slashing =
+    -- The outcome is the chain of checks, in this order.
+    validateAttesterSlashing config checks seen store slashing currentTimeMs =
       .ok ((ignoreUnless ((slashableIndices slashing).any
           (!seen.attesterSlashingIndices.contains ·))
           "all attester slashing indices already seen").andThen fun _ =>
@@ -430,8 +484,8 @@ theorem validateAttesterSlashing_eq_of_pq (pq : .pq ≤ fork)
         rejectUnless valid2 "invalid indexed attestation 2 stark") := by
   have early : ¬ fork < .pq := Nat.not_lt_of_ge pq
   unfold validateAttesterSlashing
-  simp only [head, attestation1, attestation2, early, ↓reduceIte, bind, Except.bind, pure,
-    Except.pure, Except.mapError,
+  simp only [attesterSlashingsOpen_of_pq pq, head, attestation1, attestation2, early, ↓reduceIte,
+    bind, Except.bind, pure, Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
   generalize checkAttestingIndices 1 slashing.attestation1 = first
@@ -439,8 +493,12 @@ theorem validateAttesterSlashing_eq_of_pq (pq : .pq ≤ fork)
   cases first <;> cases second <;>
     simp [andThenM, andThen, pure, Except.pure, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, an attester slashing is ignored only for no new validator. -/
+/-- Once its inputs are computed, an attester slashing is ignored only for two reasons.
+
+The topic takes no attester slashing at the time, or no validator that both name is new. -/
 theorem validateAttesterSlashing_ignored
+    -- The topic takes attester slashings at the time exactly when `opened` holds.
+    (clock : attesterSlashingsOpen config fork store currentTimeMs = .ok opened)
     -- The state after the head is `state`.
     (head : store.headState config fork checks = .ok state)
     -- The validity of the first attestation in `state`, its signature included, is `valid1`.
@@ -449,17 +507,22 @@ theorem validateAttesterSlashing_ignored
     -- The validity of the second attestation in `state`, its signature included, is `valid2`.
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
-    -- The slashing is ignored for some reason exactly when the fact below holds.
-    (∃ reason, validateAttesterSlashing config checks seen store slashing =
+    -- The slashing is ignored for some reason exactly when one of the facts below holds.
+    (∃ reason, validateAttesterSlashing config checks seen store slashing currentTimeMs =
         .ok (.ignore reason)) ↔
-      -- Every validator that both attestations name is already seen.
-      ∀ index ∈ slashableIndices slashing, index ∈ seen.attesterSlashingIndices := by
+      -- The topic takes no attester slashing at the time.
+      opened = false ∨
+        -- Every validator that both attestations name is already seen.
+        ∀ index ∈ slashableIndices slashing, index ∈ seen.attesterSlashingIndices := by
   by_cases before : fork < .pq
-  · rw [validateAttesterSlashing_eq before head attestation1 attestation2]
+  · rw [validateAttesterSlashing_eq before clock head attestation1 attestation2]
     simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
     repeat' split
     all_goals simp_all [seenKeys_contains_eq_false]
-  · rw [validateAttesterSlashing_eq_of_pq (Nat.le_of_not_lt before) head attestation1
+  · -- From PQ the topic takes attester slashings.
+    obtain rfl : opened = true := by
+      simpa using clock.symm.trans (attesterSlashingsOpen_of_pq (Nat.le_of_not_lt before))
+    rw [validateAttesterSlashing_eq_of_pq (Nat.le_of_not_lt before) head attestation1
       attestation2]
     simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
     -- The checks of the indices accept or reject, so only the first check ignores.
@@ -473,6 +536,8 @@ theorem validateAttesterSlashing_ignored
 
 /-- Once its inputs are computed, an attester slashing is valid exactly when each check passes. -/
 theorem validateAttesterSlashing_eq_accept
+    -- The topic takes attester slashings at the time exactly when `opened` holds.
+    (clock : attesterSlashingsOpen config fork store currentTimeMs = .ok opened)
     -- The state after the head is `state`.
     (head : store.headState config fork checks = .ok state)
     -- The validity of the first attestation in `state`, its signature included, is `valid1`.
@@ -482,9 +547,11 @@ theorem validateAttesterSlashing_eq_accept
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
     -- The slashing is accepted exactly when all the facts below hold.
-    validateAttesterSlashing config checks seen store slashing = .ok accept ↔
-      -- A validator that both attestations name is not yet seen.
-      (∃ index ∈ slashableIndices slashing,
+    validateAttesterSlashing config checks seen store slashing currentTimeMs = .ok accept ↔
+      -- The topic still takes attester slashings.
+      opened = true ∧
+        -- A validator that both attestations name is not yet seen.
+        (∃ index ∈ slashableIndices slashing,
           index ∉ seen.attesterSlashingIndices) ∧
         -- The two data are slashable together: a double or a surround vote.
         isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true ∧
@@ -495,11 +562,14 @@ theorem validateAttesterSlashing_eq_accept
         -- A validator that both name is slashable at the current epoch of `state`.
         ∃ index ∈ slashableIndices slashing, isSlashableIndex state index = true := by
   by_cases before : fork < .pq
-  · rw [validateAttesterSlashing_eq before head attestation1 attestation2]
+  · rw [validateAttesterSlashing_eq before clock head attestation1 attestation2]
     simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
     repeat' split
     all_goals simp_all [seenKeys_contains_eq_false]
-  · rw [validateAttesterSlashing_eq_of_pq (Nat.le_of_not_lt before) head attestation1
+  · -- From PQ the topic takes attester slashings.
+    obtain rfl : opened = true := by
+      simpa using clock.symm.trans (attesterSlashingsOpen_of_pq (Nat.le_of_not_lt before))
+    rw [validateAttesterSlashing_eq_of_pq (Nat.le_of_not_lt before) head attestation1
       attestation2]
     simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
     -- A valid attestation passes the checks of its indices, so they add no condition.

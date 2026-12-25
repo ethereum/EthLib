@@ -194,6 +194,7 @@ lean_lib «Exports» where
     .one `EthLib.Execution.Exports.Network, .one `EthLib.Execution.Exports.Pow,
     .one `EthLib.Execution.Exports.Precompiles, .one `EthLib.Execution.Exports.Rpc,
     .one `EthLib.Execution.Exports.Session, .one `EthLib.Execution.Exports.Snap,
+    .one `EthLib.Execution.Exports.SnapCatchUp,
     .one `EthLib.Execution.Exports.State, .one `EthLib.Execution.Exports.StateTest,
     .one `EthLib.Execution.Exports.T8n, .one `EthLib.Execution.Exports.Transactions,
     .one `EthLib.Execution.Exports.Transition, .one `EthLib.Execution.Exports.Trie,

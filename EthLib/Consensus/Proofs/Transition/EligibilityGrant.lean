@@ -136,20 +136,13 @@ theorem EligibilityGranted.updateRegistryEntryElectra {ready a b : BeaconState p
     {epoch : Epoch} {index : Nat} (electra : .pectra ≤ fork) (held : EligibilityGranted ready a)
     (run : updateRegistryEntryElectra config epoch a index = .ok b) :
     EligibilityGranted ready b := by
-  simp only [Consensus.updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at run
-  obtain ⟨old, found, rest⟩ := run
-  split at rest
-  · rename_i queued
-    simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at rest
-    obtain ⟨_, _, set⟩ := rest
-    refine held.setValidatorAt found set rfl fun _ _ => ?_
+  obtain ⟨old, found, ⟨queued, _, -, set⟩ | ⟨-, -, position, -, exited⟩ | ⟨-, -, -, set⟩ |
+      ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps run
+  · refine held.setValidatorAt found set rfl fun _ _ => ?_
     simp only [isEligibleForActivationQueue, electra, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
       decide_eq_true_eq] at queued
     exact queued.2
-  split at rest
-  · simp only [bind_ok_iff, liftAccessor_ok] at rest
-    obtain ⟨position, _, exited⟩ := rest
-    obtain ⟨validator, foundExit, unchanged | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
+  · obtain ⟨validator, foundExit, unchanged | ⟨_, queued, _, _, queue, _, set⟩⟩ :=
       initiateValidatorExit_ok exited
     · rw [unchanged.2]
       exact held
@@ -161,10 +154,8 @@ theorem EligibilityGranted.updateRegistryEntryElectra {ready a b : BeaconState p
       have heldQueued : EligibilityGranted ready queued := fun i v w entry later =>
         held i v w entry (by rw [← same]; exact later)
       exact heldQueued.setValidatorAt queuedFound set rfl fun far set => absurd far set
-  split at rest
-  · exact held.setValidatorAt found (liftAccessor_ok.mp rest) rfl fun far set => absurd far set
-  · cases rest
-    exact held
+  · exact held.setValidatorAt found set rfl fun far set => absurd far set
+  · exact held
 
 /-- From Electra, an epoch makes a key eligible only on its reserve before the epoch. -/
 theorem processEpoch_eligible_reserve {s t : BeaconState preset fork} (electra : .pectra ≤ fork)

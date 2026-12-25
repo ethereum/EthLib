@@ -410,33 +410,14 @@ theorem passPendingConsolidations_departureQueues {fork : Fork}
       departureQueues electra result.1 = departureQueues electra s
   | [], _, _, ok => by cases ok; rfl
   | item :: rest, s, result, ok => by
-    unfold passPendingConsolidations at ok
-    simp only [bind, Except.bind, pure, Except.pure] at ok
-    split at ok
-    · cases ok
-    split at ok
-    · split at ok
-      · cases ok
-      rename_i recur
-      cases ok
-      exact (passPendingConsolidations_departureQueues electra recur :)
-    split at ok
-    · cases ok; rfl
-    split at ok
-    · cases ok
-    split at ok
-    · cases ok
-    rename_i lowered loweredOk
-    split at ok
-    · cases ok
-    rename_i raised raisedOk
-    split at ok
-    · cases ok
-    rename_i recur
-    cases ok
+    obtain ⟨_, -, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, _, _, -, loweredOk, raisedOk, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps ok
+    · exact (passPendingConsolidations_departureQueues electra recur :)
+    · rfl
     exact (passPendingConsolidations_departureQueues electra recur).trans
-      ((departureQueues_increase electra (liftAccessor_ok.mp raisedOk)).trans
-        (departureQueues_decrease electra (liftAccessor_ok.mp loweredOk)))
+      ((departureQueues_increase electra raisedOk).trans
+        (departureQueues_decrease electra loweredOk))
 
 /-- Queueing the excess balance keeps both departure queues. -/
 theorem queueExcess_departureQueues {fork : Fork} {s t : BeaconState preset fork}

@@ -565,6 +565,28 @@ theorem prepareFirstFrame_of_value_eq_zero {target : Address} {c : ByteArray}
   prepareFirstFrame_of_applyAuthorizations (done := ⟨state, substate.accessedAddresses, 0,
     GasMeter.start message.gas message.reservoir, paid, ∅⟩) htarget hvalue rfl hcode hdelegate
 
+/-- When the preparation succeeds, a call reports the error and output of its first frame. -/
+theorem processMessageCall_error_output
+    -- The first frame of the call.
+    {first : FirstFrame fork Meter}
+    -- The recipient makes this a call.
+    (hto : message.target = some target)
+    -- The preparation of the call gives that frame.
+    (hfirst : prepareFirstFrame chainId message state substate auths paid = .ok first) :
+    -- The error and output of the transaction call are those of its first message.
+    (processMessageCall (Meter := Meter) chainId message state substate auths paid).map
+        (fun out => (out.error, out.output)) =
+      -- Both come from the frame that ends the message, even on a revert.
+      (processMessage fork first.message first.state first.substate first.meter first.held).map
+        (fun ended => (ended.val.error, ended.val.output)) := by
+  rw [processMessageCall_unfold, hfirst, hto]
+  dsimp only
+  cases processMessage fork first.message first.state first.substate first.meter first.held with
+  | error _ => rfl
+  | ok ended =>
+    cases he : ended.val.error <;>
+      simp [bind, Except.bind, pure, Except.pure, Except.map, CallOutput.ofFrame, he]
+
 /-- A halt before the first frame leaves no execution gas, the whole reservoir and no state gas. -/
 theorem ofHalt_gas (state : State.TransactionState) (reservoir : Nat) (e : EvmError) :
     (CallOutput.ofHalt state reservoir e).gasLeft = 0 ∧

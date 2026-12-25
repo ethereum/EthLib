@@ -170,12 +170,10 @@ theorem typedLists_increasing (requests : ExecutionRequests preset fork) :
     (·.type) from rfl, types]
   split <;> split <;> split <;> decide
 
-/-- The bytes of the requests begin with an offset of four times the number of their lists.
-
-There are three lists before Gloas, five at Gloas, seven at Heze and eight from PQ. -/
-theorem readUint_serialize {requests : ExecutionRequests preset fork} {data : ByteArray}
+/-- The bytes of the requests take at least four bytes per list, for the table of offsets. -/
+theorem size_serialize {requests : ExecutionRequests preset fork} {data : ByteArray}
     (wrote : SszType.serialize requests = .ok data) :
-    readUint data 0 bytesPerOffset = (names fork).length * bytesPerOffset := by
+    (names fork).length * bytesPerOffset ≤ data.size := by
   -- Each of the first three lists is a list or a progressive list, of no fixed size.
   have forkList {α : Type} [SszType α] {limit : Nat} {progressive : Option Nat} :
       (SszType.desc (ForkList .glamsterdam fork α limit progressive)).fixedSize = none := by
@@ -187,7 +185,54 @@ theorem readUint_serialize {requests : ExecutionRequests preset fork} {data : By
   by_cases gloas : Fork.glamsterdam ≤ fork
   · simp only [gloas, ↓reduceIte, SszType.progressiveContainer,
       serialize_progressiveContainer_seq] at wrote
-    rw [readUint_serializeStruct_of_variable ?_ wrote]
+    have sized := size_serializeStruct_of_variable ?_ wrote
+    · by_cases pq : Fork.pq ≤ fork
+      · have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
+        simpa [names, sinceNames, SszFields.descs, gloas, heze, pq] using sized
+      by_cases heze : Fork.hegota ≤ fork <;>
+        simpa [names, sinceNames, SszFields.descs, gloas, heze, pq] using sized
+    by_cases pq : Fork.pq ≤ fork
+    · have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
+      simp [SszFields.descs, Desc.fixedSize, forkList, gloas, heze, pq]
+    by_cases heze : Fork.hegota ≤ fork <;>
+      simp [SszFields.descs, Desc.fixedSize, forkList, gloas, heze, pq]
+  · have heze : ¬Fork.hegota ≤ fork := fun heze => gloas (Nat.le_trans (by decide) heze)
+    have pq : ¬Fork.pq ≤ fork := fun pq => gloas (Nat.le_trans (by decide) pq)
+    simp only [gloas, ↓reduceIte, SszType.container, serialize_container_seq] at wrote
+    have sized := size_serializeStruct_of_variable ?_ wrote
+    · simpa [names, sinceNames, SszFields.descs, gloas, heze, pq] using sized
+    simp [SszFields.descs, forkList, gloas, heze, pq]
+
+/-- The bytes of the requests hold a first offset, since there are at least three lists. -/
+theorem room_of_serialize {requests : ExecutionRequests preset fork} {data : ByteArray}
+    (wrote : SszType.serialize requests = .ok data) : 0 + bytesPerOffset ≤ data.size := by
+  have sized := size_serialize wrote
+  have three : 3 ≤ (names fork).length := by
+    by_cases gloas : Fork.glamsterdam ≤ fork <;> by_cases heze : Fork.hegota ≤ fork <;>
+      by_cases pq : Fork.pq ≤ fork <;> simp [names, sinceNames, gloas, heze, pq]
+  simp only [bytesPerOffset] at sized ⊢
+  omega
+
+/-- The bytes of the requests begin with an offset of four times the number of their lists.
+
+There are three lists before Gloas, five at Gloas, seven at Heze and eight from PQ. -/
+theorem readUint_serialize {requests : ExecutionRequests preset fork} {data : ByteArray}
+    (wrote : SszType.serialize requests = .ok data) :
+    readUint data 0 bytesPerOffset (room_of_serialize wrote) =
+      (names fork).length * bytesPerOffset := by
+  -- Each of the first three lists is a list or a progressive list, of no fixed size.
+  have forkList {α : Type} [SszType α] {limit : Nat} {progressive : Option Nat} :
+      (SszType.desc (ForkList .glamsterdam fork α limit progressive)).fixedSize = none := by
+    simp only [SszType.desc]
+    split <;> rfl
+  have room := room_of_serialize wrote
+  rw [SszType.serialize_ok_iff] at wrote
+  unfold SszType.desc SszType.toValue instSszType SszType.forkContainer at wrote
+  -- Every list varies in size, so the fixed part is a table of one offset per list.
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  · simp only [gloas, ↓reduceIte, SszType.progressiveContainer,
+      serialize_progressiveContainer_seq] at wrote
+    rw [readUint_serializeStruct_of_variable ?_ wrote room]
     all_goals
       by_cases pq : Fork.pq ≤ fork
       · have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
@@ -197,7 +242,7 @@ theorem readUint_serialize {requests : ExecutionRequests preset fork} {data : By
   · have heze : ¬Fork.hegota ≤ fork := fun heze => gloas (Nat.le_trans (by decide) heze)
     have pq : ¬Fork.pq ≤ fork := fun pq => gloas (Nat.le_trans (by decide) pq)
     simp only [gloas, ↓reduceIte, SszType.container, serialize_container_seq] at wrote
-    rw [readUint_serializeStruct_of_variable ?_ wrote]
+    rw [readUint_serializeStruct_of_variable ?_ wrote room]
     all_goals
       simp [names, sinceNames, SszFields.descs, forkList, gloas, heze, pq]
 

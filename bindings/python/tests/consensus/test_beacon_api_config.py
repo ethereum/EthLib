@@ -16,6 +16,7 @@ from .test_parameters import (
     PQ_CONFIG,
     PQ_PRESET,
     PRESETS,
+    _after_release,
     _feature_fork_keys,
     _load,
 )
@@ -43,6 +44,7 @@ def test_spec_map_is_the_files(name: str) -> None:
     left_out = NOT_IN_CONFIG | _feature_fork_keys(f"configs/{name}.yaml")
     expected.update({key: value for key, value in source.items() if key not in left_out})
     expected.update(PQ_CONFIG[name])
+    expected.update(_after_release(name))
     assert consensus.api_spec(name) == _api_form(expected)
 
 

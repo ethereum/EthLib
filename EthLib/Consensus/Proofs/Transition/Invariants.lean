@@ -191,6 +191,17 @@ theorem Frame.refl (state : BeaconState preset fork) : Frame state state :=
     fun _ _ _ old found => by cases old.symm.trans found; exact id, id, id,
     fun _ => id, id, id, id, id, id, id, fun _ => id⟩
 
+/-- A frame keeps the current and the previous epoch, since it keeps the slot. -/
+theorem Frame.epochs {state after : BeaconState preset fork}
+    -- A frame relates `state` to `after`.
+    (frame : Frame state after) :
+    -- The current and the previous epoch of `after` are those of `state`.
+    getCurrentEpoch after = getCurrentEpoch state ∧
+      getPreviousEpoch after = getPreviousEpoch state := by
+  have current : getCurrentEpoch after = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, frame.slot]
+  exact ⟨current, by unfold getPreviousEpoch; rw [current]⟩
+
 theorem Frame.trans {first second third : BeaconState preset fork} (one : Frame first second)
     (two : Frame second third) : Frame first third := by
   refine ⟨two.slot.trans one.slot, two.finalized.trans one.finalized,
@@ -2892,23 +2903,14 @@ theorem updateRegistryEntryElectra {activationEpoch : Epoch} {index : Nat}
     (computed : Consensus.updateRegistryEntryElectra config activationEpoch state index =
       .ok after) :
     R state after := by
-  simp only [Consensus.updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, computed⟩ := computed
+  obtain ⟨validator, found, steps⟩ := updateRegistryEntryElectra_steps computed
   have kept : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch :=
     fun ordered => ordered validator (mem_of_getValidatorAt found)
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, set⟩ := computed
-    exact laws.setValidatorAt_of_sameBalance set found rfl rfl kept
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, exited⟩ := computed
-    exact laws.initiateValidatorExit exited
-  split at computed
-  · rw [liftAccessor_ok] at computed
-    exact laws.setValidatorAt_of_sameBalance computed found rfl rfl kept
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ laws.refl _
+  rcases steps with ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩
+  · exact laws.setValidatorAt_of_sameBalance set found rfl rfl kept
+  · exact laws.initiateValidatorExit exited
+  · exact laws.setValidatorAt_of_sameBalance set found rfl rfl kept
+  · exact laws.refl _
 
 theorem processRegistryUpdates
     (computed : Consensus.processRegistryUpdates config state = .ok after) : R state after := by

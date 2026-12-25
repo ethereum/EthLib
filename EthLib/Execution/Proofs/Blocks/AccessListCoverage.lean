@@ -317,12 +317,6 @@ theorem recordCall_covers {b b' : AccessListBuilder} {tx : TransactionState}
 
 /-! ## The list -/
 
-/-- The entry of each record is in the list. -/
-theorem toChanges_mem_build {b : AccessListBuilder} {address : Address} {r : AccountRecord}
-    (h : b.accounts[address]? = some r) : r.toChanges address ∈ b.build :=
-  List.mem_mergeSort.mpr (List.mem_map.mpr
-    ⟨(address, r), Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr h, rfl⟩)
-
 /-- Each account with a record has an entry in the list. -/
 theorem namesAccount_build {b : AccessListBuilder} {address : Address}
     (h : address ∈ b.accounts) : BlockAccessList.NamesAccount b.build address := by
@@ -334,9 +328,8 @@ theorem namesAccount_build_iff (b : AccessListBuilder) (address : Address) :
     BlockAccessList.NamesAccount b.build address ↔ address ∈ b.accounts := by
   refine ⟨?_, namesAccount_build⟩
   rintro ⟨row, mem, rfl⟩
-  obtain ⟨⟨x, r⟩, h, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp mem)
-  exact Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
-    (Option.isSome_iff_exists.mpr ⟨r, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp h⟩)
+  obtain ⟨x, r, h, rfl⟩ := mem_build_iff.mp mem
+  exact Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (Option.isSome_iff_exists.mpr ⟨r, h⟩)
 
 /-- Each named key is in the entry of its account: among its changed slots, or its reads. -/
 theorem namesKey_build {b : AccessListBuilder} {address : Address} {key : Bytes32}

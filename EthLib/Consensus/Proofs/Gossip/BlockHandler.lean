@@ -614,15 +614,19 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
   obtain ⟨parentState, parentKnown⟩ := parentState_of_onBlock root new added
   have proposerOf := expectedProposer_of_onBlock root new added parentKnown
   have blobs := blobCountWithinLimit_of_onBlock before root new added
+  -- The handler checks the attester slashings as the topic does.
+  obtain ⟨run⟩ := Store.onBlock_run root new added
+  have allowed := Store.validateOnBlock_attesterSlashingsAllowed run.validOk
   unfold validateBeaconBlock at rejected
-  simp only [gloas, dite_false, start, parentKnown, checkpoint, proposerOf, blobs, bind,
+  simp only [gloas, dite_false, start, parentKnown, checkpoint, proposerOf, blobs, allowed, bind,
     Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
     rejectUnless_andThenM] at rejected
   -- An unknown parent makes the block ignored.
   rcases parentFound : store.blocks[signed.message.parentRoot]? with _ | parent
   · simp only [parentFound] at rejected
     repeat' split at rejected
-    all_goals simp at rejected
+    -- The check of the attester slashings passes, so its branch that rejects has `¬True`.
+    all_goals first | exact absurd trivial ‹¬True› | simp at rejected
   have parentSlot := parentSlot_of_onBlock (linked _) root new added parentFound parentKnown
   simp only [parentFound, parentSlot, decide_true, beq_self_eq_true, ite_true, rejectUnless]
     at rejected
@@ -704,18 +708,21 @@ theorem validateGloasBeaconBlock_reject_of_onBlock
     exact proposerOf
   have blobs := blobKzgCommitments_size_le_of_onBlock gloas root new added
   have bidParent := bidParentRoot_of_onBlock gloas root new added
+  -- The handler checks the attester slashings as the topic does.
+  obtain ⟨run⟩ := Store.onBlock_run root new added
+  have allowed := Store.validateOnBlock_attesterSlashingsAllowed run.validOk
   unfold validateGloasBeaconBlock at rejected
   rcases parentFound : store.blocks[signed.message.parentRoot]? with _ | parent
   · simp only [parentFound, bind, Except.bind, pure, Except.pure,
       ignoreUnless_andThenM] at rejected
     repeat' split at rejected
-    all_goals simp at rejected
+    all_goals simp [allowed] at rejected
   have parentSlot := parentSlot_of_onBlock (linked _) root new added parentFound parentKnown
   have bidHash :=
     bidParentHash_of_onBlock_across gloas bids root new added parentFound parentKnown slots
   simp only [start, parentKnown, atSlot,
     parentFound, checkpoint, proposerOk, blobs, bidParent,
-    parentSlot, decide_true, beq_self_eq_true, ite_true,
+    allowed, parentSlot, decide_true, beq_self_eq_true, ite_true,
     rejectUnless, bind, Except.bind, Except.mapError, pure, Except.pure, ignoreUnless_andThenM,
     ValidationResult.accept_andThenM] at rejected
   have onHead : (Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent == .full ||

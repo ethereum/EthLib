@@ -49,45 +49,33 @@ private theorem passPendingConsolidations_balance_le {nextEpoch : Epoch}
     exact ⟨balance, current, UInt64.le_refl _⟩
   | cons consolidation rest ih =>
     intro state after read index validator balance computed read' current window
-    simp only [passPendingConsolidations, liftAccessor, bind_ok_iff, mapError_ok_iff] at computed
-    obtain ⟨source, sourceRead, computed⟩ := computed
-    by_cases slashed : source.slashed = true
-    · simp only [slashed, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
-        Prod.mk.injEq] at computed
-      obtain ⟨⟨state', read''⟩, passed, rfl, -⟩ := computed
-      exact ih passed read' current window
-    · replace slashed : source.slashed = false := by simpa using slashed
-      by_cases early : nextEpoch < source.withdrawableEpoch
-      · simp only [slashed, early, Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-          Except.ok.injEq, Prod.mk.injEq] at computed
-        obtain ⟨rfl, -⟩ := computed
-        exact ⟨balance, current, UInt64.le_refl _⟩
-      · simp only [slashed, early, Bool.false_eq_true, ↓reduceIte, bind_ok_iff,
-          mapError_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
-        obtain ⟨sourceBalance, sourceBalanceOk, lowered, loweredOk, raised, raisedOk,
-          ⟨state', read''⟩, passed, rfl, -⟩ := computed
-        have different : consolidation.sourceIndex.toNat ≠ index.toNat := by
-          intro same
-          have atIndex := getValidator_eq_ok_iff.mp read'
-          have atSource := getValidator_eq_ok_iff.mp sourceRead
-          rw [same, atIndex, Option.some.injEq] at atSource
-          subst atSource
-          exact early window
-        have found := getBalance_eq_ok_iff.mp current
-        obtain ⟨down, downFound, downEq⟩ := balance_decreaseBalance loweredOk found
-        obtain ⟨up, upFound, upEq⟩ := balance_increaseBalance raisedOk downFound
-        simp only [different, ↓reduceIte] at downEq
-        have sameValidators := (increaseBalance_validators raisedOk).trans
-          (decreaseBalance_validators loweredOk)
-        obtain ⟨later, laterOk, le⟩ := ih passed
-          ((getValidator_of_validators_eq sameValidators index).trans read')
-          (getBalance_eq_ok_iff.mpr upFound) window
-        refine ⟨later, laterOk, UInt64.le_trans ?_ le⟩
-        rw [UInt64.le_iff_toNat_le]
-        have : balance.toNat ≤ up.toNat := by
-          rw [upEq]
-          split <;> omega
-        exact this
+    obtain ⟨source, sourceRead, ⟨-, _, _, passed, ⟨⟩⟩ | ⟨-, -, ⟨⟩⟩ |
+      ⟨-, early, _, lowered, raised, _, _, -, loweredOk, raisedOk, passed, ⟨⟩⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact ih passed read' current window
+    · exact ⟨balance, current, UInt64.le_refl _⟩
+    have different : consolidation.sourceIndex.toNat ≠ index.toNat := by
+      intro same
+      have atIndex := getValidator_eq_ok_iff.mp read'
+      have atSource := getValidator_eq_ok_iff.mp sourceRead
+      rw [same, atIndex, Option.some.injEq] at atSource
+      subst atSource
+      exact early window
+    have found := getBalance_eq_ok_iff.mp current
+    obtain ⟨down, downFound, downEq⟩ := balance_decreaseBalance loweredOk found
+    obtain ⟨up, upFound, upEq⟩ := balance_increaseBalance raisedOk downFound
+    simp only [different, ↓reduceIte] at downEq
+    have sameValidators := (increaseBalance_validators raisedOk).trans
+      (decreaseBalance_validators loweredOk)
+    obtain ⟨later, laterOk, le⟩ := ih passed
+      ((getValidator_of_validators_eq sameValidators index).trans read')
+      (getBalance_eq_ok_iff.mpr upFound) window
+    refine ⟨later, laterOk, UInt64.le_trans ?_ le⟩
+    rw [UInt64.le_iff_toNat_le]
+    have : balance.toNat ≤ up.toNat := by
+      rw [upEq]
+      split <;> omega
+    exact this
 
 /-- The pending consolidations of an epoch never lower the balance of some validators.
 

@@ -71,18 +71,15 @@ theorem readDynamicIndex_size {data : ByteArray} {index : DynamicIndex}
   · cases h
   rename_i hc
   split at h
+  · rename_i hs
+    obtain rfl := Except.ok.inj h
+    dsimp only
+    refine ⟨by omega, by omega, fun o ho => ?_, ?_⟩
+    · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ho
+      rw [List.length_ofFn]
+    · rw [List.length_ofFn]
+      exact hs
   · cases h
-  rename_i hs
-  -- The two counts stay names, so that no step reads the bytes.
-  generalize Ssz.readUint data (data.size - 16) 8 = c at hc hs h
-  generalize Ssz.readUint data (data.size - 8) 8 = n at hs h
-  obtain rfl := Except.ok.inj h
-  dsimp only
-  refine ⟨by omega, by omega, fun o ho => ?_, ?_⟩
-  · obtain ⟨i, -, rfl⟩ := List.mem_map.mp ho
-    rw [List.length_map, List.length_range]
-  · rw [List.length_map, List.length_range]
-    exact Decidable.of_not_not hs
 
 /-- An index that reads has its first number and count below `2^64`, and each offset in range. -/
 theorem readDynamicIndex_bounds {data : ByteArray} {index : DynamicIndex}
@@ -96,17 +93,15 @@ theorem readDynamicIndex_bounds {data : ByteArray} {index : DynamicIndex}
   split at h
   · cases h
   split at h
+  · obtain rfl := Except.ok.inj h
+    dsimp only
+    rw [List.length_ofFn]
+    refine ⟨E2store.readUint_eight_lt data 0 (by omega),
+      E2store.readUint_eight_lt data _ (by omega), fun r hr o ho => ?_⟩
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hr
+    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp ho
+    apply E2store.readInt64_bounds
   · cases h
-  have hn := E2store.readUint_eight_lt data (data.size - 8)
-  have h0 := E2store.readUint_eight_lt data 0
-  generalize Ssz.readUint data (data.size - 16) 8 = c at h
-  generalize Ssz.readUint data (data.size - 8) 8 = n at hn h
-  obtain rfl := Except.ok.inj h
-  refine ⟨by simpa using h0, by rw [List.length_map, List.length_range]; simpa using hn,
-    fun r hr o ho => ?_⟩
-  obtain ⟨i, -, rfl⟩ := List.mem_map.mp hr
-  obtain ⟨k, -, rfl⟩ := List.mem_map.mp ho
-  exact E2store.readInt64_bounds data _
 
 /-! ### The records and the blocks -/
 

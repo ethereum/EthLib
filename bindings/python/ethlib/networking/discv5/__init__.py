@@ -56,6 +56,11 @@ def log_distance(a: bytes, b: bytes) -> int:
     return _native.discv5_log_distance(a, b)
 
 
+def bucket_index(self_id: bytes, node_id: bytes) -> int | None:
+    """The k-bucket of a node ID in the table of a node, or None for its own ID."""
+    return _native.discv5_bucket_index(self_id, node_id)
+
+
 def ecdh(secret_key: bytes, public_key: bytes) -> bytes:
     """The 33-byte shared secret: the compressed point of the secret key times the public key."""
     return _native.discv5_ecdh(secret_key, public_key)
@@ -166,6 +171,21 @@ def nodes_match(recipient: bytes, distances: Sequence[int], records: Sequence[by
     return _native.discv5_nodes_match(recipient, list(distances), list(records))
 
 
+def findnode_result(
+    own_id: bytes,
+    own_record: bytes,
+    entries: Sequence[tuple[bytes, bytes, bool]],
+    distances: Sequence[int],
+) -> list[bytes]:
+    """The records that a node returns for a FINDNODE, from the nodes that it has seen."""
+    return _native.discv5_findnode_result(own_id, own_record, list(entries), list(distances))
+
+
+def split_nodes(request_id: bytes, records: Sequence[bytes], per_message: int) -> list[bytes]:
+    """The NODES plaintexts that answer a FINDNODE with records, `per_message` in each."""
+    return _native.discv5_split_nodes(request_id, list(records), per_message)
+
+
 def reencode_message(plaintext: bytes) -> bytes:
     """The plaintext of the decoded message, written again by the encoder."""
     return _native.discv5_reencode_message(plaintext)
@@ -261,6 +281,7 @@ __all__ = [
     "TopicnodesMessage",
     "Challenge",
     "log_distance",
+    "bucket_index",
     "ecdh",
     "derive_keys",
     "id_sign",
@@ -272,6 +293,8 @@ __all__ = [
     "decode_message",
     "answers_request",
     "nodes_match",
+    "findnode_result",
+    "split_nodes",
     "talk_response",
     "LocalNode",
     "Randoms",

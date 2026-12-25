@@ -1239,8 +1239,7 @@ private theorem retained_registry {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
     (ok : processRegistryUpdates config s = .ok t) :
     retainedFundingPotential x t queue cutoff ≤ retainedFundingPotential x s queue cutoff := by
-  have epoch : getCurrentEpoch t = getCurrentEpoch s := by
-    simp [getCurrentEpoch, (frame_processRegistryUpdates ok).slot]
+  have epoch : getCurrentEpoch t = getCurrentEpoch s := (frame_processRegistryUpdates ok).epochs.1
   obtain ⟨kept, -⟩ := processRegistryUpdates_kept ok
   have balances := processRegistryUpdates_balances ok
   have life := registryLifecycle_processRegistryUpdates ok

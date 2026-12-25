@@ -162,7 +162,7 @@ theorem recovered {shape : Desc} (covered : Recovers shape) :
       | part :: rest, lengths, nameable, decoded, sizeIs, frontIs =>
         simp only [deserialize, vectorSlices, zipWith_extract_eq, varying, sizeIs,
           ite_eq_right (Nat.not_le.mpr nameable),
-          ite_eq_right (show ¬ ((part :: rest).length * bytesPerOffset
+          dite_eq_right (show ¬ ((part :: rest).length * bytesPerOffset
             + bodyWidth (offsetSlots (part :: rest))
             < (part :: rest).length * bytesPerOffset) by omega),
           show ¬ ((part :: rest).length == 0) = true by simp,

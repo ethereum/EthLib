@@ -101,8 +101,7 @@ theorem SlackFinalityInvariant.of_chainStep
     obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
     have blockOk := run.processedOk
     have frame := frame_processBlock blockOk
-    have currentEq : getCurrentEpoch run.result = getCurrentEpoch pre := by
-      simp only [getCurrentEpoch, frame.slot]
+    have currentEq : getCurrentEpoch run.result = getCurrentEpoch pre := frame.epochs.1
     refine ⟨base, hypotheses.links, ?_, ?_⟩
     · rw [currentEq]
       exact holds.bits.congr frame.slot (processBlock_blockRoots blockOk) frame.justificationBits

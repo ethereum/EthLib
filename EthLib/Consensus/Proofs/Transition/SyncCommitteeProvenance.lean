@@ -366,19 +366,12 @@ private theorem activateValidator {index : ValidatorIndex}
 private theorem updateRegistryEntryElectra {activationEpoch : Epoch} {index : Nat}
     (ok : Consensus.updateRegistryEntryElectra config activationEpoch state index = .ok after) :
     SameSyncCommittees state after := by
-  simp only [Consensus.updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    exact of_writes (writesRegistry_setValidatorAt set)
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, exited⟩ := ok
-    exact of_writes (writesRegistry_initiateValidatorExit exited)
-  split at ok
-  · exact of_writes (writesRegistry_setValidatorAt (liftAccessor_ok.mp ok))
-  · cases ok; exact .refl _
+  obtain ⟨_, -, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+    updateRegistryEntryElectra_steps ok
+  · exact of_writes (writesRegistry_setValidatorAt set)
+  · exact of_writes (writesRegistry_initiateValidatorExit exited)
+  · exact of_writes (writesRegistry_setValidatorAt set)
+  · exact .refl _
 
 private theorem processRegistryUpdates
     (ok : Consensus.processRegistryUpdates config state = .ok after) :
@@ -413,17 +406,11 @@ private theorem passPendingConsolidations {nextEpoch : Epoch} :
   | [], _, _, ok => by
     cases ok; exact .refl _
   | consolidation :: rest, state, result, ok => by
-    simp only [Consensus.passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨source, _, ok⟩ := ok
-    split at ok
-    · obtain ⟨⟨passed, read⟩, passedOk, ok⟩ := bind_ok_iff.mp ok
-      cases ok
-      exact passPendingConsolidations (result := (passed, read)) passedOk
-    split at ok
-    · cases ok; exact .refl _
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, lowered, loweredOk, raised, raisedOk, ⟨passed, read⟩, passedOk, ok⟩ := ok
-    cases ok
+    obtain ⟨_, -, ⟨-, passed, read, passedOk, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, passed, read, -, loweredOk, raisedOk, passedOk, rfl⟩⟩ :=
+      passPendingConsolidations_steps ok
+    · exact passPendingConsolidations (result := (passed, read)) passedOk
+    · exact .refl _
     exact (of_writes ((writesRegistry_decreaseBalance loweredOk).trans
       (writesRegistry_increaseBalance raisedOk))).trans
       (passPendingConsolidations (result := (passed, read)) passedOk)
@@ -1207,9 +1194,7 @@ private theorem upgradeNextStep
   case fusaka =>
     simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, upgraded, rfl⟩ := ok
-    simp only [Consensus.upgradeToGloas, bind_ok_iff] at upgraded
-    obtain ⟨_, _, _, _, onboarded⟩ := upgraded
-    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     exact ⟨fun holds _ => holds (by dsimp; decide), fun _ _ => ⟨rfl, rfl⟩⟩
   case glamsterdam =>
     simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok

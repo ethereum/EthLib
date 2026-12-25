@@ -2,6 +2,7 @@ module
 
 public import EthLib.Networking.Discv5.Distance
 public import EthLib.Networking.Discv5.Message
+public import EthLib.Networking.Discv5.Table
 public import EthLib.Networking.Enr.V4
 
 /-!
@@ -67,6 +68,73 @@ def nodesMatch (recipient : NodeId) (distances : List Nat) (records : List Item)
     | some id => distances.contains (logDistance recipient id)
     -- Not in the source: a record that cannot be read, or does not verify, matches no distance.
     | none => false
+
+/-- The recommended result limit for FINDNODE queries, 16 nodes, of [§FINDNODE Request][findnode].
+
+[findnode]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#findnode-request-0x03 -/
+def FINDNODE_RESULT_LIMIT : Nat := 16
+
+/-- The records that a node returns for a FINDNODE, from its own record and its node table.
+
+It follows [§FINDNODE Request][findnode], with at most 16 records.
+
+It relays only verified nodes, as [§Table Maintenance In Practice][maintenance] asks.
+
+[findnode]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#findnode-request-0x03
+[maintenance]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#table-maintenance-in-practice -/
+def findnodeResult (ownRecord : Item) (table : Table) (distances : List Nat) : List Item :=
+  -- When distance 0 is requested, the result set should contain the recipient's current record.
+  --
+  -- Not in the source: EthLib puts that record first, so that the limit never cuts it.
+  let own := if distances.contains 0 then [ownRecord] else []
+  -- The recipient should create the result set from its node table, by the requested distances.
+  --
+  -- Not in the source: each distance counts once, in the order of the request.
+  let collected := distances.eraseDups.flatMap fun d =>
+    -- Bucket `d - 1` holds the nodes at logarithmic distance `d`, for `1 ≤ d ≤ 256`.
+    if h : 0 < d ∧ d ≤ BUCKET_COUNT then
+      -- Implementations must avoid relaying any nodes whose liveness has not been verified.
+      --
+      -- Not in the source: a bucket gives its nodes from the least to the most recently seen.
+      ((table.buckets[d - 1]'(by omega)).entries.filter (·.verified)).map (·.record)
+    -- Distance 0 is the own record, added above, and a distance above 256 has no node.
+    else []
+  -- Implementations should limit the number of nodes in the result set, recommended 16.
+  --
+  -- Not in the source: the limit keeps the first 16 records, in the order above.
+  (own ++ collected).take FINDNODE_RESULT_LIMIT
+
+/-- The records cut into consecutive groups of `perMessage`, the last group possibly shorter.
+
+No record gives one empty group. -/
+def splitRecords (perMessage : Nat) (positive : 0 < perMessage) (records : List Item) :
+    List (List Item) :=
+  if records.length ≤ perMessage then [records]
+  else records.take perMessage :: splitRecords perMessage positive (records.drop perMessage)
+termination_by records.length
+decreasing_by simp only [List.length_drop]; omega
+
+/-- The NODES messages that answer a FINDNODE with records, `perMessage` records in each.
+
+There are `ceil(n / perMessage)` messages for `n` records, and one message for none. -/
+def splitNodes (requestId : ByteArray) (records : List Item) (perMessage : Nat)
+    (positive : 0 < perMessage) : List Message :=
+  -- UDP Communication: to stay below 1280 bytes, NODES responses are sent as multiple messages.
+  --
+  -- Not in the source: the number of records in a message, which the caller sets.
+  --
+  -- Not in the source: the records keep their order, cut into consecutive groups.
+  --
+  -- The packet size is not checked here, so the caller allows for the largest record.
+  let groups := splitRecords perMessage positive records
+  -- `total` is the total number of responses to the request, the same in every message.
+  --
+  -- For REGTOPIC and TOPICQUERY, `total` also counts REGCONFIRMATION or TOPICNODES messages.
+  --
+  -- So these messages answer a FINDNODE only.
+  --
+  -- Not in the source: an empty result still gets one NODES message, as an answer.
+  groups.map fun group => .nodes requestId groups.length.toUInt64 group
 
 /-- The NODES answers that a node keeps for its FINDNODE, among the messages that it receives.
 

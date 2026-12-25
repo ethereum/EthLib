@@ -62,6 +62,24 @@ def BlockOverrides.apply {fork : Fork} (o : BlockOverrides) (env : BlockEnvironm
     baseFeePerGas := fun h => (o.baseFeePerGas.map (·.toNat)).getD (env.baseFeePerGas h)
     blobGasPrice := o.blobBaseFee <|> env.blobGasPrice }
 
+/-- The hashes before block `current`, from those before the block `number` and its own hash.
+
+They run oldest first and end with block `current - 1`, as far back as `before` reaches. -/
+def renumberedHashes (before : List Hash32) (hash : Hash32) (number current : Nat) :
+    List Hash32 :=
+  if current ≤ number then
+    -- The blocks from `current` on are not before it.
+    before.take (before.length - (number - current))
+  else
+    -- The named block is now an ancestor, and the blocks between the two do not exist.
+    --
+    -- The call runs alone, so no block fills the gap, as the configuration of the source says.
+    --
+    -- BLOCKHASH reads 0 for a block that is not an ancestor, by `P(h, n, a)` of the Yellow Paper.
+    --
+    -- Its window holds 256 blocks, so at most 256 of those are in it.
+    before ++ hash :: List.replicate (min 256 (current - number - 1)) (Vector.replicate 32 0)
+
 /-- The error of a block override of withdrawals, which the method rejects with -32602.
 
 A block applies its withdrawals after its transactions, so they cannot change the call. -/
@@ -87,7 +105,9 @@ def traceCallBlock (v : ChainView) (p : BlockParam) : Except RpcError BlockRecor
 
 /-- The call of a request on the state after the block that `p` names, after the overrides.
 
-The overrides of the accounts and the moves of precompiles follow `eth_simulateV1`. -/
+The overrides of the accounts and the moves of precompiles follow `eth_simulateV1`.
+
+An override of the number takes the hashes before it from the view. -/
 def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
     (config : TraceCallConfig) (choices : CallChoices) : Except RpcError CallSetup := do
   -- A block override of withdrawals, even an empty one, is an invalid parameter: -32602.
@@ -97,8 +117,16 @@ def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
   -- The moves of precompiles must name precompiles of the fork, as in a simulation.
   checkMoves ce.fork config.stateOverrides
   -- The overrides of the block, then those of the accounts, as a simulation applies them.
-  let ce : CallEnvironment :=
-    { fork := ce.fork, blockEnv := config.blockOverrides.apply ce.blockEnv }
+  let blockEnv := config.blockOverrides.apply ce.blockEnv
+  -- A new number moves the window of BLOCKHASH, so the hashes move with it.
+  let blockEnv := match config.blockOverrides.number with
+    | some current =>
+      -- A lower number reads up to 256 blocks before it, so the walk goes back that far.
+      let number := r.block.header.number
+      let before := v.ancestorHashes r (min number (256 + (number - current)))
+      { blockEnv with blockHashes := renumberedHashes before r.hash number current }
+    | none => blockEnv
+  let ce : CallEnvironment := { fork := ce.fork, blockEnv }
   let state := overrideState ce.fork r.postState config.stateOverrides
   prepareCallIn tx ce state choices (simulatedPrecompiles config.stateOverrides)
 

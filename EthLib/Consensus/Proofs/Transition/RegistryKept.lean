@@ -185,10 +185,7 @@ private theorem kept_upgradeNext {pre : ForkedBeaconState preset}
         ∀ (i : ℕ) (v : Validator), state.validators.data[i]? = some v →
           ∃ w, s.validators.data[i]? = some w ∧ w.withdrawableEpoch = v.withdrawableEpoch)
       (fun a _ b prior step => by
-        simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-          Except.ok.injEq] at step
-        obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := step
-        obtain ⟨_, rfl⟩ := setBalance_ok set₁
+        obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps step
         rw [getValidator_eq_getValidatorAt] at found
         rw [setValidator_eq_setValidatorAt] at set₂
         intro i v read
@@ -252,7 +249,7 @@ private theorem kept_block {fork : Fork} {a t : BeaconState preset fork}
   have frame := frame_processBlock processed
   refine ⟨registryLifecycle_processBlock processed, .of_frame frame, ?_⟩
   exact Run.withdrawableKept_of_same_epoch (Run.nil.snoc (Step.block engine signed due ok))
-    (by simp only [getCurrentEpoch, frame.slot]) matched
+    frame.epochs.1 matched
 
 /-- A run keeps an assigned exit at its epoch and keeps a slashed key slashed.
 

@@ -55,10 +55,7 @@ private theorem funding_lowered {fork : Fork} {s t : BeaconState preset fork}
 private theorem funding_queuePreActivation {s t : BeaconState preset .pectra}
     {index : ValidatorIndex} (ok : queuePreActivation s (by decide) index = .ok t) :
     fundedStake ⟨.pectra, t⟩ ≤ fundedStake ⟨.pectra, s⟩ := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, found, _, _, _, _, _, setBalance, _, setValidator, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok setBalance
+  obtain ⟨v, _, _, _, _, found, _, _, setValidator, rfl⟩ := queuePreActivation_steps ok
   have life := RegistryLifecycle.setValidator (state := s.putBalance _ _ 0) found setValidator
     ⟨fun _ => rfl, fun _ => rfl⟩
   obtain ⟨inside, rfl⟩ := setValidator_ok setValidator

@@ -17,6 +17,8 @@ It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
+From Dencun, each block keeps such codes and delegations, and a nonzero nonce or code.
+
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
@@ -30,6 +32,8 @@ open EthLib.Base
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.State
+open EthLib.Execution.State.TransactionState (KeptOrWiped keptOrWiped_createEther
+  keptOrWiped_moveEther)
 open EthLib.Execution.Transactions
 
 /-- From Hegotá, no code that a transaction of the block finds collides with an indicator it lists.
@@ -346,5 +350,211 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
       nonempty)
     apart.meet
     (RebuildReady.start hcode hdelegations) hwipes h
+
+/-! ## The next block -/
+
+/-- Each code read has its hash, and no account with nonce 0 has a delegation indicator's hash. -/
+private def CodesFit (fork : Fork) (tx : TransactionState) : Prop :=
+  (∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash) ∧
+    DelegationsHaveNonce fork tx
+
+/-- What a step of a block body leaves, from the state `before` to the state `after`. -/
+private structure FitStep (fork : Fork) (before after : TransactionState) : Prop where
+  /-- After the step, each code read has its hash, and each delegation comes with a nonce. -/
+  codes : CodesFit fork after
+  /-- An account left with no nonce or code had none, and its storage stays or is wiped whole. -/
+  plain : ∀ address, ¬HasNonceOrCode after address →
+    ¬HasNonceOrCode before address ∧ KeptOrWiped address before after
+
+/-- From a state whose codes fit, one with the same codes, nonces and code hashes is a step.
+
+It must also keep or wipe the storage of each account. -/
+private theorem FitStep.of_same {fork : Fork} {tx tx' : TransactionState} (fits : CodesFit fork tx)
+    (codes : ∀ hash, tx'.getCode hash = tx.getCode hash)
+    (accounts : ∀ address, (tx'.getAccount address).nonce = (tx.getAccount address).nonce ∧
+      (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash)
+    (storage : ∀ address, KeptOrWiped address tx tx') : FitStep fork tx tx' := by
+  refine ⟨⟨fun hash code read => fits.1 hash code (codes hash ▸ read),
+    fits.2.of_unchanged (fun address zero _ => ⟨(accounts address).1 ▸ zero,
+      (accounts address).2.symm⟩) codes⟩,
+    fun address none => ⟨fun held => none ?_, storage address⟩⟩
+  · unfold HasNonceOrCode
+    rw [(accounts address).1, (accounts address).2]
+    exact held
+
+/-- Two steps in a row are a step. -/
+private theorem FitStep.trans {fork : Fork} {a b c : TransactionState} (first : FitStep fork a b)
+    (second : FitStep fork b c) : FitStep fork a c :=
+  ⟨second.codes, fun address none =>
+    let ⟨middle, later⟩ := second.plain address none
+    let ⟨start, earlier⟩ := first.plain address middle
+    ⟨start, earlier.trans later⟩⟩
+
+/-- A step to a transaction state is a step to the block state that takes its writes. -/
+private theorem FitStep.incorporate {fork : Fork} {start tx : TransactionState}
+    (taken : FitStep fork start tx) :
+    FitStep fork start (.ofBlock tx.incorporateTxIntoBlock.blockState) :=
+  taken.trans (.of_same taken.codes (TransactionState.getCode_incorporateTxIntoBlock tx)
+    (fun _ => by rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]; exact ⟨rfl, rfl⟩)
+    fun address => .of_eq (TransactionState.getStorage_incorporateTxIntoBlock tx address))
+
+/-- A call that keeps the rebuild property is a step. -/
+private theorem FitStep.of_rebuildEnd {fork : Fork} {block : BlockState} {tx : TransactionState}
+    (valid : RebuildEnd fork block tx) : FitStep fork (.ofBlock block) tx :=
+  ⟨⟨valid.code, valid.delegations⟩, fun address none =>
+    ⟨(valid.plain address none).1, valid.keptOrWiped none⟩⟩
+
+/-- From Dencun to before Hegotá, the steps of a block body make one step from the state `start`.
+
+The tracking of the builder drops its property after the requests, so this pass is separate. -/
+private theorem bodyInvariant_fitStep {fork : Fork} (hfork : .dencun ≤ fork)
+    (hlate : fork < .hegota) (start : TransactionState) :
+    BodyInvariant fork (fun b => FitStep fork start (.ofBlock b.blockState))
+      (fun before after => CodesFit fork before → FitStep fork before after) where
+  refl _ fits := .of_same fits (fun _ => rfl) (fun _ => ⟨rfl, rfl⟩) fun _ => .refl _ _
+  trans first second fits := (first fits).trans (second (first fits).codes)
+  -- A move or a creation of ether changes only balances, or deletes an empty account.
+  move moved fits := .of_same fits
+    (fun _ => by rw [TransactionState.getCode_moveEther moved])
+    (TransactionState.moveEther_nonce_codeHash moved) fun _ => keptOrWiped_moveEther moved
+  create created fits := .of_same fits
+    (fun _ => by rw [TransactionState.getCode_modifyState created])
+    (fun address => (TransactionState.getAccount_createEther created address).2)
+    fun _ => keptOrWiped_createEther created
+  reset _ held := held
+  index _ _ held := held
+  incorporate held step := (held.trans (step held.codes)).incorporate
+  join held step joined := by
+    obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok joined
+    exact (held.trans (step held.codes)).incorporate
+  system called fits := .of_rebuildEnd
+    (systemCall_rebuildState (Nat.le_trans (by decide) hfork) fits.1 fits.2
+      (fun h => absurd h (Nat.not_le_of_lt hlate)) called).toRebuildEnd
+  transaction checked ran fits := .of_rebuildEnd (processTransaction_rebuildEnd hfork
+    (fun h => absurd h (Nat.not_le_of_lt hlate)) (fun h => absurd h (Nat.not_le_of_lt hlate))
+    fits.1 fits.2 ran (checkInclusion_sender_nonce_ne checked))
+  -- Before Hegotá, no frame transaction passes its checks.
+  frame := fun {_ _ _ _ inc} _ _ => absurd inc.since (Nat.not_le_of_lt hlate)
+
+/-- From Dencun to before Hegotá, a block is a step from the state before it to the one after. -/
+private theorem fitStep_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The fork is before Hegotá, where a delegation needs indicators apart from codes.
+    (hlate : fork < .hegota)
+    -- The state before the block is ready for the rebuild of the block.
+    (ready : RebuildReady fork chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The states before and after the block, each with no write on it, make a step.
+    FitStep fork
+      (.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ })
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) := by
+  obtain ⟨-, -, _, output, _, -, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
+  have inv := bodyInvariant_fitStep hfork hlate (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+  have body := inv.applyBody (inv.refl _ ⟨ready.code, ready.delegations⟩) hbody
+  -- The state after the block gives the codes, the accounts and the storage that the body left.
+  exact body.trans (.of_same body.codes
+    (fun _ => by rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState,
+      BlockState.getCode_applyChanges]; rfl)
+    (fun address => by rw [BlockState.getAccount_applyChanges]; exact ⟨rfl, rfl⟩)
+    fun address => .of_eq fun key => by
+      rw [← BlockState.getStorage_applyChanges, BlockState.applyChanges_ofPreState,
+        BlockState.getStorage_applyChanges]; rfl)
+
+/-- From Dencun to before Hegotá, a block leaves its chain state ready to rebuild the next block. -/
+theorem rebuildReady_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The fork is before Hegotá, where a delegation needs indicators apart from codes.
+    (hlate : fork < .hegota)
+    -- The state before the block is ready for the rebuild of the block.
+    (ready : RebuildReady fork chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The state after the block is ready for the rebuild of a block on it.
+    RebuildReady fork post
+      { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } :=
+  let fits := (fitStep_stateTransition hfork hlate ready h).codes
+  .start fits.1 fits.2
+
+/-! ## Accounts with no nonce or code
+
+From Dencun, SELFDESTRUCT deletes only an account that the same transaction created.
+
+A creation starts only at an account with no nonce or code, so no other account ends with neither.
+
+Sources: [EIP-6780, Specification][eip6780], [EIP-684, Specification][eip684].
+
+[eip6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
+[eip684]: https://eips.ethereum.org/EIPS/eip-684#specification -/
+
+/-- From Dencun to before Hegotá, an account with a nonce or code before a block has one after.
+-/
+theorem hasNonceOrCode_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The fork is before Hegotá, where a delegation needs indicators apart from codes.
+    (hlate : fork < .hegota)
+    -- Assumed of the state before, as on mainnet: codes match hashes, no delegation at nonce 0.
+    (ready : RebuildReady fork chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The account has a nonce above 0 or a code before the block.
+    (held : HasNonceOrCode
+      (.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) address) :
+    -- It has a nonce above 0 or a code after the block.
+    HasNonceOrCode
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) address :=
+  Classical.byContradiction fun plain =>
+    ((fitStep_stateTransition hfork hlate ready h).plain address plain).1 held
+
+/-- From Dencun to before Hegotá, a block keeps or wipes the storage of an account left plain.
+
+An account is plain when it has nonce 0 and no code. -/
+theorem keptOrWiped_stateTransition {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
+    -- The fork is before Hegotá, where a delegation needs indicators apart from codes.
+    (hlate : fork < .hegota)
+    -- Assumed of the state before, as on mainnet: codes match hashes, no delegation at nonce 0.
+    (ready : RebuildReady fork chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The block passes the transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The account has nonce 0 and no code after the block.
+    (plain : ¬HasNonceOrCode
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) address) :
+    -- Its storage after the block reads as before the block, or reads 0 at every key.
+    KeptOrWiped address
+      (.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ })
+      (.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }) :=
+  ((fitStep_stateTransition hfork hlate ready h).plain address plain).2
 
 end EthLib.Execution.Blocks

@@ -495,9 +495,8 @@ theorem Run.finalized_of_included
   -- The slot step at the last slot of the first epoch starts the next epoch.
   have next :
       (getCurrentEpoch nextLast.state).toNat = (getCurrentEpoch last.state).toNat + 1 := by
-    rw [← nextSame, getCurrentEpoch_toNat, getCurrentEpoch_toNat,
-      (advanceSlotAcross_cases advanced).1]
-    exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastSlot)
+    rw [← nextSame]
+    exact advanceSlotAcross_epoch_of_lastSlot advanced lastSlot
   -- The fork never moves back, so the second run is from Altair too.
   have nextAltair : .altair ≤ nextLast.fork :=
     Nat.le_trans altair (fork_le_of_chainSteps ((Run.nil.snoc (Step.slot advanced)).append

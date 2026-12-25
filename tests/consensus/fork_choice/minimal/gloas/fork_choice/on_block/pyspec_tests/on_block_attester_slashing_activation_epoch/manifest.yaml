@@ -1,0 +1,6 @@
+preset: minimal
+fork: gloas
+runner: fork_choice
+handler: on_block
+suite: pyspec_tests
+case: on_block_attester_slashing_activation_epoch

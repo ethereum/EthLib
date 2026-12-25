@@ -9,7 +9,7 @@ public import EthLib.Serialization.Rlp.Codec
 
 Ethereum Node Records, in their RLP and text encodings.
 
-The sources are the sections Specification, RLP Encoding and Text Encoding of [EIP-778][eip-778].
+The sources are §Motivation, §Specification, §RLP Encoding and §Text Encoding of [EIP-778][eip-778].
 
 A record is a signed list of key and value pairs that says how to reach a node.
 
@@ -92,6 +92,8 @@ inductive EnrError where
 
   A port is a big-endian integer below `2^16`, with no leading zero byte. -/
   | invalidPort (key : ByteArray) (value : Item)
+  /-- The sequence number is `2^64 - 1`, so an update cannot increase it. -/
+  | seqExhausted
   deriving DecidableEq
 
 /-- The key `id`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
@@ -123,12 +125,25 @@ def EnrError.code : EnrError → UInt32
   | .signing => 16
   | .invalidAddress .. => 17
   | .invalidPort .. => 18
+  | .seqExhausted => 19
 
 /-- Whether the key `a` comes before the key `b`, in lexicographic byte order. -/
 def keyLt (a b : ByteArray) : Prop := a.data.toList < b.data.toList
 
 instance (a b : ByteArray) : Decidable (keyLt a b) :=
   inferInstanceAs (Decidable (a.data.toList < b.data.toList))
+
+/-- Whether the record `a` is newer than the record `b`: its sequence number is larger.
+
+The answer means something only for two records of one node. -/
+def Enr.newerThan (a b : Enr) : Prop :=
+  -- EIP-778, §Motivation: "other nodes should be able to determine which record is newer".
+  --
+  -- EIP-778, §Specification: nodes "should increase the number whenever the record changes".
+  b.seq < a.seq
+
+instance (a b : Enr) : Decidable (a.newerThan b) :=
+  inferInstanceAs (Decidable (b.seq < a.seq))
 
 /-- The value of the pair with the key `key`, if the record has one. -/
 def Enr.get (r : Enr) (key : ByteArray) : Option Item :=

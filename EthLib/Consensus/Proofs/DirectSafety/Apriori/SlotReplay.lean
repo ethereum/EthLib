@@ -87,7 +87,7 @@ theorem runFacts_of_frame {x : ForkedBeaconState preset} {fork : Fork}
     getCurrentEpoch b = getCurrentEpoch a ∧
     (BalancesMatch a → ExitsOrdered a → RegistryLifecycle x.state a →
       BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b) :=
-  ⟨by simp only [getCurrentEpoch, frame.slot], fun matched ordered start =>
+  ⟨frame.epochs.1, fun matched ordered start =>
     ⟨frame.balancesMatch matched, frame.exitsOrdered ordered, start.trans life⟩⟩
 
 theorem runFacts_proposerSlashing {x : ForkedBeaconState preset} {fork : Fork}
@@ -536,8 +536,7 @@ private theorem reservedReplay_slot_last
       cachedOk
   -- The cache keeps the registry, the balances, the slot and the queue.
   obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
-  have sameEpoch : getCurrentEpoch cached = getCurrentEpoch s := by
-    simp only [getCurrentEpoch, processSlot_slot cachedOk]
+  have sameEpoch := (frame_processSlot cachedOk).epochs.1
   have cacheFrame : ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, cached⟩ (getCurrentEpoch s) (getCurrentEpoch cached) queue owned owned := by
     rw [sameEpoch]
@@ -1333,8 +1332,7 @@ theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
           -- The registry of `b` grew from that of `x`, keeping indices and assigned epochs.
           RegistryLifecycle x.state b) := by
   have step := frame_processDeposit ok
-  have epoch : getCurrentEpoch b = getCurrentEpoch a := by
-    simp only [getCurrentEpoch, step.slot]
+  have epoch : getCurrentEpoch b = getCurrentEpoch a := step.epochs.1
   have lifeStep := registryLifecycle_processDeposit ok
   refine ⟨?_, epoch, fun matched exits life =>
     ⟨step.balancesMatch matched, step.exitsOrdered exits, life.trans lifeStep⟩⟩

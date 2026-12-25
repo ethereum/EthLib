@@ -410,16 +410,11 @@ private theorem blockKeeps_requestPartialWithdrawal {electra : .pectra ≤ fork}
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     BlockKeeps state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    obtain ⟨-, validators, -⟩ := computeExitEpochAndUpdateChurn_earliest churned
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact BlockKeeps.refl _
+  · obtain ⟨-, validators, -⟩ := computeExitEpochAndUpdateChurn_earliest churned
     exact BlockKeeps.of_validators (by rw [validators])
       (frame_computeExitEpochAndUpdateChurn churned).slot
-  · cases computed
-    exact BlockKeeps.refl _
 
 private theorem blockKeeps_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
@@ -811,34 +806,24 @@ private theorem blockKeeps_updateRegistryEntryElectra {activationEpoch : Epoch} 
       (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < activationEpoch.toNat)
     (computed : updateRegistryEntryElectra config activationEpoch state index = .ok after) :
     BlockKeeps state after := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, set⟩ := computed
-    exact blockKeeps_setValidatorAt found set (fun _ _ => by simp only [isActiveValidator])
+  obtain ⟨validator, found, ⟨-, _, -, set⟩ | ⟨-, active, i, converted, exited⟩ |
+      ⟨-, -, eligible, set⟩ | ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps computed
+  · exact blockKeeps_setValidatorAt found set (fun _ _ => by simp only [isActiveValidator])
       (fun far assigned => absurd far assigned)
-  split at computed
-  · rename_i active
-    simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨i, converted, exited⟩ := computed
-    have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+  · have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp converted).2
     refine blockKeeps_initiateValidatorExit (fun v read _ => ?_) exited
     have same : getValidator state i = .ok validator := by
       simpa [getValidator_eq_getValidatorAt, indexEq] using found
     obtain rfl := Except.ok.inj (read.symm.trans same)
     simp only [Bool.and_eq_true] at active
     exact activationLe_of_active active.1
-  split at computed
-  · rename_i eligible
-    simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
+  · simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
     -- Neither the far-future epoch nor the new one is at or before the fixed epoch.
-    exact blockKeeps_setValidatorAt found (liftAccessor_ok.mp computed)
+    exact blockKeeps_setValidatorAt found set
       (fun _ le => isActiveValidator_eq_of_activation
         (.inl eligible.2) (activityFixedEpoch_lt_of_toNat_lt later) le)
       (fun far assigned => absurd far assigned)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ BlockKeeps.refl _
+  · exact BlockKeeps.refl _
 
 /-- Before Electra, the registry updates of one validator keep activity up to the fixed epoch.
 
@@ -1155,10 +1140,7 @@ theorem advanceSlot_registryGrows (computed : advanceSlot config checks state = 
 /-- Queueing a validator that is not yet active keeps its activation and exit epochs. -/
 private theorem stepKeeps_queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) : StepKeeps state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   exact ((StepKeeps.of_validators : StepKeeps state _).trans
     (stepKeeps_setValidator (by exact found) (fun _ _ => by simp only [isActiveValidator])
       set₂)).trans StepKeeps.of_validators
@@ -1209,8 +1191,7 @@ private theorem BeforeVotes.refl (state : BeaconState preset fork) : BeforeVotes
 private theorem BeforeVotes.trans {first second third : BeaconState preset fork}
     (one : BeforeVotes first second) (two : BeforeVotes second third) :
     BeforeVotes first third := by
-  have epoch : getCurrentEpoch second = getCurrentEpoch first := by
-    simp only [getCurrentEpoch, one.frame.slot]
+  have epoch : getCurrentEpoch second = getCurrentEpoch first := one.frame.epochs.1
   exact ⟨one.frame.trans two.frame, one.step.trans two.step,
     fun other apart => (two.mixes other (epoch ▸ apart)).trans (one.mixes other apart)⟩
 
@@ -1402,7 +1383,7 @@ theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
   let Votes := fun (s t : BeaconState preset fork) =>
     Frame s t ∧ StepKeeps s t ∧ MixesKeptBut (getCurrentEpoch s) s t
   have votesTrans : ∀ {s m t}, Votes s m → Votes m t → Votes s t := fun {s m _} one two => by
-    have epoch : getCurrentEpoch m = getCurrentEpoch s := by simp only [getCurrentEpoch, one.1.slot]
+    have epoch : getCurrentEpoch m = getCurrentEpoch s := one.1.epochs.1
     exact ⟨one.1.trans two.1, one.2.1.trans two.2.1,
       fun other apart => (two.2.2 other (epoch ▸ apart)).trans (one.2.2 other apart)⟩
   have head := beforeVotes_attestationsStart started proposers slashings
@@ -1715,10 +1696,8 @@ private theorem ExitsSame.queuePreActivation {f : Fork} {first : BeaconState pre
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (kept : ExitsSame first state) (computed : queuePreActivation state electra index = .ok after) :
     ExitsSame first after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ :=
+    Consensus.queuePreActivation_steps computed
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set₂
   -- The validator write keeps its exit epoch; the last write changes only the pending deposits.

@@ -538,8 +538,7 @@ theorem stateTransition_validators_size_le
   obtain ⟨run, rfl⟩ := stateTransition_steps ok
   obtain ⟨later, grow⟩ := processSlots_validators_size_le run.advancedOk
   have block := processBlock_validators_size_le_of_gloas gloas run.block.processedOk
-  have sameEpoch : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
-    simp only [getCurrentEpoch, processBlock_slot run.block.processedOk]
+  have sameEpoch := (frame_processBlock run.block.processedOk).epochs.1
   rw [sameEpoch]
   -- The result is the state after the block, so the bound of the block applies to it.
   exact ⟨later, by dsimp only [StateTransitionRun.result, ApplySignedBlockRun.result]; omega⟩

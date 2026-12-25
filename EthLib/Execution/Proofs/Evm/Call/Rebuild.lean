@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Reads
 public import EthLib.Execution.Proofs.Evm.Call.StepRules
 public import EthLib.Execution.Proofs.State.Frame
 public import EthLib.Execution.Proofs.State.Rebuild
+public import EthLib.Execution.Proofs.State.Wiped
 
 /-!
 # Proofs: every message from Spurious Dragon keeps the rebuild property
@@ -137,13 +138,17 @@ theorem DelegationsHaveNonce.codes {tx : TransactionState} (h : DelegationsHaveN
 /-- The property passes to a state with the same codes.
 
 The accounts of that state with nonce 0 and code are unchanged. -/
-private theorem DelegationsHaveNonce.of_unchanged {tx tx' : TransactionState}
+theorem DelegationsHaveNonce.of_unchanged {tx tx' : TransactionState}
+    -- The property holds on `tx`.
     (h : DelegationsHaveNonce fork tx)
+    -- Each account of `tx'` with nonce 0 and code has the same nonce and code hash in `tx`.
     (hacc : ∀ address, (tx'.getAccount address).nonce = 0 →
       (tx'.getAccount address).codeHash ≠ EMPTY_CODE_HASH →
       (tx.getAccount address).nonce = 0 ∧
         (tx.getAccount address).codeHash = (tx'.getAccount address).codeHash)
+    -- The two states hold the same codes.
     (hcode : ∀ hash, tx'.getCode hash = tx.getCode hash) :
+    -- The property holds on `tx'`.
     DelegationsHaveNonce fork tx' := by
   refine ⟨fun hf address code hn hc hv => ?_, fun hf address hn => ?_⟩
   · obtain ⟨hn', hc'⟩ := hacc address hn hc
@@ -284,6 +289,22 @@ theorem RebuildEnd.getStorage_of_slot_eq_none {block : BlockState} {tx : Transac
     exact h0.symm
   · rfl
 
+/-- An account left with no nonce or code keeps its storage from the block, or loses it whole. -/
+theorem RebuildEnd.keptOrWiped {block : BlockState} {tx : TransactionState}
+    (valid : RebuildEnd fork block tx) {address : Address} (plain : ¬HasNonceOrCode tx address) :
+    TransactionState.KeptOrWiped address (.ofBlock block) tx := by
+  have unwritten := (valid.plain address plain).2
+  -- With no write, each word is 0 after a wipe, and is the word of the block with no wipe.
+  by_cases wiped : address ∈ tx.storageClears
+  · refine .inr (funext fun key => ?_)
+    unfold TransactionState.getStorage
+    simp only [unwritten key, wiped, ↓reduceIte]
+  · refine .of_eq fun key => ?_
+    unfold TransactionState.getStorage TransactionState.ofBlock
+    have hempty : (∅ : State.StorageMap).slot address key = none := rfl
+    have hnot : address ∉ (∅ : Std.ExtTreeSet Address) := Std.ExtTreeSet.not_mem_empty
+    simp only [unwritten key, wiped, valid.blockState, hempty, hnot, ↓reduceIte]
+
 /-! ## The block states of a body -/
 
 /-- Each account of `block` with no nonce or code had none in `pre`.
@@ -352,25 +373,15 @@ theorem RebuildEnd.rebuildReady {pre : State.State} {block : BlockState} {tx : T
   -- An account plain after the transaction was plain in it, in the block and in `pre`.
   have hnc' : ¬HasNonceOrCode tx address := fun hc => hnc ((HasNonceOrCode.congr
     (TransactionState.getAccount_ofBlock_incorporateTxIntoBlock tx address)).mpr hc)
-  obtain ⟨hblock, hslot⟩ := valid.plain address hnc'
-  obtain ⟨hpre, hword⟩ := ready.plain address hblock
+  obtain ⟨hpre, hword⟩ := ready.plain address (valid.plain address hnc').1
   refine ⟨hpre, fun key => ?_⟩
   change tx.incorporateTxIntoBlock.getStorage address key = 0 ∨
     tx.incorporateTxIntoBlock.getStorage address key = pre.getStorage address key
   rw [TransactionState.getStorage_incorporateTxIntoBlock]
-  -- With no write, the word is 0 after a wipe, else the word of the block.
-  by_cases hclear : address ∈ tx.storageClears
-  · left
-    unfold TransactionState.getStorage
-    simp only [hslot key, hclear, ↓reduceIte]
-  · have hsame : tx.getStorage address key =
-        (TransactionState.ofBlock block).getStorage address key := by
-      unfold TransactionState.getStorage TransactionState.ofBlock
-      have hempty : (∅ : State.StorageMap).slot address key = none := rfl
-      have hnot : address ∉ (∅ : Std.ExtTreeSet Address) := Std.ExtTreeSet.not_mem_empty
-      simp only [hslot key, hclear, valid.blockState, hempty, hnot, ↓reduceIte]
-    rw [hsame]
+  rcases valid.keptOrWiped hnc' with kept | wiped
+  · rw [kept]
     exact hword key
+  · exact .inl (congrFun wiped key)
 
 /-! ## Transitions of the transaction state -/
 

@@ -387,6 +387,7 @@ PyObject* py_enr_multiaddrs                               (PyObject* self, PyObj
 PyObject* py_enr_consensus_entries                        (PyObject* self, PyObject* args);
 
 PyObject* py_discv5_log_distance                          (PyObject* self, PyObject* args);
+PyObject* py_discv5_bucket_index                         (PyObject* self, PyObject* args);
 PyObject* py_discv5_ecdh                                  (PyObject* self, PyObject* args);
 PyObject* py_discv5_derive_keys                           (PyObject* self, PyObject* args);
 PyObject* py_discv5_id_sign                               (PyObject* self, PyObject* args);
@@ -402,6 +403,8 @@ PyObject* py_discv5_node_step                             (PyObject* self, PyObj
 PyObject* py_discv5_node_send                             (PyObject* self, PyObject* args);
 PyObject* py_discv5_talk_response                         (PyObject* self, PyObject* args);
 PyObject* py_discv5_nodes_match                           (PyObject* self, PyObject* args);
+PyObject* py_discv5_findnode_result                       (PyObject* self, PyObject* args);
+PyObject* py_discv5_split_nodes                           (PyObject* self, PyObject* args);
 PyObject* py_discv5_make_whoareyou                        (PyObject* self, PyObject* args);
 PyObject* py_discv5_read_whoareyou                        (PyObject* self, PyObject* args);
 PyObject* py_discv5_seal_message                          (PyObject* self, PyObject* args);
@@ -757,6 +760,7 @@ PyObject* py_eth_verify_cells                             (PyObject* self, PyObj
 PyObject* py_snap_message_decode                          (PyObject* self, PyObject* args);
 PyObject* py_snap_codes_answer                            (PyObject* self, PyObject* args);
 PyObject* py_snap_access_lists_answer                     (PyObject* self, PyObject* args);
+PyObject* py_snap_catch_up                                (PyObject* self, PyObject* args);
 PyObject* py_snap_trie_nodes_answer                       (PyObject* self, PyObject* args);
 PyObject* py_snap_full_account                            (PyObject* self, PyObject* args);
 PyObject* py_snap_verify_account_range                    (PyObject* self, PyObject* args);
@@ -806,6 +810,7 @@ PyObject* py_block_validate_header                        (PyObject* self, PyObj
 PyObject* py_block_check_header                           (PyObject* self, PyObject* args);
 PyObject* py_block_dao_extra_data_valid                   (PyObject* self, PyObject* args);
 PyObject* py_state_transition                             (PyObject* self, PyObject* args);
+PyObject* py_apply_block_access_list                      (PyObject* self, PyObject* args);
 PyObject* py_genesis_block                                (PyObject* self, PyObject* args);
 PyObject* py_genesis_block_of_file                        (PyObject* self, PyObject* args);
 PyObject* py_pq_registration_predeploys                   (PyObject* self, PyObject* args);

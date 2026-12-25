@@ -1069,10 +1069,7 @@ private theorem queuePreActivation_activation {electra : .pectra ≤ fork}
     (ok : Consensus.queuePreActivation state electra index = .ok after)
     (found : getValidator after other = .ok w) :
     ∃ v, getValidator state other = .ok v ∧ v.activationEpoch = w.activationEpoch := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, readV, _, _, _, _, _, set₁, _, set₂, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨v, _, _, _, _, readV, _, _, set₂, rfl⟩ := Consensus.queuePreActivation_steps ok
   by_cases same : other = index
   · subst same
     have written := (getValidator_setValidator_self set₂).symm.trans found

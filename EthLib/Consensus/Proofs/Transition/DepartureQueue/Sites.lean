@@ -251,26 +251,22 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
           -- The entry is withdrawable from the epoch of the call plus the withdrawability delay.
           withdrawable.toNat =
             call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨balance, _, kept, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨⟨queued, epoch⟩, called, withdrawable, delayed, pending, appended, rfl⟩ := ok
-    obtain ⟨call, earliest, available, amountEq, placed, left, rate, firstOk⟩ :=
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, queued, epoch, withdrawable, pending,
+      called, delayed, appended, rfl⟩
+  · exact ⟨rfl, .inl rfl⟩
+  · obtain ⟨call, earliest, available, amountEq, placed, left, rate, firstOk⟩ :=
       exitQueueCall_of_computed electra called
     obtain ⟨queuedEpoch, registry, _⟩ := computeExitEpochAndUpdateChurn_earliest called
     -- The churn call changes only the exit queue, so the request appends to the old queue.
     have queue : queued.pendingPartialWithdrawals = s.pendingPartialWithdrawals := by
       obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps called
       rfl
-    have sum := (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp delayed)).2
+    have sum := (Uint64.addChecked_ok_iff.mp delayed).2
     refine ⟨registry, .inr ⟨call, earliest, available, placed.trans queuedEpoch.symm,
       left, rate, firstOk, withdrawable, ?_, by rw [sum, ← placed]⟩⟩
     rw [amountEq]
     change pending.data = _
     rw [appendWithinLimit_data appended, queue]
-  · cases ok
-    exact ⟨rfl, .inl rfl⟩
 
 /-- Scheduling a consolidation spends the source balance before changing its exit epoch. -/
 theorem queueConsolidation_call {fork : Fork} {s t : BeaconState preset fork}
@@ -521,26 +517,17 @@ private theorem registry_entry_exit_site {fork : Fork} {s t : BeaconState preset
       ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
         -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨validator, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨epoch, _, set⟩ := ok
-    have covered := DepartureCoverage.setValidatorAt (config := config) found set rfl
+  obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+    updateRegistryEntryElectra_steps ok
+  · have covered := DepartureCoverage.setValidatorAt (config := config) found set rfl
     obtain ⟨_, rfl⟩ := setValidatorAt_ok set
     exact ⟨[], .nil _ _, covered, .of_kept rfl, by simp⟩
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨validatorIndex, _, exited⟩ := ok
-    obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra exited
+  · obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra exited
     exact ⟨calls, trace, DepartureCoverage.of_accessor indexable covered, appended, sites⟩
-  split at ok
-  · have set := liftAccessor_ok.mp ok
-    have covered := DepartureCoverage.setValidatorAt (config := config) found set rfl
+  · have covered := DepartureCoverage.setValidatorAt (config := config) found set rfl
     obtain ⟨_, rfl⟩ := setValidatorAt_ok set
     exact ⟨[], .nil _ _, covered, .of_kept rfl, by simp⟩
-  · cases ok
-    exact ⟨[], .nil _ _, DepartureCoverage.of_data rfl, .of_kept rfl, by simp⟩
+  · exact ⟨[], .nil _ _, DepartureCoverage.of_data rfl, .of_kept rfl, by simp⟩
 
 /-- A slashing makes the exit calls of its exit, and covers the slashed validator. -/
 private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
@@ -684,23 +671,14 @@ private theorem registry_entry_site_frame {fork : Fork} {s t : BeaconState prese
     SitePrefix s t ∧ t.slot = s.slot := by
   have framed := frame_updateRegistryEntryElectra ok
   refine ⟨⟨framed.registryGrows, ?_, effectiveKept_registryElectra ok⟩, framed.slot⟩
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨validator, found, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    exact activeStep_setValidatorAt found (fun _ _ => by simp only [isActiveValidator]) set
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, exited⟩ := ok
-    exact activeStep_initiateValidatorExit exited
-  split at ok
-  · rename_i eligible
-    simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
+  obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
+      ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
+  · exact activeStep_setValidatorAt found (fun _ _ => by simp only [isActiveValidator]) set
+  · exact activeStep_initiateValidatorExit exited
+  · simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
     exact activeStep_setValidatorAt found (fun _ le => isActiveValidator_eq_of_activation
-      (.inl eligible.2) (activityFixedEpoch_lt_of_toNat_lt later) le) (liftAccessor_ok.mp ok)
-  · cases ok
-    exact .refl _
+      (.inl eligible.2) (activityFixedEpoch_lt_of_toNat_lt later) le) set
+  · exact .refl _
 
 private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
@@ -737,23 +715,13 @@ private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset
     (fun _ _ _ computed bound => registry_entry_exit_site electra bound.2 computed)
     ?_ ?_ ok ⟨later, indexable⟩
   · intro a index b computed
-    simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨validator, found, computed⟩ := computed
-    split at computed
-    · simp only [bind_ok_iff, liftAccessor_ok] at computed
-      obtain ⟨_, _, set⟩ := computed
-      exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
-    split at computed
-    · simp only [bind_ok_iff, liftAccessor_ok] at computed
-      obtain ⟨_, _, exited⟩ := computed
-      exact registryLifecycle_initiateValidatorExit exited
-    split at computed
-    · rename_i eligible
-      have far := activationEpoch_of_isEligibleForActivation eligible
-      exact .setValidatorAt found (liftAccessor_ok.mp computed)
-        ⟨fun set => absurd far set, fun _ => rfl⟩
-    · cases computed
-      exact .refl _
+    obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
+        ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps computed
+    · exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
+    · exact registryLifecycle_initiateValidatorExit exited
+    · have far := activationEpoch_of_isEligibleForActivation eligible
+      exact .setValidatorAt found set ⟨fun set => absurd far set, fun _ => rfl⟩
+    · exact .refl _
   · intro a index b computed bound
     have framed := registry_entry_site_frame bound.1 computed
     refine ⟨framed.1, framed.2, ?_, ?_⟩

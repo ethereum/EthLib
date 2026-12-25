@@ -115,8 +115,7 @@ theorem stateRandao_stateTransition {signed : SignedBeaconBlock preset fork}
     stateRandao after (some epoch) = stateRandao state (some epoch) := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   -- The block keeps the slot, so the current epoch.
-  have same : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
-    simp only [getCurrentEpoch, (frame_processBlock run.block.processedOk).slot]
+  have same := (frame_processBlock run.block.processedOk).epochs.1
   have heldAdvanced : holdsRandaoMix run.advanced epoch = true := by
     rwa [holdsRandaoMix, ← same]
   rw [← stateRandao_processSlots run.advancedOk reached heldAdvanced]

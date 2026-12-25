@@ -277,6 +277,28 @@ theorem paymentAt_recordPaymentWeight_withdrawal {gloas : .glamsterdam ≤ fork}
   cases (after.builderPendingPayments gloas).elements[position]? <;>
     cases (state.builderPendingPayments gloas).elements[position]? <;> simp
 
+/-- Weighing a payment keeps the proposer that each payment names. -/
+theorem paymentAt_recordPaymentWeight_proposerIndex {gloas : .glamsterdam ≤ fork}
+    {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
+    {attesters : List ValidatorIndex}
+    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after)
+    (position : Nat) :
+    (paymentAt after gloas position).proposerIndex =
+      (paymentAt state gloas position).proposerIndex := by
+  unfold recordPaymentWeight at computed
+  dsimp only at computed
+  split at computed
+  rotate_left
+  · cases computed
+  rename_i inside
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, rfl⟩ := computed
+  rw [paymentAt_set (state := state) rfl]
+  split
+  · rename_i same
+    rw [same, paymentAt_of_lt inside]
+  · rfl
+
 /-- Weighing a payment keeps each payment at another position. -/
 theorem paymentAt_recordPaymentWeight_other {gloas : .glamsterdam ≤ fork}
     {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
@@ -466,6 +488,29 @@ private theorem processAttestation_eq_recordPaymentWeight
       rw [frame.slot]
     rw [epochs, ← run.slotEpochOk]
     simpa using current
+
+/-- From Gloas, an attestation keeps the withdrawal of each payment. -/
+theorem paymentAt_processAttestation_withdrawal {gloas : .glamsterdam ≤ fork}
+    {parentSlot : Slot} {attestation : Attestation preset fork}
+    (computed : processAttestation config checks state parentSlot attestation = .ok after)
+    (position : Nat) :
+    (paymentAt after gloas position).withdrawal = (paymentAt state gloas position).withdrawal := by
+  obtain ⟨raised, _, _, _, _, _, frame, -, -, weighed⟩ :=
+    processAttestation_eq_recordPaymentWeight (gloas := gloas) computed
+  rw [← frame.paymentAt gloas position]
+  exact paymentAt_recordPaymentWeight_withdrawal weighed position
+
+/-- From Gloas, an attestation keeps the proposer that each payment names. -/
+theorem paymentAt_processAttestation_proposerIndex {gloas : .glamsterdam ≤ fork}
+    {parentSlot : Slot} {attestation : Attestation preset fork}
+    (computed : processAttestation config checks state parentSlot attestation = .ok after)
+    (position : Nat) :
+    (paymentAt after gloas position).proposerIndex =
+      (paymentAt state gloas position).proposerIndex := by
+  obtain ⟨raised, _, _, _, _, _, frame, -, -, weighed⟩ :=
+    processAttestation_eq_recordPaymentWeight (gloas := gloas) computed
+  rw [← frame.paymentAt gloas position]
+  exact paymentAt_recordPaymentWeight_proposerIndex weighed position
 
 /-- From Gloas, an attestation keeps the builder debt invariant once a block has run its header.
 

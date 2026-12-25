@@ -391,6 +391,32 @@ theorem Store.ReachableAt.blockState_header
   · simpa [message] using run.block.rootOk rfl
   · simpa [message] using latestBlockHeader_processBlock run.block.processedOk
 
+/-- From Gloas, a non-anchor block state holds the bid of its block as the latest bid. -/
+theorem Store.ReachableAt.blockState_latestBid
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    -- The store knows `block` at `root`.
+    (found : store.blocks[root]? = some ⟨fork, block⟩)
+    -- The store holds `state` at `root`.
+    (stored : store.blockStates[root]? = some ⟨fork, state⟩)
+    -- The block is not the anchor block.
+    (other : block ≠ anchorBlock)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) :
+    -- The latest bid of the state is the bid that the block carries.
+    state.latestExecutionPayloadBid gloas =
+      (block.body.signedExecutionPayloadBid gloas).message := by
+  obtain ⟨post, postOk, -, produced⟩ := reachable.blockStatesFromParents found
+  simp only [stored, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
+      at postOk
+  subst post
+  obtain ⟨parent, checks, engine, signed, -, message, -, transitioned⟩ := produced other
+  obtain ⟨run, rfl⟩ := stateTransition_steps transitioned
+  have processed := run.block.processedOk
+  rw [message] at processed
+  exact latestExecutionPayloadBid_processBlock gloas processed
+
 /-- Every held block state hashes to the state root of its block, including the anchor. -/
 theorem Store.ReachableAt.blockState_root
     (reachable : Store.ReachableAt config anchorState anchorBlock store)

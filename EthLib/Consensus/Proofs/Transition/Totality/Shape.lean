@@ -389,10 +389,7 @@ private theorem QueueKept.foldlM {α ε : Type} {step : BeaconState preset fork 
 private theorem QueueKept.queuePreActivation {s t : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation s electra index = .ok t) : QueueKept s t := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, _, _, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨_, _, _, _, _, _, _, _, set₂, rfl⟩ := Consensus.queuePreActivation_steps computed
   obtain ⟨_, rfl⟩ := setValidator_ok set₂
   exact ⟨(sameSizes_putValidator _ _ _).1, rfl, rfl, rfl, rfl⟩
 
@@ -468,10 +465,7 @@ theorem upgradeNext_shaped {pre : ForkedBeaconState preset}
     · simpa [carryFields, carryList, electra] using member
   · obtain ⟨_, upgraded, rfl⟩ := computed
     dsimp only at shaped capped matched ⊢
-    unfold upgradeToGloas at upgraded
-    obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps upgraded
     obtain ⟨validators, -, -, -, consolidations, -⟩ :=
       upgradeGloasFields_lists (config := config) state root
     exact shaped.of_carried capped matched (by decide) (by decide)

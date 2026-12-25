@@ -108,6 +108,9 @@ class BuildPipelineTests(unittest.TestCase):
             GITHUB_SHA="a" * 40,
             GITHUB_STEP_SUMMARY=str(self.root / "summary.md"),
             LEAN_NUM_THREADS="2",
+            # The tests read what Lake compiles and what it leaves in the build directory.
+            # With the artifact cache on, Lake can restore a module instead of compiling it.
+            LAKE_ARTIFACT_CACHE="false",
         )
 
     def write_spec(self, name, spare):

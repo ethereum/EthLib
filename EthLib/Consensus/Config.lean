@@ -319,6 +319,20 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   The Phase 0 fork choice specification sets `2` on mainnet, §Fork choice, Configs. -/
   REORG_MAX_EPOCHS_SINCE_FINALIZATION : Epoch
+  /-- From Fulu to PQ, blocks of this epoch and later carry no attester slashing.
+
+  From this epoch to PQ, the topic of attester slashings ignores every message.
+
+  The Fulu fork choice specification sets `501248` on mainnet, §Configs.
+
+  EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, sets the same.
+
+  It sets `373880` on Sepolia and `148672` on Hoodi.
+
+  The pause ends at Izar, the upgrade to post-quantum signatures, which EthLib calls PQ.
+
+  The minimal configuration sets `FAR_FUTURE_EPOCH`, so the pause never starts there. -/
+  ATTESTER_SLASHINGS_DISABLED_EPOCH : Epoch
   /-- The chain ID of the deposit chain.
 
   The Phase 0 deposit contract specification sets `1` on mainnet, §Configs. -/
@@ -539,6 +553,7 @@ def mainnet : Config where
   REORG_HEAD_WEIGHT_THRESHOLD := 20
   REORG_PARENT_WEIGHT_THRESHOLD := 160
   REORG_MAX_EPOCHS_SINCE_FINALIZATION := 2
+  ATTESTER_SLASHINGS_DISABLED_EPOCH := 501248
   DEPOSIT_CHAIN_ID := 1
   DEPOSIT_NETWORK_ID := 1
   DEPOSIT_CONTRACT_ADDRESS := #v[0x00, 0x00, 0x00, 0x00, 0x21, 0x9a, 0xb5, 0x40, 0x35, 0x6c,
@@ -610,6 +625,7 @@ def minimal : Config :=
     HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x01]
     PQ_FORK_VERSION := #v[0xe0, 0x00, 0x00, 0x01]
     SLOT_DURATION_MS := 6000
+    ATTESTER_SLASHINGS_DISABLED_EPOCH := FAR_FUTURE_EPOCH
     MIN_BUILDER_WITHDRAWABILITY_DELAY := 2
     SHARD_COMMITTEE_PERIOD := 64
     ETH1_FOLLOW_DISTANCE := 16
@@ -636,6 +652,8 @@ Every value that differs from mainnet is set below.
 The file sets no Heze values, no lower gas bound of a transaction and no confirmation threshold.
 
 Those keep their mainnet values, so Heze never starts on Sepolia.
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954 sets its epoch, §Activation and End.
 
 [sepolia]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/config.yaml
 -/
@@ -680,7 +698,9 @@ def sepolia : Config :=
       [{ EPOCH := 274176, MAX_BLOBS_PER_BLOCK := 15 },
         { EPOCH := 275712, MAX_BLOBS_PER_BLOCK := 21 }]
     -- From Gloas, a gas limit of 200 million.
-    GAS_LIMIT_SCHEDULE := [{ EPOCH := 353024, GAS_LIMIT := 200000000 }] }
+    GAS_LIMIT_SCHEDULE := [{ EPOCH := 353024, GAS_LIMIT := 200000000 }]
+    -- From this epoch, EIP-8560 disables attester slashings.
+    ATTESTER_SLASHINGS_DISABLED_EPOCH := 373880 }
 
 /-- The configuration of the Hoodi test network, from its [configuration file][hoodi].
 
@@ -689,6 +709,8 @@ Every value that differs from mainnet is set below.
 The file sets no Heze values and no confirmation threshold.
 
 Those keep their mainnet values, so Heze never starts on Hoodi.
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954 sets its epoch, §Activation and End.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/config.yaml
 -/
@@ -727,7 +749,9 @@ def hoodi : Config :=
     BLOB_SCHEDULE :=
       [{ EPOCH := 52480, MAX_BLOBS_PER_BLOCK := 15 }, { EPOCH := 54016, MAX_BLOBS_PER_BLOCK := 21 }]
     -- From Gloas, a gas limit of 200 million.
-    GAS_LIMIT_SCHEDULE := [{ EPOCH := 143616, GAS_LIMIT := 200000000 }] }
+    GAS_LIMIT_SCHEDULE := [{ EPOCH := 143616, GAS_LIMIT := 200000000 }]
+    -- From this epoch, EIP-8560 disables attester slashings.
+    ATTESTER_SLASHINGS_DISABLED_EPOCH := 148672 }
 
 end Config
 

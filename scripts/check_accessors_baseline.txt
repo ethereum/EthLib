@@ -25,7 +25,6 @@ Array.getD EthLib.Consensus.addInactivityPenalty 1
 Array.getD EthLib.Consensus.addInactivityScorePenalty 1
 List.headD EthLib.Consensus.aggregateKeyCommittee 1
 Array.getD EthLib.Consensus.balanceWeightedSearch 2
-Array.getD EthLib.Consensus.committeeAttesters 1
 Array.getD EthLib.Consensus.constructAggregate 1
 Array.getD EthLib.Consensus.getAttestationComponentDeltas 1
 Option.getD EthLib.Consensus.getEth1Vote 1
@@ -72,7 +71,6 @@ List.headD EthLib.Serialization.Ssz.offsetBodies 2
 Option.getD EthLib.Serialization.Ssz.parentAt 1
 Option.getD EthLib.Serialization.Ssz.parentAt_eq 2
 Option.getD EthLib.Serialization.Ssz.raiseLevels 1
-Option.getD EthLib.Serialization.Ssz.readUint 1
 Option.getD EthLib.Serialization.Ssz.topOfLevels 1
 Option.getD EthLib.Serialization.Ssz.unpackBits 1
 Option.getD EthLib.Serialization.Ssz.unpackDelimited 1

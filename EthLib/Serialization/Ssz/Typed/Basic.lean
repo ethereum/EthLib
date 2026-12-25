@@ -35,8 +35,8 @@ def decodeUint {α : Type} (width : Nat) (make : Nat → α) (data : ByteArray) 
   -- uintN: exactly `N / 8` bytes, read little-endian as the sum of `b_i * 256^i`.
   --
   -- The bytes must be exactly the width, as the untyped decoder asks.
-  if data.size != width then .error (.scope width data.size)
-  else .ok (make (readUint data 0 width))
+  if wrong : data.size ≠ width then .error (.scope width data.size)
+  else .ok (make (readUint data 0 width (by omega)))
 
 /-- The `width` little-endian bytes of `n`, as the untyped encoder writes them. -/
 def encodeUint (width n : Nat) : Except Err ByteArray :=

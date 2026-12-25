@@ -118,6 +118,13 @@ def state_transition(
     return _native.state_transition(config, state, items, fork, block, check_seal)
 
 
+def apply_block_access_list(state: bytes, block_access_list: bytes) -> tuple[bytes, bytes]:
+    """Apply a block access list to a state, and return the state root and the state after it."""
+    # The list is not checked: `block_access_list_hash` gives the hash to compare with the header.
+    # An empty account in the state, or the list of another block, gives a wrong root and no error.
+    return _native.apply_block_access_list(state, block_access_list)
+
+
 # The base fee of the first block of London, by EIP-1559.
 INITIAL_BASE_FEE: Final = 1_000_000_000
 
@@ -185,6 +192,7 @@ __all__ = [
     "check_header",
     "dao_extra_data_valid",
     "state_transition",
+    "apply_block_access_list",
     "genesis_block",
     "genesis_block_of_file",
     "pq_registration_predeploys",

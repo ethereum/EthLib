@@ -324,6 +324,21 @@ def AttestationSource.isFromBlock : AttestationSource fork → Bool
   | .wire => false
   | .block _ => true
 
+/-- Whether EIP-8560 allows the attester slashings of a block.
+
+From Fulu to PQ, a block of `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later must carry none.
+
+EIP-8560 ends the pause at PQ, which it calls Izar.
+
+EIP-8560 states the pause in §Blocks and §Activation and End.
+
+The Fulu fork choice specification checks it in §Modified `on_block`. -/
+def attesterSlashingsAllowed (config : Config) (block : BeaconBlock preset fork) : Bool :=
+  -- Before Fulu, from PQ, or before the epoch, or with no attester slashing.
+  !(decide (.fusaka ≤ fork ∧ fork < .pq)) ||
+    computeEpochAtSlot preset block.slot < config.ATTESTER_SLASHINGS_DISABLED_EPOCH ||
+    block.body.attesterSlashings.data.isEmpty
+
 namespace Store
 
 variable (config : Config) (store : Store preset)
@@ -860,6 +875,8 @@ def validateOnBlock (checks : SignatureChecks) (sources : BlockSources preset fo
     store.getCheckpointBlock fork block.parentRoot store.finalizedCheckpoint.epoch
   if store.finalizedCheckpoint.root ≠ finalizedCheckpointBlock then
     throw (.notDescendantOfFinalized blockRoot)
+  -- From Fulu to PQ, no block from `ATTESTER_SLASHINGS_DISABLED_EPOCH` has an attester slashing.
+  unless attesterSlashingsAllowed config block do throw (.attesterSlashingsDisabled blockRoot)
   -- At Deneb, Electra and Fulu its data is available.
   validateDataAvailability config sources block blockRoot
   -- The state transition accepts the block, with its signatures and its state root.

@@ -251,7 +251,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "For the tests of the vectors: the outcomes of a fork choice case, with the STARK stand-in.\n\nThe arguments are those of the export of the fork choice."},
@@ -311,7 +312,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "For the tests of the vectors: the outcomes of gossip messages, with the STARK stand-in.\n\nThe arguments are those of the export of gossip validation."}]}

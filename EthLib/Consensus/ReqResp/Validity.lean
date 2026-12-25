@@ -446,6 +446,19 @@ def isValidDataColumnSidecarsByRangeResponse (preset : Preset) (config : Config)
     (ResponseSidecar.groupBySlot sidecars).all (fun block =>
       request.columns.data.all (fun column => block.any (·.index == column)))
 
+/-- The columns that a request by range names, each once, in increasing order of index. -/
+def DataColumnSidecarsByRangeRequest.sortedColumns {preset : Preset}
+    (request : DataColumnSidecarsByRangeRequest preset) : List DataAvailability.ColumnIndex :=
+  request.columns.data.toList.eraseDups.mergeSort (· ≤ ·)
+
+/-- The sidecars of one block that a request by range names, in increasing order of index.
+
+There is one sidecar for each requested column, and the block is given by its slot and its root. -/
+def DataColumnSidecarsByRangeRequest.columnRow {preset : Preset}
+    (request : DataColumnSidecarsByRangeRequest preset) (block : Slot × Root) :
+    List ResponseSidecar :=
+  request.sortedColumns.map fun index => { slot := block.1, blockRoot := block.2, index }
+
 /-- The number of column sidecars that a request by root names. -/
 def DataColumnSidecarsByRootRequest.columnCount {preset : Preset} {config : Config}
     (request : DataColumnSidecarsByRootRequest preset config) : Nat :=
@@ -487,6 +500,23 @@ def ResponseEnvelope.ofSigned {preset : Preset} {fork : Fork} (gloas : .glamster
     beaconBlockRoot := envelope.message.beaconBlockRoot
     parentHash := payload.parentHash
     blockHash := payload.blockHash }
+
+/-- What a response check reads from the envelope of a block, as the block fixes it.
+
+These are the slot and the root of the block, and the two hashes of its bid.
+
+They are known before the envelope comes, and also when the builder never reveals the payload.
+
+It fails when the root of the block cannot be computed. -/
+def ResponseEnvelope.ofBlock {preset : Preset} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (block : BeaconBlock preset fork) : Except Err ResponseEnvelope := do
+  -- The slot and the root of the block, and the parent hash and hash that its bid names.
+  let bid := (block.body.signedExecutionPayloadBid gloas).message
+  let beaconBlockRoot ← SszType.hashTreeRoot block
+  return { slot := block.slot
+           beaconBlockRoot
+           parentHash := bid.parentBlockHash
+           blockHash := bid.blockHash }
 
 /-- Whether a payload envelope may follow another in a response by range. -/
 def ResponseEnvelope.mayFollow (a b : ResponseEnvelope) : Bool :=

@@ -313,112 +313,6 @@ theorem targetIndices_of_votesGathered (valid : config.CommitteeCountsValid pres
 
 /-! ## One vote for each validator and epoch -/
 
-/-- No validator is in two different committees of one epoch, when a committee of it has a value.
-
-The two committees have slots of one epoch and indices below the committees of a slot.
-
-The active validators times the committees of the epoch fit in 64 bits. -/
-theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset fork}
-    {firstSlot secondSlot : Slot} {firstIndex secondIndex : CommitteeIndex}
-    -- The two slots are in one epoch.
-    (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
-    -- The first index is below the count of committees per slot of the epoch.
-    (firstLt : firstIndex < getCommitteeCountPerSlot config state
-      (computeEpochAtSlot preset firstSlot))
-    -- The second index is below that count too.
-    (secondLt :
-      secondIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset secondSlot))
-    -- The active count times the committee count of the epoch fits in 64 bits.
-    (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset firstSlot)).length *
-      ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset firstSlot)).toNat *
-        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    {firstCommittee secondCommittee : Array ValidatorIndex}
-    -- The committee at the first slot and index is `firstCommittee`.
-    (first : getBeaconCommittee config state firstSlot firstIndex = .ok firstCommittee)
-    -- The committee at the second slot and index is `secondCommittee`.
-    (second : getBeaconCommittee config state secondSlot secondIndex = .ok secondCommittee)
-    -- The validator `member` is in the first committee.
-    {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
-    -- The validator `member` is in the second committee.
-    (secondMem : member ∈ secondCommittee) :
-    -- The slots are equal.
-    firstSlot = secondSlot ∧
-      -- The indices are equal.
-      firstIndex = secondIndex := by
-  -- The shuffle of the epoch read the active indices with the check.
-  --
-  -- A committee with a value comes from that checked read.
-  --
-  -- So each active position fits in 64 bits, and no index is active twice.
-  have nodup : (getActiveValidatorIndices state
-      (computeEpochAtSlot preset firstSlot)).toArray.toList.Nodup := by
-    have checked := getActiveValidatorIndicesChecked_of_getBeaconCommittee first
-    have sorted := sorted_of_getActiveValidatorIndicesChecked_ok checked
-    simpa [List.Nodup] using sorted.imp UInt64.ne_of_lt
-  obtain ⟨firstSeed, firstPosition, firstCount, firstSeedOk, firstPositionEq, firstCountEq,
-    firstOk⟩ := getBeaconCommittee_ok first
-  obtain ⟨secondSeed, secondPosition, secondCount, secondSeedOk, secondPositionEq,
-    secondCountEq, secondOk⟩ := getBeaconCommittee_ok second
-  rw [← sameEpoch] at secondSeedOk secondPositionEq secondCountEq secondOk secondLt
-  rw [firstSeedOk, Except.ok.injEq] at secondSeedOk
-  subst secondSeedOk
-  have sameCount : firstCount = secondCount :=
-    UInt64.toNat_inj.mp (firstCountEq.trans secondCountEq.symm)
-  subst sameCount
-  -- The names of the epoch's numbers, on natural numbers.
-  generalize perSlotEq : (getCommitteeCountPerSlot config state
-    (computeEpochAtSlot preset firstSlot)).toNat = perSlot at *
-  generalize epochLength : preset.SLOTS_PER_EPOCH.toNat = length at *
-  have firstIndexLt : firstIndex.toNat < perSlot := perSlotEq ▸ UInt64.lt_iff_toNat_lt.mp firstLt
-  have secondIndexLt : secondIndex.toNat < perSlot :=
-    perSlotEq ▸ UInt64.lt_iff_toNat_lt.mp secondLt
-  have lengthPos : 0 < length := by
-    have nonzero := count_ne_zero_of_computeCommittee firstOk
-    refine Nat.pos_of_ne_zero fun zero => nonzero (UInt64.toNat_inj.mp ?_)
-    rw [firstCountEq, zero, Nat.mul_zero]
-    rfl
-  have firstModLt : (firstSlot % preset.SLOTS_PER_EPOCH).toNat < length := by
-    rw [UInt64.toNat_mod, epochLength]
-    exact Nat.mod_lt _ lengthPos
-  have secondModLt : (secondSlot % preset.SLOTS_PER_EPOCH).toNat < length := by
-    rw [UInt64.toNat_mod, epochLength]
-    exact Nat.mod_lt _ lengthPos
-  -- A position below the count: the earlier slots, then the index, stay below the epoch.
-  have positionLt : ∀ slotPart indexPart, slotPart < length → indexPart < perSlot →
-      slotPart * perSlot + indexPart < perSlot * length := by
-    intro slotPart indexPart slotLt indexLt
-    calc slotPart * perSlot + indexPart < slotPart * perSlot + perSlot := by omega
-      _ = (slotPart + 1) * perSlot := (Nat.succ_mul _ _).symm
-      _ ≤ length * perSlot := Nat.mul_le_mul_right _ slotLt
-      _ = perSlot * length := Nat.mul_comm _ _
-  have samePosition := eq_of_mem_computeCommittee (count := firstCount) nodup
-    (by simpa [firstCountEq] using fits)
-    (first := firstPosition.toNat) (second := secondPosition.toNat)
-    (by rw [firstPositionEq, firstCountEq]; exact positionLt _ _ firstModLt firstIndexLt)
-    (by rw [secondPositionEq, firstCountEq]; exact positionLt _ _ secondModLt secondIndexLt)
-    (by simpa using firstOk) (by simpa using secondOk) firstMem secondMem
-  rw [firstPositionEq, secondPositionEq] at samePosition
-  -- The slot part and the index part of one position are equal.
-  have perSlotPos : 0 < perSlot := Nat.zero_lt_of_lt firstIndexLt
-  have split : ∀ a b c d, b < perSlot → d < perSlot → a * perSlot + b = c * perSlot + d →
-      a = c ∧ b = d := by
-    intro a b c d bLt dLt equal
-    have divided := congrArg (· / perSlot) equal
-    have reduced := congrArg (· % perSlot) equal
-    simp only [Nat.mul_comm _ perSlot, Nat.mul_add_div perSlotPos, Nat.div_eq_of_lt bLt,
-      Nat.div_eq_of_lt dLt, Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt bLt,
-      Nat.mod_eq_of_lt dLt] at divided reduced
-    exact ⟨divided, reduced⟩
-  obtain ⟨sameMod, sameIndex⟩ := split _ _ _ _ firstIndexLt secondIndexLt samePosition
-  refine ⟨?_, UInt64.toNat_inj.mp sameIndex⟩
-  -- A slot is its epoch times the length of an epoch, plus its place in the epoch.
-  have epochNat := congrArg UInt64.toNat sameEpoch
-  simp only [computeEpochAtSlot, UInt64.toNat_div, epochLength] at epochNat
-  rw [UInt64.toNat_mod, UInt64.toNat_mod, epochLength] at sameMod
-  apply UInt64.toNat_inj.mp
-  rw [← Nat.div_add_mod firstSlot.toNat length, ← Nat.div_add_mod secondSlot.toNat length,
-    epochNat, sameMod]
-
 /-- What a walk inside one epoch keeps, from a first state to a later one.
 
 The fork, the current justified checkpoint, the committees of the epoch and their count stay.
@@ -541,7 +435,7 @@ private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex} {payloadV
   rw [epochs, count] at below₂
   rw [← slot₁] at below₁ room
   rw [← slot₂] at below₂
-  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_committees (slot₁.trans slot₂.symm) below₁ below₂
+  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_beaconCommittees (slot₁.trans slot₂.symm) below₁ below₂
     room committee₁ committee₂ in₁ in₂
   -- The vote reads the target, the source and the head that the epoch fixes.
   --

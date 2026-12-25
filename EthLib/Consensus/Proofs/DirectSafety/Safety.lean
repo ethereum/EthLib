@@ -501,8 +501,7 @@ theorem QuorumCall.cached_frame {g y : ForkedBeaconState preset}
     recentKeys call.cached = recentKeys call.before.state ∧
     stateDrift x ⟨call.before.fork, call.cached⟩ = stateDrift x call.before := by
   obtain ⟨_, _, _, frame, validators, _⟩ := call.toEpochCall.selected_prefix
-  have sameEpoch : getCurrentEpoch call.cached = getCurrentEpoch call.before.state := by
-    simp only [getCurrentEpoch, frame.slot]
+  have sameEpoch : getCurrentEpoch call.cached = getCurrentEpoch call.before.state := frame.epochs.1
   have weight : effectiveWeight call.cached = effectiveWeight call.before.state := by
     funext k
     simp only [effectiveWeight, validators]

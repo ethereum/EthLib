@@ -272,7 +272,7 @@ def test_skip_reason_uses_listed_disagreements(group: str | None) -> None:
     [
         ("!\n", "gas-coverage returned invalid JSON for the inventory request for berlin"),
         (
-            "[" * (sys.getrecursionlimit() + 1),
+            "[" * 100_000,
             "gas-coverage returned invalid JSON for the inventory request for berlin",
         ),
         # JSON has no NaN, and an object names each key once.
@@ -300,8 +300,15 @@ def test_skip_reason_uses_listed_disagreements(group: str | None) -> None:
     ],
 )
 def test_bridge_diagnostics(reply: str, error: str) -> None:
-    with raises(RuntimeError, error):
-        gas_coverage.decode_reply(reply.encode(), "inventory", "inventory request for berlin")
+    # py_ecc raises the recursion limit to 100,000 when another test module imports it.
+    # At that limit, Python 3.10 and 3.11 overflow an 8 MiB stack on the nested reply.
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(1000)
+    try:
+        with raises(RuntimeError, error):
+            gas_coverage.decode_reply(reply.encode(), "inventory", "inventory request for berlin")
+    finally:
+        sys.setrecursionlimit(limit)
 
 
 def test_bridge_distinguishes_fixture_error_from_invalid_reply() -> None:

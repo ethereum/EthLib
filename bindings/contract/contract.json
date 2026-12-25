@@ -2821,7 +2821,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The record of a text form.\n\nIt fails unless the text is `enr:`, then the base64 of bytes that the decoder accepts."},
@@ -3127,7 +3128,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring": "The sequence number of a record."},
   {"summary":
@@ -3156,10 +3158,11 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
-   "Whether a record is a valid v4 record: its signature verifies under its public key.\n\nThe signature is on the Keccak-256 hash of the RLP encoding of the content.\n\nThe RLP decoder accepts only canonical bytes, so for a decoded record this is what was signed.\n\nECDSA accepts a high `s` here, since the EIP adds no low-s rule."},
+   "Whether a record is a valid v4 record: its signature verifies under its public key.\n\nThe signature is on the Keccak-256 hash of the RLP encoding of the content.\n\nThe RLP decoder accepts only canonical bytes, so for a decoded record this is what was signed.\n\nA high `s` passes, as the EIP asks only that the key signed; the signer below emits a low `s`."},
   {"summary":
    "The node ID of a v4 record: the Keccak-256 hash of `x` then `y` of its public key.",
    "signature": "(record: bytes) -> bytes",
@@ -3186,7 +3189,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The node ID of a v4 record: the Keccak-256 hash of `x` then `y` of its public key.\n\nIt does not check the signature."},
@@ -3216,7 +3220,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The bytes of a record, signed again with a private key by the \"v4\" scheme.\n\nThe decoder reads the record first, and its signature is replaced."},
@@ -3246,7 +3251,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The bytes of a new \"v4\" record of a private key, a sequence number and other pairs.\n\nThe other pairs come as the RLP list `[k1, v1, k2, v2, ...]`, in key order."},
@@ -3277,7 +3283,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]},
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]},
     {"type": "EthLib.Networking.Enr.EntryError",
      "codes":
      [{"constructor": "missing", "code": 101},
@@ -3313,7 +3320,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The fork identifier of the \"eth\" entry of a record, as its hash and its next fork.\n\nIt is `None` without the entry, and an entry that does not start with one has code 0."},
@@ -3344,7 +3352,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The IPv4 and IPv6 endpoints of a record, each `None` when its address is absent.\n\nAn endpoint is its address, then its TCP, UDP and QUIC ports, each `None` when absent.\n\nThe IPv6 endpoint takes the `tcp` and `udp` ports when `tcp6` and `udp6` are absent.\n\nIt does not check the signature."},
@@ -3374,7 +3383,8 @@
       {"constructor": "invalidPublicKey", "code": 15},
       {"constructor": "signing", "code": 16},
       {"constructor": "invalidAddress", "code": 17},
-      {"constructor": "invalidPort", "code": 18}]}],
+      {"constructor": "invalidPort", "code": 18},
+      {"constructor": "seqExhausted", "code": 19}]}],
    "error_class": "EnrError",
    "docstring":
    "The libp2p and discovery multiaddrs of a record in binary; the signature is not checked."},
@@ -3388,6 +3398,16 @@
    "error_class": "Discv5Error",
    "docstring":
    "The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."},
+  {"summary":
+   "The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID.",
+   "signature": "(self_id: bytes, node_id: bytes) -> int | None",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Discv5.Exports.bucketIndexExport",
+   "method": "discv5_bucket_index",
+   "errors": [],
+   "error_class": "Discv5Error",
+   "docstring":
+   "The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID.\n\nBucket `i` holds the node IDs at logarithmic distance `i + 1`."},
   {"summary":
    "The shared secret of a private key and a public key: `d Q`, compressed to 33 bytes.",
    "signature": "(secret_key: bytes, public_key: bytes) -> bytes",
@@ -3568,6 +3588,28 @@
    "error_class": "Discv5Error",
    "docstring":
    "Whether records match the distances of a FINDNODE, from the node ID of its recipient.\n\nEach record is its RLP bytes, and must be a \"v4\" record that verifies.\n\nIts node ID must be at one of the logarithmic distances from the recipient.\n\nBytes that are not one RLP item come back with code 0."},
+  {"summary":
+   "The records that a node returns for a FINDNODE, from its node ID, its record and its table.",
+   "signature":
+   "(own_id: bytes, own_record: bytes, entries: list[tuple[bytes, bytes, bool]] | tuple[tuple[bytes, bytes, bool], ...], distances: list[int] | tuple[int, ...]) -> list[bytes]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Networking.Discv5.Exports.findnodeResultExport",
+   "method": "discv5_findnode_result",
+   "errors": [],
+   "error_class": "Discv5Error",
+   "docstring":
+   "The records that a node returns for a FINDNODE, from its node ID, its record and its table.\n\nThe table holds the nodes that the node has seen, in order, each with its record and flag.\n\nA node with the own node ID is left out of the table.\n\nA full bucket, or bytes that are not one RLP item, come back with code 0."},
+  {"summary":
+   "The NODES plaintexts that answer a FINDNODE, with a count of records in each.",
+   "signature":
+   "(request_id: bytes, records: list[bytes] | tuple[bytes, ...], per_message: int) -> list[bytes]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Networking.Discv5.Exports.splitNodesExport",
+   "method": "discv5_split_nodes",
+   "errors": [],
+   "error_class": "Discv5Error",
+   "docstring":
+   "The NODES plaintexts that answer a FINDNODE, with a count of records in each.\n\nThere are `ceil(n / per_message)` messages for `n` records, one for none, and no size check.\n\nA request ID over 8 bytes, a count of 0, or bytes that are not one RLP item give code 0."},
   {"summary":
    "A node's state after a packet from an endpoint, and the packets it sends back.",
    "signature":
@@ -4320,7 +4362,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the header endpoint for a signed block, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThe last argument is the SSZ bytes of the signed block.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -4379,7 +4422,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -4468,7 +4512,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the envelope endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the root of the block and the SSZ bytes of the signed envelope.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -4527,7 +4572,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The SSZ body of the envelope answer, as `bytes`.\n\nThe arguments are those of the JSON answer.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -4608,7 +4654,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the bootstrap endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of values of the configuration of the bootstrap, and the root of the block.\n\nThe fork choice keeps the named configuration, as a fork choice case does."},
@@ -4667,7 +4714,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The SSZ body of the bootstrap answer, as `bytes`.\n\nThe arguments are those of the JSON answer."},
@@ -4831,7 +4879,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the attestation data endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the slot and the committee index.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -4891,7 +4940,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the slot, and whether the payload and its blob data were seen.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -4950,7 +5000,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the fork choice endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -5010,7 +5061,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The verdict on the status of a peer, against the store after the steps of a fork choice case.\n\nThe verdict is `keep`, `other_fork`, or `other_finalized` with the root of the local block.\n\nThe given checks of signatures run when the flag of the case asks for them."},
@@ -5069,7 +5121,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the heads endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -5128,7 +5181,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The JSON response of the syncing endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the syncing flag and the offline flag.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -5187,7 +5241,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The events of the fork choice between two stores of a case.\n\nThe first arguments build the store as a fork choice case does.\n\nNext comes the number of first steps that the earlier store takes.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -5247,7 +5302,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The event of the last run of the fast confirmation rule in a case that passed.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of the configuration, or None.\n\nThe slot of the clock is that of the store at the run.\n\nA case with no run that passed gives code 0.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -5647,7 +5703,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The answer to each query, against the store after the steps of a fork choice case.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and the queries.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -6257,7 +6314,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Gloas to Heze: whether a builder serves a request for a bid.\n\nThe arguments start with a fork choice case, whose steps build the builder's store.\n\nThen come the state, the preferences that the builder knows, and the slot of the request.\n\nThen come the parent hash, the parent root and the key of the request.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code."},
@@ -6317,7 +6375,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.\n\nThe arguments start with a fork choice case, whose steps build the proposer's store.\n\nThen come replacements of the configuration of the preset, the state and the requested parent hash.\n\nThen come the preferences that the proposer knows, and the gas limit and requests of the parent.\n\nThe signed bid comes last.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -9879,7 +9938,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: whether a block carries a payload other than the empty one.\n\nFrom Gloas: whether the bid of the block names a nonzero block hash."},
@@ -9939,7 +9999,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: whether a block may be imported optimistically, given the known blocks.\n\nThe clock is at a slot, and the user sets the number of slots to wait."},
@@ -9999,7 +10060,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the latest node at or above a node that is verified or of genesis.\n\nThe arguments are the names of the preset and the fork, the blocks and the optimistic roots.\n\nThen come the root of a block and the code of the status of its payload in the node.\n\nIt returns the root of the answer and the code of its status."},
@@ -10059,7 +10121,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the optimistic roots after the payload of a block is found valid, as a list.\n\nThe arguments are the names of the preset and the fork, the blocks and the optimistic roots.\n\nThen comes the root of a block."},
@@ -10119,7 +10182,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: the optimistic roots after a block is found the first invalid one, as a list.\n\nThe arguments are the names of the preset and the fork, the blocks and the optimistic roots.\n\nThen comes the root of the first invalid block."},
@@ -10179,7 +10243,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix: whether a node is optimistic, after a run of fork choice steps.\n\nThe first seven arguments are those of the fork choice run.\n\nThen come the optimistic roots, the root of the head of the node and the code of its status.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -10830,7 +10895,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The handler outcomes of each step of a fork choice case, from an anchor state and block.\n\nEach input gives a nonempty list of outcomes.\n\nAn admitted block gives its admission, then its attestations and slashings.\n\nA rejected block gives only its error.\n\nA rejected handler changes nothing itself, and later handlers still run.\n\nAn invalid verdict still applies its removal, even when the step is rejected.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -10890,7 +10956,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork other than Fulu, or a failed selection, fails the call with code 0."},
@@ -10950,7 +11017,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic that the fork of the case carries is specified here up to PQ, but the light client's.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -11009,7 +11077,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "Answer the requests to pool and publish endpoints in turn.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, and the requests.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEach answer gives its status code, the position and the message of each item that failed.\n\nIt also gives the events of the request, each as the name of its topic and its JSON data.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
@@ -11069,7 +11138,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "The event that an object gives if gossip accepts it, by the name of its gossip topic.\n\nIt runs no gossip validation.\n\nThe arguments are the names of the preset and the fork, the topic and the SSZ bytes of the object.\n\nThe event is its topic and its JSON data, or none for a topic without an event."},
@@ -15504,6 +15574,29 @@
    "docstring":
    "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash.\n\nThe request is GetBlockAccessLists data, and the response BlockAccessLists data."},
   {"summary":
+   "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.",
+   "signature":
+   "(state: bytes, response: bytes, expected: list[bytes] | tuple[bytes, ...]) -> tuple[bytes, bytes, int]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Snap.Exports.catchUpExport",
+   "method": "snap_catch_up",
+   "errors":
+   [{"type": "EthLib.Execution.Network.SnapError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "pathLength", "code": 5},
+      {"constructor": "compactPath", "code": 6},
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]},
+    {"type": "EthLib.Execution.Network.CatchUpError",
+     "codes":
+     [{"constructor": "wrongAnswer", "code": 9},
+      {"constructor": "decoding", "code": 10}]}],
+   "error_class": "SnapError",
+   "docstring":
+   "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.\n\nIt takes the state before the first requested block, the BlockAccessLists data, and the list hashes.\n\nA part of that state gives its own root, and any other state can give a wrong root with no error.\n\nIt returns the state root, the accounts of the state as RLP, and the number of lists applied."},
+  {"summary":
    "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.",
    "signature": "(request: bytes, response: bytes) -> bool",
    "sequence_reader": null,
@@ -18206,6 +18299,35 @@
    "error_class": "BlockError",
    "docstring":
    "Run the state transition of a block on a chain, and give the state after it.\n\nThe arguments are the configuration of the chain, its state and its recent blocks.\n\nThen come the fork and the block, and whether to check the seal of the proof of work.\n\nProof frames use the leanSPHINCS check of EIP-8141.\n\nIt returns the state root, and the RLP list of the accounts of the state, as the chain takes it."},
+  {"summary":
+   "Apply the block access list of a block from Glamsterdam to the state before the block.",
+   "signature":
+   "(state: bytes, block_access_list: bytes) -> tuple[bytes, bytes]",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Blocks.Exports.applyBlockAccessListExport",
+   "method": "apply_block_access_list",
+   "errors":
+   [{"type": "EthLib.Serialization.Rlp.RlpError",
+     "codes":
+     [{"constructor": "payloadTooLong", "code": 1},
+      {"constructor": "inputTooShort", "code": 2},
+      {"constructor": "singleByteWithPrefix", "code": 3},
+      {"constructor": "longFormForShortLength", "code": 4},
+      {"constructor": "leadingZeroInLength", "code": 5},
+      {"constructor": "trailingBytes", "code": 6},
+      {"constructor": "leadingZeroInScalar", "code": 7},
+      {"constructor": "listAsScalar", "code": 8},
+      {"constructor": "listAsBytes", "code": 9},
+      {"constructor": "bytesAsList", "code": 10},
+      {"constructor": "wrongLength", "code": 11},
+      {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
+      {"constructor": "scalarOutOfRange", "code": 16},
+      {"constructor": "wrongFieldCount", "code": 13},
+      {"constructor": "inField", "code": 14}]}],
+   "error_class": "BlockError",
+   "docstring":
+   "Apply the block access list of a block from Glamsterdam to the state before the block.\n\nThe arguments are the state before the block, with no empty account, and the list in RLP form.\n\nThe list is not checked: other exports give its hash, and check its order and its size.\n\nOn a part of the state, the result need not be right at an account or a slot that the part lacks.\n\nIt returns the state root, to compare with the header, and the accounts of the state as RLP."},
   {"summary": "The genesis block at a fork, in RLP form.",
    "signature":
    "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], state: bytes) -> bytes",
@@ -19145,7 +19267,8 @@
       {"constructor": "shufflingMismatch", "code": 54},
       {"constructor": "ptcPositionOutOfRange", "code": 55},
       {"constructor": "blockOfOtherFork", "code": 56},
-      {"constructor": "blockStateOfOtherFork", "code": 57}]}],
+      {"constructor": "blockStateOfOtherFork", "code": 57},
+      {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
    "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},

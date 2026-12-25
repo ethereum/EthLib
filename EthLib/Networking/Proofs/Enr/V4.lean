@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Networking.Enr.V4
+public import EthLib.Base.Proofs.Uint64
 public import EthLib.Cryptography.Proofs.Secp256k1.Sign
 public import EthLib.Cryptography.Proofs.Secp256k1.Encoding
 public import EthLib.Networking.Proofs.Enr.Record
@@ -14,6 +15,8 @@ The "v4" identity scheme of EIP-778, from its section of that name.
 A record verifies exactly when ECDSA accepts its 64-byte signature, read as `r` then `s`.
 
 These are correctness statements.
+
+They also state that the signer emits a low `s`, by the rule of EIP-2, which EIP-778 does not ask.
 
 A separate module states forgery and malleability.
 -/
@@ -39,6 +42,12 @@ theorem publicKeyV4_of_get {r : Enr} {q : Point} (hq : q.isOnCurve = true) (hinf
     have hsize := Point.size_encodeCompressed x y
     have hdec := Point.decode_encodeCompressed hq hinf
     simp only [Enr.publicKeyV4, hid, hkey, ↓reduceIte, hsize, hdec, Except.mapError]
+
+/-- The scalar `r` of a record's signature: its first 32 bytes, big-endian. -/
+def sigR (rec : Enr) : Nat := Base.ByteOrder.ofBE (rec.signature.data.toList.take 32)
+
+/-- The scalar `s` of a record's signature: the bytes after the first 32, big-endian. -/
+def sigS (rec : Enr) : Nat := Base.ByteOrder.ofBE (rec.signature.data.toList.drop 32)
 
 /-- A record verifies exactly when ECDSA accepts its signature under its public key.
 
@@ -264,6 +273,20 @@ theorem seq_pairs_signV4 {sk : Fn} {r r' : Enr} (h : signV4 sk r = .ok r') :
   obtain ⟨_, _, _, _, _, _, rfl⟩ := signV4_eq_ok h
   exact ⟨rfl, rfl⟩
 
+/-- A record signed by the v4 scheme has a low `s`, by the rule of EIP-2.
+
+EIP-778 does not ask for it, so this is a property of EthLib's signer. -/
+theorem isLowS_of_signV4 {sk : Fn} {r r' : Enr}
+    -- Signing succeeds.
+    (h : signV4 sk r = .ok r') :
+    -- The `s` of the signature is at most half the group order.
+    Ecdsa.isLowS (sigS r') = true := by
+  obtain ⟨_, rr, ss, _, -, hs, rfl⟩ := signV4_eq_ok h
+  have hl := Base.ByteOrder.length_toList_toBE 32 rr.val
+  simp only [sigS, List.drop_left' hl]
+  rw [Base.ByteOrder.ofBE_toBE_of_lt (lt_of_lt_of_le ss.isLt (by decide))]
+  exact Ecdsa.isLowS_sign hs
+
 /-- A record signed with `sk` verifies, when its `id` is `v4` and its key pair holds `sk G`. -/
 theorem verifyV4_signV4 {sk : Fn} {r r' : Enr} (h : signV4 sk r = .ok r')
     (hid : r.get KEY_ID = some (.bytes SCHEME_V4))
@@ -411,6 +434,15 @@ theorem makeRecordV4_eq_ok {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × 
     rw [hpairs]
     exact gkey
 
+/-- A record that the builder makes has a low `s`, by the rule of EIP-2. -/
+theorem isLowS_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
+    -- The builder succeeds.
+    (h : makeRecordV4 sk seq pairs = .ok r) :
+    -- The `s` of the signature is at most half the group order.
+    Ecdsa.isLowS (sigS r) = true := by
+  obtain ⟨_, _, _, -, -, hs, -, -⟩ := steps_of_makeRecordV4 h
+  exact isLowS_of_signV4 hs
+
 /-- A record that the builder makes holds the given value of every key other than its own two. -/
 theorem get_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray × Item)} {r : Enr}
     {key : ByteArray} (h : makeRecordV4 sk seq pairs = .ok r) (hid : KEY_ID ≠ key)
@@ -419,5 +451,106 @@ theorem get_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (ByteArray ×
   -- Signing keeps the pairs, and neither inserted pair has the key.
   unfold Enr.get
   rw [(seq_pairs_signV4 hs).2, ← hall, find?_insertPair hid, find?_insertPair hsk]
+
+/-! ## Updating a record -/
+
+/-- An update of a record whose sequence number is `2^64 - 1` fails, and never wraps to zero. -/
+theorem updateV4_of_seq_max {sk : Fn} {r : Enr} {pairs : List (ByteArray × Item)}
+    -- The sequence number of the record is the largest 64-bit integer.
+    (h : r.seq.toNat = 2 ^ 64 - 1) :
+    updateV4 sk r pairs = .error .seqExhausted := by
+  have hadd : Base.Uint64.addChecked r.seq 1 = .error .overflow :=
+    Base.Uint64.addChecked_error_iff.mpr ⟨rfl, by simp only [UInt64.toNat_one]; omega⟩
+  simp [updateV4, hadd, Except.mapError, bind, Except.bind]
+
+/-- Below `2^64 - 1`, an update is the builder at the next sequence number. -/
+theorem updateV4_eq_makeRecordV4 {sk : Fn} {r : Enr} {pairs : List (ByteArray × Item)}
+    -- The sequence number is below the largest 64-bit integer.
+    (h : r.seq.toNat < 2 ^ 64 - 1) :
+    -- The update builds the record of the next sequence number.
+    updateV4 sk r pairs = makeRecordV4 sk (r.seq + 1) pairs := by
+  have hadd : Base.Uint64.addChecked r.seq 1 = .ok (r.seq + 1) :=
+    Base.Uint64.addChecked_of_lt (by simp only [UInt64.toNat_one]; omega)
+  simp [updateV4, hadd, Except.mapError, bind, Except.bind]
+
+/-- A successful update builds the record of the next sequence number, below `2^64`. -/
+private theorem steps_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    (h : updateV4 sk r pairs = .ok r') :
+    ∃ seq, seq.toNat = r.seq.toNat + 1 ∧ makeRecordV4 sk seq pairs = .ok r' := by
+  unfold updateV4 at h
+  cases hadd : Base.Uint64.addChecked r.seq 1 with
+  | error e => simp [hadd, Except.mapError, bind, Except.bind] at h
+  | ok seq =>
+    simp only [hadd, Except.mapError, bind, Except.bind] at h
+    obtain ⟨-, hseq⟩ := Base.Uint64.addChecked_ok_iff.mp hadd
+    exact ⟨seq, by simpa using hseq, h⟩
+
+/-- An updated record has the next sequence number, verifies, and reads back from its bytes.
+
+Its `id` is `v4`, and its `secp256k1` pair holds `sk G`. -/
+theorem updateV4_eq_ok {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r') :
+    -- The sequence number is one more than that of the old record.
+    r'.seq.toNat = r.seq.toNat + 1 ∧
+    -- The signature verifies under the public key of the record.
+    verifyV4 r' = true ∧
+    -- The identity scheme is v4.
+    r'.get KEY_ID = some (.bytes SCHEME_V4) ∧
+    -- The public key is that of `sk`.
+    r'.get KEY_SECP256K1 = some (.bytes (Point.mul sk Point.generator).encodeCompressed) ∧
+    -- The encoding has at most 300 bytes, and the decoder reads the record back from it.
+    ∃ bytes, r'.encode = .ok bytes ∧ bytes.size ≤ MAX_RECORD_SIZE ∧ decode bytes = .ok r' := by
+  obtain ⟨seq, hseq, hmake⟩ := steps_of_updateV4 h
+  obtain ⟨bytes, he, hdec, hver, hseq', hid, hkey⟩ := makeRecordV4_eq_ok hmake
+  exact ⟨hseq' ▸ hseq, hver, hid, hkey, bytes, he, size_le_of_decode hdec, hdec⟩
+
+/-- An updated record holds each new pair. -/
+theorem get_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    {key : ByteArray} {value : Item}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r')
+    -- The new pairs hold the key with the value.
+    (hmem : (key, value) ∈ pairs) :
+    r'.get key = some value := by
+  obtain ⟨seq, -, hmake⟩ := steps_of_updateV4 h
+  obtain ⟨all, _, _, hall, hc, hs, -, -⟩ := steps_of_makeRecordV4 hmake
+  -- Signing keeps the pairs, whose keys strictly increase, and the new pair is among them.
+  have hpairs := (seq_pairs_signV4 hs).2
+  have hk : r'.pairs.Pairwise (fun p q => keyLt p.1 q.1) := hpairs ▸ pairwise_of_checkKeys all hc
+  apply get_of_mem hk
+  rw [hpairs, ← hall, mem_insertPair, mem_insertPair]
+  exact Or.inr (Or.inr hmem)
+
+/-- An updated record is newer than the record it updates. -/
+theorem newerThan_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r') :
+    r'.newerThan r := by
+  unfold Enr.newerThan
+  rw [UInt64.lt_iff_toNat_lt, (updateV4_eq_ok h).1]
+  omega
+
+/-- An update signed with the key of the old record keeps its node ID. -/
+theorem nodeId_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r')
+    -- The old record names the v4 scheme.
+    (hid : r.get KEY_ID = some (.bytes SCHEME_V4))
+    -- The public key of the old record is that of `sk`.
+    (hkey : r.get KEY_SECP256K1 = some (.bytes (Point.mul sk Point.generator).encodeCompressed)) :
+    -- The new record has the node ID of the old one.
+    nodeId r' = nodeId r := by
+  obtain ⟨-, -, hid', hkey', -⟩ := updateV4_eq_ok h
+  exact nodeId_congr (hid'.trans hid.symm) (hkey'.trans hkey.symm)
+
+/-- An updated record has a low `s`, by the rule of EIP-2. -/
+theorem isLowS_of_updateV4 {sk : Fn} {r r' : Enr} {pairs : List (ByteArray × Item)}
+    -- The update succeeds.
+    (h : updateV4 sk r pairs = .ok r') :
+    -- The `s` of the signature is at most half the group order.
+    Ecdsa.isLowS (sigS r') = true := by
+  obtain ⟨_, -, hmake⟩ := steps_of_updateV4 h
+  exact isLowS_of_makeRecordV4 hmake
 
 end EthLib.Networking.Enr

@@ -45,13 +45,18 @@ private theorem listSlices_none_eq (element : Desc) (cap : Nat) (data : Bytes)
       simp [h1, h2, hw, hm, h3]
   | none =>
     simp [h1, h2]
-    generalize readUint data 0 bytesPerOffset = first
+    by_cases short : data.size < bytesPerOffset
+    · simp [short]
+    simp only [dite_eq_right short]
+    let first := readUint data 0 bytesPerOffset (Nat.le_of_not_lt short)
     by_cases hd : data.size < first
-    · simp [hd, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+    · unfold first at hd
+      simp [hd, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
     · have h3 : ¬ cap < first / bytesPerOffset := by
         have := Nat.div_le_self first bytesPerOffset
         have : 2 ^ (8 * bytesPerOffset) - 1 ≤ cap := hcap
         omega
+      unfold first at hd h3
       simp [hd, h3, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /--

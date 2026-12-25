@@ -628,7 +628,7 @@ private theorem recentVote_eq_of_chainSteps {honest : Finset ValidatorIndex}
   rw [← same, count] at below₂
   rw [← slot₁] at below₁ room
   rw [← slot₂] at below₂
-  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_committees (slot₁.trans slot₂.symm) below₁ below₂
+  obtain ⟨sameSlot, sameIndex⟩ := eq_of_mem_beaconCommittees (slot₁.trans slot₂.symm) below₁ below₂
     room committee₁ committee₂ in₁ in₂
   -- The head and the target root are roots of slots before the first state.
   have head₁ := vote₁.head

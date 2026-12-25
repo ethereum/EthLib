@@ -64,7 +64,7 @@ def ChainView.ancestorWalk (v : ChainView) (older : List Hash32) :
 
 /-- The hashes of the blocks before a block of the view, oldest first.
 
-They are those of the 256 blocks before it, or of all of them when fewer.
+They are those of the `count` blocks before it, by default 256, or of all of them when fewer.
 
 BLOCKHASH reads no further: it gets "one of the 256 most recent complete blocks".
 
@@ -73,9 +73,11 @@ That is the bound `a = 256` of `P(h, n, a)` in Appendix H.2 of the [Yellow Paper
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 
 They are fewer when the view does not hold a block of that window, other than the oldest one. -/
-def ChainView.ancestorHashes (v : ChainView) (r : BlockRecord) : List Hash32 :=
-  -- BLOCKHASH reads at most 256 ancestors, and block zero has none.
-  let count := min 256 r.block.header.number
+def ChainView.ancestorHashes (v : ChainView) (r : BlockRecord)
+    -- BLOCKHASH reads at most 256 ancestors, and block zero has none.
+    --
+    -- A caller that needs more, such as a call with a lower block number, gives its own count.
+    (count : Nat := min 256 r.block.header.number) : List Hash32 :=
   -- The last block of the history is the parent of the lowest block.
   --
   -- Each header of the history names the block before it.

@@ -223,16 +223,11 @@ private theorem builderFrame_requestPartialWithdrawal {electra : .pectra ≤ for
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     BuilderFrame state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    -- The result is a pair, so the equation is taken apart by its components.
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact BuilderFrame.refl _
+  -- The result is a pair, so the equation is taken apart by its components.
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases computed
-    exact BuilderFrame.refl _
 
 /-- A withdrawal request keeps the builder fields and the two slots. -/
 theorem builderFrame_processWithdrawalRequest {electra : .pectra ≤ fork}

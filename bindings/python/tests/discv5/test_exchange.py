@@ -111,3 +111,144 @@ def test_a_record_that_does_not_verify() -> None:
 def test_rejects_bytes_that_are_no_rlp_item() -> None:
     with raises(ValueError, "record is not one RLP item"):
         discv5.nodes_match(NODE_ID, [0], [b"\xc1"])
+
+
+# The FINDNODE result follows "FINDNODE Request" of discv5-wire.md.
+# It relays only verified nodes, as "Table Maintenance In Practice" of discv5-theory.md asks.
+# It holds the own record for distance 0, and 16 records at most.
+# Each expected list is built here from those rules and from the order in which nodes are seen.
+
+
+def _distance(a: bytes, b: bytes) -> int:
+    # The logarithmic distance: the bit length of the XOR of the two IDs.
+    return (int.from_bytes(a, "big") ^ int.from_bytes(b, "big")).bit_length()
+
+
+def _entries_by_distance(count: int) -> dict[int, list[tuple[bytes, bytes, bool]]]:
+    # Verified entries from test keys, grouped by distance from NODE_ID, 16 per bucket at most.
+    groups: dict[int, list[tuple[bytes, bytes, bool]]] = {}
+    secret = 2
+    while sum(len(g) for g in groups.values()) < count:
+        record = _record(secret)
+        node_id = enr.node_id(record)
+        group = groups.setdefault(_distance(NODE_ID, node_id), [])
+        if len(group) < 16:
+            group.append((node_id, record, True))
+        secret += 1
+    return groups
+
+
+GROUPS = _entries_by_distance(24)
+ENTRIES = [entry for group in GROUPS.values() for entry in group]
+
+
+def test_findnode_distance_zero_gives_the_own_record() -> None:
+    assert discv5.findnode_result(NODE_ID, RECORD, ENTRIES, [0]) == [RECORD]
+
+
+def test_findnode_gives_the_verified_nodes_at_a_distance() -> None:
+    for distance, group in GROUPS.items():
+        result = discv5.findnode_result(NODE_ID, RECORD, ENTRIES, [distance])
+        assert result == [record for _, record, _ in group]
+        assert discv5.nodes_match(NODE_ID, [distance], result)
+
+
+def test_findnode_skips_unverified_nodes() -> None:
+    node_id, record, _ = ENTRIES[0]
+    distance = _distance(NODE_ID, node_id)
+    assert discv5.findnode_result(NODE_ID, RECORD, [(node_id, record, False)], [distance]) == []
+
+
+def test_findnode_keeps_the_verified_nodes_among_unverified_ones() -> None:
+    distance, group = next((d, g) for d, g in GROUPS.items() if len(g) >= 3)
+    first, second, third = group[:3]
+    entries = [first, (second[0], second[1], False), third]
+    result = discv5.findnode_result(NODE_ID, RECORD, entries, [distance])
+    assert result == [first[1], third[1]]
+
+
+def test_findnode_leaves_out_the_own_id() -> None:
+    assert discv5.findnode_result(NODE_ID, RECORD, [(NODE_ID, RECORD, True)], [0]) == [RECORD]
+    assert discv5.findnode_result(NODE_ID, RECORD, [(NODE_ID, RECORD, True)], [1]) == []
+
+
+def test_findnode_counts_a_repeated_distance_once() -> None:
+    distance, group = next(iter(GROUPS.items()))
+    result = discv5.findnode_result(NODE_ID, RECORD, ENTRIES, [distance, distance])
+    assert result == [record for _, record, _ in group]
+
+
+def test_findnode_follows_the_order_of_the_request() -> None:
+    (d1, g1), (d2, g2) = list(GROUPS.items())[:2]
+    records_1 = [record for _, record, _ in g1]
+    records_2 = [record for _, record, _ in g2]
+    result = discv5.findnode_result(NODE_ID, RECORD, ENTRIES, [d2, d1])
+    assert result == (records_2 + records_1)[:16]
+
+
+def test_findnode_keeps_16_records_with_the_own_record_first() -> None:
+    distances = [0, *GROUPS]
+    result = discv5.findnode_result(NODE_ID, RECORD, ENTRIES, distances)
+    others = [record for group in GROUPS.values() for _, record, _ in group]
+    assert result == [RECORD, *others[:15]]
+    assert discv5.nodes_match(NODE_ID, distances, result)
+
+
+def test_findnode_refuses_a_full_bucket() -> None:
+    # Seventeen IDs that differ from NODE_ID in the top bit are all at distance 256.
+    top = _flip(NODE_ID, 255)
+    entries = [(_flip(top, bit), RECORD, True) for bit in range(17)]
+    with raises(ValueError, "the bucket of a node is full"):
+        discv5.findnode_result(NODE_ID, RECORD, entries, [256])
+
+
+# NODES follows "NODES Response" of discv5-wire.md: `[request-id, total, [ENR, ...]]`.
+# The number of records in a message is the caller's, so each expected message is built here.
+
+SPLIT = [_record(secret) for secret in range(2, 7)]
+
+
+def test_split_nodes_in_groups() -> None:
+    # Five records, two in each message, need three messages, each with total 3.
+    records = [rlp.decode(record) for record in SPLIT]
+    assert discv5.split_nodes(b"\x07", SPLIT, 2) == [
+        _message(4, b"\x07", _int(3), records[0:2]),
+        _message(4, b"\x07", _int(3), records[2:4]),
+        _message(4, b"\x07", _int(3), records[4:5]),
+    ]
+
+
+def test_split_nodes_in_full_groups() -> None:
+    records = [rlp.decode(record) for record in SPLIT[:4]]
+    assert discv5.split_nodes(b"\x07", SPLIT[:4], 2) == [
+        _message(4, b"\x07", _int(2), records[0:2]),
+        _message(4, b"\x07", _int(2), records[2:4]),
+    ]
+
+
+def test_split_nodes_in_one_message() -> None:
+    records = [rlp.decode(record) for record in SPLIT]
+    assert discv5.split_nodes(b"\x07", SPLIT, 16) == [_message(4, b"\x07", _int(1), records)]
+
+
+def test_split_nodes_answers_an_empty_result() -> None:
+    assert discv5.split_nodes(b"\x07", [], 3) == [_message(4, b"\x07", _int(1), [])]
+
+
+def test_split_nodes_answers_the_findnode() -> None:
+    findnode = _message(3, b"\x07", [_int(256)])
+    for message in discv5.split_nodes(b"\x07", SPLIT, 2):
+        # NODES has type 0x04 and mirrors the request ID of the FINDNODE.
+        assert message[0] == 4
+        assert rlp.decode(message[1:])[0] == b"\x07"
+        assert discv5.answers_request(findnode, message)
+
+
+def test_split_nodes_refuses_zero_records_per_message() -> None:
+    with raises(ValueError, "a NODES message must hold at least one record"):
+        discv5.split_nodes(b"\x07", SPLIT, 0)
+
+
+def test_split_nodes_refuses_a_long_request_id() -> None:
+    with raises(ValueError, "request ID has 9 bytes, more than 8"):
+        discv5.split_nodes(bytes(9), SPLIT, 2)

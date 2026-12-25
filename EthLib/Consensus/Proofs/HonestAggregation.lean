@@ -333,18 +333,15 @@ theorem fastAggregateVerify_getAggregateSignature
 theorem committeeAttesters_ok {bits : Array Bool} {committee : Array ValidatorIndex}
     (sized : bits.size = committee.size) :
     ∃ attesters, committeeAttesters bits 0 committee = .ok attesters := by
-  unfold committeeAttesters
-  rw [ite_eq_right_iff.mpr (fun h => absurd h (by omega))]
-  exact ⟨_, rfl⟩
+  exact ⟨_, committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩⟩
 
 /-- Bits that test the member at each seat give the members that pass the test, in order. -/
 theorem committeeAttesters_ofFn (committee : Array ValidatorIndex)
     (attests : ValidatorIndex → Bool) :
     committeeAttesters (Array.ofFn fun seat : Fin committee.size => attests committee[seat]) 0
       committee = .ok (committee.toList.filter attests) := by
-  unfold committeeAttesters
-  rw [ite_eq_right (by simp)]
-  congr 1
+  refine committeeAttesters_eq_ok_iff.mpr ⟨fun _ => by simp, ?_⟩
+  symm
   rw [List.filterMap_congr (g := (fun member => if attests member then some member else none) ∘
       Prod.fst) fun pair listed => by
     obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp listed)

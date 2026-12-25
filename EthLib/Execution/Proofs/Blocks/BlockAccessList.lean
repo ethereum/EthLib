@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Blocks.BlockAccessList
 public import EthLib.Base.Proofs.ByteOrder
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.ListChain
@@ -25,6 +26,8 @@ So the size rule counts the accounts and the distinct keys of each account.
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Serialization.Rlp
 
 /-! ## The codecs -/
@@ -115,6 +118,38 @@ theorem nodup_keys_of_checkAccount {a : AccountChanges} (h : checkAccount a = .o
   simp at this
   obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx
   exact this s hs hxy
+
+/-- In an account that passes its checks, no slot is written twice. -/
+theorem nodup_slots_of_checkAccount {a : AccountChanges} (h : checkAccount a = .ok ()) :
+    (a.storageChanges.map (·.slot)).Nodup := by
+  have hKeys := (List.nodup_append.mp (nodup_keys_of_checkAccount h)).1
+  rw [show a.storageChanges.map (·.slot.toNat) = (a.storageChanges.map (·.slot)).map BitVec.toNat by
+    simp [Function.comp_def]] at hKeys
+  exact List.Pairwise.of_map BitVec.toNat (fun _ _ hne heq => hne (congrArg _ heq)) hKeys
+
+/-! ## The hash -/
+
+/-- Two lists with the same hash are equal, or their encodings are a Keccak-256 collision. -/
+theorem hash_binding {bal1 bal2 : BlockAccessList} {digest : Hash32}
+    -- The first list has the hash `digest`.
+    (hash1 : hash bal1 = .ok digest)
+    -- The second list has the same hash.
+    (hash2 : hash bal2 = .ok digest) :
+    -- Case 1: the two lists are equal.
+    bal1 = bal2 ∨
+      -- Case 2: the first list encodes to `bytes1`, and the second to `bytes2`.
+      ∃ bytes1 bytes2, Codec.encode bal1 = .ok bytes1 ∧ Codec.encode bal2 = .ok bytes2 ∧
+        -- The two encodings differ, and Keccak-256 gives them the same hash.
+        IsCollision keccak256 (bytes1, bytes2) := by
+  obtain ⟨bytes1, encoded1, hashed1⟩ := bind_ok_iff.mp hash1
+  obtain ⟨bytes2, encoded2, hashed2⟩ := bind_ok_iff.mp hash2
+  by_cases same : bytes1 = bytes2
+  -- One byte string encodes only one list.
+  · subst same
+    exact .inl (Codec.encode_injective encoded1 encoded2)
+  -- Two byte strings with the same hash are a collision.
+  · exact .inr ⟨bytes1, bytes2, encoded1, encoded2, same,
+      (Except.ok.inj hashed1).trans (Except.ok.inj hashed2).symm⟩
 
 end BlockAccessList
 

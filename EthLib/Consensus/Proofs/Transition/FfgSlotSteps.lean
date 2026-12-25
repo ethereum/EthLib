@@ -27,6 +27,39 @@ open Base Models
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+/-- The last slot caches roots, runs justification, and keeps its checkpoints and bits. -/
+theorem advanceSlotAcross_justification_steps {forked after : ForkedBeaconState preset}
+    -- The slot step succeeds.
+    (advanced : advanceSlotAcross config checks forked = .ok after)
+    -- It starts at the last slot of the epoch.
+    (lastSlot : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
+    -- The step caches the roots and runs justification on that state.
+    ∃ cached justified : BeaconState preset forked.fork,
+      processSlot forked.state = .ok cached ∧
+      processJustificationAndFinalization config cached = .ok justified ∧
+      -- The buffer holds at least one epoch of roots.
+      preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat ∧
+      -- The remaining operations keep both justified checkpoints, the bits and the finality result.
+      after.state.previousJustifiedCheckpoint = justified.previousJustifiedCheckpoint ∧
+      after.state.currentJustifiedCheckpoint = justified.currentJustifiedCheckpoint ∧
+      after.state.justificationBits = justified.justificationBits ∧
+      after.state.finalizedCheckpoint = justified.finalizedCheckpoint := by
+  obtain ⟨fork, state⟩ := forked
+  -- That step caches the roots of the slot, runs the epoch transition, then the upgrades now due.
+  obtain ⟨advancedState, advancedOk, upgraded⟩ := bind_ok_iff.mp advanced
+  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
+  have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
+    apply UInt64.toNat_inj.mp
+    simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
+  have epochedOk := run.epochedOk
+  rw [processEpochIfLastSlot_of_boundary boundary] at epochedOk
+  obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
+  obtain ⟨previous, current⟩ := processUpgrades_justified upgraded
+  exact ⟨_, justified, run.cachedOk, justifiedOk, processEpoch_slotsPerEpoch_le epochedOk,
+    previous.trans frame.previousJustified, current.trans frame.currentJustified,
+    (processUpgrades_justificationBits upgraded).trans frame.justificationBits,
+    (processUpgrades_finalized upgraded).trans frame.finalized⟩
+
 /-- The slot step of the last slot of an epoch runs justification inside it. -/
 theorem advanceSlotAcross_justification {forked after : ForkedBeaconState preset}
     -- The slot step takes `forked` to `after`.
@@ -57,26 +90,13 @@ theorem advanceSlotAcross_justification {forked after : ForkedBeaconState preset
       after.state.justificationBits = justified.justificationBits ∧
       after.state.finalizedCheckpoint = justified.finalizedCheckpoint := by
   obtain ⟨fork, state⟩ := forked
-  -- That step caches the roots of the slot, runs the epoch transition, then the upgrades now due.
-  obtain ⟨advancedState, advancedOk, upgraded⟩ := bind_ok_iff.mp advanced
-  obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
-  have boundary : run.next % preset.SLOTS_PER_EPOCH = 0 := by
-    apply UInt64.toNat_inj.mp
-    simpa [UInt64.toNat_mod, run.next_toNat] using lastSlot
-  obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
-  have epochedOk := run.epochedOk
-  rw [processEpochIfLastSlot_of_boundary boundary, cachedEq] at epochedOk
-  obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
+  obtain ⟨cached, justified, cachedOk, justifiedOk, window, -, current, bits, finalized⟩ :=
+    advanceSlotAcross_justification_steps advanced lastSlot
+  obtain ⟨writes, rfl⟩ := processSlot_ok cachedOk
   -- The last slot of the epoch stays in the buffer, so caching keeps the root of the epoch.
-  have window := processEpoch_slotsPerEpoch_le epochedOk
-  have positive := preset.slotsPerEpoch_toNat_pos
-  have kept := getBlockRoot_processSlot (epoch := getCurrentEpoch state) run.cachedOk
-    (slot_lt_epoch_add_historical_of_le positive 0 (by omega) (Nat.le_add_right _ _))
-  rw [cachedEq] at kept
-  -- The rest of the epoch transition and the upgrades keep the checkpoints and the bits.
-  have current := (processUpgrades_justified upgraded).2
-  have bits := processUpgrades_justificationBits upgraded
-  have finalized := processUpgrades_finalized upgraded
+  have kept := getBlockRoot_processSlot (epoch := getCurrentEpoch state) cachedOk
+    (slot_lt_epoch_add_historical_of_le preset.slotsPerEpoch_toNat_pos 0 (by omega)
+      (Nat.le_add_right _ _))
   -- From Altair the target votes are flags, which caching the roots keeps.
   have targets (altair : .altair ≤ fork) :
       targetIndices config (writes.apply state) = targetIndices config state := by
@@ -88,8 +108,7 @@ theorem advanceSlotAcross_justification {forked after : ForkedBeaconState preset
   --
   -- So the stake and the target votes that justification reads are those of the state of the run.
   exact ⟨_, justified, justifiedOk, rfl, rfl, rfl, targets, kept, rfl, rfl, rfl,
-    current.trans frame.currentJustified, bits.trans frame.justificationBits,
-    finalized.trans frame.finalized⟩
+    current, bits, finalized⟩
 
 /-- From Altair, honest votes justify an epoch at the slot step of a run at its last slot. -/
 theorem advanceSlotAcross_justifiesCurrent {forked after : ForkedBeaconState preset}

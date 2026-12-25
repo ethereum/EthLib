@@ -89,9 +89,7 @@ private theorem committeeAttesters_honest {honest : Finset ValidatorIndex}
     simp [inside]
   obtain ⟨attesters, computed⟩ :
       ∃ attesters, committeeAttesters bits before.length committee = .ok attesters := by
-    unfold committeeAttesters
-    rw [ite_eq_right (by omega)]
-    exact ⟨_, rfl⟩
+    exact ⟨_, committeeAttesters_eq_ok_iff.mpr ⟨by omega, rfl⟩⟩
   refine ⟨attesters, computed, fun index => ?_⟩
   rw [mem_committeeAttesters_iff computed, mem_honestSigners]
   constructor
@@ -977,9 +975,8 @@ private theorem committeeAttesters_eq_honest {honest : Finset ValidatorIndex}
       List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
       List.getElem?_append_left (by simpa using inside)]
     simp [inside]
-  unfold committeeAttesters
-  rw [ite_eq_right (by omega)]
-  congr 1
+  refine committeeAttesters_eq_ok_iff.mpr ⟨fun _ => by omega, ?_⟩
+  symm
   rw [List.filterMap_congr (g := (fun member =>
       if decide (member ∈ honest) then some member else none) ∘ Prod.fst) fun pair listed => by
     obtain ⟨inside, found⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp listed)

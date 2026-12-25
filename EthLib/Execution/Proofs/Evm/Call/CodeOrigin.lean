@@ -157,6 +157,19 @@ theorem HashFrom.trans {a b c : TransactionState} {address : Address} {codeHash 
     exact (hab address).mono hbw
   · exact ((hpab other codeHash hp hfk).mono hbw).hashFrom hfk address
 
+/-- A code hash that comes from a block state is empty, written, or the hash of the account there.
+
+A block state has no pending code hash. -/
+theorem HashFrom.ofBlock {block : BlockState} {tx : TransactionState} {address : Address}
+    {codeHash : Hash32} (h : HashFrom fork (.ofBlock block) tx address codeHash) :
+    codeHash = EMPTY_CODE_HASH ∨ codeHash ∈ tx.codeWrites ∨
+      codeHash = ((TransactionState.ofBlock block).getAccount address).codeHash := by
+  rcases h with h | h | h | ⟨-, other, pending⟩
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr h)
+  · simp [TransactionState.ofBlock] at pending
+
 /-- Pending hashes of the second state from the first come from any state the first comes from.
 -/
 theorem PendingFrom.trans {a b c : TransactionState} (hpab : PendingFrom fork a b)

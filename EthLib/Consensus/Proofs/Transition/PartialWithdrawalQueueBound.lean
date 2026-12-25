@@ -156,16 +156,10 @@ private theorem pendingPartialsKept_withdrawalRequest {request : WithdrawalReque
   · simp [processWithdrawalRequest, full, partialAmount, pure, Except.pure] at computed
     subst t
     exact fits
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at part
-  obtain ⟨_, _, _, _, part⟩ := part
-  split at part
-  · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at part
-    obtain ⟨⟨_, _⟩, churn, _, _, _, pushed, rfl⟩ := part
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churn
-    simp only [appendWithinLimit_data pushed, Array.size_push]
+  rcases requestPartialWithdrawal_cases part with rfl | ⟨_, _, -, -, -, -, pushed, -, -⟩
+  · exact fits
+  · simp only [pushed, Array.size_push]
     exact room
-  · cases part
-    exact fits
 
 /-- From Gloas, the step on the parent payload keeps the queue within the limit. -/
 private theorem pendingPartialsKept_parentPayload {gloas : .glamsterdam ≤ fork}

@@ -471,7 +471,7 @@ theorem spec_get
         message.calldata)) :=
   (specG_get hfork hcaller hnumber hbound hsize hgas hpure).toSpec
 
-/-! ## The system call -/
+/-! ## Calls to the history storage contract -/
 
 /-- The history storage address is not a precompile. -/
 theorem addedAt_HISTORY_STORAGE_ADDRESS :
@@ -489,6 +489,55 @@ theorem isProtocolVerifier_HISTORY_STORAGE_ADDRESS :
 theorem delegatedAddress_CODE {fork : EthLib.Base.Fork} : delegatedAddress fork CODE = none := by
   simp [delegatedAddress, isDelegation, isValidDelegation, isEcdsaDisabledDelegation, CODE,
     NatCode.size_ofNat, DELEGATION_SIZE]
+
+/-- Before Glamsterdam, a direct call to the contract returns the read of EIP-2935. -/
+theorem processMessageCall_query_of_lt_glamsterdam
+    -- The chain identifier and any set of paid writes.
+    {chainId : Nat} (paid : Std.ExtTreeSet Address)
+    -- From Shapella, the code runs as written: it uses the PUSH0 instruction of that fork.
+    (hfork : .shapella ≤ fork)
+    -- Before Glamsterdam, a transaction runs with the one-counter meter of this statement.
+    (_hglam : fork < .glamsterdam)
+    -- The caller is not the system address, so the code takes its read path.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The message reads storage at the history storage address.
+    (htarget : message.currentTarget = HISTORY_STORAGE_ADDRESS)
+    -- The call goes to the contract.
+    (hto : message.target = some HISTORY_STORAGE_ADDRESS)
+    -- Its code address is the contract address.
+    (haddress : message.codeAddress = some HISTORY_STORAGE_ADDRESS)
+    -- The transaction maps this address to itself in its table of precompiles.
+    (hprecompiles :
+      message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
+    -- The account holds the code of EIP-2935.
+    (hcode : state.getAccountCode HISTORY_STORAGE_ADDRESS = .ok CODE)
+    -- The call sends no value.
+    (hvalue : message.value = 0)
+    -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
+    -- The block number is positive.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The NUMBER opcode reads the block number without truncation.
+    (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The input length fits in a word.
+    (hsize : message.calldata.size < 2 ^ 256)
+    -- The call has at least 5,000 gas, a bound that covers every read path.
+    (hgas : 5000 ≤ message.gas) :
+    -- With no authorizations, the call returns the stored word or reverts with no output.
+    (Transactions.processMessageCall (Meter := Nat) chainId message state substate [] paid).map
+        (fun out => (out.error, out.output)) =
+      .ok (readResult (getHash message.blockEnv.number (storageOf state HISTORY_STORAGE_ADDRESS)
+        message.calldata)) := by
+  refine processMessageCall_answer (Nat.le_trans (by decide) hfork) hto hcode
+    (fun _ => delegatedAddress_CODE) ?_ ?_ hvalue ?_
+  -- Before Glamsterdam, so before Hegotá, no address is a protocol verifier.
+  · simp [haddress, Option.filter, isProtocolVerifier]
+    exact fun h =>
+      absurd h (Nat.not_le_of_lt (Nat.lt_trans _hglam (by decide : Fork.glamsterdam < Fork.hegota)))
+  · simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
+      addedAt_HISTORY_STORAGE_ADDRESS]
+  · rw [← htarget]
+    exact spec_get hfork hcaller hnumber hbound hsize hgas hpure
 
 /-- From Pectra, a system call to the contract sets a hash, with the gas meter of its fork. -/
 theorem systemCall_set

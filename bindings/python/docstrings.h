@@ -377,6 +377,9 @@
 #define DOC_discv5_log_distance \
   "The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."
 
+#define DOC_discv5_bucket_index \
+  "The k-bucket of a node ID in the table of a node, from 0 to 255, or none for its own ID."
+
 #define DOC_discv5_ecdh \
   "The shared secret of a private key and a public key: `d Q`, compressed to 33 bytes."
 
@@ -415,6 +418,12 @@
 
 #define DOC_discv5_nodes_match \
   "Whether records match the distances of a FINDNODE, from the node ID of its recipient."
+
+#define DOC_discv5_findnode_result \
+  "The records that a node returns for a FINDNODE, from its node ID, its record and its table."
+
+#define DOC_discv5_split_nodes \
+  "The NODES plaintexts that answer a FINDNODE, with a count of records in each."
 
 #define DOC_discv5_node_step \
   "A node's state after a packet from an endpoint, and the packets it sends back."
@@ -1328,6 +1337,9 @@
 #define DOC_snap_access_lists_answer \
   "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash."
 
+#define DOC_snap_catch_up \
+  "Apply the block access lists of a snap/2 answer to a state, up to the first absent one."
+
 #define DOC_snap_trie_nodes_answer \
   "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`."
 
@@ -1699,6 +1711,9 @@
 
 #define DOC_state_transition \
   "Run the state transition of a block on a chain, and give the state after it."
+
+#define DOC_apply_block_access_list \
+  "Apply the block access list of a block from Glamsterdam to the state before the block."
 
 #define DOC_genesis_block \
   "The genesis block at a fork, in RLP form."

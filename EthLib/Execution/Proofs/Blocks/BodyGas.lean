@@ -152,6 +152,23 @@ theorem applyTransactions_execution_of_lt {env : BlockEnvironment fork} {body : 
   dsimp only
   omega
 
+/-- Before Glamsterdam, the gas a body that runs counts for its header is the cumulative gas.
+
+With the output checks, it gives the header equation of the [Yellow Paper][yp], Shanghai version.
+
+Sections 12.2 and 12.3 there state that equation.
+
+The Specification of [EIP-1559][e1559] checks the same equation at the end of a block.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[e1559]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1559.md#specification -/
+theorem applyTransactions_gasUsed_of_lt {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork} (hlt : fork < .glamsterdam)
+    (h : applyTransactions env body transactions = .ok output) :
+    output.gas.gasUsed = output.cumulativeGasUsed :=
+  (BlockGas.gasUsed_of_state_eq_zero (applyTransactions_state_of_lt hlt h)).trans
+    (applyTransactions_execution_of_lt hlt h)
+
 /-- From Glamsterdam, the execution gas of a body that runs is at most its block gas limit. -/
 theorem applyTransactions_execution_le_of_glamsterdam {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
@@ -267,6 +284,18 @@ theorem applyTransactions_gas_le_cumulativeGasUsed {env : BlockEnvironment fork}
     omega
 
 /-! ## The gas that the receipts record -/
+
+/-- The last receipt records the cumulative gas of the run; with no receipt, both are zero. -/
+theorem applyTransactions_last_cumulativeGasUsed {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions overrides = .ok output) :
+    (output.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = output.cumulativeGasUsed := by
+  refine applyTransactions_invariant (fun b : BodyOutput fork =>
+    (b.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = b.cumulativeGasUsed) ?_ rfl h
+  intro index before after tx _ _ hStep
+  -- Each step appends a receipt with the updated total, whatever the earlier receipts hold.
+  obtain ⟨receipt, hReceipts, hCumulative, -⟩ := applyBodyTransaction_receipts hStep
+  simp [hReceipts, hCumulative]
 
 /-- Each transaction of a body that runs is a frame transaction from Hegotá, or passes the check.
 

@@ -121,6 +121,20 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
       (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.blockAccessIndex)
         fun _ _ => rfl)
 
+/-! ## The entries of the list -/
+
+/-- An entry is in the built list exactly when it is that of a record. -/
+theorem AccessListBuilder.mem_build_iff {b : AccessListBuilder} {entry : AccountChanges} :
+    entry ∈ b.build ↔ ∃ (address : Address) (r : AccountRecord),
+      b.accounts[address]? = some r ∧ r.toChanges address = entry := by
+  simp only [build, List.mem_mergeSort, List.mem_map, Prod.exists,
+    Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
+
+/-- The entry of each record is in the list. -/
+theorem AccessListBuilder.toChanges_mem_build {b : AccessListBuilder} {address : Address}
+    {r : AccountRecord} (h : b.accounts[address]? = some r) : r.toChanges address ∈ b.build :=
+  mem_build_iff.mpr ⟨address, r, h, rfl⟩
+
 /-! ## The order of the accounts -/
 
 /-- The accounts of every built list ascend by address. -/
@@ -156,6 +170,14 @@ theorem check_build (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
 theorem check_build_eq_ok_iff (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
     check fork b.build gasLimit = .ok () ↔ itemCount b.build ≤ itemLimit fork gasLimit := by
   rw [check_build, ensure_ok_iff]
+
+/-- Every built list passes its checks at a gas limit that pays for each of its items. -/
+theorem check_build_itemCount (fork : Fork) (b : AccessListBuilder) :
+    check fork b.build (itemCount b.build * ITEM_COST) = .ok () :=
+  (check_build_eq_ok_iff fork b _).mpr (by
+    unfold itemLimit
+    exact Nat.le_trans (Nat.le_of_eq (Nat.mul_div_cancel _ (by decide)).symm)
+      (Nat.le_add_right _ _))
 
 /-! ## Changes and writes that change nothing -/
 

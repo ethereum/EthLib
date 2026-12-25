@@ -45,10 +45,7 @@ private theorem queuePreActivation_effectiveBalanceSum_le {fork : Fork}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) :
     effectiveBalanceSum after ≤ effectiveBalanceSum state := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   obtain ⟨inside, rfl⟩ := setValidator_ok set₂
   refine (effectiveBalanceSum_eq_of_validators (state := BeaconState.putValidator _ _ inside _)
     rfl).trans_le ?_
@@ -132,22 +129,19 @@ private theorem electraStep_queuePreActivation {fork : Fork}
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) :
     ElectraStep state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, balance, gotBalance, pending, appended, _, set₁, _, set₂, shape⟩ :=
-    computed
-  obtain ⟨inside₁, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, balance, pending, inside₁, _, found, gotBalance, appended, set₂, shape⟩ :=
+    queuePreActivation_steps computed
   obtain ⟨inside₂, rfl⟩ := setValidator_ok set₂
   have balances : after.balances = (state.putBalance _ inside₁ 0).balances := by
-    rw [← shape]
+    rw [shape]
     rfl
   have queued : after.pendingDeposits electra = pending := by
-    rw [← shape]
+    rw [shape]
   have validators : after.validators.data =
       state.validators.data.set index.toNat
         { validator with effectiveBalance := 0, activationEligibilityEpoch := FAR_FUTURE_EPOCH }
         inside₂ := by
-    rw [← shape]
+    rw [shape]
     simp [BeaconState.putValidator, BeaconState.putBalance]
   subst shape
   refine ⟨?_, fun member mem => ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -588,18 +582,11 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
     (load : registryLoadFactor .glamsterdam * registryLoad after ≤ start.load)
     (computed : upgradeToGloas config checks pre = .ok after) :
     RunBounded config start budget elapsed after := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-  have empty : builderBalanceSum { upgradeGloasFields config pre root with
-      ptcWindow := fun _ => window } (by decide) = 0 := rfl
+  obtain ⟨root, window, builders, pending, rfl, funded⟩ := upgradeToGloas_steps computed
   have supply : balanceSum pre + pendingAmount (pending (by decide)).data.toList ≤
       balanceSum pre + pendingDepositSum pre := by
     rw [pendingDepositSum_of_electra (by decide)]
-    have := Nat.le_trans (Nat.le_add_left _ _) funded
-    rw [empty, Nat.zero_add] at this
-    exact Nat.add_le_add_left this _
+    exact Nat.add_le_add_left (Nat.le_trans (Nat.le_add_left _ _) funded) _
   exact holds.of_carried (by decide)
     (by rw [pendingDepositSum_of_electra (by decide)]; exact supply) effective load
     holds.exits

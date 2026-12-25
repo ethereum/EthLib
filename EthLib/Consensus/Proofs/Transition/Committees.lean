@@ -765,8 +765,7 @@ theorem PendingFrame.refl (state : BeaconState preset fork) : PendingFrame state
 theorem PendingFrame.trans {first second third : BeaconState preset fork}
     (one : PendingFrame first second) (two : PendingFrame second third) :
     PendingFrame first third := by
-  have epoch : getCurrentEpoch second = getCurrentEpoch first := by
-    simp only [getCurrentEpoch, one.slot]
+  have epoch : getCurrentEpoch second = getCurrentEpoch first := one.epochs.1
   refine ⟨one.toBlockFrame.trans two.toBlockFrame, one.active.trans (epoch ▸ two.active),
     fun other apart => (two.mixes other (epoch ▸ apart)).trans (one.mixes other apart),
     fun before => (two.previousPending before).trans (one.previousPending before),

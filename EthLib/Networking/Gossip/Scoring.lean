@@ -127,6 +127,10 @@ def ScoreState.nearFirst (st : ScoreState) (params : ScoreParams) (now : Nat) (q
   d.topic == t && (params.meshDeliveriesWindow t).any (now ≤ d.time + ·) && !d.peers.contains q &&
     ((st.entry q).counters.topics t).graftedAt.isSome
 
+/-- The score after a peer delivers a message: its ID fulfils every promise of that ID. -/
+def ScoreState.fulfil (id : MessageId) (st : ScoreState) : ScoreState :=
+  { st with promises := st.promises.filter (·.2.1 != id) }
+
 /-- The score after one event of a step of the router, at a time in milliseconds. -/
 def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
     PeerId × ScoreEvent → ScoreState
@@ -141,7 +145,7 @@ def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
       | none => { tc with graftedAt := none })
   | (q, .firstDelivery t id r) =>
     -- Spam Protection Measures: a message received from any peer fulfils the promises of its ID.
-    let st := { st with promises := st.promises.filter (·.2.1 != id) }
+    let st := st.fulfil id
     match r with
     -- P₂, and P₃ for a mesh peer: the first delivery of a valid message.
     --
@@ -155,6 +159,10 @@ def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
     -- Extended Validators: an ignored message counts for nothing.
     | .ignore _ => st
   | (q, .duplicate t id) =>
+    -- Spam Protection Measures: a repeated delivery is received too, so it fulfils them as well.
+    --
+    -- A publish by this node puts its ID in the seen cache, so a peer delivers it as a repeat.
+    let st := st.fulfil id
     match st.deliveries.lookup id with
     -- P₃: a near-first delivery by a mesh peer.
     | some d =>

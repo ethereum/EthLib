@@ -124,26 +124,17 @@ private theorem step_cases {A : Epoch} {i : Nat}
         t.validators.data[j]? = some u) ∧
       ∀ v, s.validators.data[i]? = some v →
       ∃ w, t.validators.data[i]? = some w ∧ Outcome config s A v w := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
+  obtain ⟨v, found, steps⟩ := updateRegistryEntryElectra_steps ok
   have read : s.validators.data[i]? = some v := getValidatorAt_eq_ok_iff.mp found
   have unique : ∀ u, s.validators.data[i]? = some u → u = v :=
     fun u h => Option.some.inj (h.symm.trans read)
-  split at ok
-  · rename_i queued
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨e1, summed, set⟩ := ok
-    obtain ⟨atIdx, others⟩ := setAt_transport set
+  rcases steps with ⟨queued, e1, summed, set⟩ | ⟨notQueued, eject, idx, converted, exited⟩ |
+    ⟨notQueued, notEject, eligible, set⟩ | ⟨notQueued, notEject, notEligible, rfl⟩
+  · obtain ⟨atIdx, others⟩ := setAt_transport set
     refine ⟨others, fun u hu => ?_⟩
     rw [unique u hu]
-    exact ⟨{ v with activationEligibilityEpoch := e1 }, atIdx,
-      .inl ⟨queued, e1, mapError_ok_iff.mp summed, rfl⟩⟩
-  split at ok
-  · rename_i notQueued eject
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨idx, converted, exited⟩ := ok
-    have idxEq : idx.toNat = i :=
-      (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+    exact ⟨{ v with activationEligibilityEpoch := e1 }, atIdx, .inl ⟨queued, e1, summed, rfl⟩⟩
+  · have idxEq : idx.toNat = i := (ofNatChecked_ok_iff.mp converted).2
     obtain ⟨v', read', exits, others⟩ := exit_transport exited
     have vEq : v' = v := by
       have h : s.validators.data[i]? = some v' := idxEq ▸ read'
@@ -161,18 +152,13 @@ private theorem step_cases {A : Epoch} {i : Nat}
       exact ⟨{ v with exitEpoch := x, withdrawableEpoch := y }, idxEq ▸ atIdx,
         .inr (.inr (.inl ⟨notQ, eject.1, eject.2, far, x, y, rfl, summed,
           UInt64.le_iff_toNat_le.mpr (by omega)⟩))⟩
-  split at ok
-  · rename_i notQueued notEject eligible
-    obtain ⟨atIdx, others⟩ := setAt_transport (liftAccessor_ok.mp ok)
+  · obtain ⟨atIdx, others⟩ := setAt_transport set
     refine ⟨others, fun u hu => ?_⟩
     rw [unique u hu]
     exact ⟨{ v with activationEpoch := A }, atIdx, .inr (.inr (.inr (.inl
       ⟨Bool.eq_false_iff.mpr notQueued, fun h => notEject (by simp [h.1, h.2]),
         eligible, rfl⟩)))⟩
-  · rename_i notQueued notEject notEligible
-    simp only [pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
-    refine ⟨fun _ _ _ h => h, fun u hu => ?_⟩
+  · refine ⟨fun _ _ _ h => h, fun u hu => ?_⟩
     rw [unique u hu]
     exact ⟨v, read, .inr (.inr (.inr (.inr
       ⟨Bool.eq_false_iff.mpr notQueued, fun h => notEject (by simp [h.1, h.2]),
@@ -182,8 +168,7 @@ private theorem step_cases {A : Epoch} {i : Nat}
 private theorem outcome_transport {m : BeaconState preset fork} (frame : MutatorFrame s m)
     {A : Epoch} {v w : Validator} (h : Outcome config m A v w) :
     Outcome config s A v w := by
-  have epoch : getCurrentEpoch m = getCurrentEpoch s := by
-    simp only [getCurrentEpoch, frame.slot]
+  have epoch : getCurrentEpoch m = getCurrentEpoch s := frame.epochs.1
   have elig : isEligibleForActivation m v = isEligibleForActivation s v := by
     simp only [isEligibleForActivation, frame.finalized]
   rcases h with ⟨hq, e1, summed, rfl⟩ | ⟨hq, ha, hl, hx, rfl⟩ |
@@ -221,8 +206,7 @@ private theorem fold_cases {A : Epoch}
       Except.ok.injEq] at step
     obtain ⟨a, stepOk, rfl⟩ := step
     obtain ⟨frameM, processed, unprocessed⟩ := fold_cases first k fm
-    have epoch : getCurrentEpoch m = getCurrentEpoch s := by
-      simp only [getCurrentEpoch, frameM.slot]
+    have epoch : getCurrentEpoch m = getCurrentEpoch s := frameM.epochs.1
     obtain ⟨others, atK⟩ := step_cases (epoch ▸ first) stepOk
     refine ⟨frameM.trans (frame_updateRegistryEntryElectra stepOk), ?_, ?_⟩
     · intro j hj v hv

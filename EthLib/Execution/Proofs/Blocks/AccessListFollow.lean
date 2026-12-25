@@ -487,19 +487,20 @@ private theorem storageWrites_slot
     simp only [Option.bind_some]
     cases slots[k]? <;> rfl
 
-/-- The account writes of a call record each written field at its account, and nothing else. -/
-private theorem accountWrites_point
-    -- The type of the field, the call and three builders.
-    {β : Type} {tx : TransactionState}
-    {b b₂ b₃ : AccessListBuilder}
-    -- The builder `b₂` has the position and the start state of `b`.
-    (hP₂ : b₂.blockAccessIndex = b.blockAccessIndex ∧ b₂.positionStartState = b.positionStartState)
-    -- The account writes of the call, recorded in order from `b₂`, give `b₃`.
-    (h₃ : tx.accountWrites.toList.foldlM (fun c x => c.recordAccountWrite tx x.1 x.2) b₂ =
-      .ok b₃)
-    -- A field `get` of a record, by position, and the value `V` that a write gives it.
-    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β)
-      (V : Address → Option Account → Option β)
+/-- Recording a call sets a field of each account that it wrote, at the position of the builder.
+
+It keeps every other change of the field. -/
+private theorem recordCall_field
+    -- The type of the field, the builders before and after the record, and the call.
+    {β : Type} {b b' : AccessListBuilder} {tx : TransactionState}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- A field `get` of a record, by position; the empty record has no value of it.
+    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β) (hempty : get {} = ∅)
+    -- The field lies outside the storage.
+    (hget : ∀ r s c, get { r with storageChanges := s, storageReads := c } = get r)
+    -- The value `V` that an account write gives the field.
+    (V : Address → Option Account → Option β)
     -- One account write with the position and start of `b` sets the field as follows.
     (hat : ∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account),
       c.blockAccessIndex = b.blockAccessIndex → c.positionStartState = b.positionStartState →
@@ -509,14 +510,22 @@ private theorem accountWrites_point
           if j = b.blockAccessIndex then V a w else c.accounts[a]?.bind fun r => (get r)[j]?)
     -- An address and a position.
     (a : Address) (j : BlockAccessIndex) :
-    -- The field of `a` at `j` in `b₃` depends on the write of `a` in the call, as follows.
-    (b₃.accounts[a]?.bind fun r => (get r)[j]?) =
+    -- The field of `a` at `j` in `b'` depends on the write of `a` in the call, as follows.
+    ((b'.accounts[a]?.map get).getD ∅)[j]? =
       match tx.accountWrites[a]? with
-      -- With a write `w` of `a`, it is `V a w` at the position of `b`, and that of `b₂` elsewhere.
-      | some w => if j = b.blockAccessIndex then V a w else b₂.accounts[a]?.bind
-        fun r => (get r)[j]?
-      -- With no write of `a`, it is the field of `a` at `j` in `b₂`.
-      | none => b₂.accounts[a]?.bind fun r => (get r)[j]? := by
+      -- With a write `w` of `a`, it is `V a w` at the position of `b`, and is as in `b` elsewhere.
+      | some w => if j = b.blockAccessIndex then V a w else ((b.accounts[a]?.map get).getD ∅)[j]?
+      -- With no write of `a`, it is the field of `a` at `j` in `b`.
+      | none => ((b.accounts[a]?.map get).getD ∅)[j]? := by
+  obtain ⟨b₂, b₃, hkeep, h₃, hP₂, -, hb'⟩ := recordCall_eq hrecord
+  -- The reads and the storage writes keep the field.
+  rw [getElem?_field, getElem?_field, hb',
+    storageWrites_keep tx b₃ (fun c => c.accounts[a]?.bind fun r => (get r)[j]?)
+      (fun d a' k v => recordStorageWrite_keep d a' a k v get hget hempty j),
+    ← hkeep (fun c => c.accounts[a]?.bind fun r => (get r)[j]?)
+      (fun c a' => modifyRecord_id_at c a' a get hempty j)
+      (fun c a' _ => modifyRecord_at_of_get c a' a _ get
+        (fun r => hget r r.storageChanges _) hempty j)]
   have point := foldlM_ok_pointwise
     (fun c => c.blockAccessIndex = b.blockAccessIndex ∧ c.positionStartState = b.positionStartState)
     (fun c => c.accounts[a]?.bind fun r => (get r)[j]?) Prod.fst a
@@ -538,6 +547,91 @@ private theorem accountWrites_point
     cases hw
   | some w =>
     exact point.2.2 (a, w) (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hw) rfl
+
+/-- Recording a call sets the nonce change of each account it wrote, at the builder's position.
+
+The change is cleared when the nonce written equals the nonce at the start of the position.
+
+It keeps every other nonce change. -/
+theorem recordCall_nonces {b b' : AccessListBuilder} {tx : TransactionState}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- An address and a position.
+    (a : Address) (j : BlockAccessIndex) :
+    -- The nonce change of `a` at `j` in `b'` depends on what the call wrote at `a`.
+    (b'.nonces a)[j]? =
+      match tx.accountWrites[a]? with
+      -- With a write, the position of `b` holds the nonce written, if it differs from the start.
+      | some w => if j = b.blockAccessIndex then
+        (if (b.positionStartAccount a).nonce ≠ (w.getD EMPTY_ACCOUNT).nonce then
+          some (w.getD EMPTY_ACCOUNT).nonce else none)
+        -- At any other position it is the change in `b`.
+        else (b.nonces a)[j]?
+      -- With no write of `a`, it is the change in `b`.
+      | none => (b.nonces a)[j]? :=
+  recordCall_field hrecord (·.nonceChanges) rfl (fun _ _ _ => rfl)
+    (fun a w => if (b.positionStartAccount a).nonce ≠ (w.getD EMPTY_ACCOUNT).nonce then
+      some (w.getD EMPTY_ACCOUNT).nonce else none)
+    (fun c c' a w hi hs h j => by
+      simp only [recordAccountWrite_nonce_at h j, hi]
+      unfold positionStartAccount
+      rw [hs]) a j
+
+/-- Recording a call sets the balance change of each account it wrote, at the builder's position.
+
+The change is cleared when the balance written equals the balance at the start of the position.
+
+It keeps every other balance change. -/
+private theorem recordCall_balances {b b' : AccessListBuilder} {tx : TransactionState}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- An address and a position.
+    (a : Address) (j : BlockAccessIndex) :
+    -- The balance change of `a` at `j` in `b'` depends on what the call wrote at `a`.
+    (b'.balances a)[j]? = match tx.accountWrites[a]? with
+      -- With a write, the position of `b` holds the balance written, if it differs from the start.
+      | some w => if j = b.blockAccessIndex then
+          (if (b.positionStartAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
+            some (w.getD EMPTY_ACCOUNT).balance else none)
+          -- At any other position it is the change in `b`.
+          else (b.balances a)[j]?
+      -- With no write of `a`, it is the change in `b`.
+      | none => (b.balances a)[j]? :=
+  recordCall_field hrecord (·.balanceChanges) rfl (fun _ _ _ => rfl)
+    (fun a w => if (b.positionStartAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
+      some (w.getD EMPTY_ACCOUNT).balance else none)
+    (fun c c' a w hi hs h j => by
+      simp only [recordAccountWrite_balance_at h j, hi]
+      unfold positionStartAccount
+      rw [hs]) a j
+
+/-- Recording a call sets the code change of each account it wrote, at the builder's position.
+
+The code has changed when its hash differs from the hash at the start of the position.
+
+Otherwise the change there is cleared, and every other code change is kept. -/
+private theorem recordCall_codes {b b' : AccessListBuilder} {tx : TransactionState}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- An address and a position.
+    (a : Address) (j : BlockAccessIndex) :
+    -- The code change of `a` at `j` in `b'` depends on what the call wrote at `a`.
+    (b'.codes a)[j]? = match tx.accountWrites[a]? with
+      -- With a write whose code hash differs from the start, the position of `b` holds its code.
+      | some w => if j = b.blockAccessIndex then
+          (if (b.positionStartAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
+            (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption else none)
+          -- At any other position it is the change in `b`.
+          else (b.codes a)[j]?
+      -- With no write of `a`, it is the change in `b`.
+      | none => (b.codes a)[j]? :=
+  recordCall_field hrecord (·.codeChanges) rfl (fun _ _ _ => rfl)
+    (fun a w => if (b.positionStartAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
+      (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption else none)
+    (fun c c' a w hi hs h j => by
+      simp only [recordAccountWrite_code_at h j, hi]
+      unfold positionStartAccount
+      rw [hs]) a j
 
 /-- After a call joins the block, a written account reads as the call left it. -/
 private theorem getAccount_incorporate_some {tx : TransactionState} {address : Address}
@@ -609,94 +703,48 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
     {tx : TransactionState} (h : b.Tracks base block) (hfollow : Followable block tx)
     (hrecord : b.recordCall tx = .ok b') :
     b'.Tracks base tx.incorporateTxIntoBlock.blockState := by
-  obtain ⟨b₂, b₃, hkeep, h₃, hP₂, hP₃, hb'⟩ := recordCall_eq hrecord
+  obtain ⟨_, _, -, h₃, hP₂, -, -⟩ := recordCall_eq hrecord
   have hidx := recordCall_position hrecord
-  -- The reads and the storage writes keep the balance, nonce and code changes.
-  have hacc : ∀ {β : Type} (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β), get {} = ∅ →
-      (∀ r s c, get { r with storageChanges := s, storageReads := c } = get r) →
-      ∀ (a : Address) (j : BlockAccessIndex), (b'.accounts[a]?.bind fun r => (get r)[j]?) =
-          b₃.accounts[a]?.bind (fun r => (get r)[j]?) ∧
-        (b₂.accounts[a]?.bind fun r => (get r)[j]?) =
-          b.accounts[a]?.bind fun r => (get r)[j]? := by
-    intro β get hempty hget a j
-    refine ⟨?_, ?_⟩
-    · rw [hb']
-      exact storageWrites_keep tx b₃ (fun c => c.accounts[a]?.bind fun r => (get r)[j]?)
-        (fun d a' k v => recordStorageWrite_keep d a' a k v get hget hempty j)
-    · exact hkeep (fun c => c.accounts[a]?.bind fun r => (get r)[j]?)
-        (fun c a' => modifyRecord_id_at c a' a get hempty j)
-        (fun c a' _ => modifyRecord_at_of_get c a' a _ get
-          (fun r => hget r r.storageChanges _) hempty j)
   -- Only the storage writes change the storage changes.
   have hslot := recordCall_slotChanges hrecord
-  -- A field of an account follows the block, given what the account writes record for it.
+  -- A field of an account follows the block, given what the call records for it.
   have hfield : ∀ {β γ : Type} [DecidableEq γ] (view : β → γ)
-      (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β) (F : Account → γ)
-      (V : Address → Option Account → Option β) (a : Address) (old : γ),
-      get {} = ∅ → (∀ r s c, get { r with storageChanges := s, storageReads := c } = get r) →
-      (∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account),
-        c.blockAccessIndex = b.blockAccessIndex →
-        c.positionStartState = b.positionStartState → c.recordAccountWrite tx a w = .ok c' →
-        ∀ j, (c'.accounts[a]?.bind fun r => (get r)[j]?) =
-          if j = b.blockAccessIndex then V a w else c.accounts[a]?.bind fun r => (get r)[j]?) →
-      (∀ w, tx.accountWrites[a]? = some w → (V a w).map view =
+      {changes changes' : Std.ExtTreeMap BlockAccessIndex β} (F : Account → γ)
+      (V : Option Account → Option β) (a : Address) (old : γ),
+      (∀ j, changes'[j]? = match tx.accountWrites[a]? with
+        | some w => if j = b.blockAccessIndex then V w else changes[j]?
+        | none => changes[j]?) →
+      (∀ w, tx.accountWrites[a]? = some w → (V w).map view =
         if F (b.positionStartAccount a) ≠ F (w.getD EMPTY_ACCOUNT) then some (F
           (w.getD EMPTY_ACCOUNT))
         else none) →
-      FieldTracks view ((b.accounts[a]?.map get).getD ∅) b.blockAccessIndex old (F
-        (b.positionStartAccount a))
+      FieldTracks view changes b.blockAccessIndex old (F (b.positionStartAccount a))
         (F ((TransactionState.ofBlock block).getAccount a)) →
-      FieldTracks view ((b'.accounts[a]?.map get).getD ∅) b.blockAccessIndex old (F
-        (b.positionStartAccount a))
+      FieldTracks view changes' b.blockAccessIndex old (F (b.positionStartAccount a))
         (F ((TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount a)) := by
-    intro β γ _ view get F V a old hempty hget hat hV ht
-    have hdata : ∀ j, ((b'.accounts[a]?.map get).getD ∅)[j]? =
-        b₃.accounts[a]?.bind fun r => (get r)[j]? := fun j => by
-      rw [getElem?_field]
-      exact (hacc get hempty hget a j).1
-    have hold : ∀ j, (b₂.accounts[a]?.bind fun r => (get r)[j]?) =
-        ((b.accounts[a]?.map get).getD ∅)[j]? := fun j => by
-      rw [getElem?_field]
-      exact (hacc get hempty hget a j).2
-    have hpoint := accountWrites_point hP₂ h₃ get V hat a
+    intro β γ _ view changes changes' F V a old hdata hV ht
     cases hw : tx.accountWrites[a]? with
     | none =>
       rw [getAccount_incorporate_none hw, hfollow.blockState]
-      exact ht.congr fun j => by simp only [hdata, hpoint j, hw, hold]
+      exact ht.congr fun j => by simp only [hdata, hw]
     | some w =>
       rw [getAccount_incorporate_some hw]
       refine ht.write _ (fun j hj => ?_) ?_
-      · simp only [hdata, hpoint j, hw, hold, hj, ↓reduceIte]
-      · simp only [hdata, hpoint b.blockAccessIndex, hw, ↓reduceIte]
+      · simp only [hdata, hw, hj, ↓reduceIte]
+      · simp only [hdata, hw, ↓reduceIte]
         exact hV w hw
   refine ⟨fun a => ?_, fun a => ?_, fun a => ?_, fun a k => ?_⟩
   · -- The balance.
     simp only [hidx.1, positionStartAccount, hidx.2]
-    refine hfield id (·.balanceChanges) (·.balance)
-      (fun a w => if (b.positionStartAccount a).balance ≠ (w.getD EMPTY_ACCOUNT).balance then
-        some (w.getD EMPTY_ACCOUNT).balance else none) a _ rfl (fun _ _ _ => rfl)
-      (fun c c' a w hi hs h j => ?_) (fun _ _ => by simp) (h.balance a)
-    simp only [recordAccountWrite_balance_at h j, hi]
-    unfold positionStartAccount
-    rw [hs]
+    exact hfield id (·.balance) _ a _ (recordCall_balances hrecord a) (fun _ _ => by simp)
+      (h.balance a)
   · -- The nonce.
     simp only [hidx.1, positionStartAccount, hidx.2]
-    refine hfield id (·.nonceChanges) (·.nonce)
-      (fun a w => if (b.positionStartAccount a).nonce ≠ (w.getD EMPTY_ACCOUNT).nonce then
-        some (w.getD EMPTY_ACCOUNT).nonce else none) a _ rfl (fun _ _ _ => rfl)
-      (fun c c' a w hi hs h j => ?_) (fun _ _ => by simp) (h.nonce a)
-    simp only [recordAccountWrite_nonce_at h j, hi]
-    unfold positionStartAccount
-    rw [hs]
+    exact hfield id (·.nonce) _ a _ (recordCall_nonces hrecord a) (fun _ _ => by simp) (h.nonce a)
   · -- The code, by its hash.
     simp only [hidx.1, positionStartAccount, hidx.2]
-    refine hfield keccak256 (·.codeChanges) (·.codeHash)
-      (fun a w => if (b.positionStartAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash then
-        (tx.getCode (w.getD EMPTY_ACCOUNT).codeHash).toOption else none) a _ rfl
-      (fun _ _ _ => rfl) (fun c c' a w hi hs h j => ?_) (fun w hw => ?_) (h.code a)
-    · simp only [recordAccountWrite_code_at h j, hi]
-      unfold positionStartAccount
-      rw [hs]
+    refine hfield keccak256 (·.codeHash) _ a _ (recordCall_codes hrecord a) (fun w hw => ?_)
+      (h.code a)
     · by_cases hc : (b.positionStartAccount a).codeHash ≠ (w.getD EMPTY_ACCOUNT).codeHash
       · -- The write ran, so it found the code, whose hash is the new code hash.
         obtain ⟨i, hi, hx⟩ :=
@@ -737,45 +785,6 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
 
 /-! ## The changes at earlier positions -/
 
-/-- Recording a call keeps a field of an account at each position other than its own.
-
-The field is one that reads and storage writes keep, as each account write keeps it there. -/
-private theorem recordCall_field_of_ne {β : Type} {b b' : AccessListBuilder}
-    -- Recording the call `tx` in `b` succeeds and gives `b'`.
-    {tx : TransactionState} (hrecord : b.recordCall tx = .ok b')
-    -- A field `get` of a record, by position; the empty record has no value of it.
-    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β) (hempty : get {} = ∅)
-    -- The field lies outside the storage.
-    (hget : ∀ r s c, get { r with storageChanges := s, storageReads := c } = get r)
-    -- A position `j`.
-    {j : BlockAccessIndex}
-    -- An account write at a position other than `j` keeps the field of its account at `j`.
-    (hwrite : ∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account),
-      c.recordAccountWrite tx a w = .ok c' → j ≠ c.blockAccessIndex →
-        (c'.accounts[a]?.bind fun r => (get r)[j]?) = c.accounts[a]?.bind fun r => (get r)[j]?)
-    -- The position `j` is not that of `b`, and an address.
-    (hj : j ≠ b.blockAccessIndex) (address : Address) :
-    -- The field of the address at `j` is the same in `b'` as in `b`.
-    ((b'.accounts[address]?.map get).getD ∅)[j]? = ((b.accounts[address]?.map get).getD ∅)[j]? := by
-  obtain ⟨b₂, b₃, hkeep, h₃, hP₂, -, hb'⟩ := recordCall_eq hrecord
-  rw [getElem?_field, getElem?_field, hb',
-    storageWrites_keep tx b₃ (fun c => c.accounts[address]?.bind fun r => (get r)[j]?)
-      (fun d a' k v => recordStorageWrite_keep d a' address k v get hget hempty j)]
-  have h3 := foldlM_ok_invariant
-    (fun c : AccessListBuilder => c.blockAccessIndex = b.blockAccessIndex ∧
-      (c.accounts[address]?.bind fun r => (get r)[j]?) =
-        b₂.accounts[address]?.bind fun r => (get r)[j]?)
-    (fun c x c' hc h => ⟨(recordAccountWrite_position h).1.trans hc.1, Eq.trans (by
-      by_cases hx : x.1 = address
-      · subst hx
-        exact hwrite c c' x.1 x.2 h fun heq => hj (heq.trans hc.1)
-      · rw [recordAccountWrite_ne h hx]) hc.2⟩) ⟨hP₂.1, rfl⟩ h₃
-  rw [h3.2]
-  exact hkeep (fun c => c.accounts[address]?.bind fun r => (get r)[j]?)
-    (fun c a' => modifyRecord_id_at c a' address get hempty j)
-    (fun c a' _ => modifyRecord_at_of_get c a' address _ get
-      (fun r => hget r r.storageChanges _) hempty j)
-
 /-- Two builders hold the same changes of each field at positions of at most `j`. -/
 structure SameChangesThrough (j : BlockAccessIndex) (b c : AccessListBuilder) : Prop where
   /-- The same balance changes. -/
@@ -801,6 +810,19 @@ theorem SameChangesThrough.trans {j : BlockAccessIndex} {b c d : AccessListBuild
     fun a k hk => (hbc.code a k hk).trans (hcd.code a k hk),
     fun a key k hk => (hbc.storage a key k hk).trans (hcd.storage a key k hk)⟩
 
+/-- Builders with the same changes up to `j` have the same changes up to an earlier position. -/
+theorem SameChangesThrough.mono {i j : BlockAccessIndex} {b c : AccessListBuilder}
+    (h : SameChangesThrough j b c) (hij : i ≤ j) : SameChangesThrough i b c :=
+  ⟨fun a k hk => h.balance a k (UInt32.le_trans hk hij),
+    fun a k hk => h.nonce a k (UInt32.le_trans hk hij),
+    fun a k hk => h.code a k (UInt32.le_trans hk hij),
+    fun a key k hk => h.storage a key k (UInt32.le_trans hk hij)⟩
+
+/-- Builders with the same records hold the same changes. -/
+theorem SameChangesThrough.of_accounts {b c : AccessListBuilder} (h : c.accounts = b.accounts)
+    (j : BlockAccessIndex) : SameChangesThrough j b c := by
+  constructor <;> intros <;> simp only [balances, nonces, codes, slotChanges, h]
+
 /-- Recording a call at a position past `j` keeps every change at a position of at most `j`. -/
 theorem recordCall_sameChangesThrough {b b' : AccessListBuilder} {tx : TransactionState}
     {j : BlockAccessIndex} (hrecord : b.recordCall tx = .ok b') (hj : j < b.blockAccessIndex) :
@@ -808,15 +830,12 @@ theorem recordCall_sameChangesThrough {b b' : AccessListBuilder} {tx : Transacti
   have hne : ∀ k, k ≤ j → k ≠ b.blockAccessIndex := fun k hk heq =>
     absurd (UInt32.lt_of_le_of_lt hk hj) (heq ▸ UInt32.lt_irrefl _)
   refine ⟨fun a k hk => ?_, fun a k hk => ?_, fun a k hk => ?_, fun a key k hk => ?_⟩
-  · exact recordCall_field_of_ne hrecord (·.balanceChanges) rfl (fun _ _ _ => rfl)
-      (fun c c' _ _ h hk' => by simp only [recordAccountWrite_balance_at h, hk', ↓reduceIte])
-      (hne k hk) a
-  · exact recordCall_field_of_ne hrecord (·.nonceChanges) rfl (fun _ _ _ => rfl)
-      (fun c c' _ _ h hk' => by simp only [recordAccountWrite_nonce_at h, hk', ↓reduceIte])
-      (hne k hk) a
-  · exact recordCall_field_of_ne hrecord (·.codeChanges) rfl (fun _ _ _ => rfl)
-      (fun c c' _ _ h hk' => by simp only [recordAccountWrite_code_at h, hk', ↓reduceIte])
-      (hne k hk) a
+  · rw [recordCall_balances hrecord]
+    split <;> simp only [hne k hk, ↓reduceIte]
+  · rw [recordCall_nonces hrecord]
+    split <;> simp only [hne k hk, ↓reduceIte]
+  · rw [recordCall_codes hrecord]
+    split <;> simp only [hne k hk, ↓reduceIte]
   · rw [recordCall_slotChanges hrecord]
     split <;> simp only [hne k hk, ↓reduceIte]
 
@@ -835,16 +854,12 @@ private theorem toList_empty {α : Type} : (∅ : Std.ExtTreeMap BlockAccessInde
 /-- The entry of an account in the built list comes from its record, if it has one. -/
 private theorem entry?_build (b : AccessListBuilder) (address : Address) :
     b.build.entry? address = b.accounts[address]?.map (AccountRecord.toChanges address) := by
-  have hmem : ∀ e, e ∈ b.build ↔
-      ∃ (a : Address) (r : AccountRecord), b.accounts[a]? = some r ∧ r.toChanges a = e := by
-    intro e
-    simp [build, List.mem_mergeSort, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
   cases hr : b.accounts[address]? with
   | none =>
     simp only [Option.map_none, BlockAccessList.entry?]
     rw [List.find?_eq_none]
     intro e he heq
-    obtain ⟨a, r, ha, rfl⟩ := (hmem e).mp he
+    obtain ⟨a, r, ha, rfl⟩ := mem_build_iff.mp he
     replace heq : a = address := of_decide_eq_true heq
     subst heq
     simp_all
@@ -853,11 +868,10 @@ private theorem entry?_build (b : AccessListBuilder) (address : Address) :
     cases hf : b.build.find? (·.address = address) with
     | none =>
       rw [List.find?_eq_none] at hf
-      exact absurd (by simp [AccountRecord.toChanges])
-        (hf _ ((hmem _).mpr ⟨address, r, hr, rfl⟩))
+      exact absurd (by simp [AccountRecord.toChanges]) (hf _ (toChanges_mem_build hr))
     | some e =>
       have hp := List.find?_some hf
-      obtain ⟨a, r', ha, rfl⟩ := (hmem e).mp (List.mem_of_find?_eq_some hf)
+      obtain ⟨a, r', ha, rfl⟩ := mem_build_iff.mp (List.mem_of_find?_eq_some hf)
       replace hp : a = address := of_decide_eq_true hp
       subst hp
       rw [hr] at ha

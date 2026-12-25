@@ -4439,52 +4439,38 @@ theorem funding_pass_consolidations_extra {fork : Fork} {next : Epoch}
     have distinct' := List.nodup_cons.mp distinct
     obtain ⟨v, found, activated, ordered⟩ := sources c (by simp)
     have read : getValidator s c.sourceIndex = .ok v := by simp [getValidator, found]
-    unfold passPendingConsolidations at ok
-    rw [show liftAccessor (getValidator s c.sourceIndex) =
-      (Except.ok v : Except TransitionError _) by simp [read, liftAccessor, Except.mapError]] at ok
-    simp only [bind_ok_iff, Except.ok.injEq, exists_eq_left'] at ok
-    by_cases slashed : v.slashed = true
-    · simp only [slashed, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-      obtain ⟨result', passed, rfl⟩ := ok
-      have ih := funding_pass_consolidations_extra delay extra passed nextEq distinct'.2
+    obtain ⟨_, looked, ⟨-, _, _, passed, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, waits, balance, _, raised, _, _, -, debit, credit, passed, rfl⟩⟩ :=
+      passPendingConsolidations_steps ok
+    all_goals cases read.symm.trans looked
+    · have ih := funding_pass_consolidations_extra delay extra passed nextEq distinct'.2
         (fun d member => sources d (List.mem_cons_of_mem c member)) kept
       exact ih.trans (fundingPotential_mono s (fun d member => List.mem_cons_of_mem c member))
-    · simp only [slashed] at ok
-      by_cases waits : next < v.withdrawableEpoch
-      · simp only [waits, ↓reduceIte, pure, Except.pure] at ok
-        cases ok
-        exact Nat.le_refl _
-      · simp only [waits, ↓reduceIte, pure, Except.pure] at ok
-        obtain ⟨balance, balanceOk, ok⟩ := bind_ok_iff.mp ok
-        simp only [bind_ok_iff, Except.ok.injEq] at ok
-        obtain ⟨lowered, loweredOk, raised, raisedOk, result', passed, rfl⟩ := ok
-        have debit := liftAccessor_ok.mp loweredOk
-        have credit := liftAccessor_ok.mp raisedOk
-        have registry := (increaseBalance_validators credit).trans
-          (decreaseBalance_validators debit)
-        have slot : raised.slot = s.slot :=
-          (frame_increaseBalance credit).slot.trans (frame_decreaseBalance debit).slot
-        have epoch : getCurrentEpoch raised = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
-        have ih := funding_pass_consolidations_extra delay extra passed (epoch ▸ nextEq)
-          distinct'.2 (by
-            intro d member
-            obtain ⟨w, found, activated, ordered⟩ := sources d (List.mem_cons_of_mem c member)
-            exact ⟨w, by rw [registry]; exact found, epoch ▸ activated, ordered⟩)
-          (fun d member => by rw [registry]; exact kept d member)
-        have one := fundingPotential_transfer c (rest ++ extra) v
-          (min balance v.effectiveBalance).toNat registry slot found
-          (funding_source_inactive v _ _ nextEq delay ordered (UInt64.not_lt.mp waits))
-          activated (by
-            intro d member equal
-            rcases List.mem_append.mp member with old | added
-            · exact distinct'.1 (List.mem_map.mpr ⟨d, old, equal⟩)
-            -- An extra support cannot withdraw at `next`, and the source can.
-            · obtain ⟨w, read, later⟩ := kept d added
-              rw [equal, found] at read
-              cases read
-              exact waits later)
-          (UInt64.le_iff_toNat_le.mp Std.min_le_right) (funding_transfer_balances debit credit)
-        exact ih.trans one
+    · exact Nat.le_refl _
+    have registry := (increaseBalance_validators credit).trans (decreaseBalance_validators debit)
+    have slot : raised.slot = s.slot :=
+      (frame_increaseBalance credit).slot.trans (frame_decreaseBalance debit).slot
+    have epoch : getCurrentEpoch raised = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
+    have ih := funding_pass_consolidations_extra delay extra passed (epoch ▸ nextEq)
+      distinct'.2 (by
+        intro d member
+        obtain ⟨w, found, activated, ordered⟩ := sources d (List.mem_cons_of_mem c member)
+        exact ⟨w, by rw [registry]; exact found, epoch ▸ activated, ordered⟩)
+      (fun d member => by rw [registry]; exact kept d member)
+    have one := fundingPotential_transfer c (rest ++ extra) v
+      (min balance v.effectiveBalance).toNat registry slot found
+      (funding_source_inactive v _ _ nextEq delay ordered (UInt64.not_lt.mp waits))
+      activated (by
+        intro d member equal
+        rcases List.mem_append.mp member with old | added
+        · exact distinct'.1 (List.mem_map.mpr ⟨d, old, equal⟩)
+        -- An extra support cannot withdraw at `next`, and the source can.
+        · obtain ⟨w, read, later⟩ := kept d added
+          rw [equal, found] at read
+          cases read
+          exact waits later)
+      (UInt64.le_iff_toNat_le.mp Std.min_le_right) (funding_transfer_balances debit credit)
+    exact ih.trans one
 
 /-- The pass of pending consolidations does not raise the potential of its own queue. -/
 private theorem funding_pass_consolidations {fork : Fork} {next : Epoch}

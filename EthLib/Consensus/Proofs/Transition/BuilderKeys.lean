@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.BuilderRegistry
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Builders
 import EthLib.Consensus.Proofs.Transition.DepositKeys
@@ -139,6 +140,38 @@ theorem addBuilderToRegistry
     intro _
     simpa [builderKeys, Array.toList_push] using lawful.appended (held gloas) fresh signed
 
+/-- A step of the registry keeps a law of new keys, since only a new key joins it. -/
+theorem _root_.EthLib.Consensus.BuilderKeyLaw.of_registryStep
+    -- The law holds for the empty list and is kept by each new key with an accepted signature.
+    (lawful : BuilderKeyLaw config checks law) {epoch : Epoch} {before after : Array Builder}
+    -- A step leads from the builders `before` to the builders `after`.
+    (step : BuilderRegistryStep config checks epoch before after)
+    -- The keys of `before` meet the law.
+    (held : law (before.toList.map (·.pubkey))) :
+    -- The keys of `after` meet the law.
+    law (after.toList.map (·.pubkey)) := by
+  obtain ⟨deposited, deposits, kept⟩ := step
+  -- A registration holds the key, so the same registrations keep the law.
+  have registered {one two : Array Builder}
+      (same : two.map Builder.registration = one.map Builder.registration)
+      (held : law (one.toList.map (·.pubkey))) : law (two.toList.map (·.pubkey)) := by
+    have keys := congrArg (fun builders => builders.toList.map (·.pubkey)) same
+    simp only [Array.toList_map, List.map_map] at keys
+    exact Eq.mpr (congrArg law keys) held
+  refine registered kept ?_
+  clear kept
+  induction deposits with
+  | refl => exact held
+  | tail _ step ih =>
+    cases step with
+    | replaced _ _ joins =>
+      obtain ⟨_, _, -, accepted⟩ := joins.accepted
+      simpa [Array.toList_set, List.map_set] using lawful.replaced _ ih joins.fresh accepted
+    | added joins =>
+      obtain ⟨_, _, -, accepted⟩ := joins.accepted
+      simpa [Array.toList_push] using lawful.appended ih joins.fresh accepted
+    | toppedUp _ same _ _ => exact registered (by grind) ih
+
 /-- Before PQ, a builder deposit request keeps a law of new keys. -/
 theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
     {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
@@ -177,16 +210,11 @@ theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
 theorem processBuilderExitRequest {state after : BeaconState preset fork}
     (held : BuilderKeysHold law state) {gloas : .glamsterdam ≤ fork} {request : BuilderExitRequest}
     (computed : processBuilderExitRequest config state gloas request = .ok after) :
-    BuilderKeysHold law after := by
-  rcases processBuilderExitRequest_cases computed with rfl | ⟨_, _, _, _, _, exited⟩
-  · exact held
-  simp only [initiateBuilderExit, bind_ok_iff] at exited
-  obtain ⟨builder, found, _, -, set⟩ := exited
-  obtain ⟨inside, rfl⟩ := setBuilder_ok set
-  refine held.putBuilder_same inside ?_
-  have read := getBuilder_eq_ok_iff.mp found
-  simp only [Array.getElem?_eq_getElem inside, Option.some.injEq] at read
-  rw [read]
+    BuilderKeysHold law after :=
+  held.of_keys fun _ i => by
+    simpa [Function.comp_def, Builder.registration] using
+      congrArg (fun builders => (builders[i]?).map (·.pubkey))
+        (map_registration_processBuilderExitRequest computed)
 
 /-- Before PQ, the payload of the parent keeps a law of new keys. -/
 theorem processParentExecutionPayload (lawful : BuilderKeyLaw config checks law)

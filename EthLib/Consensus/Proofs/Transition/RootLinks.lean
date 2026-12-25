@@ -75,10 +75,7 @@ private theorem latestBlockHeader_upgradeNext {pre : ForkedBeaconState preset}
     rfl
   case fusaka =>
     obtain ⟨after, upgraded, rfl⟩ := computed
-    unfold upgradeToGloas at upgraded
-    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp upgraded
-    obtain ⟨_, _, onboarded⟩ := bind_ok_iff.mp rest
-    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     rfl
   case hegota =>
     obtain ⟨after, upgraded, rfl⟩ := computed
@@ -316,6 +313,17 @@ theorem processSlotsAcross_latestBlockRoot {forked after : ForkedBeaconState pre
   obtain ⟨root, hashed, read⟩ := advanceSlotsAcross_latestBlockRoot count advanced
   rw [reached.2] at read
   exact ⟨root, hashed, read⟩
+
+/-- The slot step at the last slot of an epoch reaches the next epoch. -/
+theorem advanceSlotAcross_epoch_of_lastSlot {forked after : ForkedBeaconState preset}
+    -- The slot, with its upgrades, takes `forked` to `after`.
+    (computed : advanceSlotAcross config checks forked = .ok after)
+    -- The slot of `forked` is the last of its epoch.
+    (lastSlot : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
+    -- The epoch moves on by one.
+    (getCurrentEpoch after.state).toNat = (getCurrentEpoch forked.state).toNat + 1 := by
+  rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, (advanceSlotAcross_cases computed).1]
+  exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastSlot)
 
 /-- A step of a chain keeps the slot, or moves to the next slot and records a root.
 

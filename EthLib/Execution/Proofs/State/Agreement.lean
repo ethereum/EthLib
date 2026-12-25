@@ -9,6 +9,12 @@ public import EthLib.Execution.Proofs.State.Tracker
 The theorems say when two transaction states agree.
 
 They also say which lookups and updates keep them in agreement.
+
+Two plain states can agree too, on a set of addresses and a set of slots.
+
+A plain state can also be a part of another one.
+
+Two plain states read alike if they have the same accounts, words and code of each account.
 -/
 
 @[expose] public section
@@ -16,6 +22,43 @@ They also say which lookups and updates keep them in agreement.
 namespace EthLib.Execution.State
 
 open EthLib.Base
+
+/-! ## Agreement of two states -/
+
+/-- Two states agree on two sets: of addresses and of slots.
+
+Their codes may differ. -/
+structure State.AgreesOn (account : Address → Prop) (slot : Address → Bytes32 → Prop)
+    (state other : State) : Prop where
+  /-- Each address of the first set has the same optional account in both states. -/
+  account : ∀ address, account address →
+    other.getAccountOptional address = state.getAccountOptional address
+  /-- Each slot of the second set has the same storage word in both states. -/
+  slot : ∀ address key, slot address key →
+    other.getStorage address key = state.getStorage address key
+
+/-- Agreement of two states is symmetric. -/
+theorem State.AgreesOn.symm {account : Address → Prop} {slot : Address → Bytes32 → Prop}
+    {state other : State} (h : State.AgreesOn account slot state other) :
+    State.AgreesOn account slot other state where
+  account address held := (h.account address held).symm
+  slot address key held := (h.slot address key held).symm
+
+/-- A state is a part of another one, and it misses nothing on two sets: of addresses and of slots.
+
+Outside the two sets, it may hold some accounts and words of the other state.
+
+The two states may hold different codes. -/
+structure State.PartOf (account : Address → Prop) (slot : Address → Bytes32 → Prop)
+    (part whole : State) : Prop where
+  /-- Each account of the part is the one of the whole state. -/
+  accounts : ∀ address found, part.getAccountOptional address = some found →
+    whole.getAccountOptional address = some found
+  /-- Each word of the part is the one of the whole state. -/
+  words : ∀ address key word, StorageMap.slot part.storage address key = some word →
+    whole.getStorage address key = word
+  /-- The part has all that the whole state has on the two sets. -/
+  complete : part.AgreesOn account slot whole
 
 /-! ## Agreement of two block states -/
 
@@ -73,6 +116,71 @@ theorem mono {account account' : Address → Prop}
     fun x hx => h.code x (hc x hx)⟩
 
 end BlockState.AgreesOn
+
+/-- Two block states have the same accounts and words, and the same code of each account. -/
+abbrev BlockState.ReadsAlike (block other : BlockState) : Prop :=
+  BlockState.AgreesOn (fun _ => True) (fun _ _ => True)
+    -- The code hashes are those of the accounts, so a code that no account has may differ.
+    (fun codeHash => ∃ address,
+      ((TransactionState.ofBlock block).getAccount address).codeHash = codeHash) block other
+
+/-- Reading alike is symmetric. -/
+theorem BlockState.ReadsAlike.symm {block other : BlockState} (h : block.ReadsAlike other) :
+    other.ReadsAlike block := by
+  refine ⟨fun address _ => (h.account address trivial).symm,
+    fun address key _ => (h.slot address key trivial).symm, ?_⟩
+  rintro _ ⟨address, rfl⟩
+  refine (h.code _ ⟨address, ?_⟩).symm
+  simp only [TransactionState.getAccount, h.account address trivial]
+
+/-! ## Two states that read alike -/
+
+/-- Two states have the same accounts and words, and the same code of each account.
+
+A code that no account has may still differ. -/
+structure State.ReadsAlike (state other : State) : Prop
+    extends State.AgreesOn (fun _ => True) (fun _ _ => True) state other where
+  /-- The code hash of each account gives the same code, or the same error, in both states. -/
+  code : ∀ address account, state.getAccountOptional address = some account →
+    other.getCode account.codeHash = state.getCode account.codeHash
+
+/-- Reading alike is symmetric. -/
+theorem State.ReadsAlike.symm {state other : State} (h : state.ReadsAlike other) :
+    other.ReadsAlike state where
+  toAgreesOn := h.toAgreesOn.symm
+  code address account held :=
+    (h.code address account ((h.account address trivial).symm.trans held)).symm
+
+/-- Two states that read alike start two blocks alike. -/
+theorem State.ReadsAlike.blockState {state other : State} (h : state.ReadsAlike other) :
+    BlockState.ReadsAlike
+      { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }
+      { preState := other, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } := by
+  refine ⟨fun address _ => ?_, fun address key _ => ?_, ?_⟩
+  · simpa only [← BlockState.getAccountOptional_applyChanges, BlockState.applyChanges_ofPreState]
+      using h.account address trivial
+  · simpa only [← BlockState.getStorage_applyChanges, BlockState.applyChanges_ofPreState]
+      using h.slot address key trivial
+  · rintro _ ⟨address, rfl⟩
+    simp only [TransactionState.getAccount, ← BlockState.getAccountOptional_applyChanges,
+      ← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState]
+    cases held : state.getAccountOptional address with
+    | none => simp [State.getCode, EMPTY_ACCOUNT]
+    | some account => exact h.code address account held
+
+/-- Two block states that read alike end two blocks alike. -/
+theorem BlockState.ReadsAlike.applyChanges {block other : BlockState} (h : block.ReadsAlike other) :
+    block.applyChanges.ReadsAlike other.applyChanges where
+  account address _ := by
+    simpa only [BlockState.getAccountOptional_applyChanges] using h.account address trivial
+  slot address key _ := by
+    simpa only [BlockState.getStorage_applyChanges] using h.slot address key trivial
+  code address account held := by
+    rw [BlockState.getAccountOptional_applyChanges] at held
+    simpa only [BlockState.getCode_applyChanges] using
+      h.code _ ⟨address, by simp [TransactionState.getAccount, held]⟩
 
 namespace TransactionState
 

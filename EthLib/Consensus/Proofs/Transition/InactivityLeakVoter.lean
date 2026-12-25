@@ -229,36 +229,12 @@ theorem passPendingConsolidations_balanceNotLowered_of_waiting {nextEpoch : Epoc
     have others : ∀ c ∈ rest, c.sourceIndex.toNat = index → ∀ w,
         state.validators.data[index]? = some w → nextEpoch < w.withdrawableEpoch :=
       fun c member => apart c (List.mem_cons_of_mem _ member)
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    rename_i source sourceOk
-    have sourceRead := getValidator_eq_ok_iff.mp (liftAccessor_ok.mp sourceOk)
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      exact (passPendingConsolidations_balanceNotLowered_of_waiting recur others :)
-    split at computed
-    · cases computed
-      exact BalanceNotLowered.refl index _
-    rename_i notWithdrawable
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-    rename_i lowered loweredOk
-    split at computed
-    · cases computed
-    rename_i raised raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
-    have lowerOk := liftAccessor_ok.mp loweredOk
-    have raiseOk := liftAccessor_ok.mp raisedOk
+    obtain ⟨source, sourceOk, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, notWithdrawable, _, _, raised, _, _, -, lowerOk, raiseOk, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact (passPendingConsolidations_balanceNotLowered_of_waiting recur others :)
+    · exact BalanceNotLowered.refl index _
+    have sourceRead := getValidator_eq_ok_iff.mp sourceOk
     -- The source is not the validator, which is not yet withdrawable.
     have other : consolidation.sourceIndex.toNat ≠ index := by
       intro same

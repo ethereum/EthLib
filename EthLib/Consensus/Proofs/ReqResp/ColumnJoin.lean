@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.ReqResp.Validity
+import EthLib.Base.Proofs.List
 import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.SplitBy
 
@@ -33,10 +34,7 @@ This is a construction for the proofs; the specification has no such function. -
 def joinColumnSidecars {preset : Preset}
     (request : DataColumnSidecarsByRangeRequest preset) (keys : List (Slot × Root)) :
     List ResponseSidecar :=
-  -- The distinct requested columns, in ascending order.
-  let columns := request.columns.data.toList.dedup.mergeSort (fun i j => decide (i ≤ j))
-  (keys.map fun key =>
-    columns.map fun index => { slot := key.1, blockRoot := key.2, index }).flatten
+  (keys.map request.columnRow).flatten
 
 /-- A reply is valid for the full request, and its sidecars of each sub-request are that part.
 
@@ -50,23 +48,16 @@ def IsColumnJoinResponse (preset : Preset) (config : Config)
 
 section Helpers
 
+open EthLib.Consensus.DataColumnSidecarsByRangeRequest (sortedColumns columnRow)
+
 variable {preset : Preset} {config : Config}
   {request subReq : DataColumnSidecarsByRangeRequest preset}
-  {xs ys : List ResponseSidecar}
+  {xs : List ResponseSidecar}
 
 private abbrev SlotRoot := Slot × Root
 
 /-- The slot and block root of a sidecar. -/
-private def stamp (s : ResponseSidecar) : SlotRoot := (s.slot, s.blockRoot)
-
-/-- The distinct requested columns, in ascending order. -/
-private def sortedColumns (request : DataColumnSidecarsByRangeRequest preset) : List UInt64 :=
-  request.columns.data.toList.dedup.mergeSort (fun i j => decide (i ≤ j))
-
-/-- The sidecars of one slot and block root, for every requested column. -/
-private def columnRow (request : DataColumnSidecarsByRangeRequest preset) (key : SlotRoot) :
-    List ResponseSidecar :=
-  (sortedColumns request).map (fun index => { slot := key.1, blockRoot := key.2, index })
+private abbrev stamp (s : ResponseSidecar) : SlotRoot := (s.slot, s.blockRoot)
 
 /-- The sidecars of a reply whose column the sub-request names. -/
 private def restrictColumns (req : DataColumnSidecarsByRangeRequest preset)
@@ -170,7 +161,9 @@ private theorem valid_nil : ValidReply config request [] := by
 /-- Sorted columns are a permutation of the deduplicated requested columns. -/
 private theorem sortedColumns_perm (req : DataColumnSidecarsByRangeRequest preset) :
     (sortedColumns req).Perm req.columns.data.toList.dedup :=
-  List.mergeSort_perm _ _
+  (List.mergeSort_perm _ _).trans
+    ((List.perm_ext_iff_of_nodup (Base.nodup_eraseDups _) (List.nodup_dedup _)).mpr
+      fun _ => by rw [List.mem_eraseDups, List.mem_dedup])
 
 /-- Membership in the sorted column list matches membership in the request. -/
 private theorem mem_sortedColumns {index : UInt64} :
@@ -209,9 +202,9 @@ private theorem columnRow_ne_nil {index : UInt64} (requested : index ∈ request
   exact List.not_mem_nil mem
 
 /-- Membership in the join matches the key list and the requested columns. -/
-private theorem mem_joinColumnSidecars {s : ResponseSidecar} {keys : List SlotRoot} :
+theorem mem_joinColumnSidecars {s : ResponseSidecar} {keys : List (Slot × Root)} :
     s ∈ joinColumnSidecars request keys ↔
-      stamp s ∈ keys ∧ s.index ∈ request.columns.data := by
+      (s.slot, s.blockRoot) ∈ keys ∧ s.index ∈ request.columns.data := by
   simp only [joinColumnSidecars, List.mem_flatten, List.mem_map]
   constructor
   · rintro ⟨_, ⟨key, hk, rfl⟩, hs⟩
@@ -226,8 +219,8 @@ private theorem joinColumnSidecars_eq_nil (none : ∀ c, c ∉ request.columns.d
   List.eq_nil_iff_forall_not_mem.mpr fun _ hs => none _ (mem_joinColumnSidecars.mp hs).2
 
 /-- The join is strictly ordered by sidecar order whenever its keys are slot-ordered. -/
-private theorem joinColumnSidecars_pairwise (req : DataColumnSidecarsByRangeRequest preset)
-    {keys : List SlotRoot} (sorted : keys.Pairwise (fun u v => u.1 < v.1)) :
+theorem joinColumnSidecars_pairwise (req : DataColumnSidecarsByRangeRequest preset)
+    {keys : List (Slot × Root)} (sorted : keys.Pairwise (fun u v => u.1 < v.1)) :
     (joinColumnSidecars req keys).Pairwise ResponseSidecar.Before := by
   apply List.pairwise_flatten.mpr
   constructor
@@ -244,7 +237,7 @@ private theorem joinColumnSidecars_pairwise (req : DataColumnSidecarsByRangeRequ
     exact Or.inl lt
 
 /-- Two sidecar lists in strict sidecar order with the same members are equal. -/
-private theorem eq_of_pairwise_before
+theorem eq_of_pairwise_before {xs ys : List ResponseSidecar}
     (hx : xs.Pairwise ResponseSidecar.Before) (hy : ys.Pairwise ResponseSidecar.Before)
     (mem : ∀ s, s ∈ xs ↔ s ∈ ys) : xs = ys := by
   refine eq_of_pairwise_asymm ?_ hx hy mem
@@ -300,6 +293,15 @@ private theorem length_joinColumnSidecars (req : DataColumnSidecarsByRangeReques
     rw [List.length_append, ih, List.length_cons, Nat.succ_mul, Nat.add_comm]
     simp only [columnRow, List.length_map, (sortedColumns_perm req).length_eq]
 
+/-- The join has at most as many sidecars for each key as there are columns. -/
+theorem length_joinColumnSidecars_le (req : DataColumnSidecarsByRangeRequest preset)
+    (keys : List (Slot × Root)) :
+    (joinColumnSidecars req keys).length ≤ keys.length * preset.NUMBER_OF_COLUMNS.toNat := by
+  rw [length_joinColumnSidecars]
+  apply Nat.mul_le_mul_left
+  apply Nat.le_trans (List.dedup_sublist _).length_le
+  simpa only [Array.length_toList] using req.columns.bound
+
 /-- Strictly increasing slot keys in an interval have length at most the interval width. -/
 private theorem length_le_of_slot_bounds {keys : List SlotRoot}
     (sorted : keys.Pairwise (fun u v => u.1 < v.1))
@@ -318,30 +320,27 @@ private theorem length_le_of_slot_bounds {keys : List SlotRoot}
     rw [List.length_cons]
     omega
 
-/-- Rows times distinct requested columns fit the request limit for column sidecars. -/
-private def FitsResponseCap (cfg : Config) (req : DataColumnSidecarsByRangeRequest preset)
-    (keys : List SlotRoot) : Prop :=
-  keys.length * req.columns.data.toList.dedup.length ≤
-    computeMaxRequestDataColumnSidecars preset cfg
-
 /-- The join of slot-ordered keys in range is valid when its columns are allowed and it fits. -/
-private theorem valid_joinColumnSidecars {keys : List SlotRoot}
+theorem isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars {keys : List (Slot × Root)}
+    -- The slots increase along the keys.
     (sorted : keys.Pairwise (fun u v => u.1 < v.1))
-    {index : UInt64} (requested : index ∈ request.columns.data)
+    -- The slot of each key lies in the requested slots.
     (inRange : ∀ k ∈ keys, InCountRange request.startSlot request.count k.1)
+    -- If there is a key, each requested column is below the number of columns.
     (bounded : ∀ k ∈ keys, ∀ c ∈ request.columns.data, c < preset.NUMBER_OF_COLUMNS)
-    (fits : FitsResponseCap config request keys) :
-    ValidReply config request (joinColumnSidecars request keys) := by
+    -- The join has at most the request limit of sidecars.
+    (fits : (joinColumnSidecars request keys).length ≤
+      computeMaxRequestDataColumnSidecars preset config) :
+    -- The join is a valid reply to the request.
+    isValidDataColumnSidecarsByRangeResponse preset config request
+      (joinColumnSidecars request keys) = true := by
   apply (isValidDataColumnSidecarsByRangeResponse_iff _ _ _ _).mpr
-  refine ⟨?_, by rw [length_joinColumnSidecars]; exact fits, ?_, ?_, ?_⟩
-  · rw [length_joinColumnSidecars]
-    have le := length_le_of_slot_bounds sorted request.startSlot.toNat
+  refine ⟨?_, fits, ?_, ?_, ?_⟩
+  · have le := length_le_of_slot_bounds sorted request.startSlot.toNat
       (request.startSlot.toNat + request.count.toNat)
       (fun k hk => (inRange k hk).1) (fun k hk => (inRange k hk).2)
     rw [Nat.add_sub_cancel_left] at le
-    apply Nat.mul_le_mul le
-    apply Nat.le_trans (List.dedup_sublist _).length_le
-    simpa only [Array.length_toList] using request.columns.bound
+    exact Nat.le_trans (length_joinColumnSidecars_le request keys) (Nat.mul_le_mul_right _ le)
   · intro s hs
     obtain ⟨hk, hc⟩ := mem_joinColumnSidecars.mp hs
     exact ⟨inRange _ hk, bounded _ hk s.index hc, hc⟩
@@ -351,8 +350,8 @@ private theorem valid_joinColumnSidecars {keys : List SlotRoot}
     rcases ord with lt | ⟨eqSlot, eqRoot, lt⟩
     · exact Or.inr lt
     · exact Or.inl ⟨eqSlot, eqRoot.symm, lt⟩
-  · rw [groupBySlot_joinColumnSidecars sorted requested]
-    intro row hrow c hc
+  · intro row hrow c hc
+    rw [groupBySlot_joinColumnSidecars sorted hc] at hrow
     obtain ⟨key, _, rfl⟩ := List.mem_map.mp hrow
     exact ⟨{ slot := key.1, blockRoot := key.2, index := c }, mem_columnRow.mpr ⟨rfl, hc⟩, rfl⟩
 
@@ -418,13 +417,13 @@ private theorem valid_restrictColumns (valid : ValidReply config request xs)
     have inFull := sub.2.2 index requested
     have eq := restrictColumns_eq_join valid inFull sub
     rw [eq]
-    apply valid_joinColumnSidecars (columnKeys_pairwise valid index) requested
+    apply isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars
+      (columnKeys_pairwise valid index)
     · intro key hk
       have range := (key_supported valid inFull hk).1
       rwa [InCountRange, ← sub.1, ← sub.2.1] at range
     · exact fun _ hk c hc => (key_supported valid inFull hk).2 c (sub.2.2 _ hc)
-    · unfold FitsResponseCap
-      rw [← length_joinColumnSidecars, ← eq]
+    · rw [← eq]
       exact Nat.le_trans (List.length_filter_le _ _)
         ((isValidDataColumnSidecarsByRangeResponse_iff _ _ _ _).mp valid).2.1
   · rw [restrictColumns_eq_nil fun c hc => some ⟨c, hc⟩]
@@ -522,7 +521,8 @@ theorem exists_isColumnJoinResponse_iff (preset : Preset) (config : Config)
       have keysEq : columnKeys c (data b) = keys := agree b c inSub
       refine ⟨joinColumnSidecars request keys, ?_, fun j => ?_⟩
       · rw [← keysEq]
-        apply valid_joinColumnSidecars (columnKeys_pairwise (allValid b) c) requested
+        apply isValidDataColumnSidecarsByRangeResponse_joinColumnSidecars
+          (columnKeys_pairwise (allValid b) c)
         · intro key hk
           have range := (key_supported (allValid b) inSub hk).1
           rwa [InCountRange, (subreq b).1, (subreq b).2.1] at range
@@ -530,8 +530,7 @@ theorem exists_isColumnJoinResponse_iff (preset : Preset) (config : Config)
           obtain ⟨j, hj⟩ := cover c' hc'
           have hk' : key ∈ columnKeys c' (data j) := by rw [agree j c' hj, ← keysEq]; exact hk
           exact (key_supported (allValid j) hj hk').2 c' hj
-        · unfold FitsResponseCap
-          rw [keysEq]
+        · rw [length_joinColumnSidecars, keysEq]
           exact fits
       · change restrictColumns (sub j) _ = _
         by_cases partSome : ∃ m, m ∈ (sub j).columns.data

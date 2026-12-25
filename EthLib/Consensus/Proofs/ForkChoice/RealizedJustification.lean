@@ -226,8 +226,7 @@ private theorem advanceSlot_keeps (holds : Invariant state) (below : FinalBelow 
     FinalBelow a after ∧ BitLinked a after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have frame := frame_processSlot run.cachedOk
-  have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, frame.slot]
+  have cachedEpoch : getCurrentEpoch run.cached = getCurrentEpoch state := frame.epochs.1
   have cachedBelow : FinalBelow a run.cached := by
     unfold FinalBelow
     rw [frame.currentJustified, frame.finalized]
@@ -302,8 +301,7 @@ private theorem stateTransition_keeps {signed : SignedBeaconBlock preset fork}
     rw [frame.currentJustified, frame.finalized]
     exact advancedBelow
   · unfold BitLinked
-    have epochEq : getCurrentEpoch run.result = getCurrentEpoch run.advanced := by
-      simp only [getCurrentEpoch, frame.slot]
+    have epochEq : getCurrentEpoch run.result = getCurrentEpoch run.advanced := frame.epochs.1
     rw [epochEq, frame.currentJustified, frame.justificationBits]
     exact advancedLinked
 

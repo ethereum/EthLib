@@ -534,10 +534,7 @@ private theorem CountCohortStep.slot {f : Fork} {s t : BeaconState preset f}
 private theorem CountCohortStep.preActivation {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex} (bound : Nat)
     (ok : queuePreActivation s electra index = .ok t) : CountCohortStep config bound s t := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨v, found, _, _, _, _, balanced, balance, marked, set, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok balance
+  obtain ⟨v, _, _, _, marked, found, _, _, set, rfl⟩ := queuePreActivation_steps ok
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set
   have changed := CountCohortStep.setExitUnchanged (config := config) bound

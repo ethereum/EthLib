@@ -222,11 +222,7 @@ theorem advanceSlot_getBlockRoot_currentJustified_of_ne
   have cachedFrame := frame_processSlot run.cachedOk
   dsimp only at changed ⊢
   clear computed
-  have currentEq : getCurrentEpoch run.cached = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, cachedFrame.slot]
-  have previousEq : getPreviousEpoch run.cached = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := cachedFrame.epochs
   -- The slot ends an epoch, as only the epoch step changes the checkpoint.
   obtain ⟨boundary, epochedOk⟩ | ⟨_, unchanged⟩ := processEpochIfLastSlot_cases run.epochedOk
   · obtain ⟨justified, justifiedOk, frame⟩ := processEpoch_frame epochedOk
@@ -291,11 +287,7 @@ theorem advanceSlot_slackJustifiedCheckpoints
   have cachedFrame := frame_processSlot run.cachedOk
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have validators : run.cached.validators = state.validators := by rw [cachedEq]
-  have currentEq : getCurrentEpoch run.cached = getCurrentEpoch state := by
-    simp only [getCurrentEpoch, cachedFrame.slot]
-  have previousEq : getPreviousEpoch run.cached = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentEq]
+  obtain ⟨currentEq, previousEq⟩ := cachedFrame.epochs
   obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have positive := slotsPerEpoch_pos_of_mod run.next_toNat boundary
     -- When the slot ends an epoch, justification runs at the state after the caching of the slot.

@@ -925,25 +925,67 @@ theorem processRegistryUpdates_changedActivationEpochs_exact {config : Config}
     rw [atIndex, equal, unactivated index member]
     exact fun same => finite (Except.ok.inj same)
 
+/-- From Electra: the update of one registry entry takes one of four paths.
+
+Each path carries the checks that failed before it. -/
+theorem updateRegistryEntryElectra_steps {config : Config} {activationEpoch : Epoch}
+    {index : Nat}
+    -- The update of the entry at `index` takes `state` to `after`.
+    (computed : updateRegistryEntryElectra config activationEpoch state index = .ok after) :
+    -- The entry at `index` reads `validator`.
+    ∃ validator, getValidatorAt state index = .ok validator ∧
+      -- Either it is eligible for the activation queue, and joins it at the next epoch.
+      ((isEligibleForActivationQueue preset fork validator = true ∧
+          ∃ epoch, addChecked (getCurrentEpoch state) 1 = .ok epoch ∧
+            state.setValidatorAt index { validator with activationEligibilityEpoch := epoch } =
+              .ok after) ∨
+        -- Or it is active with an effective balance at most `EJECTION_BALANCE`, and starts to exit.
+        (¬ isEligibleForActivationQueue preset fork validator = true ∧
+          (isActiveValidator validator (getCurrentEpoch state) &&
+            validator.effectiveBalance ≤ config.EJECTION_BALANCE) = true ∧
+          ∃ validatorIndex, ofNatChecked index = .ok validatorIndex ∧
+            initiateValidatorExit config state validatorIndex = .ok after) ∨
+        -- Or it is eligible for activation, and is activated at `activationEpoch`.
+        (¬ isEligibleForActivationQueue preset fork validator = true ∧
+          ¬ (isActiveValidator validator (getCurrentEpoch state) &&
+            validator.effectiveBalance ≤ config.EJECTION_BALANCE) = true ∧
+          isEligibleForActivation state validator = true ∧
+          state.setValidatorAt index { validator with activationEpoch } = .ok after) ∨
+        -- Or the state stays.
+        (¬ isEligibleForActivationQueue preset fork validator = true ∧
+          ¬ (isActiveValidator validator (getCurrentEpoch state) &&
+            validator.effectiveBalance ≤ config.EJECTION_BALANCE) = true ∧
+          ¬ isEligibleForActivation state validator = true ∧ after = state)) := by
+  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨validator, found, computed⟩ := computed
+  refine ⟨validator, found, ?_⟩
+  split at computed
+  · rename_i queue
+    simp only [bind_ok_iff, liftAccessor_ok] at computed
+    obtain ⟨epoch, summed, set⟩ := computed
+    exact .inl ⟨queue, epoch, mapError_ok_iff.mp summed, set⟩
+  rename_i queue
+  split at computed
+  · rename_i eject
+    simp only [bind_ok_iff, liftAccessor_ok] at computed
+    obtain ⟨validatorIndex, converted, exited⟩ := computed
+    exact .inr (.inl ⟨queue, eject, validatorIndex, mapError_ok_iff.mp converted, exited⟩)
+  rename_i eject
+  split at computed
+  · exact .inr (.inr (.inl ⟨queue, eject, ‹_›, liftAccessor_ok.mp computed⟩))
+  · simp only [pure, Except.pure, Except.ok.injEq] at computed
+    exact .inr (.inr (.inr ⟨queue, eject, ‹_›, computed.symm⟩))
+
 theorem sameSizes_updateRegistryEntryElectra {config : Config} {activationEpoch : Epoch}
     {index : Nat}
     (computed : updateRegistryEntryElectra config activationEpoch state index = .ok after) :
     SameSizes state after := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, set⟩ := computed
-    exact sameSizes_setValidatorAt set
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, exited⟩ := computed
-    exact sameSizes_initiateValidatorExit exited
-  split at computed
-  · rw [liftAccessor_ok] at computed
-    exact sameSizes_setValidatorAt computed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ SameSizes.refl _
+  obtain ⟨_, -, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+    updateRegistryEntryElectra_steps computed
+  · exact sameSizes_setValidatorAt set
+  · exact sameSizes_initiateValidatorExit exited
+  · exact sameSizes_setValidatorAt set
+  · exact SameSizes.refl _
 
 /-- From Electra, the registry updates are a pass over the validators.
 

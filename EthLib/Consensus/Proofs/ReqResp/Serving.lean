@@ -18,13 +18,15 @@ When they also form a chain, its answer is a valid response.
 
 A request from the slot that its status gives never gets ResourceUnavailable.
 
+Its answer to a request for blocks by head is valid, and stops short only where the source allows.
+
 A backfill forms a chain in increasing order of slot up to the anchor block.
 
 Each of its blocks but the genesis block carries the signature of its proposer.
 
 A backfill in batches fails at the first rejected batch, else it goes on below that batch.
 
-Blocks added below the earliest available slot leave the answers from that slot unchanged.
+Blocks added below the earliest available slot change exactly the answers that start in the gap.
 -/
 
 @[expose] public section
@@ -35,17 +37,136 @@ open EthLib.Consensus EthLib.Base Uint64
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-! ## Adjacent pairs of a part of a list -/
+/-! ## The items of a range -/
 
-/-- The check of adjacent pairs passes on the served part of a list where it passes.
+section ItemsInRange
 
-That part is a prefix of a suffix of the list. -/
-private theorem isChain_served {α : Type} {r : α → α → Bool} {items : List α}
-    {skip keep : α → Bool} {count : Nat} (adjacent : isChain r items = true) :
-    isChain r (((items.dropWhile skip).takeWhile keep).take count) = true :=
+variable {α : Type} {slotOf : α → Slot} {startSlot : Slot} {count : UInt64} {limit : Nat}
+
+/-- Each item that answers a request by range lies in the requested slots. -/
+theorem inCountRange_of_mem_itemsInRange {items : List α} {item : α}
+    (mem : item ∈ itemsInRange slotOf startSlot count limit items) :
+    InCountRange startSlot count (slotOf item) := by
+  have inRange := List.mem_takeWhile_imp (List.mem_of_mem_take mem)
+  exact of_decide_eq_true inRange
+
+/-- The items that answer a request by range are some of the list, in the same order. -/
+theorem itemsInRange_sublist {items : List α} :
+    (itemsInRange slotOf startSlot count limit items).Sublist items :=
+  (List.take_sublist _ _).trans
+    ((List.takeWhile_sublist _).trans (List.dropWhile_sublist _))
+
+/-- The answer to a request by range has at most the count of items, and at most the limit. -/
+theorem length_itemsInRange_le {items : List α} :
+    (itemsInRange slotOf startSlot count limit items).length ≤ min count.toNat limit :=
+  List.length_take_le _ _
+
+/-- The check of adjacent pairs passes on the items of a range when it passes on the whole list.
+
+Those items are a prefix of a suffix of the list. -/
+theorem isChain_itemsInRange {r : α → α → Bool} {items : List α}
+    (adjacent : isChain r items = true) :
+    isChain r (itemsInRange slotOf startSlot count limit items) = true :=
   isChain_eq_true.mpr ((isChain_eq_true.mp adjacent).infix
     ((List.take_prefix _ _).isInfix.trans
       ((List.takeWhile_prefix _).isInfix.trans (List.dropWhile_suffix _).isInfix)))
+
+/-- On items in increasing order of slot, those from a slot on are those at or after it. -/
+private theorem dropWhile_eq_filter :
+    ∀ {items : List α}, items.Pairwise (fun a b => slotOf a < slotOf b) →
+      items.dropWhile (fun item => decide (slotOf item < startSlot)) =
+        items.filter (fun item => decide (startSlot ≤ slotOf item))
+  | [], _ => rfl
+  | a :: rest, ordered => by
+    obtain ⟨later, ordered⟩ := List.pairwise_cons.mp ordered
+    by_cases below : slotOf a < startSlot
+    · rw [List.dropWhile_cons_of_pos (by simpa using below), dropWhile_eq_filter ordered,
+        List.filter_cons_of_neg (by simpa using UInt64.not_le.mpr below)]
+    · have atOrAfter : startSlot ≤ slotOf a := UInt64.not_lt.mp below
+      rw [List.dropWhile_cons_of_neg (by simpa using below),
+        List.filter_cons_of_pos (by simpa using atOrAfter)]
+      congr 1
+      exact (List.filter_eq_self.mpr fun b mem =>
+        by simpa using UInt64.le_trans atOrAfter (UInt64.le_of_lt (later b mem))).symm
+
+/-- On items at or after the start slot, in increasing order, the range is a prefix of them. -/
+private theorem takeWhile_eq_filter :
+    ∀ {items : List α}, items.Pairwise (fun a b => slotOf a < slotOf b) →
+      (∀ item ∈ items, startSlot ≤ slotOf item) →
+      items.takeWhile (fun item => decide (InCountRange startSlot count (slotOf item))) =
+        items.filter (fun item => decide (InCountRange startSlot count (slotOf item)))
+  | [], _, _ => rfl
+  | a :: rest, ordered, after => by
+    obtain ⟨later, ordered⟩ := List.pairwise_cons.mp ordered
+    by_cases inRange : InCountRange startSlot count (slotOf a)
+    · have rest := takeWhile_eq_filter ordered fun b mem => after b (List.mem_cons_of_mem _ mem)
+      simp only [List.takeWhile_cons, List.filter_cons, inRange, decide_true, ↓reduceIte, rest]
+    · simp only [List.takeWhile_cons, List.filter_cons, inRange, decide_false, Bool.false_eq_true,
+        ↓reduceIte]
+      -- The item `a` is past the range, and the items after it are at higher slots.
+      refine (List.filter_eq_nil_iff.mpr fun b mem contained => ?_).symm
+      have higher := UInt64.lt_iff_toNat_lt.mp (later b mem)
+      have atOrAfter := UInt64.le_iff_toNat_le.mp (after a List.mem_cons_self)
+      have bIn := of_decide_eq_true contained
+      unfold InCountRange at inRange bIn
+      omega
+
+/-- On items in increasing order of slot, the answer to a request by range is a filter of them.
+
+It has the items in the requested slots, in order, up to the count and the limit. -/
+theorem itemsInRange_eq_filter {items : List α}
+    (ordered : items.Pairwise fun a b => slotOf a < slotOf b) :
+    itemsInRange slotOf startSlot count limit items =
+      (items.filter fun item => decide (InCountRange startSlot count (slotOf item))).take
+        (min count.toNat limit) := by
+  unfold itemsInRange
+  simp only [dropWhile_eq_filter ordered]
+  rw [takeWhile_eq_filter (ordered.filter _) (fun b mem => by
+    simpa using (List.mem_filter.mp mem).2), List.filter_filter]
+  congr 2
+  funext item
+  -- An item in the requested slots is at or after the start slot.
+  by_cases contained : InCountRange startSlot count (slotOf item)
+  · simp [contained, UInt64.le_iff_toNat_le.mpr contained.1]
+  · simp [contained]
+
+/-- A strictly increasing list in a half-open interval of naturals has at most its width. -/
+private theorem length_le_sub_of_pairwise_lt (key : α → Nat) (xs : List α)
+    (lo hi : Nat) (sorted : xs.Pairwise fun a b => key a < key b)
+    (within : ∀ x ∈ xs, lo ≤ key x ∧ key x < hi) :
+    xs.length ≤ hi - lo := by
+  induction xs generalizing lo with
+  | nil => exact Nat.zero_le _
+  | cons head tail ih =>
+    obtain ⟨ltTail, tailSorted⟩ := List.pairwise_cons.mp sorted
+    obtain ⟨atLeast, below⟩ := within head List.mem_cons_self
+    have bound := ih (key head + 1) tailSorted (fun elem mem =>
+      ⟨ltTail elem mem, (within elem (List.mem_cons_of_mem _ mem)).2⟩)
+    rw [List.length_cons]
+    omega
+
+/-- Of items in increasing order of slot, a range holds at most as many as its slot count. -/
+private theorem length_filter_inCountRange_le {items : List α}
+    (ordered : items.Pairwise fun a b => slotOf a < slotOf b) :
+    (items.filter fun item => decide (InCountRange startSlot count (slotOf item))).length ≤
+      count.toNat := by
+  have bound := length_le_sub_of_pairwise_lt (fun item => (slotOf item).toNat) _
+    startSlot.toNat (startSlot.toNat + count.toNat)
+    ((ordered.filter fun item => decide (InCountRange startSlot count (slotOf item))).imp
+      fun h => UInt64.lt_iff_toNat_lt.mp h)
+    fun item mem => of_decide_eq_true (List.mem_filter.mp mem).2
+  omega
+
+/-- On items in increasing order of slot, the count never cuts the answer: only the limit does. -/
+theorem itemsInRange_eq_filter_take_limit {items : List α}
+    (ordered : items.Pairwise fun a b => slotOf a < slotOf b) :
+    itemsInRange slotOf startSlot count limit items =
+      (items.filter fun item => decide (InCountRange startSlot count (slotOf item))).take
+        limit := by
+  rw [itemsInRange_eq_filter ordered, Nat.min_comm, ← List.take_take,
+    List.take_of_length_le (length_filter_inCountRange_le ordered)]
+
+end ItemsInRange
 
 /-! ## Serving blocks by range -/
 
@@ -67,8 +188,7 @@ theorem containsSlot_of_serveBlocksByRange {config : Config} {fork : Base.Fork}
   · cases served
   simp only [BlocksByRangeAnswer.blocks.injEq] at served
   subst served
-  have inRange := List.mem_takeWhile_imp (List.mem_of_mem_take mem)
-  exact inRange
+  exact decide_eq_true (inCountRange_of_mem_itemsInRange mem)
 
 /-- A node never serves a block below its earliest available slot. -/
 theorem le_slot_of_serveBlocksByRange {config : Config} {fork : Base.Fork}
@@ -86,48 +206,6 @@ theorem le_slot_of_serveBlocksByRange {config : Config} {fork : Base.Fork}
   exact UInt64.le_trans (UInt64.not_lt.mp notBelow)
     (UInt64.le_iff_toNat_le.mpr (of_decide_eq_true inRange).1)
 
-/-- On blocks in increasing order of slot, those from a slot on are those at or after it. -/
-private theorem dropWhile_eq_filter {start : Slot} :
-    ∀ {blocks : List ResponseBlock}, blocks.Pairwise (fun a b => a.slot < b.slot) →
-      blocks.dropWhile (fun block => decide (block.slot < start)) =
-        blocks.filter (fun block => decide (start ≤ block.slot))
-  | [], _ => rfl
-  | a :: rest, ordered => by
-    obtain ⟨later, ordered⟩ := List.pairwise_cons.mp ordered
-    by_cases below : a.slot < start
-    · rw [List.dropWhile_cons_of_pos (by simpa using below), dropWhile_eq_filter ordered,
-        List.filter_cons_of_neg (by simpa using UInt64.not_le.mpr below)]
-    · have atOrAfter : start ≤ a.slot := UInt64.not_lt.mp below
-      rw [List.dropWhile_cons_of_neg (by simpa using below),
-        List.filter_cons_of_pos (by simpa using atOrAfter)]
-      congr 1
-      exact (List.filter_eq_self.mpr fun b mem =>
-        by simpa using UInt64.le_trans atOrAfter (UInt64.le_of_lt (later b mem))).symm
-
-/-- On blocks at or after the start slot, in increasing order, the range is a prefix of them. -/
-private theorem takeWhile_eq_filter {request : BeaconBlocksByRangeRequest} :
-    ∀ {blocks : List ResponseBlock}, blocks.Pairwise (fun a b => a.slot < b.slot) →
-      (∀ block ∈ blocks, request.startSlot ≤ block.slot) →
-      blocks.takeWhile (fun block => request.containsSlot block.slot) =
-        blocks.filter (fun block => request.containsSlot block.slot)
-  | [], _, _ => rfl
-  | a :: rest, ordered, after => by
-    obtain ⟨later, ordered⟩ := List.pairwise_cons.mp ordered
-    by_cases inRange : request.containsSlot a.slot = true
-    · have rest := takeWhile_eq_filter ordered fun b mem => after b (List.mem_cons_of_mem _ mem)
-      simp only [List.takeWhile_cons, List.filter_cons, inRange, ↓reduceIte, rest]
-    · simp only [List.takeWhile_cons, List.filter_cons, inRange, Bool.false_eq_true, ↓reduceIte]
-      -- The block `a` is past the range, and the blocks after it are at higher slots.
-      refine (List.filter_eq_nil_iff.mpr fun b mem contained => ?_).symm
-      have higher := UInt64.lt_iff_toNat_lt.mp (later b mem)
-      have atOrAfter := UInt64.le_iff_toNat_le.mp (after a List.mem_cons_self)
-      simp only [BeaconBlocksByRangeRequest.containsSlot, InCountRange] at inRange contained
-      have bIn := of_decide_eq_true contained
-      have aOut : ¬ (request.startSlot.toNat ≤ a.slot.toNat ∧
-          a.slot.toNat < request.startSlot.toNat + request.count.toNat) :=
-        fun h => inRange (decide_eq_true h)
-      omega
-
 /-- A node whose blocks are in increasing order of slot serves the first blocks of the range.
 
 It serves the blocks that it holds in the range, in order, up to the count and the request limit.
@@ -140,19 +218,10 @@ theorem serveBlocksByRange_eq_filter {config : Config} {fork : Base.Fork}
     serveBlocksByRange config fork history request =
       .blocks ((history.blocks.filter (fun block => request.containsSlot block.slot)).take
         (min request.count.toNat (config.maxRequestBlocks fork).toNat)) := by
-  have ordered := Validity.pairwise_of_slotsAscending ascending
   have below : ¬ request.startSlot < history.earliestAvailableSlot := UInt64.not_lt.mpr notBelow
-  simp only [serveBlocksByRange, below, ↓reduceIte, dropWhile_eq_filter ordered]
-  congr 2
-  rw [takeWhile_eq_filter (ordered.filter _) (fun b mem => by
-    simpa using (List.mem_filter.mp mem).2), List.filter_filter]
-  congr 1
-  funext block
-  simp only [BeaconBlocksByRangeRequest.containsSlot, InCountRange]
-  by_cases contained : request.startSlot.toNat ≤ block.slot.toNat ∧
-      block.slot.toNat < request.startSlot.toNat + request.count.toNat
-  · simp [contained, UInt64.le_iff_toNat_le]
-  · simp [contained]
+  simp only [serveBlocksByRange, below, ↓reduceIte,
+    itemsInRange_eq_filter (Validity.pairwise_of_slotsAscending ascending)]
+  rfl
 
 /-- A node whose blocks are in increasing order of slot serves first the first block of the range.
 
@@ -187,21 +256,6 @@ private theorem filter_lt_append_filter_ge {α : Type} (key : α → Nat) (cut :
         List.filter_eq_self.mpr fun b mem => decide_eq_true (past b mem)]
       rfl
 
-/-- A strictly increasing list in a half-open interval of naturals has at most its width. -/
-private theorem length_le_sub_of_pairwise_lt {α : Type} (key : α → Nat) (xs : List α)
-    (lo hi : Nat) (sorted : xs.Pairwise fun a b => key a < key b)
-    (within : ∀ x ∈ xs, lo ≤ key x ∧ key x < hi) :
-    xs.length ≤ hi - lo := by
-  induction xs generalizing lo with
-  | nil => exact Nat.zero_le _
-  | cons head tail ih =>
-    obtain ⟨ltTail, tailSorted⟩ := List.pairwise_cons.mp sorted
-    obtain ⟨atLeast, below⟩ := within head List.mem_cons_self
-    have bound := ih (key head + 1) tailSorted (fun elem mem =>
-      ⟨ltTail elem mem, (within elem (List.mem_cons_of_mem _ mem)).2⟩)
-    rw [List.length_cons]
-    omega
-
 /-- Cutting two lists to a length, joining them and cutting again cuts their join. -/
 private theorem take_append_take_take {α : Type} (cap : Nat) (a b : List α) :
     (a.take cap ++ b.take cap).take cap = (a ++ b).take cap := by
@@ -218,19 +272,8 @@ private theorem length_filter_containsSlot_le {history : BlockHistory}
     {request : BeaconBlocksByRangeRequest}
     (ascending : ResponseBlock.slotsAscending history.blocks = true) :
     (history.blocks.filter (fun block => request.containsSlot block.slot)).length ≤
-      request.count.toNat := by
-  have order := Validity.pairwise_of_slotsAscending ascending
-  have within : ∀ block ∈ history.blocks.filter (fun block => request.containsSlot block.slot),
-      request.startSlot.toNat ≤ block.slot.toNat ∧
-        block.slot.toNat < request.startSlot.toNat + request.count.toNat := by
-    intro block mem
-    have yes := (List.mem_filter.mp mem).2
-    change decide (InCountRange request.startSlot request.count block.slot) = true at yes
-    exact of_decide_eq_true yes
-  have bound := length_le_sub_of_pairwise_lt (fun block : ResponseBlock => block.slot.toNat) _
-    request.startSlot.toNat (request.startSlot.toNat + request.count.toNat)
-    ((order.filter _).imp fun h => UInt64.lt_iff_toNat_lt.mp h) within
-  omega
+      request.count.toNat :=
+  length_filter_inCountRange_le (Validity.pairwise_of_slotsAscending ascending)
 
 /-- A node whose blocks are in increasing order of slot serves the range up to the request limit.
 
@@ -245,8 +288,10 @@ theorem serveBlocksByRange_eq_filter_take_maxRequestBlocks {config : Config} {fo
     serveBlocksByRange config fork history request =
       .blocks ((history.blocks.filter (fun block => request.containsSlot block.slot)).take
         (config.maxRequestBlocks fork).toNat) := by
-  rw [serveBlocksByRange_eq_filter ascending notBelow, Nat.min_comm, ← List.take_take,
-    List.take_of_length_le (length_filter_containsSlot_le ascending)]
+  have below : ¬ request.startSlot < history.earliestAvailableSlot := UInt64.not_lt.mpr notBelow
+  simp only [serveBlocksByRange, below, ↓reduceIte,
+    itemsInRange_eq_filter_take_limit (Validity.pairwise_of_slotsAscending ascending)]
+  rfl
 
 /-- A range request within the request limit returns every held block in the range. -/
 theorem serveBlocksByRange_eq_filter_of_le_maxRequestBlocks {config : Config} {fork : Base.Fork}
@@ -361,11 +406,12 @@ theorem isValidBlocksByRangeResponse_of_serveBlocksByRange {config : Config} {fo
   · cases served
   simp only [BlocksByRangeAnswer.blocks.injEq] at served
   subst served
+  have short := Nat.le_min.mp (length_itemsInRange_le (slotOf := ResponseBlock.slot)
+    (startSlot := request.startSlot) (count := request.count)
+    (limit := (config.maxRequestBlocks fork).toNat) (items := history.blocks))
   simp only [isValidBlocksByRangeResponse, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.length_take, Bool.or_eq_true]
-  refine ⟨⟨⟨⟨by omega, by omega⟩, inRange⟩, ?_⟩, .inr ?_⟩
-  · exact isChain_served ascending
-  · exact isChain_served linked
+    Bool.or_eq_true]
+  exact ⟨⟨⟨short, inRange⟩, isChain_itemsInRange ascending⟩, .inr (isChain_itemsInRange linked)⟩
 
 /-- The first slot whose block a node must serve, in closed form.
 
@@ -379,9 +425,9 @@ theorem requiredEarliestSlot_toNat {config : Config} {fork : Base.Fork}
     ∃ minEpochs, config.computeMinEpochsForBlockRequests fork = .ok minEpochs ∧
       required.toNat = min ((currentEpoch.toNat - minEpochs.toNat) * preset.SLOTS_PER_EPOCH.toNat)
         (finalizedEpoch.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
-  unfold requiredEarliestSlot at computed
+  unfold requiredEarliestSlot blockRequestWindowStart at computed
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨minEpochs, minOk, windowStart, windowOk, finalizedStart, finalizedOk, rfl⟩ := computed
+  obtain ⟨windowStart, ⟨minEpochs, minOk, windowOk⟩, finalizedStart, finalizedOk, rfl⟩ := computed
   refine ⟨minEpochs, minOk, ?_⟩
   have window := (computeStartSlotAtEpoch_ok_iff.mp windowOk).2
   have finalized := (computeStartSlotAtEpoch_ok_iff.mp finalizedOk).2
@@ -393,6 +439,224 @@ theorem requiredEarliestSlot_toNat {config : Config} {fork : Base.Fork}
   · rename_i lt
     have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp lt)
     omega
+
+/-! ## Serving blocks by head -/
+
+private theorem blocksByHeadFrom_spec (lookup : Root → Option ResponseBlock) (earliestSlot : Slot)
+    (remaining : Nat) (root : Root) (childSlot : Option Slot) :
+    -- The response below the optional child slot.
+    let blocks := blocksByHeadFrom lookup earliestSlot remaining root childSlot
+    -- The walk stays within its budget.
+    blocks.length ≤ remaining ∧
+    -- It serves held blocks at or after the first slot of the window.
+    (∀ block ∈ blocks, lookup block.root = some block ∧ earliestSlot ≤ block.slot) ∧
+    -- It starts at the requested root, below the child slot if there is one.
+    (∀ block ∈ blocks.head?, block.root = root ∧
+      childSlot.all (fun slot => block.slot < slot) = true) ∧
+    -- Each next block has a lower slot and is the parent of the block before it.
+    blocks.IsChain
+      (fun child parent => parent.slot < child.slot ∧ child.parentRoot = parent.root) := by
+  induction remaining generalizing root childSlot with
+  | zero => simp [blocksByHeadFrom]
+  | succ remaining ih =>
+    cases found : lookup root with
+    | none => simp [blocksByHeadFrom, found]
+    | some block =>
+      simp only [blocksByHeadFrom, found]
+      split
+      · rename_i eligible
+        obtain ⟨short, held, first, linked⟩ := ih block.parentRoot (some block.slot)
+        refine ⟨Nat.succ_le_succ short, ?_, ?_, linked.cons ?_⟩
+        · intro entry mem
+          rcases List.mem_cons.mp mem with rfl | later
+          · exact ⟨eligible.1.symm ▸ found, eligible.2.1⟩
+          · exact held entry later
+        · intro entry mem
+          have same : block = entry := Option.some.inj (Option.mem_def.mp mem)
+          subst entry
+          exact ⟨eligible.1, eligible.2.2⟩
+        · intro parent mem
+          obtain ⟨parentRoot, below⟩ := first parent mem
+          exact ⟨by simpa using below, parentRoot.symm⟩
+      · simp
+
+/-- A walk shorter than its budget stopped at a parent below the first slot, or at no parent. -/
+private theorem lt_earliest_of_length_blocksByHeadFrom_lt (lookup : Root → Option ResponseBlock)
+    (earliestSlot : Slot) (remaining : Nat) (root : Root) (childSlot : Option Slot)
+    {last parent : ResponseBlock}
+    -- The walk took fewer blocks than its budget.
+    (short : (blocksByHeadFrom lookup earliestSlot remaining root childSlot).length < remaining)
+    -- The walk ends with `last`.
+    (ends : (blocksByHeadFrom lookup earliestSlot remaining root childSlot).getLast? = some last)
+    -- The node holds a block under the parent root of `last`.
+    (found : lookup last.parentRoot = some parent)
+    -- That block has the root it is held under.
+    (named : parent.root = last.parentRoot)
+    -- That block lies below `last`.
+    (below : parent.slot < last.slot) :
+    -- That parent lies below the first slot.
+    parent.slot < earliestSlot := by
+  induction remaining generalizing root childSlot with
+  | zero => simp at short
+  | succ remaining ih =>
+    cases held : lookup root with
+    | none => simp [blocksByHeadFrom, held] at ends
+    | some block =>
+      simp only [blocksByHeadFrom, held] at short ends
+      by_cases eligible : block.root = root ∧ earliestSlot ≤ block.slot ∧
+          childSlot.all (fun slot => block.slot < slot) = true
+      · simp only [eligible, and_self, ↓reduceIte] at short ends
+        simp only [List.length_cons, Nat.add_lt_add_iff_right] at short
+        cases rest : blocksByHeadFrom lookup earliestSlot remaining block.parentRoot
+            (some block.slot) with
+        | nil =>
+          rw [rest] at ends
+          simp only [List.getLast?_singleton, Option.some.injEq] at ends
+          subst ends
+          cases remaining with
+          | zero => simp at short
+          | succ remaining =>
+            simp only [blocksByHeadFrom, found] at rest
+            split at rest
+            · simp at rest
+            · rename_i ineligible
+              simp only [named, Option.all_some, decide_eq_true_eq, below, and_true,
+                true_and] at ineligible
+              exact UInt64.not_le.mp ineligible
+        | cons next later =>
+          rw [rest, List.getLast?_cons_cons] at ends
+          exact ih block.parentRoot (some block.slot) (rest ▸ short) (rest ▸ ends)
+      · simp only [eligible, ↓reduceIte] at ends
+        simp at ends
+
+/-- A response to a request for blocks by head is valid. -/
+theorem isValidBlocksByHeadResponse_of_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock}
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks) :
+    isValidBlocksByHeadResponse config request blocks = true := by
+  simp only [serveBlocksByHead, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at served
+  obtain ⟨windowStart, -, rfl⟩ := served
+  obtain ⟨short, _, first, linked⟩ :=
+    blocksByHeadFrom_spec lookup windowStart
+      (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none
+  have limits := Nat.le_min.mp short
+  refine (Validity.isValidBlocksByHeadResponse_iff _ _ _).mpr
+    ⟨limits.1, limits.2, ?_, List.isChain_iff_getElem.mp linked⟩
+  intro positive
+  apply (first _ ?_).1
+  simpa only [Option.mem_def, List.head?_eq_getElem?] using (List.getElem?_eq_getElem positive)
+
+/-- A served block is one that the node holds under its root. -/
+theorem lookup_eq_some_of_mem_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock} {block : ResponseBlock}
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    (mem : block ∈ blocks) :
+    lookup block.root = some block := by
+  simp only [serveBlocksByHead, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at served
+  obtain ⟨windowStart, -, rfl⟩ := served
+  exact ((blocksByHeadFrom_spec lookup windowStart _ request.beaconRoot none).2.1 block mem).1
+
+/-- A served block lies at or after the first slot of the epochs of block requests. -/
+theorem windowStart_le_slot_of_mem_serveBlocksByHead {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock} {block : ResponseBlock}
+    {windowStart : Slot}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The response.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    -- A block of the response.
+    (mem : block ∈ blocks) :
+    -- The block lies at or after the first slot.
+    windowStart ≤ block.slot := by
+  simp only [serveBlocksByHead, window, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served
+  subst served
+  exact ((blocksByHeadFrom_spec lookup windowStart _ request.beaconRoot none).2.1 block mem).2
+
+/-- A held head in the epochs of block requests comes first, when the request takes a block. -/
+theorem head?_serveBlocksByHead_eq_some_of_lookup {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock} {block : ResponseBlock}
+    {windowStart : Slot}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The response.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    -- The node holds the block under the requested root.
+    (found : lookup request.beaconRoot = some block)
+    -- The requested root is the root of the block.
+    (root : block.root = request.beaconRoot)
+    -- The block lies at or after the first slot.
+    (inWindow : windowStart ≤ block.slot)
+    -- The request can take at least one block.
+    (positive : 0 < min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) :
+    -- The block is first in the response.
+    blocks.head? = some block := by
+  simp only [serveBlocksByHead, window, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served
+  subst served
+  cases budget : min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat with
+  | zero => simp [budget] at positive
+  | succ remaining => simp [blocksByHeadFrom, found, root, inWindow]
+
+/-- A held head below the epochs of block requests gets no blocks, which the source allows. -/
+theorem serveBlocksByHead_eq_nil_of_slot_lt {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {block : ResponseBlock} {windowStart : Slot}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The node holds the block under the requested root.
+    (found : lookup request.beaconRoot = some block)
+    -- The block lies below the first slot.
+    (below : block.slot < windowStart) :
+    -- The response is empty.
+    serveBlocksByHead (preset := preset) config fork lookup currentEpoch request = .ok [] := by
+  have outside : ¬ windowStart ≤ block.slot := UInt64.not_le.mpr below
+  simp only [serveBlocksByHead, window, bind, Except.bind, pure, Except.pure]
+  cases min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat with
+  | zero => rfl
+  | succ remaining => simp [blocksByHeadFrom, found, outside]
+
+/-- A response shorter than its budget stops at a parent below the epochs of block requests.
+
+It can also stop short at a parent that the node lacks, held under another root, or not below. -/
+theorem slot_lt_windowStart_of_length_serveBlocksByHead_lt {config : Config}
+    {lookup : Root → Option ResponseBlock} {currentEpoch : Epoch}
+    {request : BeaconBlocksByHeadRequest} {blocks : List ResponseBlock}
+    {windowStart : Slot} {last parent : ResponseBlock}
+    -- The first slot of the epochs of block requests.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch =
+      .ok windowStart)
+    -- The response.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok blocks)
+    -- The response has fewer blocks than the request allows.
+    (short : blocks.length < min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat)
+    -- The response ends with `last`.
+    (ends : blocks.getLast? = some last)
+    -- The node holds a block under the parent root of `last`.
+    (found : lookup last.parentRoot = some parent)
+    -- That block has the root it is held under.
+    (named : parent.root = last.parentRoot)
+    -- That block lies below `last`.
+    (below : parent.slot < last.slot) :
+    -- That parent lies below the first slot.
+    parent.slot < windowStart := by
+  simp only [serveBlocksByHead, window, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served
+  subst served
+  exact lt_earliest_of_length_blocksByHeadFrom_lt lookup windowStart _ request.beaconRoot none
+    short ends found named below
 
 /-! ## Backfill -/
 
@@ -688,7 +952,42 @@ theorem serveBlocksByRange_eq_of_olderPrefix_iff {config : Config} {fork : Base.
       List.dropWhile_eq_nil_iff.mpr fun block mem =>
         decide_eq_true (UInt64.lt_of_lt_of_le (strictlyOlder block mem) avail)
     refine iff_of_true ?_ (Or.inr avail)
-    simp only [serveBlocksByRange, below, present, ↓reduceIte, prepended, List.dropWhile_append,
-      gone, List.isEmpty_nil]
+    simp only [serveBlocksByRange, itemsInRange, below, present, ↓reduceIte, prepended,
+      List.dropWhile_append, gone, List.isEmpty_nil]
+
+/-- **A batch backfilled below the oldest block changes exactly the answers in the gap it opens.**
+
+The earliest available slot of each history is the slot of its oldest block.
+
+The gap runs from the oldest added block, included, to the oldest block before, excluded. -/
+theorem serveBlocksByRange_eq_of_backfillBlocks_iff {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork}
+    {older : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
+    {added above : List ResponseBlock} {oldest : ResponseBlock} {servedFork : Base.Fork}
+    -- Below the oldest block that the node holds, the backfill of a batch gives `added`.
+    (resumed : backfillBlocks config checks anchorState oldest.parentRoot oldest.slot older =
+      .ok added)
+    -- The range request being served.
+    (request : BeaconBlocksByRangeRequest) :
+    -- Before: the node holds `oldest` and the blocks `above` it.
+    let before : BlockHistory := { earliestAvailableSlot := oldest.slot, blocks := oldest :: above }
+    -- After: the node also holds the added blocks, from the oldest of them.
+    let after : BlockHistory :=
+      { earliestAvailableSlot := (added.head?.getD oldest).slot
+        blocks := added ++ oldest :: above }
+    -- Both histories give the same answer exactly when the start lies outside the gap.
+    serveBlocksByRange config servedFork before request =
+        serveBlocksByRange config servedFork after request ↔
+      request.startSlot < after.earliestAvailableSlot ∨ oldest.slot ≤ request.startSlot := by
+  intro before after
+  -- The added blocks lie strictly below the oldest block held before.
+  have ordered :=
+    Validity.pairwise_of_slotsAscending (chain_backfillBlocks (above := oldest) resumed rfl rfl).2
+  have below : ∀ block ∈ added, block.slot < oldest.slot :=
+    fun block mem => (List.pairwise_append.mp ordered).2.2 block mem _ List.mem_cons_self
+  apply serveBlocksByRange_eq_of_olderPrefix_iff (older := added) _ rfl below
+  cases added with
+  | nil => exact UInt64.le_refl _
+  | cons block rest => exact UInt64.le_of_lt (below block List.mem_cons_self)
 
 end EthLib.Consensus.Proofs.ReqResp.Serving

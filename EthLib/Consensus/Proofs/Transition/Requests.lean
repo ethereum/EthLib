@@ -28,6 +28,47 @@ open Base Uint64
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
   {state after : BeaconState preset fork}
 
+/-- How a successful pass over the pending consolidations treats its first entry. -/
+theorem passPendingConsolidations_steps {nextEpoch : Epoch} {consolidation : PendingConsolidation}
+    {rest : List PendingConsolidation} {result : BeaconState preset fork × Nat}
+    -- The pass over `consolidation :: rest` succeeds with `result`.
+    (computed : passPendingConsolidations nextEpoch state (consolidation :: rest) = .ok result) :
+    -- The pass reads the source `source` of the entry.
+    ∃ source, getValidator state consolidation.sourceIndex = .ok source ∧
+      -- Either the source is slashed, and the pass drops the entry.
+      ((source.slashed ∧ ∃ passed read,
+          -- The pass goes on with `rest` and counts the entry as read.
+          passPendingConsolidations nextEpoch state rest = .ok (passed, read) ∧
+          result = (passed, read + 1)) ∨
+        -- Or the source cannot yet withdraw in the next epoch, and the pass stops there.
+        (¬source.slashed ∧ nextEpoch < source.withdrawableEpoch ∧ result = (state, 0)) ∨
+        -- Or the source is not slashed and can withdraw in the next epoch.
+        ¬source.slashed ∧ ¬nextEpoch < source.withdrawableEpoch ∧
+          -- The pass reads the balance `balance` of the source.
+          ∃ balance lowered raised passed read,
+            getBalance state consolidation.sourceIndex = .ok balance ∧
+            -- The smaller of `balance` and the effective balance moves from source to target.
+            decreaseBalance state consolidation.sourceIndex
+              (min balance source.effectiveBalance) = .ok lowered ∧
+            increaseBalance lowered consolidation.targetIndex
+              (min balance source.effectiveBalance) = .ok raised ∧
+            -- It goes on with `rest` from `raised` and counts the entry as read.
+            passPendingConsolidations nextEpoch raised rest = .ok (passed, read) ∧
+            result = (passed, read + 1)) := by
+  simp only [passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨source, found, computed⟩ := computed
+  refine ⟨source, found, ?_⟩
+  split at computed
+  · obtain ⟨⟨passed, read⟩, recur, computed⟩ := bind_ok_iff.mp computed
+    exact .inl ⟨by assumption, passed, read, recur, (Except.ok.inj computed).symm⟩
+  split at computed
+  · exact .inr (.inl ⟨by assumption, by assumption, (Except.ok.inj computed).symm⟩)
+  simp only [bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨balance, balanceOk, lowered, lowerOk, raised, raiseOk, ⟨passed, read⟩, recur,
+    computed⟩ := computed
+  exact .inr (.inr ⟨by assumption, by assumption, balance, lowered, raised, passed, read,
+    balanceOk, lowerOk, raiseOk, recur, (Except.ok.inj computed).symm⟩)
+
 /-- A pending-consolidation pass composes its actual balance transfers. -/
 theorem passPendingConsolidations_of {nextEpoch : Epoch}
     -- A relation between two states of the fork.
@@ -64,50 +105,25 @@ theorem passPendingConsolidations_of {nextEpoch : Epoch}
     subst computed
     exact ⟨⟨⟨rfl, rfl⟩, rfl, rfl⟩, refl _⟩
   | consolidation :: rest, state, result, permitted, computed => by
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      have kept := passPendingConsolidations_of R refl trans allowed transfer
-        (fun entry member => permitted entry (List.mem_cons_of_mem _ member)) recur
-      exact kept
-    split at computed
-    · cases computed
-      exact ⟨⟨⟨rfl, rfl⟩, rfl, rfl⟩, refl _⟩
-    split at computed
-    · cases computed
-    rename_i balance found
-    split at computed
-    · cases computed
-    rename_i lowered loweredOk
-    split at computed
-    · cases computed
-    rename_i raised raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
-    have lowered := liftAccessor_ok.mp loweredOk
-    have raised := liftAccessor_ok.mp raisedOk
+    obtain ⟨source, looked, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, _, _, found, lowered, raised, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact (passPendingConsolidations_of R refl trans allowed transfer
+        (fun entry member => permitted entry (List.mem_cons_of_mem _ member)) recur :)
+    · exact ⟨⟨⟨rfl, rfl⟩, rfl, rfl⟩, refl _⟩
     obtain ⟨⟨⟨validators, summed⟩, cache, partials⟩, related⟩ :=
       passPendingConsolidations_of R refl trans allowed transfer
         (fun entry member => permitted entry (List.mem_cons_of_mem _ member)) recur
     refine ⟨⟨⟨validators.trans ((increaseBalance_validators raised).trans
       (decreaseBalance_validators lowered)), ?_⟩, ?_⟩, ?_⟩
-    · have taken := balanceSum_decreaseBalance (liftAccessor_ok.mp found) Std.min_le_left lowered
+    · have taken := balanceSum_decreaseBalance found Std.min_le_left lowered
       have given := balanceSum_increaseBalance raised
       simp only at summed ⊢
       omega
     · obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raised
       obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
       exact ⟨cache, partials⟩
-    · exact trans (transfer (permitted consolidation (by simp))
-        (liftAccessor_ok.mp (by assumption)) (liftAccessor_ok.mp found) lowered raised) related
+    · exact trans (transfer (permitted consolidation (by simp)) looked found lowered raised) related
 
 private theorem passPendingConsolidations_kept_cache {nextEpoch : Epoch}
     {consolidations : List PendingConsolidation} {state : BeaconState preset fork} {result}
@@ -191,19 +207,12 @@ theorem passPendingConsolidations_exitEpochAndUpdateChurnAtFork {nextEpoch : Epo
     cases computed
     exact ⟨rfl, rfl⟩
   | consolidation :: rest, state, result, computed => by
-    simp only [passPendingConsolidations, bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · obtain ⟨⟨passed, read⟩, passedOk, computed⟩ := bind_ok_iff.mp computed
-      cases computed
-      exact passPendingConsolidations_exitEpochAndUpdateChurnAtFork
+    obtain ⟨_, -, ⟨-, passed, read, passedOk, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨-, -, _, _, _, passed, read, -, loweredOk, raisedOk, passedOk, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact passPendingConsolidations_exitEpochAndUpdateChurnAtFork
         (result := (passed, read)) passedOk
-    split at computed
-    · cases computed
-      exact ⟨rfl, rfl⟩
-    simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, _, loweredOk, _, raisedOk, ⟨passed, read⟩, passedOk, computed⟩ := computed
-    cases computed
+    · exact ⟨rfl, rfl⟩
     obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp loweredOk
     obtain ⟨_, _, rfl⟩ := increaseBalance_eq_ok_iff.mp raisedOk
     exact (passPendingConsolidations_exitEpochAndUpdateChurnAtFork
@@ -231,42 +240,15 @@ theorem passPendingConsolidations_drop {nextEpoch : Epoch} :
     subst computed
     rfl
   | consolidation :: rest, state, result, computed => by
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    rename_i source looked
-    have read := getValidator_eq_ok_iff.mp (liftAccessor_ok.mp looked)
-    split at computed
-    · rename_i slashed
-      split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      rw [List.drop_succ_cons, List.dropWhile_cons_of_pos (by simp [read, slashed])]
+    obtain ⟨source, looked, ⟨slashed, _, _, recur, rfl⟩ | ⟨unslashed, waiting, rfl⟩ |
+      ⟨unslashed, ready, _, _, _, _, _, -, loweredOk, raisedOk, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    all_goals have read := getValidator_eq_ok_iff.mp looked
+    · rw [List.drop_succ_cons, List.dropWhile_cons_of_pos (by simp [read, slashed])]
       exact passPendingConsolidations_drop recur
-    rename_i unslashed
-    split at computed
-    · rename_i waiting
-      cases computed
-      have late : ¬source.withdrawableEpoch ≤ nextEpoch := UInt64.not_le.mpr waiting
+    · have late : ¬source.withdrawableEpoch ≤ nextEpoch := UInt64.not_le.mpr waiting
       rw [List.drop_zero, List.dropWhile_cons_of_neg (by simp [read, unslashed, late])]
-    rename_i ready
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-    rename_i lowered loweredOk
-    split at computed
-    · cases computed
-    rename_i raised raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
-    have same : raised.validators = state.validators :=
-      (increaseBalance_validators (liftAccessor_ok.mp raisedOk)).trans
-        (decreaseBalance_validators (liftAccessor_ok.mp loweredOk))
+    have same := (increaseBalance_validators raisedOk).trans (decreaseBalance_validators loweredOk)
     have dropped := passPendingConsolidations_drop recur
     rw [same] at dropped
     have early : source.withdrawableEpoch ≤ nextEpoch := UInt64.not_lt.mp ready
@@ -286,46 +268,21 @@ theorem balance_passPendingConsolidations {nextEpoch : Epoch} {j : Nat} {validat
     subst computed
     exact ⟨_, held, Nat.le_refl _⟩
   | consolidation :: rest, state, result, balance, computed, found, held => by
-    unfold passPendingConsolidations at computed
-    simp only [bind, Except.bind, pure, Except.pure] at computed
-    split at computed
-    · cases computed
-    rename_i source looked
-    have read := getValidator_eq_ok_iff.mp (liftAccessor_ok.mp looked)
-    split at computed
-    · split at computed
-      · cases computed
-      rename_i recur
-      cases computed
-      exact (balance_passPendingConsolidations waiting recur found held :)
-    rename_i unslashed
-    split at computed
-    · cases computed
-      exact ⟨_, held, Nat.le_refl _⟩
-    rename_i ready
-    split at computed
-    · cases computed
-    split at computed
-    · cases computed
-    rename_i lowered loweredOk
-    split at computed
-    · cases computed
-    rename_i raised raisedOk
-    split at computed
-    · cases computed
-    rename_i recur
-    cases computed
+    obtain ⟨source, looked, ⟨-, _, _, recur, rfl⟩ | ⟨-, -, rfl⟩ |
+      ⟨unslashed, ready, _, _, _, _, _, -, loweredOk, raisedOk, recur, rfl⟩⟩ :=
+      passPendingConsolidations_steps computed
+    · exact (balance_passPendingConsolidations waiting recur found held :)
+    · exact ⟨_, held, Nat.le_refl _⟩
+    have read := getValidator_eq_ok_iff.mp looked
     have other : consolidation.sourceIndex.toNat ≠ j := by
       intro same
       rw [same, found, Option.some.injEq] at read
       subst read
       exact waiting.elim unslashed ready
-    obtain ⟨kept, keptAt, keptEq⟩ := balance_decreaseBalance (liftAccessor_ok.mp loweredOk) held
+    obtain ⟨kept, keptAt, keptEq⟩ := balance_decreaseBalance loweredOk held
     rw [ite_eq_right_of_eq_false _ _ (eq_false other)] at keptEq
-    obtain ⟨grown, grownAt, grownEq⟩ := balance_increaseBalance (liftAccessor_ok.mp raisedOk) keptAt
-    have same : raised.validators = state.validators :=
-      (increaseBalance_validators (liftAccessor_ok.mp raisedOk)).trans
-        (decreaseBalance_validators (liftAccessor_ok.mp loweredOk))
+    obtain ⟨grown, grownAt, grownEq⟩ := balance_increaseBalance raisedOk keptAt
+    have same := (increaseBalance_validators raisedOk).trans (decreaseBalance_validators loweredOk)
     obtain ⟨now, nowAt, rose⟩ :=
       balance_passPendingConsolidations waiting recur (by rw [same]; exact found) grownAt
     exact ⟨now, nowAt, by omega⟩

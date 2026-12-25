@@ -602,14 +602,9 @@ private theorem registryLifecycle_requestPartialWithdrawal {electra : .pectra �
     (computed : requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) :
     RegistryLifecycle state after := by
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at computed
-  obtain ⟨_, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at computed
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := computed
-    exact (registryLifecycle_computeExitEpochAndUpdateChurn churned).trans (.of_data rfl)
-  · cases computed
-    exact .refl _
+  rcases requestPartialWithdrawal_steps computed with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact .refl _
+  · exact (registryLifecycle_computeExitEpochAndUpdateChurn churned).trans (.of_data rfl)
 
 theorem registryLifecycle_processWithdrawalRequest {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
@@ -1009,23 +1004,13 @@ theorem registryLifecycle_processRegistryUpdates
   by_cases electra : .pectra ≤ fork
   · refine processRegistryUpdates_invariant_of_electra electra (RegistryLifecycle state)
       (fun _ _ state _ _ before ok => before.trans ?_) (.refl state) computed
-    simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨validator, found, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, set⟩ := ok
-      exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, exited⟩ := ok
-      exact registryLifecycle_initiateValidatorExit exited
-    split at ok
-    · rename_i eligible
-      rw [liftAccessor_ok] at ok
-      have far := activationEpoch_of_isEligibleForActivation eligible
-      exact .setValidatorAt found ok ⟨fun set => absurd far set, fun _ => rfl⟩
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      exact ok ▸ .refl _
+    obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
+        ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
+    · exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
+    · exact registryLifecycle_initiateValidatorExit exited
+    · have far := activationEpoch_of_isEligibleForActivation eligible
+      exact .setValidatorAt found set ⟨fun set => absurd far set, fun _ => rfl⟩
+    · exact .refl _
   obtain ⟨updated, _, updatedOk, _, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
   -- Before Electra the registry is within its limit, far below `2^64`.
@@ -1106,10 +1091,7 @@ private theorem registryLifecycle_queuePreActivation {state after : BeaconState 
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) :
     RegistryLifecycle state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   have reset := RegistryLifecycle.setValidator (old := validator) (by exact found) set₂
     ⟨fun _ => rfl, fun _ => rfl⟩
   exact RegistryLifecycle.trans (by exact .of_data rfl) (reset.trans (.of_data rfl))
@@ -1497,15 +1479,10 @@ private theorem requestPartialWithdrawal {electra : .pectra ≤ fork}
     {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
     (ok : Consensus.requestPartialWithdrawal config state electra index validator amount owed =
       .ok after) : UnassignedKept state after := by
-  simp only [Consensus.requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure,
-    Except.pure] at ok
-  obtain ⟨_, _, _, _, ok⟩ := ok
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
-    obtain ⟨⟨_, _⟩, churned, _, _, _, _, rfl⟩ := ok
-    have same := (computeExitEpochAndUpdateChurn_earliest churned).2.1
+  rcases requestPartialWithdrawal_steps ok with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact refl _
+  · have same := (computeExitEpochAndUpdateChurn_earliest churned).2.1
     exact (of_data (by rw [same])).trans of_data
-  · cases ok; exact refl _
 
 private theorem processWithdrawalRequest {electra : .pectra ≤ fork} {request : WithdrawalRequest}
     (ok : Consensus.processWithdrawalRequest config state electra request = .ok after) :
@@ -1595,10 +1572,8 @@ private theorem edge {k : EpochStage} (early : fork < .pq)
 private theorem queuePreActivation {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : Consensus.queuePreActivation state electra index = .ok after) :
     UnassignedKept state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, _, _, found, -, -, set₂, rfl⟩ :=
+    Consensus.queuePreActivation_steps computed
   exact trans (of_data rfl) ((setValidator (old := validator) (by exact found) set₂ id).trans
     of_data)
 

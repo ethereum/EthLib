@@ -260,6 +260,9 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     56: ("blockOfOtherFork", None),
     57: ("blockStateOfOtherFork", None),
     # Codes 58 to 60 are retired: checkpoint states, payloads and votes are read at their own fork.
+    # From Fulu the source asserts that a block of the disabled epoch or later has none.
+    # The assert is in fulu/fork-choice.md line 152 at the release v1.7.3.
+    61: ("attesterSlashingsDisabled", AssertionError),
 }
 
 # The table of each error type whose constructors a message names.

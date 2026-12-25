@@ -447,6 +447,40 @@ theorem ElectraKept.trans {fork : Fork} {first second third : BeaconState preset
   ⟨one.1.trans two.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
     fun position => (two.2.2.2 position).trans (one.2.2.2 position)⟩
 
+/-- From Electra: the steps of queueing a validator that is not yet active.
+
+It reads the validator and its balance, and queues its balance as a deposit.
+
+It then sets the balance and the effective balance to 0.
+
+Its eligibility epoch becomes `FAR_FUTURE_EPOCH`, and the queue is stored. -/
+theorem queuePreActivation_steps {fork : Fork} {state after : BeaconState preset fork}
+    -- From Electra, the index of a validator.
+    {electra : .pectra ≤ fork} {index : ValidatorIndex}
+    -- Queueing the validator at `index` takes `state` to `after`.
+    (computed : queuePreActivation state electra index = .ok after) :
+    -- The validator at `index` is `validator`, and its balance is `balance`.
+    ∃ validator balance pending inside mid,
+      getValidator state index = .ok validator ∧ getBalance state index = .ok balance ∧
+      -- The deposit of that balance joins the queue, which gives `pending`.
+      appendWithinLimit (state.pendingDeposits electra)
+          { pubkey := validator.pubkey
+            withdrawalCredentials := validator.withdrawalCredentials
+            amount := balance
+            signature := Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY
+            slot := GENESIS_SLOT } = .ok pending ∧
+      -- With the balance at 0, the effective balance is 0 and eligibility `FAR_FUTURE_EPOCH`.
+      (state.putBalance index.toNat inside 0).setValidator index
+          { validator with effectiveBalance := 0, activationEligibilityEpoch := FAR_FUTURE_EPOCH } =
+        .ok mid ∧
+      -- The result is that state with the queue `pending`.
+      after = { mid with pendingDeposits := fun _ => pending } := by
+  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨_, found, _, read, _, appended, _, set₁, _, set₂, rfl⟩ := computed
+  obtain ⟨inside, rfl⟩ := setBalance_ok set₁
+  exact ⟨_, _, _, inside, _, found, read, appended, set₂, rfl⟩
+
 /-- From Electra: queueing a validator that is not yet active writes only three fields.
 
 They are the registry, the balances and the pending deposits. -/
@@ -456,22 +490,17 @@ theorem queuePreActivation_writes {fork : Fork} {state after : BeaconState prese
     ∃ (validators : Validators preset fork) (balances : Balances preset fork)
       (pendingDeposits : Since .pectra fork (PendingDeposits preset fork)),
       after = { state with validators, balances, pendingDeposits } := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, -, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨_, _, _, _, _, -, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
   obtain ⟨_, rfl⟩ := setValidator_ok set₂
   exact ⟨_, _, _, rfl⟩
 
 theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : queuePreActivation state electra index = .ok after) : ElectraKept state after := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  have sizes₁ := sameSizes_setBalance set₁
+  obtain ⟨validator, _, _, inside, _, found, -, -, set₂, rfl⟩ :=
+    queuePreActivation_steps computed
+  have sizes₁ := sameSizes_putBalance state inside 0
   have sizes₂ := sameSizes_setValidator set₂
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
   rw [getValidator_eq_getValidatorAt] at found
   rw [setValidator_eq_setValidatorAt] at set₂
   -- The balance write keeps the registry, so the read of the validator holds after it.
@@ -524,11 +553,8 @@ theorem EpochFrameLaws.queuePreActivation {fork : Fork}
       after.validators = state.validators → R state after)
     {state after : BeaconState preset fork} {electra : .pectra ≤ fork} {index : ValidatorIndex}
     (computed : Consensus.queuePreActivation state electra index = .ok after) : R state after := by
-  simp only [Consensus.queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨validator, found, _, -, _, -, _, set₁, _, set₂, rfl⟩ := computed
-  have sizes := sameSizes_setBalance set₁
-  obtain ⟨_, rfl⟩ := setBalance_ok set₁
+  obtain ⟨validator, _, _, inside, _, found, -, -, set₂, rfl⟩ := queuePreActivation_steps computed
+  have sizes := sameSizes_putBalance state inside 0
   exact laws.trans (keep (BlockFrame.of_validators sizes) rfl) <|
     laws.trans (laws.setValidator (old := validator) set₂ found rfl rfl
       (fun ordered => ordered validator (mem_of_getValidator found)) fun _ _ => UInt64.zero_mod)
@@ -1004,6 +1030,33 @@ theorem onboardBuildersFromPendingDeposits_spec
   simp only [builderBalanceSum, pendingAmount] at bound ⊢
   simpa using bound
 
+/-- The upgrade to Gloas carries the fields, sets the window, and then onboards the builders.
+
+The builder balances and the queue after the upgrade hold at most the pending deposits before it. -/
+theorem upgradeToGloas_steps
+    -- The Fulu state before and the Gloas state after.
+    {pre : BeaconState preset .fusaka} {after : BeaconState preset .glamsterdam}
+    -- The upgrade to Gloas takes `pre` to `after`.
+    (computed : upgradeToGloas config checks pre = .ok after) :
+    -- There is a root, a window, builders and a queue of pending deposits.
+    ∃ root window builders pending,
+      -- The upgrade carries the fields with that root and window, and those builders and queue.
+      after = { upgradeGloasFields config pre root with
+        ptcWindow := fun _ => window, builders := builders, pendingDeposits := pending } ∧
+      -- The builder balances and the queue hold at most the pending deposits of `pre`.
+      builderBalanceSum after (by decide) +
+          pendingAmount ((after.pendingDeposits (by decide)).data.toList) ≤
+        pendingAmount ((pre.pendingDeposits (by decide)).data.toList) := by
+  unfold upgradeToGloas at computed
+  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
+  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+  obtain ⟨⟨builders, pending, rfl⟩, funded⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  -- The upgrade starts with no builder.
+  have empty : builderBalanceSum { upgradeGloasFields config pre root with
+      ptcWindow := fun _ => window } (by decide) = 0 := rfl
+  rw [empty, Nat.zero_add] at funded
+  exact ⟨root, window, builders, pending, rfl, funded⟩
+
 private theorem upgradeToGloas_frame_spec
     -- The Fulu state before and the Gloas state after.
     {pre : BeaconState preset .fusaka}
@@ -1074,10 +1127,7 @@ theorem upgradeToGloas_kept {pre : BeaconState preset .fusaka}
       (after.pendingConsolidations (by decide)).data =
         (pre.pendingConsolidations (by decide)).data ∧
       after.depositBalanceToConsume (by decide) = pre.depositBalanceToConsume (by decide) := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
 /-- The upgrade of a Fulu state keeps its lookahead of proposers. -/
@@ -1085,10 +1135,7 @@ theorem upgradeToGloas_proposerLookahead {pre : BeaconState preset .fusaka}
     {after : BeaconState preset .glamsterdam}
     (computed : upgradeToGloas config checks pre = .ok after) :
     after.proposerLookahead (by decide) = pre.proposerLookahead (by decide) := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   rfl
 
 /-- The upgrade of a Fulu state keeps its queue of partial withdrawals. -/
@@ -1097,10 +1144,7 @@ theorem upgradeToGloas_pendingPartialWithdrawals {pre : BeaconState preset .fusa
     (computed : upgradeToGloas config checks pre = .ok after) :
     (after.pendingPartialWithdrawals (by decide)).data =
       (pre.pendingPartialWithdrawals (by decide)).data := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   rfl
 
 /-- The upgrade of a Fulu state keeps a sublist of its pending deposits, in their order.
@@ -1144,10 +1188,7 @@ theorem upgradeToGloas_builderFields {pre : BeaconState preset .fusaka}
     (after.builderPendingPayments (by decide)).elements = Vector.replicate _ .empty ∧
       (after.builderPendingWithdrawals (by decide)).data = #[] ∧
       (after.latestExecutionPayloadBid (by decide)).value = 0 := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   exact ⟨rfl, rfl, rfl⟩
 
 /-- After the upgrade to Gloas, the payload of a recent slot counts as available.
@@ -1159,10 +1200,7 @@ theorem upgradeToGloas_executionPayloadAvailability {pre : BeaconState preset .f
     (i : Fin preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
     (after.executionPayloadAvailability (by decide)).bits[i] = true ↔
       i.val ≠ (pre.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat := by
-  unfold upgradeToGloas at computed
-  obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
-  obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
-  obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
+  obtain ⟨root, window, builders, pending, rfl, -⟩ := upgradeToGloas_steps computed
   simp [upgradeGloasFields]
 
 /-- The upgraded bid keeps every field of the Gloas bid. -/

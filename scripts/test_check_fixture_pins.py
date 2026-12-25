@@ -112,6 +112,15 @@ class Pins(unittest.TestCase):
         tree.write("tests/suite/a/README.md", "No commit here.\n")
         self.assert_fails(tree, "tests/suite/a/README.md: does not name")
 
+    def test_readme_pin_in_a_link(self):
+        link = f"https://github.com/Org/Vectors/blob/{PIN}/a"
+        tree = Tree()
+        tree.write("tests/suite/README.md", link)
+        self.assertEqual(tree.problems(), [])
+        tree = Tree()
+        tree.write("tests/suite/README.md", link.replace("Org/Vectors", "elsewhere/vectors"))
+        self.assertIn(f"tests/suite/README.md: does not name org/vectors at {PIN}", tree.problems())
+
     def test_cited_commit_that_is_not_a_pin(self):
         for text in (
             f"at commit `{OTHER}`",
@@ -141,6 +150,7 @@ class Pins(unittest.TestCase):
         for text in (
             f"`{'ab12' * 16}`",
             "`deadbeef`",
+            "https://github.com/org/vectors/tree/deadbeef/",
             "`1234567`",
             "look at abc1234x",
             "sha256 `e2fa7ea2…`",
@@ -167,6 +177,122 @@ class Pins(unittest.TestCase):
         tree.write("tests/sources.toml", SOURCES.replace(PIN, PIN[:7]))
         problems = tree.problems()
         self.assertIn("tests/sources.toml: org/vectors needs a full 40-digit commit", problems)
+
+
+class Citations(unittest.TestCase):
+    # Neither repository has a vector directory that would cite its pin in SHA256SUMS.
+    FIRST = "a1" * 20
+    SECOND = "b2" * 20
+
+    def problems(self, text: str, second: str = SECOND) -> list[str]:
+        tree = Tree()
+        tree.write(
+            "tests/sources.toml",
+            SOURCES
+            + f'\n[repositories."org/first"]\ncommit = "{self.FIRST}"\n'
+            + f'\n[repositories."org/second"]\ncommit = "{second}"\n',
+        )
+        tree.write("tests/links.md", text)
+        return tree.problems()
+
+    def test_links_use_the_named_pin(self):
+        text = (
+            f"https://github.com/org/first/blob/{self.FIRST}/data.json#L1\n"
+            f"https://github.com/Org/Second/tree/{self.SECOND[:8]}/cases"
+        )
+        self.assertEqual(self.problems(text), [])
+
+    def test_branch_name_starting_with_a_pin_prefix(self):
+        second = "deadbeef" + self.SECOND[8:]
+        text = (
+            f"{self.FIRST}\n"
+            "https://github.com/org/first/tree/deadbeef-docs/path\n"
+            "https://github.com/org/first/tree/deadbeef/path\n"
+            "https://github.com/org/second/tree/deadbeef/path"
+        )
+        self.assertEqual(self.problems(text, second), [])
+
+    def test_branch_name_with_a_digit_cites_no_pin(self):
+        link = f"https://github.com/org/first/tree/{self.SECOND[:8]}-docs/path"
+        self.assertEqual(
+            self.problems(f"at {self.FIRST[:7]}\n{link}"),
+            ["tests/sources.toml: no test cites the pin of org/second"],
+        )
+
+    def test_wrong_link_cites_neither_pin(self):
+        for host, kind, commit in (
+            ("https://github.com", "blob", self.SECOND),
+            ("https://github.com", "tree", self.SECOND[:8]),
+            ("https://github.com:443", "blob", self.SECOND),
+            ("https://www.GitHub.com", "blob", self.SECOND),
+            ("github.com", "blob", self.SECOND),
+            ("//github.com", "tree", self.SECOND),
+        ):
+            with self.subTest(host=host, kind=kind):
+                link = f"{host}/org/first/{kind}/{commit}/cases"
+                self.assertEqual(
+                    self.problems(f"Cases\n{link}"),
+                    [
+                        f"tests/links.md:2: cites commit {commit}, "
+                        "which is not a pin of org/first in tests/sources.toml",
+                        "tests/sources.toml: no test cites the pin of org/first",
+                        "tests/sources.toml: no test cites the pin of org/second",
+                    ],
+                )
+
+    def test_wrong_link_does_not_hide_a_separate_citation(self):
+        link = f"https://github.com/other/second/blob/{self.SECOND}/cases"
+        self.assertEqual(
+            self.problems(f"{link}\nThe pinned commit is {self.SECOND}.\nat {self.FIRST[:7]}"),
+            [
+                f"tests/links.md:1: cites commit {self.SECOND}, "
+                "which is not a pin of other/second in tests/sources.toml"
+            ],
+        )
+
+    def test_link_at_the_end_of_a_sentence(self):
+        text = f"at {self.FIRST[:7]}\nhttps://github.com/org/second/tree/{self.SECOND[:8]}."
+        self.assertEqual(self.problems(text), [])
+        self.assertEqual(
+            self.problems(f"{text}\nhttps://github.com/org/first/tree/{self.SECOND[:8]}."),
+            [
+                f"tests/links.md:3: cites commit {self.SECOND[:8]}, "
+                "which is not a pin of org/first in tests/sources.toml"
+            ],
+        )
+
+    def test_other_host_names_no_repository(self):
+        link = f"https://gist.github.com/org/first/blob/{self.SECOND}/cases"
+        self.assertEqual(
+            self.problems(link), ["tests/sources.toml: no test cites the pin of org/first"]
+        )
+
+    def test_labelled_key_pins_its_repository(self):
+        tree = Tree()
+        tree.write(
+            "tests/sources.toml",
+            SOURCES
+            + f'\n[repositories."org/first"]\ncommit = "{self.FIRST}"\n'
+            + f'\n[repositories."org/first, later"]\ncommit = "{self.SECOND}"\n',
+        )
+        tree.write(
+            "tests/links.md",
+            f"https://github.com/org/first/blob/{self.FIRST[:8]}/a\n"
+            f"https://github.com/org/first/blob/{self.SECOND}/b",
+        )
+        self.assertEqual(tree.problems(), [])
+
+    def test_repository_resolves_a_shared_prefix(self):
+        prefix = self.FIRST[:8]
+        second = prefix + self.SECOND[8:]
+        link = f"https://github.com/org/second/tree/{prefix}"
+        self.assertEqual(
+            self.problems(link, second), ["tests/sources.toml: no test cites the pin of org/first"]
+        )
+        self.assertEqual(
+            self.problems(f"commit `{prefix}`", second),
+            ["tests/sources.toml: no test cites the pin of org/second"],
+        )
 
 
 ARCHIVE = f"""

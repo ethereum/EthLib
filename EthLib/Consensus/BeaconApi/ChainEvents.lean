@@ -171,19 +171,29 @@ inductive ChainEventError where
   | dependentRoot (fault : ErrorMessage)
   deriving Repr
 
+/-- Whether a store holds a block and the block is an ancestor of a node.
+
+It is false on a block that the store lacks. -/
+def isHeldAncestor (fork : Fork) (store : Store preset) (node : ForkChoiceNode) (root : Root) :
+    Except ForkChoiceError Bool :=
+  -- The ancestor check needs the slot of the block, so it fails on a block the store lacks.
+  if store.blocks.contains root then store.isAncestor fork node { root } else return false
+
 /-- The slot of the latest ancestor of a block that is also an ancestor of a node.
 
-It fails when the store does not hold a block of the walk. -/
-def commonAncestorSlot (fork : Fork) (store : Store preset) (node : ForkChoiceNode) :
+The walk reads the store before a change, and the node is of the store after it.
+
+It fails when the store before does not hold a block of the walk. -/
+def commonAncestorSlot (fork : Fork) (before after : Store preset) (node : ForkChoiceNode) :
     Nat → Root → Except ForkChoiceError Slot
   -- No step left: the walk stops at the block it reached.
-  | 0, root => return (← store.block root).slot
+  | 0, root => return (← before.block root).slot
   | steps + 1, root => do
-    let block ← store.block root
+    let block ← before.block root
     -- A block that is an ancestor of the node is the common ancestor.
-    if ← store.isAncestor fork node { root } then return block.slot
+    if ← isHeldAncestor fork after node root then return block.slot
     -- Else the walk goes on from the parent block, with one step less.
-    else commonAncestorSlot fork store node steps block.parentRoot
+    else commonAncestorSlot fork before after node steps block.parentRoot
 
 /-- The head event of a head of a store, given the slot of the head before it. -/
 def headEvent (config : Config) (store : Store preset)
@@ -249,12 +259,14 @@ def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (ge
     -- The source: the node has reorganized its chain.
     --
     -- EthLib reads it as an old head block that is not an ancestor of the new head.
-    unless ← lift (after.isAncestor fork newHead { root := oldHead.root }) do
+    --
+    -- An invalid payload can remove the old head block, which is then no ancestor.
+    unless ← lift (isHeldAncestor fork after newHead oldHead.root) do
       let newBlock ← lift (after.block newHead.root)
       -- The slot of the latest common ancestor of the two heads, walking up from the old head.
       --
       -- EthLib's bound: slot(old head) + 1 steps, enough to reach slot 0, as parents are earlier.
-      let ancestor ← lift (commonAncestorSlot fork after { root := newHead.root }
+      let ancestor ← lift (commonAncestorSlot fork before after { root := newHead.root }
         (oldBlock.slot.toNat + 1) oldHead.root)
       -- The fields of the reorganization example, with depth = slot(old head) - slot(ancestor).
       --
