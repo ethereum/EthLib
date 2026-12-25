@@ -14136,10 +14136,11 @@ The theorem assumes the facts on the payments at the last state.
 `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (same file) drops the assumption that the payment is still open at the last state.
 It takes a positive amount at the start of the run, which is after the slot, and the facts on the payments there.
 The run stays in one fork from Gloas on, an epoch has at least two slots, and each registry of its last state holds at most `2^40` entries.
-It gives the lists of the steps as a `PaymentChain` and the release of the last slot step.
+It holds for every `PaymentChain` from the start of the run to its last state, with the release of the last slot step.
+`paymentChain_of_chainSteps` gives such a chain from the run under the same premises.
 Each release in them appends to the builder pending withdrawals exactly the withdrawals of the payments it releases, in order.
 So the outcome below is about the withdrawals that the steps append.
-Exactly one of two outcomes then holds at the end of the epoch after the slot.
+With the quorum premises of the theorem above, exactly one of two outcomes then holds at the end of the epoch after the slot.
 
 - The payment is released once.
   Either a block settles the delivered payload of the block of the slot, or the end of that epoch releases the payment by the quorum.
@@ -14156,7 +14157,7 @@ It does not derive that an honest proposer is not slashed.
 One case lies outside the theorem, since the payment then has no amount at the start of the run.
 A block can slash its own proposer, which cancels the payment of that block.
 A first child that builds on its payload two or more epochs later still queues the value of the bid.
-That path reads only the latest bid, as noted above for the late path of the bid.
+That path reads only the latest bid, as noted above for the late path of the bid; no theorem here states this case.
 
 `Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.
 Take honest validators assigned to a committee of the slot, whose up-to-date stores head the block at the attestation deadline of the slot.

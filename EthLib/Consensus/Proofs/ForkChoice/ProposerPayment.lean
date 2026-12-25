@@ -481,11 +481,11 @@ theorem Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes
     (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤
       (⟨runFork, first⟩ : ForkedBeaconState preset).slotPaymentWeight slot +
         Models.stake balance voters) :
-    -- The slots and blocks from `first` to `middle` release the payments of a list.
-    ∃ released queued more,
-      PaymentChain config checks ⟨runFork, first⟩ ⟨runFork, middle⟩ released queued ∧
+    -- Any slots and blocks from `first` to `middle` release the payments of a list.
+    ∀ released queued,
+      PaymentChain config checks ⟨runFork, first⟩ ⟨runFork, middle⟩ released queued →
       -- The slot step to `next` releases the payments of another list.
-      PaymentRelease middle next gloas more ∧
+      ∃ more, PaymentRelease middle next gloas more ∧
       -- That list holds exactly the slots whose payments reach the quorum.
       (∀ other, other ∈ more ↔ ReachesQuorum config checks middle gloas other) ∧
       -- The payment is closed at `next`, so no later step releases it.

@@ -268,7 +268,7 @@ private theorem KeepsOwed.of_read {state after : BeaconState preset fork}
       (read position.toNat).1 ▸ amount⟩
   owes owed := .inl (owed.of_read slotEq fun position _ => read position.toNat)
 
-/-- No step keeps every payment owed. -/
+/-- The empty run of steps keeps every payment owed. -/
 private theorem KeepsOwed.refl (state : BeaconState preset fork) :
     KeepsOwed gloas slot withdrawal proposer state state :=
   .of_read (.refl state) rfl fun _ => ⟨rfl, rfl⟩
@@ -728,11 +728,10 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
     (reaches : ∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤
       (⟨fork, first⟩ : ForkedBeaconState preset).slotPaymentWeight slot +
         Models.stake balance voters) :
-    -- The slots and blocks from `first` to `middle` release the payments of a list.
-    ∃ released queued more,
-      PaymentChain config checks ⟨fork, first⟩ ⟨fork, middle⟩ released queued ∧
+    -- Any slots and blocks from `first` to `middle` release the payments of a list.
+    ∀ released queued, PaymentChain config checks ⟨fork, first⟩ ⟨fork, middle⟩ released queued →
       -- The slot step to `next` releases the payments of another list.
-      PaymentRelease middle next gloas more ∧
+      ∃ more, PaymentRelease middle next gloas more ∧
       -- That list holds exactly the slots whose payments reach the quorum.
       (∀ other, other ∈ more ↔ ReachesQuorum config checks middle gloas other) ∧
       -- The payment is closed at `next`, so no later step releases it.
@@ -748,8 +747,7 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
   have bounds := positive.slotsPerEpoch_bounds
   have facts := PaymentFacts.chainSteps positive twoSlots run.chainSteps holds validatorsFit
     buildersFit
-  obtain ⟨released, queued, chain⟩ := paymentChain_of_chainSteps positive twoSlots run.chainSteps
-    gloas holds validatorsFit fun _ => buildersFit
+  intro released queued chain
   obtain ⟨more, release, closes, -, pays⟩ := advanceSlot_release positive facts.covered.parentFresh
     facts.funded facts.genesis computed
   have step := PaymentStep.of_release release closes
@@ -759,7 +757,7 @@ theorem Run.slotPaymentReleasedOnce_or_cancelled_of_quorum
       PaymentOwed first gloas slot (paymentAt first gloas position.toNat).withdrawal proposer :=
     ⟨position, located, rfl, named position located⟩
   rw [(owed.inWindow amount).2]
-  refine ⟨released, queued, more, chain, release, pays ends, ?_⟩
+  refine ⟨more, release, pays ends, ?_⟩
   -- A payment in the list of the steps is released once, and closed after them.
   have once : slot ∈ released ++ more → ¬ PaymentOpen next gloas slot ∧
       (released ++ more).count slot = 1 := fun member =>
