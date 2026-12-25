@@ -542,7 +542,9 @@ private theorem Follows.block {post state after : BeaconState preset fork}
 private def Spares (slot : Slot) {x y : ForkedBeaconState preset} : Step config checks x y → Prop
   -- A slot step within the fork releases the payments of a list without the slot.
   | .slot _ => ∀ gloas : .glamsterdam ≤ x.fork, ∀ after : BeaconState preset x.fork,
-    y = ⟨x.fork, after⟩ → ∃ released, PaymentRelease x.state after gloas released ∧ slot ∉ released
+    y = ⟨x.fork, after⟩ → ∃ released, PaymentRelease x.state after gloas released ∧
+      -- Each listed payment reaches the quorum.
+      (∀ other ∈ released, ReachesQuorum config checks x.state gloas other) ∧ slot ∉ released
   -- A block releases at most the payment of its parent, and not that of the slot.
   | .block (fork := fork) (before := before) (after := after) _ signed _ _ =>
     ∀ gloas : .glamsterdam ≤ fork, ∃ parented released,
@@ -620,11 +622,12 @@ private theorem paymentRun_of_emptyChild
           cases same
           obtain ⟨released, release, -, inside, atEnd⟩ := advanceSlot_release positive
             held.covered.parentFresh held.funded held.genesis advancedOk
-          refine ⟨released, release, fun now => ?_⟩
           by_cases ends : state.slot % preset.SLOTS_PER_EPOCH = 0
           swap
-          · rw [inside ends] at now
-            cases now
+          · rw [inside ends] at release
+            exact ⟨[], release, nofun, nofun⟩
+          refine ⟨released, release, fun other member => (atEnd ends other).mp member,
+            fun now => ?_⟩
           -- An epoch end that pays the slot is the second one after it, past the end of the run.
           obtain ⟨_, _, _, position, -, -, -, located, early, -⟩ := (atEnd ends _).mp now
           have mapped := slotPaymentPosition_map_toNat positive.slotsPerEpoch_bounds before
@@ -754,10 +757,12 @@ theorem Execution.paymentNotReleased_of_withheld
     (belowQuorum : ∀ quorum, getBuilderPaymentQuorumThreshold last = .ok quorum →
       Models.stake (fun i => max (effectiveAt ⟨fork, post⟩ i.toNat)
         (effectiveAt ⟨fork, last⟩ i.toNat)) dishonest < quorum.toNat) :
-    -- Each slot step of the run releases the payments of a list without the late block.
+    -- Each slot step of the run releases the payments of a list.
     (∀ (u w : BeaconState preset fork) ok,
       run.Contains (.slot (before := ⟨fork, u⟩) (after := ⟨fork, w⟩) ok) →
-        ∃ released, PaymentRelease u w gloas released ∧ block.slot ∉ released) ∧
+        ∃ released, PaymentRelease u w gloas released ∧
+          -- Each listed payment reaches the quorum, and the list does not hold the late block.
+          (∀ slot ∈ released, ReachesQuorum config checks u gloas slot) ∧ block.slot ∉ released) ∧
       -- Each block of the run releases the payments of a list, by the payload of its parent.
       (∀ (u w : BeaconState preset fork) engine signed due ok,
         run.Contains (.block (before := u) (after := w) engine signed due ok) →
@@ -769,8 +774,11 @@ theorem Execution.paymentNotReleased_of_withheld
             PaymentStep parented w gloas [] ∧
             -- The list holds at most the slot of the parent, and not that of the late block.
             released.Sublist [u.latestBlockHeader.slot] ∧ block.slot ∉ released) ∧
-      -- The last slot step releases the payments of a list without the late block.
-      (∃ released, PaymentRelease last next gloas released ∧ block.slot ∉ released) ∧
+      -- The last slot step releases the payments of a list, those that reach the quorum.
+      (∃ released, PaymentRelease last next gloas released ∧
+        (∀ slot, slot ∈ released ↔ ReachesQuorum config checks last gloas slot) ∧
+        -- The list does not hold the slot of the late block.
+        block.slot ∉ released) ∧
       -- If another block has followed by then, the payment is closed after that step.
       (next.latestBlockHeader.slot ≠ block.slot → ¬ PaymentOpen next gloas block.slot) := by
   have reach := e.reachable_of_start (start follower honest ▸ Store.Reachable.anchor anchored) k
@@ -836,14 +844,23 @@ theorem Execution.paymentNotReleased_of_withheld
       rfl
     · rfl
   -- At the end of the next epoch, the weight of the payment is below the quorum.
-  obtain ⟨-, released, -, release, -, unpaidLast⟩ := e.slotPaymentNotReleased_of_withheld run apart
+  obtain ⟨quorum, _, quorumOk, -, short, -⟩ := e.slotPaymentNotReleased_of_withheld run apart
     (fun zero => UInt64.not_lt_zero (zero ▸ afterAnchor)) epochEq endEpoch
     (fun other ⟨forked, member, read⟩ => reads forked member other read) withheld signedVotes gloas
     positive held.covered.parentFresh held.funded held.genesis computed ends dishonest covers
     fun quorum read => by rw [startZero, Nat.zero_add]; exact belowQuorum quorum read
+  obtain ⟨more, release, -, -, pays⟩ := advanceSlot_release positive held.covered.parentFresh
+    held.funded held.genesis computed
+  -- Reaching the quorum reads the same quorum and the same weight.
+  have misses : ¬ ReachesQuorum config checks last gloas block.slot := by
+    rintro ⟨_, _, _, _, cachedOk, pendingOk, sameOk, located, -, enough⟩
+    rw [getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments cachedOk pendingOk,
+      quorumOk, Except.ok.injEq] at sameOk
+    simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte, located] at short
+    exact Nat.not_le_of_lt short (UInt64.le_iff_toNat_le.mp (sameOk ▸ enough))
   refine ⟨fun _ w _ contained => unpaid _ _ _ contained gloas w rfl,
-    fun _ _ _ _ _ _ contained => unpaid _ _ _ contained gloas, ⟨released, release, unpaidLast⟩,
-    fun moved => ?_⟩
+    fun _ _ _ _ _ _ contained => unpaid _ _ _ contained gloas,
+    ⟨more, release, pays ends, fun now => misses ((pays ends _).mp now)⟩, fun moved => ?_⟩
   · rintro (⟨position, located, -⟩ | ⟨latest, -⟩)
     · have mapped := slotPaymentPosition_map_toNat positive.slotsPerEpoch_bounds next block.slot
       have crossed := nextSlot_epoch_of_boundary (advanceSlot_slot computed) ends

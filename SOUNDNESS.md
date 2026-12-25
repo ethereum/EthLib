@@ -14140,11 +14140,12 @@ It releases the slot exactly when the weight before the step reaches the quorum 
 The run starts at the state of the late block and ends in the next epoch, and one more slot step ends that epoch.
 A payment that a fork upgrade itself makes is outside the theorem.
 The conclusion is about the steps of that run itself, and not about some list of releases that fits its first and last state.
-Each slot step of the run releases the payments of a list without the late block.
+Each slot step of the run releases the payments of a list that each reach the quorum, and the list does not hold the late block.
 Each block of the run releases at most the payment of its parent, and never the one of the late block.
 The rest of the block releases nothing, and may only pay out a prefix of the queue.
-Each list is exact, since the queue after the step is the queue before it with the withdrawals of that list.
-The list of the last slot step does not hold the payment either.
+The queue after each step is the queue before it with the withdrawals of its list.
+Two open payments can have the same withdrawal, so the theorem pins each listed payment down: it reaches the quorum at a slot step, and it is the parent at a block.
+The list of the last slot step holds exactly the payments that reach the quorum, and not the late one.
 If another block has followed by the end of that epoch, the payment is then closed.
 A closed payment of an earlier slot stays closed, and a step releases only open payments (`PaymentRelease`, `Consensus/Proofs/Transition/PaymentRelease.lean`).
 If no block follows by then, the payment can stay open for the first child.
