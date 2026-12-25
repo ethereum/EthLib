@@ -7228,6 +7228,13 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `serveColumnsByRoot` (new, `Consensus/ReqResp/ColumnServing.lean`) serves held Fulu data column sidecars by block root and column index ([#7323](https://github.com/ethereum/EthLib/pull/7323)).
+  It serves the first held match for each pair in request order and skips missing pairs.
+  `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) proves that the response passes the check.
+  For each requested pair that the node holds, it serves a sidecar with that root and index (`exists_mem_serveColumnsByRoot_of_held`, new, same file).
+  The response is nonempty exactly when the node holds a requested sidecar (`serveColumnsByRoot_ne_nil_iff`, new, same file).
+  No existing public statement changes.
+
 - In Lean, `serveEnvelopesByRoot` (new, `Consensus/ReqResp/EnvelopeServing.lean`) serves held Gloas payload envelopes in request order by beacon block root, skipping missing ones ([#7324](https://github.com/ethereum/EthLib/pull/7324)).
   `isValidExecutionPayloadEnvelopesByRootResponse_serveEnvelopesByRoot` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) proves that the response passes the check.
   Each served envelope is held and has a requested root (`mem_held_and_requested_of_mem_serveEnvelopesByRoot`, new, same file).

@@ -5,13 +5,13 @@ public import EthLib.Consensus.ReqResp.Serving
 /-!
 # `Consensus.ReqResp.ColumnServing`
 
-What a node serves to a request for data column sidecars by range, from Fulu.
+What a node serves to a request for data column sidecars by range or by root, from Fulu.
 
 [EIP-7594] adds the data columns.
 
-The Fulu networking specification gives the rule, §DataColumnSidecarsByRange v1.
+The rules are §DataColumnSidecarsByRange v1 and §DataColumnSidecarsByRoot v1 of the Fulu text.
 
-It does not say what a node serves for a requested column that it does not hold.
+By range, the source does not say what a node serves for a requested column that it does not hold.
 
 EthLib chooses that the node skips such a column, and serves the other requested columns.
 
@@ -77,5 +77,27 @@ def serveColumnsByRange {preset : Preset} (config : Config) (history : ColumnHis
     --
     -- EthLib chooses that the node skips it.
     .sidecars ((blocks.flatMap request.columnRow).filter (·.index ∈ history.columns))
+
+/-- The held data column sidecars named by a request by root.
+
+The caller gives the slot, root and index of each sidecar that the node holds.
+
+The rule reads no epoch, and never answers ResourceUnavailable.
+
+The source lets the caller leave out the sidecars of blocks before its minimum request epoch. -/
+def serveColumnsByRoot {preset : Preset} {config : Config} (held : List ResponseSidecar)
+    (request : DataColumnSidecarsByRootRequest preset config) : List ResponseSidecar :=
+  -- Serve at most one sidecar for each occurrence of a pair in the request.
+  --
+  -- The source fixes no order by root.
+  --
+  -- EthLib follows the order of the identifiers and then the order of their column indices.
+  request.data.toList.flatMap fun identifier =>
+    identifier.columns.data.toList.filterMap fun index =>
+      -- Use the first held match for the root and index, and skip the pair if there is none.
+      --
+      -- The source lets a node that misses a sidecar send fewer sidecars.
+      held.find? fun sidecar => decide (identifier.blockRoot = sidecar.blockRoot ∧
+        sidecar.index = index)
 
 end EthLib.Consensus
