@@ -431,8 +431,9 @@ _MERGE_BLOCK = "block_0x6ec5ad13d2bf5a7d927b2e731692ecd2a42a7942b9e21aacc8589583
 def test_merge_block_on_genesis(difficulty: int, valid: bool) -> None:
     """A terminal block whose parent hash is zero needs only the terminal total difficulty.
 
-    The case's terminal block loses its parent, and its total difficulty becomes the terminal one
-    plus `difficulty`, as consensus-specs PR 5952 (ce7e716e50) checks.
+    The case's terminal block loses its parent.
+    Its total difficulty becomes the terminal one plus `difficulty`.
+    consensus-specs PR 5952 (ce7e716e50) checks only that.
     """
     config = _load(_MERGE / "config.yaml")
     total = int(config["TERMINAL_TOTAL_DIFFICULTY"]) + difficulty
