@@ -14149,7 +14149,8 @@ If another block has followed by the end of that epoch, the payment is then clos
 A closed payment of an earlier slot stays closed, and a step releases only open payments (`PaymentRelease`, `Consensus/Proofs/Transition/PaymentRelease.lean`).
 If no block follows by then, the payment can stay open for the first child.
 An honest store accepts such a child on the payload only after an envelope with a valid signature of the builder verified that payload.
-The premises on the votes, and on the starting weight plus the dishonest stake, are those of `Execution.slotPaymentNotReleased_of_withheld`.
+The premises on the votes are those of `Execution.slotPaymentNotReleased_of_withheld`.
+Its premise on the starting weight plus the dishonest stake becomes one on the dishonest stake alone, since the facts on the payments give the payment no weight at the state of the late block.
 Besides them, the theorem follows the store of one honest validator.
 That store holds the late block, its state, and each block of the run whose parent is the late block.
 No envelope that this validator received for the late block has a valid signature of the builder, as `verifyExecutionPayloadEnvelopeSignature` checks it on the state of the block.

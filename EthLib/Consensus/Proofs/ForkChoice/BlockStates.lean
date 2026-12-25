@@ -407,7 +407,8 @@ theorem Store.Reachable.blockState_latestBid
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) :
     -- The latest bid of the state is the bid that the block carries.
-    state.latestExecutionPayloadBid gloas = (block.body.signedExecutionPayloadBid gloas).message := by
+    state.latestExecutionPayloadBid gloas =
+      (block.body.signedExecutionPayloadBid gloas).message := by
   obtain ⟨post, postOk, -, produced⟩ := reachable.blockStatesFromParents found
   rw [stored, Option.some.injEq] at postOk
   subst post

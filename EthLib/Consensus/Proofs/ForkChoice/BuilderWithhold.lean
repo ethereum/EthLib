@@ -18,7 +18,7 @@ import EthLib.Consensus.Proofs.Transition.RunKept
 
 A block withheld from up-to-date honest stores at its deadline gets no honest vote of its slot.
 
-With starting weight plus dishonest stake below the quorum, the next epoch's end does not pay it.
+If the dishonest stake of the slot is below the quorum, the next epoch's end does not pay it.
 
 No accepted child pays for it either, unless an envelope with its builder's valid signature arrived.
 
@@ -682,8 +682,7 @@ Withheld means that one honest store got no envelope for it with a valid builder
 
 That store must hold each block of the run built on the late block.
 
-The starting weight of the payment plus the dishonest stake of the slot must be below the quorum.
--/
+The dishonest stake of the slot must be below the quorum. -/
 theorem Execution.paymentNotReleased_of_withheld
     -- The execution of the honest stores.
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
@@ -751,11 +750,10 @@ theorem Execution.paymentNotReleased_of_withheld
         index < getCommitteeCountPerSlot last (computeEpochAtSlot preset block.slot) ∧
         getBeaconCommittee last block.slot index = .ok committee ∧ i ∈ committee) →
       i ∉ J → i ∈ dishonest)
-    -- The starting weight plus the set's stake, at the larger end balances, is below the quorum.
+    -- The stake of the set, each member at its larger end balance, is below the quorum.
     (belowQuorum : ∀ quorum, getBuilderPaymentQuorumThreshold last = .ok quorum →
-      (⟨fork, post⟩ : ForkedBeaconState preset).slotPaymentWeight block.slot +
-        Models.stake (fun i => max (effectiveAt ⟨fork, post⟩ i.toNat)
-          (effectiveAt ⟨fork, last⟩ i.toNat)) dishonest < quorum.toNat) :
+      Models.stake (fun i => max (effectiveAt ⟨fork, post⟩ i.toNat)
+        (effectiveAt ⟨fork, last⟩ i.toNat)) dishonest < quorum.toNat) :
     -- Each slot step of the run releases the payments of a list without the late block.
     (∀ (u w : BeaconState preset fork) ok,
       run.Contains (.slot (before := ⟨fork, u⟩) (after := ⟨fork, w⟩) ok) →
@@ -826,12 +824,23 @@ theorem Execution.paymentNotReleased_of_withheld
     paymentRun_of_emptyChild positive twoSlots run after facts empty rfl validatorsFit buildersFit
       (by rw [epochEq, endEpoch])
   rw [postSlot] at unpaid reads
+  -- The payment of the late block has no weight yet at its own state, as the parent payment.
+  have startZero : (⟨fork, post⟩ : ForkedBeaconState preset).slotPaymentWeight block.slot = 0 := by
+    simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte]
+    split
+    · next position located =>
+      have parent : parentPaymentPosition post = some position := by
+        rw [parentPaymentPosition, header]
+        exact located
+      rw [(facts.covered.parentFresh position parent).1]
+      rfl
+    · rfl
   -- At the end of the next epoch, the weight of the payment is below the quorum.
   obtain ⟨-, released, -, release, -, unpaidLast⟩ := e.slotPaymentNotReleased_of_withheld run apart
     (fun zero => UInt64.not_lt_zero (zero ▸ afterAnchor)) epochEq endEpoch
     (fun other ⟨forked, member, read⟩ => reads forked member other read) withheld signedVotes gloas
     positive held.covered.parentFresh held.funded held.genesis computed ends dishonest covers
-    belowQuorum
+    fun quorum read => by rw [startZero, Nat.zero_add]; exact belowQuorum quorum read
   refine ⟨fun _ w _ contained => unpaid _ _ _ contained gloas w rfl,
     fun _ _ _ _ _ _ contained => unpaid _ _ _ contained gloas, ⟨released, release, unpaidLast⟩,
     fun moved => ?_⟩
