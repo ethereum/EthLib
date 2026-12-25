@@ -235,15 +235,17 @@ theorem chainRun_iff_of_agreesOn
 
 They are the state root, the codes with their hashes, and no word at an address without an account.
 
+The full node has the same configuration and recent blocks, and its state the same three facts.
+
 The other cases are Keccak-256 collisions of two trie nodes, two keys or two codes of the states. -/
 theorem chainRun_iff_of_stateRoot {root : Hash32}
     -- Each block is from Glamsterdam or later.
     (forks : ∀ block ∈ blocks, .glamsterdam ≤ block.1)
     -- The state of the chain has the state root `root`.
     (hroot : stateRoot keccak256 chain.state = .ok root)
-    -- So has the state of the node, which checks it against a header.
+    -- So has the state of the node, as a header gives it.
     (hroot' : stateRoot keccak256 other = .ok root)
-    -- Assumed of the state of the chain, as on mainnet: no address without an account has a word.
+    -- Assumed of the chain, as a fact that blocks keep implies it: no word without an account.
     (noStorage : ∀ address key, chain.state.getAccountOptional address = none →
       chain.state.getStorage address key = 0)
     -- Nor has such an address a word in the state of the node, where the root does not show it.
@@ -251,7 +253,7 @@ theorem chainRun_iff_of_stateRoot {root : Hash32}
       other.getStorage address key = 0)
     -- Each of the two states holds the code of each account.
     (available : chain.state.HasCodes) (available' : other.HasCodes)
-    -- Each code read in the state of the chain has its hash.
+    -- Assumed of the state of the chain: each code read in it has its hash.
     (hcode : ∀ hash code,
       (TransactionState.ofBlock
         { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,

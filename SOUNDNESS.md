@@ -3860,9 +3860,11 @@ So the state root binds no storage at an address without an account, does not se
 The storage and state searches are proved to return only collisions, and none for an input compared with itself.
 From Glamsterdam, two states with one state root pass the same runs of blocks (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 The two chains have the same configuration and the same recent blocks.
-The root does not show two things, so they are hypotheses on both states.
+The root shows neither the codes nor a word at an address without an account, so these are hypotheses on both states.
 Each state must hold the code of each account, and each of its codes must match its hash.
 Neither state may hold a word of storage at an address without an account.
+On the state of the full node, a stronger fact implies this, and also covers the empty accounts.
+Each block from Paris keeps that fact (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
 The only other cases are a collision that `findStateCollision` returns, and one of two codes of the two states (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages or two states with one root that differ, with the hash a random oracle.
 The storage and state roots take their hash in any monad, so the experiments run the roots of the specification with a hash that queries the oracle.
