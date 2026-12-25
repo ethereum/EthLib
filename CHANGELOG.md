@@ -7332,7 +7332,7 @@ Not yet released.
   `head?_serveBlocksByHead_eq_some_of_lookup` (new, same file) shows that a held head in those epochs comes first when the request takes a block, and `serveBlocksByHead_eq_nil_of_slot_lt` (new, same file) that a head below them gets no blocks.
   `slot_lt_windowStart_of_length_serveBlocksByHead_lt` (new, same file) shows that a short answer whose last block has a held parent stopped because that parent lies below those epochs.
 
-- In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2.
+- In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2 ([#7332](https://github.com/ethereum/EthLib/pull/7332)).
   It reads the access lists that are available at the node, by block hash.
   `accessListsWanted` (new, same file) gives the entries that a request asks for.
   Each one is the list of its block, or the RLP empty string, `0x80`, when that list is unavailable.
