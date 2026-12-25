@@ -966,7 +966,7 @@ theorem Run.chargedWithdrawals_of_queued
 
 Each drops the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries, or all if fewer.
 
-Entries that join later follow what is left of the first queue. -/
+The rest of the first queue then leads the last queue. -/
 theorem Run.builderPendingWithdrawals_drop_fullParentCount
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}

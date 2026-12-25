@@ -12,10 +12,11 @@ Not yet released.
 - In Lean, along a run within one fork, Gloas or later, the front entries of the queue of builder withdrawals are charged once enough blocks build on a full parent ([#7305](https://github.com/ethereum/EthLib/pull/7305), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Run.chargedWithdrawals_of_queued` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives each of these entries its own charged withdrawal, in order.
   `Run.builderPendingWithdrawals_drop_fullParentCount` (new, same file) shows that these entries have left the queue.
-  Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries, or all entries if there are fewer.
+  Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries, or all entries if there are fewer, as Gloas `get_builder_withdrawals` specifies.
   That is 15 on mainnet, since the Capella beacon chain specification sets the constant to `2^4` there.
   `Step.onFullParent` and `Run.fullParentCount` (new, same file) say which blocks these are and count them.
-  `getBuilderWithdrawals_loop_front` (new, same file) states the exact entries that one block reads.
+  `getBuilderWithdrawals_loop_front` (new, same file) states how many entries the loop over the queue reads, and gives one withdrawal for each, in order.
+  `PaysBuilderPendingWithdrawal` (new, same file) says that a withdrawal names the builder, the recipient and the amount of an entry.
   No existing statement changes.
 
 - In Lean, builder withhold safety of EIP-7732 now covers both ways to pay for a late block ([#7303](https://github.com/ethereum/EthLib/pull/7303), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
