@@ -7177,7 +7177,7 @@ Not yet released.
   `flatten_splitRecords`, `length_le_of_mem_splitRecords`, `length_eq_of_mem_dropLast_splitRecords`, `length_splitNodes`, `mem_splitNodes_iff`, `valid_of_mem_splitNodes` and `acceptNodes_splitNodes` (new, `Networking/Proofs/Discv5/Exchange.lean`) state that the groups join back to the records, the size of each group, the number of messages, the form and validity of each message, and that a requester whose limit covers that number keeps every message.
   The Python function `discv5.split_nodes` (new) gives the encoded messages.
 
-- In Lean, from Fulu, `serveColumnsByRange` (new, `Consensus/ReqResp/ColumnServing.lean`) gives the answer of a node to a request for data column sidecars by range.
+- In Lean, from Fulu, `serveColumnsByRange` (new, `Consensus/ReqResp/ColumnServing.lean`) gives the answer of a node to a request for data column sidecars by range ([#7311](https://github.com/ethereum/EthLib/pull/7311)).
   For each of its first blocks in the range, the node serves every requested column that it holds, once, in increasing order of index.
   The limit counts blocks, a choice of EthLib, so the limit never cuts a block.
   `ColumnHistory` and `ColumnsByRangeAnswer` (new, same file) are the columns that a node holds and the answer of the node.
