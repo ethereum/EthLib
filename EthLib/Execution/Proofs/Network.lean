@@ -17,6 +17,7 @@ public import EthLib.Execution.Proofs.Network.SnapCatchUp
 public import EthLib.Execution.Proofs.Network.SnapRange
 public import EthLib.Execution.Proofs.Network.SnapRangeBinding
 public import EthLib.Execution.Proofs.Network.SnapRangeComplete
+public import EthLib.Execution.Proofs.Network.SnapSync
 public import EthLib.Execution.Proofs.Network.Status
 public import EthLib.Execution.Proofs.Network.Transactions
 

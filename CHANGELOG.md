@@ -7228,6 +7228,19 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `snapSync` (new, `Execution/Network/SnapSync.lean`) gives the state of a node on snap/2 that downloads the state while its pivot block moves ([#7319](https://github.com/ethereum/EthLib/pull/7319)).
+  For each new block, it applies the block access list, and then writes what the node downloads there (`writePart`, new, same file).
+  EthLib chooses that a download only adds: an account or a word that the part lacks stays as it is.
+  EthLib also chooses to apply each entry of a list, even at an account that the node lacks.
+  From Glamsterdam, each account and each slot that the node downloaded is as in the state of the last pivot (`agreesOn_snapSync`, new, `Execution/Proofs/Network/SnapSync.lean`).
+  The only other case is a Keccak-256 collision of a list with the one that its block built.
+  The parts may come in any order, but the account of a slot must come before the slot, or with it.
+  `getAccountOptional_writePart`, `getStorage_writePart` and `getCode_writePart` (new, same file) say what a state reads after a download.
+  Each part must be one of the state at its block (`State.PartOf`, new, `Execution/Proofs/State/Agreement.lean`).
+  The other premises are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
+  Two states that agree at every address and at every slot of an account have the same state root (`State.AgreesOn.stateRoot_eq`, new, `Execution/Proofs/State/Root.lean`).
+  No existing statement changes.
+
 - In Lean, `catchUp` (new, `Execution/Network/SnapCatchUp.lean`) moves the state of a node on snap/2 over blocks that it missed, with the access lists that a peer sends ([#7317](https://github.com/ethereum/EthLib/pull/7317)).
   This is the catch-up of EIP-8189.
   `catchUp` checks the answer against the hashes in the headers, and decodes each list from the bytes that the check hashed.
