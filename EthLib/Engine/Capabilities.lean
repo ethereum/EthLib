@@ -214,7 +214,7 @@ def clientVersionOfJson (j : Json) : Decode ClientVersion := do
     name := ← string "name" (← get "name")
     version := ← string "version" (← get "version")
     -- `commit`: `DATA` of 4 bytes, the first four bytes of the latest commit hash of the build.
-    commit := ← fixedBytes "commit" 4 (← get "commit") }
+    commit := ← fixedBytes "commit" 4 (← get "commit") (upper := true) }
 
 /-- The parameters of the request as JSON: the version object of the consensus node alone. -/
 def getClientVersionParamsJson (v : ClientVersion) : Json :=

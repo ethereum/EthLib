@@ -376,8 +376,10 @@ theorem clientVersionOfJson_eq_ok_iff {j : Lean.Json} {v : ClientVersion} :
         fs.lookup "name" = some (.str v.name) ∧
         -- The member `version` is the version of `v` as a string.
         fs.lookup "version" = some (.str v.version) ∧
-        -- The member `commit` is `0x` and 8 lowercase hex digits, two for each of its 4 bytes.
-        fs.lookup "commit" = some (.str (hexString v.commit.toList)) := by
+        -- The member `commit` holds a value `commit`.
+        ∃ commit, fs.lookup "commit" = some commit ∧
+          -- It is `0x` and 8 hex digits in either case, whose lowercase forms encode the 4 bytes.
+          CaseFoldsTo commit (.str (hexString v.commit.toList)) := by
   unfold clientVersionOfJson clientVersionFields
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
   refine exists_congr fun fs => and_congr_right fun _ => ?_
@@ -390,19 +392,19 @@ theorem clientVersionOfJson_eq_ok_iff {j : Lean.Json} {v : ClientVersion} :
     · rintro ⟨_, hc, code, rfl, h⟩
       by_cases hcc : IsClientCode code
       · simp only [decide_eq_true hcc, ↓reduceIte, bind_ok_iff, Json.liftM_eq_ok_iff,
-          field_eq_ok_iff, string_eq_ok_iff, fixedBytes_false_eq_ok_iff, pure, Except.pure,
+          field_eq_ok_iff, string_eq_ok_iff, fixedBytes_true_eq_ok_iff, pure, Except.pure,
           Except.ok.injEq] at h
-        obtain ⟨_, hn, name, rfl, _, hv, version, rfl, _, hm, commit, rfl, he⟩ := h
+        obtain ⟨_, hn, name, rfl, _, hv, version, rfl, x, hm, commit, hcf, he⟩ := h
         cases he
-        exact ⟨hcc, hc, hn, hv, hm⟩
+        exact ⟨hcc, hc, hn, hv, x, hm, hcf⟩
       -- A code that is not two letters fails with an invalid parameter.
       · simp [decide_eq_false hcc, bind, Except.bind] at h
-    · rintro ⟨hcc, hc, hn, hv, hm⟩
+    · rintro ⟨hcc, hc, hn, hv, x, hm, hcf⟩
       refine ⟨_, hc, code, rfl, ?_⟩
       simp only [decide_eq_true hcc, ↓reduceIte,
         bind_ok_iff, Json.liftM_eq_ok_iff, field_eq_ok_iff, string_eq_ok_iff,
-        fixedBytes_false_eq_ok_iff, pure, Except.pure, Except.ok.injEq]
-      exact ⟨_, hn, name, rfl, _, hv, version, rfl, _, hm, commit, rfl, rfl⟩
+        fixedBytes_true_eq_ok_iff, pure, Except.pure, Except.ok.injEq]
+      exact ⟨_, hn, name, rfl, _, hv, version, rfl, x, hm, commit, hcf, rfl⟩
   -- Any other set of members fails with an invalid parameter, never with a version object.
   · simp only [hex, Bool.false_eq_true, ↓reduceIte]
     simp [bind, Except.bind]

@@ -13,11 +13,13 @@ The JSON form of the base types that the Engine API and the execution JSON-RPC A
 Sources:
 
 - [`base-types.yaml`][types], at commit `074c220` of execution-apis: the patterns the steps quote
+- the [encoding][encoding] of the Engine API in `common.md`, at the same commit: `A-F` allowed
 - step 1 of [`engine_newPayloadV3`][v3], at the same commit: the rules of the object readers
 - section 4.2 of [JSON-RPC 2.0][params]: the parameters of a request
 - section 5.1 of [JSON-RPC 2.0][rpc]: the error object of a failed request
 
 [v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#specification
+[encoding]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding
 [params]: https://www.jsonrpc.org/specification#parameter_structures
 [rpc]: https://www.jsonrpc.org/specification#error_object
 [types]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml
@@ -41,6 +43,8 @@ def reject {α : Type} (reason : String) : Read α := throw reason
 /-- The value of a hex digit, given as its ASCII byte; uppercase only when `upper` allows it. -/
 def asciiHexValue (upper : Bool) (c : UInt8) : Option UInt8 :=
   -- The base types: the digits `0-9` and `a-f`, and `A-F` only in the address pattern.
+  --
+  -- The Engine encoding allows `A-F` in every `DATA` and `QUANTITY` value.
   Base.hexValue? (Char.ofUInt8 c) upper
 
 /-- The ASCII bytes of a JSON string after its `0x` marker. -/
@@ -56,6 +60,8 @@ def hexDigits (what : String) : Json → Read ByteArray
 def bytesOf (what : String) (upper : Bool) (j : Json) : Read ByteArray := do
   let digits ← hexDigits what j
   -- bytes: `^0x([0-9a-f]{2})*$`, two digits per byte, with `A-F` also allowed for an address.
+  --
+  -- Engine `DATA`: `^0x(?:[a-fA-F0-9]{2})*$`, with `A-F` allowed.
   if digits.size % 2 ≠ 0 then reject s!"{what}: odd number of hex digits" else
   let chars := digits.data.toList.map Char.ofUInt8
   -- Where the pattern refuses `A-F`, any uppercase letter is not a hex digit.
@@ -65,15 +71,16 @@ def bytesOf (what : String) (upper : Bool) (j : Json) : Read ByteArray := do
   | some out => pure out
   | none => reject s!"{what}: not a hex digit"
 
-/-- A byte string of any length. -/
-def bytes (what : String) (j : Json) : Read ByteArray := bytesOf what false j
+/-- A byte string of any length, with uppercase digits only when `upper` allows them. -/
+def bytes (what : String) (j : Json) (upper : Bool := false) : Read ByteArray :=
+  bytesOf what upper j
 
 /-- A byte string of exactly `n` bytes. -/
 def fixedBytes (what : String) (n : Nat) (j : Json) (upper : Bool := false) :
     Read (Vector UInt8 n) := do
   -- bytesN and hash32: exactly `n` bytes, `2n` digits, as `^0x[0-9a-f]{2n}$` asks.
   --
-  -- An address allows `A-F` as well.
+  -- An address and an Engine value allow `A-F` as well.
   exactBytes n (← bytesOf what upper j) fun size => s!"{what}: {size} bytes, not {n}"
 
 /-- An address of 20 bytes, whose hex digits may be uppercase, as `^0x[0-9a-fA-F]{40}$` allows. -/
@@ -81,27 +88,29 @@ def address (what : String) (j : Json) : Read Address := fixedBytes what 20 j (u
 
 /-- The number that hex digits write, the most significant first.
 
-A code that is not a hex digit counts as the digit 0. -/
+A digit counts in either case, and a code that is not a hex digit counts as the digit 0. -/
 def hexNumber (digits : ByteArray) : Nat :=
   -- The digits are read by halves, so `n` digits cost `n log n` bit operations, not `n^2`.
-  ofHexDigits (digits.data.toList.map fun c => ((asciiHexValue false c).getD 0).toNat)
+  ofHexDigits (digits.data.toList.map fun c => ((asciiHexValue true c).getD 0).toNat)
 
-/-- The digits of a number of any size: at least one, lowercase, and without leading zeros. -/
-def uintDigits (what : String) (j : Json) : Read ByteArray := do
+/-- The digits of a number: at least one, no leading zero, and uppercase only if `upper` allows. -/
+def uintDigits (what : String) (j : Json) (upper : Bool := false) : Read ByteArray := do
   let digits ← hexDigits what j
   -- uint: `^0x(0|[1-9a-f][0-9a-f]*)$`, so at least one digit, and `0` leads only in `0x0`.
+  --
+  -- Engine `QUANTITY`: `^0x(?:0|(?:[a-fA-F1-9][a-fA-F0-9]*))$`, with `A-F` allowed.
   if digits.size = 0 then reject s!"{what}: no digits" else
   if digits.size > 1 ∧ digits[0]? = some 48 then reject s!"{what}: leading zero" else
-  if digits.data.all fun c => (asciiHexValue false c).isSome then pure digits
+  if digits.data.all fun c => (asciiHexValue upper c).isSome then pure digits
   else reject s!"{what}: not a hex digit"
 
-/-- A number of any size, without leading zeros. -/
-def uint (what : String) (j : Json) : Read Nat :=
-  return hexNumber (← uintDigits what j)
+/-- A number of any size, without leading zeros, with uppercase digits only if `upper` allows. -/
+def uint (what : String) (j : Json) (upper : Bool := false) : Read Nat :=
+  return hexNumber (← uintDigits what j upper)
 
-/-- A number below `2^bits`, without leading zeros. -/
-def quantity (what : String) (bits : Nat) (j : Json) : Read Nat := do
-  let digits ← uintDigits what j
+/-- A number below `2^bits`, without leading zeros, with uppercase digits only if `upper` allows. -/
+def quantity (what : String) (bits : Nat) (j : Json) (upper : Bool := false) : Read Nat := do
+  let digits ← uintDigits what j upper
   -- uint32, uint64 and uint256: the uint pattern with at most `bits / 4` digits.
   --
   -- Without leading zeros, that is a value below `2^bits`.
@@ -111,15 +120,15 @@ def quantity (what : String) (bits : Nat) (j : Json) : Read Nat := do
   let value := hexNumber digits
   if value < 2 ^ bits then pure value else reject s!"{what}: above 2^{bits}"
 
-/-- A byte string of at most `n` bytes. -/
-def bytesMax (what : String) (n : Nat) (j : Json) : Read ByteArray := do
-  let b ← bytes what j
+/-- A byte string of at most `n` bytes, with uppercase digits only if `upper` allows them. -/
+def bytesMax (what : String) (n : Nat) (j : Json) (upper : Bool := false) : Read ByteArray := do
+  let b ← bytes what j upper
   -- bytesMax32: `^0x[0-9a-f]{0,64}$`, at most 32 bytes; here at most `n`.
   if b.size ≤ n then pure b else reject s!"{what}: {b.size} bytes, more than {n}"
 
-/-- A 64-bit number. -/
-def uint64 (what : String) (j : Json) : Read UInt64 :=
-  return (← quantity what 64 j).toUInt64
+/-- A 64-bit number, with uppercase digits only if `upper` allows them. -/
+def uint64 (what : String) (j : Json) (upper : Bool := false) : Read UInt64 :=
+  return (← quantity what 64 j upper).toUInt64
 
 /-- The parameters of a request, which must be a JSON array. -/
 def paramsArray : Json → Read (List Json)

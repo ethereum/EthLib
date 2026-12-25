@@ -365,7 +365,7 @@ theorem hash32_quantityJson_of_lt (what : String) {n : Nat} (hn : n < 2 ^ 252) :
 theorem blockNumberOrTagOrHash_number (what : String) {n : Nat}
     (hn : (hash32 what (quantityJson n)).toOption = none) :
     blockNumberOrTagOrHash what (blockParamJson (.number n)) = .ok (.number n) := by
-  have hu := uint_quantityJson what n
+  have hu := uint_quantityJson (upper := false) what n
   unfold blockNumberOrTagOrHash
   rw [blockParamJson]
   unfold quantityJson at *

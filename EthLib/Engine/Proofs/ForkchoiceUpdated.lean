@@ -662,11 +662,11 @@ theorem forkchoiceStateOfJson_eq_ok_iff {j : Lean.Json} {s : ForkchoiceState} :
           -- The field of the finalized hash holds a value `finalized`.
           fs.lookup "finalizedBlockHash" = some finalized ∧
           -- The value `head` decodes as 32 bytes, the head hash of `s`.
-          fixedBytes "headBlockHash" 32 head = .ok s.headBlockHash ∧
+          fixedBytes "headBlockHash" 32 head true = .ok s.headBlockHash ∧
           -- The value `safe` decodes as 32 bytes, the safe hash of `s`.
-          fixedBytes "safeBlockHash" 32 safe = .ok s.safeBlockHash ∧
+          fixedBytes "safeBlockHash" 32 safe true = .ok s.safeBlockHash ∧
           -- The value `finalized` decodes as 32 bytes, the finalized hash of `s`.
-          fixedBytes "finalizedBlockHash" 32 finalized = .ok s.finalizedBlockHash := by
+          fixedBytes "finalizedBlockHash" 32 finalized true = .ok s.finalizedBlockHash := by
   unfold forkchoiceStateOfJson
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
   constructor
@@ -932,10 +932,11 @@ theorem forkchoiceUpdatedCall_four_of_null {stateJson custody : Lean.Json}
   rw [forkchoiceUpdatedCall_custody decoded, forkchoiceUpdatedCall_of_null]
 
 /-- Attributes without exactly the fields of a version of their structure do not decode at it. -/
-theorem payloadAttributesOfJson_wrong_fields {v : Nat} {j : Lean.Json}
+theorem payloadAttributesOfJson_wrong_fields {v : Nat} {j : Lean.Json} {upper : Bool}
     {fs : List (String × Lean.Json)} (hf : fields "payloadAttributes" j = .ok fs)
     (hx : hasExactly fs (attributesFields v) = false) :
-    payloadAttributesOfJson v j = .error (.invalidParams "payloadAttributes: wrong fields") := by
+    payloadAttributesOfJson v j upper =
+      .error (.invalidParams "payloadAttributes: wrong fields") := by
   simp [payloadAttributesOfJson, hf, hx, bind, Except.bind, Json.invalid, throw, throwThe,
     MonadExceptOf.throw]
 
@@ -946,7 +947,7 @@ theorem payloadAttributesOfVersion_eq_error_iff {version : Nat} {j : Lean.Json}
     {e : EngineError} :
     payloadAttributesOfVersion version j = .error e ↔
       e = .invalidPayloadAttributes ∧
-        ∀ v ∈ attributesVersions version, ∃ e', payloadAttributesOfJson v j = .error e' := by
+        ∀ v ∈ attributesVersions version, ∃ e', payloadAttributesOfJson v j true = .error e' := by
   unfold payloadAttributesOfVersion
   constructor
   · intro h
@@ -956,7 +957,7 @@ theorem payloadAttributesOfVersion_eq_error_iff {version : Nat} {j : Lean.Json}
       cases h
       refine ⟨rfl, fun v hv => ?_⟩
       have := List.findSome?_eq_none_iff.mp hn v hv
-      cases hj : payloadAttributesOfJson v j <;> simp_all [Except.toOption]
+      cases hj : payloadAttributesOfJson v j true <;> simp_all [Except.toOption]
   · rintro ⟨rfl, h⟩
     split
     · next a ha =>
@@ -1369,10 +1370,11 @@ private theorem isSome_sinceValue {f fork : Fork} {α : Type} (x : Since f fork 
 
 /-- The decoder of a version reads back the JSON of attributes at a fork of that version. -/
 private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttributes fork) {v : Nat}
+    {upper : Bool}
     -- Version `v` of the structure is that of the attributes at `fork`.
     (hv : attributesForkOfVersion v = attributesForkAt fork) :
     -- The decoder of version `v` reads the JSON of `a` back as attributes `c`.
-    ∃ c, payloadAttributesOfJson v (payloadAttributesJson a) = .ok c ∧
+    ∃ c, payloadAttributesOfJson v (payloadAttributesJson a) upper = .ok c ∧
       -- The timestamp of `c` is that of `a`.
       c.timestamp = a.timestamp ∧
       -- The RANDAO mix of `c` is that of `a`.
@@ -1400,7 +1402,7 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
   have r3 : field "payloadAttributes" fs "suggestedFeeRecipient" =
       .ok (dataJson a.suggestedFeeRecipient.toList) :=
     field_of_perm hp hd (by simp [attributePairs])
-  have o1 : optionalField fs "withdrawals" (array "withdrawals" withdrawal) =
+  have o1 : optionalField fs "withdrawals" (array "withdrawals" (withdrawal (upper := upper))) =
       Except.ok (sinceValue a.withdrawals) := by
     unfold optionalField
     rw [lk, attributePairs_lookup_withdrawals]
@@ -1410,7 +1412,8 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
       simp only [Option.map_some]
       rw [Execution.Rpc.array_withdrawal_listJson]
       rfl
-  have o2 : optionalField fs "parentBeaconBlockRoot" (fixedBytes "parentBeaconBlockRoot" 32) =
+  have o2 : optionalField fs "parentBeaconBlockRoot"
+      (fixedBytes "parentBeaconBlockRoot" 32 (upper := upper)) =
       Except.ok (sinceValue a.parentBeaconBlockRoot) := by
     unfold optionalField
     rw [lk, attributePairs_lookup_beacon]
@@ -1420,7 +1423,7 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
       simp only [Option.map_some]
       rw [fixedBytes_dataJson]
       rfl
-  have o3 : optionalField fs "slotNumber" (uint64 "slotNumber") =
+  have o3 : optionalField fs "slotNumber" (uint64 "slotNumber" (upper := upper)) =
       Except.ok (sinceValue a.slotNumber) := by
     unfold optionalField
     rw [lk, attributePairs_lookup_slot]
@@ -1430,7 +1433,7 @@ private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttribute
       simp only [Option.map_some]
       rw [uint64_toDigits]
       rfl
-  have o4 : optionalField fs "targetGasLimit" (uint64 "targetGasLimit") =
+  have o4 : optionalField fs "targetGasLimit" (uint64 "targetGasLimit" (upper := upper)) =
       Except.ok (sinceValue a.targetGasLimit) := by
     unfold optionalField
     rw [lk, attributePairs_lookup_target]
@@ -1513,7 +1516,7 @@ theorem payloadAttributesOfVersion_json {fork : Fork} (a : PayloadAttributes for
     ∃ b, payloadAttributesOfVersion version (payloadAttributesJson a) = .ok b ∧
       PayloadAttributes.atFork b fork = some a := by
   obtain ⟨v, hmem, hv⟩ := takes
-  obtain ⟨c, hc, e1, e2, e3, e4, e5, e6, e7⟩ := payloadAttributesOfJson_json a hv
+  obtain ⟨c, hc, e1, e2, e3, e4, e5, e6, e7⟩ := payloadAttributesOfJson_json (upper := true) a hv
   refine ⟨⟨attributesForkOfVersion v, c⟩, ?_,
     atFork_eq_some a ⟨attributesForkOfVersion v, c⟩ hv e1 e2 e3 e4 e5 e6 e7⟩
   unfold payloadAttributesOfVersion
@@ -1534,7 +1537,7 @@ theorem payloadAttributesOfVersion_json {fork : Fork} (a : PayloadAttributes for
         · simp only [hasExactly, Bool.and_eq_true, beq_iff_eq] at hex h
           simp [attributesFields, attributesFieldsV1, attributesFieldsV2] at hex h
           omega
-      have hfail := payloadAttributesOfJson_wrong_fields (v := 1)
+      have hfail := payloadAttributesOfJson_wrong_fields (v := 1) (upper := true)
         (j := payloadAttributesJson a) (by rw [payloadAttributesJson_eq]; exact hfs) hne
       simp [attributesVersions, List.findSome?, hfail, hc, Except.toOption]
   · have hl : attributesVersions version = [version] := by
@@ -1756,8 +1759,9 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
           Json.payloadStatusOfJson status = .ok (s, e)) ∧
         -- The status is valid, invalid or syncing.
         (s.status = .valid ∨ s.status = .invalid ∨ s.status = .syncing) ∧
-        -- The payload ID is `0x` and the 16 lowercase hex digits of `id`, or absent for none.
-        fs.lookup "payloadId" = id.map fun i => .str (hexString i.toList) := by
+        -- The payload ID is absent for none, else it lowercases to `0x` and the 16 digits of `id`.
+        Option.Rel (fun j i => Serialization.JsonRpc.CaseFoldsTo j (.str (hexString i.toList)))
+          (fs.lookup "payloadId") id := by
   unfold forkchoiceUpdatedResponseOfJson
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
   refine exists_congr fun fs => and_congr_right fun _ => ?_
@@ -1774,8 +1778,8 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
     · rintro ⟨status, hs, ⟨s', e'⟩, hp, h⟩
       by_cases hr : s'.status.restricted = true
       · simp only [hr, ite_true, bind_ok_iff,
-          Json.lift_mapM_eq_ok_iff fun _ _ =>
-            Serialization.JsonRpc.fixedBytes_false_eq_ok_iff] at h
+          Json.lift_mapM_eq_ok_iff_rel fun _ _ =>
+            Serialization.JsonRpc.fixedBytes_true_eq_ok_iff] at h
         obtain ⟨i, hi, h⟩ := h
         cases h
         exact ⟨⟨status, hs, hp⟩, restrictedIff.mp hr, hi⟩
@@ -1787,8 +1791,8 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
     · rintro ⟨⟨status, hs, hp⟩, hr, hi⟩
       refine ⟨status, hs, (s, e), hp, ?_⟩
       simp only [restrictedIff.mpr hr, ite_true, bind_ok_iff,
-        Json.lift_mapM_eq_ok_iff fun _ _ =>
-          Serialization.JsonRpc.fixedBytes_false_eq_ok_iff]
+        Json.lift_mapM_eq_ok_iff_rel fun _ _ =>
+          Serialization.JsonRpc.fixedBytes_true_eq_ok_iff]
       exact ⟨id, hi, rfl⟩
   -- A member of another name fails with an invalid parameter, never with a response.
   · constructor

@@ -256,10 +256,20 @@ theorem getPayloadBodiesByRangeV2_eq_ok_iff (store : BodyStore) (start count : U
 
 /-- A JSON value reads as a request by hash exactly when it is an array of one array of hashes.
 
-That array holds the hashes in order, each `0x` and 64 lowercase hex digits. -/
+That array holds the hashes in order, each `0x` and 64 hex digits in either case.
+
+Those digits in lowercase are the hex of the hash. -/
 theorem bodiesByHashParams_eq_ok_iff {params : Lean.Json} {hashes : List Hash32} :
     bodiesByHashParams params = .ok hashes ↔
-      params = .arr #[.arr (hashes.map fun h => .str (hexString h.toList)).toArray] := by
+      -- The value holds one item `hs`.
+      ∃ hs, params = .arr #[hs] ∧
+        -- That item is an array of one value per hash, in order.
+        ∃ items : List Lean.Json, hs = .arr items.toArray ∧ items.length = hashes.length ∧
+          -- Each value lowercases to the hex of its hash.
+          ∀ p ∈ items.zip hashes,
+            Serialization.JsonRpc.CaseFoldsTo p.1 (.str (hexString p.2.toList)) := by
+  simp only [← Serialization.JsonRpc.array_fixedBytes_true_eq_ok_iff (what := "hashes")
+    (w := "block hash") (n := 32)]
   cases params with
   | arr items =>
     obtain ⟨xs⟩ := items
@@ -268,8 +278,7 @@ theorem bodiesByHashParams_eq_ok_iff {params : Lean.Json} {hashes : List Hash32}
     | [] => simp [bind, Except.bind, pure, Except.pure]
     | [h] =>
       simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-        ← Serialization.JsonRpc.array_fixedBytes_false_eq_ok_iff (what := "hashes")
-          (w := "block hash")]
+        exists_eq_left']
       simp [bind, Except.bind, pure, Except.pure]
     | _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
   | _ => simp [bodiesByHashParams, Serialization.JsonRpc.paramsArray, bind, Except.bind]
@@ -278,11 +287,14 @@ theorem bodiesByHashParams_eq_ok_iff {params : Lean.Json} {hashes : List Hash32}
 
 The first is the start, and the second is the count.
 
-Each is `0x` and its lowercase hex digits, without leading zeros. -/
+Each is `0x` and its hex digits in either case, without leading zeros.
+
+Those digits in lowercase are the hex digits of the number. -/
 theorem bodiesByRangeParams_eq_ok_iff {params : Lean.Json} {start count : UInt64} :
     bodiesByRangeParams params = .ok { start, count } ↔
-      params = .arr #[Serialization.JsonRpc.quantityJson start.toNat,
-        Serialization.JsonRpc.quantityJson count.toNat] := by
+      ∃ s c, params = .arr #[s, c] ∧
+        Serialization.JsonRpc.CaseFoldsTo s (Serialization.JsonRpc.quantityJson start.toNat) ∧
+        Serialization.JsonRpc.CaseFoldsTo c (Serialization.JsonRpc.quantityJson count.toNat) := by
   cases params with
   | arr items =>
     obtain ⟨xs⟩ := items
@@ -291,27 +303,27 @@ theorem bodiesByRangeParams_eq_ok_iff {params : Lean.Json} {start count : UInt64
     | [] => simp [bind, Except.bind, pure, Except.pure]
     | [_] => simp [bind, Except.bind, pure, Except.pure]
     | [s, c] =>
-      simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-        ← Serialization.JsonRpc.uint64_eq_ok_iff_quantityJson (what := "start")
-          (j := s) (x := start),
-        ← Serialization.JsonRpc.uint64_eq_ok_iff_quantityJson (what := "count")
-          (j := c) (x := count)]
-      cases hs : Serialization.JsonRpc.uint64 "start" s <;>
-        cases hc : Serialization.JsonRpc.uint64 "count" c <;>
+      simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true, and_assoc,
+        exists_and_left, exists_eq_left']
+      rw [← Serialization.JsonRpc.uint64_true_eq_ok_iff (what := "start") (j := s) (x := start),
+        ← Serialization.JsonRpc.uint64_true_eq_ok_iff (what := "count") (j := c) (x := count)]
+      cases hs : Serialization.JsonRpc.uint64 "start" s true <;>
+        cases hc : Serialization.JsonRpc.uint64 "count" c true <;>
         simp [hs, hc, bind, Except.bind, pure, Except.pure]
     | _ :: _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
   | _ => simp [bodiesByRangeParams, Serialization.JsonRpc.paramsArray, bind, Except.bind]
 
 /-- The decoder of a request by hash reads back the hashes that the writer writes. -/
 theorem bodiesByHashParams_json (hashes : List Hash32) :
-    bodiesByHashParams (bodiesByHashParamsJson hashes) = .ok hashes :=
-  bodiesByHashParams_eq_ok_iff.mpr (by
-    simp [bodiesByHashParamsJson, Serialization.JsonRpc.listJson, Serialization.JsonRpc.dataJson])
+    bodiesByHashParams (bodiesByHashParamsJson hashes) = .ok hashes := by
+  simp [bodiesByHashParams, bodiesByHashParamsJson, Serialization.JsonRpc.paramsArray,
+    Serialization.JsonRpc.array_fixedBytes_listJson, bind, Except.bind, pure, Except.pure]
 
 /-- The decoder of a request by range reads back the start and the count that the writer writes. -/
 theorem bodiesByRangeParams_json (start count : UInt64) :
     bodiesByRangeParams (bodiesByRangeParamsJson start count) = .ok { start, count } :=
-  bodiesByRangeParams_eq_ok_iff.mpr rfl
+  bodiesByRangeParams_eq_ok_iff.mpr ⟨_, _, rfl, Serialization.JsonRpc.caseFoldsTo_quantityJson _,
+    Serialization.JsonRpc.caseFoldsTo_quantityJson _⟩
 
 /-! ## The answer as JSON -/
 

@@ -106,6 +106,21 @@ def test_v2_access_list() -> None:
     assert _by_hash(2, [_hash(5), _hash(9)]) == [expected[4], B9 | {"blockAccessList": None}]
 
 
+def test_uppercase_hex() -> None:
+    """Hashes and numbers in uppercase hex read as in lowercase, as the Engine encoding allows."""
+    unknown = "0x" + "AB" * 32
+    by_hash = [[unknown, "0x" + _hash(3).hex().upper()]]
+    assert engine.get_payload_bodies(STORE, LATEST, "engine_getPayloadBodiesByHashV1", by_hash) == [
+        None,
+        B3,
+    ]
+    # A count of 0xA, which is 10, past the latest block 5.
+    by_range = ["0x1", "0xA"]
+    assert engine.get_payload_bodies(
+        STORE, LATEST, "engine_getPayloadBodiesByRangeV1", by_range
+    ) == [B1, None, B3, B4, B5]
+
+
 @pytest.mark.parametrize(
     ("start", "count", "message"),
     [(0, 1, "start: below 1"), (1, 0, "count: below 1"), (0, 1000, "start: below 1")],
@@ -143,6 +158,7 @@ def test_request_limit(version: int) -> None:
         ("engine_getPayloadBodiesByHashV1", [_hex(_hash(1))], "hashes: not an array"),
         ("engine_getPayloadBodiesByRangeV1", ["0x1"], "params: got 1, expected 2"),
         ("engine_getPayloadBodiesByRangeV2", ["0x1", "0x01"], "count: leading zero"),
+        ("engine_getPayloadBodiesByRangeV1", ["0x1", "0x0A"], "count: leading zero"),
         ("engine_getPayloadBodiesByRangeV1", ["0x1", "0x10000000000000000"], "count: above 2^64"),
     ],
 )

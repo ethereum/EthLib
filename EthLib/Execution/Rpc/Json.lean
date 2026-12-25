@@ -15,12 +15,14 @@ Sources, at commit `074c220` of execution-apis:
 - the JSON-RPC schema [`Withdrawal`][wrpc]: the same fields, with a 64-bit amount in Gwei
 - the pattern of [`hash32`][types], which a versioned hash has in the [transaction][tx] schema
 - the same pattern in the [Engine schema][payload] of the parameters of `engine_newPayload`
+- the [encoding][encoding] of the Engine API, which also allows uppercase digits
 
 [wv1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#withdrawalv1
 [wrpc]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml
 [types]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml
 [tx]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/transaction.yaml
 [payload]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/methods/payload.yaml
+[encoding]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding
 -/
 
 @[expose] public section
@@ -34,17 +36,19 @@ open EthLib.Cryptography.Kzg (VersionedHash)
 
 /-- A withdrawal, with exactly its four fields.
 
-Both sources bound the amount at 64 bits. -/
-def withdrawal (j : Json) : Read Withdrawal := do
+Both sources bound the amount at 64 bits.
+
+Its numbers take uppercase digits only when `upper` allows them, as the Engine encoding does. -/
+def withdrawal (j : Json) (upper : Bool := false) : Read Withdrawal := do
   let fs ← fields "withdrawal" j
   -- An object with exactly four fields: the index, the validator index, the address, the amount.
   unless hasExactly fs ["index", "validatorIndex", "address", "amount"] do
     reject "withdrawal: wrong fields"
   return {
-    index := ← uint64 "index" (← field "withdrawal" fs "index")
-    validatorIndex := ← uint64 "validatorIndex" (← field "withdrawal" fs "validatorIndex")
+    index := ← uint64 "index" (← field "withdrawal" fs "index") upper
+    validatorIndex := ← uint64 "validatorIndex" (← field "withdrawal" fs "validatorIndex") upper
     address := ← address "address" (← field "withdrawal" fs "address")
-    amount := ← uint64 "amount" (← field "withdrawal" fs "amount") }
+    amount := ← uint64 "amount" (← field "withdrawal" fs "amount") upper }
 
 /-- A withdrawal as the JSON-RPC APIs write it.
 
@@ -55,12 +59,14 @@ def withdrawalJson (w : Withdrawal) : Json :=
     ("validatorIndex", quantityJson w.validatorIndex.toNat),
     ("address", dataJson w.address.toList), ("amount", quantityJson w.amount.toNat)]
 
-/-- A versioned hash of EIP-4844: exactly 32 bytes, in lowercase hex.
+/-- A versioned hash of EIP-4844: exactly 32 bytes, in lowercase hex unless `upper` allows `A-F`.
 
 The version byte is not checked here. -/
-def versionedHash (what : String) (j : Json) : Read VersionedHash :=
+def versionedHash (what : String) (j : Json) (upper : Bool := false) : Read VersionedHash :=
   -- `hash32`: `0x`, then 64 lowercase hex digits, as `^0x[0-9a-f]{64}$` asks.
-  VersionedHash.mk <$> fixedBytes what 32 j
+  --
+  -- The Engine encoding allows `A-F` as well.
+  VersionedHash.mk <$> fixedBytes what 32 j upper
 
 /-- A versioned hash as JSON: `0x`, then its 32 bytes in lowercase hex. -/
 def versionedHashJson (h : VersionedHash) : Json := dataJson h.bytes.toList

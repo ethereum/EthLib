@@ -56,12 +56,15 @@ theorem transitionConfigurationOfJson_eq_ok_iff {j : Lean.Json} {c : TransitionC
         -- Those members are the three below, each once, and no other member occurs.
         hasExactly fs ["terminalTotalDifficulty", "terminalBlockHash", "terminalBlockNumber"] =
           true ∧
-        -- The total difficulty is `0x` and its lowercase hex digits without leading zeros.
-        fs.lookup "terminalTotalDifficulty" = some (quantityJson c.terminalTotalDifficulty.toNat) ∧
-        -- The block hash is `0x` and 64 lowercase hex digits, two for each of its 32 bytes.
-        fs.lookup "terminalBlockHash" = some (.str (hexString c.terminalBlockHash.toList)) ∧
-        -- The block number is `0x` and its lowercase hex digits without leading zeros.
-        fs.lookup "terminalBlockNumber" = some (quantityJson c.terminalBlockNumber.toNat) := by
+        -- The three members hold the values `t`, `h` and `n`.
+        ∃ t h n, fs.lookup "terminalTotalDifficulty" = some t ∧
+          fs.lookup "terminalBlockHash" = some h ∧ fs.lookup "terminalBlockNumber" = some n ∧
+          -- In lowercase, `t` is `0x` and the hex digits of the total difficulty, no leading zero.
+          CaseFoldsTo t (quantityJson c.terminalTotalDifficulty.toNat) ∧
+          -- In lowercase, `h` is `0x` and the 64 hex digits of the block hash.
+          CaseFoldsTo h (.str (hexString c.terminalBlockHash.toList)) ∧
+          -- In lowercase, `n` is `0x` and the hex digits of the block number, no leading zero.
+          CaseFoldsTo n (quantityJson c.terminalBlockNumber.toNat) := by
   unfold transitionConfigurationOfJson transitionConfigurationFields
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
   refine exists_congr fun fs => and_congr_right fun _ => ?_
@@ -69,19 +72,17 @@ theorem transitionConfigurationOfJson_eq_ok_iff {j : Lean.Json} {c : TransitionC
       ["terminalTotalDifficulty", "terminalBlockHash", "terminalBlockNumber"] = true
   · rw [and_iff_right hex]
     simp only [hex, ↓reduceIte, bind_ok_iff, Json.liftM_eq_ok_iff, field_eq_ok_iff,
-      quantity_eq_ok_iff, fixedBytes_false_eq_ok_iff, uint64_eq_ok_iff_quantityJson,
-          pure, Except.pure,
-      Except.ok.injEq]
+      quantity_true_eq_ok_iff, fixedBytes_true_eq_ok_iff, uint64_true_eq_ok_iff, pure,
+      Except.pure, Except.ok.injEq]
     obtain ⟨t, h, n⟩ := c
     constructor
-    · rintro ⟨_, ht, v, ⟨hv, rfl⟩, _, hh, h, rfl, _, hn, n, rfl, he⟩
+    · rintro ⟨jt, ht, v, ⟨hv, hct⟩, jh, hh, h, hch, jn, hn, n, hcn, he⟩
       simp only [TransitionConfiguration.mk.injEq] at he
       obtain ⟨rfl, rfl, rfl⟩ := he
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hv]
-      exact ⟨ht, hh, hn⟩
-    · rintro ⟨ht, hh, hn⟩
-      exact ⟨_, ht, t.toNat, ⟨t.isLt, rfl⟩, _, hh, h, rfl, _, hn, n, rfl,
-        by simp⟩
+      exact ⟨jt, jh, jn, ht, hh, hn, hct, hch, hcn⟩
+    · rintro ⟨jt, jh, jn, ht, hh, hn, hct, hch, hcn⟩
+      exact ⟨jt, ht, t.toNat, ⟨t.isLt, hct⟩, jh, hh, h, hch, jn, hn, n, hcn, by simp⟩
   -- Any other set of members fails with an invalid parameter, never with a configuration.
   · simp only [hex, Bool.false_eq_true, ↓reduceIte]
     simp [bind, Except.bind]

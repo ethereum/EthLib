@@ -106,13 +106,16 @@ def transitionConfigurationOfJson (j : Json) : Decode TransitionConfiguration :=
     --
     -- Step 7: while it is not decided, both layers send `2^256 - 2^10`, below `2^256`.
     terminalTotalDifficulty := BitVec.ofNat 256
-      (← quantity "terminalTotalDifficulty" 256 (← get "terminalTotalDifficulty"))
+      (← quantity "terminalTotalDifficulty" 256 (← get "terminalTotalDifficulty")
+        (upper := true))
     -- `terminalBlockHash`, `DATA` of 32 bytes.
-    terminalBlockHash := ← fixedBytes "terminalBlockHash" 32 (← get "terminalBlockHash")
+    terminalBlockHash :=
+      ← fixedBytes "terminalBlockHash" 32 (← get "terminalBlockHash") (upper := true)
     -- `terminalBlockNumber`, a `QUANTITY` of 64 bits.
     --
     -- Step 6: the consensus node may send `0`, and the decoder accepts it.
-    terminalBlockNumber := ← uint64 "terminalBlockNumber" (← get "terminalBlockNumber") }
+    terminalBlockNumber :=
+      ← uint64 "terminalBlockNumber" (← get "terminalBlockNumber") (upper := true) }
 
 /-- The parameters of the request as JSON: the configuration of the consensus node alone. -/
 def exchangeTransitionConfigurationParamsJson (c : TransitionConfiguration) : Json :=

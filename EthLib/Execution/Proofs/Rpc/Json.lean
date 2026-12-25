@@ -12,6 +12,8 @@ A withdrawal reads exactly from an object with exactly its four fields, each of 
 The writer of withdrawals writes what the reader reads back, alone or in a list.
 
 A versioned hash reads exactly from the hex string of its bytes, which its writer writes.
+
+With uppercase allowed, as in the Engine API, it reads from any text that lowercases to its hex.
 -/
 
 public section
@@ -22,9 +24,9 @@ open EthLib.Base
 open EthLib.Serialization.JsonRpc
 
 /-- A withdrawal decodes exactly when its object holds exactly its four fields. -/
-theorem withdrawal_eq_ok_iff {j : Lean.Json} {w : Blocks.Withdrawal} :
+theorem withdrawal_eq_ok_iff {j : Lean.Json} {upper : Bool} {w : Blocks.Withdrawal} :
     -- The reader gives the withdrawal `w` exactly when the facts below hold.
-    withdrawal j = .ok w ↔
+    withdrawal j upper = .ok w ↔
       -- The value is an object with the members `fs`.
       ∃ fs, fields "withdrawal" j = .ok fs ∧
         -- The members are exactly the index, the validator index, the address and the amount.
@@ -38,13 +40,13 @@ theorem withdrawal_eq_ok_iff {j : Lean.Json} {w : Blocks.Withdrawal} :
           -- The member `amount` holds the value `amount`.
           fs.lookup "amount" = some amount ∧
           -- The index decodes as a 64-bit number, which is the index of `w`.
-          uint64 "index" index = .ok w.index ∧
+          uint64 "index" index upper = .ok w.index ∧
           -- The validator index decodes as a 64-bit number, which is that of `w`.
-          uint64 "validatorIndex" validator = .ok w.validatorIndex ∧
+          uint64 "validatorIndex" validator upper = .ok w.validatorIndex ∧
           -- The address decodes as 20 bytes, which are the address of `w`.
           address "address" recipient = .ok w.address ∧
           -- The amount decodes as a 64-bit number, which is the amount of `w`.
-          uint64 "amount" amount = .ok w.amount := by
+          uint64 "amount" amount upper = .ok w.amount := by
   unfold withdrawal
   simp only [bind_ok_iff]
   constructor
@@ -66,8 +68,8 @@ theorem withdrawal_eq_ok_iff {j : Lean.Json} {w : Blocks.Withdrawal} :
     exact ⟨i, hl1, _, hf1, v, hl2, _, hf2, a, hl3, _, hf3, m, hl4, _, hf4, rfl⟩
 
 /-- The decoder of withdrawals reads back the object that the encoder writes for a withdrawal. -/
-theorem withdrawal_withdrawalJson (w : Blocks.Withdrawal) :
-    withdrawal (withdrawalJson w) = .ok w := by
+theorem withdrawal_withdrawalJson {upper : Bool} (w : Blocks.Withdrawal) :
+    withdrawal (withdrawalJson w) upper = .ok w := by
   let pairs : List (String × Lean.Json) := [
     ("index", quantityJson w.index.toNat), ("validatorIndex", quantityJson w.validatorIndex.toNat),
     ("address", dataJson w.address.toList), ("amount", quantityJson w.amount.toNat)]
@@ -80,13 +82,14 @@ theorem withdrawal_withdrawalJson (w : Blocks.Withdrawal) :
     uint64_toDigits _ _, uint64_toDigits _ _, fixedBytes_hexString _ 20 _ true, uint64_toDigits _ _⟩
 
 /-- The decoder of lists of withdrawals reads back the encoding of any list of withdrawals. -/
-theorem array_withdrawal_listJson (what : String) (ws : List Blocks.Withdrawal) :
-    array what withdrawal (listJson withdrawalJson ws) = .ok ws :=
+theorem array_withdrawal_listJson {upper : Bool} (what : String) (ws : List Blocks.Withdrawal) :
+    array what (withdrawal · upper) (listJson withdrawalJson ws) = .ok ws :=
   array_listJson_of what withdrawal_withdrawalJson ws
 
 /-- The decoder of versioned hashes reads back the encoding of any versioned hash. -/
-theorem versionedHash_versionedHashJson (what : String) (h : Cryptography.Kzg.VersionedHash) :
-    versionedHash what (versionedHashJson h) = .ok h := by
+theorem versionedHash_versionedHashJson {upper : Bool} (what : String)
+    (h : Cryptography.Kzg.VersionedHash) :
+    versionedHash what (versionedHashJson h) upper = .ok h := by
   rw [versionedHash, versionedHashJson, fixedBytes_dataJson]
   rfl
 
@@ -106,9 +109,31 @@ theorem array_versionedHash_eq_ok_iff {what w : String} {j : Lean.Json}
       j = .arr (l.map fun h => .str (hexString h.bytes.toList)).toArray :=
   array_eq_ok_iff_of fun _ _ => versionedHash_eq_ok_iff
 
+/-- A versioned hash decodes with uppercase digits exactly from a text that lowercases to its hex.
+
+That text is `0x` and 64 hex digits in either case, whose lowercase forms encode its bytes. -/
+theorem versionedHash_true_eq_ok_iff {what : String} {j : Lean.Json}
+    {h : Cryptography.Kzg.VersionedHash} :
+    versionedHash what j true = .ok h ↔ CaseFoldsTo j (.str (hexString h.bytes.toList)) := by
+  obtain ⟨b⟩ := h
+  rw [versionedHash, ← fixedBytes_true_eq_ok_iff (what := what)]
+  cases fixedBytes what 32 j true <;>
+    simp [Functor.map, Except.map, Cryptography.Kzg.VersionedHash.mk.injEq]
+
+/-- A list of versioned hashes decodes with uppercase digits exactly from such an array.
+
+The array has one item per hash, in order, that lowercases to the hex of the hash. -/
+theorem array_versionedHash_true_eq_ok_iff {what w : String} {j : Lean.Json}
+    {l : List Cryptography.Kzg.VersionedHash} :
+    array what (versionedHash w · true) j = .ok l ↔ ∃ items : List Lean.Json,
+      j = .arr items.toArray ∧ items.length = l.length ∧
+        ∀ p ∈ items.zip l, CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList)) :=
+  array_eq_ok_iff_of_rel fun _ _ => versionedHash_true_eq_ok_iff
+
 /-- The decoder of lists of versioned hashes reads back the encoding of any list of them. -/
-theorem array_versionedHash_listJson (what w : String) (hs : List Cryptography.Kzg.VersionedHash) :
-    array what (versionedHash w) (listJson versionedHashJson hs) = .ok hs :=
+theorem array_versionedHash_listJson {upper : Bool} (what w : String)
+    (hs : List Cryptography.Kzg.VersionedHash) :
+    array what (versionedHash w · upper) (listJson versionedHashJson hs) = .ok hs :=
   array_listJson_of what (versionedHash_versionedHashJson w) hs
 
 end EthLib.Execution.Rpc

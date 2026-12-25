@@ -30,6 +30,7 @@ namespace EthLib.Engine
 open EthLib.Base
 open EthLib.Cryptography.Kzg
 open EthLib.Cryptography.Kzg.Constants
+open EthLib.Serialization.JsonRpc (CaseFoldsTo)
 
 /-! ## The bitarray -/
 
@@ -585,7 +586,9 @@ theorem getBlobsV4_congr {pool pool' : BlobPool} {hashes hashes' : List Versione
 
 /-! ## The parameters as JSON -/
 
-/-- A JSON value reads as the parameters of a version exactly when it is the array below. -/
+/-- A JSON value reads as the parameters of a version exactly when it is the array below.
+
+Its hex digits may be in either case, as the Engine API reads them. -/
 theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : List VersionedHash}
     -- A bitarray of cell indices, or none.
     {bits : Option CellBitarray} :
@@ -594,13 +597,25 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
       .ok { versionedHashes := hashes, indicesBitarray := bits } ↔
       -- The version is less than 4, and no bitarray is returned.
       version < 4 ∧ bits = none ∧
-          -- The value holds one item: the hashes in order, each `0x` and 64 lowercase hex digits.
-          params = .arr #[.arr (hashes.map fun h => .str (hexString h.bytes.toList)).toArray] ∨
+          -- The value holds one item `hs`.
+          (∃ hs, params = .arr #[hs] ∧
+            -- That item is an array of one value per hash, in order.
+            ∃ items : List Lean.Json, hs = .arr items.toArray ∧ items.length = hashes.length ∧
+              -- Each is `0x` and 64 hex digits in either case, whose lowercase forms are the hash.
+              ∀ p ∈ items.zip hashes, CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList))) ∨
         -- Or the version is at least 4, and a bitarray `b` is returned.
         4 ≤ version ∧ ∃ b, bits = some b ∧
-          -- The value holds that array of hashes, then `b` as `0x` and 32 lowercase hex digits.
-          params = .arr #[.arr (hashes.map fun h => .str (hexString h.bytes.toList)).toArray,
-            .str (hexString b.toList)] := by
+          -- The value holds two items: `hs`, then `bj`.
+          ∃ hs bj, params = .arr #[hs, bj] ∧
+            -- The item `hs` is an array of the hashes, written as above.
+            (∃ items : List Lean.Json, hs = .arr items.toArray ∧ items.length = hashes.length ∧
+              ∀ p ∈ items.zip hashes, CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList))) ∧
+            -- The item `bj` is `0x` and 32 hex digits in either case, which lowercase to `b`.
+            CaseFoldsTo bj (.str (hexString b.toList)) := by
+  simp only [← Execution.Rpc.array_versionedHash_true_eq_ok_iff (what := "hashes")
+      (w := "versioned hash"),
+    ← Serialization.JsonRpc.fixedBytes_true_eq_ok_iff (what := "indices_bitarray")
+      (n := CELL_BITARRAY_BYTES)]
   have count : decide (getBlobsParamCount version = 2) = decide (4 ≤ version) := by
     unfold getBlobsParamCount
     by_cases hv : 4 ≤ version <;> simp [hv]
@@ -614,26 +629,22 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
       | [] => simp [bind, Except.bind, pure, Except.pure]
       | [_] => simp [bind, Except.bind, pure, Except.pure]
       | [h, b] =>
-        simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-          ← Execution.Rpc.array_versionedHash_eq_ok_iff (what := "hashes")
-            (w := "versioned hash")]
+        simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true, and_assoc,
+          exists_and_left, exists_eq_left']
         cases hh : Serialization.JsonRpc.array "hashes"
-          (Execution.Rpc.versionedHash "versioned hash") h <;>
+          (Execution.Rpc.versionedHash "versioned hash" · true) h <;>
           cases hb : Serialization.JsonRpc.fixedBytes "indices_bitarray"
-              CELL_BITARRAY_BYTES b false <;>
+              CELL_BITARRAY_BYTES b true <;>
           cases bits <;>
-          simp [hh, hb, bind, Except.bind, pure, Except.pure,
-            ← Serialization.JsonRpc.fixedBytes_false_eq_ok_iff (what := "indices_bitarray")]
+          simp [hh, hb, bind, Except.bind, pure, Except.pure]
       | _ :: _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
     · simp only [hv, decide_false, Nat.not_le.mp hv, false_and, or_false, true_and]
       match xs with
       | [] => simp [bind, Except.bind, pure, Except.pure]
       | [h] =>
-        simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-          ← Execution.Rpc.array_versionedHash_eq_ok_iff (what := "hashes")
-            (w := "versioned hash")]
+        simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true]
         cases hh : Serialization.JsonRpc.array "hashes"
-          (Execution.Rpc.versionedHash "versioned hash") h <;> cases bits <;>
+          (Execution.Rpc.versionedHash "versioned hash" · true) h <;> cases bits <;>
           simp [hh, bind, Except.bind, pure, Except.pure]
       | _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
   | _ => simp [getBlobsParams, Serialization.JsonRpc.paramsArray, bind, Except.bind]
@@ -645,10 +656,19 @@ theorem getBlobsParams_json {version : Nat} (hashes : List VersionedHash)
     (bits : Option CellBitarray) (four : bits.isSome ↔ 4 ≤ version) :
     getBlobsParams version (getBlobsParamsJson hashes bits) =
       .ok { versionedHashes := hashes, indicesBitarray := bits } := by
-  apply getBlobsParams_eq_ok_iff.mpr
-  cases bits <;> simp at four <;>
-    simp [four, getBlobsParamsJson, Serialization.JsonRpc.listJson,
-      Serialization.JsonRpc.dataJson, Execution.Rpc.versionedHashJson]
+  have count : decide (getBlobsParamCount version = 2) = decide (4 ≤ version) := by
+    unfold getBlobsParamCount
+    by_cases hv : 4 ≤ version <;> simp [hv]
+  cases bits with
+  | none =>
+    have hv : ¬ 4 ≤ version := by simpa using four
+    simp [hv, getBlobsParams, getBlobsParamsJson, Serialization.JsonRpc.paramsArray, count,
+      Execution.Rpc.array_versionedHash_listJson, bind, Except.bind, pure, Except.pure]
+  | some b =>
+    have hv : 4 ≤ version := by simpa using four
+    simp [hv, getBlobsParams, getBlobsParamsJson, Serialization.JsonRpc.paramsArray, count,
+      Execution.Rpc.array_versionedHash_listJson, Serialization.JsonRpc.fixedBytes_dataJson,
+      bind, Except.bind, pure, Except.pure]
 
 /-! ## The answer as JSON -/
 
@@ -659,13 +679,13 @@ private theorem proofOfJson_dataJson (p : KZGProof) :
   rw [Serialization.JsonRpc.fixedBytes_dataJson]
   rfl
 
-/-- A proof decodes exactly from the JSON string of its bytes. -/
+/-- A proof decodes exactly from a text that lowercases to the JSON string of its bytes. -/
 private theorem proofOfJson_eq_ok_iff {j : Lean.Json} {p : KZGProof} :
-    proofOfJson j = .ok p ↔ j = .str (hexString p.bytes.toList) := by
+    proofOfJson j = .ok p ↔ CaseFoldsTo j (.str (hexString p.bytes.toList)) := by
   obtain ⟨b⟩ := p
-  rw [← Serialization.JsonRpc.fixedBytes_false_eq_ok_iff (what := "proof") (n := 48)]
+  rw [← Serialization.JsonRpc.fixedBytes_true_eq_ok_iff (what := "proof") (n := 48)]
   unfold proofOfJson
-  rcases h : Serialization.JsonRpc.fixedBytes "proof" 48 j with e | v <;>
+  rcases h : Serialization.JsonRpc.fixedBytes "proof" 48 j true with e | v <;>
     simp [Functor.map, Except.map]
 
 /-- A blob and its proof read back from their JSON. -/
@@ -709,71 +729,76 @@ theorem blobAndProofV2OfJson_json (x : BlobAndProofV2) :
 
 /-- A JSON value reads as a blob and its proof exactly when it is an object of the form below.
 
-A member whose value is `null` counts as absent.
-
-Its other members are `blob` and `proof`, each once.
-
-Each is `0x` and two lowercase hex digits for each of its bytes. -/
+A member whose value is `null` counts as absent. -/
 theorem blobAndProofV1OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV1} :
     blobAndProofV1OfJson j = .ok x ↔
+      -- The value is an object with the members `fs`.
       ∃ fs, Serialization.JsonRpc.fields "blobAndProof" j = .ok fs ∧
+        -- Its members are `blob` and `proof`, each once.
         Serialization.JsonRpc.hasExactly fs ["blob", "proof"] = true ∧
-        fs.lookup "blob" = some (.str (hexString x.blob.toList)) ∧
-        fs.lookup "proof" = some (.str (hexString x.proof.bytes.toList)) := by
+        -- The blob is hex in either case, which lowercases to the hex of the blob.
+        (∃ blob, fs.lookup "blob" = some blob ∧
+          CaseFoldsTo blob (.str (hexString x.blob.toList))) ∧
+        -- The proof is hex in either case, which lowercases to the hex of the proof.
+        ∃ proof, fs.lookup "proof" = some proof ∧
+          CaseFoldsTo proof (.str (hexString x.proof.bytes.toList)) := by
   unfold blobAndProofV1OfJson
   simp only [bind_ok_iff]
   refine exists_congr fun fs => and_congr_right fun _ => ?_
   by_cases hex : Serialization.JsonRpc.hasExactly fs ["blob", "proof"] = true
   · rw [and_iff_right hex]
     simp only [hex, ↓reduceIte, bind_ok_iff, Serialization.JsonRpc.field_eq_ok_iff,
-      Serialization.JsonRpc.fixedBytes_false_eq_ok_iff, proofOfJson_eq_ok_iff, pure, Except.pure,
+      Serialization.JsonRpc.fixedBytes_true_eq_ok_iff, proofOfJson_eq_ok_iff, pure, Except.pure,
       Except.ok.injEq]
     obtain ⟨blob, proof⟩ := x
     constructor
-    · rintro ⟨_, hb, blob, rfl, _, hp, proof, rfl, he⟩
+    · rintro ⟨jb, hb, blob, hcb, jp, hp, proof, hcp, he⟩
       cases he
-      exact ⟨hb, hp⟩
-    · rintro ⟨hb, hp⟩
-      exact ⟨_, hb, blob, rfl, _, hp, proof, rfl, rfl⟩
+      exact ⟨⟨jb, hb, hcb⟩, jp, hp, hcp⟩
+    · rintro ⟨⟨jb, hb, hcb⟩, jp, hp, hcp⟩
+      exact ⟨jb, hb, blob, hcb, jp, hp, proof, hcp, rfl⟩
   -- Any other set of members fails, never with a blob.
   · simp [hex, bind, Except.bind, Serialization.JsonRpc.reject]
 
 /-- A JSON value reads as a blob and its cell proofs exactly when it is an object of the form below.
 
-A member whose value is `null` counts as absent.
-
-Its other members are `blob` and `proofs`, each once.
-
-The blob is `0x` and two lowercase hex digits for each of its bytes.
-
-The proofs are an array of one proof per cell, each written in the same way. -/
+A member whose value is `null` counts as absent. -/
 theorem blobAndProofV2OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV2} :
     blobAndProofV2OfJson j = .ok x ↔
+      -- The value is an object with the members `fs`.
       ∃ fs, Serialization.JsonRpc.fields "blobAndProof" j = .ok fs ∧
+        -- Its members are `blob` and `proofs`, each once.
         Serialization.JsonRpc.hasExactly fs ["blob", "proofs"] = true ∧
-        fs.lookup "blob" = some (.str (hexString x.blob.toList)) ∧
-        fs.lookup "proofs" =
-          some (.arr (x.proofs.toList.map fun p => .str (hexString p.bytes.toList)).toArray) := by
+        -- The blob is hex in either case, which lowercases to the hex of the blob.
+        (∃ blob, fs.lookup "blob" = some blob ∧
+          CaseFoldsTo blob (.str (hexString x.blob.toList))) ∧
+        -- The proofs are an array of one item per cell proof.
+        ∃ proofs, fs.lookup "proofs" = some proofs ∧
+          ∃ items : List Lean.Json, proofs = .arr items.toArray ∧
+            items.length = x.proofs.toList.length ∧
+            -- Each item lowercases to the hex of its proof.
+            ∀ p ∈ items.zip x.proofs.toList,
+              CaseFoldsTo p.1 (.str (hexString p.2.bytes.toList)) := by
   unfold blobAndProofV2OfJson
   simp only [bind_ok_iff]
   refine exists_congr fun fs => and_congr_right fun _ => ?_
   by_cases hex : Serialization.JsonRpc.hasExactly fs ["blob", "proofs"] = true
   · rw [and_iff_right hex]
     simp only [hex, ↓reduceIte, bind_ok_iff, Serialization.JsonRpc.field_eq_ok_iff,
-      Serialization.JsonRpc.fixedBytes_false_eq_ok_iff,
-      Serialization.JsonRpc.array_eq_ok_iff_of fun _ _ => proofOfJson_eq_ok_iff]
+      Serialization.JsonRpc.fixedBytes_true_eq_ok_iff,
+      Serialization.JsonRpc.array_eq_ok_iff_of_rel fun _ _ => proofOfJson_eq_ok_iff]
     obtain ⟨blob, proofs⟩ := x
     constructor
-    · rintro ⟨_, hb, blob, rfl, _, hp, l, rfl, v, made, h⟩
+    · rintro ⟨jb, hb, blob, hcb, jp, hp, l, ⟨items, rfl, hlen, hall⟩, v, made, h⟩
       simp only [pure, Except.pure, Except.ok.injEq, BlobAndProofV2.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       -- Only a count of one proof per cell reads, and it keeps the proofs.
       have same : l = v.toArray.toList := by
         simpa using congrArg Array.toList (exactArray_eq_ok_iff.mp made).symm
       subst same
-      exact ⟨hb, hp⟩
-    · rintro ⟨hb, hp⟩
-      refine ⟨_, hb, blob, rfl, _, hp, proofs.toList, rfl, proofs, ?_, rfl⟩
+      exact ⟨⟨jb, hb, hcb⟩, _, hp, items, rfl, hlen, hall⟩
+    · rintro ⟨⟨jb, hb, hcb⟩, jp, hp, items, rfl, hlen, hall⟩
+      refine ⟨jb, hb, blob, hcb, _, hp, proofs.toList, ⟨items, rfl, hlen, hall⟩, proofs, ?_, rfl⟩
       rw [Vector.toArray_toList]
       exact exactArray_toArray proofs _
   -- Any other set of members fails, never with a blob.
@@ -783,11 +808,11 @@ theorem blobAndProofV2OfJson_eq_ok_iff {j : Lean.Json} {x : BlobAndProofV2} :
 private theorem array_nullable_fixedBytes_listJson {n : Nat} (what w : String)
     (l : List (Option (Vector UInt8 n))) :
     Serialization.JsonRpc.array what (Serialization.JsonRpc.nullable
-      (Serialization.JsonRpc.fixedBytes w n))
+      (Serialization.JsonRpc.fixedBytes w n · true))
       (Serialization.JsonRpc.listJson (Serialization.JsonRpc.optionJson
         (Serialization.JsonRpc.dataJson ·.toList)) l) = .ok l :=
   Serialization.JsonRpc.array_listJson_of what (Serialization.JsonRpc.nullable_optionJson
-    (fun v => Serialization.JsonRpc.fixedBytes_dataJson w v false)
+    (fun v => Serialization.JsonRpc.fixedBytes_dataJson w v true)
     (fun _ => Base.Toolchain.Json.isNull_str _)) l
 
 /-- A list of optional proofs reads back from its encoding as data. -/
@@ -893,7 +918,7 @@ theorem blobCellsOfJson_nulls {j : Lean.Json} {x : BlobCellsAndProofsV1}
   · simp [hf, hex, hc, bind, Except.bind] at h
   rcases hc2 : Serialization.JsonRpc.array "blob_cells"
     (Serialization.JsonRpc.nullable
-        (Serialization.JsonRpc.fixedBytes "cell" BYTES_PER_CELL)) cj with
+        (Serialization.JsonRpc.fixedBytes "cell" BYTES_PER_CELL · true)) cj with
     e | cl
   · simp [hf, hex, hc, hc2, bind, Except.bind] at h
   rcases hp : Serialization.JsonRpc.field "blobCells" fs "proofs" with e | pj

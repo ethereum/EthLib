@@ -220,7 +220,7 @@ def getPayload (config : ChainConfig) (setup : TrustedSetup) (store : PayloadSto
 def getPayloadParams (params : Lean.Json) : Json.Decode PayloadId := do
   match ← paramsArray params with
   -- Version 1, request: one parameter, `payloadId`, `DATA` of 8 bytes, in every version.
-  | [id] => fixedBytes "payloadId" 8 id
+  | [id] => fixedBytes "payloadId" 8 id (upper := true)
   -- The source names no error for another count, and EthLib gives `-32602`, invalid params.
   | values => Json.invalid s!"params: got {values.length}, expected 1"
 
@@ -279,11 +279,12 @@ def blobsBundleOfJson (version : Nat) (j : Lean.Json) : Json.Decode BlobsBundle 
   let get := field "blobsBundle" fs
   let bundle : BlobsBundle := {
     -- Each blob is `FIELD_ELEMENTS_PER_BLOB * BYTES_PER_FIELD_ELEMENT = 4096 * 32 = 131072` bytes.
-    blobs := ← array "blobs" (fixedBytes "blob" _) (← get "blobs")
+    blobs := ← array "blobs" (fixedBytes "blob" _ (upper := true)) (← get "blobs")
     -- Each commitment and each proof is 48 bytes.
-    commitments := (← array "commitments" (fixedBytes "commitment" 48)
+    commitments := (← array "commitments" (fixedBytes "commitment" 48 (upper := true))
         (← get "commitments")).map .mk
-    proofs := (← array "proofs" (fixedBytes "proof" 48) (← get "proofs")).map .mk }
+    proofs :=
+      (← array "proofs" (fixedBytes "proof" 48 (upper := true)) (← get "proofs")).map .mk }
   -- The length rules of the version of the bundle.
   unless bundle.lengthsHold version do Json.invalid "blobsBundle: lengths do not match"
   return bundle
@@ -410,7 +411,7 @@ def getPayloadResultOfJson (version : Nat) (fork : Fork) (j : Lean.Json) :
   let (payload, blockAccessList, slotNumber) ←
     resultPayloadOfJson (version = 6) fork (← get "executionPayload")
   -- `blockValue`: a `QUANTITY` of 256 bits.
-  let blockValue ← quantity "blockValue" 256 (← get "blockValue")
+  let blockValue ← quantity "blockValue" 256 (← get "blockValue") (upper := true)
   -- From version 3: `BlobsBundleV1` in versions 3 and 4, and `BlobsBundleV2` from version 5.
   let blobsBundle ← if 3 ≤ version then
     some <$> blobsBundleOfJson (blobsBundleVersion version) (← get "blobsBundle") else pure none
@@ -420,7 +421,8 @@ def getPayloadResultOfJson (version : Nat) (fork : Fork) (j : Lean.Json) :
   else pure none
   -- From version 4: `executionRequests`, an array of `DATA`.
   let executionRequests ← if 4 ≤ version then
-    some <$> array "executionRequests" (bytes "request") (← get "executionRequests")
+    some <$>
+      array "executionRequests" (bytes "request" (upper := true)) (← get "executionRequests")
   else pure none
   -- Version 4, step 2: each element is longer than 1 byte, in ascending order of unique types.
   if let some requests := executionRequests then

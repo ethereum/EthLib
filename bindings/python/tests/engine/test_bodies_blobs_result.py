@@ -76,11 +76,11 @@ def test_blobs_v4_example_nulls() -> None:
 
 
 def test_blobs_uppercase_hex() -> None:
-    """A proof in uppercase hex is not data, whose digits are lowercase."""
+    """A blob and a proof in uppercase hex decode, and the writer writes them in lowercase."""
     result = _blobs("engine_getBlobsV1")
+    result[0]["blob"] = "0x" + result[0]["blob"][2:].upper()
     result[0]["proof"] = "0x" + result[0]["proof"][2:].upper()
-    with raises(engine.EngineError, _invalid("proof: not a hex digit")):
-        engine.read_get_blobs_result("engine_getBlobsV1", result)
+    assert engine.read_get_blobs_result("engine_getBlobsV1", result) == BLOBS["engine_getBlobsV1"]
 
 
 def test_bodies_null_entry() -> None:
