@@ -514,7 +514,7 @@ theorem VoteCoverage.finalized_of_delayed_votes
       else { epoch := getCurrentEpoch last, root } := by
   refine run.finalized_of_delayed_included window apart altair coverage.anchored.same lastSlot late
     rootOk (coverage.included apart) unslashed quorum advanced nextRun anchored.same nextSlot
-    nextRootOk nextStep tail thirdSame thirdSlot rfl ?_ clean enough thirdStep
+    nextRootOk nextStep tail thirdSame thirdSlot ?_ clean enough thirdStep
   -- Keep the epoch step between the two runs in which the second votes can arrive.
   rw [Run.snoc_append_eq]
   intro v member
