@@ -6698,7 +6698,7 @@ Each missed set must hold at most `removed` of the voters' stake at the end of t
 So the theorem charges the missed sets themselves, not the `bound` largest voters as plausible liveness does, and the 2048 ETH limit below does not apply to it.
 The leak premises are otherwise those of `twoThirdsMargin_of_leakRun`, for a leak run within one fork.
 The margin is `forkStakeMargin` at the end of the run, for a window that reaches `e + 1`; it grows with the gap from the end of the run to `e + 1`.
-`quorum_of_forkStakeMargin` then keeps two thirds for the included voters at the end of each epoch.
+`quorum_of_stakeMarginWith_add_newlySlashedStake` then keeps two thirds for the included voters at the end of each epoch.
 This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
 At the end of the leak run the voters need stake of at least `2 * absents.length * threshold + margin + 3 * removed`.
 The theorem needs a run from a genesis state to the end of the leak run and the guard of the drift there.
@@ -6706,6 +6706,12 @@ Take any voter outside at least one of the missed sets.
 It must be active at the end of the leak run and unslashed at the end of `e + 1`.
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
 That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing of a validator active at the end of `e` or of `e + 1` voids the premise.
+`finalized_of_leakRun_included_of_newlySlashedStake` (same file) drops it.
+Instead, the voters' stake must also cover twice a bound on the newly slashed stake (`newlySlashedStake`).
+At the end of `e` and of `e + 1`, that is the stake active and slashed there but not slashed at the end of the leak run.
+`finalized_of_leakRun_included_of_slashingNames` (same file) takes as that bound the validators that the slashings of the runs to `e` and through `e + 1` name, each at the largest effective balance of the preset.
+For an attester slashing it counts the validators in both attestations, not every signer of the first.
+The charge is not tight: a validator active at the end of the leak run already counts in the active stake there, and the mainnet cap of 2048 ETH applies before Electra too.
 The theorem asks nothing at the end of `e` on the voters' activity and slashing.
 Each included voter is active in its epoch, since it attests in a committee of the epoch (`Run.active_of_included`), and a slashed flag never clears.
 `VoteCoverage.included` supplies the two inclusion premises separately under the network and chain conditions below.
