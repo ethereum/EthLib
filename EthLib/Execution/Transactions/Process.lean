@@ -600,9 +600,7 @@ def processTransactionWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExc
 
 /-- Run a transaction that may enter its block, on the block state `block` at `fork`.
 
-It is the run with no observer, in the monad of errors.
-
-From Hegotá it fails, since the rules of that fork are not yet specified here. -/
+It is the run with no observer, in the monad of errors. -/
 def processTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
     (lifted : LiftedRules := {}) : Except EvmError TransactionOutput :=

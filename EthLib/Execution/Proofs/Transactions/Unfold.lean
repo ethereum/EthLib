@@ -119,7 +119,7 @@ theorem processTransaction_unfold
     (block : BlockState) (included : Included) (tx : Transaction)
     -- Take the precompile of each code address, and the rules that a simulation lifts.
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
-    -- From Hegotá the transaction fails, since that fork is not yet specified.
+    -- The transaction runs at the gas meter of its fork.
     processTransaction env block included tx precompiles lifted =
       -- From Glamsterdam it runs with the gas meter of state gas.
       if fork ≥ .glamsterdam then

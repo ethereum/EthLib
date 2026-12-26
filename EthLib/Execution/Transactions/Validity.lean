@@ -33,7 +33,9 @@ Glamsterdam changes the intrinsic gas, the floor and the bounds on the gas limit
 
 These EIPs are in Last Call, so their rules may still change.
 
-Hegotá has no rules of its own here yet, so the exports reject it.
+Hegotá adds no rule here, so it keeps those of Glamsterdam; its frame transactions have their own.
+
+The exports of the intrinsic gas and of the check take Hegotá, and reject PQ.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/

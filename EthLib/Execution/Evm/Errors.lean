@@ -86,7 +86,7 @@ A state that lacks data aborts, and so does an opcode whose instruction is not y
 
 So does a creation whose address has no preimage, which no nonce below 2^256 gives.
 
-So does a transaction at a fork whose rules are not yet specified.
+So does a fork whose rules are not yet specified.
 
 So does a value of the environment that no word holds, and a block hash that the node lacks. -/
 def EvmError.aborts : EvmError → Bool
