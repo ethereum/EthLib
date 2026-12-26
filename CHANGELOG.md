@@ -7343,9 +7343,9 @@ Not yet released.
 
 ### Additions
 
-- In Lean, `FlatState.snapSync` (new, `Execution/Network/SnapFlatState.lean`) applies each block access list and then writes the part downloaded at the new pivot on snap/2.
+- In Lean, on snap/2, `FlatState.snapSync` (new, `Execution/Network/SnapFlatState.lean`) applies each block access list and then writes the part downloaded at the new pivot ([#7346](https://github.com/ethereum/EthLib/pull/7346)).
   `FlatState.writePart` (new, same file) writes the accounts, slots and codes under their hashes and keeps the entries that the part omits.
-  Both operations give the flat state of the result in the ordinary state model (`FlatState.writePart_ofState` and `FlatState.snapSync_ofState`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
+  On the flat state of a state in the model keyed by addresses, both operations give the flat state of the result there (`FlatState.writePart_ofState` and `FlatState.snapSync_ofState`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
   The only other case is a Keccak-256 collision of addresses or of slot keys at one address.
   `findFlatCollisionWithParts` (new, same file) searches the initial state, the parts and the lists together.
   Every pair it returns is a collision (`findFlatCollisionWithParts_valid`, new, same file).

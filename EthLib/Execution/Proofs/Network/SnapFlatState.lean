@@ -10,7 +10,7 @@ import EthLib.Execution.Proofs.State.Tracker
 /-!
 # Proofs: downloads and block access lists on a flat state
 
-Writing downloaded parts between lists gives the flat state of the state after the same moves.
+Lists and downloaded parts, applied under hashes, give the flat state of the state after them.
 
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
 
@@ -18,8 +18,9 @@ The search reads the addresses of the initial state, the downloaded parts and th
 
 At each address, it reads the slot keys of all these states and those that the lists write.
 
-See Synchronization algorithm of [snap][snap], steps 2 to 4.
+See Synchronization Algorithm in [EIP-8189][eip8189] (steps 3 to 6) and [snap][snap] (2 to 4).
 
+[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
 -/
 
@@ -315,7 +316,7 @@ private theorem known_applyAccountChanges
   · rw [ite_eq_right same, ← Std.ExtTreeMap.getD_eq_getD_getElem?] at member
     exact known.slots other key member
 
-/-- Hashing the slot keys of a state keeps the addresses of its storage. -/
+/-- The sets cover each address of the storage, after its slot keys are hashed. -/
 private theorem storage_addresses (known : Known addresses slotKeys state) :
     ∀ a ∈ state.storage.map (fun _ slots => underHashes slots), addresses a :=
   fun a member => known.storage a (by simpa using member)
@@ -453,7 +454,7 @@ variable {part : State}
 
 private abbrev Slots := Std.ExtTreeMap Bytes32 U256
 
-/-- A download changes only the storage at addresses that occur in the part. -/
+/-- Merging slots at each written key gives the merged storage there, and keeps every other key. -/
 private theorem storage_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α]
     -- The outer keys can be addresses or their hashes.
     [DecidableEq α] (base writes : Std.ExtTreeMap α Slots) (address : α) :
@@ -475,11 +476,14 @@ private theorem storage_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.Lawful
   · intro acc a slots other
     rw [getElem?_write, Std.ExtTreeMap.getD_eq_getD_getElem?]
 
-/-- At a downloaded address the node keeps the slots left after the writes, if any. -/
+/-- A download keeps the storage of an omitted address, and what is left at a supplied one. -/
 private theorem storage_writePart (state part : State) (address : Address) :
+    -- The storage at the address after the download.
     (Network.writePart state part).storage[address]? =
       match part.storage[address]? with
+      -- An omitted address keeps its storage.
       | none => state.storage[address]?
+      -- A supplied address keeps the slots left after the writes, if any.
       | some slots =>
         let merged := BlockState.applySlots (state.storage.getD address ∅) slots
         if merged.isEmpty then none else some merged := by
@@ -487,8 +491,12 @@ private theorem storage_writePart (state part : State) (address : Address) :
     Std.ExtTreeSet.toList_eq_nil_iff.mpr rfl, List.foldl_nil, storage_foldl]
 
 /-- Each address and slot after a download was held before it or came from the part. -/
-private theorem known_writePart (known : Known addresses slotKeys state)
+private theorem known_writePart
+    -- The sets cover the held state.
+    (known : Known addresses slotKeys state)
+    -- They also cover the part.
     (download : Known addresses slotKeys part) :
+    -- They cover the state after the download.
     Known addresses slotKeys (Network.writePart state part) := by
   refine { accounts := ?_, storage := ?_, slots := ?_ }
   · intro a member
@@ -563,7 +571,9 @@ private theorem writePart_ofState_of_apart
 
 /-- A download changes a flat state as it changes the state, unless two keys collide. -/
 theorem writePart_ofState (state part : State) :
+    -- Case 1: the node gets the flat state of the state after the download.
     (ofState state).writePart (ofState part) = ofState (Network.writePart state part) ∨
+      -- Case 2: the search over the state and the part returns a Keccak-256 collision.
       ∃ pair, findFlatCollisionWithParts state [part] [] = some pair ∧
         IsCollision keccak256 pair := by
   cases search : findFlatCollisionWithParts state [part] [] with
@@ -574,9 +584,9 @@ theorem writePart_ofState (state part : State) :
 
 /-- Each list and the download that follows it preserve agreement under hashes. -/
 private theorem snapSync_ofState_of_apart
-    -- Distinct addresses have distinct hashes.
+    -- Distinct addresses in the set have distinct hashes.
     (apart : Apart addresses)
-    -- The same holds for slot keys at one address.
+    -- The same holds for slot keys in the set at one address.
     (apartSlots : ∀ a, addresses a → Apart (slotKeys a))
     -- The sets cover the initial state.
     (known : Known addresses slotKeys state)
@@ -598,10 +608,10 @@ private theorem snapSync_ofState_of_apart
 
 /-- Moving the pivot gives the flat state of the state after the moves, or a collision. -/
 theorem snapSync_ofState (held : State) (moves : List (BlockAccessList × State)) :
-    -- Each downloaded part is supplied under hashes, and the lists stay in block order.
+    -- Case 1: the node gets the flat state of the state after the moves.
     (ofState held).snapSync (moves.map fun (bal, part) => (bal, ofState part)) =
         ofState (Network.snapSync held moves) ∨
-      -- The search covers the initial state, all downloaded parts and all list entries together.
+      -- Case 2: the search over the state, the parts and the lists returns a Keccak-256 collision.
       ∃ pair, findFlatCollisionWithParts held (moves.map Prod.snd) (moves.flatMap Prod.fst) =
         some pair ∧ IsCollision keccak256 pair := by
   cases search : findFlatCollisionWithParts held (moves.map Prod.snd) (moves.flatMap Prod.fst) with

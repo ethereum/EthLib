@@ -15367,11 +15367,11 @@ So outside a collision, a node that starts with the flat state of a state ends w
 A node can also write a downloaded part directly under hashes (`FlatState.writePart`, `Execution/Network/SnapFlatState.lean`).
 Each supplied account replaces the one at its hash, even if its code has yet to arrive.
 The node writes each supplied word and keeps the other slots at that address.
-It keeps the supplied codes under their hashes without checking them here.
+It keeps the supplied codes under their hashes without checking them against those hashes.
 `FlatState.snapSync` (same file) applies the list of each block before it writes the part downloaded there.
 
-Writing the flat state of a part gives the flat state of the result of `writePart` (`FlatState.writePart_ofState`, `Execution/Proofs/Network/SnapFlatState.lean`).
-The same holds for `snapSync` over any sequence of moves (`FlatState.snapSync_ofState`, same file).
+Writing the flat state of a part gives the flat state of the state after the download in the model keyed by addresses (`Network.writePart`, `Execution/Network/SnapSync.lean`; `FlatState.writePart_ofState`, `Execution/Proofs/Network/SnapFlatState.lean`).
+The same holds over any sequence of moves, against `Network.snapSync` of that model (`FlatState.snapSync_ofState`, same file).
 The only other case is a collision of two addresses or two slot keys of one address under Keccak-256.
 `findFlatCollisionWithParts` (same file) searches the initial state, all parts and all list entries together.
 So the two keys can come from different downloads.
