@@ -11594,7 +11594,7 @@ The fee-history fork lies between the fork of the newest block and that fork (`B
 The two differ exactly when a fork after the fee-history fork activates by time at that second (`BlockRecord.feeHistoryFork_lt_submissionFork_iff`, `BlockRecord.submissionFork_mem_activations_of_lt`).
 The next base fee per blob gas uses the excess blob gas that the header rule gives to that block, under the blob schedule at the time of the newest block.
 A percentile is a JSON number from 0 to 100, and the list must strictly increase; otherwise the request gets `-32602`.
-Both checks compare the decimal numbers exactly, before any rounding to binary64.
+Both checks compare the decimal numbers exactly, before any rounding to binary64, although the schema calls a percentile a floating point value.
 The range holds the blocks that the node has, so it is shorter than the count when the node holds fewer blocks, as the source allows.
 A count of 0 gives an empty range, whose oldest block follows the newest one, and an unknown newest block gets `-32001`.
 Before London the base fee is 0, so a tip is the whole gas price.

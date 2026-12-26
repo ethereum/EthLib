@@ -81,7 +81,7 @@ def roundEven (n d : Nat) : Nat :=
 
 /-- Round n/d to 53 significant bits, with a spacing of at least one unit of n/d.
 
-The exponent is unbounded above since no binary64 overflow occurs for block gas and p ≤ 100. -/
+The exponent is unbounded above, so a value of 2^1024 or more does not overflow as in binary64. -/
 def roundBinary (n d : Nat) : Nat :=
   -- IEEE 754-2019 §§3.3, 3.6, Table 3.5.
   --
@@ -187,7 +187,7 @@ def sortedTips (r : BlockRecord) : List (Nat × Nat) :=
 
 /-- The tip of a block at each percentile, weighted by gas used, or 0 for an empty block.
 
-The share is of the gas that the receipts of the block record. -/
+The threshold is a percentile of the gas that the receipts of the block record. -/
 def rewards (r : BlockRecord) (ps : List Percentile) : List Nat :=
   ps.map fun p => tipAt p (r.sortedTips.map (·.2)).sum 0 r.sortedTips
 
