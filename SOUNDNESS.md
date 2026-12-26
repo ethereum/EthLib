@@ -15357,17 +15357,26 @@ Such an answer has the first entries from the requested hash on, with the proofs
 If no key follows, it has only the proof of the requested hash (`verifyAccountRange_complete_nil` and `verifyStorageRanges_complete_nil`, same file).
 It can also be a whole trie with no proof (`verifyAccountRange_whole` and `verifyStorageRanges_whole`, same file).
 The parts of several answers at one pivot, written one over the other, are one part of the state (`partOf_writePart`, `Execution/Proofs/Network/SnapSync.lean`).
-So if no answer gives a collision, the answers that a node accepts at a pivot should meet the hypothesis of `agreesOn_snapSync` on its part there.
-No theorem joins them.
-That join needs the root of the pivot header as the state root, and the assumption below in the form that these theorems take.
-`partOf_of_verifyAccountRange` assumes that the state holds no word at an address without an account.
-`agreesOn_snapSync` assumes this of the state of the first pivot, in another form (`EmptyAccountsHoldNoStorage`), and each block from Paris keeps it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
-The transition of the pivot block checks the root in its header, against which the node checks its AccountRange answers.
-At the first pivot, a caller has to know the root.
-The storage root of an account must be the one at the block of the slots.
-A block access list holds no storage root.
-So if a list writes a slot of the account, the node needs the account again before it can check more of its slots.
 `verifyAccountRange_sound` and `verifyStorageRanges_sound` (`Execution/Proofs/Network/SnapRangeBinding.lean`) are about every hash, so they also cover an entry under a hash of no known address.
+
+A node on snap/2 that checks its downloads agrees with its last pivot on the accounts and slots they cover (`agreesOn_snapSync_of_rangeDownload`, `Execution/Proofs/Network/SnapDownload.lean`).
+A Keccak-256 collision can occur in a range check or between the supplied list and the list its block built.
+The assumptions on the chain, the first state, the lists, the wipes and the order of writes are those of `agreesOn_snapSync`.
+The caller supplies the state root of the first pivot.
+Each later download uses the root in the header of the block whose list the node just applied.
+The transition checks that root and keeps empty and absent accounts free of storage (`of_stateTransition`, above, and `emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+
+`RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) records which accounts and words the node takes from accepted answers at one root.
+It allows several answers at a pivot or none.
+Each storage range uses the storage root of an account in an AccountRange answer checked at that pivot.
+The node may hold the account from an earlier pivot, and then takes only that storage root again, without writing the account.
+For example, at pivot P the node downloads account A and the word 7 at slot 5 of A.
+The checked list for P+1 writes 9 there.
+Outside a collision, the node and the state at P+1 agree on 9 even if the node downloads nothing at P+1.
+The list gives no new storage root, so the account answer at P alone cannot justify another download of slots at P+1.
+Outside the range collisions, each download gives the part that `agreesOn_snapSync` needs (`RangeDownload.partOf`, same file).
+Like `partOf_of_verifyAccountRange`, it assumes that the state holds no word at an address without an account.
+The main theorem derives this at each pivot from `EmptyAccountsHoldNoStorage`.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 

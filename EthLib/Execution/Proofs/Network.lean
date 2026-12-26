@@ -14,6 +14,7 @@ public import EthLib.Execution.Proofs.Network.Receipts
 public import EthLib.Execution.Proofs.Network.Session
 public import EthLib.Execution.Proofs.Network.Snap
 public import EthLib.Execution.Proofs.Network.SnapCatchUp
+public import EthLib.Execution.Proofs.Network.SnapDownload
 public import EthLib.Execution.Proofs.Network.SnapFlatState
 public import EthLib.Execution.Proofs.Network.SnapRange
 public import EthLib.Execution.Proofs.Network.SnapRangeBinding

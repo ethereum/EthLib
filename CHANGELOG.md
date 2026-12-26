@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a node on snap/2 agrees with its last pivot on the accounts and slots that its verified downloads cover (`agreesOn_snapSync_of_rangeDownload`, new, `Execution/Proofs/Network/SnapDownload.lean`) ([#7341](https://github.com/ethereum/EthLib/pull/7341)).
+  The node trusts the first root and uses the state root in each later header.
+  A download can combine several accepted answers, including proofs of absence (`RangeDownload`, new, same file).
+  A storage range needs the storage root of an account checked at that pivot.
+  Each download gives a part of the state there, or a range check gives a collision (`RangeDownload.partOf`, new, same file).
+  The collision cases of the range checks and of the block access lists remain.
+  No existing statement changes.
+
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
   On a full parent, the block records this sweep among the withdrawals for the next payload (`getBuildersSweepWithdrawals_address_of_processBlock`, new, same file).
