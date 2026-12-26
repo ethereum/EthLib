@@ -1147,7 +1147,7 @@ theorem upgradeFrame_upgradeToGloas {pre : BeaconState preset .fusaka}
     (computed : upgradeToGloas config checks pre = .ok after) : UpgradeFrame config pre after :=
   (upgradeToGloas_frame_spec computed).1
 
-/-- Every upgrade from Altair on keeps the data of both participation lists. -/
+/-- Every upgrade of a state at Altair or later keeps the data of both participation lists. -/
 theorem recentParticipation_upgradeNext {pre : ForkedBeaconState preset}
     -- The new state belongs to a later fork.
     {post : {s : ForkedBeaconState preset // pre.fork < s.fork}}

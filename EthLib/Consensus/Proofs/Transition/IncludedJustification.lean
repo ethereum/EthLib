@@ -214,7 +214,7 @@ private theorem TargetFlagAt.of_advanceSlot {fork : Fork} {state after : BeaconS
 private theorem TargetFlagAt.of_processUpgrades {x y : ForkedBeaconState preset}
     -- All upgrades due at the slot succeed.
     (computed : processUpgrades config checks x = .ok y)
-    -- The state has participation flags before the upgrades.
+    -- The states before and after the upgrades have participation flags.
     {altair : .altair ≤ x.fork} (last : .altair ≤ y.fork)
     -- One of the two participation lists holds the flag.
     {current : Bool} {position : Nat}
@@ -234,7 +234,7 @@ private theorem TargetFlagAt.of_processUpgrades {x y : ForkedBeaconState preset}
 
 /-- From Altair, a run keeps a target flag while its epoch is current or previous. -/
 private theorem TargetFlagAt.of_run {x y : ForkedBeaconState preset}
-    -- The run can cross fork boundaries.
+    -- A run from `x` to `y`, possibly across upgrades.
     (run : Run config checks x y)
     -- Both states are at Altair or later.
     {altair : .altair ≤ x.fork} (last : .altair ≤ y.fork)

@@ -9593,9 +9593,10 @@ So the votes for `e` that blocks of `e + 1` include cannot replace the first quo
 `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of `e + 2` when the votes for `(e + 1, C')` arrive in `e + 1` or `e + 2`.
 Keep the first quorum above, with `e` past the first two epochs and the fork at Altair or later.
 Add a run inside `e + 2`, and connect the three runs by successful slot steps at the ends of the epochs.
-The slot step into `e + 2` can cross fork boundaries.
-It copies the current participation flags to the previous epoch's list before any upgrade.
+Both slot steps, into `e + 1` and into `e + 2`, can cross fork boundaries.
+The step into `e + 2` copies the current participation flags to the previous epoch's list before any upgrade.
 Each upgrade keeps both lists, so votes for `e + 1` included before and after the upgrades count together.
+If two upgrades share the epoch `e + 2`, the previous fork version after them is that of the first upgrade, so a vote signed under the version before both cannot be included after them.
 The committee seed needs `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The history holds at least two epochs of roots, and the last state of `e + 1` reads `C'` as its epoch root.
 Each voter for `(e + 1, C')` is active in `e + 1`, since its vote was included.
@@ -14710,7 +14711,7 @@ Each voter must start with no flags for the proposal epoch.
 A block of the run must include that voter's attestation to the root that the last state reads for the proposal epoch.
 The authenticity and committee assumptions still apply to every vote of that epoch by a tracked voter in the run.
 `Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) gives the target flag on a run that starts at Altair or later.
-The run can cross fork upgrades, since each upgrade from Altair on keeps both lists of flags.
+The run can cross fork upgrades, since each upgrade of a state at Altair or later keeps both lists of flags.
 The target epoch must still be current or previous at the last state.
 If the block includes the vote in the proposal epoch, the epoch step copies the flag to the previous epoch's list.
 If a block of the following epoch first includes the vote, the vote sets the flag in that list directly.
