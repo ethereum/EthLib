@@ -3876,6 +3876,14 @@ touched dencun EthLib.Consensus.History.checkEmptySlots
 touched pectra EthLib.Consensus.History.checkEmptySlots
 touched fusaka EthLib.Consensus.History.checkEmptySlots
 touched glamsterdam EthLib.Consensus.History.checkEmptySlots
+touched phase0 EthLib.Consensus.History.checkEraBoundary
+touched altair EthLib.Consensus.History.checkEraBoundary
+touched bellatrix EthLib.Consensus.History.checkEraBoundary
+touched shapella EthLib.Consensus.History.checkEraBoundary
+touched dencun EthLib.Consensus.History.checkEraBoundary
+touched pectra EthLib.Consensus.History.checkEraBoundary
+touched fusaka EthLib.Consensus.History.checkEraBoundary
+touched glamsterdam EthLib.Consensus.History.checkEraBoundary
 touched phase0 EthLib.Consensus.History.decodeEra
 touched altair EthLib.Consensus.History.decodeEra
 touched bellatrix EthLib.Consensus.History.decodeEra
