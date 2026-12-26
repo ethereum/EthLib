@@ -740,6 +740,16 @@ theorem HeadPath.getHeadFrom_eq {nodes : List ForkChoiceNode} {start last : Fork
     rw [getHeadFrom, choice]
     simpa only [bind, Except.bind, lower, ↓reduceDIte] using ih
 
+/-- A path from a node among the given nodes stays among them. -/
+theorem HeadPath.mem {nodes : List ForkChoiceNode} {start last : ForkChoiceNode}
+    (path : store.HeadPath config tally nodes start last) (inside : start ∈ nodes) :
+    last ∈ nodes := by
+  induction path with
+  | here => exact inside
+  | step choice _ _ ih =>
+    obtain ⟨_, _, found, -⟩ := heaviestChild_eq choice
+    exact ih (mem_of_heaviestChild found choice).2
+
 /-- The first error of a weight or, after a successful weight, a tiebreaker.
 
 The children are in the order in which the walk weighs them. -/
@@ -798,8 +808,9 @@ theorem getHeadFrom_eq_error_iff
     rw [getHeadFrom] at failed
     cases pick : store.heaviestChild config tally nodes start with
     | error fault =>
-      simp [pick, bind, Except.bind] at failed
-      exact ⟨start, .here _, .inl (failed ▸ pick)⟩
+      simp only [pick, bind, Except.bind] at failed
+      cases failed
+      exact ⟨start, .here _, .inl pick⟩
     | ok choice =>
       cases choice with
       | none => simp [pick, bind, Except.bind, pure, Except.pure] at failed
@@ -817,7 +828,7 @@ theorem getHeadFrom_eq_error_iff
       rfl
     · simp [pick, rank, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- The first head error from Gloas, in the viable tree or a comparison on the walk.
+/-- The first head error, in the viable tree or a comparison on the walk.
 
 The walk checks each viable child in order at each node it reaches. -/
 def HeadFailure (store : Store preset fork) (config : Config) (e : ForkChoiceError) : Prop :=
@@ -1789,13 +1800,6 @@ theorem getHead_eq_error_of_missing_justified_of_gloas {nodes : List ForkChoiceN
         exact isPreviousSlotPayloadDecision_full_of_empty notPrevious
       · cases hc
 
-/-- The heaviest child of a node is one of its children. -/
-private theorem mem_children_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
-    {node c : ForkChoiceNode} {nodes children : List ForkChoiceNode}
-    (found : store.getNodeChildren node = .ok children)
-    (best : store.heaviestChild config tally nodes node = .ok (some c)) : c ∈ children :=
-  (mem_of_heaviestChild found best).1
-
 /-- From Gloas, without a tally, the walk cannot leave an empty or full node for a viable child. -/
 private theorem heaviestChild_not_mem_of_pending_children {e : ForkChoiceError}
     {node : ForkChoiceNode} {nodes children : List ForkChoiceNode} {best : Option ForkChoiceNode}
@@ -1841,7 +1845,7 @@ private theorem getHead_ok_iff_of_missing_justified_of_gloas {nodes : List ForkC
       { root := store.justifiedCheckpoint.root } = .ok (some c) →
       c.root = store.justifiedCheckpoint.root ∧ c.payloadStatus ≠ .pending := by
     intro c best
-    rcases List.mem_cons.mp (mem_children_of_heaviestChild found best) with rfl | hc
+    rcases List.mem_cons.mp (mem_of_heaviestChild found best).1 with rfl | hc
     · exact ⟨rfl, by simp⟩
     · split at hc
       · rw [List.mem_singleton.mp hc]
@@ -1861,7 +1865,7 @@ private theorem getHead_ok_iff_of_missing_justified_of_gloas {nodes : List ForkC
       exact absurd hn (noChild c (same ▸ hc))
     | some c =>
       have lower := filterNodeTree_child_rank tree _ (filterNodeTree_self tree nonempty) found _
-        (mem_children_of_heaviestChild found best)
+        (mem_of_heaviestChild found best).1
       obtain ⟨rootEq, status⟩ := notPending c best
       obtain ⟨block, known⟩ := filterNodeTree_known tree
       obtain ⟨children, below⟩ : ∃ children, store.getNodeChildren c = .ok children := by
@@ -1904,7 +1908,7 @@ theorem getHead_root_of_missing_justified {head : ForkChoiceNode}
           ((getHead_ok_iff_of_missing_justified_of_gloas gloas missing tree empty).mp got).1
         have found := getNodeChildren_of_pending (store := store) gloas
           (node := { root := store.justifiedCheckpoint.root }) rfl
-        rcases List.mem_cons.mp (mem_children_of_heaviestChild found best) with rfl | hc
+        rcases List.mem_cons.mp (mem_of_heaviestChild found best).1 with rfl | hc
         · rfl
         · split at hc
           · rw [List.mem_singleton.mp hc]

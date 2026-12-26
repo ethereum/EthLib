@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
 import EthLib.Consensus.Proofs.Containers.Attestation
 import EthLib.Consensus.Proofs.Containers.Builder
 import EthLib.Consensus.Proofs.Containers.SyncCommittee
-import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
+import EthLib.Consensus.Proofs.ForkChoice.HeadFailure
 
 /-!
 # Proofs: the data that the Beacon API hands a validator
@@ -1409,8 +1409,7 @@ theorem payloadAttestationDataResponse_internal_iff
       .glamsterdam ≤ fork ∧ ∃ fault, store.HeadFailure config fault := by
   simp only [payloadAttestationDataResponse_eq_error_iff,
     producePayloadAttestationData_internal_iff]
-  exact and_congr_right fun gloas =>
-    exists_congr fun _ => Store.getHead_eq_error_iff_of_gloas gloas
+  exact and_congr_right fun _ => exists_congr fun _ => Store.getHead_eq_error_iff
 
 /-- The aggregate response refuses exactly when the answer does, with the same error. -/
 theorem aggregateAttestationResponse_eq_error_iff

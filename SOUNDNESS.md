@@ -12491,9 +12491,9 @@ The viable tree or the first comparison at the justified block decides: a deeper
 `Store.getCurrentSlot_ok_iff` (`Consensus/Proofs/ForkChoice/Store.lean`) states exactly when the store has a current slot: the store time is not before genesis and the slot duration is positive.
 The slot is then the time since genesis divided by the slot duration, rounded down.
 
-From Gloas, `getHead_ok_iff_of_gloas` and `getHead_eq_error_iff_of_gloas` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) apply to every store.
+At every fork, `Store.getHead_ok_iff` and `Store.getHead_eq_error_iff` (`Consensus/Proofs/ForkChoice/HeadFailure.lean`) apply to every store.
 The head computation first builds the viable tree and returns any error of that step.
-An empty tree gives the empty node of the justified block without a vote tally.
+From Gloas, an empty tree gives the empty node of the justified block without a vote tally.
 Otherwise the walk starts at the pending node of that block.
 It succeeds exactly when every viable child it compares has a weight and a tiebreaker.
 
@@ -12502,9 +12502,11 @@ On an arbitrary list of nodes the walk can also fail when it lists the children 
 Building the viable tree already checks both at every node the walk can reach.
 At each such node EthLib checks the viable children in order, the weight before the tiebreaker of each child.
 `Store.HeadFailure` (same file) gives the tree error or the first error in that order.
-A later comparison can fail even if the first succeeds.
+From Gloas, a comparison on the walk can read keys that the first comparison never reads.
 For instance, a viable full child from the previous slot weighs zero.
 If the walk compares that child, its tiebreaker needs the entry for the payload timeliness votes (`getHead_eq_error_of_missing_payload_votes`, `Consensus/Proofs/ForkChoice/HeadTotality.lean`).
+The theorem allows earlier successful comparisons on the walk, but no theorem exhibits a store where the first comparison succeeds and a later one fails.
+A store that the handlers build always holds that entry for each known block (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
 
 The payload attestation data response gives code 500 exactly when the fork is Gloas or later and one of these errors occurs (`payloadAttestationDataResponse_internal_iff`, `Consensus/Proofs/BeaconApi/ValidatorData.lean`).
 
