@@ -2299,6 +2299,10 @@ def bindings : List Binding := [
   ⟨"eth_check_partial_receipts", `EthLib.Execution.Network.checkPartialReceipts,
     "(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> bool",
     [`EthLib.Execution.Network.PartialReceiptsError], some "EthWireError"⟩,
+  ⟨"eth_check_cells", `EthLib.Execution.Network.Exports.checkCellsExport,
+    "(version: int, request: bytes, response: bytes, blobs: list[int]) -> bool",
+    [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.CellsError],
+    some "EthWireError"⟩,
   ⟨"eth_verify_cells", `EthLib.Execution.Network.Exports.verifyCellsExport,
     "(mask: bytes, groups: list[list[bytes]], " ++
       "transactions: list[tuple[list[bytes], list[bytes]]]) -> bool",

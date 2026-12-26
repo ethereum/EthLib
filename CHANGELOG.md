@@ -7602,6 +7602,9 @@ Not yet released.
   There is at least one when the answer has an entry and the first requested list is available and is not the empty string itself (`length_listsBeforeGap_pos_of_servesAccessLists`, new, same file).
   No existing statement changes.
 
+- In Python, `ethlib.execution.network.check_cells` checks a Cells reply against its GetCells request on eth/72.
+  The caller supplies one blob count per returned transaction and uses `verify_cells` separately to check cell proofs.
+
 - In C and Python, `entries_to_fetch` (new, `ethlib.execution.network.snap`) gives what a node on snap/2 fetches again after a reorganization past its pivot block ([#7330](https://github.com/ethereum/EthLib/pull/7330)).
   It takes the block access lists of the old fork and of the new fork, which blocks have from Glamsterdam.
   The lists of each fork start after the common ancestor, and end at the pivot of that fork.
