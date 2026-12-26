@@ -39,6 +39,8 @@ The exports of the intrinsic gas and of the check take Hegotá and the provision
 
 They reject PQ, whose rules they do not hold yet.
 
+The export of the settlement stops at BPO5.
+
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
 

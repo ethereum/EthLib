@@ -12,7 +12,8 @@ A result meets a property on its errors when each error that it fails with has t
 
 The transition of a block fails only with errors of a property when its body does.
 
-The property must also hold for the other errors of the block.
+The property must also hold for the other errors of the block, and from Hegotá for those of its
+frame transactions.
 
 The steps outside the transactions fail only with the state errors that their parts give.
 -/

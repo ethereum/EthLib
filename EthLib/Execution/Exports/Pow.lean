@@ -17,7 +17,7 @@ A number crosses as an `int`, and a fork as its name, a `str`.
 
 An unknown name fails with code 0.
 
-Hegotá fails with code 0 too, since it is not yet specified.
+So do Hegotá and the later forks, since these exports stop at Glamsterdam.
 -/
 
 public section
