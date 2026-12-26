@@ -5916,7 +5916,17 @@ The bid of `BeaconBlock.genesis` (`Consensus/Containers/Block.lean`) names the z
 So a genesis state whose latest block hash is not zero does not name hashes of that bid.
 A store holds the blocks of one fork, so no theorem covers a chain that crosses into Gloas.
 A node that backfills also serves payloads of blocks below the anchor block, which no theorem covers.
-No theorem says either that the envelope served is the one that the store holds.
+
+Each item in a range answer has a message that the store holds at its beacon block root, and that message names the same root.
+Above the anchor, the slot, the parent hash and the block hash of the item also agree with that message.
+`Store.Reachable.payloads_of_serveEnvelopesByRange` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) proves this for the chain of the head that fork choice selects.
+The anchor block must be no later than the anchor state.
+This holds even when the selected head is full, which has no child on the chain to verify its payload.
+If the store accepts another envelope at the same root, it checks the new message against the same block state and replaces the old message.
+The store links the anchor state to the anchor block only by its state root, not by a checked transition.
+So nothing justifies the comparison of those three fields at the anchor.
+A range answer carries only the four fields that a block fixes.
+So no theorem says that the rest of the served envelope, or its signature, is the one that the store holds.
 
 ### Serving payload envelopes by root
 
