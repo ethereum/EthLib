@@ -67,6 +67,25 @@ theorem slotCommitteeMembers_eq_of_eq {fork' : Fork}
     getActiveValidatorIndicesChecked getSeed getRandaoMix
   simp only [validators, mixes]
 
+/-- Two states with the same slot, registry and mixes have the same first window of committees.
+
+The two forks must be on the same side of Electra. -/
+theorem initializePtcWindow_eq_of_eq {fork' : Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'}
+    -- The two states have the same slot.
+    (slot : other.slot = state.slot)
+    -- They have the same validators.
+    (validators : other.validators.data = state.validators.data)
+    -- They have the same RANDAO mixes.
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    -- Both forks are before Electra, or both are from Electra on.
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
+    -- The two states draw the same first window.
+    initializePtcWindow other = initializePtcWindow state := by
+  unfold initializePtcWindow computePtcOf attesterShuffle getCommitteeCountPerSlot
+    getActiveValidatorIndices getActiveValidatorIndicesChecked getSeed getRandaoMix getCurrentEpoch
+  simp only [slot, validators, mixes, computeBalanceWeightedSelection_eq_of_eq validators electra]
+
 /-- The draws of the committees of an epoch still end on a state with the same registry and mixes.
 
 The two forks must be on the same side of Electra. -/

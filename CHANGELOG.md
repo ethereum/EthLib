@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the upgrade to Gloas draws the same first window of payload timeliness committees as the Fulu state it starts from, so the window can be drawn before the upgrade copies the fields (`initializePtcWindow_upgradeGloasFields`, new, `Consensus/Proofs/Transition/Totality/Upgrades.lean`).
+  It rests on a general fact: two states with the same slot, validators and RANDAO mixes, on forks on the same side of Electra, have the same first window (`initializePtcWindow_eq_of_eq`, new, `Consensus/Proofs/Transition/Totality/PtcWindow.lean`).
+
 - In Lean, callers can determine exactly which addresses are accessed when the first frame starts ([#7369](https://github.com/ethereum/EthLib/pull/7369)).
   A successful authorization fold adds exactly the authorities recovered from tuples in scope, even when a later check refuses the tuple (`mem_accessed_applyAuthorization_iff` and `mem_accessed_foldlM_applyAuthorization_iff`, new, `Execution/Proofs/Transactions/Authorization.lean`).
   From Pectra, a call also warms the delegate named by the recipient's code after the fold, if any.
