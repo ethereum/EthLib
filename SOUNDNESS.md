@@ -6483,9 +6483,9 @@ Neither is the type of a block record, so the choice reads no block that is not 
 
 When the preceding era is available, [Verifying era files](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md#verifying-era-files) also asks to check the first slot if empty.
 Call `checkEraBoundary` (`Consensus/History/Era.lean`) with two decoded groups from the same chain, even from separate files.
-It requires consecutive era numbers, a nonzero starting slot at the earlier state and a first entry in the later block index.
-If that entry marks an empty slot, both roots must read and agree (`checkEraBoundary_empty_iff`, `Consensus/Proofs/History/Era.lean`).
-After this check, every empty slot in the later group repeats the preceding root (`decodeEra_emptySlot_of_boundary`, same file).
+It requires consecutive era numbers, a first entry in the later block index and the earlier state at the slot of that entry.
+If that entry marks an empty slot other than slot zero, both roots must read and agree (`checkEraBoundary_iff`, `Consensus/Proofs/History/Era.lean`).
+Slot zero has no slot before it, so the check of era 1 against the genesis group compares no roots.
 The check does not establish that the groups belong to the same chain.
 
 The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L52) says that each group is a full, independent era file, so groups can be split and combined.
