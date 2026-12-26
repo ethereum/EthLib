@@ -1434,9 +1434,9 @@ theorem AncestorClosed.unknown {forkChoice : Store preset fork}
   | some block => rw [closed.kept _ _ found] at unknown; cases unknown
 
 variable {store} in
-/-- The walk returns the first root, from its candidate on, whose bid builds on the hash.
+/-- The walk returns its candidate when the block builds on the hash.
 
-The roots after the candidate are those of the payload chain below the block. -/
+Otherwise it returns the first root of the payload chain below the block that builds on it. -/
 private theorem AncestorClosed.firstInvalidPayload_eq_find?_payloadsOnChain
     -- From Gloas the fork choice store keeps the ancestors of its blocks.
     (gloas : .glamsterdam ≤ fork) {forkChoice : Store preset fork}

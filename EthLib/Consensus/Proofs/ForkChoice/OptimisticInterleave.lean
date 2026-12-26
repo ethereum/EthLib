@@ -418,9 +418,11 @@ theorem Interleaved.removals_ok
     Store.removeFullDescendants_ok gloas holds.linked.parentsBelow holds.orphansLe first
   ⟨kept, after, optimisticOk, forkChoiceOk⟩
 
-/-- From Gloas, an invalid reply with a latest valid hash makes both stores remove the same root.
+/-- From Gloas, both stores remove at one root for an invalid reply with a latest valid hash.
 
-That root is the first of the payload chain of the block whose bid builds on the hash.
+The hash must not name the payload of the reported block.
+
+That root is the first root of the block's payload chain whose bid builds on the hash.
 
 It is the block itself when there is none. -/
 theorem Interleaved.removals_of_invalid_reply
