@@ -1110,4 +1110,104 @@ theorem Run.builderPendingWithdrawals_drop_fullParentCount
   obtain ⟨-, later, -, -, left⟩ := queuedFront_run run rfl
   exact ⟨later, left⟩
 
+/-- Split a run at the block on a full parent with zero-based number `n`. -/
+private theorem Run.split_onFullParent
+    -- A run of slots and accepted blocks.
+    {first last : ForkedBeaconState preset} (run : Run config checks first last)
+    -- The run contains more than `n` blocks on a full parent.
+    {n : Nat} (enough : n < run.fullParentCount) :
+    -- The prefix, the step and the suffix make up the given run.
+    ∃ (x y : ForkedBeaconState preset) (pre : Run config checks first x)
+      (step : Step config checks x y) (post : Run config checks y last),
+      run = (pre.snoc step).append post ∧
+      -- Exactly `n` blocks on a full parent precede the step.
+      pre.fullParentCount = n ∧
+      -- The step itself is a block on a full parent.
+      step.onFullParent = true := by
+  induction run with
+  | nil => simp [Run.fullParentCount] at enough
+  | snoc pre step ih =>
+    by_cases earlier : n < pre.fullParentCount
+    · obtain ⟨x, y, start, block, rest, split, count, full⟩ := ih earlier
+      exact ⟨x, y, start, block, rest.snoc step, by rw [split, Run.append], count, full⟩
+    -- Only a block on a full parent can raise the count above `n`.
+    rw [Run.fullParentCount] at enough
+    cases full : step.onFullParent <;> simp [full] at enough
+    · exact absurd enough earlier
+    · exact ⟨_, _, pre, step, .nil, rfl, by omega, full⟩
+
+/-- Locate the charging block, offset and withdrawal index of an initial queue entry. -/
+theorem Run.chargedWithdrawal_of_queue_position
+    -- The run stays within one fork from Gloas on.
+    {gloas : .glamsterdam ≤ fork} {first last : BeaconState preset fork}
+    (run : Run config checks { fork, state := first } { fork, state := last })
+    -- The position and the queued builder withdrawal.
+    {i : Nat} {pending : BuilderPendingWithdrawal}
+    -- The initial queue holds this entry at zero-based position `i`.
+    (queued : (first.builderPendingWithdrawals gloas).data.toList[i]? = some pending)
+    -- Enough blocks build on a full parent to reach that position.
+    (enough : i < (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) :
+    -- Each such block can take this many entries from the queue.
+    let capacity := preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1
+    -- The charging step splits the given run into a prefix and a suffix.
+    ∃ (x y : ForkedBeaconState preset) (pre : Run config checks { fork, state := first } x)
+      (step : Step config checks x y) (post : Run config checks y { fork, state := last }),
+      run = (pre.snoc step).append post ∧
+      -- The quotient counts the earlier blocks on a full parent.
+      pre.fullParentCount = i / capacity ∧
+      -- The charging block also builds on a full parent.
+      step.onFullParent = true ∧
+      -- The remainder is the offset in the withdrawals that this block charges.
+      ∃ w, step.chargedWithdrawals[i % capacity]? = some w ∧
+        -- The withdrawal names the builder, recipient and amount of the entry.
+        PaysBuilderPendingWithdrawal w pending ∧
+        -- The index counts all earlier withdrawals, including sweeps.
+        w.index.toNat = nextWithdrawalIndexOrZero { fork, state := first } +
+          (pre.stepList Step.chargedWithdrawals).length + i % capacity := by
+  intro capacity
+  have positive : 0 < capacity :=
+    Nat.pos_of_mul_pos_right (Nat.lt_of_le_of_lt (Nat.zero_le i) enough)
+  have reached : i / capacity < run.fullParentCount :=
+    (Nat.div_lt_iff_lt_mul positive).mpr (by rw [Nat.mul_comm]; exact enough)
+  obtain ⟨x, y, pre, step, post, split, count, full⟩ := run.split_onFullParent reached
+  refine ⟨x, y, pre, step, post, split, count, full, ?_⟩
+  -- Find the entry in the charged prefix before reading its index.
+  suffices located : ∃ w, step.chargedWithdrawals[i % capacity]? = some w ∧
+      PaysBuilderPendingWithdrawal w pending by
+    obtain ⟨w, atOffset, pays⟩ := located
+    refine ⟨w, atOffset, pays, ?_⟩
+    -- The block counts from the index reached after all charges of the prefix.
+    have indices := congrArg (fun l => l[i % capacity]?) (withdrawalLedger_step step).1
+    rw [List.getElem?_map, atOffset,
+      List.getElem?_range' (List.getElem?_eq_some_iff.mp atOffset).1,
+      (withdrawalLedger_run pre).2.1, Nat.one_mul] at indices
+    exact Option.some.inj indices
+  cases step with
+  | slot => simp [Step.onFullParent] at full
+  | @block f before after engine signed due ok =>
+    -- The forks along a run never decrease.
+    obtain rfl : f = fork := Fork.ctorIdx_injective (Nat.le_antisymm
+      (fork_le_of_chainSteps post.chainSteps) (fork_le_of_chainSteps pre.chainSteps))
+    simp only [Step.onFullParent, gloas, ↓reduceDIte, decide_eq_true_eq] at full
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    obtain ⟨more, -, paid, within, pays⟩ :=
+      (queueMoves_block (gloas := gloas) blockRun.processedOk).1 full
+    obtain ⟨later, left⟩ := pre.builderPendingWithdrawals_drop_fullParentCount (gloas := gloas)
+    -- Entries added along the prefix or by the parent follow the remaining initial entries.
+    rw [left, count, List.append_assoc] at pays
+    -- Dropping one batch per earlier full parent leaves the entry at the remainder.
+    rw [← Nat.div_add_mod i capacity, ← List.getElem?_drop] at queued
+    have remaining := (List.getElem?_eq_some_iff.mp queued).1
+    rw [← List.getElem?_append_left (l₂ := later ++ more) remaining,
+      ← List.getElem?_take_of_lt (Nat.mod_lt i positive)] at queued
+    -- The queued withdrawals start at offset zero, before partial withdrawals and sweeps.
+    obtain ⟨inside, entry⟩ := List.getElem?_eq_some_iff.mp queued
+    have paidAt : i % capacity < paid.length := pays.length_eq.symm ▸ inside
+    refine ⟨paid[i % capacity], ?_, ?_⟩
+    · have capella : Base.Fork.shapella ≤ _ := Nat.le_trans (by decide) gloas
+      simp only [Step.chargedWithdrawals, capella, gloas, ↓reduceDIte, full, ↓reduceIte]
+      exact List.getElem?_eq_some_iff.mpr ⟨_, (within.getElem paidAt).symm⟩
+    · rw [← entry]
+      exact pays.get paidAt inside
+
 end EthLib.Consensus
