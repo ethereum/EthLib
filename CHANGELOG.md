@@ -7342,7 +7342,7 @@ Not yet released.
   The caller checks each list against the hash in its header.
   No existing statement changes.
 
-- In Lean, `FlatState.applyAccessList` (new, `Execution/Network/SnapFlatState.lean`) applies a block access list to the state that a node on snap/2 keeps under Keccak-256 hashes.
+- In Lean, `FlatState.applyAccessList` (new, `Execution/Network/SnapFlatState.lean`) applies a block access list to the state that a node on snap/2 keeps under Keccak-256 hashes ([#7335](https://github.com/ethereum/EthLib/pull/7335)).
   The specification of snap calls it a flat state, and does not say how a node stores it.
   The ranges of a peer give accounts and slots under hashes, and a full node need not know the addresses.
   EthLib takes these hashes as the keys.
