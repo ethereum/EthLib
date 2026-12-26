@@ -15367,6 +15367,7 @@ So outside a collision, a node that starts with the flat state of a state ends w
 A node can also write a downloaded part directly under hashes (`FlatState.writePart`, `Execution/Network/SnapFlatState.lean`).
 Each supplied account replaces the one at its hash, even if its code has yet to arrive.
 The node writes each supplied word and keeps the other slots at that address.
+A zero word removes its slot, and an address with no slot left loses its storage.
 It keeps the supplied codes under their hashes without checking them against those hashes.
 `FlatState.snapSync` (same file) applies the list of each block before it writes the part downloaded there.
 

@@ -592,7 +592,8 @@ private theorem snapSync_ofState_of_apart
     (known : Known addresses slotKeys state)
     {moves : List (BlockAccessList × State)}
     -- They cover the list and the part at every move.
-    (inputs : ∀ move ∈ moves, Listed addresses slotKeys move.1 ∧ Known addresses slotKeys move.2) :
+    (inputs : ∀ move ∈ moves,
+      Listed addresses slotKeys move.1 ∧ Known addresses slotKeys move.2) :
     -- The node gets the flat state of the state after the moves.
     (ofState state).snapSync (moves.map fun (bal, part) => (bal, ofState part)) =
       ofState (Network.snapSync state moves) := by
