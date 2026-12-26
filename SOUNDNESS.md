@@ -2537,7 +2537,7 @@ It holds at every fork that has the opcode, with the one-counter meter: EXTCODEH
 From Berlin, the constant price of BALANCE, EXTCODESIZE, EXTCODECOPY and EXTCODEHASH is that of a warm access, and a cold access costs more by EIP-2929.
 From Glamsterdam, EXTCODESIZE and EXTCODECOPY add a second warm access for the read of the code, by EIP-8038.
 EXTCODESIZE and EXTCODECOPY abort when the state lacks the code of the account, but they pay their price first.
-So below the price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
+So below the constant price their errors halt only the frame (`errorsMeet_accountStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsState.lean`).
 SELFBALANCE is the only one of these that can overflow the stack.
 `Logic.stack_overflow_of_selfbalance` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for a full stack at SELFBALANCE from Istanbul, with the one-counter meter.
 SELFBALANCE pays its price of 5 (EIP-1884 §Specification), then pushes the balance of the current account (`readFrame_of_length_eq`, `Proofs/Evm/Instructions/EnvironmentData.lean`).
@@ -2650,6 +2650,19 @@ The halt keeps the frame from before the step, without the growth of memory, but
 Below 3 gas, `Logic.gas_short` covers these opcodes too, with an error it does not name.
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the ranges and the size of memory.
 MCOPY and RETURNDATACOPY pop three words and push none, so they cannot overflow the stack.
+`Logic.price_short_of_extcodecopy` and `Logic.price_shortG_of_extcodecopy` (`Proofs/Evm/Logic/FaultTables.lean`) cover EXTCODECOPY at every fork with the one-counter meter.
+With all four operands on the stack, the frame halts out of gas below the full price and keeps its starting state and substate (Yellow Paper §9.4.2).
+The price of the access is 20 before Tangerine Whistle, and 700 from it (EIP-150 §Specification).
+From Berlin it is 100 gas if warm and 2600 if cold (EIP-2929 §Parameters and §Storage read changes).
+From Glamsterdam a cold access costs 3000, and the read of the code adds a warm access (EIP-8038 §Parameters and §EXT* family update).
+The copy adds 3 gas per 32 bytes rounded up and the cost of growing memory to cover the destination (Yellow Paper Appendices G and H.1).
+A zero-length copy pays only for the access, and from Glamsterdam for the read of the code.
+`Logic.extcodecopyStep_eq_outOfGas_iff` (same file) proves that the step fails out of gas exactly below this price.
+The charge precedes the code lookup, so the halt needs no assumption about the code.
+At the exact price the charge succeeds.
+If the state lacks the code for the account's code hash, the lookup then aborts the run.
+The success rule `Logic.extcodecopy_of_berlin_le` requires the state to supply that code.
+From Glamsterdam the run uses the meter of EIP-8037, and `extcodecopyStep_of_gasLeft_lt` (`Proofs/Evm/ExternalCodeReads.lean`) states that the step fails out of gas under that meter.
 `Logic.price_short_of_log`, `Logic.price_short_of_return` and `Logic.price_short_of_revert` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price, with the one-counter meter.
 The price of LOGn is `G_log` of 375 plus `G_logtopic` of 375 for each topic and `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
 The price of RETURN and REVERT is `G_zero` of 0 (Yellow Paper Appendix G), and EIP-140 §Specification gives REVERT the price of RETURN.
