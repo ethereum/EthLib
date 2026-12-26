@@ -234,7 +234,7 @@ private theorem TargetFlagAt.of_processUpgrades {x y : ForkedBeaconState preset}
 
 /-- From Altair, a run keeps a target flag while its epoch is current or previous. -/
 private theorem TargetFlagAt.of_run {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`, possibly across upgrades.
+    -- The run can cross upgrades.
     (run : Run config checks x y)
     -- Both states are at Altair or later.
     {altair : .altair ≤ x.fork} (last : .altair ≤ y.fork)

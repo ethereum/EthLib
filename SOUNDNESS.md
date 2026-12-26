@@ -9596,7 +9596,9 @@ Add a run inside `e + 2`, and connect the three runs by successful slot steps at
 Both slot steps, into `e + 1` and into `e + 2`, can cross fork boundaries.
 The step into `e + 2` copies the current participation flags to the previous epoch's list before any upgrade.
 Each upgrade keeps both lists, so votes for `e + 1` included before and after the upgrades count together.
-If two upgrades share the epoch `e + 2`, the previous fork version after them is that of the first upgrade, so a vote signed under the version before both cannot be included after them.
+Two upgrades can share the epoch `e + 2`.
+The previous fork version after them is then that of the first upgrade.
+With the BLS checks, a vote signed under the fork version of `e + 1` then fails after both upgrades, so a block of `e + 1` must include it.
 The committee seed needs `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The history holds at least two epochs of roots, and the last state of `e + 1` reads `C'` as its epoch root.
 Each voter for `(e + 1, C')` is active in `e + 1`, since its vote was included.

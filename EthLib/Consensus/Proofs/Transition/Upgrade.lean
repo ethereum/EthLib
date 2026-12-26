@@ -1155,9 +1155,9 @@ theorem recentParticipation_upgradeNext {pre : ForkedBeaconState preset}
     (computed : upgradeNext config checks pre = .ok post)
     -- The state already has participation flags.
     (altair : .altair ≤ pre.fork)
-    -- Select the current or previous epoch.
+    -- The flag picks the list of the current or the previous epoch.
     (current : Bool) :
-    -- The bytes at all positions stay the same.
+    -- The list keeps exactly the same bytes.
     (recentParticipation post.val.state (Nat.le_trans altair (Nat.le_of_lt post.property))
       current).data = (recentParticipation pre.state altair current).data := by
   obtain ⟨fork, state⟩ := pre
