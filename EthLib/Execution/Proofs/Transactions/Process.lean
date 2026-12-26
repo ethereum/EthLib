@@ -178,7 +178,9 @@ variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {chainId : Nat}
   {message : Message fork} {state : State.TransactionState} {substate : Substate}
   {auths : List Authorization} {paid : Std.ExtTreeSet Address}
 
-/-- An address that starts warm or that a call warms under [EIP-7702][behavior] [origination].
+/-- An address that starts warm, or that a call warms by [EIP-7702][behavior].
+
+A delegate joins by [its rule for transaction origination][origination].
 
 [behavior]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 [origination]: https://eips.ethereum.org/EIPS/eip-7702#transaction-origination -/

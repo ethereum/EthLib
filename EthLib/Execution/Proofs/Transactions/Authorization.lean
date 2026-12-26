@@ -639,7 +639,7 @@ theorem foldlM_applyAuthorization_keeps {address : Address} {code : ByteArray}
 
 /-! ## The accessed addresses -/
 
-/-- A tuple adds its recovered authority as soon as steps 1 to 3 of [EIP-7702][auth] pass.
+/-- A tuple that succeeds adds exactly its authority, once steps 1 to 3 of [EIP-7702][auth] pass.
 
 [auth]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem mem_accessed_applyAuthorization_iff {address : Address}
