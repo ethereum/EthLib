@@ -25,23 +25,6 @@ namespace EthLib.Base.ChainConfig.File
 
 open Lean (Json)
 
-/-- A list where no element failing a test precedes one passing it splits by the test. -/
-private theorem eq_filter_append {α : Type} {R : α → α → Prop} {p : α → Bool}
-    (hR : ∀ x y, p x = false → p y = true → ¬R x y) :
-    ∀ {l : List α}, l.Pairwise R → l = l.filter p ++ l.filter (fun x => !p x)
-  | [], _ => rfl
-  | x :: l, hl => by
-    rw [List.pairwise_cons] at hl
-    have ih := eq_filter_append hR hl.2
-    cases hx : p x
-    · have : l.filter p = [] := List.filter_eq_nil_iff.2 fun y hy hpy =>
-        hR x y hx (by simpa using hpy) (hl.1 y hy)
-      rw [this] at ih
-      simp [hx, this]
-      exact ih
-    · simp [hx]
-      exact ih
-
 /-- Appending the elements of a list that pass a test none of them passes appends nothing. -/
 private theorem append_filter_of_forall_false {α : Type} {front l : List α} {p : α → Bool}
     (h : ∀ x ∈ l, p x = false) : front ++ l.filter p = front := by

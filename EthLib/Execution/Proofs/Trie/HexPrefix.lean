@@ -80,6 +80,27 @@ theorem bytesToNibbleList_injective {a b : ByteArray} (h : bytesToNibbleList a =
         rw [← pack_highNibble_lowNibble x, ← pack_highNibble_lowNibble y, hhigh, hlow]
       rw [hxy, ih ys hrest]
 
+/-- The nibbles of two byte strings compare as their bytes do, from the first. -/
+theorem bytesToNibbleList_lt_iff {a b : ByteArray} :
+    bytesToNibbleList a < bytesToNibbleList b ↔ a.data.toList < b.data.toList := by
+  obtain ⟨⟨a⟩⟩ := a
+  obtain ⟨⟨b⟩⟩ := b
+  induction a generalizing b with
+  | nil => cases b <;> simp [bytesToNibbleList_nil, bytesToNibbleList_cons]
+  | cons first rest ih =>
+    cases b with
+    | nil => simp [bytesToNibbleList_nil, bytesToNibbleList_cons]
+    | cons other others =>
+      -- The high nibble of a byte compares first, then the low one.
+      simp only [bytesToNibbleList_cons, List.cons_lt_cons_iff, ih, Fin.lt_def, Fin.ext_iff,
+        highNibble, lowNibble, UInt8.lt_iff_toNat_lt, ← UInt8.toNat_inj]
+      by_cases below : rest < others <;> simp only [below, and_true, and_false, or_false] <;> omega
+
+/-- The same comparison, where the two can be equal. -/
+theorem bytesToNibbleList_le_iff {a b : ByteArray} :
+    bytesToNibbleList a ≤ bytesToNibbleList b ↔ a.data.toList ≤ b.data.toList :=
+  not_congr bytesToNibbleList_lt_iff
+
 /-! ## Decoding -/
 
 /-- The nibbles of the encoding of an even path: the first nibble, a 0 nibble of padding, then the path. -/

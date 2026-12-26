@@ -7404,6 +7404,29 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `accountRangeOfState` (new, `Execution/Network/SnapServing.lean`) builds the answer of a node to GetAccountRange (0x00) of snap.md from a state: the accounts and the proof ([#7336](https://github.com/ethereum/EthLib/pull/7336)).
+  At every fork, for a state with a root, the answer follows the rule `servesAccountRange` (`servesAccountRange_accountRangeOfState`, new, `Execution/Proofs/Network/SnapServing.lean`).
+  The function answers every request from such a state (`accountRangeOfState_ok`, new, same file).
+  If the root of the state is the root of the request, `verifyAccountRange` accepts the answer (`verifyAccountRange_accountRangeOfState`, new, same file).
+  The check then says whether the state has more accounts after those sent.
+  The only other cases of the last theorem are Keccak-256 collisions: two addresses of the state, or two nodes of the proof, with one hash.
+  With another root, the answer is the empty reply.
+  The source caps the response size in bytes, with a soft limit.
+  EthLib chooses to count the accounts alone, and not the proof.
+  Each account counts 32 bytes for its hash, and the encoding of its slim body.
+  EthLib chooses to send the account that reaches the byte limit.
+  EthLib's reading: the first account past the limit hash goes after others too, when the bytes allow it.
+  No MUST of the section forbids it.
+  The entire state, from the zero hash on, goes without a proof, as AccountRange (0x01) recommends, unless the state is empty.
+  EthLib chooses to keep the proof for an empty state, since no account and no proof would be the empty reply.
+  `accountsByHash` (new, `Execution/Network/SnapServing.lean`) lists the accounts of a state sorted by the hash of the address.
+  `accountsUpToBytes` (new, same file) cuts such a list at the byte limit.
+  `accountsByHash_eq_witnesses` (new, `Execution/Proofs/Network/SnapServing.lean`) says that this list builds the state trie, by strictly increasing hash, unless two addresses have one Keccak-256 hash.
+  `bytesToNibbleList_lt_iff` and `bytesToNibbleList_le_iff` (new, `Execution/Proofs/Trie/HexPrefix.lean`) say that the nibbles of two byte strings compare as their bytes do.
+  `findCrossCollision_self_of_subset` (new, `Execution/Proofs/Trie/RangeComplete.lean`) turns a collision between some nodes of a proof and the proof into one within the proof.
+  `eq_filter_append` is now public in `Base/Proofs/List.lean`, moved from `Base/Proofs/ChainConfig/File.lean`.
+  No existing statement changes.
+
 - In Lean, `FlatState.stateRoot` (new, `Execution/Network/SnapFlatState.lean`) computes the state root on snap/2 without the original addresses or slot keys ([#7348](https://github.com/ethereum/EthLib/pull/7348)).
   `FlatState.storageRoot` (new, same file) computes each account's storage root from the slot hashes and nonzero words.
   Setting a word to zero has the same effect on the storage root as removing the slot (`FlatState.storageRoot_insert_zero`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
