@@ -1397,7 +1397,7 @@ theorem payloadAttestationDataResponse_eq_error_iff {config : Config} {store : S
       obtain ⟨document, wrote⟩ := toApiJson_total data
       simp [versioned, apiJsonOr500, wrote, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- From Gloas the payload attestation response gives code 500 on a tree or comparison error. -/
+/-- From Gloas the payload attestation response gives code 500 exactly when the head fails. -/
 theorem payloadAttestationDataResponse_internal_iff
     -- The store, request slot and the two observations of the node.
     {config : Config} {store : Store preset fork} {slot : Slot}
@@ -1405,7 +1405,7 @@ theorem payloadAttestationDataResponse_internal_iff
     -- The response refuses with code 500 exactly when the fork is Gloas or later
     (∃ error, payloadAttestationDataResponse config store slot payloadPresent blobDataAvailable =
       .error error ∧ error.code = 500) ↔
-      -- And the viable tree fails or a comparison lacks a weight or a tiebreaker.
+      -- And the viable tree fails or a weight or tiebreaker fails at a comparison on the walk.
       .glamsterdam ≤ fork ∧ ∃ fault, store.HeadFailure config fault := by
   simp only [payloadAttestationDataResponse_eq_error_iff,
     producePayloadAttestationData_internal_iff]

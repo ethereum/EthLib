@@ -6,9 +6,9 @@ import EthLib.Consensus.Proofs.ForkChoice.Ghost
 /-!
 # Proofs: when the head of any store fails
 
-At every fork, the head fails exactly on a tree error or a missing key on the walk.
+At every fork, the head fails exactly on a tree error or a failed weight or tiebreaker on the walk.
 
-Building the viable tree already lists the children and checks the rank of each node it keeps.
+Building the viable tree already lists the children of each node it keeps and checks their ranks.
 
 So only the weights and tiebreakers of the viable children that the walk compares can fail.
 -/
@@ -59,7 +59,7 @@ theorem getHead_eq_error_iff {e : ForkChoiceError} :
   · rintro ⟨node, path, keys⟩
     exact ⟨node, path, .inl (heaviestChild_eq_error_iff.mpr (.inr keys))⟩
 
-/-- Only the viable children that the walk compares need weights and tiebreakers. -/
+/-- A head exists exactly when the viable tree builds and every compared child can be weighed. -/
 theorem getHead_ok_iff :
     -- A head exists exactly when the viable tree is computed,
     (∃ head, store.getHead config = .ok head) ↔

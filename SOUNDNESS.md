@@ -12491,7 +12491,7 @@ The viable tree or the first comparison at the justified block decides: a deeper
 `Store.getCurrentSlot_ok_iff` (`Consensus/Proofs/ForkChoice/Store.lean`) states exactly when the store has a current slot: the store time is not before genesis and the slot duration is positive.
 The slot is then the time since genesis divided by the slot duration, rounded down.
 
-At every fork, `Store.getHead_ok_iff` and `Store.getHead_eq_error_iff` (`Consensus/Proofs/ForkChoice/HeadFailure.lean`) apply to every store.
+At every fork, `Store.getHead_ok_iff` and `Store.getHead_eq_error_iff` (`Consensus/Proofs/ForkChoice/HeadFailure.lean`) state exactly when `getHead` succeeds on any store, and which error it returns otherwise.
 The head computation first builds the viable tree and returns any error of that step.
 From Gloas, an empty tree gives the empty node of the justified block without a vote tally.
 Otherwise the walk starts at the pending node of that block.
@@ -12508,7 +12508,7 @@ If the walk compares that child, its tiebreaker needs the entry for the payload 
 The theorem allows earlier successful comparisons on the walk, but no theorem exhibits a store where the first comparison succeeds and a later one fails.
 A store that the handlers build always holds that entry for each known block (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
 
-The payload attestation data response gives code 500 exactly when the fork is Gloas or later and one of these errors occurs (`payloadAttestationDataResponse_internal_iff`, `Consensus/Proofs/BeaconApi/ValidatorData.lean`).
+The payload attestation data response gives code 500 exactly when the fork is Gloas or later and `getHead` fails (`payloadAttestationDataResponse_internal_iff`, `Consensus/Proofs/BeaconApi/ValidatorData.lean`).
 
 `processSlots_ok_iff` (`Consensus/Proofs/Transition/StateTransition.lean`) reduces the success of `processSlots` to that of its slot steps, but no theorem states exactly which states make a slot step fail.
 So for ordinary attestation data the condition for code 500 still depends on the success of those steps.

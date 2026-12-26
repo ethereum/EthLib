@@ -849,7 +849,7 @@ theorem getHead_ok_iff_of_lt_gloas
 
 /-! ## From Gloas: a failure on missing payload votes -/
 
-/-- A viable full child from the previous slot needs a timeliness entry for its tiebreaker. -/
+/-- From Gloas the head fails at a reached block of the previous slot without timeliness votes. -/
 theorem getHead_eq_error_of_missing_payload_votes
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode}

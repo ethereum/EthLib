@@ -759,12 +759,12 @@ def FirstChildError (store : Store preset fork) (config : Config)
   ∃ i, ∃ hi : i < children.length,
     -- Every earlier child has both a weight and a tiebreaker.
     (∀ k (hk : k < i), ∃ w, store.weighNode config tally children[k] = .ok w) ∧
-    -- A failed weight takes precedence over the tiebreaker of the same child.
+    -- This child fails on its weight, or on its tiebreaker after a successful weight.
     (store.getWeight config tally children[i] = .error e ∨
       (∃ w, store.getWeight config tally children[i] = .ok w) ∧
         store.tiebreaker config children[i] = .error e)
 
-/-- Weighing the children stops on the first failed weight or tiebreaker. -/
+/-- Weighing the children fails with exactly the first failed weight or tiebreaker. -/
 theorem mapM_weighNode_eq_error_iff {children : List ForkChoiceNode} {e : ForkChoiceError} :
     children.mapM (store.weighNode config tally) = .error e ↔
       store.FirstChildError config tally children e := by
@@ -780,7 +780,7 @@ theorem mapM_weighNode_eq_error_iff {children : List ForkChoiceNode} {e : ForkCh
   · rintro ⟨i, hi, earlier, bad⟩
     exact mapM_eq_error_of_getElem hi earlier ((key _).mpr bad)
 
-/-- A comparison fails when it cannot list the children or weigh them in order. -/
+/-- A comparison fails exactly when listing the children or weighing a viable child fails. -/
 theorem heaviestChild_eq_error_iff {nodes : List ForkChoiceNode} {node : ForkChoiceNode}
     {e : ForkChoiceError} :
     store.heaviestChild config tally nodes node = .error e ↔
@@ -798,7 +798,7 @@ theorem getHeadFrom_eq_error_iff
       ∃ node, store.HeadPath config tally nodes start node ∧
         -- The comparison fails, or
         (store.heaviestChild config tally nodes node = .error e ∨
-        -- The choice succeeds but its rank does not fall.
+        -- The choice succeeds, its rank does not fall, and the error names that child.
         ∃ child, store.heaviestChild config tally nodes node = .ok (some child) ∧
           ¬ store.nodeRank child < store.nodeRank node ∧ e = .parentSlotNotLower child.root) := by
   constructor
