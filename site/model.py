@@ -12,6 +12,7 @@ import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field
+from itertools import batched
 from pathlib import Path
 from typing import Any
 
@@ -202,11 +203,11 @@ class Source:
             self.starts.append(self.starts[-1] + len(line) + 1)
         ilean = json.loads((ILEAN / self.path).with_suffix(".ilean").read_text())
         self.ranges: dict[str, list[int]] = ilean["decls"]
-        # The references inside each declaration, as the `.ilean` file groups them.
         self.refs: dict[str, list[Ref]] = defaultdict(list)
-        for key, entry in ilean["references"].items():
-            ident = json.loads(key)
-            const = ident["c"]["n"] if "c" in ident else None
+        # Lean 4.37 alternates each identifier with its definition and uses.
+        for (kind, _, target), entry in batched(ilean["references"], 2):
+            # Tag 0 names a constant and tag 1 a local variable.
+            const = target if kind == 0 else None
             for spot in entry["usages"]:
                 if spot[0] == spot[2] and len(spot) > 4:
                     self.refs[spot[4]].append(Ref(spot[0], spot[1], spot[3], const))

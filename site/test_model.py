@@ -1,7 +1,11 @@
 """Tests of `model.py`: the statement of a theorem, the page that shows it, and the changes."""
 
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from unittest.mock import patch
 
 import model
 
@@ -96,6 +100,27 @@ class SkipDoc(unittest.TestCase):
 
     def test_no_doc(self) -> None:
         self.assertEqual(model.skip_doc("  def x := 1", 0), 2)
+
+
+class Source(unittest.TestCase):
+    def test_ilean_references_in_a_definition(self) -> None:
+        text = "def f (x : Nat) : Nat := x"
+        ilean = {
+            "decls": {"f": [0, 0, 0, len(text), 0, 4, 0, 5]},
+            "references": [
+                [0, "Init.Prelude", "Nat"],
+                {"definition": None, "usages": [[0, 11, 0, 14, "f"], [0, 18, 0, 21, "f"]]},
+                [1, "M", "_uniq.1"],
+                {"definition": [0, 7, 0, 8], "usages": [[0, 25, 0, 26, "f"]]},
+            ],
+        }
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "M.lean").write_text(text)
+            (root / "M.ilean").write_text(json.dumps(ilean))
+            with patch.object(model, "ROOT", root), patch.object(model, "ILEAN", root):
+                snippet = model.Source("M").snippet("f", statement_only=False)
+        self.assertEqual(snippet["refs"], [[11, 14, "Nat"], [18, 21, "Nat"], [25, 26, None]])
 
 
 def decl(
