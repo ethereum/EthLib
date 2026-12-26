@@ -303,6 +303,15 @@ Not yet released.
   With `L` active validators, slot `s` and `P` slots per epoch, the slice runs from `L * (s mod P) / P` up to `L * (s mod P + 1) / P` (`slotCommitteeMembersOf_eq_slice` and `slotCommitteeMembers_eq_slice`, new, `Consensus/Proofs/Accessors.lean`).
   The payload timeliness committee of a slot is the weighted selection over that slice (`computePtc_eq_slice`, new, `Consensus/Proofs/PayloadTimeliness.lean`).
 
+- In Lean, from Altair and within one fork, an honest sync committee message passes the committee, subnet and signature checks of gossip at a node whose head state is not the state that the member signed under.
+  The head state can be behind after a missed slot, or on another branch.
+  Runs lead to both states from one state that holds the committee of the slot and the validator.
+  `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts the message exactly when it has seen no valid one of the validator for the slot and the subnet, and the clock is in the slot.
+  `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs` (new, `Consensus/Proofs/HonestContributionSignatures.lean`) states the same for a contribution and proof, where the selection and the bits seen before stay conditions.
+  `Run.syncCommitteeAtSlot_pubkeys` and `Run.computeSubnetsForSyncCommittee_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) show that a run keeps the committee keys and the subnets of a validator for a slot, also across upgrades.
+  The proofs also use `exists_getValidator_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`), `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`), and `SigningContextKept.getDomain_eq` and `SigningContextKept.signAtEpoch_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`).
+  No existing statement changes.
+
 - In Lean, each transaction that runs on a claimed block access list can use its own builder ([#7367](https://github.com/ethereum/EthLib/pull/7367)).
   `AccessListBuilder.combine` (new, `Execution/Proofs/Blocks/JoinedAccessList.lean`) joins the records from separate positions.
   `applyTransactionsWithSeparateBuilders` and `runTransactionsWithSeparateBuilders` (new, same file) run each transaction with its own builder.

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.Proofs.Transition.ForkVersions
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.TargetSlots
@@ -23,7 +24,7 @@ Two such runs from one state carry the committee check and the indexed check of 
 
 namespace EthLib.Consensus
 
-open Base
+open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
@@ -117,6 +118,24 @@ theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
       SigningContextKept state mid :=
   let ⟨frame, active, mixes⟩ := kept_attestationsPrefix started proposers slashings attested
   ⟨.of_frame frame active mixes, .of_frame frame⟩
+
+/-- Two states that keep the signing context of one state read one domain at each epoch. -/
+theorem SigningContextKept.getDomain_eq {common one other : BeaconState preset fork}
+    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
+    (domainType : DomainType) (epoch : Epoch) :
+    getDomain config other domainType (some epoch) =
+      getDomain config one domainType (some epoch) := by
+  simp only [getDomain, Option.getD_some, toOne.forkVersions, toOther.forkVersions,
+    toOne.genesisValidatorsRoot, toOther.genesisValidatorsRoot]
+
+/-- Two states that keep the signing context of one state give an object one signature. -/
+theorem SigningContextKept.signAtEpoch_eq {α : Type} [SszType α]
+    {common one other : BeaconState preset fork}
+    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
+    (domainType : DomainType) (epoch : Epoch) (object : α) (key : Signatures.SecretKey) :
+    signAtEpoch config other domainType epoch object key =
+      signAtEpoch config one domainType epoch object key := by
+  simp only [signAtEpoch, toOne.getDomain_eq toOther]
 
 /-- An indexed attestation valid in one state is valid in another that follows the same state. -/
 theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconState preset fork}

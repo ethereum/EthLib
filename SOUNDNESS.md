@@ -8640,9 +8640,24 @@ The sum of the secret keys for the selected seats must be nonzero.
 A key counts once for each of its selected seats, and each seat takes the first matching message, so duplicate messages add nothing.
 The gossip corollaries characterize acceptance of the aggregate's committee check and the contribution topic by their remaining conditions.
 These include the checks of time, membership and the aggregator's signatures.
-The corollaries assume that the head state of the receiver is the state of the construction.
+These corollaries, and the next theorem, assume that the head state of the receiver is the state of the construction.
 `validateContributionAndProof_eq_accept_of_getContributionAndProof` removes the two signature checks of the aggregator from the conditions of the contribution topic.
 It assumes instead that the aggregator made and signed the contribution and proof with the secret key of its registered public key.
+
+Gossip reads the state after the head block, and does not advance it to the slot of the message.
+So after a missed slot the receiver need not have the state that the member or the aggregator signs under.
+From Altair, two theorems take two runs of slots and blocks from one state, to the state of the duty and to the head state of the receiver, perhaps on two branches.
+`validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts a message on a subnet of its member exactly when no valid one of the member was seen before for the slot and the subnet, and the clock is in the slot.
+`validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs` (`Consensus/Proofs/HonestContributionSignatures.lean`) shows the same for a contribution and proof.
+There the selection of the aggregator, and the bits of the contributions seen before, stay conditions.
+It keeps the premises of `validateContributionAndProof_eq_accept_of_getContributionAndProof` on the sum of the secret keys.
+Only a message at the slot of the duty and on the block root, from a validator that the state of the duty holds, must be signed under that state.
+The theorem derives the signing root.
+The common state must hold the committee that signs in the slot, so it is in the sync committee period of the next slot or in the period before.
+The common state must also hold the validator in its registry, and the head state must be at most one slot after the duty.
+The three states of these two theorems are at one fork.
+When the first block of a fork is missed, the head state of the receiver can be before the upgrade and the state of the duty after it; no theorem covers that case.
+No theorem derives from the network model that two honest nodes have such a common state.
 
 The contribution takes the sync committee as an argument.
 The caller passes the committee of the next slot, which gossip and the next block check.
@@ -12778,7 +12793,9 @@ This applies to gossip when its head state is reached in that way, which no theo
 `SyncCommitteeSubscription.subnetsAt_of_syncDuties` (same file) covers the subnets of a subscription built from a sync duty, before its end epoch.
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.
 The subscription then gives the subnets that gossip computes at that slot, as the same list in the same order.
-No theorem covers a sync subscription read against another state, or at a slot outside that period.
+`Run.computeSubnetsForSyncCommittee_eq` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that a run keeps those subnets, also across upgrades.
+Its first state must hold the committee that signs in the slot and the validator, and its last state is at most one slot after the slot.
+No theorem covers a sync subscription at a slot outside that period.
 `mem_aggregatingDuties_iff` (same file) shows that a duty aggregates exactly when the first selection for its validator and slot exists and passes the aggregator test for its committee size.
 `aggregationSubnets_eq` (same file) shows that a failure to compute any subnet gives code 400, even for a validator that does not aggregate.
 That rejection of the whole request is EthLib's choice, since the source gives no rule for it.
