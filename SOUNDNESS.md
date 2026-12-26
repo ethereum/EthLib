@@ -8505,6 +8505,24 @@ When the state of the duty is before an upgrade and the state of the block after
 At an epoch from that upgrade, the first reads the version before the upgrade and the second the version of the new fork, so the two signatures can differ.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 
+Within one store at one fork, equal dependent roots stand in for that common state.
+The shuffling dependent root of an epoch is the root of the last block at or before one slot.
+That slot, the dependent slot, is the one before the lookahead of the epoch starts, or slot 0 when the lookahead starts at slot 0.
+With a lookahead of one epoch, as on mainnet and minimal, the Beacon API gives this root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`.
+A validator client compares it to tell whether those duties still hold after another block.
+Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
+`Store.ForwardReachableWith.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows, from Gloas, that the second state gives the slot the committee that the first gives it.
+The slot must be in the lookahead of the second state, and not before its previous epoch.
+`Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) takes a message signed under the state of the duty.
+The block of the duty and the block that the message names must have one such root.
+The message is for the current slot, and the state of its block is at that slot.
+That state holds the public key of the signer as the key of the validator.
+The call of the handler then succeeds and records the votes.
+From Gloas a store that the handlers build holds votes for each of its blocks (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
+A store finds no such root when the dependent slot is before the slot of the anchor block.
+Neither theorem covers two stores, an upgrade, or a state partway through a block.
+No theorem derives from the network model that the stores of two honest nodes give one dependent root.
+
 Gossip validation of the message reads the validator, the committee and the signature in the state after the head.
 The Gloas networking specification reads that state there, while the handler reads the state of the block.
 The two can differ when the head and the block sit on branches that split before the committee of the slot was drawn.

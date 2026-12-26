@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, one shuffling dependent root fixes the payload timeliness committee of a slot after two blocks of one store.
+  The store is at one fork, and the blocks may be on two branches.
+  `Store.ForwardReachableWith.getPtc_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) states this for the states after the two blocks, perhaps after empty slots.
+  `Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that the handler accepts a member's message for a block of another branch.
+  The member signs under the state of its duty, and the state of the block holds its public key.
+  The call then succeeds and records the votes at the positions of the member.
+  `Store.ForwardReachableWith.relation_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) gives the state, at or after the start of the lookahead, that both blocks run on from, for any relation that slots and blocks keep.
+  No existing statement changes.
+
 - In Lean, from Gloas, the epoch transition and clearing the availability bit of the next slot's payload commute, with the same errors in both orders ([#7429](https://github.com/ethereum/EthLib/pull/7429)).
   The spec clears before the epoch transition, when it caches the slot; some clients clear after it.
   `processEpoch_bind_processNextPayloadAvailability` (new, `Consensus/Proofs/Transition/EpochPayloadAvailability.lean`) states it when the clearing succeeds, which it always does inside a slot step.
