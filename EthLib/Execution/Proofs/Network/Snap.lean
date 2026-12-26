@@ -18,7 +18,7 @@ The codes and the access lists of a checked answer are the requested ones.
 
 A node without the state of a GetStorageRanges request may only send the empty reply.
 
-An answer by the rule of GetBlockAccessLists or GetByteCodes passes the check of the requester.
+With right stored data, answers by the rules of GetBlockAccessLists and GetByteCodes pass the check.
 -/
 
 @[expose] public section
@@ -531,6 +531,7 @@ theorem trieNodesAnswer_take {groups : List PathGroup} {nodes : List ByteArray}
 It may be empty only when no requested code is available. -/
 theorem servesCodes_eq_true_iff {stored : Hash32 → Option ByteArray} {hashes : List Hash32}
     {codes : List ByteArray} :
+    -- The answer follows the rule for the request.
     servesCodes stored hashes codes = true ↔
       -- The codes sent are the first available ones, in the order of the request.
       codes <+: hashes.filterMap stored ∧
@@ -566,7 +567,7 @@ private theorem map_keccak256_filterMap_sublist {stored : Hash32 → Option Byte
       have hashed := correct hash List.mem_cons_self code found
       simpa [List.filterMap, found, hashed] using! rest.cons_cons hash
 
-/-- If each available requested code hashes to its key, the requester accepts the codes served. -/
+/-- If each available code hashes to the hash that requests it, the requester accepts the codes. -/
 theorem codesAnswer_of_servesCodes {stored : Hash32 → Option ByteArray}
     {hashes : List Hash32} {codes : List ByteArray}
     -- Each available code of a requested hash hashes to that hash.

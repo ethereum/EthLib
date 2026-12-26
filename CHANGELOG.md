@@ -7503,6 +7503,7 @@ Not yet released.
 
 - In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds ([#7386](https://github.com/ethereum/EthLib/pull/7386)).
   The answer is a prefix of the available codes, and it is empty only when none is available (`servesCodes_eq_true_iff`, new, `Execution/Proofs/Network/Snap.lean`).
+  The node may send all available codes, and it may send none exactly when it has none of the requested codes (`servesCodes_filterMap` and `servesCodes_nil_iff`, new, same file).
   If each available code of a requested hash hashes to that hash, the requester accepts the codes of such an answer (`codesAnswer_of_servesCodes`, new, same file).
   No existing statement changes.
 
