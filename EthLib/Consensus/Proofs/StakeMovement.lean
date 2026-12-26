@@ -15,7 +15,7 @@ Between two states, rewards, penalties, deposits and withdrawals move effective 
 
 Honest validators with two thirds of the active stake and a margin keep two thirds in the window.
 
-From Altair, the margin can cover twice the active stake of newly slashed validators.
+From Altair, two thirds remain if the honest stake also covers twice the newly slashed stake.
 
 From Gloas the margin takes the churns of Gloas.
 -/
@@ -383,7 +383,7 @@ def newlySlashedStake (x w : ForkedBeaconState preset) : ℕ :=
   let active := (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset
   stake (fun i => balanceAt w.state i.toNat) (slashedIn w.state active \ slashedIn x.state active)
 
-/-- The charge is zero if every active slashed validator was already slashed. -/
+/-- No newly slashed stake if each validator active and slashed at `w` was slashed at `x`. -/
 theorem newlySlashedStake_eq_zero {x w : ForkedBeaconState preset}
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
       (w.state.validators.data[i.toNat]?).map (·.slashed) = some true →
@@ -395,16 +395,17 @@ theorem newlySlashedStake_eq_zero {x w : ForkedBeaconState preset}
   obtain ⟨active, flag⟩ := Finset.mem_filter.mp member
   exact Finset.mem_filter.mpr ⟨active, noSlashing i (List.mem_toFinset.mp active) flag⟩
 
-/-- The slashing count of the run bounds the newly slashed stake at the largest balance cap. -/
-theorem newlySlashedStake_le_slashingCount {g x w : ForkedBeaconState preset}
+/-- The newly slashed stake is at most the validators that slashings name, times the largest cap. -/
+theorem newlySlashedStake_le_card_named {g x w : ForkedBeaconState preset}
     -- A run from genesis reaches `x` and continues to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
     -- The initial state comes from deposits.
     (genesis : Genesis config checks g)
     -- The caps of the preset are in order.
     (caps : CapOrder preset) :
-    -- Each newly slashed active validator costs at most one cap.
-    newlySlashedStake x w ≤ tail.slashingCount * preset.largestEffectiveBalance := by
+    -- The bound counts the validators that the slashings of the continuation name.
+    newlySlashedStake x w ≤
+      (tail.proposerNamed ∪ tail.attesterNamed).card * preset.largestEffectiveBalance := by
   let active := (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset
   -- A slashing on the continuation must name each newly slashed index.
   have named : slashedIn w.state active \ slashedIn x.state active ⊆
@@ -415,9 +416,8 @@ theorem newlySlashedStake_le_slashingCount {g x w : ForkedBeaconState preset}
     exact Finset.union_subset_union Finset.inter_subset_left Finset.inter_subset_left later
   refine (stake_mono (w := fun i => balanceAt w.state i.toNat) named).trans ?_
   -- Bound each named index by the largest cap, even if it was absent at the start.
-  exact (Finset.sum_le_card_nsmul _ _ preset.largestEffectiveBalance
-    fun i _ => (shared.append tail).balanceAt_le_largestEffectiveBalance genesis caps i.toNat).trans
-    (Nat.mul_le_mul_right _ tail.card_named_le_slashingCount)
+  exact Finset.sum_le_card_nsmul _ _ preset.largestEffectiveBalance
+    fun i _ => (shared.append tail).balanceAt_le_largestEffectiveBalance genesis caps i.toNat
 
 section ActiveStake
 
@@ -443,7 +443,7 @@ theorem activeStake_le_add_referenceGain_add_newlySlashedStake :
       -- The bound is the active stake at `x`.
       stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
-        -- The drift omits slashed validators, so charge old headroom and new slashings apart.
+        -- The drift omits slashed validators, so charge old headroom and new slashings separately.
         referenceGain x w + slashedHeadroom x + newlySlashedStake x w := by
   classical
   -- The unslashed active stake at `w` is within the recent keys, so within the gain.
@@ -473,7 +473,7 @@ theorem activeStake_le_add_referenceGain_add_newlySlashedStake :
           rw [Finset.sum_ite_mem]
           exact Finset.sum_le_sum_of_subset Finset.inter_subset_right
     omega
-  -- For validators already slashed at `x`, the headroom covers any rise to their caps there.
+  -- For validators already slashed at `x`, the headroom covers any rise up to their caps at `x`.
   have slashedPart :
       ∑ i ∈ (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset with
           (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
@@ -481,6 +481,7 @@ theorem activeStake_le_add_referenceGain_add_newlySlashedStake :
       ∑ i ∈ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset with
           (x.state.validators.data[i.toNat]?).map (·.slashed) = some true,
         balanceAt x.state i.toNat + slashedHeadroom x := by
+    -- Each such index names a slashed entry at `x`, whose cap bounds its balance at `w`.
     let cap : ℕ → ℕ := fun n => ((x.state.validators.data[n]?).map fun v =>
       if v.slashed then (maxEffectiveBalanceAtFork preset x.fork v).toNat else 0).getD 0
     have charged : ∀ i ∈ (getActiveValidatorIndices w.state
@@ -607,7 +608,7 @@ include shared tail genesis parameters caps aligned twoSlots gloas flag room win
 
 /-- A margin covering twice the newly slashed stake preserves the honest quorum. -/
 theorem quorum_of_stakeMarginWith_add_newlySlashedStake
-    -- Three times the honest stake covers twice the active stake, the margin and the charge.
+    -- Three times the honest stake covers twice the active stake, the margin and the new slashings.
     (margin : 2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         stakeMarginWith config gloas x high + 2 * newlySlashedStake x w ≤

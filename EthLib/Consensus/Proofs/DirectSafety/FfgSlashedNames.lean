@@ -117,6 +117,16 @@ theorem Run.card_named_le_slashingCount {x y : ForkedBeaconState preset}
     exact (Finset.card_union_le _ _).trans (Nat.add_le_add ih
       ((List.toFinset_card_le _).trans step.length_named_le_slashingCount))
 
+/-- The slashings of two runs in sequence name the keys that the slashings of either run name. -/
+theorem Run.proposerNamed_union_attesterNamed_append {a b c : ForkedBeaconState preset}
+    (pre : Run config checks a b) (tail : Run config checks b c) :
+    (pre.append tail).proposerNamed ∪ (pre.append tail).attesterNamed =
+      (pre.proposerNamed ∪ pre.attesterNamed) ∪ (tail.proposerNamed ∪ tail.attesterNamed) := by
+  ext index
+  simp only [Run.proposerNamed, Run.attesterNamed, Run.stepList_append, List.toFinset_append,
+    Finset.mem_union]
+  tauto
+
 /-- **A key slashed at the end of a run was slashed at its start or is named by a slashing.**
 
 It is then the proposer of a proposer slashing of a block of the run.

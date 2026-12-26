@@ -14,7 +14,7 @@ Then two epochs whose blocks hold the voters' votes, less a missed set each, fin
 
 The votes of the last slot of an epoch reach only the next epoch, so its committees are missed.
 
-The margin can cover new slashings while the voters counted in either epoch stay unslashed.
+Other validators can be slashed meanwhile, if the voters' stake also covers that slashed stake.
 
 For the leak, see [Gasper §8.7](https://arxiv.org/pdf/2003.03052v3#page=31).
 -/
@@ -26,6 +26,8 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls Models DirectSafety DirectSafety.Apriori
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
+
+section Leak
 
 variable
     -- The fork of the leak run is Altair or later.
@@ -110,23 +112,23 @@ include altair bands biasPos quotientPos aligned driftParameters caps twoSlots r
   genesis lead epochRun sameEpoch lastSlot late rootOk missedLe included advanced nextRun nextSame
   nextLastSlot nextRootOk nextMissedLe nextIncluded nextAdvanced unslashed activeBefore
 
-/-- The same allowance for newly slashed stake suffices at both epoch ends. -/
-private theorem finalized_of_leakRun_included_of_newlySlashedStake
+/-- The votes finalize if one allowance bounds the newly slashed stake at both epoch ends. -/
+theorem finalized_of_leakRun_included_of_newlySlashedStake
     -- From Gloas, `nextLast` has at most `2^40` validators, so no index has the builder flag.
     (room : .glamsterdam ≤ nextLast.fork → nextLast.state.validators.data.size ≤ 2 ^ 40)
     -- The epoch of `nextLast` is at most `high + 1`.
     {high : ℕ} (window : (getCurrentEpoch nextLast.state).toNat ≤ high + 1)
     -- The guard of the drift, with the Gloas flag of the window, holds at the run's end and `high`.
     (guard : forkGuardAt config ⟨fork, states epochs⟩ high)
-    -- At each epoch end, the newly slashed active stake fits the same allowance.
+    -- At the end of the first epoch, the newly slashed stake since the leak is at most `extra`.
     {extra : ℕ} (firstBound : newlySlashedStake ⟨fork, states epochs⟩ last ≤ extra)
-    -- The next epoch uses the cumulative charge from the end of the leak.
+    -- At the end of the next epoch, the same bound holds, still counted from the leak.
     (nextBound : newlySlashedStake ⟨fork, states epochs⟩ nextLast ≤ extra)
     -- At the run's end, the voters' stake covers twice the absent count times the threshold.
     (strong : 2 * absents.length * threshold +
         -- It must also cover the stake margin of the window and three times `removed`.
         forkStakeMargin config ⟨fork, states epochs⟩ high + 3 * removed +
-        -- The quorum test counts active stake twice.
+        -- The quorum test doubles active stake, so it must also cover twice `extra`.
         2 * extra ≤
       stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
     -- Either some visited state of the leak run does not leak.
@@ -213,8 +215,8 @@ private theorem finalized_of_leakRun_included_of_newlySlashedStake
     unslashedLast quorum advanced nextRun nextSame nextLastSlot nextRootOk nextIncluded
     (fun v member => unslashed v (nextOutside member)) nextQuorum nextAdvanced
 
-/-- Unless the leak stops or finality advances, the votes finalize with room for slashings. -/
-theorem finalized_of_leakRun_included_slashingCount
+/-- Unless the leak stops or finality advances, the votes finalize despite slashings on the way. -/
+theorem finalized_of_leakRun_included_of_slashingNames
     -- From Gloas, `nextLast` has at most `2^40` validators, so no index has the builder flag.
     (room : .glamsterdam ≤ nextLast.fork → nextLast.state.validators.data.size ≤ 2 ^ 40)
     -- The epoch of `nextLast` is at most `high + 1`.
@@ -225,8 +227,10 @@ theorem finalized_of_leakRun_included_slashingCount
     (strong : 2 * absents.length * threshold +
         -- It must also cover the stake margin of the window and three times `removed`.
         forkStakeMargin config ⟨fork, states epochs⟩ high + 3 * removed +
-        -- Twice the active stake enters the test, so each counted index costs twice the cap.
-        2 * ((lead.slashingCount + epochRun.slashingCount + nextRun.slashingCount) *
+        -- The test doubles active stake, so each validator a slashing names costs twice the cap.
+        2 * (((lead.proposerNamed ∪ lead.attesterNamed).card +
+            (epochRun.proposerNamed ∪ epochRun.attesterNamed).card +
+            (nextRun.proposerNamed ∪ nextRun.attesterNamed).card) *
           preset.largestEffectiveBalance) ≤
       stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
     -- Either some visited state of the leak run does not leak.
@@ -235,19 +239,31 @@ theorem finalized_of_leakRun_included_slashingCount
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
       -- Or the first epoch at `root` is finalized after the slot step that ends the next epoch.
       after.state.finalizedCheckpoint = { epoch := getCurrentEpoch last.state, root } := by
+  -- The slot step between the two epochs names no validator.
+  have slotStep := (Run.nil.snoc (Step.slot advanced)).card_named_le_slashingCount
+  simp only [Run.slashingCount, Step.slashingCount, Nat.add_zero, Nat.le_zero,
+    Finset.card_eq_zero] at slotStep
   -- The first epoch ends on a prefix of the continuation.
-  have firstBound := newlySlashedStake_le_slashingCount shared (lead.append epochRun) genesis caps
-  rw [Run.slashingCount_append] at firstBound
-  -- The slot step between the two epochs carries no slashings.
-  have nextBound := newlySlashedStake_le_slashingCount shared
-    (((lead.append epochRun).snoc (.slot advanced)).append nextRun) genesis caps
-  rw [Run.slashingCount_append, Run.slashingCount, Step.slashingCount, Nat.add_zero,
-    Run.slashingCount_append] at nextBound
+  have firstBound := newlySlashedStake_le_card_named shared (lead.append epochRun) genesis caps
+  rw [Run.proposerNamed_union_attesterNamed_append] at firstBound
+  have nextBound := newlySlashedStake_le_card_named shared
+    ((lead.append epochRun).append ((Run.nil.snoc (Step.slot advanced)).append nextRun))
+    genesis caps
+  rw [Run.proposerNamed_union_attesterNamed_append, Run.proposerNamed_union_attesterNamed_append,
+    Run.proposerNamed_union_attesterNamed_append, slotStep, Finset.empty_union] at nextBound
+  -- Each union counts at most the sum of its parts.
+  have firstCard := Finset.card_union_le (lead.proposerNamed ∪ lead.attesterNamed)
+    (epochRun.proposerNamed ∪ epochRun.attesterNamed)
+  have nextCard := Finset.card_union_le
+    ((lead.proposerNamed ∪ lead.attesterNamed) ∪
+      (epochRun.proposerNamed ∪ epochRun.attesterNamed))
+    (nextRun.proposerNamed ∪ nextRun.attesterNamed)
   exact finalized_of_leakRun_included_of_newlySlashedStake altair bands biasPos quotientPos
     aligned driftParameters caps twoSlots run covered shared genesis lead epochRun sameEpoch
     lastSlot late rootOk missedLe included advanced nextRun nextSame nextLastSlot nextRootOk
     nextMissedLe nextIncluded nextAdvanced unslashed activeBefore room window guard
-    (firstBound.trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))) nextBound strong
+    (firstBound.trans (Nat.mul_le_mul_right _ (by omega)))
+    (nextBound.trans (Nat.mul_le_mul_right _ (by omega))) strong
 
 /-- **Finality resumes after a leak**, unless it stops, once two epochs include most votes. -/
 theorem finalized_of_leakRun_included
@@ -293,5 +309,7 @@ theorem finalized_of_leakRun_included
   · exact (newlySlashedStake_eq_zero noSlashingLast).le
   · exact (newlySlashedStake_eq_zero (fun i active => noSlashing i (.inr active))).le
   · simpa only [Nat.mul_zero, Nat.add_zero] using strong
+
+end Leak
 
 end EthLib.Consensus
