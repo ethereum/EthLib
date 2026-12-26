@@ -7500,6 +7500,12 @@ Not yet released.
 
 - In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay.
   Each count must exceed the previous one and be at most the number of steps.
+
+- In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds ([#7386](https://github.com/ethereum/EthLib/pull/7386)).
+  The answer is a prefix of the available codes, and it is empty only when none is available (`servesCodes_eq_true_iff`, new, `Execution/Proofs/Network/Snap.lean`).
+  If each available code of a requested hash hashes to that hash, the requester accepts the codes of such an answer (`codesAnswer_of_servesCodes`, new, same file).
+  No existing statement changes.
+
 - In Lean, `Message.boundedReceipts` (new, `Execution/Network/Message.lean`) builds a Receipts answer from the request ID, first index, block hashes and stored lists ([#7365](https://github.com/ethereum/EthLib/pull/7365)).
   It cuts the answer with `splitReceiptPrefix` (new, `Execution/Network/Receipts.lean`), a bisection that stops where the next block or receipt would overflow.
   From eth/70 the answer passes `receiptsResponse`, so only its last list can be partial.
@@ -7589,8 +7595,6 @@ Not yet released.
   `FlatState.keyHash` (new, same file) is the hash of an address or of a slot key, and `FlatState.underHashes` (new, same file) puts a map under such hashes.
   No existing statement changes.
 
-- In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds.
-  If each stored code hashes to its key, the requester accepts the codes of such an answer (`codesAnswer_of_servesCodes`, new, `Execution/Proofs/Network/Snap.lean`).
 - In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2 ([#7332](https://github.com/ethereum/EthLib/pull/7332)).
   It reads the access lists that are available at the node, by block hash.
   `accessListsWanted` (new, same file) gives the entries that a request asks for.

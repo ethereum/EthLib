@@ -692,7 +692,7 @@ def servesStorageRanges
 
 [GetByteCodes (0x04)][get] requires a node to skip unavailable codes and keep the request order.
 
-[ByteCodes (0x05)][codes] allows the answer to end early.
+It must send at least one code if it has any, and [ByteCodes (0x05)][codes] may end early.
 
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04
 [codes]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05
@@ -701,10 +701,22 @@ def servesStorageRanges
 /-- Whether the codes of a ByteCodes answer follow GetByteCodes, given the code at each hash. -/
 def servesCodes (stored : Hash32 → Option ByteArray) (hashes : List Hash32)
     (codes : List ByteArray) : Bool :=
+  -- The rule judges one answer, so it cannot ask that the node always answers.
+  --
   -- Each unavailable hash drops out, with no placeholder.
+  --
+  -- `stored` decides whether the code of the empty code hash is available.
+  --
+  -- No source forbids a request that names one hash twice, and each position wants its code.
   let available := hashes.filterMap stored
-  -- The byte limit is soft, but the node must return at least one code if it has any.
-  codes.isPrefixOf available && (available.isEmpty || !codes.isEmpty)
+  -- The section explains gaps as unavailable codes and a missing suffix as a limit of the node.
+  --
+  -- EthLib's reading: a shorter answer drops a suffix of the available codes.
+  --
+  -- The byte limit is soft, so the rule leaves it out.
+  codes.isPrefixOf available &&
+    -- The node must return at least one code, unless none of the requested codes is available.
+    (available.isEmpty || !codes.isEmpty)
 
 /-! ## The block access lists that a node sends -/
 
