@@ -152,13 +152,13 @@ theorem State.ReadsAlike.symm {state other : State} (h : state.ReadsAlike other)
     (h.code address account ((h.account address trivial).symm.trans held)).symm
 
 /-- Reading alike is transitive, since the middle state has the same accounts. -/
-theorem State.ReadsAlike.trans {a b c : State} (ab : a.ReadsAlike b) (bc : b.ReadsAlike c) :
-    a.ReadsAlike c where
-  account address h := (bc.account address h).trans (ab.account address h)
-  slot address key h := (bc.slot address key h).trans (ab.slot address key h)
+theorem State.ReadsAlike.trans {first middle last : State} (firstMiddle : first.ReadsAlike middle)
+    (middleLast : middle.ReadsAlike last) : first.ReadsAlike last where
+  account address h := (middleLast.account address h).trans (firstMiddle.account address h)
+  slot address key h := (middleLast.slot address key h).trans (firstMiddle.slot address key h)
   code address account held :=
-    (bc.code address account ((ab.account address trivial).trans held)).trans
-      (ab.code address account held)
+    (middleLast.code address account ((firstMiddle.account address trivial).trans held)).trans
+      (firstMiddle.code address account held)
 
 /-- Two states that read alike start two blocks alike. -/
 theorem State.ReadsAlike.blockState {state other : State} (h : state.ReadsAlike other) :

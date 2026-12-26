@@ -429,7 +429,7 @@ structure AccessListReady (state : State) : Prop where
     { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
       storageClears := ∅ })
 
-/-- Each wipe in a run alone is at an address with a nonce or code, or with no storage. -/
+/-- Each address that a run alone wipes had a nonzero nonce or code, or no storage, before. -/
 def AccessListWipesAllowed (chain : BlockChain) (block : Block fork Transaction)
     (bal : BlockAccessList) : Prop :=
   ∀ hashes started, recentHashes chain.recent = .ok hashes →

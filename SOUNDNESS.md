@@ -15213,7 +15213,7 @@ They ignore each code that no account has: a state can lack it, or hold another 
 
 A client can use the state it returns for one block to validate the next block from its own list.
 The theorem assumes that the client checks the wipes of its runs alone at each block (`AccessListRunTo`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
-Only the initial state needs the five hypotheses above (`AccessListReady`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+Only the initial state needs the five hypotheses on the state that the one-block theorems take (`AccessListReady`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
 Outside a collision of codes, each accepted block preserves them on the state of the client (`AccessListReady.stateTransition_or_codesCollideInBlock`, same file).
 Agreement on reads alone would leave out codes that no account uses.
 Applying the list keeps every code under its own hash, as do the withdrawals and the calls to the request contracts.

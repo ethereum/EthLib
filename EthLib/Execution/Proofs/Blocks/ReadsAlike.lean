@@ -13,7 +13,9 @@ So, from Glamsterdam, a node can go on from a state that lacks each code that no
 
 The state root shows neither a missing code nor a word at an address without an account.
 
-A client that validates each block from its access list goes on from such a state too.
+A client that validates each block from its access list goes on from its own state too.
+
+Its first state must meet the hypotheses of the theorem on one block: each code has its hash.
 
 Source: Synchronization Algorithm of [EIP-8189][eip8189], whose nodes go on from such a state.
 
