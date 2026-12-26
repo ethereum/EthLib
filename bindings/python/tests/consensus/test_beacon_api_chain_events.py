@@ -24,7 +24,7 @@ FILES = Path(__file__).resolve().parents[4] / "tests/consensus/fork_choice/minim
 SLOTS_PER_EPOCH = 8
 SECONDS_PER_SLOT = 6
 
-# Short cases also check each interval in a separate replay.
+# Cases with at most this many reads of the head also check each interval in a separate replay.
 SHORT = 20
 
 # The API names of the payload statuses that a Gloas check records by code.
@@ -92,7 +92,7 @@ class Case(NamedTuple):
     def batches(
         self, counts: Sequence[int], optimistic: Sequence[str] = ()
     ) -> list[list[dict[str, Any]]]:
-        """The events between successive reads in one replay of the whole case."""
+        """The events between successive step counts in one replay."""
         batches = consensus.api_chain_event_batches(
             *self.store,
             self.steps,
@@ -265,7 +265,7 @@ def test_event_batch_boundaries() -> None:
     assert case.batches([]) == []
     assert case.batches([end]) == []
     assert case.batches([0, end]) == [case.events(0, end)]
-    # The first read still shows the head and finalized checkpoint of the anchor.
+    # The first two steps are ticks, so the head and finalized checkpoint stay those of the anchor.
     assert case.batches([0, 2, end]) == [[], case.events(2, end)]
 
 

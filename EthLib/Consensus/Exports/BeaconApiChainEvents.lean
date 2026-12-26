@@ -115,7 +115,7 @@ def apiChainEventBatchesOf
     let some before := previous | return (rest, some current, batches)
     let records ← chainEventRecords config roots genesisRoot before current
     return (rest, some current, batches.push records)
-  -- The replay visits every count from zero to the length once, in that order.
+  -- The replay visits every count from zero to the last one it reaches once, in that order.
   unless unmatched.isEmpty do
     rejectArgument none "step counts must increase strictly and stay within the replay"
   return batches.toList
@@ -127,6 +127,8 @@ The first arguments build the store as a fork choice case does.
 Next come the step counts, which must increase strictly and stay at most the number of steps.
 
 Each pair of consecutive counts gives the events between the stores after those steps.
+
+Steps after the last count are not replayed, so their errors are not reported.
 
 Then come the genesis root, and the roots of the blocks whose payload is not yet verified.
 

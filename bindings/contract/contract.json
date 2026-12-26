@@ -5240,7 +5240,7 @@
       {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "One list of Beacon API events per interval, including an empty list for a quiet interval.\n\nThe first arguments build the store as a fork choice case does.\n\nNext come the step counts, which must increase strictly and stay at most the number of steps.\n\nEach pair of consecutive counts gives the events between the stores after those steps.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None."},
+   "One list of Beacon API events per interval, including an empty list for a quiet interval.\n\nThe first arguments build the store as a fork choice case does.\n\nNext come the step counts, which must increase strictly and stay at most the number of steps.\n\nEach pair of consecutive counts gives the events between the stores after those steps.\n\nSteps after the last count are not replayed, so their errors are not reported.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None."},
   {"summary":
    "The event of the last run of the fast confirmation rule in a case that passed.",
    "signature":

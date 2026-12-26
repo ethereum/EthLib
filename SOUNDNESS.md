@@ -13131,9 +13131,9 @@ The event covers Bellatrix to Gloas, and these gaps remain:
 - At the first slot of Gloas the head block is of Fulu, and the guide of the Gloas proposer gives no rule for its parent payload, so the event follows the Gloas rule as written there.
 - How often the event is sent may depend on the node, so only its content is specified.
 
-The Python suite (`bindings/python/tests/consensus/test_beacon_api_chain_events.py`) checks the events between every consecutive pair of head reads in six pinned fork choice cases, from Bellatrix to Gloas.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_chain_events.py`) compares the events between every consecutive pair of head reads in six pinned fork choice cases, from Bellatrix to Gloas, with the events that the checks call for.
 It reads all intervals in one replay, including intervals with no events.
-For cases with at most 20 head reads it also checks each interval in a separate replay.
+For cases with at most 20 head reads, and for each interval where the finalized checkpoint moves, it also checks the interval in a separate replay.
 It works out the dependent roots, the reorganization depth and the state roots from the blocks of the case.
 It also checks the event of each run of the fast confirmation rule in three pinned cases against the confirmed root and the clock of the checks, also when the clock moves on after the run.
 The Python suite (`bindings/python/tests/engine/test_payload_attributes_event.py`) checks the event of the payload attributes from Bellatrix to Fulu, before and after the merge, and at Gloas on the full and the empty parent of a pinned fork choice case.
