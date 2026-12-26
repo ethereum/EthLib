@@ -11,6 +11,8 @@ import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.Ghost
+import EthLib.Consensus.Proofs.ForkChoice.HeadFailure
+import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
@@ -844,6 +846,51 @@ theorem getHead_ok_iff_of_lt_gloas
       cases done : store.getHead config with
       | ok head => exact ⟨head, rfl⟩
       | error e => cases first.symm.trans ((fails e).mp done)
+
+/-! ## From Gloas: a failure on missing payload votes -/
+
+/-- From Gloas the head fails at a reached block of the previous slot without timeliness votes. -/
+theorem getHead_eq_error_of_missing_payload_votes
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode}
+    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    -- The store computes the viable tree.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The full node of this block is viable.
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
+    -- The walk reaches its pending node, possibly after earlier successful comparisons.
+    (path : store.HeadPath config store.justifiedTally nodes
+      { root := store.justifiedCheckpoint.root } { root })
+    -- The store holds the block.
+    (found : store.blocks[root]? = some block)
+    -- Its next slot fits.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- That slot is the current slot.
+    (current : store.getCurrentSlot config = .ok next)
+    -- The store lacks the entry for the block's timeliness votes.
+    (missing : (store.payloadTimelinessVote gloas)[root]? = none) :
+    -- The full node weighs zero but its tiebreaker gives the head error.
+    store.getHead config = .error (.unknownPayloadVotes root) := by
+  have verified := isPayloadVerified_of_mem_getFilteredNodeTree gloas tree fullIn
+  have extend := shouldExtendPayload_of_unknown_timeliness found nextOk current verified missing
+  have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk
+    current (by decide)
+  have fullDecision := isPreviousSlotPayloadDecision_of_previous (status := .full) found nextOk
+    current (by decide)
+  -- The empty node, if viable, comes first and needs no votes.
+  have first : store.weighNode config store.justifiedTally { root, payloadStatus := .empty } =
+      .ok { node := { root, payloadStatus := .empty }, weight := 0, tiebreaker := 1 } :=
+    weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas emptyDecision, by
+      simp [tiebreaker, gloas, getPayloadStatusTiebreaker, emptyDecision, bind, Except.bind,
+        pure, Except.pure]⟩
+  have full : store.weighNode config store.justifiedTally { root, payloadStatus := .full } =
+      .error (.unknownPayloadVotes root) := by
+    simp [weighNode, getWeight_of_payloadDecision gloas fullDecision, tiebreaker, gloas,
+      getPayloadStatusTiebreaker, fullDecision, extend, bind, Except.bind]
+  refine getHead_eq_error_iff.mpr (.inr ⟨nodes, tree, List.ne_nil_of_mem fullIn,
+    _, path, _, getNodeChildren_of_pending gloas rfl, mapM_weighNode_eq_error_iff.mp ?_⟩)
+  by_cases emptyIn : ({ root, payloadStatus := .empty } : ForkChoiceNode) ∈ nodes <;>
+    simp [verified, emptyIn, fullIn, first, full, bind, Except.bind]
 
 /-! ## From Gloas: the payload decisions and the tiebreaker -/
 
