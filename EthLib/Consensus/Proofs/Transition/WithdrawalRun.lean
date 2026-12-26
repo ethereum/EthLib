@@ -24,6 +24,8 @@ From Gloas, a block on a full parent counts as charged the list it records for t
 Slots, upgrades and blocks on an empty parent keep that record, so it is a suffix of the charges.
 
 A block on a full parent first charges the front of the queue of builder withdrawals, in order.
+
+Its builder sweep pays a builder funded before the parent requests at the address it had then.
 -/
 
 @[expose] public section
@@ -699,8 +701,47 @@ Under [EIP-8282], a top-up keeps the registered payout address.
 [EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups
 -/
 
-/-- If a funded builder is swept, the withdrawal uses its address before the requests. -/
-theorem builderSweep_address_of_processBlock
+/-- After the parent requests, the builder sweep pays a builder funded before them as before. -/
+theorem getBuildersSweepWithdrawals_address_of_processParentExecutionPayload
+    -- The states before and after the parent payload and the header, and the block.
+    {before parented headed : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {block : BeaconBlock preset fork}
+    -- The parent payload runs its requests, including builder top-ups.
+    (parentOk : processParentExecutionPayload config checks before gloas block.body = .ok parented)
+    -- The header gives the state that the withdrawals read.
+    (headerOk : processBlockHeader parented block = .ok headed)
+    {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
+    {processed : Nat}
+    -- The builder sweep of that state, after the withdrawals `prior`, gives `swept`.
+    (computed : getBuildersSweepWithdrawals headed gloas start prior =
+      .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
+    -- A withdrawal of the sweep.
+    {withdrawal : Withdrawal} (member : withdrawal ∈ swept) :
+    -- It names a builder index, with the builder flag set.
+    ∃ index, withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex index ∧
+      -- If that position held a builder with a nonzero balance before, it pays that address.
+      ∀ builder, getBuilder before gloas index = .ok builder → builder.balance ≠ 0 →
+        withdrawal.address = builder.executionAddress := by
+  obtain ⟨index, holder, named, read, pays⟩ :=
+    getBuildersSweepWithdrawals_address computed withdrawal member
+  refine ⟨index, named, fun builder prior funded => ?_⟩
+  -- The header keeps the registry that the requests produced.
+  obtain ⟨_, -, header⟩ := processBlockHeader_eq headerOk
+  have held := getBuilder_eq_ok_iff.mp read
+  rw [header] at held
+  have old := getBuilder_eq_ok_iff.mp prior
+  rcases (builderRegistryStep_processParentExecutionPayload parentOk).kept_or_joined held with
+    ⟨original, lookup, same⟩ | ⟨-, spent⟩
+  · cases Option.some.inj (lookup.symm.trans old)
+    have address := congrArg Builder.executionAddress same
+    exact pays.trans address
+  · -- Only a position with zero balance could have changed hands.
+    exact absurd (spent builder old).1.1 funded
+
+/-- From Gloas, a block on a full parent records its withdrawals in four parts.
+
+The builder sweep pays a builder with a nonzero balance before the block at its address then. -/
+theorem getBuildersSweepWithdrawals_address_of_processBlock
     -- The execution engine, the states before and after the block, and the block.
     {engine : ExecutionEngine preset fork} {before after : BeaconState preset fork}
     {block : BeaconBlock preset fork}
@@ -732,16 +773,12 @@ theorem builderSweep_address_of_processBlock
       -- The block records exactly these withdrawals for the next payload.
       (after.payloadExpectedWithdrawals gloas).data =
         queued.withdrawals ++ partials.withdrawals ++ swept.withdrawals ++ validators.withdrawals ∧
-      -- Each withdrawal in the builder sweep names a builder in the registry after the requests.
-      ∀ withdrawal ∈ swept.withdrawals, ∃ index holder,
-        withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex index ∧
-        -- The sweep reads the holder of that index.
-        getBuilder headed gloas index = .ok holder ∧
-        -- It pays that builder's registered address.
-        withdrawal.address = holder.executionAddress ∧
-        -- If the position already held a funded builder, it pays that builder's original address.
-        ∀ builder, getBuilder before gloas index = .ok builder → builder.balance ≠ 0 →
-          withdrawal.address = builder.executionAddress := by
+      -- Each withdrawal of the builder sweep names a builder index, with the builder flag set.
+      ∀ withdrawal ∈ swept.withdrawals,
+        ∃ index, withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex index ∧
+          -- If that position held a builder with a nonzero balance before, it pays that address.
+          ∀ builder, getBuilder before gloas index = .ok builder → builder.balance ≠ 0 →
+            withdrawal.address = builder.executionAddress := by
   obtain ⟨parented, headed, withdrawn, _, parentOk, headerOk, withdrawalsOk, -, -, recorded⟩ :=
     payloadExpectedWithdrawals_processBlock gloas ok
   obtain ⟨_, -, header⟩ := processBlockHeader_eq headerOk
@@ -757,25 +794,11 @@ theorem builderSweep_address_of_processBlock
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   refine ⟨parented, headed, ⟨queued, i1, n1⟩, ⟨partials, i2, n2⟩, ⟨swept, i3, n3⟩,
     ⟨validators, i4, n4⟩, parentOk, headerOk, queueOk gloas, partialsOk electra,
-    sweptOk gloas, validatorsOk, ?_, ?_⟩
-  · rw [recorded, charged]
-    exact whole
-  intro withdrawal member
-  obtain ⟨index, holder, named, read, pays⟩ :=
-    getBuildersSweepWithdrawals_address (sweptOk gloas) withdrawal member
-  refine ⟨index, holder, named, read, pays, ?_⟩
-  intro builder prior funded
-  -- The header keeps the registry that the requests produced.
-  have held := getBuilder_eq_ok_iff.mp read
-  rw [header] at held
-  have old := getBuilder_eq_ok_iff.mp prior
-  rcases (builderRegistryStep_processParentExecutionPayload parentOk).kept_or_joined held with
-    ⟨original, lookup, same⟩ | ⟨-, spent⟩
-  · cases Option.some.inj (lookup.symm.trans old)
-    have address := congrArg Builder.executionAddress same
-    exact pays.trans address
-  · -- Only a position with zero balance could have changed hands.
-    exact absurd (spent builder old).1.1 funded
+    sweptOk gloas, validatorsOk, ?_, fun _ member =>
+      getBuildersSweepWithdrawals_address_of_processParentExecutionPayload parentOk headerOk
+        (sweptOk gloas) member⟩
+  rw [recorded, charged]
+  exact whole
 
 /-! ## Queued builder withdrawals -/
 
