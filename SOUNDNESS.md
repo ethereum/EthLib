@@ -3979,6 +3979,7 @@ For a state with a root, the answer follows `servesAccountRange`, the rule for a
 The function takes its accounts from `accountRangeWanted`, the list of that rule, so this holds largely by construction.
 The rule leaves the proof to the range check above.
 The function answers every request from such a state (`accountRangeOfState_ok`, same file).
+No theorem proves that every state has a root, so the three theorems keep it as a hypothesis.
 If its root is the root of the request, the range check accepts the answer (`verifyAccountRange_accountRangeOfState`, same file).
 The check then says whether the state has more accounts after those sent.
 It does not read the limit hash, so only the rule covers that hash.
@@ -3999,7 +4000,8 @@ The function does so when the bytes allow it.
 So it does here, unless the state is empty.
 EthLib chooses to keep the proof for an empty state: it is the root node of the empty trie.
 Without it, the answer would be the empty reply, which says that the node lacks the state.
-The function reads a whole state and builds its trie for each answer, while a node reads a store that keeps accounts under their hashes.
+The function reads a whole state and builds its trie for each answer.
+A node reads a store that keeps accounts under their hashes, such as `FlatState` (`Execution/Network/SnapFlatState.lean`).
 No theorem says that such a store gives this answer.
 No theorem covers the byte limit: an answer that always stops after one account would follow the rule too.
 No theorem states that the account past the limit hash goes after others, or that the entire state goes without a proof.

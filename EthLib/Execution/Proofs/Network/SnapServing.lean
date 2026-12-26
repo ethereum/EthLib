@@ -87,7 +87,9 @@ private theorem pairwise_lt_sorted {α : Type} (hash : α → Hash32) {data : Li
     (List.le_iff_lt_or_eq.mp (of_decide_eq_true atMost)).resolve_right
       fun same => differ (Vector.toList_inj.mp same)
 
-/-- The accounts of a state with a root, as the node lists them by hash. -/
+/-- Unless two addresses share a hash, the accounts by hash build the state trie, by rising hash.
+
+Their keys are the addresses of the state. -/
 theorem accountsByHash_eq_witnesses {state : State} {root : Hash32}
     -- The state has this root.
     (hroot : stateRoot keccak256 state = .ok root) :
