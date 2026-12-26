@@ -395,8 +395,7 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
         fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
         ends _ start)) start run
 
-/-- From Pectra, a record keeps an invariant when each step keeps it while the addresses warm on
-frame entry are warm. -/
+/-- From Pectra, a record keeps an invariant that each step keeps with the entry addresses warm. -/
 theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
     -- How the record takes in each event of the run, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
