@@ -6793,7 +6793,7 @@ This route charges exits and consolidations alike as departures, four times each
 The drop also stays in the excess, since the inactivity leak and penalties lower effective balances outside any churn.
 The theorem keeps the premise that each justified set is an active set of a run from `x`, so it does not take the sets from the chain.
 The 23.3% of `source_safety_of_weakSubjectivityPeriod_of_guard` is what remains with no excess, and its excess includes a loss budget.
-By an estimate outside Lean, that budget leaves the conclusion empty on mainnet far earlier than the Electra window condition allows, once the total active balance is above `2^23` ether.
+By an estimate outside Lean, that budget makes the conclusion say nothing on mainnet at any stake, far earlier than the Electra window condition allows from `2^23` ether of total active balance.
 The Casper FFG section gives the figures.
 
 `departure_charges_le_funded_window` (`Consensus/Proofs/DirectSafety/IntervalBounds.lean`) derives `consolidationCap` instead of assuming it.
@@ -10480,16 +10480,16 @@ The guard is one epoch longer than the events, because the last step that the ev
 `source_safety_of_weakSubjectivityPeriod_before_electra_of_guard` does the same before Electra.
 The loss budget charges an inactivity leak in every epoch from `x`, so its leak part grows with the square of the window.
 Let `H` count the epochs from that of `x` to one past the later finalized epoch, both included, and `T` be the total active balance at `x`.
-On mainnet each margin from Electra or Gloas with this budget then has an excess of at least `14 * sum_(t < H+2) 4 (t+1) T / 2^26`, in Gwei with each quotient rounded down.
+On mainnet each margin from Electra or Gloas with this budget or its flagged form then has an excess of at least `14 * sum_(t < H+2) 4 (t+1) T / 2^26`, in Gwei with each quotient rounded down.
 The excess counts the budget twice, and the budget counts the penalties seven times on mainnet, hence 14.
 The 4 is `INACTIVITY_SCORE_BIAS` ([Altair](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#inactivity-penalties)), and `2^26` is that bias times the `2^24` of `INACTIVITY_PENALTY_QUOTIENT_BELLATRIX` ([Bellatrix](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/bellatrix/beacon-chain.md#rewards-and-penalties)).
-Such a margin says nothing once its excess reaches 35% of `T`, since `3 SAFETY_DECAY` is 30 and the unslashed stake is at most `T`.
+Such a margin says nothing once its excess reaches 35% of `T`, since `3 SAFETY_DECAY` is 30 ([Phase 0](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/phase0/weak-subjectivity.md#configs)) and the unslashed stake is at most `T`.
 So by an estimate outside Lean, each such margin says nothing from an `H` of 914 on at the latest, at any stake.
 The budget also counts the exit churn of the epochs after the exit queue at `x`, up to a withdrawal delay before the window ends.
-As an example with that churn, take a million keys, inactivity scores of zero and an exit queue of 200 epochs, at 34 to 44 million ether.
+As an example with that churn, take a million keys, inactivity scores of zero, no balance below the effective balance, no pending partial withdrawals and an exit queue of 200 epochs with no exit balance left, at 34 to 44 million ether.
 There `source_safety_of_weakSubjectivityPeriod_of_guard` says nothing once `H` passes about 855.
-Its window condition allows an `H` of at least 3276 once the total active balance is above `2^23` ether.
-No theorem in Lean states this bound or these figures.
+Its window condition allows an `H` of at least 3276 once the total active balance is at least `2^23` ether: `le_computeWeakSubjectivityPeriodElectra_mainnet` gives at least 3532 epochs, less the withdrawal delay of 256.
+No theorem in Lean states the bound on the excess or the figures 914, 855 and 730.
 The envelope rate is the activation and exit churn plus the consolidation rate of the funded window, so its part above `c` is the growth of the balance churn over the window.
 The pending deposits charge the same activation and exit churn of the funded window per epoch.
 The funded window adds `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT` of deposits per epoch to the stake at `x`, so that part stays small.
@@ -10587,7 +10587,7 @@ Each of the six churns adds at most one increment of rounding, and `3 c` is at m
 On mainnet the Gloas envelopes bound the Electra ones, so the Electra churns add nothing.
 `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet` (same file) is the margin on mainnet with this bound in the excess; it keeps the losses, the carries, the credits and the consolidation charge of the events.
 `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard` (same file) also puts the flagged loss budget in place of the losses, under the same flagged guard and registry bound.
-The flagged budget counts the larger exit churn of EIP-8061, so this margin is empty on shorter windows.
+The flagged budget counts the larger exit churn of EIP-8061, so this margin says nothing on shorter windows.
 In the same example, it says nothing once `H` passes about 730.
 The funded window adds the deposit cap with the flag, 256 ether on mainnet, of deposits per epoch to the stake at `x`, so the rate term grows with the square of the window.
 The next estimate is for `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet`, which keeps the losses of the events, not for the guarded form.
