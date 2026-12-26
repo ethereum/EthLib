@@ -240,7 +240,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
 
 The node itself is left out: a full node need not have a verified payload.
 
-The anchor block may have none, and a block whose envelope has not arrived has none. -/
+The anchor block, or a block whose envelope has not arrived, has none. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_full
     {node : ForkChoiceNode} {root : Root}
     -- The fork is Gloas or later.
