@@ -2593,8 +2593,7 @@ If the gas falls short of that price, the frame halts out of gas without sending
 `Logic.price_shortG_of_callStep_of_routes` (same file) also shows that the step fails from any smaller gas.
 `Logic.callStep_halts_of_routes` (`Proofs/Evm/Logic/CallSteps.lean`) gives the frame after the operands are popped, before memory grows.
 Its state records the account reads of the target and any delegate, and its substate adds those addresses to the accessed set.
-Those reads are the ones that the block access list of EIP-7928 holds, a list that blocks carry only from Glamsterdam.
-The halted state records no read of the caller's account.
+Those reads are the ones that the block access list of EIP-7928 holds, and no block carries that list before Glamsterdam.
 These facts describe the halted frame before rollback.
 
 `Logic.price_short_of_callStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CALL, CALLCODE, DELEGATECALL and STATICCALL from Glamsterdam with less gas than the price they know before they read the callee, with the one-counter meter.
@@ -2703,7 +2702,8 @@ The halt tactic does not apply these rules, since its gas case compares the gas 
 LOGn pops two words and its topics, and RETURN and REVERT pop two words, and none of them pushes, so they cannot overflow the stack.
 At the other instructions, no rule covers too little gas above the constant price.
 Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call that sends a nonzero value of its own.
-Before Berlin, no such rule covers any call, and from Berlin it covers a call without value only when the state holds the code along its route.
+Before Berlin, no rule covers too little gas above the constant price at any call.
+From Berlin to before Glamsterdam, the rule covers a call without value only when the state holds the code along its route.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.

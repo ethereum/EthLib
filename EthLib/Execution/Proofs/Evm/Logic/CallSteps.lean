@@ -19,7 +19,7 @@ The outcomes are these:
 
 The first two hold with one counter of gas.
 
-From Berlin to before Glamsterdam, the halt for too little gas keeps the reads along the route.
+From Berlin to before Glamsterdam, with the code at hand, a halt for too little gas keeps its reads.
 
 Out of scope: a creation, and the other outcomes of a call that sends value (see `Logic/Call.lean`).
 -/

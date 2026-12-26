@@ -35,7 +35,7 @@ From Glamsterdam, so does a call with less gas than the price it knows before it
 
 From Berlin to before Glamsterdam, so does a call with no value short of its accesses and memory.
 
-That frame keeps the reads of its target and any delegate, if the state holds their code.
+That rule needs the code of the target and any delegate, and the frame keeps their reads.
 
 From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it reads the beneficiary.
 
