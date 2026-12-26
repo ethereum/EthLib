@@ -17,6 +17,7 @@ Not yet released.
   From Gloas, `getHead_eq_error_of_missing_payload_votes` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) gives the head error at a block of the previous slot that the walk reaches.
   It needs a viable full node and a store without the payload timeliness votes of the block; stores that the handlers build always hold them.
   `payloadAttestationDataResponse_internal_iff` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`) shows that the payload attestation data response gives code 500 exactly when the fork is Gloas or later and the head fails.
+
 - In Lean, from Fulu, the theorems on served columns also cover runs that remove invalid payloads at any point ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
   `Store.ReachableWithSourcesAndRemovals` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) is such a run, with allowed sources for each data check.
   `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) keep the premises of [#7320](https://github.com/ethereum/EthLib/pull/7320) and read the store after the run.
