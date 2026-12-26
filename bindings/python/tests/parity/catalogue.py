@@ -16,11 +16,11 @@ DEVNETS = {
     "tests-heze-devnet": "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
 }
 CONSENSUS = {
-    "mainnet": "consensus-specs/v1.7.0/mainnet",
-    "minimal": "consensus-specs/v1.7.0/minimal",
+    "mainnet": "consensus-specs/v1.7.3/mainnet",
+    "minimal": "consensus-specs/v1.7.3/minimal",
 }
 # The fork choice compliance tests of the same release, at the minimal preset only.
-COMPLIANCE = "consensus-specs/v1.7.0/comptests"
+COMPLIANCE = "consensus-specs/v1.7.3/comptests"
 
 # The source of ethereum/legacytests at its pinned commit, and the directory that holds its files.
 LEGACY = "legacytests@1f581b8c/source"

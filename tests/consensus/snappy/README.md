@@ -4,8 +4,8 @@ The consensus test release compresses every SSZ file as a Snappy block.
 The files here are 50 of them, copied byte for byte from `mainnet.tar.gz` under their path in the archive.
 
 - Repository: [`ethereum/consensus-specs`](https://github.com/ethereum/consensus-specs)
-- Release: `v1.7.0`
-- Commit: `2c9db45badf116acf6b96fb256cdeb47c04a9b1a`
+- Release: `v1.7.3`
+- Commit: `f6c5571616b2e22b1975a7da6757a026f909c49b`
 - Archive: `mainnet.tar.gz`, whose digest `tests/consensus/README.md` records
 - Licence: CC0 1.0
 
