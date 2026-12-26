@@ -70,26 +70,69 @@ def percentile : Json → Read Percentile
     else pure { num := m.toNat, exponent := e }
   | _ => reject "rewardPercentile: not a number"
 
-/-- The tip at a percentile of transactions sorted by tip, each with the gas that it used.
+namespace Percentile
 
-It is the tip of the first transaction at which the gas used so far reaches the percentile.
+/-- Round a nonnegative ratio to the nearest integer, with ties to even (IEEE 754-2019 §4.3.1). -/
+def roundEven (n d : Nat) : Nat :=
+  let q := n / d
+  -- Compare 2n with (2q + 1) d, which is 2d times the midpoint of q and q + 1.
+  let mid := (2 * q + 1) * d
+  if 2 * n < mid ∨ (2 * n = mid ∧ q % 2 = 0) then q else q + 1
 
-The percentile is of `total`, the gas used by all of them, and `before` is the gas before these.
+/-- Round n/d to 53 significant bits, with a spacing of at least one unit of n/d.
 
-The last transaction gives its tip when none before it does, and no transaction gives 0. -/
-def tipAt (p : Percentile) (total : Nat) : Nat → List (Nat × Nat) → Nat
-  -- No transaction: 0.
-  | _, [] => 0
-  -- The last transaction gives its tip when none before it reached the share.
-  | _, [(tip, _)] => tip
-  -- The first transaction at which the gas so far reaches `p / 100` of the total, compared exactly.
+The exponent is unbounded above, so a value of 2^1024 or more does not overflow as in binary64. -/
+def roundBinary (n d : Nat) : Nat :=
+  -- IEEE 754-2019 §§3.3, 3.6, Table 3.5.
   --
-  -- That is `p.num * total ≤ (before + gas) * 100 * 10^p.exponent`.
+  -- Keep the leading bit and the next 52 bits.
   --
-  -- It differs from the source, which truncates the threshold `G * p / 100`, computed in binary64.
-  | before, (tip, gas) :: rest =>
-    if !scaledLt ((before + gas) * 100) p.exponent (p.num * total) 0 then tip
-    else tipAt p total (before + gas) rest
+  -- Below the first normal number the spacing stays at one unit.
+  let spacing := 2 ^ ((n / d).log2 - 52)
+  roundEven n (d * spacing) * spacing
+
+/-- The number of least positive binary64 values in 1 (IEEE 754-2019 §§3.3, 3.6, Table 3.5). -/
+def units : Nat :=
+  -- The least normal exponent is -1022 and the trailing significand has 52 bits.
+  2 ^ (1022 + 52)
+
+/-- The percentile rounded to binary64 (IEEE 754-2019 §5.12.2), in units of 2^-1074. -/
+def binaryUnits (p : Percentile) : Nat :=
+  let n := p.num * units
+  -- If 2n < 2^e, then n / 10^e rounds to zero without constructing the power of ten.
+  if (2 * n).log2 < p.exponent then 0 else roundBinary n (10 ^ p.exponent)
+
+/-- The integer gas threshold of [eth_feeHistory][fees] for a reward percentile.
+
+[fees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml#L79-L88
+-/
+def gasThreshold (p : Percentile) (total : Nat) : Nat :=
+  -- IEEE 754-2019 §§4.3, 5.4.1.
+  --
+  -- Round each operand and each operation to nearest, ties to even.
+  --
+  -- G is an integer, so its rounded value is still a whole number of gas units.
+  let gas := roundBinary total 1
+  -- Multiply G by p first, keeping the product in units of 2^-1074.
+  let product := roundBinary (gas * p.binaryUnits) 1
+  -- Divide by 100 in binary64, then truncate to whole gas.
+  roundBinary product 100 / units
+
+end Percentile
+
+/-- The first tip whose cumulative gas reaches the threshold, counting the gas before the list.
+
+Return the last tip if no prefix reaches the threshold, or zero for an empty list. -/
+def tipAt (p : Percentile) (total before : Nat) (xs : List (Nat × Nat)) : Nat :=
+  go (p.gasThreshold total) before xs
+where
+  -- Compute the threshold once for the whole walk.
+  go (threshold : Nat) : Nat → List (Nat × Nat) → Nat
+    | _, [] => 0
+    | _, [(tip, _)] => tip
+    | used, (tip, gas) :: rest =>
+      -- Count the current transaction before comparing with the threshold.
+      if threshold ≤ used + gas then tip else go threshold (used + gas) rest
 
 /-- The fee history of a range of blocks that ends at a newest block, before it is written as JSON.
 
@@ -144,7 +187,7 @@ def sortedTips (r : BlockRecord) : List (Nat × Nat) :=
 
 /-- The tip of a block at each percentile, weighted by gas used, or 0 for an empty block.
 
-The share is of the gas that the receipts of the block record. -/
+The threshold is a percentile of the gas that the receipts of the block record. -/
 def rewards (r : BlockRecord) (ps : List Percentile) : List Nat :=
   ps.map fun p => tipAt p (r.sortedTips.map (·.2)).sum 0 r.sortedTips
 

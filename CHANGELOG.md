@@ -3271,8 +3271,8 @@ Not yet released.
   After the count check passes, the error gives the first hash whose initial byte differs from `0x01` and its zero-based index.
   From Fusaka, a transaction with more than six blobs fails the count check before the version check.
 
-- In Lean, `tipAt_eq_first_reaching` (new, `Execution/Proofs/Rpc/Fees.lean`) identifies the tip at a gas percentile from 0 to 100 ([#6202](https://github.com/ethereum/EthLib/pull/6202)).
-  For a nonempty list, the selected entry ends the first nonempty prefix whose gas, counted from the gas before the list, reaches the requested share.
+- In Lean, `tipAt_eq_first_reaching` (new, `Execution/Proofs/Rpc/Fees.lean`) identifies the tip at the integer gas threshold of a percentile ([#6202](https://github.com/ethereum/EthLib/pull/6202)).
+  For a nonempty list whose threshold is at most the total, the selected entry ends the first nonempty prefix whose gas, counted from the gas before the list, reaches the threshold.
   The total is the gas before the list plus all the gas in it.
   `BlockRecord.getElem_rewards_eq_first_reaching` (new, same file) states it for each reward of a block with a transaction and its receipt, where the gas starts at zero.
   No existing statement changes.
@@ -7660,6 +7660,14 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- `eth_feeHistory` selects each reward at the integer gas threshold of its percentile ([#7354](https://github.com/ethereum/EthLib/pull/7354)).
+  For the gas `G` of the receipts and a percentile `p`, the threshold is `G * p / 100` in binary64 arithmetic, truncated (`Percentile.gasThreshold`, new, `Execution/Rpc/Fees.lean`).
+  With 84000 gas, 25.0001 percent gives a threshold of 21000, so it selects the tip of the transaction that uses the first 21000 gas.
+  The exact share, 21000.084, selected the next tip.
+  The threshold does not decrease as the percentile increases (`Percentile.gasThreshold_mono`, new, `Execution/Proofs/Rpc/Fees.lean`).
+  For a percentile up to 100, it is at most `G` when `G * 100` is below 2^53 (`Percentile.gasThreshold_le_self`, new, same file).
+  `tipAt` now walks the list with `tipAt.go`, so a proof that unfolds `tipAt` also unfolds `tipAt.go`.
 
 - In Lean, two theorems on included votes drop their one-fork hypothesis ([#7347](https://github.com/ethereum/EthLib/pull/7347)).
   Drop the `sameFork` argument of `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`).

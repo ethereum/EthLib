@@ -230,35 +230,186 @@ theorem scaledLt_eq (a x b y : Nat) : scaledLt a x b y = decide (a * 10 ^ x < b 
         simp [hb, this]
     · rfl
 
-/-- The tip at a percentile of two or more entries: the first one's, or one of the rest. -/
+namespace Percentile
+
+/-- At a fixed spacing, increasing the numerator cannot lower the rounded integer. -/
+private theorem roundEven_mono {n m : Nat} (h : n ≤ m) (d : Nat) :
+    roundEven n d ≤ roundEven m d := by
+  have hq := Nat.div_le_div_right (c := d) h
+  simp only [roundEven]
+  -- Only a shared integer part needs a comparison with the midpoint.
+  by_cases he : n / d = m / d
+  · rw [he]
+    split <;> split <;> omega
+  · split <;> split <;> omega
+
+/-- Scaling both terms of a ratio by the same positive factor preserves its rounding. -/
+private theorem roundBinary_mul (n d : Nat) {k : Nat} (hk : 0 < k) :
+    roundBinary (n * k) (d * k) = roundBinary n d := by
+  simp only [roundBinary]
+  rw [Nat.mul_div_mul_right _ _ hk, Nat.mul_right_comm d k]
+  simp only [roundEven, Nat.mul_div_mul_right _ _ hk, ← Nat.mul_assoc,
+    Nat.mul_lt_mul_right hk, Nat.mul_right_cancel_iff hk]
+
+/-- Rounding to binary64 precision preserves order even across a change of spacing. -/
+private theorem roundBinary_mono {n m : Nat} (h : n ≤ m) (d : Nat) :
+    roundBinary n d ≤ roundBinary m d := by
+  let i := (n / d).log2 - 52
+  let j := (m / d).log2 - 52
+  have hij : i ≤ j := by
+    have hdiv := Nat.div_le_div_right (c := d) h
+    by_cases hz : n / d = 0
+    · simp [i, hz]
+    have hm := Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero hz) hdiv)
+    exact Nat.sub_le_sub_right ((Nat.le_log2 hm).mpr
+      (Nat.le_trans (Nat.log2_self_le hz) hdiv)) _
+  change roundEven n (d * 2 ^ i) * 2 ^ i ≤ roundEven m (d * 2 ^ j) * 2 ^ j
+  rcases Nat.eq_or_lt_of_le hij with he | hlt
+  · rw [he]
+    exact Nat.mul_le_mul_right _ (roundEven_mono h _)
+  -- The lower interval rounds at most to its upper endpoint.
+  have hlow : n / (d * 2 ^ i) < 2 ^ 53 := by
+    rw [← Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)),
+      ← Nat.pow_add]
+    exact Nat.lt_of_lt_of_le Nat.lt_log2_self (Nat.pow_le_pow_right (by decide)
+      (by unfold i; omega))
+  -- The higher interval rounds at least to its lower endpoint.
+  have hhigh : 2 ^ 52 ≤ m / (d * 2 ^ j) := by
+    have hz : m / d ≠ 0 := by
+      intro hz
+      simp [j, hz] at hlt
+    rw [← Nat.div_div_eq_div_mul, Nat.le_div_iff_mul_le (Nat.pow_pos (by decide)),
+      ← Nat.pow_add, Nat.add_sub_of_le (show 52 ≤ (m / d).log2 by unfold j at hlt; omega)]
+    exact Nat.log2_self_le hz
+  calc
+    _ ≤ 2 ^ 53 * 2 ^ i := Nat.mul_le_mul_right _ (by simp only [roundEven]; split <;> omega)
+    _ ≤ 2 ^ 52 * 2 ^ j := by
+      rw [← Nat.pow_add, ← Nat.pow_add]
+      exact Nat.pow_le_pow_right (by decide) (by omega)
+    _ ≤ _ := Nat.mul_le_mul_right _ (by simp only [roundEven]; split <;> omega)
+
+/-- The shortcut for a huge decimal exponent gives the same rounded percentile. -/
+private theorem binaryUnits_eq (p : Percentile) :
+    p.binaryUnits = roundBinary (p.num * units) (10 ^ p.exponent) := by
+  simp only [binaryUnits]
+  split
+  · rename_i h
+    have hlt := lt_ten_pow_of_log2_lt h
+    have hz := Nat.div_eq_of_lt (show p.num * units < 10 ^ p.exponent by omega)
+    simp [roundBinary, roundEven, hz, hlt]
+  · rfl
+
+/-- Decimal percentiles in increasing order give nondecreasing integer gas thresholds. -/
+theorem gasThreshold_mono {p q : Percentile} (hpq : p.lt q = true) (total : Nat) :
+    p.gasThreshold total ≤ q.gasThreshold total := by
+  simp only [Percentile.lt, scaledLt_eq, decide_eq_true_eq] at hpq
+  apply Nat.div_le_div_right
+  apply roundBinary_mono
+  apply roundBinary_mono
+  apply Nat.mul_le_mul_left
+  -- Compare the two decimal inputs over a common denominator before their first rounding.
+  rw [binaryUnits_eq, binaryUnits_eq,
+    ← roundBinary_mul _ _ (Nat.pow_pos (by decide : 0 < 10) (n := q.exponent)),
+    ← roundBinary_mul (q.num * units) _ (Nat.pow_pos (by decide : 0 < 10) (n := p.exponent)),
+    Nat.mul_comm (10 ^ q.exponent) (10 ^ p.exponent)]
+  apply roundBinary_mono
+  rw [Nat.mul_right_comm p.num, Nat.mul_right_comm q.num]
+  exact Nat.mul_le_mul_right _ (Nat.le_of_lt hpq)
+
+/-- A value with at most 53 significant bits, times a power of two, rounds to itself. -/
+private theorem roundBinary_mul_pow {k : Nat} (hk : k < 2 ^ 53) (t : Nat) {d : Nat} (hd : 0 < d) :
+    roundBinary (k * 2 ^ t * d) d = k * 2 ^ t := by
+  -- The spacing divides the value, since its exponent is at most t.
+  have hdvd : 2 ^ ((k * 2 ^ t).log2 - 52) ∣ k * 2 ^ t := by
+    rcases Nat.eq_zero_or_pos k with rfl | hpos
+    · simp
+    have hne : k * 2 ^ t ≠ 0 := Nat.ne_of_gt (Nat.mul_pos hpos (Nat.pow_pos (by decide)))
+    have hlog : (k * 2 ^ t).log2 < 53 + t := (Nat.log2_lt hne).mpr (by
+      rw [Nat.pow_add]
+      exact Nat.mul_lt_mul_of_pos_right hk (Nat.pow_pos (by decide)))
+    exact Nat.dvd_mul_left_of_dvd (Nat.pow_dvd_pow 2 (by omega)) k
+  have hs : 0 < 2 ^ ((k * 2 ^ t).log2 - 52) := Nat.pow_pos (by decide)
+  simp only [roundBinary, Nat.mul_div_cancel _ hd]
+  generalize 2 ^ ((k * 2 ^ t).log2 - 52) = s at hdvd hs ⊢
+  obtain ⟨c, hc⟩ := hdvd
+  have hcd : k * 2 ^ t * d = c * (d * s) := by rw [hc]; ac_rfl
+  have hpos : 0 < d * s := Nat.mul_pos hd hs
+  -- The quotient is exactly c, strictly below the midpoint with c + 1.
+  have hmid : 2 * (c * (d * s)) < (2 * c + 1) * (d * s) := by
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+    omega
+  simp only [roundEven, hcd, Nat.mul_div_cancel _ hpos, hmid, true_or, ↓reduceIte]
+  rw [hc, Nat.mul_comm]
+
+/-- For a percentile up to 100 and a total below 2^53 / 100, the threshold is at most the total. -/
+theorem gasThreshold_le_self {p : Percentile} {total : Nat}
+    -- The percentile is at most 100, as the reader of the request checks.
+    (hp : p.num ≤ 100 * 10 ^ p.exponent)
+    -- The total times 100 is below 2^53, so binary64 holds it exactly.
+    (htotal : total * 100 < 2 ^ 53) :
+    p.gasThreshold total ≤ total := by
+  have hunits : units = 2 ^ (1022 + 52) := units.eq_1
+  have hten : 0 < 10 ^ p.exponent := Nat.pow_pos (by decide)
+  -- The percentile rounds to at most 100, which binary64 holds exactly.
+  have hbin : p.binaryUnits ≤ 100 * units := by
+    have h := roundBinary_mul_pow (k := 100) (by decide) (1022 + 52) hten
+    rw [← hunits] at h
+    rw [binaryUnits_eq, ← h]
+    apply roundBinary_mono
+    rw [Nat.mul_right_comm]
+    exact Nat.mul_le_mul_right _ (by simpa [Nat.mul_comm] using hp)
+  -- The total is exact in binary64.
+  have hgas : roundBinary total 1 = total := by
+    simpa using roundBinary_mul_pow (k := total) (by omega) 0 Nat.one_pos
+  simp only [gasThreshold, hgas]
+  -- The product is at most total * 100, also exact.
+  have hprod : roundBinary (total * p.binaryUnits) 1 ≤ total * 100 * units := by
+    have h := roundBinary_mul_pow htotal (1022 + 52) Nat.one_pos
+    rw [Nat.mul_one, ← hunits] at h
+    rw [← h]
+    apply roundBinary_mono
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left _ hbin
+  -- The quotient by 100 is at most the total, exact again.
+  have hquot : roundBinary (roundBinary (total * p.binaryUnits) 1) 100 ≤ total * units := by
+    have h := roundBinary_mul_pow (k := total) (by omega) (1022 + 52) (d := 100) (by decide)
+    rw [← hunits] at h
+    rw [← h]
+    apply roundBinary_mono
+    rw [Nat.mul_right_comm]
+    exact hprod
+  have hpos : 0 < units := by
+    have h := Nat.two_pow_pos (1022 + 52)
+    rwa [← hunits] at h
+  calc _ ≤ total * units / units := Nat.div_le_div_right hquot
+    _ = total := Nat.mul_div_cancel _ hpos
+
+end Percentile
+
+/-- For two or more entries, select the first tip or count its gas before the tail. -/
 private theorem tipAt_cons_cons (p : Percentile) (total before tip gas : Nat) (b : Nat × Nat)
     (rest : List (Nat × Nat)) :
     tipAt p total before ((tip, gas) :: b :: rest) =
-      if p.num * total ≤ (before + gas) * 100 * 10 ^ p.exponent then tip
+      if p.gasThreshold total ≤ before + gas then tip
       else tipAt p total (before + gas) (b :: rest) := by
-  simp only [tipAt, scaledLt_eq, Nat.mul_one, Nat.pow_zero, Bool.not_eq_true',
-    decide_eq_false_iff_not, Nat.not_lt]
+  simp only [tipAt, tipAt.go]
 
-/-- For a nonempty list and a percentile from 0 to 100, the tip ends the first prefix to reach it.
-
-The total counts the gas before the list and the gas of every entry in the list.
-
-The entries can be in any order. -/
+/-- The selected tip ends the first nonempty prefix to reach the integer gas threshold. -/
 theorem tipAt_eq_first_reaching {p : Percentile} {total : Nat}
-    (hp : p.num ≤ 100 * 10 ^ p.exponent) :
+    -- The threshold is at most the total, as when p ≤ 100 and 100 times the total is below 2^53.
+    (hp : p.gasThreshold total ≤ total) :
+    -- Take any nonempty list, with the gas before it included in the total.
     ∀ {before : Nat} {xs : List (Nat × Nat)}, xs ≠ [] → total = before + (xs.map Prod.snd).sum →
+      -- The selected tip comes from position i.
       ∃ (i : Nat) (hi : i < xs.length), tipAt p total before xs = xs[i].1 ∧
-        p.num * total ≤ (before + ((xs.take (i + 1)).map Prod.snd).sum) * 100 * 10 ^ p.exponent ∧
-        ∀ j < i,
-          (before + ((xs.take (j + 1)).map Prod.snd).sum) * 100 * 10 ^ p.exponent < p.num * total
+        -- Gas through i reaches the threshold.
+        p.gasThreshold total ≤ before + ((xs.take (i + 1)).map Prod.snd).sum ∧
+        -- Every earlier prefix falls short.
+        ∀ j < i, before + ((xs.take (j + 1)).map Prod.snd).sum < p.gasThreshold total
   | _, [], h, _ => absurd rfl h
   | before, [(tip, gas)], _, htotal => by
     refine ⟨0, by simp, rfl, ?_, by simp⟩
-    -- The last entry brings the gas to the total, so it reaches even 100 percent.
-    have h : p.num * total ≤ total * 100 * 10 ^ p.exponent := by
-      rw [Nat.mul_assoc, Nat.mul_comm total]
-      exact Nat.mul_le_mul_right _ hp
-    simpa [htotal] using h
+    simpa [htotal] using hp
   | before, (tip, gas) :: b :: rest, _, htotal => by
     rw [tipAt_cons_cons]
     split
@@ -282,31 +433,19 @@ namespace BlockRecord
 private theorem tipAt_mem (p : Percentile) (total : Nat) :
     ∀ (before : Nat) (l : List (Nat × Nat)), l ≠ [] → tipAt p total before l ∈ l.map (·.1)
   | _, [], h => absurd rfl h
-  | _, [(tip, _)], _ => by simp [tipAt]
+  | _, [(tip, _)], _ => by simp [tipAt, tipAt.go]
   | before, (tip, gas) :: b :: rest, _ => by
     rw [tipAt_cons_cons]
     split
     · simp
     · exact List.mem_cons_of_mem _ (tipAt_mem p total _ (b :: rest) (by simp))
 
-/-- A gas share that reaches a percentile also reaches any lower percentile. -/
-private theorem reaches_of_lt {p q : Percentile} (hpq : p.lt q = true) {total s : Nat}
-    (h : q.num * total ≤ s * 10 ^ q.exponent) : p.num * total ≤ s * 10 ^ p.exponent := by
-  simp only [Percentile.lt, scaledLt_eq, decide_eq_true_eq] at hpq
-  have hpos : 0 < 10 ^ q.exponent := Nat.pow_pos (by decide)
-  apply Nat.le_of_mul_le_mul_right _ hpos
-  calc p.num * total * 10 ^ q.exponent = p.num * 10 ^ q.exponent * total := by ac_rfl
-    _ ≤ q.num * 10 ^ p.exponent * total := Nat.mul_le_mul_right _ (Nat.le_of_lt hpq)
-    _ = q.num * total * 10 ^ p.exponent := by ac_rfl
-    _ ≤ s * 10 ^ q.exponent * 10 ^ p.exponent := Nat.mul_le_mul_right _ h
-    _ = s * 10 ^ p.exponent * 10 ^ q.exponent := by ac_rfl
-
 /-- On tips sorted in ascending order, the tip at a lower percentile is not above. -/
 private theorem tipAt_mono {p q : Percentile} (hpq : p.lt q = true) (total : Nat) :
     ∀ (before : Nat) (l : List (Nat × Nat)), l.Pairwise (fun a b => a.1 ≤ b.1) →
       tipAt p total before l ≤ tipAt q total before l
-  | _, [], _ => Nat.le_refl _
-  | _, [_], _ => Nat.le_refl _
+  | _, [], _ => by simp [tipAt, tipAt.go]
+  | _, [(_, _)], _ => by simp [tipAt, tipAt.go]
   | before, (tip, gas) :: b :: rest, hl => by
     rw [tipAt_cons_cons, tipAt_cons_cons]
     split
@@ -318,7 +457,7 @@ private theorem tipAt_mono {p q : Percentile} (hpq : p.lt q = true) (total : Nat
         exact (List.pairwise_cons.mp hl).1 c hc
     · split
       · rename_i h1 h2
-        exact absurd (reaches_of_lt hpq h2) h1
+        exact absurd (Nat.le_trans (Percentile.gasThreshold_mono hpq total) h2) h1
       · exact tipAt_mono hpq total _ _ (List.pairwise_cons.mp hl).2
 
 /-- Each reward of a block with transactions, and as many receipts, is a tip.
@@ -350,7 +489,7 @@ theorem mem_rewards {r : BlockRecord} {ps : List Percentile} {x : Nat}
 /-- The rewards of a block without transactions are all 0. -/
 theorem rewards_nil {r : BlockRecord} (h : r.block.transactions = []) (ps : List Percentile) :
     r.rewards ps = ps.map fun _ => 0 := by
-  simp [rewards, sortedTips, tips, h, tipAt]
+  simp [rewards, sortedTips, tips, h, tipAt, tipAt.go]
 
 /-- Along strictly increasing percentiles, the rewards of a block do not decrease. -/
 theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
@@ -363,24 +502,24 @@ theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
   · exact tipAt_mono hpq _ 0 _ hs
   · exact Nat.le_trans
 
-/-- Each reward is the tip of the first sorted transaction at which the gas reaches its share. -/
+/-- Each reward is the first sorted tip whose cumulative gas reaches the integer threshold. -/
 theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentile} {k : Nat}
     -- The position `k` is a percentile of the list.
     (hk : k < ps.length)
-    -- That percentile is at most 100.
-    (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent)
+    -- The gas from the receipts covers the rounded threshold.
+    (hp : ps[k].gasThreshold (r.sortedTips.map Prod.snd).sum ≤ (r.sortedTips.map Prod.snd).sum)
     -- The block has a transaction with a receipt.
     (hne : r.sortedTips ≠ []) :
     -- Some position `i` is a sorted transaction of the block.
     ∃ (i : Nat) (hi : i < r.sortedTips.length),
       -- Reward `k` is the tip of transaction `i`.
       (r.rewards ps)[k]'(by simpa [rewards] using hk) = r.sortedTips[i].1 ∧
-      -- The gas up to and including `i` reaches percentile `ps[k]` of the total gas.
-      ps[k].num * (r.sortedTips.map Prod.snd).sum ≤
-        ((r.sortedTips.take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
-      -- The gas up to and including any earlier transaction is below that percentile of the total.
-      ∀ j < i, ((r.sortedTips.take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
-        ps[k].num * (r.sortedTips.map Prod.snd).sum := by
+      -- The gas through `i` reaches the threshold.
+      ps[k].gasThreshold (r.sortedTips.map Prod.snd).sum ≤
+        ((r.sortedTips.take (i + 1)).map Prod.snd).sum ∧
+      -- The gas through any earlier transaction falls short.
+      ∀ j < i, ((r.sortedTips.take (j + 1)).map Prod.snd).sum <
+        ps[k].gasThreshold (r.sortedTips.map Prod.snd).sum := by
   obtain ⟨i, hi, htip, hreach, hearlier⟩ :=
     tipAt_eq_first_reaching (before := 0) hp hne (Nat.zero_add _).symm
   exact ⟨i, hi, by simpa [rewards] using htip, by simpa using hreach,
