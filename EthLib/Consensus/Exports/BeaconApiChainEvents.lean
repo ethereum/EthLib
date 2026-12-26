@@ -60,8 +60,8 @@ def apiChainEventsOf (args : StoreCaseArgs (Nat × ByteArray × List Root × Opt
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
   let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
   let genesisRoot ← decodeInput Root genesisRoot
-  let (before, _) ← replayForkChoice config checks anchorState anchorBlock (steps.take first)
-  let (after, _) ← replayForkChoice config checks anchorState anchorBlock steps
+  let (before, after, _, _) ←
+    replayForkChoiceWithPrefix config checks anchorState anchorBlock steps (some first)
   let events ← toResult none
     (BeaconApi.chainEvents config (optimisticWithBlocks after roots) genesisRoot before after)
   return events.map fun e => eventRecord e.toApiEvent

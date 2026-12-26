@@ -153,7 +153,11 @@ The `status` field of [the payload status of the Engine API][status] lists both 
 [status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1 -/
 def invalidStatuses : List String := ["INVALID", "INVALID_BLOCK_HASH"]
 
-/-- The store after the steps of a fork choice case, and the handler outcomes of each step.
+/-- Replay a fork choice case and keep the store after a requested number of steps.
+
+With no request or too few steps, the earlier store is the final store.
+
+The other results are the final store, the last successful confirmation and the step outcomes.
 
 An admitted block gives its admission outcome, then the outcomes of its attestations and slashings.
 
@@ -182,13 +186,15 @@ The change to the sources does not change which blocks an invalid verdict remove
 A verdict judges the payload of the next block before Gloas.
 
 From Gloas it judges the payload of the next envelope. -/
-def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
+def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
     (checks : SignatureChecks) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
+    (first : Option Nat)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
-    Result (Store preset fork × Option (Store preset fork × FastConfirmationStore) ×
-      List (List StepOutcome)) := do
+    Result (Store preset fork × Store preset fork ×
+      Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
   let mut store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock)
+  let mut earlier : Option (Store preset fork) := none
   let mut fcr := getFastConfirmationStore store
   let mut lastRun : Option (Store preset fork × FastConfirmationStore) := none
   let mut outcomes : Array (List StepOutcome) := #[]
@@ -197,6 +203,8 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
     UnreadArgument.mk e.message)
   for step in steps do
+    -- Each completed step adds one list of outcomes, even when a handler rejects it.
+    if first == some outcomes.size then earlier := some store
     match step with
     | .powBlock data =>
       powBlocks := (← decodeInput PowBlock data) :: powBlocks
@@ -297,7 +305,19 @@ def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
       store := next
       outcomes := outcomes.push (.ok read :: carried.toList)
     | .error e => outcomes := outcomes.push [toResult none (.error e)]
-  return (store, lastRun, outcomes.toList)
+  -- A prefix that reaches or passes the end takes all the steps.
+  return (earlier.getD store, store, lastRun, outcomes.toList)
+
+/-- The final store, the last successful fast confirmation and the outcomes of each step. -/
+def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
+    (checks : SignatureChecks) (anchorState : BeaconState preset fork)
+    (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
+    (adjust : BlockSources preset fork → BlockSources preset fork := id) :
+    Result (Store preset fork × Option (Store preset fork × FastConfirmationStore) ×
+      List (List StepOutcome)) := do
+  let (_, store, lastRun, outcomes) ←
+    replayForkChoiceWithPrefix config checks anchorState anchorBlock steps none adjust
+  return (store, lastRun, outcomes)
 
 /-- The store after the steps of a fork choice case, and the handler outcomes of each step. -/
 def replayForkChoice {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
