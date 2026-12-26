@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the blocks through the start of the finalized epoch in a range answer agree with the finalized chain (`Store.Reachable.serveBlocksByRange_finalized_prefix`, new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) ([#7344](https://github.com/ethereum/EthLib/pull/7344)).
+  A walk from the selected head and a walk from the advertised finalized block use the same anchor and accepted backfill.
+  The second history is a chain of parent roots that ends at the advertised root.
+  Serving from the second history gives exactly that prefix of the first answer, even with a block limit.
+  The store must be reachable and the filtered tree nonempty.
+  The advertised finalized checkpoint must still match the store and its epoch must be after genesis.
+  No existing statement changes.
+
 - In Lean, `VoteCoverage.finalized_of_delayed_votes` (new, `Consensus/Proofs/VoteInclusion.lean`) gives the finalized checkpoint at the end of the third epoch from two anchored epochs of covered votes ([#7339](https://github.com/ethereum/EthLib/pull/7339)).
   It derives the inclusions that `Run.finalized_of_delayed_included` assumes, and each vote of the second epoch can be included in that epoch or the next.
   `CoveredVoteThrough` (new, same file) lets a proposer pack the aggregate in the voting run or its continuation on the same fork.
@@ -23,12 +31,6 @@ Not yet released.
   Each download gives a part of the state there, or a range check gives a collision (`RangeDownload.partOf`, new, same file).
   The collision cases of the range checks and of the block access lists remain.
   No existing statement changes.
-
-- In Lean, the blocks through the start of the finalized epoch in a range answer agree with the finalized chain (`Store.Reachable.serveBlocksByRange_finalized_prefix`, new, `Consensus/Proofs/ReqResp/ServingReachable.lean`).
-  A walk from the selected head and a walk from the advertised finalized block use the same anchor and accepted backfill.
-  Serving from the second history gives exactly that prefix of the first answer, even with a block limit.
-  The store must be reachable and the filtered tree nonempty.
-  The advertised finalized checkpoint must still match the store and its epoch must be after genesis.
 
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).

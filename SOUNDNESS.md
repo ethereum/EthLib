@@ -5753,8 +5753,8 @@ For a step other than 1 the node still serves consecutive blocks, which the sour
 `requiredEarliestSlot_toNat` gives it in closed form.
 A node meets the obligation when its earliest available slot is at most that slot; by `serveBlocksByRange_eq_resourceUnavailable_iff`, no request from that slot then gets ResourceUnavailable.
 The source says that the blocks after the finalized checkpoint must be kept; EthLib keeps them from the first slot of the finalized epoch, which holds at least those blocks.
-Each entry in the history records a slot, a parent root and a block root.
-The serving rule does not select the head.
+The serving model does not check that the history is the chain of the fork choice head.
+In a reachable store, `Store.Reachable.serveBlocksByRange_finalized_prefix` below relates the two up to the finalized block.
 
 A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
 `backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.
@@ -5787,6 +5787,7 @@ One walk starts at the head that fork choice selects.
 The other starts at the finalized block the node reported.
 Both histories start with the same accepted backfill and anchor as above.
 The history to the finalized block is exactly the prefix of the head history through the first slot of the finalized epoch.
+Each block of that prefix names the one before it as its parent, and its last root is the finalized root of the status.
 If that slot is empty, the prefix ends at the last block before it.
 
 For the same request, fork and earliest available slot, suppose the head history gives a list of blocks.
@@ -5795,7 +5796,7 @@ This holds even when the range or the block limit stops the answer before the fi
 
 Fork choice must succeed and the filtered tree must have a viable leaf.
 The finalized epoch and root in the status must still match the store.
-The finalized epoch must be after genesis because the node can send the zero root at genesis.
+The finalized epoch must be after genesis, because at the genesis epoch fork choice does not check the finalized checkpoint.
 It makes no claim about a change of finalized checkpoint since the handshake or which blocks the node retains.
 
 The networking specification caps an answer to a request for blocks by range at the request limit of the fork.

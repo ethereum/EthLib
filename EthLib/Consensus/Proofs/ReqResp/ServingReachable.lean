@@ -197,7 +197,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
     exact ⟨above, by simpa using walked [], elems, lk, asc, by rw [shape]; simp⟩
 
 /-- The walk to the anchor adds the blocks above a slot after the walk from its ancestor. -/
-private theorem extendWalk {store : Store preset fork} {anchorRoot : Root}
+private theorem getAncestorRoots_eq_append_of_getAncestor {store : Store preset fork} {anchorRoot : Root}
     {node ancestor : ForkChoiceNode} {slot : Slot} {roots : List Root}
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -220,7 +220,8 @@ private theorem extendWalk {store : Store preset fork} {anchorRoot : Root}
     exact ⟨[], by simpa using first, by simp⟩
   | step node ancestor block parent found above parentFound lower walk ih =>
     obtain ⟨later, earlier, entries⟩ := ih first
-    refine ⟨later ++ [⟨block.slot, block.parentRoot, node.root⟩], ?_, ?_⟩
+    refine ⟨later ++ [{ slot := block.slot, parentRoot := block.parentRoot, root := node.root }],
+      ?_, ?_⟩
     · -- When the parent is the anchor, the parent walk lists no roots.
       obtain ⟨r, hashed, known⟩ := reachable.anchor_known
       rw [anchorRooted, Except.ok.injEq] at hashed
@@ -280,10 +281,8 @@ private theorem takeWhile_itemsInRange {first later : List ResponseBlock} {slot 
     split
     · rename_i empty
       rw [List.isEmpty_iff.mp empty]
-      exact List.takeWhile_eq_nil_iff.mpr fun h => by
-        have above := high _ ((List.dropWhile_sublist skip).subset
-          ((later.dropWhile skip).get_mem ⟨0, h⟩))
-        simpa [keep] using UInt64.not_le.mpr above
+      simpa [keep] using takeWhile_slot_append (first := []) (by simp)
+        (fun b mem => high b ((List.dropWhile_sublist skip).subset mem))
     · exact takeWhile_slot_append (fun b mem => low b ((List.dropWhile_sublist skip).subset mem))
         high
   -- Either upper bound can stop the range first.
@@ -306,10 +305,10 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
     -- Some leaf is viable, so the head must agree with the finalized checkpoint.
     (viable : store.getFilteredNodeTree config ≠ .ok [])
     -- The node still has the finalized epoch it sent in its status.
-    (epoch : status.finalizedEpoch = store.finalizedCheckpoint.epoch)
+    (epochMatches : status.finalizedEpoch = store.finalizedCheckpoint.epoch)
     -- The root it sent is still the finalized root.
-    (root : status.finalizedRoot = store.finalizedCheckpoint.root)
-    -- At genesis the status may carry the zero root in place of the block root.
+    (rootMatches : status.finalizedRoot = store.finalizedCheckpoint.root)
+    -- At the genesis epoch fork choice does not check the finalized checkpoint.
     (afterGenesis : status.finalizedEpoch ≠ GENESIS_EPOCH)
     -- The anchor block hashes to the root where both walks stop.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
@@ -340,6 +339,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
       let keep := fun b : ResponseBlock => decide (b.slot ≤ boundary)
       -- The history through the boundary is exactly the history to the finalized block.
       blocks.takeWhile keep = through ∧
+      -- Each block of that history names the one before it as its parent.
+      ResponseBlock.parentsLinked through = true ∧
       -- Its last root is the advertised root, even when the anchor is finalized.
       through.getLast?.map ResponseBlock.root = some status.finalizedRoot ∧
       -- Use the same fork, earliest available slot and request for both histories.
@@ -354,13 +355,14 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
             .blocks (answer.takeWhile keep) := by
   have read : store.getCheckpointBlock head.root status.finalizedEpoch =
       .ok status.finalizedRoot := by
-    rw [epoch, root]
-    exact (getHead_finalized selected viable).resolve_left (epoch ▸ afterGenesis)
+    rw [epochMatches, rootMatches]
+    exact (getHead_finalized selected viable).resolve_left (epochMatches ▸ afterGenesis)
   obtain ⟨boundary, ancestor, start, walk, reported⟩ := getCheckpointBlock_walk_root read
   obtain ⟨block, found, low⟩ := getAncestor_le walk
-  obtain ⟨finalized, walked, entries, -, ascending, last⟩ :=
+  obtain ⟨finalized, walked, entries, linked, ascending, last⟩ :=
     reachable.getAncestorRoots_chain anchorSlot anchorRooted found
-  obtain ⟨later, combined, high⟩ := extendWalk reachable anchorSlot anchorRooted walk walked
+  obtain ⟨later, combined, high⟩ :=
+    getAncestorRoots_eq_append_of_getAncestor reachable anchorSlot anchorRooted walk walked
   refine ⟨boundary, finalized ++ later, finalized, start, ?_, reported ▸ walked, ?_, ?_⟩
   · rw [List.map_append]
     exact combined
@@ -370,14 +372,15 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
       exact ⟨value, ok, slot, parent⟩
     · exact (high b mem).2
   intro anchor blocks through keep
-  have ends : through.getLast? = some ⟨block.slot, block.parentRoot, ancestor.root⟩ := by
+  have ends : through.getLast? =
+      some { slot := block.slot, parentRoot := block.parentRoot, root := ancestor.root } := by
     simp only [through, anchor, List.getLast?_append, last]
     rfl
+  have backfillChain := chain_backfillFromAnchor (anchor := anchor) computed named atSlot
   -- Every block through the finalized block is at or below the epoch boundary.
   have before : ∀ b ∈ through, b.slot ≤ boundary := by
     have ordered : ResponseBlock.slotsAscending through = true :=
-      isChain_append_cons (chain_backfillFromAnchor (anchor := anchor) computed named atSlot).2
-        ascending
+      isChain_append_cons backfillChain.2 ascending
     obtain ⟨init, shape⟩ := List.getLast?_eq_some_iff.mp ends
     have pairs := Validity.pairwise_of_slotsAscending ordered
     rw [shape] at pairs ⊢
@@ -390,7 +393,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
   have laterSlots := fun b mem => (high b mem).1
   have splitBlocks : blocks = through ++ later := by simp [blocks, through]
   rw [splitBlocks]
-  refine ⟨takeWhile_slot_append before laterSlots, ?_, ?_⟩
+  refine ⟨takeWhile_slot_append before laterSlots, isChain_append_cons backfillChain.1 linked,
+    ?_, ?_⟩
   · rw [ends]
     exact congrArg some reported
   intro servedFork earliest request answer served
