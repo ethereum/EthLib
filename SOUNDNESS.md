@@ -9590,10 +9590,13 @@ Take a run inside `e + 1` and the slot step at its last slot, and assume that th
 That checkpoint is then the current justified checkpoint of the first state of the run.
 So the votes for `e` that blocks of `e + 1` include cannot replace the first quorum: they justify `e` only at the end of `e + 1`, and then `e` is not finalized at the end of `e + 1`.
 
-`Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of `e + 2` when the votes for `(e + 1, C')` arrive in `e + 1` or `e + 2`.
+`Run.finalized_of_delayed_included_across_forks` (`Consensus/Proofs/Transition/DelayedFinality.lean`) gives the finalized checkpoint at the end of `e + 2` when the votes for `(e + 1, C')` arrive in `e + 1` or `e + 2`.
 Keep the first quorum above, with `e` past the first two epochs and the fork at Altair or later.
 Add a run inside `e + 2`, and connect the three runs by successful slot steps at the ends of the epochs.
-The last two runs stay on one fork, a limit of the proof: the spec's upgrades from Altair keep the participation flags.
+The slot step into `e + 2` can cross fork boundaries.
+It copies the current participation flags to the previous epoch's list before any upgrade.
+Each upgrade keeps both lists, so votes for `e + 1` included before and after the upgrades count together.
+`Run.finalized_of_delayed_included` (same file) specializes this result to the case where the last two runs stay on one fork.
 The committee seed needs `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The history holds at least two epochs of roots, and the last state of `e + 1` reads `C'` as its epoch root.
 Each voter for `(e + 1, C')` is active in `e + 1`, since its vote was included.

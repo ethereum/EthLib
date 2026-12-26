@@ -211,10 +211,8 @@ private theorem Run.keeps_recent_root {x y : ForkedBeaconState preset}
 private theorem Run.counted_previous {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The run stays on one fork.
-    (run : Run config checks first last) (same : last.fork = first.fork)
-    -- That fork has participation flags.
-    (altair : .altair ≤ last.fork)
+    -- The run starts at Altair or later.
+    (run : Run config checks first last) (altair : .altair ≤ first.fork)
     -- The target is one epoch back.
     {epoch : Epoch} (next : (getCurrentEpoch last.state).toNat = epoch.toNat + 1)
     -- The last state reads its root.
@@ -239,14 +237,15 @@ private theorem Run.counted_previous {first last : ForkedBeaconState preset}
     intro eq
     rw [eq] at next
     omega
-  have readFlags : getUnslashedParticipatingIndices last.state altair TIMELY_TARGET_FLAG_INDEX
+  have late : .altair ≤ last.fork := Nat.le_trans altair (fork_le_of_chainSteps run.chainSteps)
+  have readFlags : getUnslashedParticipatingIndices last.state late TIMELY_TARGET_FLAG_INDEX
       (getPreviousEpoch last.state) = .ok indices := by
     unfold targetIndices at computed
-    rw [dite_eq_left altair] at computed
+    rw [dite_eq_left late] at computed
     exact liftAccessor_ok.mp computed
   intro voter member
-  obtain ⟨active, flagged⟩ := run.targetFlag_of_included apart same altair next.le read
-    (included voter member)
+  obtain ⟨active, flagged⟩ := run.targetFlag_of_included_across_forks apart altair
+    next.le read (included voter member)
   rw [beq_eq_false_iff_ne.mpr differ] at flagged
   obtain ⟨flags, found, set⟩ := flagged
   obtain ⟨validator, ok, clean⟩ := Option.map_eq_some_iff.mp (unslashed voter member)
@@ -296,9 +295,10 @@ private theorem middle_step {x y : ForkedBeaconState preset}
   simp only [test]
   exact checkpoint
 
-open scoped Classical in
-/-- The first checkpoint is final unless both later epochs reach quorum at their own ends. -/
-theorem Run.finalized_of_delayed_included
+section DelayedFinality
+open scoped Classical
+
+variable
     {first last midFirst mid thirdFirst third after : ForkedBeaconState preset}
     -- The history holds the roots of two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -344,7 +344,7 @@ theorem Run.finalized_of_delayed_included
     (thirdSame : getCurrentEpoch thirdFirst.state = getCurrentEpoch third.state)
     -- It ends at the last slot of that epoch.
     (thirdSlot : (third.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- The two runs in which the second votes can arrive stay on one fork.
+    -- Only the specialization below requires both runs to stay on one fork.
     (sameFork : third.fork = midFirst.fork)
     {nextVoters : Finset ValidatorIndex}
     -- For each voter, a block in either epoch includes a vote for the second checkpoint.
@@ -358,7 +358,14 @@ theorem Run.finalized_of_delayed_included
         (getActiveValidatorIndices third.state (getCurrentEpoch third.state)).toFinset ≤
       3 * stake (fun index => balanceAt third.state index.toNat) nextVoters)
     -- The third epoch ends successfully.
-    (thirdStep : advanceSlotAcross config checks third = .ok after) :
+    (thirdStep : advanceSlotAcross config checks third = .ok after)
+
+include window apart run altair sameEpoch lastSlot late rootOk included unslashed quorum
+  advanced middle midSame midSlot nextRootOk midStep tail thirdSame thirdSlot delayed clean enough
+  thirdStep
+
+/-- Across upgrades, the first checkpoint is final unless both later epochs reach quorum. -/
+theorem Run.finalized_of_delayed_included_across_forks :
     -- Only two current quorums in the last two epochs can advance finality to the second root.
     after.state.finalizedCheckpoint =
       if CurrentTargetQuorum mid.state ∧ CurrentTargetQuorum third.state then
@@ -398,8 +405,9 @@ theorem Run.finalized_of_delayed_included
   -- At the third step the second votes are previous votes, with the same target root.
   obtain ⟨writes, justified, indices, total, previous, current, -, weighed, targetOk, totalOk,
     balanceOk, test, -, -, -, finalized⟩ := weighing_step thirdStep thirdSlot thirdLate thirdAltair
-  have counted := ((middle.snoc (.slot midStep)).append tail).counted_previous apart sameFork
-    thirdAltair finalEpoch (toThird.keeps_recent_root window finalEpoch.le nextRootOk)
+  have startAltair := Nat.le_trans altair (ChainStep.slot advanced).fork_le
+  have counted := ((middle.snoc (.slot midStep)).append tail).counted_previous apart
+    startAltair finalEpoch (toThird.keeps_recent_root window finalEpoch.le nextRootOk)
     delayed clean targetOk
   have passed : 2 * total.toNat ≤ 3 * previous.toNat := by
     have more := stake_mono (w := fun index => balanceAt third.state index.toNat) counted
@@ -427,5 +435,21 @@ theorem Run.finalized_of_delayed_included
     third.state.currentJustifiedCheckpoint else third.state.previousJustifiedCheckpoint at result
   rw [result, currentEq, previousKept]
   by_cases onTime : CurrentTargetQuorum mid.state <;> simp [onTime, test]
+
+include sameFork in
+/-- If the last two runs share a fork, the same quorum tests select the checkpoint. -/
+theorem Run.finalized_of_delayed_included :
+    -- Only two current quorums in the last two epochs can advance finality to the second root.
+    after.state.finalizedCheckpoint =
+      if CurrentTargetQuorum mid.state ∧ CurrentTargetQuorum third.state then
+        { epoch := getCurrentEpoch mid.state, root := nextRoot }
+      else { epoch := getCurrentEpoch last.state, root } := by
+  -- Keep the same-fork argument for callers of this specialization.
+  have _ := sameFork
+  exact run.finalized_of_delayed_included_across_forks window apart altair sameEpoch lastSlot late
+    rootOk included unslashed quorum advanced middle midSame midSlot nextRootOk midStep tail
+    thirdSame thirdSlot delayed clean enough thirdStep
+
+end DelayedFinality
 
 end EthLib.Consensus
