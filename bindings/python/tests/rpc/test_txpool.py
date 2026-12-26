@@ -11,7 +11,7 @@ from ethlib.execution import rpc
 from ethlib.serialization import rlp
 from raising import raises
 
-from .chain import FIXTURES, POOL_KEY, pool_transfer, read_fixture, replay_chain, scalar
+from .chain import FIXTURES, POOL_KEY, block_hash, pool_transfer, read_fixture, replay_chain, scalar
 
 # The fixture of txpool_content: five transactions of three senders, all listed as pending.
 CONTENT: Final = read_fixture(FIXTURES / "txpool_content" / "get-content.io")
@@ -44,14 +44,20 @@ def _pool_objects() -> list[dict[str, Any]]:
     ]
 
 
-def _serve(pool: list[dict[str, Any]], requests: list[str]) -> list[dict[str, Any]]:
+def _serve(
+    pool: list[dict[str, Any]], requests: list[str], *, genesis: bool = False
+) -> list[dict[str, Any]]:
     """The responses of the test chain with a pool to requests."""
     chain = replay_chain()
+    blocks, forkchoice = chain.blocks, chain.forkchoice
+    if genesis:
+        blocks = blocks[:1]
+        forkchoice = (block_hash(blocks[0]), bytes(32), bytes(32))
     texts = rpc.serve_pool(
         chain.config,
         chain.state,
-        chain.blocks,
-        chain.forkchoice,
+        blocks,
+        forkchoice,
         chain.network_id,
         [json.dumps(tx) for tx in pool],
         requests,
@@ -109,7 +115,8 @@ def test_pending_nonces_run_from_the_account_nonce(nonces: list[int]) -> None:
     """The pending nonces run from 0 without a gap in the pool, and the other nonces queue."""
     sender = "0x" + secp256k1.address(POOL_KEY).hex()
     pool = [pool_transfer(nonce, value=index)[0] for index, nonce in enumerate(nonces)]
-    (got,) = _serve(pool, [_request("txpool_contentFrom", [sender])])
+    # This sender starts at nonce zero, so no later block is needed for each generated pool.
+    (got,) = _serve(pool, [_request("txpool_contentFrom", [sender])], genesis=True)
     run = 0
     while run in nonces:
         run += 1
@@ -139,6 +146,14 @@ def test_a_gap_queues_the_nonces_after_it() -> None:
     pool = [pool_transfer(nonce)[0] for nonce in (0, 1, 2, 4)]
     (got,) = _serve(pool, [_request("txpool_status", [])])
     assert got["result"] == {"pending": "0x3", "queued": "0x1"}
+
+
+def test_nonce_gap_at_genesis_and_at_the_head() -> None:
+    """The same gap and duplicate give the same pending and queued transactions at both heads."""
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
+    pool = [pool_transfer(n, value=i)[0] for i, n in enumerate((1, 0, 1, 4))]
+    requests = [_request("txpool_contentFrom", [sender])]
+    assert _serve(pool, requests, genesis=True) == _serve(pool, requests)
 
 
 def test_a_lookup_by_hash_finds_a_pool_transaction() -> None:
