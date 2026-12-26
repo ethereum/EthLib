@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted at other nodes' stores, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`).
+  The handlers build those stores and the proposer's store from one anchor, and the proposer's store holds the voted block.
+  A caller names each aggregate's gossip store, and no longer shows that every gossip store read one vote state, that the proposer's store finds the target of the voted block, or that a same-slot vote has index 0.
+  From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
+  `Store.ForwardReachableWith.blockStates_eq_or_collision` (new, `Consensus/Proofs/ForkChoice/StoreAgreement.lean`) shows that two such stores hold one state for a root that both have a state for, or different blocks at one root.
+  No existing statement changes.
+
 - In Lean, a store that the fork choice handlers reach with invalid payloads removed keeps the links of its blocks and of their bids, as a store reached without removals does.
   `Store.ReachableWithInvalidPayloads.parentsBelow`, `.orphans_le`, `.linked_of_unknown` and `.linked` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) show that each known parent sits at an earlier slot than its child, and that a block with an unknown parent sits at or below every known block.
   `Store.ReachableWithInvalidPayloads.statesKeepBidHashes` and `.linkedBids` (new, same file) show that from Gloas each state names hashes of the bid of its block, and each block with a known parent builds on a hash of that parent's bid.

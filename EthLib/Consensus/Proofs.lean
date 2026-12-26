@@ -224,6 +224,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Sampling
 public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
 public import EthLib.Consensus.Proofs.ForkChoice.SiblingCap
 public import EthLib.Consensus.Proofs.ForkChoice.StaticValidators
+public import EthLib.Consensus.Proofs.ForkChoice.StoreAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.Supporters
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
@@ -273,6 +274,7 @@ public import EthLib.Consensus.Proofs.HonestBlockInput
 public import EthLib.Consensus.Proofs.HonestContributionSignatures
 public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.OnChainAggregate
+public import EthLib.Consensus.Proofs.OnChainAggregateAcrossStores
 public import EthLib.Consensus.Proofs.OnChainAggregateStore
 public import EthLib.Consensus.Proofs.VoteInclusion
 public import EthLib.Consensus.Proofs.HonestSyncCommittee
