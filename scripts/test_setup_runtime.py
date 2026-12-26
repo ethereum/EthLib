@@ -178,6 +178,23 @@ class SetupRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, rf"\A{re.escape(message)}\Z"):
                     self.collect()
 
+    def test_lake_must_restore_the_objects_that_it_takes_from_its_cache(self) -> None:
+        class LakeCallError(Exception):
+            pass
+
+        def check_call(command: list[str], env: dict[str, str] | None = None, **_: Any) -> None:
+            self.assertEqual(command[0], "lake")
+            raise LakeCallError((env or os.environ).get("LAKE_RESTORE_ARTIFACTS"))
+
+        # The build stops at its first call of Lake, which says what Lake was asked to do.
+        self.namespace["subprocess"] = SimpleNamespace(check_call=check_call)
+        build = self.namespace["LakeThenBuild"](extensions=[], build_temp=self.root / "build")
+        # The link reads the objects, so Lake restores them even where the caller turned that off.
+        with patch.dict(os.environ, {"LAKE_RESTORE_ARTIFACTS": "false"}):
+            os.environ.pop("ETHLIB_SKIP_LAKE", None)
+            with self.assertRaisesRegex(LakeCallError, "^true$"):
+                build.run()
+
     def test_skip_lake_env_controls_lake_invocation(self) -> None:
         should_run = self.namespace["_should_run_lake"]
         with patch.dict(os.environ, {}, clear=True):

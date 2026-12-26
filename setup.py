@@ -164,6 +164,9 @@ class LakeThenBuild(build_ext):
 
     def run(self):
         """Build the Lean exports, then link their objects into each extension."""
+        # With its artifact cache on, Lake can leave cached objects out of the build directory.
+        # The link reads them there, so Lake must restore them.
+        os.environ["LAKE_RESTORE_ARTIFACTS"] = "true"
         # Build the exports, their specification imports and their conversion proofs.
         # CI jobs that download pre-built spec and export artifacts set `ETHLIB_SKIP_LAKE=1`.
         if _should_run_lake():
