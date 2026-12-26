@@ -28,15 +28,16 @@ SOURCES: Final = "tests/sources.toml"
 REPOSITORY: Final = "ethereum/EIPs"
 STATUSES: Final = "scripts/check_eip_links_statuses.tsv"
 BASELINE: Final = "scripts/check_eip_links_baseline.txt"
-# A link to the page of an EIP on the website; only the number of the EIP is read.
-WEBSITE: Final = re.compile(r"https?://eips\.ethereum\.org/EIPS/eip-(\d+)")
+# Keep the query and fragment when suggesting a pinned link, including line links like ?plain=1#L49.
+SUFFIX: Final = r"(?P<suffix>[?#][\w%&=+./#-]*)?"
+WEBSITE: Final = re.compile(
+    r"https?://eips\.ethereum\.org/EIPS/eip-(?P<eip>\d+)(?:\.md)?/?" + SUFFIX
+)
 # A branch or tag can contain slashes, so read the revision up to the EIP file path.
 GITHUB: Final = re.compile(
     rf"(?i:https?://(?:(?:www\.)?github\.com/{REPOSITORY}/(?:blob|tree|raw|blame)"
     rf"|raw\.githubusercontent\.com/{REPOSITORY}))/"
-    r"(?P<ref>[^\s:?#<>]+?)/EIPS/eip-(?P<eip>\d+)\.md/?(?![A-Za-z0-9/]|[.-]\w)"
-    # Keep the query as well as the fragment for Markdown line links such as ?plain=1#L49.
-    r"(?P<suffix>[?#][\w%&=+./#-]*)?"
+    r"(?P<ref>[^\s:?#<>]+?)/EIPS/eip-(?P<eip>\d+)\.md/?(?![A-Za-z0-9/]|[.-]\w)" + SUFFIX
 )
 # The status line of the front matter of an EIP file, with a value on the same line.
 STATUS_LINE: Final = re.compile(r"^status:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
@@ -49,7 +50,7 @@ MOVED: Final = "Moved"
 
 @dataclass(frozen=True)
 class Link:
-    """A citation in a Lean file, with the revision, query and fragment for a GitHub link."""
+    """A citation in a Lean file, with its query, fragment and any GitHub revision."""
 
     path: str
     line: int
@@ -71,11 +72,12 @@ def eip_links(root: Path) -> list[Link]:
     for path in listed_files(root, "EthLib/*.lean"):
         lines = (root / path).read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, start=1):
-            links.extend(Link(path, number, int(match[1])) for match in WEBSITE.finditer(line))
-            for match in GITHUB.finditer(line):
-                # A bare URL can end a sentence or touch the end of a Lean comment.
-                suffix = (match["suffix"] or "").removesuffix("-/").rstrip(".")
-                links.append(Link(path, number, int(match["eip"]), match["ref"], suffix))
+            for pattern in (WEBSITE, GITHUB):
+                for match in pattern.finditer(line):
+                    # A bare URL can end a sentence or touch the end of a Lean comment.
+                    suffix = (match["suffix"] or "").removesuffix("-/").rstrip(".")
+                    ref = match["ref"] if pattern is GITHUB else None
+                    links.append(Link(path, number, int(match["eip"]), ref, suffix))
     return links
 
 
@@ -138,7 +140,7 @@ def check(root: Path) -> list[str]:
             "rebuild them with --refresh and a git repository of ethereum/EIPs",
         ]
     unpinned: Counter[tuple[str, int]] = Counter()
-    first: dict[tuple[str, int], int] = {}
+    first: dict[tuple[str, int], Link] = {}
     for link in eip_links(root):
         status = statuses.get(link.eip)
         if status is None:
@@ -152,7 +154,7 @@ def check(root: Path) -> list[str]:
             problems.append(f"{link.path}:{link.line}: {moved_message(link.eip)}")
         elif link.ref is None:
             unpinned[(link.path, link.eip)] += 1
-            first.setdefault((link.path, link.eip), link.line)
+            first.setdefault((link.path, link.eip), link)
         elif link.ref != commit:
             problems.append(
                 f"{link.path}:{link.line}: EIP-{link.eip} is {status} at {commit}, so replace "
@@ -168,8 +170,8 @@ def check(root: Path) -> list[str]:
         found, listed = unpinned[key], baseline[key]
         if found > listed:
             problems.append(
-                f"{path}:{first[key]}: EIP-{eip} is {statuses[eip]} at {commit}, so link "
-                f"{pinned_url(commit, eip)} in place of eips.ethereum.org; "
+                f"{path}:{first[key].line}: EIP-{eip} is {statuses[eip]} at {commit}, so link "
+                f"{pinned_url(commit, eip)}{first[key].suffix} in place of eips.ethereum.org; "
                 f"the file has {found} such links and {BASELINE} lists {listed}"
             )
         elif found < listed:
