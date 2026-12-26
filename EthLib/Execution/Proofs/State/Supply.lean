@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.List
 public import EthLib.Execution.Proofs.State.Frame
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the supply of ether in the state of a transaction

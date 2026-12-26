@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.List
 public import EthLib.Networking.Gossip.Router
 public import EthLib.Networking.Proofs.Gossip.Cache
 import EthLib.Networking.Proofs.Gossip.Rpc
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the gossipsub router on a received RPC

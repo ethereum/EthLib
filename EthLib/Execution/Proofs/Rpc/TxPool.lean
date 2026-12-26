@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Rpc.TxPool
 import EthLib.Base.Proofs.List
 import EthLib.Execution.Proofs.Rpc.TransactionInfo
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the split of a transaction pool, and the lookup by hash with a pool

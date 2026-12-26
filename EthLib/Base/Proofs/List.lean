@@ -2,7 +2,7 @@ module
 
 public import Batteries.Data.List.Basic
 public import EthLib.Base.List
-public import Batteries.Data.List.Lemmas
+import Batteries.Data.List.Lemmas
 import Std.Data.TreeMap.Lemmas
 import Std.Data.TreeSet.Lemmas
 

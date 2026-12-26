@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Networking.Proofs.Gossip.Heartbeat
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: when the gossipsub heartbeat stops changing the meshes

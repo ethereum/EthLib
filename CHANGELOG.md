@@ -7564,7 +7564,9 @@ Not yet released.
   A handler is written `⟨f⟩` or with `where toFun`, and two handlers are equal by `QueryImpl.ext`.
   `IsQueryBoundP` is now a charge bound; `isQueryBoundP_pure` and `isQueryBoundP_query_bind_iff` replace the steps that unfolded it.
   PolyFun and VCVio now declare `PFunctor.FreeM.IsChargeBound.of_bind_left`, `PFunctor.FreeM.IsChargeBound.of_bind_right_of_mem_support`, `OracleComp.liftComp_eq_liftM_add_add` and `OracleComp.isChargeBound_run_run_simulateQ`.
-  So these four leave `Cryptography/Proofs/ChargeBound.lean`; read the hypotheses of the upstream statements, which differ in places.
+  So these four leave `Cryptography/Proofs/ChargeBound.lean`.
+  The upstream `OracleComp.isChargeBound_run_run_simulateQ` starts from a charge of 0, where the removed lemma held for any starting charge, and it no longer asks for `LawfulAppend`.
+  `IsChargeBound.add_mul` and `simulateQ_add_liftM_add_add` leave it too: `IsChargeBound.add` and `IsChargeBound.nsmul` of PolyFun give the first, and `OracleComp.simulateQ_add_liftM_sum_left` of VCVio states the second.
   In Lean v4.37.0, an unfolded definition keeps its `let`s as `have`s, so a proof that rewrote under them runs `dsimp only` first.
 - In Lean, `nodup_eraseDups` and `eraseDupsBy_sublist` leave `Base/Proofs/List.lean` for `List.nodup_eraseDups` and `List.eraseDupsBy_sublist` of Batteries, whose list argument is implicit ([#5288](https://github.com/ethereum/EthLib/issues/5288)).
   The proofs of `rotateLeft_rotateLeft_sub` and `rotateRight_rotateRight_sub` (`Base/Proofs/BitVec.lean`) now use the rotation lemmas of Batteries; their statements stay.

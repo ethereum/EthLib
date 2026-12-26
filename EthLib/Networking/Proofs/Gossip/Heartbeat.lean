@@ -3,6 +3,7 @@ module
 public import EthLib.Networking.Gossip.Router
 public import EthLib.Base.Proofs.List
 public import EthLib.Networking.Proofs.Gossip.Router
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the gossipsub heartbeat

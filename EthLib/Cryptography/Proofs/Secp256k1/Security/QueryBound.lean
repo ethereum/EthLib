@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.LazyGame
-import EthLib.Cryptography.Proofs.ChargeBound
+import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
 # Proofs: how often the ECDSA game asks for `Π`
@@ -57,10 +57,9 @@ theorem isQueryBoundP_simulateQ_run_of_weighted_step
     -- The simulation of the program makes at most `n + w k` target queries.
     IsQueryBoundP ((simulateQ impl oa).run s) q (n + w * k) := by
   rw [isQueryBoundP_iff_isChargeBound] at hp hr ⊢
-  -- The program stays within `n + k w` when a query costs 1 if of the first kind, plus `w` if of
-  -- the second.
-  have both := hp.add_mul hr w
-  rw [zero_mul, add_zero, Nat.mul_comm k w] at both
+  -- At cost 1 per query of the first kind and `w` per query of the second, it stays in `n + w k`.
+  have both := hp.add (hr.nsmul w)
+  simp only [smul_eq_mul, mul_zero, add_zero] at both
   -- Each step of the simulation stays within the cost of its query.
   refine isChargeBound_run_simulateQ (fun t s => ?_) both s
   rw [← isQueryBoundP_iff_isChargeBound]

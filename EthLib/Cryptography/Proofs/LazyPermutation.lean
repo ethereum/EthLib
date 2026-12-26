@@ -577,11 +577,6 @@ private theorem extensions_cons_nonempty_inverse {c : PermCache A} (hc : (extens
 
 /-! ## The lazy oracle stays a partial bijection -/
 
-omit [FinEnum A] in
-/-- A permutation query goes to the permutation oracle. -/
-private theorem permImpl_inr (π : Equiv.Perm A) (t : (PermSpec A).Domain) :
-    permImpl π (.inr t) = permOracle π t := rfl
-
 /-- A permutation query goes to the lazy permutation oracle. -/
 theorem lazyPermImpl_inr (t : (PermSpec A).Domain) :
     (lazyPermImpl (.inr t) : StateT (PermCache A) ProbComp _) = lazyPermOracle t := rfl

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.List
 public import EthLib.Consensus.BeaconApi.Registries
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the registry answers of the Beacon API

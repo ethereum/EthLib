@@ -5,6 +5,7 @@ public import EthLib.Consensus.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BuilderApi
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.Containers.Block
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the block answers of the Beacon API
