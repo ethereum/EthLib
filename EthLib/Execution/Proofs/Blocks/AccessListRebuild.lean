@@ -231,7 +231,7 @@ theorem applyTransactions_tracks
         by omega⟩
 
 /-- The calls to the request contracts keep the property and the builder. -/
-private theorem readRequests_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
+theorem readRequests_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
     {W : Address → Prop} {base : BlockState} {body body' : BodyState}
     {requests : List ByteArray} (hkeep : KeepsFollowable env P W) (hP : P body.blockState)
     (hread : readRequests env body = .ok { body := body', requestLists := requests }) :

@@ -13,6 +13,10 @@ So, from Glamsterdam, a node can go on from a state that lacks each code that no
 
 The state root shows neither a missing code nor a word at an address without an account.
 
+A client that validates each block from its access list goes on from its own state too.
+
+Its first state must meet the hypotheses of the theorem on one block: each code has its hash.
+
 Source: Synchronization Algorithm of [EIP-8189][eip8189], whose nodes go on from such a state.
 
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
@@ -185,6 +189,86 @@ theorem chainRun_iff_of_readsAlike
     exact run.chainRun
   · obtain ⟨_, run, -⟩ := run.of_readsAlike (other := chain.state) forks alike.symm
     exact run.chainRun
+
+/-! ## Successive blocks from their access lists
+
+Each step uses the state that the client returned for the preceding block.
+
+Source: [EIP-7928, State Transition Function][validate].
+
+[validate]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function
+-/
+
+/-- The client accepts each block with its claimed list.
+
+The wipes of its runs alone are allowed at each block, a check outside the model of the client. -/
+inductive AccessListRunTo : BlockChain → List ((fork : Fork) × Block fork Transaction) →
+    List BlockAccessList → BlockChain → Prop
+  /-- An empty run leaves the chain unchanged. -/
+  | nil (chain : BlockChain) : AccessListRunTo chain [] [] chain
+  /-- The client adds the block with its own state after the block, then continues. -/
+  | cons {chain last : BlockChain} {fork : Fork} {block : Block fork Transaction}
+      {bal : BlockAccessList} {post : State} {rest : List ((fork : Fork) × Block fork Transaction)}
+      {bals : List BlockAccessList}
+      -- The fork of the block is Glamsterdam or later.
+      (hFork : .glamsterdam ≤ fork)
+      -- The client checks the seal of the block if this is true.
+      (checkSeal : Bool)
+      -- Each address that a run alone wipes had a nonce or code, or no storage.
+      (wipes : AccessListWipesAllowed chain block bal)
+      -- The client accepts the block with the list `bal`, and gives the state `post`.
+      (accepted : stateTransitionFromAccessList hFork chain block bal checkSeal = .ok post)
+      -- The rest of the run starts from the chain with the block and the state of the client.
+      (tail : AccessListRunTo (chain.addBlock block post) rest bals last) :
+      AccessListRunTo chain (⟨fork, block⟩ :: rest) (bal :: bals) last
+
+variable {bals : List BlockAccessList} {last : BlockChain}
+
+/-- Every block the client accepts is from Glamsterdam or later. -/
+private theorem AccessListRunTo.forks (run : AccessListRunTo chain blocks bals last) :
+    ∀ block ∈ blocks, .glamsterdam ≤ block.1 := by
+  induction run with
+  | nil => simp
+  | cons hFork _ _ _ _ ih => exact List.forall_mem_cons.mpr ⟨hFork, ih⟩
+
+/-- A client run gives an ordered run with the same final reads or a block with colliding codes. -/
+theorem AccessListRunTo.chainRunTo_or_codesCollideInBlock
+    -- The client accepts each block and checks the wipes of its runs alone.
+    (run : AccessListRunTo chain blocks bals last)
+    -- Only the initial state must meet the hypotheses on accounts, storage and codes.
+    (ready : AccessListReady chain.state) :
+    -- The final state of the client is ready for another block.
+    (AccessListReady last.state ∧
+      -- The same blocks pass in order, with the same configuration and recent blocks at the end.
+      ∃ post, ChainRunTo chain blocks { last with state := post } ∧
+        -- The two final states agree on accounts, storage and the code of each account.
+        last.state.ReadsAlike post) ∨
+      -- Otherwise the block at index `i` has two codes that collide.
+      ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        -- The client used this list at that index.
+        bals[i]? = some bal ∧
+        -- The preceding client steps lead to this chain.
+        AccessListRunTo chain (blocks.take i) (bals.take i) before ∧
+        -- The collision occurs on that chain in this block.
+        CodesCollideInBlock before block bal := by
+  induction run with
+  | nil chain =>
+    exact .inl ⟨ready, chain.state, .nil _,
+      { account _ _ := rfl, slot _ _ _ := rfl, code _ _ _ := rfl }⟩
+  | cons hFork checkSeal wipes accepted tail ih =>
+    obtain ⟨next, ordered, passed, alike⟩ | collision :=
+      ready.stateTransition_or_codesCollideInBlock hFork wipes accepted
+    · obtain ⟨final, _, rest, reads⟩ | collision := ih next
+      · -- The tail starts from the client state, so move its ordered run to the ordered state.
+        obtain ⟨post, rest, same⟩ := rest.of_readsAlike (other := ordered) tail.forks alike
+        refine .inl ⟨final, post, .cons checkSeal passed ?_, reads.trans same⟩
+        simpa only [BlockChain.addBlock] using rest
+      · -- Extend the prefix with the actual client step, including its claimed list.
+        obtain ⟨i, _, _, _, _, found, given, prefixRun, collision⟩ := collision
+        exact .inr ⟨i + 1, _, _, _, _, found, given,
+          .cons hFork checkSeal wipes accepted prefixRun, collision⟩
+    · exact .inr ⟨0, _, _, _, _, rfl, rfl, .nil _, collision⟩
 
 /-! ## What a node can check -/
 
