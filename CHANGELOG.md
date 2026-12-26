@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, callers can determine exactly which addresses are accessed when the first frame starts ([#7369](https://github.com/ethereum/EthLib/pull/7369)).
   A successful authorization fold adds exactly the authorities recovered from tuples in scope, even when a later check refuses the tuple (`mem_accessed_applyAuthorization_iff` and `mem_accessed_foldlM_applyAuthorization_iff`, new, `Execution/Proofs/Transactions/Authorization.lean`).
-  From Pectra, a call also warms the delegate named by the recipient's code after the fold, if any, and a creation keeps just the starting set (`WarmAtFirstFrame` and `mem_accessedAddresses_prepareFirstFrame_iff`, new, `Execution/Proofs/Transactions/Process.lean`).
+  From Pectra, a call also warms the delegate named by the recipient's code after the fold, if any.
+  A creation keeps just the starting set (`WarmAtFirstFrame` and `mem_accessedAddresses_prepareFirstFrame_iff`, new, `Execution/Proofs/Transactions/Process.lean`).
   `runTransactionWith_inv_of_firstFrameInputs` (new, same file) gives the observer proof the recipient, the state after the sender buys gas and the reservoir of state gas.
   These addresses stay warm in nested calls and in callers that resume after a revert (`mem_accessedAddresses_and_warm_of_warmAtFirstFrame`, new, `Execution/Proofs/Transactions/AccessListWarm.lean`).
   Every observed step of a transaction that returns an output sees them warm, at both gas meters (`processTransactionWith_inv_of_warmAtFirstFrame`, new, same file).
