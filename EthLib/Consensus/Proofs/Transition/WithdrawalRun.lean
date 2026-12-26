@@ -1136,7 +1136,9 @@ private theorem Run.split_onFullParent
     · exact absurd enough earlier
     · exact ⟨_, _, pre, step, .nil, rfl, by omega, full⟩
 
-/-- Locate the charging block, offset and withdrawal index of an initial queue entry. -/
+/-- Locate the charging block, offset and withdrawal index of an initial queue entry.
+
+The run stays within one fork, Gloas or later. -/
 theorem Run.chargedWithdrawal_of_queue_position
     -- The run stays within one fork from Gloas on.
     {gloas : .glamsterdam ≤ fork} {first last : BeaconState preset fork}
@@ -1147,24 +1149,25 @@ theorem Run.chargedWithdrawal_of_queue_position
     (queued : (first.builderPendingWithdrawals gloas).data.toList[i]? = some pending)
     -- Enough blocks build on a full parent to reach that position.
     (enough : i < (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) :
-    -- Each such block can take this many entries from the queue.
-    let capacity := preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1
     -- The charging step splits the given run into a prefix and a suffix.
     ∃ (x y : ForkedBeaconState preset) (pre : Run config checks { fork, state := first } x)
       (step : Step config checks x y) (post : Run config checks y { fork, state := last }),
       run = (pre.snoc step).append post ∧
       -- The quotient counts the earlier blocks on a full parent.
-      pre.fullParentCount = i / capacity ∧
+      pre.fullParentCount = i / (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) ∧
       -- The charging block also builds on a full parent.
       step.onFullParent = true ∧
       -- The remainder is the offset in the withdrawals that this block charges.
-      ∃ w, step.chargedWithdrawals[i % capacity]? = some w ∧
+      ∃ w, step.chargedWithdrawals[i % (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1)]? =
+          some w ∧
         -- The withdrawal names the builder, recipient and amount of the entry.
         PaysBuilderPendingWithdrawal w pending ∧
-        -- The index counts all earlier withdrawals, including sweeps.
+        -- The index adds each earlier withdrawal of the run, sweeps included, to the start index.
         w.index.toNat = nextWithdrawalIndexOrZero { fork, state := first } +
-          (pre.stepList Step.chargedWithdrawals).length + i % capacity := by
-  intro capacity
+          (pre.stepList Step.chargedWithdrawals).length +
+            i % (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) := by
+  -- Each block on a full parent takes at most this many entries from the queue.
+  set capacity := preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1
   have positive : 0 < capacity :=
     Nat.pos_of_mul_pos_right (Nat.lt_of_le_of_lt (Nat.zero_le i) enough)
   have reached : i / capacity < run.fullParentCount :=
@@ -1185,7 +1188,7 @@ theorem Run.chargedWithdrawal_of_queue_position
   cases step with
   | slot => simp [Step.onFullParent] at full
   | @block f before after engine signed due ok =>
-    -- The forks along a run never decrease.
+    -- The fork stays the same at this step, since forks along a run never decrease.
     obtain rfl : f = fork := Fork.ctorIdx_injective (Nat.le_antisymm
       (fork_le_of_chainSteps post.chainSteps) (fork_le_of_chainSteps pre.chainSteps))
     simp only [Step.onFullParent, gloas, ↓reduceDIte, decide_eq_true_eq] at full
