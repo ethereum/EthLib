@@ -23,7 +23,7 @@ From Gloas, a block on a full parent counts as charged the list it records for t
 
 Slots, upgrades and blocks on an empty parent keep that record, so it is a suffix of the charges.
 
-On a full parent, a block charges the builder queue first, and its sweep pays earlier addresses.
+On a full parent, a block charges the builder queue first, then pays funded builders as before.
 -/
 
 @[expose] public section
@@ -691,7 +691,7 @@ theorem Run.payloadExpectedWithdrawals_suffix
 
 /-! ## The sweep of builders in a block
 
-[EIP-7732] pays the builder queue first, then pending partial withdrawals, then sweeps builders.
+[EIP-7732] first pays queued builder withdrawals, then pending partial withdrawals, then the sweep.
 
 Under [EIP-8282], a top-up keeps the registered payout address.
 
