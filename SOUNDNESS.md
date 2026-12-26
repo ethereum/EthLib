@@ -7021,6 +7021,20 @@ The cover is the one assumption on the adversary; no theorem derives it for a wh
 The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
 `C` must sit at the first slot of `e`, where Gasper lets the boundary block of an epoch sit at an earlier slot; an epoch whose first proposer misses its slot is never anchored.
 
+A call of the fast confirmation rule can supply the later part of the cover.
+Take a call by an honest validator in epoch `e` that confirms `C`, or a block of `e` that descends from `C`.
+`ConfirmedCalls.CallInvariant.covers_boundary` (`Consensus/Proofs/ForkChoice/AnchoredCall.lean`) shows that every up-to-date honest head from that call through the limit of the call invariant then descends from `C`.
+`AnchoredEpoch.of_callInvariant` (same file) builds the anchored epoch from it.
+It takes the cover as an assumption only from the first attestation deadline until the call, and never after the end of `e`.
+It also takes the other conditions of `AnchoredEpoch`: the caller holds the state of `C`, `C` is after the anchor block, the deadline falls inside the slot, and held blocks have nonzero state roots.
+Both theorems take the call invariant as a premise.
+`Execution.callInvariant_of_run` gives it under the premises listed in the fast confirmation section, `CallObligations` included, or gives a collision or accountable-safety evidence.
+They also assume no collision of two honest stores through the limit.
+For the anchored epoch, that limit must reach the end of `e`.
+The execution stays at one fork, as for `VoteCoverage`, so neither theorem covers an epoch across an upgrade.
+They apply when such a call exists; no theorem shows that a run has one.
+No theorem derives the cover of every up-to-date honest head before the call.
+
 `VoteCoverage.included` (`Consensus/Proofs/VoteInclusion.lean`) gives `Run.IncludesTargetVote` for every voter outside the missed set.
 The run stays in one epoch at one fork and visits the state that an honest store holds for `C`.
 The cover must last from the first attestation deadline until the start of the next epoch.
