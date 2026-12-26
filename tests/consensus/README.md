@@ -182,8 +182,8 @@ At Fulu its `on_block` case is one whose block lacks the columns that the node s
 At Gloas it also keeps the smallest case of each fast confirmation suite.
 It also keeps two fork choice compliance cases of `block_cover_test`, from `comptests.tar.gz` of the same release, one at Altair and one at Gloas.
 A generator derives these cases from models of block trees.
-The Altair case is the smallest in which the store must reject three of the blocks.
-The Gloas case is the smallest in which members of the payload committee vote.
+In the Altair case the store must reject three of the blocks.
+In the Gloas case the members of the payload committee vote.
 At Fulu and Gloas it also keeps three cases of EIP-8560.
 In each, a block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
 The `config.yaml` of each case sets that epoch: 1 for the two cases of the activation epoch, 0 for the Gloas case.

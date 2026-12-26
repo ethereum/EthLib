@@ -3,4 +3,4 @@ fork: altair
 runner: fork_choice_compliance
 handler: block_cover_test
 suite: pyspec_tests
-case: block_cover_test_0_529450237_2
+case: block_cover_test_4_116258417_2
