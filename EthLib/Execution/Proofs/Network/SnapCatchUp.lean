@@ -383,4 +383,71 @@ theorem _root_.EthLib.Execution.Blocks.ChainRunTo.exists_catchUp_eq_ok_of_built
     obtain ⟨sent, present⟩ := of_getElem?_listsBeforeGap kept
     exact built i fork block entry before hashes output found sent present
 
+/-- When the available lists are right, a node accepts an answer by the rule of a peer.
+
+It moves over the lists before the first absent one.
+
+The node must expect a hash for each entry of the answer.
+
+A list is right when it has the expected hash and encodes a block access list. -/
+theorem exists_catchUp_eq_ok_of_servesAccessLists
+    -- The available lists of the peer, by block hash, and the hashes of the request.
+    {stored : Hash32 → Option Encoded} {hashes : List Hash32}
+    -- The answer follows the rule for the request.
+    (served : servesAccessLists stored hashes lists = true)
+    -- The node expects a hash for each entry of the answer.
+    (long : lists.length ≤ expected.length)
+    -- At each position of the answer, the available list, if any, has the expected hash.
+    (right : ∀ (i : Nat) (hash : Hash32) (list : Encoded), i < lists.length →
+      hashes[i]? = some hash → stored hash = some list →
+        expected[i]? = some (keccak256 list.bytes))
+    -- At each position before the first absent list, the available list encodes an access list.
+    (encodes : ∀ (i : Nat) (hash : Hash32) (list : Encoded), i < (listsBeforeGap lists).length →
+      hashes[i]? = some hash → stored hash = some list →
+        ∃ bal : BlockAccessList, Codec.encode bal = .ok list.bytes) :
+    -- The node accepts the answer, and moves over the lists before the first absent one.
+    ∃ next, catchUp state expected lists = .ok (next, (listsBeforeGap lists).length) := by
+  have checked := accessListsAnswer_of_servesAccessLists served long right
+  obtain ⟨short, each⟩ := servesAccessLists_eq_true_iff.mp served
+  -- Each entry before the first absent list is an available list, so it decodes.
+  obtain ⟨bals, decoded⟩ : ∃ bals, (listsBeforeGap lists).mapM (fun entry => (Codec.decode
+      (α := BlockAccessList) entry.bytes).mapError CatchUpError.decoding) = .ok bals := by
+    refine mapM_exists_ok fun entry member => ?_
+    obtain ⟨i, kept⟩ := List.mem_iff_getElem?.mp member
+    obtain ⟨sent, present⟩ := of_getElem?_listsBeforeGap kept
+    obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp sent
+    have asked := Nat.lt_of_lt_of_le hi short
+    rw [each i hi asked] at present ⊢
+    cases found : stored hashes[i] with
+    | none => simp [found] at present
+    | some list =>
+      obtain ⟨bal, encoded⟩ := encodes i _ list (List.getElem?_eq_some_iff.mp kept).1
+        (List.getElem?_eq_getElem asked) found
+      exact ⟨bal, mapError_ok_iff.mpr (Codec.decode_encode encoded)⟩
+  refine ⟨bals.foldl applyAccessList state, ?_⟩
+  simp only [catchUp, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq,
+    Prod.mk.injEq, exists_and_left, exists_const]
+  exact ⟨checked, bals, decoded, rfl, mapM_ok_length decoded⟩
+
+/-- An answer by the rule starts with a list when the first requested list is available.
+
+That list must not be the empty string itself, and the answer must have at least one entry. -/
+theorem length_listsBeforeGap_pos_of_servesAccessLists
+    -- The available lists of the peer, by block hash, and the hashes of the request.
+    {stored : Hash32 → Option Encoded} {first : Hash32} {rest : List Hash32}
+    -- The answer follows the rule for the request.
+    (served : servesAccessLists stored (first :: rest) lists = true)
+    -- It has at least one entry.
+    (sent : lists ≠ [])
+    -- The list of the first requested block is available.
+    {list : Encoded} (available : stored first = some list)
+    -- That list is not the empty string, which stands for an absent list.
+    (present : list.item ≠ .bytes .empty) :
+    -- The answer has at least one list before the first absent one.
+    0 < (listsBeforeGap lists).length := by
+  obtain ⟨entry, _, rfl⟩ := List.exists_cons_of_ne_nil sent
+  have nonempty := (item_eq_empty_iff_of_servesAccessLists served (i := 0) rfl rfl
+    (by simpa [available] using present)).not.mpr (by simp [available])
+  simp [listsBeforeGap, nonempty]
+
 end EthLib.Execution.Network

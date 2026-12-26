@@ -310,9 +310,10 @@ def forkchoiceStateOfJson (j : Json) : Decode ForkchoiceState := do
   let get := field "forkchoiceState" fs
   -- `ForkchoiceStateV1`: each of the three hashes is `DATA` of 32 bytes.
   return {
-    headBlockHash := ← fixedBytes "headBlockHash" 32 (← get "headBlockHash")
-    safeBlockHash := ← fixedBytes "safeBlockHash" 32 (← get "safeBlockHash")
-    finalizedBlockHash := ← fixedBytes "finalizedBlockHash" 32 (← get "finalizedBlockHash") }
+    headBlockHash := ← fixedBytes "headBlockHash" 32 (← get "headBlockHash") (upper := true)
+    safeBlockHash := ← fixedBytes "safeBlockHash" 32 (← get "safeBlockHash") (upper := true)
+    finalizedBlockHash :=
+      ← fixedBytes "finalizedBlockHash" 32 (← get "finalizedBlockHash") (upper := true) }
 
 /-- The forkchoice state as JSON, with its three hashes. -/
 def forkchoiceStateJson (state : ForkchoiceState) : Json :=
@@ -373,8 +374,12 @@ def optionalField {α : Type} (fs : List (String × Json)) (name : String)
 
 /-- Payload attributes with exactly the fields of a version of their structure.
 
-The attributes are those of the fork of that version. -/
-def payloadAttributesOfJson (version : Nat) (j : Json) :
+The attributes are those of the fork of that version.
+
+Its hex digits may be uppercase only when `upper` allows it.
+
+An address, such as the fee recipient, always allows them. -/
+def payloadAttributesOfJson (version : Nat) (j : Json) (upper : Bool := false) :
     Decode (PayloadAttributes (attributesForkOfVersion version)) := do
   -- A field whose value is `null` counts as absent.
   let fs ← fields "payloadAttributes" j
@@ -384,22 +389,23 @@ def payloadAttributesOfJson (version : Nat) (j : Json) :
   -- Each field holds a value of the type that the structure gives it.
   return {
     -- `PayloadAttributesV1`: `timestamp` is a `QUANTITY` of 64 bits.
-    timestamp := ← uint64 "timestamp" (← get "timestamp")
+    timestamp := ← uint64 "timestamp" (← get "timestamp") (upper := upper)
     -- `PayloadAttributesV1`: `prevRandao` is `DATA` of 32 bytes.
-    prevRandao := ← fixedBytes "prevRandao" 32 (← get "prevRandao")
+    prevRandao := ← fixedBytes "prevRandao" 32 (← get "prevRandao") (upper := upper)
     -- `PayloadAttributesV1`: `suggestedFeeRecipient` is `DATA` of 20 bytes.
     suggestedFeeRecipient := ← address "suggestedFeeRecipient" (← get "suggestedFeeRecipient")
     -- `PayloadAttributesV2` adds `withdrawals`, an array of `WithdrawalV1`.
     withdrawals := ← sinceOfOption "withdrawals"
-      (← optionalField fs "withdrawals" (array "withdrawals" withdrawal))
+      (← optionalField fs "withdrawals" (array "withdrawals" (withdrawal (upper := upper))))
     -- `PayloadAttributesV3` adds `parentBeaconBlockRoot`, `DATA` of 32 bytes.
     parentBeaconBlockRoot := ← sinceOfOption "parentBeaconBlockRoot"
-      (← optionalField fs "parentBeaconBlockRoot" (fixedBytes "parentBeaconBlockRoot" 32))
+      (← optionalField fs "parentBeaconBlockRoot"
+        (fixedBytes "parentBeaconBlockRoot" 32 (upper := upper)))
     -- `PayloadAttributesV4` adds `slotNumber` and `targetGasLimit`, each a `QUANTITY` of 64 bits.
     slotNumber := ← sinceOfOption "slotNumber"
-        (← optionalField fs "slotNumber" (uint64 "slotNumber"))
+        (← optionalField fs "slotNumber" (uint64 "slotNumber" (upper := upper)))
     targetGasLimit := ← sinceOfOption "targetGasLimit"
-      (← optionalField fs "targetGasLimit" (uint64 "targetGasLimit")) }
+      (← optionalField fs "targetGasLimit" (uint64 "targetGasLimit" (upper := upper))) }
 
 /-- Payload attributes as JSON, with the fields of their fork's structure, versions 1 to 4. -/
 def payloadAttributesJson {fork : Fork} (a : PayloadAttributes fork) : Json :=
@@ -434,7 +440,7 @@ def payloadAttributesOfVersion (version : Nat) (j : Json) :
     Except EngineError (Σ fork, PayloadAttributes fork) :=
   -- Version 3, step 2.1, and version 4, step 1.1: the attributes match the structure.
   match (attributesVersions version).findSome?
-      (fun v => (payloadAttributesOfJson v j).toOption.map fun a =>
+      (fun v => (payloadAttributesOfJson v j (upper := true)).toOption.map fun a =>
           ⟨attributesForkOfVersion v, a⟩) with
   | some attributes => .ok attributes
   -- Otherwise `-38003`, and a field of the right name with a value of the wrong form fails too.
@@ -454,7 +460,7 @@ def custodyColumnsOfJson : Json → Decode (Option (Vector UInt8 16))
   -- Version 4, parameter 3: `null` when the consensus layer gives no custody set.
   | .null => pure none
   -- Version 4, step 3.1: a value other than `null` is `DATA` of 16 bytes, or `-32602`.
-  | j => some <$> fixedBytes "custodyColumns" 16 j
+  | j => some <$> fixedBytes "custodyColumns" 16 j (upper := true)
 
 /-- The parameters of a version of the method, with the custody columns from version 4.
 
@@ -773,7 +779,7 @@ def forkchoiceUpdatedResponseOfJson (j : Json) :
   -- Response: the status is one of the three that the method answers.
   unless status.status.restricted do invalid "payloadStatus: not a status of the method"
   -- Response: `payloadId` is `DATA` of 8 bytes or `null`, and EthLib reads a missing one as `null`.
-  let id ← Json.lift ((fs.lookup "payloadId").mapM (fixedBytes "payloadId" 8))
+  let id ← Json.lift ((fs.lookup "payloadId").mapM (fixedBytes "payloadId" 8 (upper := true)))
   return (status, validationError, id)
 
 end EthLib.Engine

@@ -100,6 +100,12 @@ def test_malformed_response(response: dict[str, object], message: str) -> None:
     assert error.value.code == 32602
 
 
+def test_uppercase_hash() -> None:
+    """A latest valid hash in uppercase hex reads as its bytes, as the Engine encoding allows."""
+    status = {"status": "VALID", "latestValidHash": "0x" + "AB" * 32}
+    assert engine.read_payload_status(status) == ("VALID", b"\xab" * 32, None)
+
+
 def test_absent_fields() -> None:
     """A status without its hash and its error, or with them `null`, reads them as absent."""
     expected = ("SYNCING", None, None)

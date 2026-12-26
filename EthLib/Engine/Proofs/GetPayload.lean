@@ -293,9 +293,12 @@ theorem getPayload_eq_error_of_validateBlobs_eq_error
 
 /-- A JSON value reads as the parameters exactly when it is an array of one payload ID.
 
-The ID is `0x` and 16 lowercase hex digits, two for each of its 8 bytes. -/
+The ID is `0x` and 16 hex digits in either case, whose lowercase forms encode its 8 bytes. -/
 theorem getPayloadParams_eq_ok_iff {params : Lean.Json} {id : PayloadId} :
-    getPayloadParams params = .ok id ↔ params = .arr #[.str (hexString id.toList)] := by
+    getPayloadParams params = .ok id ↔
+      ∃ j, params = .arr #[j] ∧
+        Serialization.JsonRpc.CaseFoldsTo j (.str (hexString id.toList)) := by
+  simp only [← Serialization.JsonRpc.fixedBytes_true_eq_ok_iff (what := "payloadId") (n := 8)]
   cases params with
   | arr items =>
     obtain ⟨xs⟩ := items
@@ -304,7 +307,7 @@ theorem getPayloadParams_eq_ok_iff {params : Lean.Json} {id : PayloadId} :
     | [] => simp [bind, Except.bind, pure, Except.pure]
     | [j] =>
       simp only [Lean.Json.arr.injEq, Array.mk.injEq, List.cons.injEq, and_true,
-        ← Serialization.JsonRpc.fixedBytes_false_eq_ok_iff (what := "payloadId")]
+        exists_eq_left']
       simp [bind, Except.bind, pure, Except.pure]
     | _ :: _ :: _ => simp [bind, Except.bind, pure, Except.pure]
   | _ => simp [getPayloadParams, Serialization.JsonRpc.paramsArray, bind, Except.bind]
@@ -312,7 +315,7 @@ theorem getPayloadParams_eq_ok_iff {params : Lean.Json} {id : PayloadId} :
 /-- The decoder of the parameters reads back the payload ID that the writer writes. -/
 theorem getPayloadParams_json (id : PayloadId) :
     getPayloadParams (getPayloadParamsJson id) = .ok id :=
-  getPayloadParams_eq_ok_iff.mpr rfl
+  getPayloadParams_eq_ok_iff.mpr ⟨_, rfl, Serialization.JsonRpc.caseFoldsTo_hexString _⟩
 
 /-! ## The result -/
 
@@ -338,18 +341,19 @@ theorem blobsBundleOfJson_json (version : Nat) (b : BlobsBundle)
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
   -- A commitment is written as its bytes, and read back as the bytes it holds.
   have commitments : Serialization.JsonRpc.array "commitments"
-      (Serialization.JsonRpc.fixedBytes "commitment" 48)
+      (Serialization.JsonRpc.fixedBytes "commitment" 48 · true)
       (Serialization.JsonRpc.listJson (Serialization.JsonRpc.dataJson ·.bytes.toList)
         b.commitments) = .ok (b.commitments.map (·.bytes)) := by
-    have read := Serialization.JsonRpc.array_fixedBytes_listJson "commitments" "commitment"
+    have read := Serialization.JsonRpc.array_fixedBytes_listJson (upper := true) "commitments"
+      "commitment"
       (b.commitments.map (·.bytes))
     simpa [Serialization.JsonRpc.listJson, Array.map_map, Function.comp_def] using read
   -- A proof is written as its bytes, and read back as the bytes it holds.
   have proofs : Serialization.JsonRpc.array "proofs"
-      (Serialization.JsonRpc.fixedBytes "proof" 48)
+      (Serialization.JsonRpc.fixedBytes "proof" 48 · true)
       (Serialization.JsonRpc.listJson (Serialization.JsonRpc.dataJson ·.bytes.toList)
         b.proofs) = .ok (b.proofs.map (·.bytes)) := by
-    have read := Serialization.JsonRpc.array_fixedBytes_listJson "proofs" "proof"
+    have read := Serialization.JsonRpc.array_fixedBytes_listJson (upper := true) "proofs" "proof"
       (b.proofs.map (·.bytes))
     simpa [Serialization.JsonRpc.listJson, Array.map_map, Function.comp_def] using read
   simp only [hfs, hex, r1, r2, r3, Serialization.JsonRpc.array_fixedBytes_listJson, commitments,
@@ -487,7 +491,7 @@ theorem getPayloadResultOfJson_json {r : GetPayloadResponse}
     simp [GetPayloadResponse.result, h2]
   obtain ⟨hg6, hpec⟩ := fork_of_accepts hf
   have hp := hpay _ hg6
-  have hq := Serialization.JsonRpc.quantity_toDigits "blockValue" hbv
+  have hq := Serialization.JsonRpc.quantity_toDigits (upper := true) "blockValue" hbv
   have hbb : (r.result version).blobsBundle =
       if 3 ≤ version then some r.stored.bundle else none := rfl
   have hso : (r.result version).shouldOverrideBuilder =

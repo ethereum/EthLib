@@ -100,7 +100,7 @@ THEOREM_PARTS = frozenset(
 # What the check skips, each with its reason.
 EXCEPTIONS = (
     # The methods of the JSON-RPC and Engine APIs, such as `engine_newPayloadV4`.
-    re.compile(r"(?:eth|engine|debug|net|web3|admin|txpool|trace)_\w+"),
+    re.compile(r"(?:eth|engine|debug|net|web3|admin|txpool|trace|testing)_\w+"),
     # The name of a file, such as `G1.lean` or `blocks.yaml`.
     re.compile(r".*\.(?:lean|md|py|pyi|sh|yaml|yml|json|toml|txt|tex|tsv|csv|c|h|rs|go|ssz)"),
     # Tactics, which are syntax and not declarations.

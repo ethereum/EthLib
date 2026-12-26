@@ -237,6 +237,35 @@ def test_build_starts(version: int, attributes: dict[str, object]) -> None:
     }
 
 
+def test_uppercase_hex() -> None:
+    """A state, attributes and custody columns in uppercase hex read as in lowercase."""
+    head = "0x" + "ab" * 32
+    tree = [_known(head, ZERO, "0x1", "0xa")]
+    attributes = {
+        "timestamp": "0x2BC",
+        "prevRandao": "0x" + "CD" * 32,
+        "suggestedFeeRecipient": "0x" + "EF" * 20,
+        "withdrawals": [
+            {"index": "0xA", "validatorIndex": "0xB", "address": "0x" + "AB" * 20, "amount": "0xC"}
+        ],
+        "parentBeaconBlockRoot": "0x" + "DE" * 32,
+        "slotNumber": "0xF",
+        "targetGasLimit": "0x1C9C380",
+    }
+    state = {"headBlockHash": "0x" + "AB" * 32, "safeBlockHash": ZERO, "finalizedBlockHash": ZERO}
+    response = engine.forkchoice_updated(
+        CONFIG,
+        tree,
+        "engine_forkchoiceUpdatedV4",
+        [state, attributes, "0x" + "FF" * 16],
+        terminal_total_difficulty=MAINNET_TERMINAL_TOTAL_DIFFICULTY,
+    )
+    assert response == {
+        "payloadStatus": {"status": "VALID", "latestValidHash": head, "validationError": None},
+        "payloadId": _payload_id(head, attributes),
+    }
+
+
 def _payload_id(head: str, attributes: Mapping[str, object]) -> str:
     """EthLib's payload ID: the first 8 bytes of the Keccak-256 hash of the head and attributes."""
 
@@ -424,12 +453,12 @@ def test_custody_columns_with_build() -> None:
         ("ff" * 16, "custodyColumns: no 0x marker"),
         (16, "custodyColumns: not a string"),
         ("0x" + "zz" * 16, "custodyColumns: not a hex digit"),
-        # Hex digits must be lowercase, as in every byte string of the Engine API decoders.
-        ("0x" + "FF" * 16, "custodyColumns: not a hex digit"),
+        # The Engine encoding allows uppercase digits, but its marker is a lowercase `0x`.
+        ("0X" + "ff" * 16, "custodyColumns: no 0x marker"),
     ],
 )
 def test_custody_columns_malformed(custody: object, reason: str) -> None:
-    """Custody columns that are not 16 bytes of lowercase hex are an invalid parameter."""
+    """Custody columns that are not 16 bytes of hex are an invalid parameter."""
     with raises(
         engine.EngineError, f'engine error: EthLib.Engine.EngineError.invalidParams "{reason}"'
     ) as error:

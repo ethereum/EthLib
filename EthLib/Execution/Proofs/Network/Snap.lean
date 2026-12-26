@@ -17,6 +17,8 @@ The decoder reads no other ID or item, so it takes no field more or less than th
 The codes and the access lists of a checked answer are the requested ones.
 
 A node without the state of a GetStorageRanges request may only send the empty reply.
+
+An answer by the rule of GetBlockAccessLists passes the check of the requester.
 -/
 
 @[expose] public section
@@ -901,5 +903,87 @@ theorem getLast_of_servesAccountRange {accountsAt : AccountsByRoot} {root start 
       exact absurd (hprefix.subset hentry) hnotin
   · rw [← hfrom, List.filter_filter] at hfirst
     simpa [Bool.and_comm] using hfirst
+
+/-! ## The block access lists that a node sends -/
+
+/-- The wanted entries themselves follow the rule. -/
+theorem servesAccessLists_accessListsWanted {stored : Hash32 → Option Encoded}
+    {hashes : List Hash32} :
+    servesAccessLists stored hashes (accessListsWanted stored hashes) = true :=
+  List.isPrefixOf_iff_prefix.mpr (List.prefix_refl _)
+
+/-- An answer of access lists follows the rule exactly when two conditions hold.
+
+It holds no more entries than there are requested hashes.
+
+Each entry is the available list of the block there, or the empty string without one. -/
+theorem servesAccessLists_eq_true_iff {stored : Hash32 → Option Encoded} {hashes : List Hash32}
+    {lists : List Encoded} :
+    -- The answer follows the rule for the request.
+    servesAccessLists stored hashes lists = true ↔
+      -- It holds no more entries than there are requested hashes.
+      lists.length ≤ hashes.length ∧
+        -- Take a position of the answer, and the requested hash there.
+        ∀ (i : Nat) (hi : i < lists.length) (he : i < hashes.length),
+          lists[i] = match stored hashes[i] with
+            -- The entry is the available list of that block.
+            | some list => list
+            -- Without one, the entry is the RLP empty string, `0x80`.
+            | none => { item := .bytes .empty, bytes := ⟨#[0x80]⟩ } := by
+  simp only [servesAccessLists, List.isPrefixOf_iff_prefix, List.prefix_iff_getElem,
+    accessListsWanted, List.length_map, List.getElem_map]
+  exact ⟨fun ⟨short, each⟩ => ⟨short, fun i hi _ => each i hi⟩,
+    fun ⟨short, each⟩ => ⟨short, fun i hi => each i hi (Nat.lt_of_lt_of_le hi short)⟩⟩
+
+/-- An answer by the rule has the empty string exactly where no list is available.
+
+The available list there, if any, must not be the empty string itself. -/
+theorem item_eq_empty_iff_of_servesAccessLists {stored : Hash32 → Option Encoded}
+    {hashes : List Hash32} {lists : List Encoded}
+    -- The answer follows the rule for the request.
+    (served : servesAccessLists stored hashes lists = true)
+    -- The answer has the entry `entry` at the position `i`.
+    {i : Nat} {entry : Encoded} (sent : lists[i]? = some entry)
+    -- The request has the hash `hash` there.
+    {hash : Hash32} (asked : hashes[i]? = some hash)
+    -- The available list of that block, if any, is not the empty string.
+    (present : ∀ list, stored hash = some list → list.item ≠ .bytes .empty) :
+    -- The entry is the empty string exactly when no list of that block is available.
+    entry.item = .bytes .empty ↔ stored hash = none := by
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp sent
+  obtain ⟨he, rfl⟩ := List.getElem?_eq_some_iff.mp asked
+  rw [(servesAccessLists_eq_true_iff.mp served).2 i hi he]
+  cases found : stored hashes[i] with
+  | none => simp
+  | some list => simpa using present list found
+
+/-- When the available lists are right, an answer by the rule passes the check of the requester.
+
+The requester must expect a hash for each entry of the answer.
+
+A list is right when it has the hash that the requester expects, from the header of its block.
+
+Only the positions of the answer count. -/
+theorem accessListsAnswer_of_servesAccessLists {stored : Hash32 → Option Encoded}
+    {hashes expected : List Hash32} {lists : List Encoded}
+    -- The answer follows the rule for the request.
+    (served : servesAccessLists stored hashes lists = true)
+    -- The requester expects a hash for each entry of the answer.
+    (long : lists.length ≤ expected.length)
+    -- At each position of the answer, the available list, if any, has the expected hash.
+    (right : ∀ (i : Nat) (hash : Hash32) (list : Encoded), i < lists.length →
+      hashes[i]? = some hash → stored hash = some list →
+        expected[i]? = some (Cryptography.Hash.Keccak.keccak256 list.bytes)) :
+    -- The answer passes the check against the expected hashes.
+    accessListsAnswer expected lists = true := by
+  obtain ⟨short, each⟩ := servesAccessLists_eq_true_iff.mp served
+  refine accessListsAnswer_eq_true_iff.mpr ⟨long, fun i hi he => ?_⟩
+  have asked := Nat.lt_of_lt_of_le hi short
+  rw [each i hi asked]
+  cases found : stored hashes[i] with
+  | none => exact .inl rfl
+  | some list =>
+    have hashed := right i _ list hi (List.getElem?_eq_getElem asked) found
+    exact .inr (List.getElem?_eq_some_iff.mp hashed).2.symm
 
 end EthLib.Execution.Network

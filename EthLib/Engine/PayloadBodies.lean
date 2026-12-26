@@ -192,7 +192,7 @@ def bodiesByHashParams (params : Json) : Decode (List Hash32) := do
   let params ← paramsArray params
   match params with
   -- By hash, request: one parameter, an `Array of DATA` of 32 bytes each.
-  | [hashes] => array "hashes" (fixedBytes "block hash" 32) hashes
+  | [hashes] => array "hashes" (fixedBytes "block hash" 32 (upper := true)) hashes
   -- Any other parameters are `-32602`, invalid params, by the table of errors.
   | _ => invalid s!"params: got {params.length}, expected 1"
 
@@ -217,7 +217,9 @@ def bodiesByRangeParams (params : Json) : Decode BodiesByRangeParams := do
   match params with
   -- By range, request: `start` and `count`, each a `QUANTITY` of 64 bits.
   | [start, count] =>
-    return { start := ← uint64 "start" start, count := ← uint64 "count" count }
+    return {
+      start := ← uint64 "start" start (upper := true)
+      count := ← uint64 "count" count (upper := true) }
   -- Any other parameters are `-32602`, invalid params, by the table of errors.
   | _ => invalid s!"params: got {params.length}, expected 2"
 
@@ -272,9 +274,11 @@ def bodyV1OfJson (j : Json) : Read ExecutionPayloadBodyV1 := do
   -- So a field that the structure does not list is never dropped in silence.
   unless hasOnly fs bodyFieldsV1 do reject "body: a field of no body of version 1"
   return {
-    transactions := ← array "transactions" (bytes "transaction") (← field "body" fs "transactions")
+    transactions := ← array "transactions" (bytes "transaction" (upper := true))
+      (← field "body" fs "transactions")
     -- Version 1, step 5, by hash and by range: `null` withdrawals, for a block before Shanghai.
-    withdrawals := ← (fs.lookup "withdrawals").mapM (array "withdrawals" withdrawal) }
+    withdrawals :=
+      ← (fs.lookup "withdrawals").mapM (array "withdrawals" (withdrawal (upper := true))) }
 
 /-- A body of version 2: version 1, and a block access list that may be `null` or absent.
 
@@ -287,10 +291,13 @@ def bodyV2OfJson (j : Json) : Read ExecutionPayloadBodyV2 := do
   -- So a field that the structure does not list is never dropped in silence.
   unless hasOnly fs bodyFieldsV2 do reject "body: a field of no body of version 2"
   return {
-    transactions := ← array "transactions" (bytes "transaction") (← field "body" fs "transactions")
-    withdrawals := ← (fs.lookup "withdrawals").mapM (array "withdrawals" withdrawal)
+    transactions := ← array "transactions" (bytes "transaction" (upper := true))
+      (← field "body" fs "transactions")
+    withdrawals :=
+      ← (fs.lookup "withdrawals").mapM (array "withdrawals" (withdrawal (upper := true)))
     -- Version 2, additions 1 and 2: a `null` block access list, before Amsterdam or once pruned.
-    blockAccessList := ← (fs.lookup "blockAccessList").mapM (bytes "blockAccessList") }
+    blockAccessList :=
+      ← (fs.lookup "blockAccessList").mapM (bytes "blockAccessList" (upper := true)) }
 
 /-- The answer of version 1, by hash or by range, as JSON: a body or `null` for each entry. -/
 def payloadBodiesV1Json (bodies : List (Option ExecutionPayloadBodyV1)) : Json :=

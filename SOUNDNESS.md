@@ -4139,6 +4139,16 @@ The storage and state roots take their hash in any monad, so the experiments run
 Each experiment then queries the inputs of the binding search at every key of either storage, or at every address of either state.
 So the pair that `findStorageCollision` or `findStateCollision` returns, run with a table that agrees with the cache, is a collision of the oracle.
 As for the trie bound below, `Q` counts every hash call of the experiment, the extraction's included.
+From Glamsterdam, two states with one state root pass the same runs of blocks, under the hypotheses below (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+On the PQ branch the blocks come before Hegotá.
+The two chains have the same configuration and the same recent blocks.
+The root shows neither the codes nor a word at an address without an account, so these are hypotheses on both states.
+Each state must hold the code of each account, and each of its codes must match its hash.
+Neither state may hold a word other than 0 at an address without an account.
+The predicate `EmptyAccountsHoldNoStorage` (`Execution/Proofs/State/EmptyStorage.lean`) covers the empty accounts too, and implies this hypothesis.
+No theorem states that step.
+Each block from Paris keeps that predicate (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
+The only other cases are a collision that `findStateCollision` returns, and one of two codes of the two states (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 The indexed roots in `Execution/Blocks/Roots.lean` also build tries directly, with the RLP encoding of each index as its key.
 `indexedEntries_nodup` (`Execution/Proofs/Blocks/Roots.lean`) supplies their distinct keys, since the RLP decoder reads each index back from its encoding.
 Applied to the plain tries of two lists with these distinct keys, `root_binding` shows that two lists with one root give every key one value.
@@ -5700,6 +5710,36 @@ Each entry is the RLP empty string, or the bytes it was decoded from have that h
 The caller gives the access list hash of each requested block, in the order of the request.
 The check trusts these hashes: it reads neither the block hashes of the request nor their number.
 
+`servesAccessLists` (`Execution/Network/Snap.lean`) states the other side: the rule that a node follows when it answers GetBlockAccessLists, on eth/71 and on snap/2.
+It reads the encoded access lists that are available at the node, by block hash.
+Each entry of the answer corresponds to the requested hash at its position, by [EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13), [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13) and [`execution/snap.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09).
+No source forbids a request that holds one hash twice, and each of its positions then has its own entry.
+An unavailable list keeps its position, and the RLP empty string stands there.
+snap/2 counts a list as unavailable when it is "pruned, never seen, or beyond the retention window" ([BlockAccessLists (0x09)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09)).
+On eth/71 too, a list is available only after EIP-7928 and within its retention period ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#getblockaccesslists-0x12)).
+The caller gives no available list outside that period.
+A node on snap/2 may send less than requested, "truncating from the tail" ([GetBlockAccessLists (0x08)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08)).
+The eth/71 texts only give a soft limit, which "governs when to stop appending additional items" ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit)).
+EthLib reads it as a cut at the tail too, at any entry, since the rule leaves sizes out, and the check above does the same.
+So the full answer follows the rule, and so does each answer that cuts it at the tail.
+snap/2 allows any cut at the tail, so an answer without an entry passes.
+EthLib reads eth/71 the same way, though its soft limit only stops additional items.
+Both EIPs say that a server should respect a limit on the size ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#amplification), [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#blockaccesslists-0x09)).
+That limit is soft, so the rule leaves it out.
+
+`servesAccessLists_eq_true_iff` (`Execution/Proofs/Network/Snap.lean`) states the rule position by position.
+The wanted entries themselves follow the rule (`servesAccessLists_accessListsWanted`, same file).
+In an answer by the rule, an entry is the RLP empty string exactly when no list of its block is available (`item_eq_empty_iff_of_servesAccessLists`, same file).
+The theorem assumes that the available list of that block, if any, is not the empty string itself.
+The available lists are encoded items, and nothing ties their item to their bytes.
+A list decoded from its own bytes meets the assumption, since a block access list is an RLP list.
+An answer by the rule passes the check above when the requester has a hash for each entry, and each available list has the hash in the header of its block (`accessListsAnswer_of_servesAccessLists`, same file).
+That theorem reads only the positions of the answer.
+An answer can pass the check and still break the rule.
+A requester cannot tell that a list is available when the node sent the empty string for it.
+The rule judges one answer, so it cannot ask that a node always answers.
+It takes the available lists as an input, so it says nothing on how long a node must keep one.
+
 A node that syncs over snap/2 asks a peer for the lists of the blocks that it missed, and applies them ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
 `catchUp` (`Execution/Network/SnapCatchUp.lean`) takes the entries of an answer, and the hash in the header of each block that the node asked for.
 It checks the whole answer against these hashes with `accessListsAnswer`.
@@ -5731,10 +5771,19 @@ It also refuses an answer that passes the check when an entry before the first a
 For valid blocks with the checked hashes in their headers, such an answer holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, same file).
 So `catchUp` accepts the answer of an honest peer for these blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, same file).
 Each entry of such an answer is the empty string or encodes the list that its block built, with at most one entry for each block.
-No theorem says that a peer sends a list: `catchUp` accepts an answer without one, and changes nothing.
+An answer without a list can follow the rule of GetBlockAccessLists too.
+`catchUp` then accepts it and changes nothing, when the node has a hash for each entry.
+Take an answer by the rule, with a checked hash for each entry.
+Each available list has that hash, and each one before the first absent list encodes an access list.
+`catchUp` accepts it, and moves over the lists before the first absent one (`exists_catchUp_eq_ok_of_servesAccessLists`, same file).
+There is at least one when the answer has an entry and the first requested list is available (`length_listsBeforeGap_pos_of_servesAccessLists`, same file).
+That list must not be the empty string itself.
+These two theorems need no valid block, and they have no collision case.
+No theorem says that some peer has that list, or how many answers a whole catch-up takes.
 Nor does one cover the choice of the next peer.
 Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
 The paragraph on `snapSync` under A2 covers step 7 of EIP-8189, the check of the state root at the end.
+The paragraphs on the flat state under A2 cover the lists on a node that keeps accounts and slots under their hashes.
 
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
 `ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
@@ -8622,11 +8671,17 @@ From Deneb, `parentBeaconBlockRoot_newPayloadRequest_of_prepareExecutionPayload`
 
 Before the merge, `validateMergeBlock_of_payloadHeadBlockHash_of_configured` and `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` show that the fork choice accepts a first payload on the head.
 With a configured terminal block hash, the block must be of the slot of the state.
-Without one, the fork choice must look blocks up in the same chain, its hashes must differ, and no block may name the zero hash as its parent.
-The search of the guide accepts a terminal block whose parent is the zero hash, while the merge check of the fork choice looks that parent up, so the theorem leaves such blocks out.
+Without one, the fork choice must look blocks up in the same chain, and its hashes must differ.
+`validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the merge check of the fork choice.
+Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) from consensus-specs PR 5952.
+So, under its hypotheses, `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` covers each terminal block that the search of the guide returns, one whose parent hash is zero included.
+On every network that EthLib configures, the check accepts and refuses the same blocks as before.
+Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
+The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
 No theorem covers the payload that the execution layer builds, or the safe and finalized blocks, which come from the fork choice.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.
+It also checks a terminal block whose parent hash is zero, below, at and above the terminal total difficulty (`test_merge_block_on_genesis`).
 
 From Gloas, `prepareExecutionPayloadGloas` reads the fork choice store and a head node.
 The proposer builds on the full node of the head when the fork choice says so at the slot of the proposal, the slot of the state.
@@ -10991,9 +11046,20 @@ Version 0 reads as version 1, and a version above 4 as version 4.
 The Engine API reads its base types with the readers that it shares with the execution JSON-RPC API.
 The readers live below the Execution layer, in `Serialization/JsonRpc.lean`, and their proofs in `Serialization/Proofs/JsonRpc.lean`.
 The readers read back the hex encoding of any bytes (`bytesOf_hexString`).
+The patterns of [`base-types.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml) ask for lowercase hex digits, but the [encoding](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding) of the Engine API also allows `A-F`.
+The two sources conflict for the Engine API: its OpenRPC schemas, such as [`forkchoice.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/schemas/forkchoice.yaml), use those lowercase base types.
+EthLib reads the values of the Engine API by the text of the encoding, with hex digits in either case, and writes them in lowercase.
+The marker `0x` stays lowercase; only the digits may be uppercase.
+The shared readers have a switch that allows uppercase digits, and the Engine API turns it on for every value that it reads.
+The execution JSON-RPC API leaves it off, so it refuses uppercase digits outside addresses and the slot keys of `eth_simulateV1`.
+So does `testing_buildBlockV1`, whose parameters have those base types.
+With the switch on, a string decodes as bytes exactly when it is `0x` and digits whose lowercase forms are their hex (`bytesOf_true_eq_ok_iff_caseFoldsTo`).
+It decodes as a number exactly when it is `0x` and digits whose lowercase forms are those of the number, without leading zeros (`uint_true_eq_ok_iff`).
+With a bound, the number must also be below it (`quantity_true_eq_ok_iff`, `uint64_true_eq_ok_iff`).
+So a number with a leading zero, such as `0x0A`, is refused in either case.
 An address decodes exactly from `0x` and two hex digits for each byte, in either case, whose lowercase forms encode the address (`address_eq_ok_iff_map_toLower`).
 A 64-bit number decodes to `x` exactly when the number read with the bound `2^64` is `x` (`uint64_eq_ok_iff`).
-The encoder of numbers writes the only text that decodes to the number, at any bound `2^bits` above it (`quantity_eq_ok_iff`).
+With the switch off, the encoder of numbers writes the only text that decodes to the number, at any bound `2^bits` above it (`quantity_eq_ok_iff`).
 So two numbers never share an encoding (`quantityJson_inj`).
 The error object of JSON-RPC 2.0 reads back from what its writer writes, whatever its data, `null` included (`rpcErrorOfJson_json`).
 A JSON value reads as an integer exactly when it is a number `m / 10 ^ e` whose mantissa `m` is a multiple of `10 ^ e` (`integer_eq_ok_iff`).
@@ -11012,8 +11078,8 @@ Each writer writes the canonical form of the encoding: lowercase hex, and number
 The decoder of the parameters of `engine_newPayload` reads back what their writer writes, for a version that takes the fork of the payload (`newPayloadParams_json`, `Proofs/NewPayload.lean`).
 The extra data must hold at most 32 bytes, and the access list and the slot must be given exactly at version 5.
 So do the decoders of `engine_getPayload`, `engine_getBlobs` and the two methods of payload bodies (`getPayloadParams_json`, `Proofs/GetPayload.lean`; `getBlobsParams_json`, `Proofs/GetBlobs.lean`; `bodiesByHashParams_json` and `bodiesByRangeParams_json`, `Proofs/PayloadBodies.lean`).
-These four decoders read no JSON value other than what their writers write (`getPayloadParams_eq_ok_iff`, `Proofs/GetPayload.lean`; `getBlobsParams_eq_ok_iff`, `Proofs/GetBlobs.lean`; `bodiesByHashParams_eq_ok_iff` and `bodiesByRangeParams_eq_ok_iff`, `Proofs/PayloadBodies.lean`).
-Each takes an array of exactly the parameters of its method, all in lowercase hex: hashes, IDs and the bitarray, and 64-bit numbers without leading zeros.
+These four decoders read no JSON value other than what their writers write, up to the case of the hex digits (`getPayloadParams_eq_ok_iff`, `Proofs/GetPayload.lean`; `getBlobsParams_eq_ok_iff`, `Proofs/GetBlobs.lean`; `bodiesByHashParams_eq_ok_iff` and `bodiesByRangeParams_eq_ok_iff`, `Proofs/PayloadBodies.lean`).
+Each takes an array of exactly the parameters of its method, in hex whose lowercase form is the canonical one: hashes, IDs and the bitarray, and 64-bit numbers without leading zeros.
 The bitarray of `engine_getBlobs` is given exactly from version 4.
 The decoder of payloads of versions 1 to 3 reads back the JSON of every payload at its fork (`anyPayload_executionPayloadJson`, `Proofs/Json.lean`).
 The extra data must then hold at most 32 bytes.
@@ -11040,7 +11106,7 @@ A name reads as a status exactly when it is the name of that status (`statusOfNa
 A JSON value reads as a forkchoice response exactly when it is an object of this form (`forkchoiceUpdatedResponseOfJson_eq_ok_iff`, `Proofs/ForkchoiceUpdated.lean`).
 Its members that are not `null` are `payloadStatus` and, if present, `payloadId`.
 Its `payloadStatus` reads as a status that is valid, invalid or syncing, and its `payloadId` is 8 bytes or absent.
-The bytes of the hash and of the ID are in lowercase hex, as the patterns of [`base-types.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml) ask, so the readers refuse uppercase digits.
+The bytes of the hash and of the ID are in hex of either case, whose lowercase form is the hex of the bytes.
 Every answer of that method is `VALID`, `INVALID` or `SYNCING`, the restriction of step 9 of the method (`forkchoiceUpdatedCall_status`).
 So the decoder reads back the response of every call (`forkchoiceUpdatedResponseOfJson_call`).
 Its response names a build exactly when the update applies a head and the attributes pass their checks (`forkchoiceUpdatedResponse_payloadId`).
@@ -11076,7 +11142,7 @@ A body reads back from its JSON at its version, and so does each answer of each 
 The reader drops a field whose value is `null`.
 So a missing field and a `null` field read the same, and the round trip needs no hypothesis.
 A blob with its proof or with its cell proofs reads back (`blobAndProofV1OfJson_json`, `blobAndProofV2OfJson_json`, `Proofs/GetBlobs.lean`).
-A JSON value decodes as either exactly when its members that are not `null` are its two fields, with each blob and proof in lowercase hex (`blobAndProofV1OfJson_eq_ok_iff`, `blobAndProofV2OfJson_eq_ok_iff`).
+A JSON value decodes as either exactly when its members that are not `null` are its two fields, with each blob and proof in hex of either case (`blobAndProofV1OfJson_eq_ok_iff`, `blobAndProofV2OfJson_eq_ok_iff`).
 So do the selected cells of a blob and each answer of versions 1 to 4 (`blobCellsOfJson_json`, and `getBlobsV1OfJson_json` to `getBlobsV4OfJson_json`).
 A blob with its cell proofs holds exactly `CELLS_PER_EXT_BLOB` proofs, by its type.
 The selected cells decode only from two arrays of one length, with `null` at the same positions (`blobCellsOfJson_nulls`).
@@ -11089,8 +11155,8 @@ The Python tests read back every result example of `engine_getPayloadBodiesByHas
 `engine_exchangeTransitionConfigurationV1` of Paris exchanges the three settings of EIP-3675 that end proof of work (`Engine/TransitionConfiguration.lean`).
 A configuration reads back from its JSON (`transitionConfigurationOfJson_json`, `Proofs/TransitionConfiguration.lean`).
 The method succeeds exactly when the request holds one parameter that decodes as a configuration, and then answers the configuration of the execution node (`exchangeTransitionConfiguration_eq_ok_iff`).
-A JSON value decodes as a configuration exactly when its members that are not `null` are the three fields, each in canonical form (`transitionConfigurationOfJson_eq_ok_iff`).
-Its block hash is then in lowercase hex, and its two numbers have no leading zeros.
+A JSON value decodes as a configuration exactly when its members that are not `null` are the three fields, each in canonical form up to the case of its hex digits (`transitionConfigurationOfJson_eq_ok_iff`).
+Its block hash and its two numbers are then in hex of either case, and the numbers have no leading zeros.
 So a successful answer never depends on the configuration in the request, as step 1 of the method says.
 What the method leaves to clients is not modelled: reporting a mismatch to the user, polling every 60 seconds, warning after 120 seconds without a request, and whether the method still answers after Cancun.
 The undecided terminal total difficulty of step 7, `2^256 - 2^10`, is a named constant.
@@ -11101,7 +11167,7 @@ The Python tests run the OpenRPC example, the undecided total difficulty, a bloc
 Each method succeeds exactly when its one parameter decodes, and then answers what the execution node holds, whatever the request says (`exchangeCapabilities_eq_ok_iff` and `getClientVersion_eq_ok_iff`, `Proofs/Capabilities.lean`).
 The parameters of `engine_exchangeCapabilities`, and a version object with a two-letter code, read back from their JSON (`exchangeCapabilitiesParams_json` and `clientVersionOfJson_json`).
 A version object decodes only with a code of two ASCII letters (`isClientCode_of_clientVersionOfJson`), in either case, since the source states no rule on the case.
-A JSON value decodes as a version object exactly when its members that are not `null` are the four fields: a code of two ASCII letters, a name and a version that are strings, and a commit of 4 bytes in lowercase hex (`clientVersionOfJson_eq_ok_iff`).
+A JSON value decodes as a version object exactly when its members that are not `null` are the four fields: a code of two ASCII letters, a name and a version that are strings, and a commit of 4 bytes in hex of either case (`clientVersionOfJson_eq_ok_iff`).
 Which methods a node supports is its own choice, so the method takes the list to answer.
 EthLib fixes one table, the last version of each method that it defines, and builds from it the list of every version of each; the C exports read the versions of their methods from it (`methodVersion_eq_some_iff`).
 Every name in it has the form `engine_`, a method, `V` and a positive version, and no name appears twice (`isVersionedMethod_specifiedMethods`).
@@ -15923,6 +15989,17 @@ The EIP has the node fetch the entries before it applies the lists.
 A list deletes an account that it leaves empty, with its storage.
 So a node that applies the lists before it fetches the entries again can lose a word that neither fork writes.
 
+`entriesToFetch` (`Execution/Blocks/ApplyAccessList.lean`) gives the accounts and the slots to fetch, and C has it as `eth_snap_entries_to_fetch` and Python as `entries_to_fetch`.
+Its accounts are those whose nonce, balance or code the rule names, for any lists (`mem_fst_entriesToFetch_iff`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
+Its slots are those that the rule names (`mem_snd_entriesToFetch_iff`, same file).
+Each entry comes once (`nodup_fst_entriesToFetch` and `nodup_snd_entriesToFetch`, same file).
+To check a slot, the node also needs its account at the new pivot, since a block access list holds no storage root.
+A slot that is absent at the new pivot comes in no answer, so the node deletes each slot before it fetches.
+An account that only the old fork creates does not exist there, so the node deletes it with its storage.
+The node drops the slots of that account from the result, and asks for none of them.
+A peer gives an empty reply to a request that names a missing account ([GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getstorageranges-0x02)).
+No theorem covers these steps of the node.
+
 The theorems above, for one block, a run or two forks, do not cover the download itself.
 The next paragraphs do.
 
@@ -15968,6 +16045,8 @@ Then the node passes the same runs of blocks as the state of the pivot.
 On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and `rebuildReady_stateTransition`, above).
 The only other case is a Keccak-256 collision of two codes.
 No theorem says that the node has fetched these codes.
+The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+That theorem takes a state with plain addresses and keys, and not the flat state of a node, which keeps its entries under hashes.
 
 Each part must be one of the state at the block whose list was applied last (`State.PartOf`, `Execution/Proofs/State/Agreement.lean`).
 The first part must be one of the state at the first pivot.
@@ -15978,11 +16057,40 @@ The check of an AccountRange answer binds it to the state root (`verifyAccountRa
 The check of a StorageRanges answer binds it to the storage root of its account (`verifyStorageRanges_sound`, same file).
 A paragraph below joins these checks to `State.PartOf`.
 A node keeps accounts and slots under their hashes, and the model keeps them under addresses and keys.
-The state in the model is what the store of the node reads at each address and each key, through their hashes.
-No theorem says that a list applied to such a store gives what `applyAccessList` gives, which writes by address.
+EthLib takes the store of the node to be the flat state of the state in the model.
+For the lists, the paragraphs on the flat state below join the store to the model.
+No theorem does so for `writePart`, which writes each downloaded part.
 
 The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
 A reorganization during the download is not covered.
+
+The specification of snap calls the state that a node downloads a flat state ([Synchronization algorithm](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm), step 2).
+A range gives each account under the hash of its address ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01)), and each slot under the hash of its key ([StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03)).
+No consensus rule requires a full node to know the address behind a hash ([GetAccountRange (0x00)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getaccountrange-0x00), Rationale).
+The specification does not say how a node stores the entries, and EthLib takes these hashes as the keys of `FlatState` (`Execution/Network/SnapFlatState.lean`).
+`FlatState.ofState` (same file) gives the flat state of a state.
+The state can be the part that the node holds so far, and the specification then speaks of a partial flat state ([Synchronization algorithm](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm), step 3).
+
+A list names addresses and slot keys.
+`FlatState.applyAccessList` (`Execution/Network/SnapFlatState.lean`) hashes the address of each entry and each slot key that the entry writes, and writes under the hashes.
+EthLib chooses to apply an entry where the node has no account too, on top of the empty account, as `snapSync` does.
+A list changes the flat state of a state into that of the state after the list (`FlatState.applyAccessList_ofState`, `Execution/Proofs/Network/SnapFlatState.lean`).
+The theorem has no hypothesis on the state or on the list.
+The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
+`findFlatCollision` (same file) returns it, and it finds nothing in an empty state for an empty list (`findFlatCollision_empty`, same file).
+The search reads the addresses of the state and of the list.
+At each of them, it reads the slot keys that the state holds and those that the list writes.
+The same holds for several lists in turn (`FlatState.foldl_applyAccessList_ofState`, same file).
+So outside a collision, a node that starts with the flat state of a state ends with that of the state after the lists.
+`ChainRunTo.agreesOn_foldl_applyAccessList` and `ChainRunTo.agreesOn_of_catchUp` speak of this last state.
+`catchUp` returns the state after the lists that it applies (`catchUp_eq_ok_iff`, `Execution/Proofs/Network/SnapCatchUp.lean`).
+
+A flat state of EthLib leaves out the storage root, which snap sends in the body of each account ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01), [Data format](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#data-format)).
+A block access list holds no storage root.
+So after a list, the storage root that a node got in a range can be out of date.
+No theorem covers `snapSync` on a flat state, so how the node writes the parts under hashes is not covered.
+No theorem says that an accepted range is a part of a flat state.
+Nor does one give the state root of a flat state, which the node computes in step 7 of the EIP.
 
 An accepted answer of a snap peer gives a part of the state whose root was checked, as `State.PartOf` asks.
 At each address that an accepted AccountRange answer covers, it has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, `Execution/Proofs/Network/SnapRangePart.lean`).
@@ -16497,12 +16605,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 631 operations and 30 size constants.
-The Python extension calls 631 of the operations and 30 of the constants.
+Lean exports 632 operations and 30 size constants.
+The Python extension calls 632 of the operations and 30 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-13157 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (416), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (277), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1588), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (157), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (268), `trie.c` (128), `wrappers.h` (949), `x25519.c` (21).
+13172 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (416), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (277), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1589), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (268), `trie.c` (128), `wrappers.h` (950), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

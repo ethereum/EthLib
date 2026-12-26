@@ -32,6 +32,11 @@ eth_snap_catch_up(
 );
 
 extern lean_object*
+eth_snap_entries_to_fetch(
+  lean_object* args
+);
+
+extern lean_object*
 eth_snap_trie_nodes_answer(
   lean_object* request,
   lean_object* response
@@ -113,6 +118,14 @@ py_snap_catch_up(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_snap_catch_up, args, 3, SNAP_ERROR);
+}
+
+PyObject*
+py_snap_entries_to_fetch(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_snap_entries_to_fetch, args, 2, SNAP_ERROR);
 }
 
 PyObject*

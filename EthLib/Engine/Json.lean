@@ -16,6 +16,8 @@ The Engine API is a JSON-RPC interface, with the encodings of the Ethereum JSON-
 
 The module reads the base types with the readers that the execution JSON-RPC API shares.
 
+Its readers take hex digits in either case, as the Engine encoding allows.
+
 Sources, at commit `074c220` of execution-apis:
 
 - the [encoding][encoding] and the table of [errors][errors] in `common.md`
@@ -105,36 +107,38 @@ def anyPayload (j : Json) : Decode AnyPayload := do
   let get := field "payload" fs
   -- `ExecutionPayloadV1`: each field is `DATA` or `QUANTITY`, of the size that the structure sets.
   let common : ExecutionPayload .paris := {
-    parentHash := ← fixedBytes "parentHash" 32 (← get "parentHash")
+    parentHash := ← fixedBytes "parentHash" 32 (← get "parentHash") (upper := true)
     feeRecipient := ← address "feeRecipient" (← get "feeRecipient")
-    stateRoot := ← fixedBytes "stateRoot" 32 (← get "stateRoot")
-    receiptsRoot := ← fixedBytes "receiptsRoot" 32 (← get "receiptsRoot")
-    logsBloom := ← fixedBytes "logsBloom" 256 (← get "logsBloom")
-    prevRandao := ← fixedBytes "prevRandao" 32 (← get "prevRandao")
-    blockNumber := ← uint64 "blockNumber" (← get "blockNumber")
-    gasLimit := ← uint64 "gasLimit" (← get "gasLimit")
-    gasUsed := ← uint64 "gasUsed" (← get "gasUsed")
-    timestamp := ← uint64 "timestamp" (← get "timestamp")
+    stateRoot := ← fixedBytes "stateRoot" 32 (← get "stateRoot") (upper := true)
+    receiptsRoot := ← fixedBytes "receiptsRoot" 32 (← get "receiptsRoot") (upper := true)
+    logsBloom := ← fixedBytes "logsBloom" 256 (← get "logsBloom") (upper := true)
+    prevRandao := ← fixedBytes "prevRandao" 32 (← get "prevRandao") (upper := true)
+    blockNumber := ← uint64 "blockNumber" (← get "blockNumber") (upper := true)
+    gasLimit := ← uint64 "gasLimit" (← get "gasLimit") (upper := true)
+    gasUsed := ← uint64 "gasUsed" (← get "gasUsed") (upper := true)
+    timestamp := ← uint64 "timestamp" (← get "timestamp") (upper := true)
     -- `extraData`: `DATA` of 0 to 32 bytes, the type `bytesMax32` of the base types.
     --
     -- That is also the bound of the extra data of a block header.
-    extraData := ← bytesMax "extraData" MAX_EXTRA_DATA_BYTES (← get "extraData")
-    baseFeePerGas := BitVec.ofNat 256 (← quantity "baseFeePerGas" 256 (← get "baseFeePerGas"))
-    blockHash := ← fixedBytes "blockHash" 32 (← get "blockHash")
+    extraData := ← bytesMax "extraData" MAX_EXTRA_DATA_BYTES (← get "extraData") (upper := true)
+    baseFeePerGas :=
+      BitVec.ofNat 256 (← quantity "baseFeePerGas" 256 (← get "baseFeePerGas") (upper := true))
+    blockHash := ← fixedBytes "blockHash" 32 (← get "blockHash") (upper := true)
     -- `transactions`: an `Array of DATA`, each entry a byte list.
-    transactions := ← array "transactions" (bytes "transaction") (← get "transactions")
+    transactions :=
+      ← array "transactions" (bytes "transaction" (upper := true)) (← get "transactions")
     -- Paris has none of the fields that later versions add.
     withdrawals := fun h => absurd h (by decide)
     blobGasUsed := fun h => absurd h (by decide)
     excessBlobGas := fun h => absurd h (by decide) }
   -- `ExecutionPayloadV2` adds `withdrawals`, an `Array of WithdrawalV1`.
   let withdrawals ← if version ≥ 2 then
-    some <$> array "withdrawals" withdrawal (← get "withdrawals") else pure none
+    some <$> array "withdrawals" (withdrawal (upper := true)) (← get "withdrawals") else pure none
   -- `ExecutionPayloadV3` adds `blobGasUsed` and `excessBlobGas`, each a `QUANTITY` of 64 bits.
   let blobGasUsed ← if version ≥ 3 then
-    some <$> uint64 "blobGasUsed" (← get "blobGasUsed") else pure none
+    some <$> uint64 "blobGasUsed" (← get "blobGasUsed") (upper := true) else pure none
   let excessBlobGas ← if version ≥ 3 then
-    some <$> uint64 "excessBlobGas" (← get "excessBlobGas") else pure none
+    some <$> uint64 "excessBlobGas" (← get "excessBlobGas") (upper := true) else pure none
   return { version, common, withdrawals, blobGasUsed, excessBlobGas }
 
 /-- The two fields that version 4 of an execution payload appends to version 3.
@@ -160,9 +164,10 @@ def payloadV4 (j : Json) : Decode (AnyPayload × ByteArray × UInt64) := do
   -- `blockAccessList`: `DATA`, the RLP form of the block access list of EIP-7928.
   --
   -- This reader takes any bytes, and does not check that RLP form.
-  let blockAccessList ← bytes "blockAccessList" (← field "payload" fs "blockAccessList")
+  let blockAccessList ←
+    bytes "blockAccessList" (← field "payload" fs "blockAccessList") (upper := true)
   -- `slotNumber`: a `QUANTITY` of 64 bits.
-  let slotNumber ← uint64 "slotNumber" (← field "payload" fs "slotNumber")
+  let slotNumber ← uint64 "slotNumber" (← field "payload" fs "slotNumber") (upper := true)
   return (any, blockAccessList, slotNumber)
 
 /-- A field from fork `f`, which must be present exactly when the fork has it. -/
@@ -279,7 +284,8 @@ def payloadStatusOfJson (j : Json) : Decode (PayloadStatus × Option String) := 
   let name ← string "status" (← field "payloadStatus" fs "status")
   let some status := statusOfName name | invalid s!"payloadStatus: no status {name}"
   -- `latestValidHash`: `DATA|null`, 32 bytes.
-  let latestValidHash ← lift ((fs.lookup "latestValidHash").mapM (fixedBytes "latestValidHash" 32))
+  let latestValidHash ←
+    lift ((fs.lookup "latestValidHash").mapM (fixedBytes "latestValidHash" 32 (upper := true)))
   -- `validationError`: `String|null`.
   let validationError ← lift ((fs.lookup "validationError").mapM (string "validationError"))
   return ({ status, latestValidHash }, validationError)

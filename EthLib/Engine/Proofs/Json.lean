@@ -101,9 +101,9 @@ theorem payloadV4_eq_ok_iff {j : Lean.Json} {p : AnyPayload} {blockAccessList : 
           -- The field of the slot holds a value `slot`.
           fs.lookup "slotNumber" = some slot ∧
           -- The value `list` decodes as a byte string, the access list.
-          bytes "blockAccessList" list = .ok blockAccessList ∧
+          bytes "blockAccessList" list true = .ok blockAccessList ∧
           -- The value `slot` decodes as a 64-bit number, the slot.
-          uint64 "slotNumber" slot = .ok slotNumber := by
+          uint64 "slotNumber" slot true = .ok slotNumber := by
   unfold payloadV4
   simp only [bind_ok_iff, liftM_eq_ok_iff]
   constructor
@@ -201,12 +201,12 @@ private abbrev commonOf {fork : Fork} (p : ExecutionPayload fork) : ExecutionPay
 
 /-- The decoder of numbers of 256 bits reads back a number of 256 bits written as a quantity. -/
 private theorem quantity_baseFee (what : String) (x : BitVec 256) :
-    quantity what 256 (quantityJson x.toNat) = .ok x.toNat :=
+    quantity what 256 (quantityJson x.toNat) true = .ok x.toNat :=
   quantity_toDigits what x.isLt
 
 /-- The decoder of byte strings of a limit reads back a byte string that fits the limit. -/
 private theorem bytesMax_dataJson (what : String) (n : Nat) (b : ByteArray) (h : b.size ≤ n) :
-    bytesMax what n (dataJson b.data.toList) = .ok b :=
+    bytesMax what n (dataJson b.data.toList) true = .ok b :=
   bytesMax_eq_ok_iff.mpr ⟨bytes_dataJson what b, h⟩
 
 /-- Fields that are those of a payload decode as a payload that reads back at its fork. -/
@@ -422,7 +422,7 @@ theorem payloadV4_executionPayloadV4Json {fork : Fork} (p : ExecutionPayload for
 private theorem extraData_of_anyPayload {j : Lean.Json} {any : AnyPayload}
     (h : anyPayload j = .ok any) :
     ∃ fs, fields "payload" j = .ok fs ∧ ∃ v, field "payload" fs "extraData" = .ok v ∧
-      bytesMax "extraData" MAX_EXTRA_DATA_BYTES v = .ok any.common.extraData := by
+      bytesMax "extraData" MAX_EXTRA_DATA_BYTES v true = .ok any.common.extraData := by
   unfold anyPayload at h
   dsimp only at h
   repeat' (first
@@ -435,7 +435,7 @@ private theorem extraData_of_anyPayload {j : Lean.Json} {any : AnyPayload}
     cases h
     exact ⟨_, liftM_eq_ok_iff.mp ‹liftM (fields _ _) = _›, _,
       liftM_eq_ok_iff.mp ‹liftM (field _ _ "extraData") = _›,
-      liftM_eq_ok_iff.mp ‹liftM (bytesMax _ _ _) = _›⟩
+      liftM_eq_ok_iff.mp ‹liftM (bytesMax _ _ _ _) = _›⟩
 
 /-- Fields that are those of a payload decode only when its extra data holds at most 32 bytes. -/
 private theorem extraData_le_of_perm {fork : Fork} (p : ExecutionPayload fork) {j : Lean.Json}
@@ -529,39 +529,47 @@ theorem statusOfName_eq_some_iff {name : String} {s : Status} :
   · rintro rfl
     exact statusOfName_name s
 
-/-- An optional value decodes exactly from the JSON of its value, and an absent value as absent.
+/-- An optional value decodes exactly from a related JSON value, and an absent value as absent.
 
-This holds for every reader that decodes a value exactly from one JSON form of it. -/
-theorem lift_mapM_eq_ok_iff {α : Type} {f : Lean.Json → Read α} {g : α → Lean.Json}
-    (hf : ∀ j a, f j = .ok a ↔ j = g a) {o : Option Lean.Json} {r : Option α} :
-    lift (o.mapM f) = .ok r ↔ o = r.map g := by
+This holds for every reader that decodes a value exactly from the related JSON values. -/
+theorem lift_mapM_eq_ok_iff_rel {α : Type} {f : Lean.Json → Read α} {R : Lean.Json → α → Prop}
+    (hf : ∀ j a, f j = .ok a ↔ R j a) {o : Option Lean.Json} {r : Option α} :
+    lift (o.mapM f) = .ok r ↔ Option.Rel R o r := by
   cases o with
-  | none => cases r <;> simp [lift, Option.mapM, Except.mapError, pure, Except.pure]
+  | none =>
+    cases r <;> simp [lift, Option.mapM, Except.mapError, pure, Except.pure]
   | some x =>
     have e : lift (Option.mapM f (some x)) = (some <$> f x : Read _).mapError .invalidParams :=
       rfl
     rw [e]
     cases h : f x <;> cases r <;> simp [Functor.map, Except.map, Except.mapError, ← hf, h]
 
+/-- An optional value decodes exactly from the JSON of its value, and an absent value as absent.
+
+This holds for every reader that decodes a value exactly from one JSON form of it. -/
+theorem lift_mapM_eq_ok_iff {α : Type} {f : Lean.Json → Read α} {g : α → Lean.Json}
+    (hf : ∀ j a, f j = .ok a ↔ j = g a) {o : Option Lean.Json} {r : Option α} :
+    lift (o.mapM f) = .ok r ↔ o = r.map g := by
+  rw [lift_mapM_eq_ok_iff_rel hf]
+  cases o <;> cases r <;> simp
+
 /-- A JSON value reads as a payload status exactly when it is an object of the form below.
 
 A member whose value is `null` counts as absent.
 
-Its other members are `status` and, if present, `latestValidHash` and `validationError`.
-
-The value of `status` is the name of the status.
-
-The status is one of the five status names.
-
-The latest valid hash is `0x` and 64 lowercase hex digits, or absent.
-
-The validation error is a string, or absent. -/
+The status is one of the five status names. -/
 theorem payloadStatusOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadStatus} {e : Option String} :
     payloadStatusOfJson j = .ok (s, e) ↔
+      -- The value is an object with the members `fs`.
       ∃ fs, fields "payloadStatus" j = .ok fs ∧
+        -- Each member is one of the three fields.
         (∀ f ∈ fs, f.1 = "status" ∨ f.1 = "latestValidHash" ∨ f.1 = "validationError") ∧
+        -- The status is the name of the status of `s`.
         fs.lookup "status" = some (.str s.status.name) ∧
-        fs.lookup "latestValidHash" = s.latestValidHash.map (fun h => .str (hexString h.toList)) ∧
+        -- The hash is absent exactly when `s` has none, and lowercases to its hex otherwise.
+        Option.Rel (fun j h => CaseFoldsTo j (.str (hexString h.toList)))
+          (fs.lookup "latestValidHash") s.latestValidHash ∧
+        -- The validation error is the string `e`, or absent.
         fs.lookup "validationError" = e.map .str := by
   obtain ⟨st, lvh⟩ := s
   unfold payloadStatusOfJson
@@ -581,7 +589,7 @@ theorem payloadStatusOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadStatus} {e : O
         cases h
       | some st' =>
         rw [hn] at h
-        simp only [bind_ok_iff, lift_mapM_eq_ok_iff fun _ _ => fixedBytes_false_eq_ok_iff,
+        simp only [bind_ok_iff, lift_mapM_eq_ok_iff_rel fun _ _ => fixedBytes_true_eq_ok_iff,
           lift_mapM_eq_ok_iff fun _ _ => string_eq_ok_iff] at h
         obtain ⟨l, hl, v, hv, h⟩ := h
         cases h
@@ -590,7 +598,7 @@ theorem payloadStatusOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadStatus} {e : O
     · rintro ⟨hs, hl, he⟩
       refine ⟨_, hs, st.name, rfl, ?_⟩
       rw [statusOfName_name]
-      simp only [bind_ok_iff, lift_mapM_eq_ok_iff fun _ _ => fixedBytes_false_eq_ok_iff,
+      simp only [bind_ok_iff, lift_mapM_eq_ok_iff_rel fun _ _ => fixedBytes_true_eq_ok_iff,
         lift_mapM_eq_ok_iff fun _ _ => string_eq_ok_iff]
       exact ⟨lvh, hl, e, he, rfl⟩
   -- A member of another name fails with an invalid parameter, never with a status.

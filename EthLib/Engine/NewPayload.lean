@@ -133,14 +133,16 @@ def newPayloadParams (version : Nat) (params : Json) :
   let (any, amsterdam) ← payloadParam version (← param 0)
   -- Parameter 2, from version 3: `expectedBlobVersionedHashes`, an array of 32-byte data.
   let hashes ← if version ≥ 3 then
-    some <$> array "expectedBlobVersionedHashes" (versionedHash "versioned hash") (← param 1)
+    some <$> array "expectedBlobVersionedHashes"
+      (versionedHash "versioned hash" (upper := true)) (← param 1)
     else pure none
   -- Parameter 3, from version 3: `parentBeaconBlockRoot`, 32 bytes of data.
   let beaconRoot ← if version ≥ 3 then
-    some <$> fixedBytes "parentBeaconBlockRoot" 32 (← param 2) else pure none
+    some <$> fixedBytes "parentBeaconBlockRoot" 32 (← param 2) (upper := true) else pure none
   -- Parameter 4, from version 4: `executionRequests`, an array of data.
   let requests ← if version ≥ 4 then
-    some <$> array "executionRequests" (bytes "request") (← param 3) else pure none
+    some <$> array "executionRequests" (bytes "request" (upper := true)) (← param 3)
+    else pure none
   return (any, amsterdam, hashes, beaconRoot, requests)
 
 /-- The parameters of a version of the method as JSON, in the order that the version takes. -/

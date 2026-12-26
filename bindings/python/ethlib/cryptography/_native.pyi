@@ -1846,6 +1846,10 @@ def snap_catch_up(state: bytes, response: bytes, expected: list[bytes] | tuple[b
     """Apply the block access lists of a snap/2 answer to a state, up to the first absent one."""
     ...
 
+def snap_entries_to_fetch(old: list[bytes] | tuple[bytes, ...], new: list[bytes] | tuple[bytes, ...], /) -> tuple[list[bytes], list[tuple[bytes, bytes]]]:
+    """Give the accounts and the slots that a node on snap/2 fetches after a reorganization."""
+    ...
+
 def snap_trie_nodes_answer(request: bytes, response: bytes, /) -> bool:
     """Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`."""
     ...

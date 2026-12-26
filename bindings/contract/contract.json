@@ -15597,6 +15597,21 @@
    "docstring":
    "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.\n\nIt takes the state before the first requested block, the BlockAccessLists data, and the list hashes.\n\nA part of that state gives its own root, and any other state can give a wrong root with no error.\n\nIt returns the state root, the accounts of the state as RLP, and the number of lists applied."},
   {"summary":
+   "Give the accounts and the slots that a node on snap/2 fetches after a reorganization.",
+   "signature":
+   "(old: list[bytes] | tuple[bytes, ...], new: list[bytes] | tuple[bytes, ...]) -> tuple[list[bytes], list[tuple[bytes, bytes]]]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Snap.Exports.entriesToFetchExport",
+   "method": "snap_entries_to_fetch",
+   "errors":
+   [{"type": "EthLib.Execution.Network.CatchUpError",
+     "codes":
+     [{"constructor": "wrongAnswer", "code": 9},
+      {"constructor": "decoding", "code": 10}]}],
+   "error_class": "SnapError",
+   "docstring":
+   "Give the accounts and the slots that a node on snap/2 fetches after a reorganization.\n\nIt returns the addresses of the accounts, then each slot as its address and its key.\n\nThe access lists of each fork start after the common ancestor, and end at the pivot of that fork.\n\nThe caller checks each list against its header, and fetches before the new fork's lists apply.\n\nIt can name a slot of an account that the new pivot lacks, and the caller drops that slot."},
+  {"summary":
    "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.",
    "signature": "(request: bytes, response: bytes) -> bool",
    "sequence_reader": null,

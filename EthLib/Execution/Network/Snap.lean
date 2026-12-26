@@ -652,4 +652,61 @@ def servesStorageRanges
       -- So it is never the empty reply of a node without the state.
       (accounts.isEmpty || !slots.isEmpty)
 
+/-! ## The block access lists that a node sends -/
+
+/--
+The entries that a GetBlockAccessLists request asks for, one for each block hash, in order.
+
+`stored` gives the encoded access list of a block by its hash, or none when it is unavailable.
+-/
+def accessListsWanted (stored : Hash32 → Option Encoded) (hashes : List Hash32) : List Encoded :=
+  -- Each entry corresponds to the hash at its position, on eth/71 and on snap/2.
+  --
+  -- No source forbids a request that names one block twice, and each position gets its own entry.
+  hashes.map fun hash =>
+    match stored hash with
+    | some list => list
+    -- The RLP empty string, `0x80`, stands at the position of an unavailable list.
+    --
+    -- Both versions count a list before EIP-7928 or beyond its retention period as unavailable.
+    --
+    -- The entry is not collapsed, while ByteCodes skips the position of an unavailable code.
+    | none => { item := .bytes .empty, bytes := ⟨#[0x80]⟩ }
+
+/--
+Whether the entries of a BlockAccessLists answer follow the rule for its request.
+
+`stored` gives the encoded access list of a block by its hash, or none when it is unavailable.
+
+snap/2 states the rule in [GetBlockAccessLists (0x08)][get] and [BlockAccessLists (0x09)][lists].
+
+eth/71 states it in [BlockAccessLists (0x13)][eth] and [EIP-8159][eip], with a [soft limit][limit].
+
+[get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
+[lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13
+[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13
+[limit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit
+-/
+def servesAccessLists (stored : Hash32 → Option Encoded) (hashes : List Hash32)
+    (lists : List Encoded) : Bool :=
+  -- The rule judges one answer, so it cannot ask that the node always answers.
+  --
+  -- On snap/2 a node may send less than requested, and it then truncates the answer from the tail.
+  --
+  -- On eth/71 a soft limit says when a node stops appending entries.
+  --
+  -- EthLib's reading: that is a cut at the tail too, at any entry, as the rule leaves sizes out.
+  --
+  -- So the wanted entries pass, and so does each answer that cuts them at the tail.
+  --
+  -- snap/2 allows any cut at the tail, so an answer without an entry passes.
+  --
+  -- EthLib's reading: on eth/71 too, though its soft limit only stops additional items.
+  --
+  -- Both EIPs ask a server to respect a limit on the size.
+  --
+  -- That limit is soft, so the rule leaves it out.
+  lists.isPrefixOf (accessListsWanted stored hashes)
+
 end EthLib.Execution.Network
