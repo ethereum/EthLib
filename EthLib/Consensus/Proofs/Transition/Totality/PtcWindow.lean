@@ -80,6 +80,7 @@ theorem initializePtcWindow_eq_of_eq {fork' : Fork}
     (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
     -- Both forks are before Electra, or both are from Electra on.
     (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) :
+    -- The two states draw the same first window.
     initializePtcWindow other = initializePtcWindow state := by
   unfold initializePtcWindow computePtcOf attesterShuffle getCommitteeCountPerSlot
     getActiveValidatorIndices getActiveValidatorIndicesChecked getSeed getRandaoMix getCurrentEpoch
