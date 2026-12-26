@@ -276,8 +276,8 @@ def test_rewards() -> None:
     assert _tips(0) == []
 
 
-def _fee_transaction(key: bytes, nonce: int, tip: int, data: bytes) -> bytes:
-    """A signed type 2 transaction to an account without code on chain 1."""
+def _fee_transaction(key: bytes, nonce: int, tip: int, gas_limit: int, data: bytes) -> bytes:
+    """A signed type 2 transaction on chain 1."""
     # The fields of a type 2 transaction, EIP-1559, Specification.
     # The fee cap of 2 gwei covers the base fee plus either tip.
     fields: list[Item] = [
@@ -285,7 +285,7 @@ def _fee_transaction(key: bytes, nonce: int, tip: int, data: bytes) -> bytes:
         scalar(nonce),
         scalar(tip),
         scalar(2 * 10**9),
-        scalar(63_000),
+        scalar(gas_limit),
         b"\x11" * 20,
         b"",
         data,
@@ -296,11 +296,13 @@ def _fee_transaction(key: bytes, nonce: int, tip: int, data: bytes) -> bytes:
     return b"\x02" + rlp.encode(fields + [scalar(parity), r.lstrip(b"\0"), s.lstrip(b"\0")])
 
 
-def test_rewards_weighted_by_gas_used() -> None:
-    """A lower tip paid on a quarter of the gas covers exactly the first 25 percent."""
+def _two_tip_chain(
+    high_limit: int, low_limit: int, *, data: bytes = b"", code: str = "0x"
+) -> ReplayChain:
+    """One block with the higher tip first, so the order of the answer comes from the sort."""
     # The pinned execution-apis chain has only one effective tip, so build a block with two.
     key = bytes(31) + b"\x01"
-    state = genesis_state({address(key).hex(): {"balance": 10**18}})
+    state = genesis_state({address(key).hex(): {"balance": 10**18}, "11" * 20: {"code": code}})
     config = {
         "chainId": 1,
         "depositContractAddress": "0x" + "00" * 20,
@@ -308,11 +310,6 @@ def test_rewards_weighted_by_gas_used() -> None:
     }
     genesis = synthetic_genesis("paris", state)
     header = rlp.encode(as_list(rlp.decode(genesis), 0))
-    # EIP-1559, Specification: the intrinsic gas is 21000 plus 16 per nonzero data byte.
-    # Every data byte here is nonzero.
-    # The recipient has no code and there is no access list, so only intrinsic gas is spent.
-    # Paris has no calldata floor, so the first transaction uses 21000 + 16 * 2625 = 63000 gas.
-    # The second uses 21000 gas, and both gas limits are 63000.
     block, _, _, _ = engine.build_payload(
         config,
         state,
@@ -327,28 +324,63 @@ def test_rewards_weighted_by_gas_used() -> None:
         extra_data=b"",
         target_gas_limit=30_000_000,
         transactions=[
-            _fee_transaction(key, 0, 9, b"\x01" * 2625),
-            _fee_transaction(key, 1, 1, b""),
+            _fee_transaction(key, 0, 9, high_limit, data),
+            _fee_transaction(key, 1, 1, low_limit, b""),
         ],
     )
-    # The block holds the higher tip first, so the order of the answer comes from the sort.
     head = ("paris", block)
-    chain = ReplayChain(
+    return ReplayChain(
         config=config,
         state=state,
         blocks=(("paris", genesis), head),
         forkchoice=(block_hash(head), bytes(32), bytes(32)),
         network_id=1,
     )
-    # The source is eth_feeHistory in src/eth/fee_market.yaml at the pin in fixtures/README.md.
-    # It sorts by effective tip and weights by gas used, but does not say how to round the share.
-    # EthLib compares the share exactly, and a tip whose gas reaches it counts.
-    # So 25 percent gives the lower tip, and 25.0001 percent, 21000.084 gas, the higher one.
-    percentiles = [0, 25, 25.0001, 50, 100]
+
+
+# See execution-apis, src/eth/fee_market.yaml lines 79-88, at the pin in fixtures/README.md.
+def test_rewards_weighted_by_gas_used() -> None:
+    """The lower tip covers the first 21000 gas, including thresholds truncated to 21000."""
+    # EIP-1559, Specification: the intrinsic gas is 21000 plus 16 per nonzero data byte.
+    # Every data byte here is nonzero.
+    # The recipient has no code and there is no access list, so only intrinsic gas is spent.
+    # Paris has no calldata floor, so the first transaction uses 21000 + 16 * 2625 = 63000 gas.
+    # The second uses 21000 gas, and both gas limits are 63000.
+    chain = _two_tip_chain(63_000, 63_000, data=b"\x01" * 2625)
+    # Of 84000 gas, 25.0001 percent gives 21000.084 and 25.002 percent gives 21001.68.
+    percentiles = [0, 25, 25.0001, 25.002, 50, 100]
     (reply,) = chain.serve([request_text("eth_feeHistory", ["0x1", "latest", percentiles])])
     assert reply is not None
     rewards = json_values.as_list(json_values.parse(reply), "result", "reward")
-    assert rewards == [["0x1", "0x1", "0x9", "0x9", "0x9"]]
+    assert rewards == [["0x1", "0x1", "0x1", "0x9", "0x9", "0x9"]]
+
+
+@pytest.mark.parametrize(
+    ("total", "low_gas", "percentile", "above"),
+    [
+        # 100000 * 32.05 / 100 in binary64 is 32049.999999999996, whereas the exact share is 32050.
+        (100_000, 32_049, 32.05, 32.0501),
+        # 62000 * 64.35 / 100 gives 39896.99999999999, while either division first gives 39897.
+        (62_000, 39_896, 64.35, 64.3501),
+    ],
+)
+def test_rewards_binary64(total: int, low_gas: int, percentile: float, above: float) -> None:
+    """The rounded product and quotient put two nearby percentiles on opposite sides of a tip."""
+    # INVALID consumes the whole gas limit of each call (Yellow Paper §8 and Appendix H.2).
+    chain = _two_tip_chain(total - low_gas, low_gas, code="0xfe")
+    receipts, reply = chain.serve(
+        [
+            request_text("eth_getBlockReceipts", ["latest"]),
+            request_text("eth_feeHistory", ["0x1", "latest", [percentile, above]]),
+        ]
+    )
+    assert receipts is not None and reply is not None
+    entries = json_values.as_list(json_values.parse(receipts), "result")
+    assert [json_values.as_str(entry, "gasUsed") for entry in entries] == [
+        hex(total - low_gas),
+        hex(low_gas),
+    ]
+    assert json_values.as_list(json_values.parse(reply), "result", "reward") == [["0x1", "0x9"]]
 
 
 def test_empty_range() -> None:
