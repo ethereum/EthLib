@@ -491,6 +491,42 @@ def trieNodesAnswer (groups : List PathGroup) (nodes : List ByteArray) : Bool :=
   -- At most one node per path asked for; an empty answer passes.
   nodes.length ≤ nodeCount groups
 
+/-! ## The trie nodes that a snap/1 node sends
+
+[GetTrieNodes (0x06)][get] expects the caller to ask only for existing nodes.
+
+If any requested account path is unavailable, even past the soft limit, the answer must be empty.
+
+[get]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06
+-/
+
+/-- The trie nodes that a peer can read at a state root. -/
+structure TrieNodeSource where
+  /-- The account trie node at a path, when available. -/
+  account : TriePath → Option ByteArray
+  /-- The lookup of existing storage nodes for an account, when the peer has that account. -/
+  storage : TriePath → Option (TriePath → ByteArray)
+
+/-- The nodes in request order, or none if any account path is unavailable. -/
+def trieNodesWanted (source : TrieNodeSource) : List PathGroup → Option (List ByteArray)
+  | [] => some []
+  | .account path :: rest => do
+    let node ← source.account path
+    return node :: (← trieNodesWanted source rest)
+  | .storage account slots _ :: rest => do
+    let read ← source.storage account
+    -- The account path selects the trie. Only the storage paths ask for nodes.
+    return slots.map read ++ (← trieNodesWanted source rest)
+
+/-- Whether a TrieNodes reply follows GetTrieNodes, given the lookup at the root. -/
+def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
+    (nodes : List ByteArray) : Bool :=
+  match held.bind (trieNodesWanted · groups) with
+  -- Missing state or account path: the peer must answer with no nodes.
+  | none => nodes.isEmpty
+  -- The peer may stop early, but must send at least one node if there is one to send.
+  | some wanted => nodes.isPrefixOf wanted && (wanted.isEmpty || !nodes.isEmpty)
+
 /-! ## The account range that a node sends -/
 
 /-- The accounts of the state trie under a state root, when the node has them.

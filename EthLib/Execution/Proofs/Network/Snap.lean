@@ -470,6 +470,53 @@ theorem length_readGroups {paths : List (List ByteArray)} {groups : List PathGro
     (h : readGroups paths = .ok groups) : groups.length = paths.length :=
   mapM_ok_length h
 
+/-- A complete lookup gives one node per account group and one per requested storage path. -/
+theorem length_trieNodesWanted {source : TrieNodeSource} {groups : List PathGroup}
+    {nodes : List ByteArray} (h : trieNodesWanted source groups = some nodes) :
+    nodes.length = nodeCount groups := by
+  induction groups generalizing nodes with
+  | nil =>
+    simp [trieNodesWanted] at h
+    subst nodes
+    rfl
+  | cons group rest ih =>
+    cases group with
+    | account path =>
+      cases found : source.account path <;> cases more : trieNodesWanted source rest <;>
+        simp [trieNodesWanted, found, more] at h
+      subst nodes
+      simp [nodeCount, ih more, Nat.add_comm]
+    | storage account slots _ =>
+      cases found : source.storage account <;> cases more : trieNodesWanted source rest <;>
+        simp [trieNodesWanted, found, more] at h
+      subst nodes
+      simp [nodeCount, ih more]
+
+/-- A peer without the requested state can only send an empty answer. -/
+theorem servesTrieNodes_none (groups : List PathGroup) (nodes : List ByteArray) :
+    servesTrieNodes none groups nodes = true ↔ nodes = [] := by
+  simp [servesTrieNodes]
+
+/-- A missing account path rules out even a prefix from the paths before it. -/
+theorem servesTrieNodes_missing {source : TrieNodeSource} {groups : List PathGroup}
+    (missing : trieNodesWanted source groups = none) (nodes : List ByteArray) :
+    servesTrieNodes (some source) groups nodes = true ↔ nodes = [] := by
+  simp [servesTrieNodes, missing]
+
+/-- The requester's count check accepts every answer by the serving rule. -/
+theorem trieNodesAnswer_of_servesTrieNodes {held : Option TrieNodeSource}
+    {groups : List PathGroup} {nodes : List ByteArray}
+    (served : servesTrieNodes held groups nodes = true) : trieNodesAnswer groups nodes = true := by
+  simp only [trieNodesAnswer, decide_eq_true_eq]
+  unfold servesTrieNodes at served
+  split at served
+  · simp at served
+    simp [served]
+  · rename_i wanted found
+    obtain ⟨source, _, read⟩ := Option.bind_eq_some_iff.mp found
+    rw [← length_trieNodesWanted read]
+    exact (List.isPrefixOf_iff_prefix.mp ((Bool.and_eq_true _ _).mp served).1).length_le
+
 /-- Every prefix of an accepted TrieNodes answer is accepted. -/
 theorem trieNodesAnswer_take {groups : List PathGroup} {nodes : List ByteArray}
     (h : trieNodesAnswer groups nodes = true) (n : Nat) :
