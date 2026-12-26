@@ -275,7 +275,7 @@ private theorem PacksVote.included {state : BeaconState preset fork}
     exact ⟨currentEpoch_le_of_chainSteps pre.chainSteps,
       currentEpoch_le_of_chainSteps tail.chainSteps⟩
 
-/-- A covered vote keeps its anchored link even when a later epoch includes it. -/
+/-- The combined run includes a covered vote, with its anchored source and target. -/
 theorem AnchoredRun.included_append {v : ValidatorIndex} {att : Attestation preset fork}
     {final : BeaconState preset fork}
     {tail : Run config checks { fork, state := last } { fork, state := final }}
@@ -440,7 +440,7 @@ theorem VoteCoverage.next_source
   exact ⟨source.trans justified, target⟩
 
 open scoped Classical in
-/-- Two covered quorums determine the finalized checkpoint even if the second arrives late. -/
+/-- Covered quorums make the first checkpoint final unless both later epochs reach quorum. -/
 theorem VoteCoverage.finalized_of_delayed_votes
     -- The first epoch covers every voter outside its missed set.
     (coverage : VoteCoverage e run root voters missed)

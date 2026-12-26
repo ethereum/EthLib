@@ -9590,7 +9590,7 @@ That continuation is the slot step into `e + 2`, which keeps the fork of `e + 1`
 The voters, aggregators and proposers of the second set are honest in the execution anchored at `e + 1`.
 Its synchrony and unforged proposals also cover `e + 2`, which needs no anchor of its own.
 The same stake and slashing conditions apply to the second set at the end of `e + 2`.
-A vote first included in `e + 2` still counts toward the second quorum at the end of `e + 2`.
+A vote first included in `e + 2` still counts toward the previous target balance at the end of `e + 2`, where the second set justifies `(e + 1, C')`.
 It does not count toward the current target balance at the end of `e + 1`, so case 4 cannot use it.
 
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
