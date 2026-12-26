@@ -29,27 +29,6 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork} {allowed : BlockSources preset fork → Prop}
 
-/-- A payload still verified after a removal was verified before, with the same block lookup. -/
-private theorem kept_of_verified {after : Store preset fork} {block : BeaconBlock preset fork}
-    {latestValidHash : Option Hash32} {gloas : .glamsterdam ≤ fork} {root : Root}
-    (removed : store.onInvalidPayload block latestValidHash = .ok after)
-    (verified : after.isPayloadVerified gloas root = true) :
-    store.isPayloadVerified gloas root = true ∧ after.blocks[root]? = store.blocks[root]? := by
-  rcases onInvalidPayload_eq removed with rfl | ⟨before, -⟩ | ⟨_, first, dropped⟩
-  · exact ⟨verified, rfl⟩
-  · exact absurd gloas (Nat.not_le_of_lt before)
-  rcases removeFullDescendants_eq dropped with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
-  · exact ⟨verified, rfl⟩
-  -- The filter drops the payload at the first root even though it keeps that block.
-  simp only [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?,
-    Std.TreeMap.getElem?_filter', removeBlocks_payloads] at verified
-  have kept := Option.isSome_of_isSome_filter _ _ verified
-  split at kept
-  · cases kept
-  · rename_i survives
-    rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?]
-    exact ⟨kept, (removeBlocks_blocks roots root).trans (ite_eq_right survives)⟩
-
 /-- From Gloas even a run with removals verifies payloads only for known blocks. -/
 theorem _root_.EthLib.Consensus.Store.ReachableWithInvalidPayloads.known_of_isPayloadVerified
     -- The handlers may remove invalid payloads between imports.
@@ -92,13 +71,9 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithInvalidPayloads.known_of_isPa
       old | same
     · exact holds old
     · obtain ⟨_, held, -⟩ := onExecutionPayloadEnvelope_ok accepted
-      rw [← same] at held
-      have keys := earlier.blockStates_contains root
-      rw [Std.TreeMap.contains_eq_isSome_getElem?, held,
-        Std.TreeMap.contains_eq_isSome_getElem?] at keys
-      exact Option.isSome_iff_exists.mp keys.symm
+      exact earlier.known_of_blockState (same ▸ held)
   | invalidPayload _ removed holds =>
-    obtain ⟨old, same⟩ := kept_of_verified removed verified
+    obtain ⟨old, same⟩ := isPayloadVerified_of_onInvalidPayload removed verified
     rw [same]
     exact holds old
 
@@ -220,11 +195,14 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of
     -- Removal can drop a block or its payload, but it cannot supply either one.
     rcases onInvalidPayload_blocks_blockStates removed root with ⟨same, -⟩ | ⟨gone, -⟩
     · rw [same] at found
-      exact holds found fun gloas => (kept_of_verified removed (verified gloas)).1
+      exact holds found fun gloas =>
+        (isPayloadVerified_of_onInvalidPayload removed (verified gloas)).1
     · rw [gone] at found
       cases found
 
-/-- Even after removals, allowed sources sampled and returned a valid column for each served item.
+/-- **For each served item, allowed sources sampled its index and returned a valid sidecar.**
+
+Removals of invalid payloads may happen at any point of the run.
 
 Each listed block in range must survive at its slot, have blobs and differ from the anchor.
 
@@ -280,79 +258,6 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of
   have sampled := covers _ entry inside sources allow sidecars returned _ requested
     (of_decide_eq_true held)
   exact ⟨block, found, slot, sources, allow, sidecars, returned, sampled, all _ sampled⟩
-
-/-- From Fulu, each block of the store with blobs, but the anchor block, has valid sampled columns.
-
-From Gloas the store must also have verified its payload.
-
-At Fulu the handler of blocks runs the data check, and from Gloas the handler of envelopes. -/
-theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {root : Root}
-    {block : BeaconBlock preset fork}
-    -- The fork is Fulu or later.
-    (fulu : .fusaka ≤ fork)
-    -- The handlers build the store from the anchor, with allowed sources.
-    (reached : Store.ReachableWithSources config allowed anchorState anchorBlock store)
-    -- The store knows `block` at `root`.
-    (found : store.blocks[root]? = some block)
-    -- The block is not the anchor block.
-    --
-    -- At Fulu no handler checks the columns of that block.
-    --
-    -- From Gloas nothing ties the bid in its state to it.
-    (other : block ≠ anchorBlock)
-    -- The block has at least one blob.
-    (blobs : BeaconApi.blockCommitments block ≠ [])
-    -- From Gloas, the store has verified the payload of the block.
-    (verified : ∀ gloas : .glamsterdam ≤ fork, store.isPayloadVerified gloas root = true) :
-    -- Some allowed sources return columns for the block.
-    ∃ sources, allowed sources ∧ ∃ sidecars, sources.columns root = some sidecars ∧
-      -- Each sampled index has a returned column that is valid for the block.
-      ∀ column ∈ sources.sampled root, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
-        columnsValid config sources.setup root #[sidecar] block.bidCommitments = true :=
-  reached.withRemovals.sampled_of_block fulu found other blobs verified
-
-/-- **For each item that a node serves, its sources returned a valid sidecar of that column.**
-
-Each listed block in the range must be a known block at its slot, with blobs, not the anchor.
-
-From Gloas the store must also have verified its payload.
-
-Each allowed source with columns for it must sample each requested column that the node holds. -/
-theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColumnsByRange
-    {history : ColumnHistory} {request : DataColumnSidecarsByRangeRequest preset}
-    {items : List ResponseSidecar}
-    -- The fork is Fulu or later.
-    (fulu : .fusaka ≤ fork)
-    -- The handlers build the store from the anchor, with allowed sources.
-    (reached : Store.ReachableWithSources config allowed anchorState anchorBlock store)
-    -- The store knows each listed block in the range of the request, at the listed slot.
-    --
-    -- The block is not the anchor block, it has blobs, and from Gloas its payload is verified.
-    (listed : ∀ entry ∈ history.blocks, InCountRange request.startSlot request.count entry.1 →
-      ∃ block, store.blocks[entry.2]? = some block ∧ block.slot = entry.1 ∧ block ≠ anchorBlock ∧
-        BeaconApi.blockCommitments block ≠ [] ∧
-          ∀ gloas : .glamsterdam ≤ fork, store.isPayloadVerified gloas entry.2 = true)
-    -- Take allowed sources that return columns for such a block.
-    --
-    -- They sample for it each requested column that the node holds.
-    (covers : ∀ entry ∈ history.blocks, InCountRange request.startSlot request.count entry.1 →
-      ∀ sources, allowed sources → ∀ sidecars, sources.columns entry.2 = some sidecars →
-        ∀ column ∈ request.columns.data, column ∈ history.columns →
-          column ∈ sources.sampled entry.2)
-    -- The node answers the request with these items.
-    (served : serveColumnsByRange config history request = .sidecars items) :
-    -- The store knows the block of each item, at the slot of the item.
-    ∀ item ∈ items, ∃ block, store.blocks[item.blockRoot]? = some block ∧ block.slot = item.slot ∧
-      -- Some allowed sources return columns for that block.
-      ∃ sources, allowed sources ∧ ∃ sidecars, sources.columns item.blockRoot = some sidecars ∧
-        -- One of these has the index of the item, and is valid for the block.
-        ∃ sidecar ∈ sidecars, sidecar.index = item.index ∧
-          columnsValid config sources.setup item.blockRoot #[sidecar] block.bidCommitments =
-            true := by
-  intro item member
-  obtain ⟨block, found, slot, sources, allow, sidecars, returned, -, valid⟩ :=
-    reached.withRemovals.sampled_of_serveColumnsByRange fulu listed covers served item member
-  exact ⟨block, found, slot, sources, allow, sidecars, returned, valid⟩
 
 /-- The chain of a fork choice node gives a list of blocks to serve columns from.
 

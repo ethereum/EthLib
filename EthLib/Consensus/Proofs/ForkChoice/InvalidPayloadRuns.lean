@@ -16,6 +16,10 @@ A removal may name any block and any hash, so these runs include each run of the
 Such a store keeps a state exactly at the roots where it keeps a block.
 
 Each kept block sits at its own root, and its state has the state root that the block names.
+
+From Gloas the state of each kept block but the anchor block holds the bid of that block.
+
+The same facts hold for runs that also restrict the sources of each data check.
 -/
 
 @[expose] public section
@@ -78,15 +82,9 @@ inductive ReachableWithInvalidPayloads (config : Config) (anchorState : BeaconSt
       store.onInvalidPayload block latestValidHash = .ok after →
       ReachableWithInvalidPayloads config anchorState anchorBlock after
 
-/-- The handlers use allowed sources for each data check and may remove invalid payloads.
+/-- A store that the handlers build from an anchor, with allowed sources and payload removals.
 
-At Fulu the block handler checks the sampled columns ([EIP-7594][das]).
-
-From Gloas the envelope handler checks them against the bid ([EIP-7732][bid]).
-
-[das]: https://eips.ethereum.org/EIPS/eip-7594#specification
-[bid]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
--/
+It has the cases of a store with allowed sources for each data check, and a removal at any point. -/
 inductive ReachableWithSourcesAndRemovals (config : Config)
     (allowed : BlockSources preset fork → Prop)
     (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork) :
@@ -104,7 +102,9 @@ inductive ReachableWithSourcesAndRemovals (config : Config)
   | block {store after : Store preset fork} {checks : SignatureChecks}
       {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
     ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
-      -- From Gloas only the envelope handler checks the columns.
+      -- Before Gloas, the node takes the columns of the block from these sources.
+      --
+      -- From Gloas the handler of blocks reads no column, so its sources need not be allowed.
       (fork < .glamsterdam → allowed sources) →
       store.onBlock config checks sources signed = .ok after →
       ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
@@ -161,7 +161,7 @@ theorem Reachable.reachableWithInvalidPayloads
 variable {allowed : BlockSources preset fork → Prop}
 
 /-- A run with allowed sources and no removals is a run that permits removals. -/
-theorem ReachableWithSources.withRemovals
+theorem ReachableWithSources.reachableWithSourcesAndRemovals
     (reached : ReachableWithSources config allowed anchorState anchorBlock store) :
     ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store := by
   induction reached with
@@ -206,7 +206,7 @@ private structure RootSound (anchorBlock : BeaconBlock preset fork) (anchored : 
     ∃ state : BeaconState preset fork, store.blockStates[root]? = some state ∧
       SszType.hashTreeRoot block = .ok root ∧ SszType.hashTreeRoot state = .ok block.stateRoot ∧
       (anchored → BlockStateAgrees block state) ∧
-      -- Each block after the anchor enters with its own bid in its state.
+      -- Each block other than the anchor block has its own bid in its state.
       (block ≠ anchorBlock → ∀ gloas : .glamsterdam ≤ fork,
         state.latestExecutionPayloadBid gloas =
           (block.body.signedExecutionPayloadBid gloas).message)
@@ -318,6 +318,20 @@ theorem ReachableWithInvalidPayloads.blockStates_contains
     -- The state map holds `root` exactly when the block map holds it.
     store.blockStates.contains root = store.blocks.contains root :=
   reachable.rootSound.keys root
+
+/-- The store keeps a block at each root where it keeps a state. -/
+theorem ReachableWithInvalidPayloads.known_of_blockState
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    {root : Root} {state : BeaconState preset fork}
+    -- The store holds `state` at `root`.
+    (held : store.blockStates[root]? = some state) :
+    -- The store knows a block at `root`.
+    ∃ block, store.blocks[root]? = some block := by
+  have keys := reachable.blockStates_contains root
+  rw [Std.TreeMap.contains_eq_isSome_getElem?, held,
+    Std.TreeMap.contains_eq_isSome_getElem?] at keys
+  exact Option.isSome_iff_exists.mp keys.symm
 
 /-- Each kept block sits at its own root, with a state of the state root that it names. -/
 theorem ReachableWithInvalidPayloads.exists_blockState

@@ -650,6 +650,27 @@ theorem onInvalidPayload_blocks_blockStates {block : BeaconBlock preset fork}
     · exact .inl ⟨rfl, rfl⟩
     · exact removal roots
 
+/-- A payload still verified after a removal was verified before, with the same block lookup. -/
+theorem isPayloadVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
+    {latestValidHash : Option Hash32} {after : Store preset fork} {gloas : .glamsterdam ≤ fork}
+    {root : Root} (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
+    (verified : after.isPayloadVerified gloas root = true) :
+    store.isPayloadVerified gloas root = true ∧ after.blocks[root]? = store.blocks[root]? := by
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨before, -⟩ | ⟨_, first, removed⟩
+  · exact ⟨verified, rfl⟩
+  · exact absurd gloas (Nat.not_le_of_lt before)
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+  · exact ⟨verified, rfl⟩
+  -- The filter drops the payload at the first root even though it keeps that block.
+  simp only [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?,
+    Std.TreeMap.getElem?_filter', removeBlocks_payloads] at verified
+  have kept := Option.isSome_of_isSome_filter _ _ verified
+  split at kept
+  next => cases kept
+  next survives =>
+    rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?]
+    exact ⟨kept, (removeBlocks_blocks roots root).trans (ite_eq_right survives)⟩
+
 /-- From Gloas, without a latest valid hash, the payload of the block itself is the invalid one. -/
 theorem onInvalidPayload_of_gloas_none {block : BeaconBlock preset fork} {root : Root}
     (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root) :
