@@ -55,6 +55,11 @@ Not yet released.
   The collision cases of the range checks and of the block access lists remain.
   No existing statement changes.
 
+- In Lean, when a block changes the registration at a builder index, the new payout address comes from a specific builder deposit in the parent requests (`builderReplacement_of_processBlock`, new, `Consensus/Proofs/Transition/BuilderRegistry.lean`).
+  The proof gives the deposit's position, the check that accepted its signature and the absence of its key just before it ran.
+  Along a chain from Gloas, `builder_kept_or_replacedByDeposit_of_chainSteps` (new, same file) gives the block and the deposit in the replacement case.
+  The existing theorems keep their statements.
+
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
   On a full parent, the block records this sweep among the withdrawals for the next payload (`getBuildersSweepWithdrawals_address_of_processBlock`, new, same file).

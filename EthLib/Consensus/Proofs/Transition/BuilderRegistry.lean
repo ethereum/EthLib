@@ -1,6 +1,8 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Chain
+public import EthLib.Consensus.Proofs.Transition.ParentPayload
 import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
 
 /-!
@@ -28,10 +30,6 @@ open Base Uint64
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
 /-! ## What a deposit does to the registry -/
-
-/-- The registration of a builder: all of it but its balance and its withdrawable epoch. -/
-def Builder.registration (builder : Builder) : Builder :=
-  { builder with balance := 0, withdrawableEpoch := 0 }
 
 /-- Registrations agree exactly when only the balance and the withdrawable epoch may differ. -/
 theorem Builder.registration_eq_iff {builder other : Builder} :
@@ -269,21 +267,48 @@ theorem map_registration_processBuilderExitRequest {state after : BeaconState pr
   simp only [BeaconState.putBuilder]
   grind [Builder.registration]
 
+/-- Only the builder deposits of a full parent can change a registration. -/
+private theorem builderDeposits_processParentExecutionPayload
+    -- The states are at Gloas or later.
+    {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    -- The parent payload step succeeds.
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- Either the state stays unchanged or the block applies the deposits of a full parent.
+    after = state ∨ ∃ start deposited,
+      ParentBuilderDepositsStart config state gloas body start ∧
+      -- Processing begins with the original slot and registry.
+      start.slot = state.slot ∧ start.builders = state.builders ∧
+      -- The builder deposits run in order.
+      ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList.foldlM
+        (processBuilderDepositRequest config checks · gloas ·) start = .ok deposited ∧
+      -- Exits keep all registrations.
+      (after.builders gloas).data.map Builder.registration =
+        (deposited.builders gloas).data.map Builder.registration := by
+  rcases processParentExecutionPayload_cases computed with ⟨-, -, rfl⟩ | ⟨full, root, applied⟩
+  · exact .inl rfl
+  obtain ⟨_, _, _, consolidated, deposited, _, _, settledOk, depositsOk, withdrawalsOk,
+    consolidationsOk, buildersOk, exitsOk, -, rfl⟩ := applyParentExecutionPayload_ok applied
+  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
+  refine .inr ⟨consolidated, deposited,
+    ⟨full, root, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk⟩,
+    ?_, ?_, buildersOk, ?_⟩
+  · rw [frame.slot, settleParentPayment_eq settledOk]
+  · rw [frame.builders, settleParentPayment_eq settledOk]
+  · exact foldlM_ok_invariant (fun s => (s.builders gloas).data.map
+      Builder.registration = (deposited.builders gloas).data.map Builder.registration)
+      (fun _ _ _ held ok => (map_registration_processBuilderExitRequest ok).trans held) rfl
+      exitsOk
+
 /-- The payload of the parent runs some deposits of builders, then keeps every registration. -/
 theorem builderRegistryStep_processParentExecutionPayload {state after : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BuilderRegistryStep config checks (getCurrentEpoch state) (state.builders gloas).data
       (after.builders gloas).data := by
-  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, consolidated, deposited, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+  rcases builderDeposits_processParentExecutionPayload computed with rfl |
+    ⟨_, _, -, slot, builders, buildersOk, kept⟩
   · exact ⟨_, .refl, rfl⟩
-  -- The payment and the requests of validators keep the slot and the builders.
-  have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
-  have start : consolidated.slot = state.slot ∧ consolidated.builders = state.builders := by
-    rw [frame.slot, frame.builders, settleParentPayment_eq settledOk]
-    exact ⟨rfl, rfl⟩
   -- The deposits of builders all run at the slot of the block.
   have deposits := foldlM_ok_invariant (fun s => s.slot = state.slot ∧
       Relation.ReflTransGen (BuilderDepositStep config checks (getCurrentEpoch state))
@@ -293,11 +318,33 @@ theorem builderRegistryStep_processParentExecutionPayload {state after : BeaconS
       rw [getCurrentEpoch, held.1] at more
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact ⟨held.1, held.2.trans more⟩)
-    ⟨start.1, by rw [start.2]⟩ buildersOk
-  exact ⟨_, deposits.2, foldlM_ok_invariant (fun s => (s.builders gloas).data.map
-      Builder.registration = (deposited.builders gloas).data.map Builder.registration)
-    (fun _ _ _ held ok => (map_registration_processBuilderExitRequest ok).trans held) rfl
-    exitsOk⟩
+    ⟨slot, by rw [builders]⟩ buildersOk
+  exact ⟨_, deposits.2, kept⟩
+
+/-- After processing the parent payload, the rest of the block keeps every registration. -/
+private theorem registrations_processBlock (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {block : BeaconBlock preset fork}
+    -- The block takes the state to `after`.
+    (computed : processBlock config checks engine state block = .ok after) :
+    -- The parent payload step succeeds.
+    ∃ parented, processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+      -- The resulting registrations agree with the final ones.
+      (after.builders gloas).data.map Builder.registration =
+        (parented.builders gloas).data.map Builder.registration := by
+  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk, withdrawnOk,
+    biddedOk, votedFrame, operatedOk, afterFrame, -, -⟩ := processBlock_gloas_steps gloas computed
+  have header : headed.builders = parented.builders := by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
+    rfl
+  -- After the header, only the withdrawals write builders, and they write only balances.
+  have paid := congrArg (Array.map Builder.registration)
+    (processWithdrawals_builders_balanceOnly (gloas := gloas) withdrawnOk)
+  simp only [Array.map_map, header] at paid
+  refine ⟨parented, parentOk, ?_⟩
+  rw [afterFrame.builders, processOperations_builders gloas operatedOk, votedFrame.builders,
+    processExecutionPayloadBid_builders gloas biddedOk]
+  exact paid
 
 /-- From Gloas, a block runs some deposits of builders, then keeps every registration. -/
 theorem builderRegistryStep_processBlock
@@ -310,20 +357,73 @@ theorem builderRegistryStep_processBlock
     -- The deposits run at the epoch of `state`.
     BuilderRegistryStep config checks (getCurrentEpoch state) (state.builders gloas).data
       (after.builders gloas).data := by
-  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk, withdrawnOk,
-    biddedOk, votedFrame, operatedOk, afterFrame, -, -⟩ := processBlock_gloas_steps gloas computed
+  obtain ⟨_, parentOk, same⟩ := registrations_processBlock gloas computed
   obtain ⟨deposited, deposits, kept⟩ := builderRegistryStep_processParentExecutionPayload parentOk
-  have header : headed.builders = parented.builders := by
-    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
-    rfl
-  -- After the header, only the withdrawals write builders, and they write only balances.
-  have paid := congrArg (Array.map Builder.registration)
-    (processWithdrawals_builders_balanceOnly (gloas := gloas) withdrawnOk)
-  simp only [Array.map_map, header] at paid
-  refine ⟨deposited, deposits, Eq.trans ?_ kept⟩
-  rw [afterFrame.builders, processOperations_builders gloas operatedOk, votedFrame.builders,
-    processExecutionPayloadBid_builders gloas biddedOk]
-  exact paid
+  exact ⟨deposited, deposits, same.trans kept⟩
+
+/-- Deposit `i` of the parent registers the key and payout address at builder index `n`. -/
+def BuilderReplacement (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (body : BeaconBlockBody preset fork) (n : Nat) (new : Builder)
+    (i : Nat) (request : BuilderDepositRequest) : Prop :=
+  let deposits := ((body.parentExecutionRequests gloas).builderDeposits gloas).data
+  -- The position counts all requests, including ignored deposits.
+  deposits[i]? = some request ∧
+  -- The request supplies the key and the last 20 bytes of its credentials give the address.
+  new.pubkey = request.pubkey ∧
+  new.executionAddress = credentialAddress request.withdrawalCredentials ∧
+  ∃ start before next,
+    -- The builder deposits follow settlement and the validator requests.
+    ParentBuilderDepositsStart config state gloas body start ∧
+    -- The earlier requests establish the registry in which the key is new.
+    (deposits.toList.take i).foldlM (processBuilderDepositRequest config checks · gloas ·) start =
+      .ok before ∧
+    -- The request succeeds as a registration at this existing position.
+    processBuilderDepositRequest config checks before gloas request = .ok next ∧
+    ReplacesBuilder config checks before gloas request n
+
+/-- A changed registration in a block comes from a particular deposit of its parent. -/
+theorem builderReplacement_of_processBlock (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    {block : BeaconBlock preset fork} {n : Nat} {old new : Builder}
+    -- The block succeeds.
+    (computed : processBlock config checks engine state block = .ok after)
+    -- The position held a builder before the block.
+    (read : (state.builders gloas).data[n]? = some old)
+    -- It holds the new builder after the block.
+    (found : (after.builders gloas).data[n]? = some new)
+    -- The two registrations differ.
+    (changed : new.registration ≠ old.registration) :
+    -- The parent requests give the registering deposit and its position.
+    ∃ i request, BuilderReplacement config checks state gloas block.body n new i request := by
+  obtain ⟨_, parentOk, same⟩ := registrations_processBlock gloas computed
+  have last := congrArg (·[n]?) same.symm
+  simp only [Array.getElem?_map, found, Option.map_some] at last
+  rcases builderDeposits_processParentExecutionPayload parentOk with rfl |
+    ⟨start, deposited, ran, -, builders, folded, kept⟩
+  · -- An empty parent cannot change a registration.
+    rw [read] at last
+    exact absurd (Option.some.inj last).symm changed
+  have final := congrArg (·[n]?) kept.symm
+  simp only [Array.getElem?_map, last] at final
+  rw [← builders] at read
+  obtain ⟨i, request, before, next, lookup, earlier, ok, replaces, key, address⟩ :=
+    builderReplacement_of_deposits folded (Array.getElem?_eq_some_iff.mp read).1
+      (by simp only [read, Option.map_some, ne_eq, Option.some.injEq]; exact Ne.symm changed) final
+  exact ⟨i, request, by simpa using lookup, key, address, start, before, next, ran, earlier,
+    ok, replaces⟩
+
+/-- A slot keeps the registry from Gloas on. -/
+private theorem builders_advanceSlotAcross {before after : ForkedBeaconState preset}
+    (gloas : .glamsterdam ≤ before.fork) (later : .glamsterdam ≤ after.fork)
+    (computed : advanceSlotAcross config checks before = .ok after) :
+    after.state.builders later = before.state.builders gloas := by
+  obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+  obtain rfl := processUpgrades_induction
+    (property := fun reached => reached = ⟨before.fork, advanced⟩)
+    (fun same ok => absurd ok (upgradeNext_ne_ok_of_glamsterdam_le (by rw [same]; exact gloas)))
+    rfl upgraded
+  exact advanceSlot_builders gloas advancedOk
 
 /-- From Gloas, a step of a chain runs some deposits of builders, then keeps every registration. -/
 theorem ChainStep.builderRegistryStep
@@ -336,13 +436,7 @@ theorem ChainStep.builderRegistryStep
       (before.state.builders gloas).data (after.state.builders later).data := by
   cases step with
   | slot computed =>
-    -- A slot keeps the builders, and no upgrade follows Gloas.
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    obtain rfl := processUpgrades_induction
-      (property := fun reached => reached = ⟨before.fork, advanced⟩)
-      (fun same ok => absurd ok (upgradeNext_ne_ok_of_glamsterdam_le (by rw [same]; exact gloas)))
-      rfl upgraded
-    exact ⟨_, .refl, by rw [advanceSlot_builders gloas advancedOk]⟩
+    exact ⟨_, .refl, by rw [builders_advanceSlotAcross gloas later computed]⟩
   | block _ _ _ computed =>
     obtain ⟨run, rfl⟩ := applySignedBlock_steps computed
     exact builderRegistryStep_processBlock gloas run.processedOk
@@ -369,6 +463,78 @@ def BuilderReplaced (config : Config) (checks : SignatureChecks)
       -- With at least two slots in an epoch, its key is another one.
       (2 ≤ preset.SLOTS_PER_EPOCH.toNat → new.pubkey ≠ builder.pubkey)
 
+/-- A block replaces a builder at position `n` with a deposit from its parent requests. -/
+def BuilderReplacedByDeposit (config : Config) (checks : SignatureChecks)
+    (first last : ForkedBeaconState preset) (n : Nat) (builder : Builder) : Prop :=
+  ∃ (fork : Fork) (before after : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+      (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+      (validateResult : Bool) (withdrawableEpoch : Epoch) (new : Builder) (i : Nat)
+      (request : BuilderDepositRequest),
+    -- A signed block takes the chain from `before` to `after`.
+    Relation.ReflTransGen (ChainStep config checks) first ⟨fork, before⟩ ∧
+    applySignedBlock config checks engine before signed validateResult = .ok after ∧
+    Relation.ReflTransGen (ChainStep config checks) ⟨fork, after⟩ last ∧
+    -- Before the block the old builder has no balance left.
+    (before.builders gloas).data[n]? =
+      some { builder with balance := 0, withdrawableEpoch } ∧
+    -- With a positive exit delay the old builder was already withdrawable.
+    (0 < config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat →
+      withdrawableEpoch ≤ getCurrentEpoch before) ∧
+    -- The new builder holds the position after the block.
+    (after.builders gloas).data[n]? = some new ∧
+    new.depositEpoch = getCurrentEpoch before ∧
+    (2 ≤ preset.SLOTS_PER_EPOCH.toNat → new.pubkey ≠ builder.pubkey) ∧
+    -- The request at position `i` registered its key and payout address.
+    BuilderReplacement config checks before gloas signed.message.body n new i request
+
+/-- A builder keeps its registration until a block replaces it with an identified deposit. -/
+theorem builder_kept_or_replacedByDeposit_of_chainSteps
+    {first last : ForkedBeaconState preset}
+    -- The steps connect the two states.
+    (chain : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- Both states have a builder registry.
+    (gloas : .glamsterdam ≤ first.fork) (later : .glamsterdam ≤ last.fork)
+    -- The builder at position `n` in the first state.
+    {n : Nat} {builder : Builder} (found : (first.state.builders gloas).data[n]? = some builder) :
+    -- Either the last state keeps the registration at that position.
+    (∃ balance withdrawableEpoch, (last.state.builders later).data[n]? =
+      some { builder with balance, withdrawableEpoch }) ∨
+    -- Or a block in the chain gives it to a new builder.
+    BuilderReplacedByDeposit config checks first last n builder := by
+  induction chain with
+  | refl => exact .inl ⟨builder.balance, builder.withdrawableEpoch, found⟩
+  | @tail middle next chain step ih =>
+    have between := Nat.le_trans gloas (fork_le_of_chainSteps chain)
+    rcases ih between with ⟨balance, withdrawableEpoch, read⟩ |
+      ⟨fork, before, after, since, engine, signed, validate, epoch, new, i, request,
+        reached, applied, rest, facts⟩
+    · cases step with
+      | slot computed =>
+        -- No upgrade follows Gloas, so the slot keeps the builder.
+        exact .inl ⟨_, _, by rw [builders_advanceSlotAcross between later computed]; exact read⟩
+      | block engine signed validate applied =>
+        obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+        have registry := builderRegistryStep_processBlock between run.processedOk
+        have inside := Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp read).1 registry.size_le
+        have newRead := Array.getElem?_eq_getElem inside
+        by_cases same : (run.processed.builders between).data[n].registration = builder.registration
+        · obtain ⟨_, _, kept⟩ := Builder.registration_eq_iff.mp same
+          exact .inl ⟨_, _, newRead.trans (congrArg some kept)⟩
+        -- The block changes the registration, so its parent deposits identify the replacement.
+        obtain ⟨i, request, replacement⟩ :=
+          builderReplacement_of_processBlock between run.processedOk read newRead same
+        rcases registry.kept_or_joined newRead with ⟨old, oldRead, kept⟩ | ⟨atEpoch, facts⟩
+        · cases oldRead.symm.trans read
+          exact absurd kept same
+        obtain ⟨⟨empty, reached⟩, another⟩ := facts _ read
+        have empty : balance = 0 := empty
+        subst empty
+        exact .inr ⟨_, _, _, between, engine, signed, validate, withdrawableEpoch, _, i, request,
+          chain, applied, .refl, read, reached, newRead, atEpoch,
+          fun twoSlots => another (getCurrentEpoch_ne_farFuture twoSlots _), replacement⟩
+    · exact .inr ⟨fork, before, after, since, engine, signed, validate, epoch, new, i, request,
+        reached, applied, rest.tail step, facts⟩
+
 /-- Along a chain, a builder keeps its key and its payout address until a new one replaces it.
 
 Until then, only its balance and its withdrawable epoch change. -/
@@ -386,26 +552,11 @@ theorem builder_kept_or_replaced_of_chainSteps
       some { builder with balance, withdrawableEpoch }) ∨
     -- Or a step of the chain replaced the builder.
     BuilderReplaced config checks first last n builder := by
-  induction chain with
-  | refl => exact .inl ⟨builder.balance, builder.withdrawableEpoch, found⟩
-  | @tail _ next chain step ih =>
-    have between := Nat.le_trans gloas (fork_le_of_chainSteps chain)
-    rcases ih between with ⟨balance, withdrawableEpoch, read⟩ |
-      ⟨before, after, reached, replaced, rest, spent, joined⟩
-    · have registry := step.builderRegistryStep between later
-      have inside := Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp read).1 registry.size_le
-      obtain ⟨new, newRead⟩ : ∃ new, (next.state.builders later).data[n]? = some new :=
-        ⟨_, Array.getElem?_eq_getElem inside⟩
-      rcases registry.kept_or_joined newRead with ⟨old, oldRead, kept⟩ | ⟨atEpoch, facts⟩
-      · cases oldRead.symm.trans read
-        obtain ⟨_, _, rfl⟩ := Builder.registration_eq_iff.mp kept
-        exact .inl ⟨_, _, newRead⟩
-      · obtain ⟨⟨empty, reached⟩, another⟩ := facts _ read
-        have empty : balance = 0 := empty
-        subst empty
-        exact .inr ⟨_, _, chain, step, .refl, ⟨between, withdrawableEpoch, read, reached⟩, later,
-          new, newRead, atEpoch, fun twoSlots => another (getCurrentEpoch_ne_farFuture twoSlots _)⟩
-    · exact .inr ⟨before, after, reached, replaced, rest.tail step, spent, joined⟩
+  refine (builder_kept_or_replacedByDeposit_of_chainSteps chain gloas later found).imp_right ?_
+  rintro ⟨fork, before, after, since, engine, signed, validate, epoch, new, _, _, reached,
+    applied, rest, read, spent, newRead, atEpoch, another, -⟩
+  exact ⟨⟨fork, before⟩, ⟨fork, after⟩, reached, .block engine signed validate applied, rest,
+    ⟨since, epoch, read, spent⟩, since, new, newRead, atEpoch, another⟩
 
 /-- Along a chain, the sweep of builders pays a builder at one address until it is replaced.
 
