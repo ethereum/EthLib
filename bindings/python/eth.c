@@ -65,6 +65,7 @@ eth_access_lists_answer(
   lean_object* expected
 );
 
+extern lean_object* eth_check_cells(lean_object* args);
 extern lean_object* eth_verify_cells(lean_object* args);
 
 extern lean_object*
@@ -247,6 +248,14 @@ py_eth_session(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_session, args, 5, ETH_WIRE_ERROR);
+}
+
+PyObject*
+py_eth_check_cells(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_check_cells, args, 4, ETH_WIRE_ERROR);
 }
 
 PyObject*

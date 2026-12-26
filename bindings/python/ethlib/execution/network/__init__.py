@@ -67,6 +67,13 @@ def check_pooled(version: int, request: bytes, response: bytes) -> None:
     _native.eth_check_pooled(version, request, response)
 
 
+def check_cells(version: int, request: bytes, response: bytes, blobs: Sequence[int]) -> None:
+    """Check a Cells response against GetCells, given one blob count per returned transaction."""
+    # The counts follow the hashes in the response, which can omit requested transactions.
+    # This checks the shape of the answer. Use verify_cells to check the proofs.
+    _native.eth_check_cells(version, request, response, list(blobs))
+
+
 def verify_cells(
     mask: bytes,
     groups: Sequence[Sequence[bytes]],
@@ -129,6 +136,7 @@ __all__ = [
     "TRANSACTIONS",
     "EthWireError",
     "check_body",
+    "check_cells",
     "check_headers",
     "check_partial_receipts",
     "check_pooled",
