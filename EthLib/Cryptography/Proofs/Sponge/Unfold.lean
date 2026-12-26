@@ -74,9 +74,10 @@ variable {A Msg Dg : Type}
 /-- The calls of a game, with each hash call replaced by the computation `h` of the permutation.
 
 Coins and permutation calls stay as they are. -/
-def gameToPerm (h : Msg → PermComp A Dg) : QueryImpl (GameSpec A Msg Dg) (PermComp A)
-  | .inl t => liftM ((unifSpec + PermSpec A).query t)
-  | .inr m => h m
+def gameToPerm (h : Msg → PermComp A Dg) : QueryImpl (GameSpec A Msg Dg) (PermComp A) where
+  toFun
+    | .inl t => liftM ((unifSpec + PermSpec A).query t)
+    | .inr m => h m
 
 /-- Over `π`, each call of the unfolded game answers as the real world. -/
 theorem simulateQ_permImpl_gameToPerm_apply {h : Msg → PermComp A Dg}

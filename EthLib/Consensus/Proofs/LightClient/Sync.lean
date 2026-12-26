@@ -6,6 +6,7 @@ import EthLib.Serialization.Proofs.Ssz.Type.ValueEquality
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Consensus.Proofs.Time
 import Batteries.Data.UInt
+import Batteries.Tactic.Init
 
 /-!
 # Proofs: the light client sync protocol

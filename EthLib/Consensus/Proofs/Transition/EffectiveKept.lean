@@ -107,7 +107,7 @@ def _root_.EthLib.Consensus.Step.balancePath {x y : ForkedBeaconState preset}
     (step : Step config checks x y) :
     List (ForkedBeaconState preset) :=
   match step with
-  | .block _ _ _ _ => [x, y]
+  | .block (fork := fork) _ _ _ _ => [x, y]
   | .slot _ => match (advanceSlot config checks x.state).toOption with
     | none => [x, y]
     -- The effective-balance update of an epoch reads its intermediate balance, before upgrades.

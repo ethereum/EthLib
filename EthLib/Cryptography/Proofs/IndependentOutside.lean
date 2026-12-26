@@ -47,44 +47,47 @@ abbrev queryCode (a : A) : ℕ := (FinEnum.equiv a : Fin (FinEnum.card A))
 /-- The permutation oracle with independent answers, the new forward ones asked outside.
 
 The cache and the flag change by the same rules as with independent answers. -/
-def outsideOracle : QueryImpl (PermSpec A) (StateT (OutsideState A) (OracleComp (OutsideSpec A)))
-  | .inl a => fun s =>
-    match s.1.1.lookup a with
-    -- A query answered before gets its answer again, in either direction.
-    | some b => pure (b, s)
-    | none => do
-      -- A new forward query first asks the coins once, at the code of its point.
-      --
-      -- Its answer is dropped, so it changes no law.
-      --
-      -- It marks the point in the transcript of the outside oracles.
-      let _ ← (query (spec := OutsideSpec A) (.inl (queryCode a)) :
-        OracleComp (OutsideSpec A) (Fin (queryCode a + 1)))
-      -- It then asks the outside oracle once, and joins the log with its answer.
-      --
-      -- Independent answers would draw this value with coins instead.
-      --
-      -- Lines 01 and 19 of the source's Game G2 draw these values `β_1, …, β_Q` up front.
-      (fun b : A => (b, (IndepState.addForward s.1 a b, s.2 ++ [(a, b)]))) <$>
-        (query (spec := OutsideSpec A) (.inr ()) : OracleComp (OutsideSpec A) A)
-  | .inr b => fun s =>
-    match (s.1.1.map Prod.swap).lookup b with
-    | some a => pure (a, s)
-    | none =>
-      -- A new inverse query gets a uniform value of `A` from coins.
-      --
-      -- These are the inverse answers of the source's Game G1, line 25.
-      --
-      -- Its Game G2 also changes them, in lines 26 to 28, which this run leaves out.
-      (fun a => (a, (IndepState.addInverse s.1 a b, s.2))) <$>
-        liftComp (uniformOutside [] b) (OutsideSpec A)
+def outsideOracle :
+    QueryImpl (PermSpec A) (StateT (OutsideState A) (OracleComp (OutsideSpec A))) where
+  toFun
+    | .inl a => fun s =>
+      match s.1.1.lookup a with
+      -- A query answered before gets its answer again, in either direction.
+      | some b => pure (b, s)
+      | none => do
+        -- A new forward query first asks the coins once, at the code of its point.
+        --
+        -- Its answer is dropped, so it changes no law.
+        --
+        -- It marks the point in the transcript of the outside oracles.
+        let _ ← (query (spec := OutsideSpec A) (.inl (queryCode a)) :
+          OracleComp (OutsideSpec A) (Fin (queryCode a + 1)))
+        -- It then asks the outside oracle once, and joins the log with its answer.
+        --
+        -- Independent answers would draw this value with coins instead.
+        --
+        -- Lines 01 and 19 of the source's Game G2 draw these values `β_1, …, β_Q` up front.
+        (fun b : A => (b, (IndepState.addForward s.1 a b, s.2 ++ [(a, b)]))) <$>
+          (query (spec := OutsideSpec A) (.inr ()) : OracleComp (OutsideSpec A) A)
+    | .inr b => fun s =>
+      match (s.1.1.map Prod.swap).lookup b with
+      | some a => pure (a, s)
+      | none =>
+        -- A new inverse query gets a uniform value of `A` from coins.
+        --
+        -- These are the inverse answers of the source's Game G1, line 25.
+        --
+        -- Its Game G2 also changes them, in lines 26 to 28, which this run leaves out.
+        (fun a => (a, (IndepState.addInverse s.1 a b, s.2))) <$>
+          liftComp (uniformOutside [] b) (OutsideSpec A)
 
 /-- The oracles of this form: coins, passed to the coins outside, then the oracle above. -/
 def outsideImpl :
-    QueryImpl (unifSpec + PermSpec A) (StateT (OutsideState A) (OracleComp (OutsideSpec A)))
-  | .inl n => fun s =>
-    (·, s) <$> (query (spec := OutsideSpec A) (.inl n) : OracleComp (OutsideSpec A) (Fin (n + 1)))
-  | .inr t => outsideOracle t
+    QueryImpl (unifSpec + PermSpec A) (StateT (OutsideState A) (OracleComp (OutsideSpec A))) where
+  toFun
+    | .inl n => fun s =>
+      (·, s) <$> (query (spec := OutsideSpec A) (.inl n) : OracleComp (OutsideSpec A) (Fin (n + 1)))
+    | .inr t => outsideOracle t
 
 /-- Each step adds at most one pair to the log, and a coin query adds none. -/
 theorem length_log_le_of_mem_support_outsideImpl (t : (unifSpec + PermSpec A).Domain)

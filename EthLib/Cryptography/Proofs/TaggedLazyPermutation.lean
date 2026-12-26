@@ -90,17 +90,20 @@ A new forward query tags its pair with `fwd`, and a new inverse query with `inv`
 
 A query answered before gets its answer again, and the tag of its pair stays. -/
 def taggedLazyPermOracle (fwd inv : τ) :
-    QueryImpl (PermSpec A) (StateT (TaggedCache A τ) ProbComp)
-  | .inl a => fun c =>
-    match c.untag.lookup a with
-    | some b => pure (b, c)
-    | none =>
-      (fun b => (b, ((a, b), fwd) :: c)) <$> (uniformOutside (c.untag.map Prod.snd) a : ProbComp A)
-  | .inr b => fun c =>
-    match (c.untag.map Prod.swap).lookup b with
-    | some a => pure (a, c)
-    | none =>
-      (fun a => (a, ((a, b), inv) :: c)) <$> (uniformOutside (c.untag.map Prod.fst) b : ProbComp A)
+    QueryImpl (PermSpec A) (StateT (TaggedCache A τ) ProbComp) where
+  toFun
+    | .inl a => fun c =>
+      match c.untag.lookup a with
+      | some b => pure (b, c)
+      | none =>
+        (fun b => (b, ((a, b), fwd) :: c)) <$>
+          (uniformOutside (c.untag.map Prod.snd) a : ProbComp A)
+    | .inr b => fun c =>
+      match (c.untag.map Prod.swap).lookup b with
+      | some a => pure (a, c)
+      | none =>
+        (fun a => (a, ((a, b), inv) :: c)) <$>
+          (uniformOutside (c.untag.map Prod.fst) b : ProbComp A)
 
 /-- Each query of the tagged oracle, with the tags erased, is the query of the lazy permutation. -/
 theorem map_run_taggedLazyPermOracle (fwd inv : τ) (q : (PermSpec A).Domain)

@@ -171,10 +171,11 @@ def embedSign (g₂ X₂ Y : G₂) (j : ℕ) (m : M) : StateT (State F M) ProbCo
     embedHash g₂ Y j m st
 
 /-- The oracles of the reduction. -/
-def embedImpl (g₂ X₂ Y : G₂) (j : ℕ) : QueryImpl (Spec M G₂) (StateT (State F M) ProbComp)
-  | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl m) => (embedHash g₂ Y j m : StateT (State F M) ProbComp G₂)
-  | .inr (.inr m) => (embedSign g₂ X₂ Y j m : StateT (State F M) ProbComp G₂)
+def embedImpl (g₂ X₂ Y : G₂) (j : ℕ) : QueryImpl (Spec M G₂) (StateT (State F M) ProbComp) where
+  toFun
+    | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl m) => (embedHash g₂ Y j m : StateT (State F M) ProbComp G₂)
+    | .inr (.inr m) => (embedSign g₂ X₂ Y j m : StateT (State F M) ProbComp G₂)
 
 /-- The reduction's answer: `σ - s • X2` when the forged message is the entry at `j`. -/
 def extract (X₂ : G₂) (j : ℕ) (m : M) (σ : G₂) (st : State F M) : G₂ :=

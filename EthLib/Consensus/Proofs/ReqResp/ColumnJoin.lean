@@ -162,7 +162,7 @@ private theorem valid_nil : ValidReply config request [] := by
 private theorem sortedColumns_perm (req : DataColumnSidecarsByRangeRequest preset) :
     (sortedColumns req).Perm req.columns.data.toList.dedup :=
   (List.mergeSort_perm _ _).trans
-    ((List.perm_ext_iff_of_nodup (Base.nodup_eraseDups _) (List.nodup_dedup _)).mpr
+    ((List.perm_ext_iff_of_nodup List.nodup_eraseDups (List.nodup_dedup _)).mpr
       fun _ => by rw [List.mem_eraseDups, List.mem_dedup])
 
 /-- Membership in the sorted column list matches membership in the request. -/

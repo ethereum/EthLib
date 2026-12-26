@@ -298,8 +298,9 @@ private theorem verifierQueries_queryBound (out : List BlobOpening) {p : Spec.Do
   unfold verifierQueries
   refine isQueryBoundP_bind hw (fun result _ => ?_)
   cases result with
-  | none => trivial
-  | some openings => exact (isQueryBoundP_query_bind_iff ..).2 ⟨hb openings, fun _ => by trivial⟩
+  | none => exact isQueryBoundP_pure _ _ _
+  | some openings =>
+    exact (isQueryBoundP_query_bind_iff ..).2 ⟨hb openings, fun _ => isQueryBoundP_pure _ _ _⟩
 
 /-- The verifier makes at most one blob challenge query for each output entry. -/
 theorem verifierQueries_blobQueries (out : List BlobOpening) :
@@ -325,7 +326,7 @@ private theorem boundedExperiment_queryBound (n : Nat) {p : Spec.Domain → Prop
   refine isQueryBoundP_bind hq (fun out _ => ?_)
   by_cases h : out.length ≤ n
   · simp only [h, ite_true]
-    exact isQueryBoundP_bind (m := 0) (hv out h) (fun _ _ => by trivial)
+    exact isQueryBoundP_bind (m := 0) (hv out h) (fun _ _ => isQueryBoundP_pure _ _ _)
   · simp only [h, ite_false, pure_bind, isQueryBoundP_pure]
 
 /-- The capped verifier adds at most `n` blob calls to the adversary's budget. -/

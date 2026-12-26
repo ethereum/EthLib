@@ -146,7 +146,7 @@ theorem orderAtO_linesElem (M : Multiset (W.Point × W.Point)) :
   | cons l M ih =>
     have hM := linesElem_ne_zero (W := W) M
     rw [linesElem, Multiset.map_cons, Multiset.prod_cons, ← linesElem,
-      orderAtO_mul (lineElem_ne_zero l.1 l.2) hM, orderAtO_lineElem, ih, ← Finsupp.add_apply]
+      orderAtO_mul (lineElem_ne_zero l.1 l.2) hM, orderAtO_lineElem, ih, ← add_apply]
     simp only [linesDivisor, Multiset.map_cons, Multiset.sum_cons]
 
 /-- The lines of `f_{s,Q}` have together as order at `O` the coefficient of `O` in its divisor.
@@ -163,6 +163,6 @@ This is the part at `O` of Lemma 2, equation (7), of Miller (2004), Section 4.1.
 theorem orderAtO_lines (s : ℕ) (Q : W.Point) :
     orderAtO W (linesElem W (lines W s Q).1) - orderAtO W (linesElem W (lines W s Q).2) =
       millerDivisor W s Q 0 := by
-  rw [orderAtO_linesElem, orderAtO_linesElem, ← Finsupp.sub_apply, linesDivisor_lines]
+  rw [orderAtO_linesElem, orderAtO_linesElem, ← sub_apply, linesDivisor_lines]
 
 end EthLib.Cryptography.Miller

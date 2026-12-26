@@ -1023,7 +1023,7 @@ theorem willCurrentTargetBeJustified_eq_ok_true_iff {head : Root} :
         mulChecked 3 support = .ok thrice ∧
         -- Three times the support reaches twice the balance.
         twice ≤ thrice := by
-  simp [willCurrentTargetBeJustified, bind_ok_iff, mapError_ok_iff, pure, Except.pure]
+  simp [willCurrentTargetBeJustified, bind_ok_iff, pure, Except.pure]
 
 /-- When the two-thirds test accepts, three times the support reaches twice the balance. -/
 theorem two_mul_le_three_mul_of_willCurrentTargetBeJustified {head : Root}
@@ -1071,8 +1071,8 @@ theorem willNoConflictingCheckpointBeJustified_eq_ok_true_iff {head : Root} {tar
   by_cases unrealized : target = store.unrealizedJustifiedCheckpoint
   · simp [willNoConflictingCheckpointBeJustified, targetOk, unrealized, bind, Except.bind, pure,
       Except.pure]
-  · simp [willNoConflictingCheckpointBeJustified, targetOk, unrealized, bind_ok_iff,
-      mapError_ok_iff, pure, Except.pure]
+  · simp [willNoConflictingCheckpointBeJustified, targetOk, unrealized, bind_ok_iff, pure,
+      Except.pure]
 
 /-- The support of the current target is computed only once that target is. -/
 private theorem exists_getCurrentTarget_of_support {head : Root} {support : Gwei}

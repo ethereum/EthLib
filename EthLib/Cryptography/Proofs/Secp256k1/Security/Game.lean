@@ -251,11 +251,12 @@ def sign (scheme : Scheme F G A M) (fuel : ℕ) (π : Equiv.Perm A) (x : F) (m :
 
 Coins, `π` and its inverse leave the cache unchanged. -/
 def impl (scheme : Scheme F G A M) (fuel : ℕ) (π : Equiv.Perm A) (x : F) :
-    QueryImpl (Spec F A M) (StateT (Cache F M) ProbComp)
-  | .inl n => fun cache => (·, cache) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl α) => (pure (π α) : StateT (Cache F M) ProbComp A)
-  | .inr (.inr (.inl β)) => (pure (π.symm β) : StateT (Cache F M) ProbComp A)
-  | .inr (.inr (.inr m)) => sign scheme fuel π x m
+    QueryImpl (Spec F A M) (StateT (Cache F M) ProbComp) where
+  toFun
+    | .inl n => fun cache => (·, cache) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl α) => (pure (π α) : StateT (Cache F M) ProbComp A)
+    | .inr (.inr (.inl β)) => (pure (π.symm β) : StateT (Cache F M) ProbComp A)
+    | .inr (.inr (.inr m)) => sign scheme fuel π x m
 
 /-- A signed message other than `m` with the hash of `m`, if the cache holds one.
 

@@ -1295,7 +1295,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
   obtain ⟨v, member⟩ : Finset.Nonempty {v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset |
       v ∈ J ∧ ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
         assignment.committee v slot = some committeeIndex} := by
-    rw [Finset.nonempty_iff_ne_empty]
+    rw [← Finset.ne_empty_iff_nonempty]
     intro empty
     rw [empty] at majority
     simp [Models.stake] at majority

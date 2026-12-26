@@ -50,8 +50,10 @@ theorem keyGenLoop_succ_of_ne_zero {ikm keyInfo salt okm : ByteArray} (attempts 
       (keyInfo ++ HashToCurve.i2osp KEYGEN_L 2) KEYGEN_L = .ok okm)
     (h : Fr.ofNat (Base.ByteOrder.ofBE okm.data.toList) ≠ 0) :
     keyGenLoop ikm keyInfo salt (attempts + 1) = .ok ⟨_, h⟩ := by
-  rw [keyGenLoop, hokm, Base.mapError_ok_bind]
+  rw [keyGenLoop]
+  -- The equation keeps the salt and key `let`s as `have`s, so `dsimp only` substitutes them.
   dsimp only
+  rw [hokm, Base.mapError_ok_bind]
   split
   · exact absurd ‹_› h
   · rfl
@@ -67,8 +69,10 @@ theorem keyGenLoop_succ_of_eq_zero {ikm keyInfo salt okm : ByteArray} (attempts 
     (h : Fr.ofNat (Base.ByteOrder.ofBE okm.data.toList) = 0) :
     keyGenLoop ikm keyInfo salt (attempts + 1) =
       keyGenLoop ikm keyInfo (Sha256.hash salt) attempts := by
-  rw [keyGenLoop, hokm, Base.mapError_ok_bind]
+  rw [keyGenLoop]
+  -- The equation keeps the salt and key `let`s as `have`s, so `dsimp only` substitutes them.
   dsimp only
+  rw [hokm, Base.mapError_ok_bind]
   split
   · rfl
   · exact absurd h ‹_›

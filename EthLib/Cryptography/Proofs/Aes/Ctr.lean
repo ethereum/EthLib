@@ -237,6 +237,8 @@ theorem blockToNat_repeat_inc {m : Nat} (hm : m ≤ 128) (T : Block) (k : Nat) :
     have hnext : ((blockToNat T % 2 ^ m + k) % 2 ^ m + 1) % 2 ^ m
         = (blockToNat T % 2 ^ m + (k + 1)) % 2 ^ m := by
       rw [Nat.mod_add_mod, Nat.add_assoc]
+    -- Unfolding `inc` keeps its `let` as a `have`, so `dsimp only` substitutes it first.
+    dsimp only
     rw [hdiv, hmod, hnext,
       blockToNat_blockOfNat (div_mul_add_lt (blockToNat_lt T) hm (Nat.mod_lt _ hpos))]
 

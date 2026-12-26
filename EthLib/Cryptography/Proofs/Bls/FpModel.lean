@@ -132,6 +132,8 @@ def Fp.toModel : BaseField.Hom Fp Fp.Model where
     change Fp.Model.sqrt (Fp.toModelFun a) = (Fp.sqrt a).toOption.map Fp.toModelFun
     rw [Fp.Model.sqrt, Fp.sqrt, Fp.sqrtCandidate_eq_powNat, Fp.powNat_toModelFun]
     generalize Fp.powNat a ((modulus + 1) / 4) = c
+    -- Unfolding keeps the `let` of each candidate as a `have`, so `dsimp only` substitutes it.
+    dsimp only
     rw [Fp.toModelFun_mul]
     change (if ((c * c).val == a.val) = true then _ else _) = _
     rw [Fp.val_beq_val]

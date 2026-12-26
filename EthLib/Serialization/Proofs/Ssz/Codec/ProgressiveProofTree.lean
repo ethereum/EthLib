@@ -28,9 +28,11 @@ theorem progressiveNode_step (budget : Nat) (layout : MerkleLayout)
   -- The left side is a bounded tree, and the right side repeats the same walk one level farther.
   rw [progressiveNode, spineWalk]
   split
-  · rfl
+  · dsimp only
+    split <;> rfl
   split
-  · simp [Bind.bind, Except.bind, Pure.pure, Except.pure]
+  · simp only [Bind.bind, Except.bind, Pure.pure, Except.pure]
+    rfl
   cases walked : spineWalk layout.leaves.count index depth (start + capacity) (capacity * 4)
     <;> simp [progressiveNode, walked, Bind.bind, Except.bind]
 

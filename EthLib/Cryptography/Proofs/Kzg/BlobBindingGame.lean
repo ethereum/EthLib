@@ -229,9 +229,10 @@ noncomputable def step (request : Request) : StateT State ProbComp Fr :=
 abbrev Spec := unifSpec + (Request →ₒ Fr)
 
 /-- Private coins preserve the state, while public queries use the shared cache. -/
-noncomputable def impl : QueryImpl Spec (StateT State ProbComp) := fun
-  | .inl n => StateT.mk fun s => (fun answer => (answer, s)) <$> (unifSpec.query n : ProbComp _)
-  | .inr request => step request
+noncomputable def impl : QueryImpl Spec (StateT State ProbComp) where
+  toFun
+    | .inl n => StateT.mk fun s => (fun answer => (answer, s)) <$> (unifSpec.query n : ProbComp _)
+    | .inr request => step request
 
 /-- Run an adaptive client with private coins and the shared random oracle. -/
 noncomputable def run {α : Type} (client : OracleComp Spec α) : ProbComp (α × State) :=

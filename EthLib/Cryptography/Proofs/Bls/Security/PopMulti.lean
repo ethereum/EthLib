@@ -64,14 +64,15 @@ def multiOnMsg {α : Type} (step : StateT (Security.MultiState n F M) ProbComp �
 
 /-- The oracles of the game under the secret keys `a`. -/
 def multiImpl (g₂ : G₂) (a : Fin n → F) :
-    QueryImpl (MultiSpec n M G₁ G₂) (StateT (MultiState n F G₁ M) ProbComp)
+    QueryImpl (MultiSpec n M G₁ G₂) (StateT (MultiState n F G₁ M) ProbComp) where
   -- Coins pass through, and the state is unchanged by them.
-  | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
-  | .inr (.inl (.inl m)) =>
-    (multiOnMsg (multiHash g₂ m) : StateT (MultiState n F G₁ M) ProbComp G₂)
-  | .inr (.inl (.inr request)) =>
-    (multiOnMsg (multiSign g₂ a request) : StateT (MultiState n F G₁ M) ProbComp G₂)
-  | .inr (.inr x) => (multiKeyHash g₂ x : StateT (MultiState n F G₁ M) ProbComp G₂)
+  toFun
+    | .inl k => fun st => (·, st) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
+    | .inr (.inl (.inl m)) =>
+      (multiOnMsg (multiHash g₂ m) : StateT (MultiState n F G₁ M) ProbComp G₂)
+    | .inr (.inl (.inr request)) =>
+      (multiOnMsg (multiSign g₂ a request) : StateT (MultiState n F G₁ M) ProbComp G₂)
+    | .inr (.inr x) => (multiKeyHash g₂ x : StateT (MultiState n F G₁ M) ProbComp G₂)
 
 /-- The adversary's run, then the hash calls that verification makes.
 
@@ -131,14 +132,15 @@ def MultiState.toState (i : Fin n) (st : MultiState n F G₁ M) : State F G₁ M
 
 /-- Answer the oracles against `n` keys with those of key `i` alone and known keys `b`. -/
 def guessImpl (i : Fin n) (b : Fin n → F) :
-    QueryImpl (MultiSpec n M G₁ G₂) (OracleComp (Spec M G₁ G₂))
-  | .inl k => query (spec := Spec M G₁ G₂) (.inl k)
-  | .inr (.inl (.inl m)) => query (spec := Spec M G₁ G₂) (.inr (.inl (.inl m)))
-  | .inr (.inl (.inr (j, m))) =>
-    -- A request to key `i` goes to its signing oracle; key `j` signs as `b j • H(m)` from a hash.
-    if j = i then query (spec := Spec M G₁ G₂) (.inr (.inl (.inr m)))
-    else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ G₂) (.inr (.inl (.inl m)))
-  | .inr (.inr x) => query (spec := Spec M G₁ G₂) (.inr (.inr x))
+    QueryImpl (MultiSpec n M G₁ G₂) (OracleComp (Spec M G₁ G₂)) where
+  toFun
+    | .inl k => query (spec := Spec M G₁ G₂) (.inl k)
+    | .inr (.inl (.inl m)) => query (spec := Spec M G₁ G₂) (.inr (.inl (.inl m)))
+    | .inr (.inl (.inr (j, m))) =>
+      -- A request to key `i` goes to its signing oracle; key `j` signs as `b j • H(m)` from a hash.
+      if j = i then query (spec := Spec M G₁ G₂) (.inr (.inl (.inr m)))
+      else (b j • · : G₂ → G₂) <$> query (spec := Spec M G₁ G₂) (.inr (.inl (.inl m)))
+    | .inr (.inr x) => query (spec := Spec M G₁ G₂) (.inr (.inr x))
 
 /-- The proofs of the guess: key `i` keeps `proof`, and each other key `j` proves with `b j`.
 
@@ -282,12 +284,13 @@ private def MultiState.view (st : MultiState n F G₁ M) : ViewState n F G₁ M 
 
 /-- The oracles of the game under the secret keys `a`, with the key hash on the map. -/
 private def viewImpl (g₂ : G₂) (a : Fin n → F) :
-    QueryImpl (MultiSpec n M G₁ G₂) (StateT (ViewState n F G₁ M) ProbComp)
-  | .inl k => fun s => (·, s) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
-  | .inr (.inl (.inl m)) => fun s => (fun z => (z.1, (z.2, s.2))) <$> multiHash g₂ m s.1
-  | .inr (.inl (.inr request)) => fun s =>
-    (fun z => (z.1, (z.2, s.2))) <$> multiSign g₂ a request s.1
-  | .inr (.inr x) => fun s => (fun z => (z.1, (s.1, z.2))) <$> State.viewHash g₂ x s.2
+    QueryImpl (MultiSpec n M G₁ G₂) (StateT (ViewState n F G₁ M) ProbComp) where
+  toFun
+    | .inl k => fun s => (·, s) <$> (query (spec := unifSpec) k : ProbComp (Fin (k + 1)))
+    | .inr (.inl (.inl m)) => fun s => (fun z => (z.1, (z.2, s.2))) <$> multiHash g₂ m s.1
+    | .inr (.inl (.inr request)) => fun s =>
+      (fun z => (z.1, (z.2, s.2))) <$> multiSign g₂ a request s.1
+    | .inr (.inr x) => fun s => (fun z => (z.1, (s.1, z.2))) <$> State.viewHash g₂ x s.2
 
 omit [AddCommGroup G₁] [Module F G₁] [NeZero n] in
 /-- Each oracle of the game, read with the key hash table as a map, is the oracle on the map. -/

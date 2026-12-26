@@ -523,6 +523,8 @@ theorem mem_computeColumnsForCustodyGroup {preset : Preset} {group : CustodyInde
         (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat ∧
       c.toNat % config.NUMBER_OF_CUSTODY_GROUPS.toNat = group.toNat := by
   rw [computeColumnsForCustodyGroup] at h
+  -- The equation keeps the `let` of the group count as a `have`, so `dsimp only` substitutes it.
+  dsimp only at h
   split at h
   · rename_i hg
     cases h

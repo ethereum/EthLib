@@ -535,6 +535,8 @@ private theorem forIn_loop_eq_forIn_drop {β : Type} {m : Type → Type} [Monad 
     have hget : as[as.size - 1 - i] = as.data.toList[as.size - (i + 1)] := by
       simp only [Array.getElem_toList, show as.size - 1 - i = as.size - (i + 1) by omega]
       rfl
+    -- The loop step binds its bound proofs with `have`, so `dsimp only` drops them first.
+    dsimp only
     rw [hget]
     congr 1
     funext r

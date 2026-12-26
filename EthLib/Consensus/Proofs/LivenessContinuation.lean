@@ -72,10 +72,10 @@ def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote 
     (key : ValidatorIndex → Signatures.SecretKey) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => True
-  | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
-      HonestBlock config before.state (key signed.message.proposerIndex) signed.message ∧
-      ∀ vote ∈ blockVotes before.state signed.message,
-        HonestVote honest payloadVote before.state vote
+  | .block (fork := fork) (before := state) _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
+      HonestBlock config state (key signed.message.proposerIndex) signed.message ∧
+      ∀ vote ∈ blockVotes state signed.message,
+        HonestVote honest payloadVote state vote
 
 /-- A run whose steps are all steps of an honest continuation. -/
 def Run.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
@@ -95,7 +95,7 @@ theorem Run.Honest.nil {honest : Finset ValidatorIndex} {payloadVote : Slot → 
 def Step.BlockAt (proposals : Set Slot) {before after : ForkedBeaconState preset} :
     Step config checks before after → Prop
   | .slot _ => True
-  | .block .. => before.state.slot ∈ proposals
+  | .block (fork := fork) (before := state) .. => state.slot ∈ proposals
 
 /-- A run that applies blocks only at the slots of a set. -/
 def Run.BlocksAt (proposals : Set Slot) {first last : ForkedBeaconState preset}

@@ -54,8 +54,8 @@ def blockPayloadAttestationCalls {fork : Fork} (config : Config) (checks : Signa
 def _root_.EthLib.Consensus.Step.payloadAttestationCallList {x y : ForkedBeaconState preset} :
     Step config checks x y → List (Array BLSPubkey × ByteArray × BLSSignature)
   | .slot _ => []
-  | .block engine signed _ _ =>
-    blockPayloadAttestationCalls config checks engine x.state signed.message
+  | .block (fork := fork) (before := before) engine signed _ _ =>
+    blockPayloadAttestationCalls config checks engine before signed.message
 
 /-- The payload attestation calls of the steps of a run, in order. -/
 def _root_.EthLib.Consensus.Run.payloadAttestationCallList {first last : ForkedBeaconState preset}

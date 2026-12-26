@@ -56,7 +56,7 @@ def _root_.EthLib.Consensus.Step.hashObjects {before after : ForkedBeaconState p
   | .slot _ => match (processSlot before.state).toOption with
     | none => []
     | some cached => [.state ⟨before.fork, cached⟩, .header cached.latestBlockHeader]
-  | .block _ signed _ _ => (blockHeader signed.message).toList.map HashObject.header)
+  | .block (fork := fork) _ signed _ _ => (blockHeader signed.message).toList.map HashObject.header)
 
 /-- The objects of the steps of a run, with the first state and its header. -/
 def _root_.EthLib.Consensus.Run.hashObjects {first last : ForkedBeaconState preset}

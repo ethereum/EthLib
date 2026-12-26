@@ -84,11 +84,12 @@ def onMsg {α : Type} (step : StateT (Security.State F M) ProbComp α) :
   (fun z => (z.1, { st with msg := z.2 })) <$> step st.msg
 
 /-- The oracles of the game under the secret key `a`. -/
-def impl (g₂ : G₂) (a : F) : QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp)
-  | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => (onMsg (hash g₂ m) : StateT (State F G₁ M) ProbComp G₂)
-  | .inr (.inl (.inr m)) => (onMsg (sign g₂ a m) : StateT (State F G₁ M) ProbComp G₂)
-  | .inr (.inr x) => (keyHash g₂ x : StateT (State F G₁ M) ProbComp G₂)
+def impl (g₂ : G₂) (a : F) : QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp) where
+  toFun
+    | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl (.inl m)) => (onMsg (hash g₂ m) : StateT (State F G₁ M) ProbComp G₂)
+    | .inr (.inl (.inr m)) => (onMsg (sign g₂ a m) : StateT (State F G₁ M) ProbComp G₂)
+    | .inr (.inr x) => (keyHash g₂ x : StateT (State F G₁ M) ProbComp G₂)
 
 /-- The adversary's run, then the hash calls that verification makes.
 

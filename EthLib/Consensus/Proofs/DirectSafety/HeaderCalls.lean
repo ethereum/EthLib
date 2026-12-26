@@ -45,7 +45,8 @@ def blockHeaderCalls {fork : Fork} (config : Config) (checks : SignatureChecks)
 def _root_.EthLib.Consensus.Step.headerCallList {x y : ForkedBeaconState preset} :
     Step config checks x y → List (BLSPubkey × ByteArray × BLSSignature)
   | .slot _ => []
-  | .block engine signed _ _ => blockHeaderCalls config checks engine x.state signed.message
+  | .block (fork := fork) (before := before) engine signed _ _ =>
+    blockHeaderCalls config checks engine before signed.message
 
 /-- The header calls of the steps of a run, in order. -/
 def _root_.EthLib.Consensus.Run.headerCallList {first last : ForkedBeaconState preset}

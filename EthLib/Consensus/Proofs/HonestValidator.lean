@@ -889,7 +889,7 @@ theorem isAssignedToSyncCommittee_eq_error_of_ne {state : BeaconState preset for
 /-- The subnets of a key come once each. -/
 theorem syncSubnetsOfPubkey_nodup (committee : SyncCommittee preset) (pubkey : BLSPubkey) :
     (syncSubnetsOfPubkey committee pubkey).Nodup :=
-  Base.nodup_eraseDups _
+  List.nodup_eraseDups
 
 /-- The subnets of a validator for a slot come from the committee that signs in that slot. -/
 theorem computeSubnetsForSyncCommittee_ok {state : BeaconState preset fork}

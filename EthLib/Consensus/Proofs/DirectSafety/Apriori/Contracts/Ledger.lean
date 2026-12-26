@@ -1059,7 +1059,7 @@ theorem stopped_charges_le_run {x y : ForkedBeaconState preset}
       ((tail.departureCharges.filter fun c => c.epoch ≤ cutoff).map (·.amount)).sum := by
   by_cases empty : carrier = ∅
   · simp [empty]
-  obtain ⟨seed, seedMember⟩ := Finset.nonempty_iff_ne_empty.mpr empty
+  obtain ⟨seed, seedMember⟩ := Finset.ne_empty_iff_nonempty.mp empty
   have position (i : Nat) (member : i ∈ carrier) :
       ∃ j : Fin tail.departureCharges.length,
         tail.departureCharges[j].index = i ∧

@@ -69,12 +69,13 @@ def embedKeyHash (g₂ Y : G₂) (pk x : G₁) : StateT (State F G₁ M) ProbCom
 
 /-- The oracles of the reduction, for the honest key `pk` and the guess `j`. -/
 def embedImpl (g₂ X₂ Y : G₂) (pk : G₁) (j : ℕ) :
-    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp)
-  | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
-  | .inr (.inl (.inl m)) => (onMsg (embedHashAt g₂ Y j m) : StateT (State F G₁ M) ProbComp G₂)
-  | .inr (.inl (.inr m)) =>
-    (onMsg (embedSignAt g₂ X₂ Y j m) : StateT (State F G₁ M) ProbComp G₂)
-  | .inr (.inr x) => (embedKeyHash g₂ Y pk x : StateT (State F G₁ M) ProbComp G₂)
+    QueryImpl (Spec M G₁ G₂) (StateT (State F G₁ M) ProbComp) where
+  toFun
+    | .inl n => fun st => (·, st) <$> (query (spec := unifSpec) n : ProbComp (Fin (n + 1)))
+    | .inr (.inl (.inl m)) => (onMsg (embedHashAt g₂ Y j m) : StateT (State F G₁ M) ProbComp G₂)
+    | .inr (.inl (.inr m)) =>
+      (onMsg (embedSignAt g₂ X₂ Y j m) : StateT (State F G₁ M) ProbComp G₂)
+    | .inr (.inr x) => (embedKeyHash g₂ Y pk x : StateT (State F G₁ M) ProbComp G₂)
 
 /-- The reduction's answer: the extraction step, when the forged message is at position `j`.
 

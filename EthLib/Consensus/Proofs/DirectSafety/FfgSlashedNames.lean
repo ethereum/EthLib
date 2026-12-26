@@ -37,14 +37,15 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 def Step.proposerNamed {x y : ForkedBeaconState preset} :
     Step config checks x y → List ValidatorIndex
   | .slot _ => []
-  | .block _ signed _ _ =>
+  | .block (fork := fork) _ signed _ _ =>
     signed.message.body.proposerSlashings.data.toList.map (·.signedHeader1.message.proposerIndex)
 
 /-- The indices that both attestations of an attester slashing of the block of a step hold. -/
 def Step.attesterNamed {x y : ForkedBeaconState preset} :
     Step config checks x y → List ValidatorIndex
   | .slot _ => []
-  | .block _ signed _ _ => signed.message.body.attesterSlashings.data.toList.flatMap slashingIndices
+  | .block (fork := fork) _ signed _ _ =>
+    signed.message.body.attesterSlashings.data.toList.flatMap slashingIndices
 
 /-- The proposers that the proposer slashings of the blocks of a run name. -/
 def Run.proposerNamed {x y : ForkedBeaconState preset} (run : Run config checks x y) :
@@ -70,7 +71,7 @@ theorem Run.card_proposerNamed_le {x y : ForkedBeaconState preset}
 /-- The count of validators that the slashings of the block of a step name; a slot has none. -/
 def Step.slashingCount {x y : ForkedBeaconState preset} : Step config checks x y → ℕ
   | .slot _ => 0
-  | .block _ signed _ _ => blockSlashingCount signed.message.body
+  | .block (fork := fork) _ signed _ _ => blockSlashingCount signed.message.body
 
 /-- The count of validators that the slashings of the blocks of a run name, block by block. -/
 def Run.slashingCount {x : ForkedBeaconState preset} :

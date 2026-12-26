@@ -32,12 +32,12 @@ def _root_.EthLib.Consensus.Step.SlashingEvidence {x y : ForkedBeaconState prese
     (step : Step config checks x y) (key : BLSPubkey) : Prop :=
   match step with
   | .slot _ => False
-  | .block _ signed _ _ =>
+  | .block (fork := fork) (before := before) _ signed _ _ =>
     (∃ sl ∈ signed.message.body.proposerSlashings.data.toList, ∃ v,
-      x.state.validators.data[sl.signedHeader1.message.proposerIndex.toNat]? = some v ∧
+      before.validators.data[sl.signedHeader1.message.proposerIndex.toNat]? = some v ∧
       v.pubkey = key) ∨
     (∃ sl ∈ signed.message.body.attesterSlashings.data.toList, ∃ i ∈ slashingIndices sl, ∃ v,
-      x.state.validators.data[i.toNat]? = some v ∧ v.pubkey = key)
+      before.validators.data[i.toNat]? = some v ∧ v.pubkey = key)
 
 /-- A block of the run carries a slashing that names `key`. -/
 def _root_.EthLib.Consensus.Run.SlashingEvidence {g a : ForkedBeaconState preset}

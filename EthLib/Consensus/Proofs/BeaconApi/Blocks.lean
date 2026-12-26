@@ -5,6 +5,7 @@ public import EthLib.Consensus.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BuilderApi
 public import EthLib.Consensus.Proofs.ForkChoice.Store
 public import EthLib.Consensus.Proofs.Containers.Block
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: the block answers of the Beacon API
@@ -91,7 +92,7 @@ theorem blindedBlockResponse_gloas {block : SignedBeaconBlock preset fork}
 theorem requestedBlobs_sublist (requested : List VersionedHash) (blobs : List Blob)
     (commitments : List KZGCommitment) :
     (requestedBlobs requested blobs commitments).Sublist (blobHashes blobs commitments) :=
-  (Base.eraseDupsBy_sublist _ _).trans List.filter_sublist
+  List.eraseDupsBy_sublist.trans List.filter_sublist
 
 /-- Each blob of the answer for a list of hashes is the first in the block with its hash. -/
 theorem requestedBlobs_first {requested : List VersionedHash} {blobs : List Blob}
@@ -132,7 +133,7 @@ theorem requestedBlobs_nodup (requested : List VersionedHash) (blobs : List Blob
     (commitments : List KZGCommitment) :
     ((requestedBlobs requested blobs commitments).map (·.2)).Nodup := by
   rw [requestedBlobs, Base.map_eraseDupsBy]
-  exact Base.nodup_eraseDups _
+  exact List.nodup_eraseDups
 
 /-- The blobs of the answer keep the order of the blobs of the block. -/
 theorem blockBlobs_sublist (blobs : List Blob) (commitments : List KZGCommitment)
@@ -168,7 +169,7 @@ theorem blockBlobs_versionedHash {blobs : List Blob} {commitments : List KZGComm
       exact ⟨c, zipped, by simp⟩
     | some requested =>
       obtain ⟨⟨b, hash⟩, kept, rfl⟩ := List.mem_map.1 mem
-      have filtered := (Base.eraseDupsBy_sublist _ _).subset kept
+      have filtered := List.eraseDupsBy_sublist.subset kept
       simp only [blobHashes, List.mem_filter, List.mem_map, Prod.mk.injEq,
         List.contains_iff_mem] at filtered
       obtain ⟨⟨⟨b', c⟩, zipped, rfl, rfl⟩, asked⟩ := filtered

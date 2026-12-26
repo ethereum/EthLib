@@ -251,7 +251,7 @@ theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconStat
       | _ :: _ => getValidatorsCustodyRequirement config state indices := by
   -- Both lists contain each subscribing validator once, possibly in different orders.
   have perm : (subscribedValidators subscriptions).Perm indices := by
-    refine (List.perm_ext_iff_of_nodup (Base.nodup_eraseDups _) distinct).mpr ?_
+    refine (List.perm_ext_iff_of_nodup List.nodup_eraseDups distinct).mpr ?_
     simpa only [List.mem_eraseDups] using same
   unfold subscriptionsCustodyRequirement
   generalize subscribedValidators subscriptions = attached at perm ⊢
@@ -272,7 +272,7 @@ theorem subscriptionsCustodyRequirement_congr (config : Config) (state : BeaconS
     subscriptionsCustodyRequirement config state first =
       subscriptionsCustodyRequirement config state second := by
   -- Use the validators of the second list, each once, for both calculations.
-  have distinct := Base.nodup_eraseDups (second.map (·.validatorIndex))
+  have distinct := List.nodup_eraseDups (l := second.map (·.validatorIndex))
   rw [subscriptionsCustodyRequirement_eq config state distinct (fun i =>
     (same i).trans List.mem_eraseDups.symm),
     subscriptionsCustodyRequirement_eq config state distinct (fun _ => List.mem_eraseDups.symm)]
@@ -322,7 +322,7 @@ private theorem eraseDups_syncSeats (committee : SyncCommittee preset) (pubkey :
       Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) b_small)]
     exact Nat.div_le_div_right (Nat.le_of_lt lt)
   rw [seats, gossip, List.mergeSort_of_pairwise]
-  exact List.Pairwise.sublist (Base.eraseDupsBy_sublist _ _) (by simpa using sorted)
+  exact List.Pairwise.sublist List.eraseDupsBy_sublist (by simpa using sorted)
 
 /-- A subscription built from a sync duty gives the sync subnets that gossip computes. -/
 theorem SyncCommitteeSubscription.subnetsAt_of_syncDuties {state : BeaconState preset fork}

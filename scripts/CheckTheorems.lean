@@ -85,7 +85,7 @@ def sourceDependencies (env : Environment) (root : System.FilePath) (scope : Nam
     let path := (← findOLean m).withExtension "ilean"
     let refs ← try Server.Ilean.load path catch _ =>
       throw <| IO.userError s!"{path}: cannot read reference metadata"
-    unless refs.module == m && refs.version == 5 do
+    unless refs.module == m && refs.version == 6 do
       throw <| IO.userError s!"{path}: unexpected reference metadata module or version"
     let components := m.components.drop scope.components.length
     let source := (components.foldl (fun p n => p / n.toString) root).addExtension "lean"

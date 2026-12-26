@@ -96,7 +96,7 @@ theorem partialSum_le (hd : 0 < denominator) (m : Nat) :
   -- `e^(n / d) ≤ e^c = (e^1)^c ≤ 3^c`.
   have hexp : Real.exp ((numerator : ℝ) / denominator) ≤ 3 ^ c := by
     calc Real.exp ((numerator : ℝ) / denominator) ≤ Real.exp c := Real.exp_le_exp.mpr hcR
-      _ = Real.exp 1 ^ c := by rw [← Real.exp_nat_mul, mul_one]
+      _ = Real.exp 1 ^ c := by rw [← Real.exp_natCast_mul, mul_one]
       _ ≤ 3 ^ c := pow_le_pow_left₀ (Real.exp_pos 1).le
           (Real.exp_one_lt_d9.le.trans (by norm_num)) _
   have hsum : (partialSum factor numerator denominator m : ℝ) =

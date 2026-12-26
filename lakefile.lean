@@ -35,7 +35,7 @@ package «EthLib» where
     -- Such a combinator makes a reader look for cases that do not exist.
     ⟨`linter.extra.unnecessarySeqFocus, true⟩]
 
-require "leanprover-community" / "mathlib" @ git "v4.36.0"
+require "leanprover-community" / "mathlib" @ git "v4.37.0"
 
 -- Probability and oracle computations, for the security proofs.
 --
@@ -47,11 +47,11 @@ require "leanprover-community" / "mathlib" @ git "v4.36.0"
 --
 -- A commit of VCVio's main branch, built against the same Mathlib.
 require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
-  "de1c84d6a948a3f7f6b379d94dd4358904188b34"
+  "72d5a06854a24492ca40b65f7c91b65c7023057a"
 
 @[default_target]
 lean_lib «EthLib» where
-  -- Lean v4.36.0, Source Files and Modules, section 5.4.
+  -- Lean v4.37.0, Source Files and Modules, section 5.4.
   --
   -- Ordinary importers load public definitions without private proof bodies.
   requiresModuleSystem := true

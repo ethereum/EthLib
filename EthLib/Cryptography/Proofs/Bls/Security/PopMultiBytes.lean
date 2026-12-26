@@ -37,19 +37,20 @@ abbrev MultiByteAdversary (n : ℕ) := MultiAdversary n ByteArray ByteArray Byte
 /-- The forger's oracles, answered through the group oracles, as for one key. -/
 noncomputable def multiEncodingImpl (n : ℕ) :
     QueryImpl (MultiSpec n ByteArray ByteArray ByteArray)
-      (StateT (List (ByteArray × Scalar)) (OracleComp (MultiGroupSpec n)))
-  | .inl k => liftM (query (spec := MultiGroupSpec n) (.inl k) :
-      OracleComp (MultiGroupSpec n) (Fin (k + 1)))
-  | .inr (.inl (.inl m)) => liftM (G2Sub.encode <$>
-      (query (spec := MultiGroupSpec n) (.inr (.inl (.inl m))) :
-        OracleComp (MultiGroupSpec n) G2Sub))
-  | .inr (.inl (.inr r)) => liftM (G2Sub.encode <$>
-      (query (spec := MultiGroupSpec n) (.inr (.inl (.inr r))) :
-        OracleComp (MultiGroupSpec n) G2Sub))
-  | .inr (.inr x) => encodedKeyHash
-      (fun P => (query (spec := MultiGroupSpec n) (.inr (.inr P)) :
-        OracleComp (MultiGroupSpec n) G2Sub))
-      (liftM ($ᵗ Scalar : ProbComp Scalar)) x
+      (StateT (List (ByteArray × Scalar)) (OracleComp (MultiGroupSpec n))) where
+  toFun
+    | .inl k => liftM (query (spec := MultiGroupSpec n) (.inl k) :
+        OracleComp (MultiGroupSpec n) (Fin (k + 1)))
+    | .inr (.inl (.inl m)) => liftM (G2Sub.encode <$>
+        (query (spec := MultiGroupSpec n) (.inr (.inl (.inl m))) :
+          OracleComp (MultiGroupSpec n) G2Sub))
+    | .inr (.inl (.inr r)) => liftM (G2Sub.encode <$>
+        (query (spec := MultiGroupSpec n) (.inr (.inl (.inr r))) :
+          OracleComp (MultiGroupSpec n) G2Sub))
+    | .inr (.inr x) => encodedKeyHash
+        (fun P => (query (spec := MultiGroupSpec n) (.inr (.inr P)) :
+          OracleComp (MultiGroupSpec n) G2Sub))
+        (liftM ($ᵗ Scalar : ProbComp Scalar)) x
 
 /-- Run a forger on the encoded honest keys and proofs, through encoded oracles. -/
 noncomputable def multiEncodedMain {α : Type}

@@ -453,12 +453,12 @@ theorem mem_snd_entriesToFetch_iff (old new : List BlockAccessList) (address : A
 /-- Each account in the result comes once. -/
 theorem nodup_fst_entriesToFetch (old new : List BlockAccessList) :
     (entriesToFetch old new).1.Nodup :=
-  (nodup_eraseDups _).filter _
+  List.nodup_eraseDups.filter _
 
 /-- Each slot in the result comes once. -/
 theorem nodup_snd_entriesToFetch (old new : List BlockAccessList) :
     (entriesToFetch old new).2.Nodup :=
-  (nodup_eraseDups _).filter _
+  List.nodup_eraseDups.filter _
 
 /-- From Glamsterdam, the lists of the new fork give a field its value at the new pivot.
 

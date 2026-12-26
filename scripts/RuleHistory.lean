@@ -169,7 +169,7 @@ def shapeKey : Shape → String
 /-- Every rule of the loaded modules, sorted by name. -/
 def rules (c : Config) (env : Environment) : Array Rule := Id.run do
   let mut out := #[]
-  for (n, info) in env.constants.map₁.toList do
+  for (n, info) in env.constants.map₁.foldl (fun acc n info => (n, info) :: acc) [] do
     let .defnInfo d := info | continue
     unless d.levelParams.isEmpty do continue
     unless c.scopes.any (·.isPrefixOf n) do continue
