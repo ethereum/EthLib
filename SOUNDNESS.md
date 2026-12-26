@@ -5753,7 +5753,8 @@ For a step other than 1 the node still serves consecutive blocks, which the sour
 `requiredEarliestSlot_toNat` gives it in closed form.
 A node meets the obligation when its earliest available slot is at most that slot; by `serveBlocksByRange_eq_resourceUnavailable_iff`, no request from that slot then gets ResourceUnavailable.
 The source says that the blocks after the finalized checkpoint must be kept; EthLib keeps them from the first slot of the finalized epoch, which holds at least those blocks.
-The model reads only the slots, the parent roots and the roots of the blocks, so the rule that the blocks lead to the head of the fork choice stays out.
+The serving model does not check that the history is the chain of the fork choice head.
+In a reachable store, `Store.Reachable.serveBlocksByRange_finalized_prefix` below relates the finalized chain to a history built from the walk from the head.
 
 A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
 `backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.
@@ -5779,7 +5780,24 @@ It needs the slot of the anchor block to be at most that of the anchor state.
 The chain runs from the anchor block to any block that the store knows, along the walk of `Store.getAncestorRoots`.
 No theorem joins it to `isValidBlocksByRangeResponse_of_backfillFromAnchor`, so the blocks of the node are still assumed to be exactly the backfill, the anchor block and that chain.
 No theorem derives from the store that the anchor block has the slot and the parent root of the latest block header of the anchor state.
-The walk can start from a block on any branch, so no theorem ties the chain to the head of the fork choice.
+
+The [range protocol](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/p2p-interface.md#L1571-L1579) requires earlier blocks to lead to the finalized block in the status handshake.
+`Store.Reachable.serveBlocksByRange_finalized_prefix` (`Consensus/Proofs/ReqResp/ServingReachable.lean`) compares two walks to the same anchor in a reachable store.
+One walk starts at the head that fork choice selects.
+The other starts at the finalized block the node reported.
+Both histories start with the same accepted backfill and anchor as above.
+The history to the finalized block is exactly the prefix of the head history through the first slot of the finalized epoch.
+Each block of that prefix names the one before it as its parent, and its last root is the finalized root of the status.
+If that slot is empty, the prefix ends at the last block before it.
+
+For the same request, fork and earliest available slot, suppose the head history gives a list of blocks.
+The finalized history gives exactly the prefix of that list through the same slot.
+This holds even when the range or the block limit stops the answer before the finalized block.
+
+Fork choice must succeed and the filtered tree must have a viable leaf.
+The finalized epoch and root in the status must still match the store.
+The finalized epoch must be after genesis, because at the genesis epoch fork choice does not check the finalized checkpoint.
+It makes no claim about a change of finalized checkpoint since the handshake or which blocks the node retains.
 
 The networking specification caps an answer to a request for blocks by range at the request limit of the fork.
 That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` from Deneb, so a backfill fetched with such requests runs in batches.

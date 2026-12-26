@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the blocks through the start of the finalized epoch in a range answer agree with the finalized chain (`Store.Reachable.serveBlocksByRange_finalized_prefix`, new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) ([#7344](https://github.com/ethereum/EthLib/pull/7344)).
+  A walk from the selected head and a walk from the advertised finalized block use the same anchor and accepted backfill.
+  The second history is a chain of parent roots that ends at the advertised root.
+  Serving from the second history gives exactly that prefix of the first answer, even with a block limit.
+  The store must be reachable and the filtered tree nonempty.
+  The advertised finalized checkpoint must still match the store and its epoch must be after genesis.
+  No public statement changes.
+
 - In Lean, `VoteCoverage.finalized_of_delayed_votes` (new, `Consensus/Proofs/VoteInclusion.lean`) gives the finalized checkpoint at the end of the third epoch from two anchored epochs of covered votes ([#7339](https://github.com/ethereum/EthLib/pull/7339)).
   It derives the inclusions that `Run.finalized_of_delayed_included` assumes, and each vote of the second epoch can be included in that epoch or the next.
   `CoveredVoteThrough` (new, same file) lets a proposer pack the aggregate in the voting run or its continuation on the same fork.
