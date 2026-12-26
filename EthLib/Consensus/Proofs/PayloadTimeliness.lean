@@ -1145,4 +1145,145 @@ theorem computeBalanceWeightedSelection_take {state : BeaconState preset fork}
   · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw] at computed
 
+/-- A search in an order equals the search in turn over its candidates and balances so reordered.
+
+The search reads the order only at a draw number modulo the number of candidates. -/
+theorem balanceWeightedSearch_reorder {indices permuted : Array ValidatorIndex}
+    {balances weights : Array Gwei} {order : Nat → Nat} {seed : Bytes32} {size : Nat}
+    -- There is at least one candidate.
+    (nonempty : 0 < indices.size)
+    -- The reordered candidates are as many as the candidates.
+    (permutedSize : permuted.size = indices.size)
+    -- The reordered balances are as many as the candidates.
+    (weightsSize : weights.size = indices.size)
+    -- At each place, the reordered candidate is the candidate at its position.
+    (permutedAt : ∀ place < indices.size, permuted[place]? = indices[order place]?)
+    -- At each place, the reordered balance is the balance at its position.
+    (weightsAt : ∀ place < indices.size, weights[place]? = balances[order place]?) :
+    -- From any selection and any draw, both searches return the same, errors included.
+    ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat}
+      {random : { random // random = drawHash fork seed i }},
+      balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
+        balanceWeightedSearch preset fork permuted weights id seed size selected bound i
+          random := by
+  intro selected bound i random
+  obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
+  induction left using Nat.strongRecOn generalizing selected i with
+  | _ left ih =>
+    have place := Nat.mod_lt i nonempty
+    -- The position of the place holds a candidate and a balance, as the reordered ones exist.
+    have inIndices : order (i % indices.size) < indices.size := by
+      have read := permutedAt _ place
+      rw [Array.getElem?_eq_getElem (permutedSize ▸ place)] at read
+      exact (Array.getElem?_eq_some_iff.mp read.symm).1
+    have inBalances : order (i % indices.size) < balances.size := by
+      have read := weightsAt _ place
+      rw [Array.getElem?_eq_getElem (weightsSize ▸ place)] at read
+      exact (Array.getElem?_eq_some_iff.mp read.symm).1
+    have samePlace : i % permuted.size = i % indices.size := by rw [permutedSize]
+    have candidate := (Array.getElem?_eq_some_iff.mp
+      ((permutedAt _ place).trans (Array.getElem?_eq_getElem inIndices))).2
+    have weight := (Array.getElem?_eq_some_iff.mp
+      ((weightsAt _ place).trans (Array.getElem?_eq_getElem inBalances))).2
+    rw [balanceWeightedSearch, balanceWeightedSearch]
+    by_cases full : selected.size = size
+    · simp only [full, ↓reduceDIte]
+    have lhsIn : order (i % indices.size) < min indices.size balances.size :=
+      Nat.lt_min.mpr ⟨inIndices, inBalances⟩
+    have rhsIn : i % indices.size < min permuted.size weights.size := by
+      simp only [permutedSize, weightsSize, Nat.min_self]
+      exact place
+    simp only [full, ↓reduceDIte, lhsIn, id, samePlace, rhsIn, candidate, weight]
+    cases drawAccepts preset fork random.val i balances[order (i % indices.size)] with
+    | error e => rfl
+    | ok accepted =>
+      simp only [bind, Except.bind]
+      split
+      · exact ih _ (by omega) rfl
+      · rfl
+
+/-- A shuffled weighted selection equals the selection in turn over the candidates shuffled once.
+
+Draw `i` of the shuffled selection reads the candidate at the shuffled position of `i mod n`.
+
+That is candidate `i mod n` of the shuffled list, and the random bytes of draw `i` are the same.
+
+Each candidate must name a validator, since the two read the balances in different orders. -/
+theorem computeBalanceWeightedSelection_eq_preshuffled {state : BeaconState preset fork}
+    {indices : Array ValidatorIndex} {seed : Bytes32} {size : UInt64} {shuffled : Array UInt64}
+    -- Each candidate names a validator.
+    (valid : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator)
+    -- The shuffle of all the positions of the candidates with the seed is `shuffled`.
+    (shuffleOk : computeShuffledPermutation preset indices.size.toUInt64 seed = .ok shuffled) :
+    -- The shuffled selection equals the selection in turn over the candidates in shuffled order.
+    computeBalanceWeightedSelection state indices seed size true =
+      computeBalanceWeightedSelection state
+        ((List.range indices.size).map fun place =>
+          indices.getD (shuffled.getD place 0).toNat 0).toArray seed size false := by
+  generalize permutedEq : ((List.range indices.size).map fun place =>
+    indices.getD (shuffled.getD place 0).toNat 0).toArray = permuted
+  have permutedSize : permuted.size = indices.size := by simp [← permutedEq]
+  unfold computeBalanceWeightedSelection
+  by_cases empty : indices.size = 0
+  · simp [empty, permutedSize, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+      MonadExceptOf.throw]
+  by_cases large : ¬ indices.size < 2 ^ 64
+  · simp [empty, large, permutedSize, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+      MonadExceptOf.throw]
+  have fits : indices.size < 2 ^ 64 := Classical.not_not.mp large
+  have sizeEq : indices.size.toUInt64.toNat = indices.size := Base.Uint64.toNat_toUInt64 fits
+  obtain ⟨small, rounds, shuffledEq⟩ := computeShuffledPermutation_ok shuffleOk
+  rw [sizeEq] at small shuffledEq
+  -- Each place of the shuffled list holds the candidate at the shuffled position of the place.
+  have permutedAt : ∀ place < indices.size, permuted[place]? =
+      indices[Shuffle.shuffledIndex preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size place]? := by
+    intro place lt
+    have position := Shuffle.shuffledIndex_lt (rounds := preset.SHUFFLE_ROUND_COUNT.toNat)
+      (seed := seed) lt
+    rw [← permutedEq, shuffledEq]
+    simp only [List.getElem?_toArray, List.getElem?_map, List.getElem?_range lt, Option.map_some,
+      Array.getD_eq_getD_getElem?, Shuffle.shuffledPositions_getElem lt, Option.getD_some,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans position fits),
+      Array.getElem?_eq_getElem position]
+  -- Both read every balance, the shuffled one in the order of the candidates.
+  obtain ⟨balances, balancesOk⟩ := array_mapM_exists_ok (xs := indices)
+    (f := fun index => do return (← getValidator state index).effectiveBalance) fun index member =>
+      by
+        obtain ⟨validator, found⟩ := valid index member
+        exact ⟨validator.effectiveBalance, by simp [found, bind, Except.bind, pure, Except.pure]⟩
+  obtain ⟨weights, weightsOk⟩ := array_mapM_exists_ok (xs := permuted)
+    (f := fun index => do return (← getValidator state index).effectiveBalance) fun index member =>
+      by
+        obtain ⟨place, lt, rfl⟩ := Array.getElem_of_mem member
+        have listed := permutedAt place (permutedSize ▸ lt)
+        rw [Array.getElem?_eq_getElem lt] at listed
+        obtain ⟨validator, found⟩ := valid _ (Array.mem_of_getElem? listed.symm)
+        exact ⟨validator.effectiveBalance, by simp [found, bind, Except.bind, pure, Except.pure]⟩
+  obtain ⟨balancesSize, balanceAt⟩ := array_mapM_ok balancesOk
+  obtain ⟨weightsSize, weightAt⟩ := array_mapM_ok weightsOk
+  rw [permutedSize] at weightsSize
+  -- At each place, the balance read in turn is the balance at the shuffled position.
+  have weightsAt : ∀ place < indices.size, weights[place]? = balances[
+      Shuffle.shuffledIndex preset.SHUFFLE_ROUND_COUNT.toNat seed indices.size place]? := by
+    intro place lt
+    have position := Shuffle.shuffledIndex_lt (rounds := preset.SHUFFLE_ROUND_COUNT.toNat)
+      (seed := seed) lt
+    have listed := permutedAt place lt
+    rw [Array.getElem?_eq_getElem (permutedSize ▸ lt), Array.getElem?_eq_getElem position,
+      Option.some.injEq] at listed
+    have read := weightAt place (permutedSize ▸ lt) (weightsSize ▸ lt)
+    rw [listed, balanceAt _ position (balancesSize ▸ position), Except.ok.injEq] at read
+    rw [Array.getElem?_eq_getElem (weightsSize ▸ lt),
+      Array.getElem?_eq_getElem (balancesSize ▸ position), read]
+  simp only [empty, permutedSize, fits, ↓reduceIte]
+  rw [balancesOk, weightsOk]
+  have noLarge : ¬ (preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size) := fun ⟨nonzero, big⟩ =>
+    small.elim nonzero fun le => Nat.lt_irrefl _ (Nat.lt_of_le_of_lt le big)
+  have noMany : ¬ 256 < preset.SHUFFLE_ROUND_COUNT.toNat := by omega
+  simp only [bind, Except.bind, noLarge, noMany, and_false, Bool.false_eq_true,
+    ↓reduceIte]
+  -- Draw `i` reads the candidate and balance at the shuffled position of `i mod n` on both sides.
+  exact balanceWeightedSearch_reorder (Nat.pos_of_ne_zero empty) permutedSize weightsSize
+    permutedAt weightsAt
+
 end EthLib.Consensus

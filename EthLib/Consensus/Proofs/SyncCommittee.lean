@@ -53,6 +53,35 @@ theorem mem_getNextSyncCommitteeIndices {state : BeaconState preset fork}
   rw [← getActiveValidatorIndicesChecked_ok checked]
   exact selected
 
+/-- The next sync committee is the selection in turn over the active validators shuffled once.
+
+The next epoch, its seed and its active validators are those of the draw. -/
+theorem getNextSyncCommitteeIndices_eq_preshuffled {state : BeaconState preset fork}
+    {seed : Bytes32} {active : List ValidatorIndex} {shuffled : Array UInt64}
+    -- The current epoch plus one is below `2^64`.
+    (room : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    -- The seed of the next epoch for sync committees is `seed`.
+    (seedOk : getSeed state (getCurrentEpoch state + 1) DOMAIN_SYNC_COMMITTEE = .ok seed)
+    -- The validators active in the next epoch are `active`.
+    (checked : getActiveValidatorIndicesChecked state (getCurrentEpoch state + 1) = .ok active)
+    -- The shuffle of all their positions with the seed is `shuffled`.
+    (shuffleOk : computeShuffledPermutation preset active.length.toUInt64 seed = .ok shuffled) :
+    -- The committee is the selection in turn over the active validators in shuffled order.
+    getNextSyncCommitteeIndices state = computeBalanceWeightedSelection state
+      ((List.range active.length).map fun place =>
+        active.toArray.getD (shuffled.getD place 0).toNat 0).toArray
+      seed preset.SYNC_COMMITTEE_SIZE false := by
+  have next : addChecked (getCurrentEpoch state) 1 = .ok (getCurrentEpoch state + 1) :=
+    Base.Uint64.addChecked_of_lt (by simpa using room)
+  simp only [getNextSyncCommitteeIndices, liftArith, next, seedOk, checked, Except.mapError, bind,
+    Except.bind]
+  -- Each active validator has a record in the registry.
+  refine computeBalanceWeightedSelection_eq_preshuffled (fun index member => ?_)
+    (by simpa using shuffleOk)
+  obtain ⟨validator, read, _⟩ :=
+    (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp (by simpa using member)
+  exact ⟨validator, by unfold getValidator; rw [read]⟩
+
 /-- The draw of the next sync committee returns a committee exactly when the facts below hold. -/
 theorem getNextSyncCommittee_eq_ok_iff {state : BeaconState preset fork}
     {committee : SyncCommittee preset} :

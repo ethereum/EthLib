@@ -3050,6 +3050,79 @@ theorem computeProposerIndex_eq (state : BeaconState preset fork) (indices : Arr
   · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw]
 
+/-- A proposer search in an order equals the search in turn over its candidates so reordered.
+
+The search reads the order only at a candidate number modulo the number of candidates. -/
+theorem proposerSearch_reorder {validators : Array Validator}
+    {indices permuted : Array ValidatorIndex} {order : Nat → Nat} {seed : Bytes32}
+    -- There is at least one candidate.
+    (nonempty : 0 < indices.size)
+    -- The reordered candidates are as many as the candidates.
+    (permutedSize : permuted.size = indices.size)
+    -- At each place, the reordered candidate is the candidate at its position.
+    (permutedAt : ∀ place < indices.size, permuted[place]? = indices[order place]?) :
+    -- From any candidate number, both searches return the same, errors included.
+    ∀ {i : Nat}, proposerSearch preset fork validators indices order seed i =
+      proposerSearch preset fork validators permuted id seed i := by
+  intro i
+  obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
+  induction left using Nat.strongRecOn generalizing i with
+  | _ left ih =>
+    have place := Nat.mod_lt i nonempty
+    -- The position of the place holds a candidate, as the reordered one exists.
+    have inside : order (i % indices.size) < indices.size := by
+      have read := permutedAt _ place
+      rw [Array.getElem?_eq_getElem (permutedSize ▸ place)] at read
+      exact (Array.getElem?_eq_some_iff.mp read.symm).1
+    have read := (permutedAt _ place).trans (Array.getElem?_eq_getElem inside)
+    conv => lhs; rw [proposerSearch]
+    conv => rhs; rw [proposerSearch]
+    simp only [id, permutedSize, read, Array.getElem?_eq_getElem inside, bind, Except.bind]
+    repeat' split
+    all_goals first
+      | rfl
+      | exact ih (2 ^ 64 - (i + 1)) (by omega) rfl
+
+/-- The proposer draw is the search in turn over its candidates shuffled once, errors included.
+
+Candidate `i` of the draw is the index at the shuffled position of `i mod n`.
+
+That is entry `i mod n` of the candidates in shuffled order. -/
+theorem computeProposerIndex_eq_preshuffled (state : BeaconState preset fork)
+    (indices : Array ValidatorIndex) (seed : Bytes32) :
+    -- The draw returns what the search in turn over the shuffled candidates returns.
+    computeProposerIndex state indices seed = (do
+      -- With no index, the draw fails with no candidate.
+      if indices.size = 0 then throw .noCandidates
+      -- A count of `2 ^ 64` or more is an overflow.
+      unless indices.size < 2 ^ 64 do throw (.arith .overflow)
+      -- The full shuffle of the positions of the indices with the seed, or its error.
+      let shuffled ←
+        (computeShuffledPermutation preset indices.size.toUInt64 seed).mapError .shuffle
+      -- The weighted walk from the first candidate, in turn over the shuffled candidates.
+      proposerSearch preset fork state.validators.data
+        ((List.range indices.size).map fun place =>
+          indices.getD (shuffled.getD place 0).toNat 0).toArray id seed 0) := by
+  rw [computeProposerIndex_eq]
+  by_cases empty : indices.size = 0
+  · simp [empty, bind, Except.bind, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw]
+  by_cases large : ¬ indices.size < 2 ^ 64
+  · simp [empty, large, bind, Except.bind, throw, throwThe, MonadExcept.throw,
+      MonadExceptOf.throw]
+  have fits : indices.size < 2 ^ 64 := Classical.not_not.mp large
+  simp only [empty, fits, ↓reduceIte]
+  cases shuffleOk : computeShuffledPermutation preset indices.size.toUInt64 seed with
+  | error e => simp only [Except.mapError, bind, Except.bind]
+  | ok shuffled =>
+    simp only [Except.mapError, bind, Except.bind]
+    obtain ⟨-, -, shuffledEq⟩ := computeShuffledPermutation_ok shuffleOk
+    rw [Base.Uint64.toNat_toUInt64 fits] at shuffledEq
+    have bounded : Shuffle.InBounds indices.size shuffled :=
+      shuffledEq ▸ Shuffle.shuffledPositions_inBounds _ _ _
+    refine proposerSearch_reorder (Nat.pos_of_ne_zero empty) (by simp) fun place lt => ?_
+    obtain ⟨position, found, below⟩ := bounded place lt
+    simp [Array.getD_eq_getD_getElem?, found, lt, below]
+
 /-- Before Fulu, the proposer of a slot is active in the epoch of the state. -/
 theorem mem_getActiveValidatorIndices_of_getBeaconProposerIndex
     {state : BeaconState preset fork} (beforeFulu : ¬.fusaka ≤ fork)
