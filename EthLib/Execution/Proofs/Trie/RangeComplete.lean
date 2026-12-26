@@ -83,18 +83,18 @@ theorem mem_of_findCrossCollision (hash : ByteArray → Hash32) {honest proof : 
 
 /-- A collision between some nodes of a proof and the whole proof is one within the proof. -/
 theorem findCrossCollision_self_of_subset (hash : ByteArray → Hash32)
-    {nodes proof : List ByteArray}
+    {nodes proof : List ByteArray} {found : ByteArray × ByteArray}
     -- The proof has each of the nodes.
     (sub : ∀ node ∈ nodes, node ∈ proof)
-    -- The search between the two returns a collision.
-    (h : ∃ pair, findCrossCollision hash nodes proof = some pair ∧ IsCollision hash pair) :
+    -- The search between the two returns a pair.
+    (h : findCrossCollision hash nodes proof = some found) :
     -- The search within the proof returns one too.
     ∃ pair, findCrossCollision hash proof proof = some pair ∧ IsCollision hash pair := by
   cases within : findCrossCollision hash proof proof with
   | some pair => exact ⟨pair, rfl, findCrossCollision_valid hash within⟩
   | none =>
-    obtain ⟨pair, found, different, same⟩ := h
-    obtain ⟨sent, listed⟩ := mem_of_findCrossCollision hash found
+    obtain ⟨different, same⟩ := findCrossCollision_valid hash h
+    obtain ⟨sent, listed⟩ := mem_of_findCrossCollision hash h
     exact absurd ((findCrossCollision_eq_none_iff hash).mp within _ (sub _ listed) _ sent same)
       different
 

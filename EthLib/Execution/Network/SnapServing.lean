@@ -35,7 +35,7 @@ def accountsByHash (state : State) : Except TrieError (List (RangeEntry Item)) :
   -- The comparison of the bytes, from the first, is the order of the keys in the trie.
   return accounts.mergeSort fun a b => decide (a.hash.toList ≤ b.hash.toList)
 
-/-- The first accounts of a list, up to the one whose size reaches or passes `limit` bytes.
+/-- The first accounts, up to the one that brings their total size to `limit` bytes or more.
 
 EthLib chooses the size of an account: the 32 bytes of its hash, and the encoding of its body.
 
@@ -45,7 +45,7 @@ def accountsUpToBytes (limit : Nat) : List (RangeEntry Item) → List (RangeEntr
   | entry :: rest =>
     -- GetAccountRange: the node must return at least one account, so the first one always stays.
     --
-    -- A slim body always encodes, so the size of 0 for a failed encoding is never used.
+    -- The slim body of an account from a state never fails to encode, so it never counts 0.
     let size := 32 + (encode entry.data).toOption.elim 0 ByteArray.size
     entry :: if limit ≤ size then [] else accountsUpToBytes (limit - size) rest
 

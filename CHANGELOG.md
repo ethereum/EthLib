@@ -7419,7 +7419,8 @@ Not yet released.
   No MUST of the section forbids it.
   The entire state, from the zero hash on, goes without a proof, as AccountRange (0x01) recommends, unless the state is empty.
   EthLib chooses to keep the proof for an empty state, since no account and no proof would be the empty reply.
-  `accountsByHash` (new, `Execution/Network/SnapServing.lean`) lists the accounts of a state sorted by the hash of the address, and `accountsUpToBytes` (new, same file) cuts such a list at the byte limit.
+  `accountsByHash` (new, `Execution/Network/SnapServing.lean`) lists the accounts of a state sorted by the hash of the address.
+  `accountsUpToBytes` (new, same file) cuts such a list at the byte limit.
   `accountsByHash_eq_witnesses` (new, `Execution/Proofs/Network/SnapServing.lean`) says that this list builds the state trie, by strictly increasing hash, unless two addresses have one Keccak-256 hash.
   `bytesToNibbleList_lt_iff` and `bytesToNibbleList_le_iff` (new, `Execution/Proofs/Trie/HexPrefix.lean`) say that the nibbles of two byte strings compare as their bytes do.
   `findCrossCollision_self_of_subset` (new, `Execution/Proofs/Trie/RangeComplete.lean`) turns a collision between some nodes of a proof and the proof into one within the proof.

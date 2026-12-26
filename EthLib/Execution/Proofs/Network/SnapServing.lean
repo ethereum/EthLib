@@ -103,8 +103,7 @@ theorem accountsByHash_eq_witnesses {state : State} {root : Hash32}
           Trie.root keccak256
             { secured := true, data := data.map AccountRangeWitness.trieEntry } = .ok root ∧
           -- Their keys are the addresses of the state.
-          ∀ holds : ByteArray → Bool, (data.any fun a => holds a.key) =
-            state.accounts.keys.any fun address => holds ⟨address.toArray⟩) := by
+          (data.map (·.key)).Perm (state.accounts.keys.map fun address => ⟨address.toArray⟩)) := by
   obtain ⟨entries, hentries, htrie⟩ := stateRoot_eq_ok_iff.mp hroot
   rw [stateEntries_eq keccak256] at hentries
   obtain ⟨found, rfl, hkeys, hslim⟩ := exists_witnesses hentries
@@ -124,7 +123,7 @@ theorem accountsByHash_eq_witnesses {state : State} {root : Hash32}
     have differ := List.pairwise_map.mp (List.pairwise_map.mp
       (nodup_map_of_findKeyCollision keccak256 _ hnodup hsearch))
     refine ⟨pairwise_lt_sorted (fun a : AccountRangeWitness => keccak256 a.key) differ, ?_,
-      fun holds => ?_⟩
+      ?_⟩
     · have hfirst : (found.map AccountRangeWitness.trieEntry).map Prod.fst =
           found.map (·.key) := by
         rw [List.map_map]
@@ -134,9 +133,7 @@ theorem accountsByHash_eq_witnesses {state : State} {root : Hash32}
       · exact same.symm.trans htrie
       · rw [hfirst, hsearch] at hpair
         cases hpair
-    · have listed := congrArg (List.any · holds) hkeys
-      simp only [List.any_map] at listed
-      exact hperm.any_eq.trans listed
+    · exact hkeys ▸ hperm.map (·.key)
 
 /-- The entries that the node puts into its trie are those of the accounts by hash. -/
 private theorem filterMap_fullAccount (data : List AccountRangeWitness) :
@@ -321,8 +318,11 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
           IsCollision keccak256 pair) by
     obtain ⟨more, hmore, accepted⟩ := this
     refine accepted.imp (fun h => h.trans (congrArg (Except.ok ∘ RangeAnswer.ofMore) ?_)) .inl
-    rw [← hmembers fun key => decide (start.toList ≤ (keccak256 key).toList) &&
-      accounts.all fun entry => decide (entry.hash.toList < (keccak256 key).toList)]
+    have listed := hmembers.any_eq
+      (f := fun key => decide (start.toList ≤ (keccak256 key).toList) &&
+        accounts.all fun entry => decide (entry.hash.toList < (keccak256 key).toList))
+    simp only [List.any_map, Function.comp_def] at listed
+    rw [← listed]
     exact Bool.eq_iff_iff.mpr (by simpa using hmore)
   have hchain : isChain (· < ·) (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true :=
@@ -375,7 +375,7 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
       exact ⟨false, ⟨nofun, fun ⟨a, member, fromStart, _⟩ =>
         absurd (bytesToNibbleList_lt_iff.mp (before a member)) fromStart⟩,
         (verifyAccountRange_complete_nil start hsecured hchain before hfirst sub).imp id
-          (findCrossCollision_self_of_subset keccak256 sub)⟩
+          fun ⟨_, found, _⟩ => findCrossCollision_self_of_subset keccak256 sub found⟩
     | some last =>
       have hsent := List.prefix_iff_eq_take.mp hprefix
       rw [← List.map_take] at hsent
@@ -391,7 +391,8 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
       have h := verifyAccountRange_complete start sent.length hsecured hchain rfl hfinal hfirst
         hsecond sub
       rw [← hsent] at h
-      refine ⟨_, ?_, h.imp id (findCrossCollision_self_of_subset keccak256 sub)⟩
+      refine ⟨_, ?_, h.imp id fun ⟨_, found, _⟩ =>
+        findCrossCollision_self_of_subset keccak256 sub found⟩
       simp only [List.any_eq_true, decide_eq_true_eq, bytesToNibbleList_lt_iff]
       refine exists_congr fun a => and_congr_right fun _ =>
         ⟨fun after => ⟨?_, ?_⟩, fun above => above.2 _ (List.mem_of_getLast? hlast)⟩
