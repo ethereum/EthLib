@@ -87,8 +87,6 @@ theorem mem_accessedAddresses_and_warm_of_warmAtFirstFrame
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     -- The first frame and a frame reached from it.
     {first : FirstFrame fork Meter} {start : BurnStart fork Meter} {reached : Evm fork Meter}
-    -- The fork is Pectra or later.
-    (pectra : .pectra ≤ fork)
     -- The first frame starts after successful preparation.
     (prepared : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first)
@@ -103,7 +101,7 @@ theorem mem_accessedAddresses_and_warm_of_warmAtFirstFrame
       paid auths address) :
     -- The frame still holds the address and prices its access as warm.
     address ∈ reached.substate.accessedAddresses ∧ (accessAddress reached address).1 = .warm := by
-  have entry := (mem_accessedAddresses_prepareFirstFrame_iff pectra prepared).mpr mem
+  have entry := (mem_accessedAddresses_prepareFirstFrame_iff prepared).mpr mem
   have held : first.substate.AccessesLe reached.substate := by
     rcases starts with rfl | rfl <;> exact reach.accessesLe
   have here := held.addresses _ entry
@@ -395,7 +393,7 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
         fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
         ends _ start)) start run
 
-/-- From Pectra, a record keeps an invariant that each step keeps with the entry addresses warm. -/
+/-- A record keeps an invariant that each step keeps with the addresses warm on entry. -/
 theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
     -- How the record takes in each event of the run, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
@@ -403,8 +401,6 @@ theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     -- The transaction, where each precompile runs, and the rules that a simulation lifts.
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
-    -- EIP-7702 applies.
-    (pectra : .pectra ≤ fork)
     -- At every meter, a step keeps the invariant at a frame where those addresses are warm.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s target bought,
       -- The sender's nonce before the purchase of gas determines a creation address.
@@ -438,7 +434,7 @@ theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
       (fun refund => modify (authorize refund)) s = .ok r) :
     -- The final record satisfies the invariant.
     inv r.2 := by
-  -- At each meter, the first frame uses the recipient, the bought state and the gas split.
+  -- At each meter, the first frame uses the recipient, the bought state and the reservoir.
   have each : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {s : σ}
       {r : TransactionOutput × σ}, inv s →
       runTransactionWith Meter (M := StateT σ (Except EvmError)) (fun event => modify (f event))
@@ -456,7 +452,7 @@ theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
       intro evm result s entry starts reach
       refine keeps evm result s target state ht bought fun a mem => ?_
       rw [← recipient, ← gas, ← reservoir] at mem
-      exact mem_accessedAddresses_and_warm_of_warmAtFirstFrame pectra prepared starts reach mem
+      exact mem_accessedAddresses_and_warm_of_warmAtFirstFrame prepared starts reach mem
     exact runs.elim
       (processMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inl rfl))
         ends first.held initial)

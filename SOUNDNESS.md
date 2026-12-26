@@ -3567,10 +3567,10 @@ From Shapella it also includes the beneficiary, by EIP-3651.
 For a creation the target address uses the sender's nonce before the transaction increments it.
 This initial set alone does not account for addresses that join during preparation.
 
-From Pectra, `mem_accessedAddresses_prepareFirstFrame_iff` (`Execution/Proofs/Transactions/Process.lean`) gives the exact set after successful preparation.
-`WarmAtFirstFrame` keeps the starting set for a creation.
+`mem_accessedAddresses_prepareFirstFrame_iff` (`Execution/Proofs/Transactions/Process.lean`) gives the exact set after successful preparation.
+`WarmAtFirstFrame` describes that set, which for a creation is the starting set.
 A call also warms the authorities recovered from tuples in scope.
-It then reads the recipient's code and warms the delegate that code names, if any.
+From Pectra, it then reads the recipient's code and warms the delegate that code names, if any.
 If two accepted tuples change the recipient's delegation, only the target named by the final code joins by this rule.
 The earlier target can still be warm for another reason.
 
