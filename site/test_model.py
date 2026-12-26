@@ -1,7 +1,11 @@
 """Tests of `model.py`: the statement of a theorem, the page that shows it, and the changes."""
 
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from unittest.mock import patch
 
 import model
 
@@ -96,6 +100,44 @@ class SkipDoc(unittest.TestCase):
 
     def test_no_doc(self) -> None:
         self.assertEqual(model.skip_doc("  def x := 1", 0), 2)
+
+
+class Source(unittest.TestCase):
+    TEXT = "def f (x : Nat) : Nat := x"
+
+    def source(self, ilean: dict[str, Any]) -> model.Source:
+        """The module `M` with the text above and the given `.ilean` record."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "M.lean").write_text(self.TEXT)
+            (root / "M.ilean").write_text(json.dumps(ilean))
+            with patch.object(model, "ROOT", root), patch.object(model, "ILEAN", root):
+                return model.Source("M")
+
+    def test_ilean_references_in_a_definition(self) -> None:
+        # A use without a parent declaration, or over two lines, gives no link.
+        nat_uses = [[0, 11, 0, 14, "f"], [0, 18, 0, 21, "f"], [0, 11, 0, 14], [0, 11, 1, 3, "f"]]
+        ilean = {
+            "version": 6,
+            "module": "M",
+            "decls": {"f": [0, 0, 0, len(self.TEXT), 0, 4, 0, 5]},
+            "references": [
+                [0, "Init.Prelude", "Nat"],
+                {"definition": None, "usages": nat_uses},
+                [1, "M", "_uniq.1"],
+                {"definition": [0, 7, 0, 8], "usages": [[0, 25, 0, 26, "f"]]},
+            ],
+        }
+        snippet = self.source(ilean).snippet("f", statement_only=False)
+        self.assertEqual(snippet["refs"], [[11, 14, "Nat"], [18, 21, "Nat"], [25, 26, None]])
+
+    def test_ilean_of_another_version_or_module_fails(self) -> None:
+        for version, module in [(5, "M"), (6, "N")]:
+            ilean = {"version": version, "module": module, "decls": {}, "references": []}
+            with self.subTest(version=version, module=module):
+                message = f"is version {version} of {module}, not version 6 of M"
+                with self.assertRaisesRegex(SystemExit, message):
+                    self.source(ilean)
 
 
 def decl(

@@ -218,15 +218,16 @@ def ileanPath (mod : Name) : System.FilePath :=
 
 /-- The declarations of a module, and the constants that it refers to, from its `.ilean` file. -/
 def readIlean (mod : Name) : IO (Array Name × Array Name) := do
-  let ilean ← IO.ofExcept <| Json.parse (← IO.FS.readFile (ileanPath mod))
-  let decls := (ilean.getObjValD "decls").getObj?.toOption.getD {}
-  let refs := (ilean.getObjValD "references").getObj?.toOption.getD {}
+  let ilean ← Server.Ilean.load (ileanPath mod)
+  -- Lean v4.37.0, Lean/Server/References.lean, `Ilean.version`; another module is stale.
+  unless ilean.module == mod && ilean.version == 6 do
+    throw <| IO.userError
+      s!"{ileanPath mod} is version {ilean.version} of {ilean.module}, not version 6 of {mod}."
   let mut used := #[]
-  for (key, _) in refs.toArray do
-    let some ident := (Json.parse key).toOption | continue
-    let some n := (ident.getObjValD "c" |>.getObjValD "n").getStr?.toOption | continue
-    used := used.push n.toName
-  return (decls.toArray.map (·.1.toName), used)
+  for (ident, _) in ilean.references do
+    if let .const _ name := ident then
+      used := used.push name.toName
+  return (ilean.decls.toArray.map (·.1.toName), used)
 
 /-- Write each item of an array as one line, computed in parallel by chunks. -/
 def writeLines (path : System.FilePath) (items : Array α) (f : α → IO (Option Json)) :
