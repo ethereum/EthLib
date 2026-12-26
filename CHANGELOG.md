@@ -188,8 +188,10 @@ Not yet released.
   LOGn charges before it checks for a static frame, so it fails out of gas in a static frame too, where the Yellow Paper halts by `Z` whatever the gas (Yellow Paper section 9.4.2, Exceptional Halting).
   No existing statement changes.
 
-- In Lean, a Gloas envelope range answer from the selected head of a reachable store agrees with the stored messages above the anchor.
-  `Store.Reachable.serveEnvelopesByRange_payloads` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the message at each such root and the four fields that agree.
+- In Lean, each item of a Gloas envelope range answer from the selected head of a reachable store has a stored message ([#7352](https://github.com/ethereum/EthLib/pull/7352)).
+  Above the anchor, the item agrees with that message.
+  Each item also names a full ancestor of the selected head.
+  `Store.Reachable.payloads_of_serveEnvelopesByRange` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the message at the root of each item, and above the anchor the four fields that agree.
   The anchor block must be no later than the anchor state.
   `Store.Reachable.ofBlock_eq_ok_of_payload` (new, same file) relates the current message to its block, except at the anchor.
   `Store.onExecutionPayloadEnvelope_payloads` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) gives the new message at the written root and keeps the messages at other roots.

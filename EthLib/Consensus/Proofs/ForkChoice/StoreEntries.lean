@@ -535,7 +535,7 @@ theorem onAttesterSlashing_payloads {checks : SignatureChecks}
     (gloas : .glamsterdam ≤ fork) : after.payloads gloas = store.payloads gloas :=
   (onAttesterSlashing_keeps slashed).2.2 gloas
 
-/-- An accepted envelope replaces the message at its root and keeps every other message. -/
+/-- An accepted envelope writes its message at its root and keeps every other message. -/
 theorem onExecutionPayloadEnvelope_payloads {checks : SignatureChecks}
     -- The sources, the Gloas fork bound, the signed envelope and the resulting store.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
@@ -546,7 +546,9 @@ theorem onExecutionPayloadEnvelope_payloads {checks : SignatureChecks}
     (root : Root) :
     -- At the root of the envelope the read returns its message, even on a second write.
     (after.payloads gloas)[root]? = if signed.message.beaconBlockRoot = root then
-      some signed.message else (store.payloads gloas)[root]? := by
+      some signed.message
+    -- At any other root the read is unchanged.
+    else (store.payloads gloas)[root]? := by
   obtain ⟨_, -, -, -, rfl⟩ := onExecutionPayloadEnvelope_ok accepted
   exact getElem?_insert_root
 

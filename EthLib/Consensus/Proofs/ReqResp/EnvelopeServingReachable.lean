@@ -11,13 +11,13 @@ import EthLib.Consensus.Proofs.ReqResp.ResponseReads
 
 From Gloas, the blocks from the anchor to a fork choice node give a list to serve envelopes from.
 
-The anchor state must not be before the anchor block.
-
 The payloads that are part of the chain are those of the full ancestors, verified below the node.
 
 The bids of the list link if the anchor state names hashes of the bid of the anchor block.
 
 An optimistic store with these blocks picks the same payloads if the bids and expected hash link.
+
+An envelope served from the selected head has a stored message, which it matches above the anchor.
 -/
 
 @[expose] public section
@@ -274,7 +274,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_
 
 /-! ## The messages in a range answer -/
 
-/-- Each stored message agrees with its block on the four response fields above the anchor. -/
+/-- Each stored message agrees with its block on the four response fields, except at the anchor. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -282,7 +282,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- Take a beacon block root and a payload envelope.
     {root : Root} {message : ExecutionPayloadEnvelope preset fork}
-    -- The map now holds this message at that root.
+    -- The store holds this message at that root.
     (held : (store.payloads gloas)[root]? = some message) :
     -- The store holds the corresponding block.
     ∃ block, store.blocks[root]? = some block ∧
@@ -320,9 +320,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
   | envelope earlier accepted ih =>
     rw [onExecutionPayloadEnvelope_payloads accepted] at held
     rw [(QuietStep.of_onExecutionPayloadEnvelope accepted).blocks]
-    split at held
+    split_ifs at held with same
     · -- At the written root use the new verification, even if the old payload was verified.
-      rename_i same
       subst root
       cases held
       obtain ⟨state, stored, -, verified, -⟩ := onExecutionPayloadEnvelope_ok accepted
@@ -337,8 +336,10 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
         (kept ▸ transition) verified
     · exact ih held
 
-/-- Above the anchor, each envelope served from the selected head agrees with the stored message. -/
-theorem _root_.EthLib.Consensus.Store.Reachable.serveEnvelopesByRange_payloads
+/-- Each envelope served from the selected head has a stored message.
+
+Above the anchor, the envelope agrees with that message. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.payloads_of_serveEnvelopesByRange
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- The anchor block is no later than the anchor state.
@@ -367,10 +368,10 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveEnvelopesByRange_payloads
         ∀ item ∈ answer,
           store.isAncestor head { root := item.beaconBlockRoot, payloadStatus := .full } =
             .ok true ∧
-          -- The anchor itself need not have passed a block transition.
-          (anchorBlock.slot < item.slot →
-            -- The store holds a message at the root of this item.
-            ∃ message, (store.payloads gloas)[item.beaconBlockRoot]? = some message ∧
+          -- The store holds a message at the root of this item.
+          ∃ message, (store.payloads gloas)[item.beaconBlockRoot]? = some message ∧
+            -- The anchor itself need not have passed a block transition.
+            (anchorBlock.slot < item.slot →
               -- The slot is that of the payload.
               item.slot = message.payload.slotNumber gloas ∧
               -- The message names this beacon block.
@@ -380,17 +381,14 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveEnvelopesByRange_payloads
               -- The block hash is that of the payload itself.
               item.blockHash = message.payload.blockHash) := by
   obtain ⟨anchorRoot, rooted, -⟩ := reachable.anchor_known
-  -- A successful head selection traces the head back to the justified checkpoint.
-  have descends := isAncestor_getHead selected
-  obtain ⟨_, justified⟩ := held_of_isAncestor descends
-  obtain ⟨_, found, -⟩ := slot_le_of_isAncestor justified descends
+  obtain ⟨_, found⟩ := getHead_known selected
   obtain ⟨committed, walked, read, -, -, full, -⟩ :=
     reachable.getAncestorRoots_committed (node := head) gloas anchorSlot rooted found
   refine ⟨anchorRoot, committed, rooted, walked, read, ?_⟩
   intro earliest request answer served item mem
   have picked := mem_chainPayloads_of_serveEnvelopesByRange served mem
   have ancestor := (full item.beaconBlockRoot).mp ⟨item, picked, rfl⟩
-  refine ⟨ancestor, fun above => ?_⟩
+  refine ⟨ancestor, ?_⟩
   -- A full head has its own verification rule, since it has no child on this chain.
   have verified : store.isPayloadVerified gloas item.beaconBlockRoot = true := by
     by_cases same : head = { root := item.beaconBlockRoot, payloadStatus := .full }
@@ -400,6 +398,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveEnvelopesByRange_payloads
   rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
     at verified
   obtain ⟨message, held⟩ := verified
+  refine ⟨message, held, fun above => ?_⟩
   obtain ⟨block, known, agrees⟩ := reachable.ofBlock_eq_ok_of_payload gloas held
   obtain ⟨_, lookup, entry⟩ := read item ((chainPayloads_sublist _ _).subset picked)
   rw [known, Option.some.injEq] at lookup
@@ -410,7 +409,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveEnvelopesByRange_payloads
     rw [fields, same] at above
     exact UInt64.lt_irrefl _ above
   have eq := Except.ok.inj (entry.symm.trans (agrees other))
-  exact ⟨message, held, ResponseEnvelope.mk.inj eq⟩
+  exact ResponseEnvelope.mk.inj eq
 
 /-! ## The payload chain of the optimistic store -/
 

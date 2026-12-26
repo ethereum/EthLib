@@ -37,39 +37,11 @@ theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
     (verified : store.isPayloadVerified gloas root = true) :
     -- The store knows a block at `root`.
     ∃ block, store.blocks[root]? = some block := by
-  -- The fact passes through each step that keeps the blocks and the payloads.
-  have kept {previous next : Store preset fork} (step : QuietStep previous next)
-      (same : next.payloads gloas = previous.payloads gloas)
-      (verified : next.isPayloadVerified gloas root = true)
-      (holds : previous.isPayloadVerified gloas root = true →
-        ∃ block, previous.blocks[root]? = some block) :
-      ∃ block, next.blocks[root]? = some block :=
-    step.blocks ▸ holds (by simpa only [isPayloadVerified, same] using verified)
-  induction reachable with
-  | anchor made =>
-    obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
-    simp [isPayloadVerified, (fields gloas).2.1] at verified
-  | tick _ ticked holds =>
-    exact kept (.of_onTick ticked) (onTick_payloads ticked gloas) verified holds
-  | block _ added holds =>
-    obtain ⟨block, found⟩ :=
-      holds (by simpa only [isPayloadVerified, onBlock_payloads added gloas] using verified)
-    exact ⟨block, onBlock_blocks_of_found added found⟩
-  | attestation _ attested holds =>
-    exact kept (.of_onAttestation attested) (onAttestation_payloads attested gloas) verified holds
-  | attesterSlashing _ slashed holds =>
-    exact kept (.of_onAttesterSlashing slashed) (onAttesterSlashing_payloads slashed gloas)
-      verified holds
-  | payloadAttestation _ voted holds =>
-    obtain ⟨_, _, same⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
-    exact kept (.of_onPayloadAttestationMessage voted) (by rw [same]) verified holds
-  | envelope earlier accepted holds =>
-    rw [(QuietStep.of_onExecutionPayloadEnvelope accepted).blocks]
-    rcases (onExecutionPayloadEnvelope_isPayloadVerified_iff accepted root).mp verified with
-      old | rfl
-    · exact holds old
-    · obtain ⟨_, held, -⟩ := onExecutionPayloadEnvelope_ok accepted
-      exact earlier.known_of_blockState held
+  rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
+    at verified
+  obtain ⟨_, held⟩ := verified
+  obtain ⟨block, found, -⟩ := reachable.ofBlock_eq_ok_of_payload gloas held
+  exact ⟨block, found⟩
 
 /-- From Fulu, each block of the store with blobs, but the anchor block, has valid sampled columns.
 
