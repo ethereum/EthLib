@@ -7,7 +7,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryReads
 /-!
 # Proofs: the history contract and BLOCKHASH
 
-We compare the parent hashes stored under [EIP-2935, Block processing][eip] with BLOCKHASH.
+The module compares the parent hashes stored under [EIP-2935, Block processing][eip] with BLOCKHASH.
 
 [Yellow Paper, Appendix H.2][yp] gives BLOCKHASH a window of 256 blocks.
 
@@ -94,8 +94,8 @@ theorem storage_of_reaches
     -- Each admitted transition on a reachable chain writes only its parent hash.
     (step : ∀ {c : BlockChain} {f : Fork} {b : Block f Transaction} {check : Bool} {s : State},
       start.Reaches allowed c → allowed c f b → stateTransition c b check = .ok s →
-      ∀ i, historyWords s i = if i = slot (b.header.number - 1) then U256.fromBeBytes b.header.parentHash
-        else historyWords c.state i)
+      ∀ i, historyWords s i = if i = slot (b.header.number - 1)
+        then U256.fromBeBytes b.header.parentHash else historyWords c.state i)
     -- The admitted transitions reach the chain before the current block.
     (run : start.Reaches allowed chain)
     -- The initial history is in order.

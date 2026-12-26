@@ -224,7 +224,7 @@ def TransactionApartWith (env : BlockEnvironment fork) (block : State.BlockState
 theorem goodAt_processMessageCall_of_all
     -- The code has a hash other than that of the empty code, and names no delegate.
     (hyp : CodeHyp code)
-    -- Each call that runs `code` at `address` keeps the invariant and the code.
+    -- Each call that runs the code keeps the invariant when its frames meet the predicate.
     {P : Evm fork Meter → Prop}
     (frames : FramesKeepCodeOn address code fork Meter Inv P)
     -- The predicate excludes a collision at each frame.

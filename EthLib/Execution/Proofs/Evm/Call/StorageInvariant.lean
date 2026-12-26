@@ -433,7 +433,7 @@ theorem runBurns_of_childGoodOn {caller child : Evm fork Meter} {message : Messa
   · exact hc.2.1
 
 omit [LawfulGasMeter Meter] in
-/-- A message that a runner ends as `CallGood` and `CreateGood` say has a certificate. -/
+/-- A message that a runner ends as a good call or creation has a certificate. -/
 theorem runBurns_of_childGood {caller child : Evm fork Meter} {message : Message fork}
     (hc : ChildRelByKind (CallGood address code Inv) (CreateGood address code Inv) caller
       message child) :
@@ -599,11 +599,11 @@ theorem goodAt_depositCode
 
 /-- Every call and creation that returns a frame keeps the invariant and the code of `address`.
 
-Each frame must meet a predicate that excludes collisions with the code. -/
+It holds for runs whose frames meet a predicate that excludes collisions with the code. -/
 theorem goodAt_processMessage_induction_of_reachesAll
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
-    -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
+    -- A frame that runs the code, whose reached frames meet the predicate, keeps both.
     (frames : FramesKeepCodeOn address code fork Meter Inv P)
     -- The predicate excludes a collision at each frame.
     (safe : ∀ r, P r → ¬Collides code r.output)

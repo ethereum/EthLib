@@ -85,9 +85,14 @@ private theorem response_of_mem (lt : q < block.header.number)
   simp [getHash, size, query, lt, within, readResult]
 
 /-- For written ancestors up to 256 blocks old the direct call returns the BLOCKHASH word. -/
-theorem Opening.response_eq_blockHash (written : parent.header.number ≤ q)
+theorem Opening.response_eq_blockHash
+    -- The run wrote the queried number.
+    (written : parent.header.number ≤ q)
+    -- It is within 256 blocks below the current block.
     (lt : q < block.header.number) (recent : block.header.number ≤ q + 256) :
-    directResponse state m sub paid = .ok (none, wordBytes (blockHash hashes block.header.number q)) := by
+    -- The call returns the BLOCKHASH word.
+    directResponse state m sub paid =
+      .ok (none, wordBytes (blockHash hashes block.header.number q)) := by
   have within : block.header.number ≤ q + HISTORY_SERVE_WINDOW := by
     unfold HISTORY_SERVE_WINDOW
     omega
@@ -114,9 +119,14 @@ theorem Opening.response_of_old
   rw [response_of_mem sub paid opening call same size query lt within, stored]
 
 /-- During the initial fill an unwritten number in range returns its initial word. -/
-theorem Opening.response_of_unwritten (before : q < parent.header.number)
+theorem Opening.response_of_unwritten
+    -- The number precedes the first write.
+    (before : q < parent.header.number)
+    -- It is within the 8191-block window.
     (lt : q < block.header.number) (within : block.header.number ≤ q + HISTORY_SERVE_WINDOW) :
-    directResponse state m sub paid = .ok (none, wordBytes (historyWords start.state (slot q))) := by
+    -- The call returns the initial word of its slot.
+    directResponse state m sub paid =
+      .ok (none, wordBytes (historyWords start.state (slot q))) := by
   rw [response_of_mem sub paid opening call same size query lt within,
     opening.unwritten q before lt within]
 
@@ -138,7 +148,7 @@ theorem Opening.response_during_fill
   rw [Opening.response_of_unwritten sub paid opening call same size query before lt
     (by unfold HISTORY_SERVE_WINDOW; omega), empty]
 
-/-- A current, future or evicted number gives a revert with no bytes and a zero opcode word. -/
+/-- A current, future or evicted number makes the call revert, and BLOCKHASH gives 0. -/
 theorem Opening.revert_of_not_mem
     (outside : ¬(q < block.header.number ∧ block.header.number ≤ q + HISTORY_SERVE_WINDOW)) :
     directResponse state m sub paid = .ok (some .revert, .empty) ∧

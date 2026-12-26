@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a direct EIP-2935 read in an accepted block agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
-  `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra until Glamsterdam.
-  It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.
+- In Lean, a direct EIP-2935 read from the state before a transaction of an accepted block agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
+  `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra and before Glamsterdam.
+  It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` (no frame or authorization creates other code with the hash of the history code) and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.
   The resulting `HistoryStorage.Opening` also shows that the state before each transaction keeps the history of the opening (`HistoryStorage.SameHistory`).
-  `Opening.response_eq_blockHash` (new, `Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) gives the returned bytes for a direct read from such a state in the block environment.
+  `HistoryStorage.Opening.response_eq_blockHash` (new, `Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) gives the returned bytes for a direct read from such a state in the block environment.
   The caller is not the system address and sends a 32-byte big-endian block number, no value, no authorizations and at least 5,000 gas.
   The call targets the history address for both code and storage, and its precompile table maps that address to itself.
   The same file covers older hashes through 8191 blocks, unwritten slots during activation and the revert outside the contract window.

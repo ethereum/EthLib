@@ -3346,21 +3346,21 @@ From Cancun onward, every slot at or above 16382 reads 0 in every state that a c
 
 ### History reads and BLOCKHASH
 
-From Pectra until Glamsterdam, `HistoryStorage.opening_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the contents of the history slots after the opening calls of an accepted block.
+From Pectra and before Glamsterdam, `HistoryStorage.opening_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the contents of the history slots after the opening calls of an accepted block.
 It starts from a chain with `HistoryOk` and the EIP-2935 code installed under its hash.
-Each block must pass its transition, have a number below `2^256` and meet `BlockApart` for that code.
-The ring bound alone permits another write to the slot of the parent.
+Each block must pass its transition, have a number below `2^256` and meet `BlockApart` for that code: no frame or authorization creates other code with its hash.
+The ring bound alone does not exclude a second write to the slot of the parent.
 So `NoOtherSystemWrite` excludes nonstatic calls by the system address at the history contract in the beacon call, transactions and request calls, including nested frames.
 It is an assumption: such a call needs code or a key at the system address.
 Ordinary reads are allowed.
 The state before each transaction keeps the code and storage of the opening (`SameHistory`).
 
-In block `n`, `Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
+In block `n`, `HistoryStorage.Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
 The direct call uses the block environment and a state with that code and storage.
 A caller other than the system address sends the block number in 32 big-endian bytes, no value and no authorizations, with at least 5,000 gas.
 The call targets the history address for both code and storage, and its precompile table maps that address to itself.
 
-The first active block writes only its parent hash.
+The first block of the run writes only its parent hash.
 An earlier number in range returns the initial word of its slot, zero if the slot started empty.
 BLOCKHASH still reads its own window during this fill.
 For written ancestors from `n - 257` through `n - 8191`, the call returns the hash and BLOCKHASH gives 0.

@@ -8,9 +8,10 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryWindow
 
 The opening call writes one slot, and the rest of the block keeps the resulting storage.
 
-Source: [EIP-2935, Block processing and Block hash history contract][history].
+Source: [EIP-2935, Block processing][processing] and [Block hash history contract][contract].
 
-[history]: https://eips.ethereum.org/EIPS/eip-2935#specification
+[processing]: https://eips.ethereum.org/EIPS/eip-2935#block-processing
+[contract]: https://eips.ethereum.org/EIPS/eip-2935#block-hash-history-contract
 -/
 
 @[expose] public section
@@ -284,7 +285,7 @@ structure Opening (start chain : BlockChain) (parent : RecentBlock)
     block.header.number ≤ q + HISTORY_SERVE_WINDOW →
       storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS (slot q) =
         historyWords start.state (slot q)
-  /-- The slot 8191 below the new parent now holds the new parent hash. -/
+  /-- The slot of the number 8191 below the parent holds the parent hash. -/
   overwritten : HISTORY_SERVE_WINDOW ≤ block.header.number - 1 →
     storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS
       (slot (block.header.number - 1 - HISTORY_SERVE_WINDOW)) =
@@ -310,7 +311,7 @@ theorem opening_of_reaches
     (adm : HistoryBlock chain fork block)
     -- Its transition succeeds.
     (tr : stateTransition chain block checkSeal = .ok post) :
-    -- The actual hashes and body give both windows, including the initial fill.
+    -- Some recent hashes and opening body meet every field of the opening.
     ∃ hashes body, Opening start chain parent block hashes body := by
   obtain ⟨-, hashes, body, hh, started, opened, before⟩ :=
     transition adm (installed_of_reaches run code) tr
