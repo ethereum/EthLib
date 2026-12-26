@@ -3568,14 +3568,14 @@ For a creation the target address uses the sender's nonce before the transaction
 This initial set alone does not account for addresses that join during preparation.
 
 From Pectra, `mem_accessedAddresses_prepareFirstFrame_iff` (`Execution/Proofs/Transactions/Process.lean`) gives the exact set after successful preparation.
-`FirstFrameAddress` keeps the starting set for a creation.
+`WarmAtFirstFrame` keeps the starting set for a creation.
 A call also warms the authorities recovered from tuples in scope.
 It then reads the recipient's code and warms the delegate that code names, if any.
 If two accepted tuples change the recipient's delegation, only the target named by the final code joins by this rule.
 The earlier target can still be warm for another reason.
 
-`mem_accessedAddresses_and_warm_of_firstFrameAddress` (`Execution/Proofs/Transactions/AccessListWarm.lean`) proves that every reached frame holds these addresses and prices each access as warm.
-Through BPO5, `processTransactionWith_inv_of_firstFrameAddresses` gives this guarantee at every observed step of a transaction that returns an output.
+`mem_accessedAddresses_and_warm_of_warmAtFirstFrame` (`Execution/Proofs/Transactions/AccessListWarm.lean`) proves that every reached frame holds these addresses and prices each access as warm.
+`processTransactionWith_inv_of_warmAtFirstFrame` gives this guarantee at every observed step of a transaction that returns an output, at both gas meters.
 This includes steps in nested calls and in callers that resume after a revert.
 The set can grow during execution.
 
@@ -3828,7 +3828,7 @@ It assumes that the authority holds no empty account before the first authorizat
 
 When the authorization fold succeeds, `mem_accessed_foldlM_applyAuthorization_iff` gives the input addresses plus exactly the authorities recovered from tuples in scope.
 A tuple is in scope if it names chain zero or the current chain and its nonce is below `2^64 - 1`.
-A wrong chain or failed recovery adds nothing.
+A tuple out of scope, or whose recovery fails, adds nothing.
 A refusal on code or current nonce leaves the recovered authority warm because [step 4](https://eips.ethereum.org/EIPS/eip-7702#behavior) precedes those checks.
 
 Real code is neither empty nor a delegation indicator.

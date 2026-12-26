@@ -642,7 +642,7 @@ theorem foldlM_applyAuthorization_keeps {address : Address} {code : ByteArray}
 /-- A tuple adds its recovered authority as soon as steps 1 to 3 of [EIP-7702][auth] pass.
 
 [auth]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
-private theorem mem_accessed_applyAuthorization_iff {address : Address}
+theorem mem_accessed_applyAuthorization_iff {address : Address}
     (h : applyAuthorization fork chainId done auth = .ok done') :
     address ∈ done'.accessed ↔ address ∈ done.accessed ∨
       authorizationInScope chainId auth = true ∧ recoverAuthority auth = some address := by

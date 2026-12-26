@@ -181,17 +181,20 @@ variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {chainId : Nat}
 /-- An address that starts warm or that a call warms under [EIP-7702][origination].
 
 [origination]: https://eips.ethereum.org/EIPS/eip-7702#transaction-origination -/
-def FirstFrameAddress (fork : Fork) (chainId : Nat) (recipient : Option Address)
+def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (recipient : Option Address)
     (state : State.TransactionState) (accessed : Std.ExtTreeSet Address)
     (meter : Meter) (paid : Std.ExtTreeSet Address) (auths : List Authorization)
     (address : Address) : Prop :=
   -- A creation keeps just the starting addresses.
   address ∈ accessed ∨ ∃ target, recipient = some target ∧
-    -- Step 4 of EIP-7702 warms the authority even if it refuses the tuple.
-    ((∃ auth ∈ auths, authorizationInScope chainId auth = true ∧
-        recoverAuthority auth = some address) ∨
-      -- Only the code of the recipient after all tuples decides which delegate joins.
-      ∃ done, applyAuthorizations fork chainId state accessed meter paid auths = .ok done ∧
+    -- A call counts only when all its tuples apply.
+    ∃ done, applyAuthorizations fork chainId state accessed meter paid auths = .ok done ∧
+      -- Step 4 of EIP-7702 warms the authority even if it refuses the tuple.
+      ((∃ auth ∈ auths, authorizationInScope chainId auth = true ∧
+          recoverAuthority auth = some address) ∨
+        -- Only the code of the recipient after all tuples decides which delegate joins.
+        --
+        -- Preparation resolves a delegate only from Pectra, as the theorems below assume.
         ∃ code, done.state.getAccountCode target = .ok code ∧ delegatedAddress code = some address)
 
 omit [LawfulGasMeter Meter] in
@@ -204,12 +207,12 @@ theorem mem_accessedAddresses_prepareFirstFrame_iff {first : FirstFrame fork Met
       .ok first) {address : Address} :
     -- Membership includes the starting set, the recovered authorities and the resolved delegate.
     address ∈ first.substate.accessedAddresses ↔
-      FirstFrameAddress fork chainId message.target state substate.accessedAddresses
+      WarmAtFirstFrame fork chainId message.target state substate.accessedAddresses
         (GasMeter.start message.gas message.reservoir : Meter) paid auths address := by
   cases target : message.target with
   | none =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps target prepared
-    simp only [FirstFrameAddress, reduceCtorEq, false_and, exists_false, or_false]
+    simp only [WarmAtFirstFrame, reduceCtorEq, false_and, exists_false, or_false]
     rfl
   | some recipient =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps target prepared
@@ -219,7 +222,7 @@ theorem mem_accessedAddresses_prepareFirstFrame_iff {first : FirstFrame fork Met
       rw [run.readOk] at read
       split at read <;> exact read
     -- Substitute the unique fold result and the code read from it.
-    simp only [FirstFrameAddress, Option.some.injEq, exists_eq_left', run.doneOk,
+    simp only [WarmAtFirstFrame, Option.some.injEq, exists_eq_left', run.doneOk,
       Except.ok.injEq, code]
     have fold := mem_accessed_foldlM_applyAuthorization_iff (address := address) run.doneOk
     refine run.result_of ?_ ?_
@@ -1526,7 +1529,9 @@ theorem processMessageCallWith_inv_of_firstFrameRuns
       cases rest
       exact runs first hp start (Or.inl hrun)
 
-/-- The first frame uses the transaction recipient and the state after the sender buys gas. -/
+/-- An observed run keeps an invariant that each run of its first frame keeps.
+
+Each such run may use the recipient, the state after the purchase of gas and the gas split. -/
 theorem runTransactionWith_inv_of_firstFrameInputs
     -- `inv` is the invariant, and `f` changes the state at each event of the run.
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
@@ -1551,6 +1556,8 @@ theorem runTransactionWith_inv_of_firstFrameInputs
       message.depth = 0 →
       -- It holds the execution gas of the transaction.
       message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
+      -- It holds the reservoir of state gas of the transaction, 0 before Glamsterdam.
+      message.reservoir = (allocateGas fork tx included.intrinsicGas lifted).reservoir →
       -- The first frame comes from the starting substate and the authorizations of the transaction.
       prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
         (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -1574,7 +1581,7 @@ theorem runTransactionWith_inv_of_firstFrameInputs
     (runs _ state target · ht (Base.mapError_ok_iff.mp bought)
       (by simp only [(target_transactionMessage hm).1])
       (by simp only [depth_transactionMessage hm])
-      (by simp only [gas_transactionMessage hm])) start hcall
+      (by simp only [gas_transactionMessage hm]) rfl) start hcall
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   cases run
@@ -1616,8 +1623,8 @@ theorem runTransactionWith_inv_of_firstFrameRuns
     -- The state after the run satisfies the invariant.
     inv r.2 :=
   runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles lifted
-    authorize authorizes (fun message state target first ht _ _ =>
-      runs message state target first ht) start run
+    authorize authorizes (fun message state target first ht _ _ depth gas _ =>
+      runs message state target first ht depth gas) start run
 
 /-- An observed run at every meter keeps an invariant that each run of its first frame keeps. -/
 theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)
