@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can apply the RPC theorems for valid views to the chain view of a reachable Engine node (`Node.valid_of_chainView`, new, `Engine/Proofs/Node/ValidView.lean`) ([#7379](https://github.com/ethereum/EthLib/pull/7379)).
+  The starting block must have its active fork, and its state must match the state root in its header.
+  The node must know no block under the starting block's parent hash.
+  The view is valid with or without the proof of work check, since every later block is from Paris.
+  `ancestors_eq_take_of_le` and `ancestors_parentHash_eq_take` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) relate walks of different fuel, and a walk to the walk from a parent.
+
 - In Lean, a timely payload stays in the chain of an honest proposal two slots after its block, whatever the proposer of the slot between does ([#7377](https://github.com/ethereum/EthLib/pull/7377), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.payload_included_of_next_slot_votes` (new, `Consensus/Proofs/ForkChoice/BuilderRevealNextSlot.lean`) says that the proposal builds on the block and its payload, or on a block of the slot between that does.
   It assumes that the heads of the honest voters of the slot between, and the head of the proposer, go through the block.

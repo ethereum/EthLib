@@ -246,6 +246,30 @@ private theorem blocks_of_ofAnchor {config : ChainConfig} {transition : Transiti
       subst h
       exact ⟨hash, _, rfl, rfl⟩
 
+/-- A node that starts from a block has the configuration it was given. -/
+private theorem config_of_ofAnchor {config : ChainConfig} {transition : TransitionConfiguration}
+    {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}
+    (h : Node.ofAnchor config transition anchor post total = some node) :
+    node.config = config := by
+  unfold ofAnchor at h
+  cases hh : anchor.header.hash with
+  | error e => simp [hh, Except.toOption] at h
+  | ok hash =>
+    cases hc : commitsToEmptyBody anchor
+    · simp [hh, hc, Except.toOption] at h
+    simp only [hh, hc, Except.toOption] at h
+    by_cases hp : anchor.fork < .paris
+    · by_cases hd : anchor.header.difficulty ≤ total
+      · simp only [hp, hd, ↓reduceIte, Option.bind_eq_bind, Option.bind_some,
+          Option.pure_def, Option.some.injEq] at h
+        subst h
+        rfl
+      · simp [hp, hd] at h
+    · simp only [hp, ↓reduceIte, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+        Option.some.injEq] at h
+      subst h
+      rfl
+
 /-- A node that starts from a block has valid parents, under the parent hash of that block. -/
 theorem validParents_of_ofAnchor {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}

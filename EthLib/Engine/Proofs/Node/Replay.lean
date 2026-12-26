@@ -48,16 +48,18 @@ theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfig
   cases hval
   unfold validRecord
   simp only [hb]
-  rcases hR hash _ state hb rfl with ⟨before, hs, r, hrun⟩ | ⟨hP, hT⟩
+  rcases hR hash _ state hb rfl with ⟨before, hs, -, hst⟩ | ⟨ha, -, hT⟩
   · -- The body runs again on the chain of its valid parent.
+    obtain ⟨r, hrun⟩ := runBody_of_stateTransition hst
     simp only at hs hrun
     simp only [hs, Execution.Rpc.BlockRecord.ofRun, hrun, bind, Except.bind, pure, Except.pure,
       Except.toOption, Option.isSome_some]
-  · -- The first block sits on the root hash, which the node does not know, and has no transaction.
+  · -- The block is the anchor, whose parent the node does not know, and has no transaction.
     have hNone : node.validPostState anchor.header.parentHash = none := by
       unfold Node.validPostState
       rw [hRoot]
-    simp only at hP hT
+    have hP := congrArg (fun b : RecentBlock => b.header.parentHash) ha
+    simp only [KnownBlock.toRecentBlock] at hP hT
     simp [hP, hNone, hT]
 
 /-- A node reached from a starting block has a chain view, under any network ID and trusted setup.
