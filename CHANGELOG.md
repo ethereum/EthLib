@@ -22,6 +22,7 @@ Not yet released.
   A storage range needs the storage root of an account checked at that pivot.
   Each download gives a part of the state there, or a range check gives a collision (`RangeDownload.partOf`, new, same file).
   The collision cases of the range checks and of the block access lists remain.
+  No existing statement changes.
 
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
