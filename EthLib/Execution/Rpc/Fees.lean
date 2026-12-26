@@ -75,15 +75,17 @@ namespace Percentile
 /-- Round a nonnegative ratio to the nearest integer, with ties to even (IEEE 754-2019 §4.3.1). -/
 def roundEven (n d : Nat) : Nat :=
   let q := n / d
-  -- The midpoint between q and q + 1 is (2q + 1) / 2.
+  -- Compare 2n with (2q + 1) d, which is 2d times the midpoint of q and q + 1.
   let mid := (2 * q + 1) * d
   if 2 * n < mid ∨ (2 * n = mid ∧ q % 2 = 0) then q else q + 1
 
-/-- Round n/d to 53 significant bits with a minimum spacing of one unit.
+/-- Round n/d to 53 significant bits, with a spacing of at least one unit of n/d.
 
 The exponent is unbounded above since no binary64 overflow occurs for block gas and p ≤ 100. -/
 def roundBinary (n d : Nat) : Nat :=
-  -- IEEE 754-2019 §§3.3, 3.6, Table 3.5. Keep the leading bit and the next 52 bits.
+  -- IEEE 754-2019 §§3.3, 3.6, Table 3.5.
+  --
+  -- Keep the leading bit and the next 52 bits.
   --
   -- Below the first normal number the spacing stays at one unit.
   let spacing := 2 ^ ((n / d).log2 - 52)
@@ -94,7 +96,7 @@ def units : Nat :=
   -- The least normal exponent is -1022 and the trailing significand has 52 bits.
   2 ^ (1022 + 52)
 
-/-- The percentile rounded to binary64, in units of 2^-1074. -/
+/-- The percentile rounded to binary64 (IEEE 754-2019 §5.12.2), in units of 2^-1074. -/
 def binaryUnits (p : Percentile) : Nat :=
   let n := p.num * units
   -- If 2n < 2^e, then n / 10^e rounds to zero without constructing the power of ten.
@@ -105,7 +107,9 @@ def binaryUnits (p : Percentile) : Nat :=
 [fees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml#L79-L88
 -/
 def gasThreshold (p : Percentile) (total : Nat) : Nat :=
-  -- IEEE 754-2019 §§4.3, 5.4.1. Round each operand and each operation to nearest, ties to even.
+  -- IEEE 754-2019 §§4.3, 5.4.1.
+  --
+  -- Round each operand and each operation to nearest, ties to even.
   --
   -- G is an integer, so its rounded value is still a whole number of gas units.
   let gas := roundBinary total 1
@@ -122,7 +126,7 @@ Return the last tip if no prefix reaches the threshold, or zero for an empty lis
 def tipAt (p : Percentile) (total before : Nat) (xs : List (Nat × Nat)) : Nat :=
   go (p.gasThreshold total) before xs
 where
-  -- Compute the threshold once for the entire walk in ascending order of tip.
+  -- Compute the threshold once for the whole walk.
   go (threshold : Nat) : Nat → List (Nat × Nat) → Nat
     | _, [] => 0
     | _, [(tip, _)] => tip

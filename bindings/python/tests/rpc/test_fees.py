@@ -366,6 +366,8 @@ def test_rewards_weighted_by_gas_used() -> None:
 )
 def test_rewards_binary64(total: int, low_gas: int, percentile: float, above: float) -> None:
     """The rounded product and quotient put two nearby percentiles on opposite sides of a tip."""
+    # Python floats are binary64, so they compute the threshold as the source specifies.
+    assert int(total * percentile / 100) == low_gas < int(total * above / 100)
     # INVALID consumes the whole gas limit of each call (Yellow Paper §8 and Appendix H.2).
     chain = _two_tip_chain(total - low_gas, low_gas, code="0xfe")
     receipts, reply = chain.serve(

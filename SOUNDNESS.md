@@ -10921,7 +10921,7 @@ The reader takes a reading where its sources leave a choice:
 
 The execution JSON-RPC API is the interface through which wallets, indexers and test suites read an execution node.
 EthLib follows commit [`074c220`](https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c) of `ethereum/execution-apis`, which is ahead of release `v1.0.0-beta.7`.
-Its fixtures come from that commit.
+Its fixtures come from that commit, and EthLib follows its rules.
 The definitions are in `Execution/Rpc/`, and the theorems in `Execution/Proofs/Rpc/`.
 
 An error carries `data` only where the source declares a schema for it, as the [error groups](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/README.md#error-data) require.
@@ -11578,7 +11578,8 @@ That gas is the growth of the cumulative gas of the receipts (`BlockRecord.map_g
 For a percentile `p` and the sum `G` of the receipt gas, the threshold is `G * p / 100`, truncated to an integer (`Percentile.gasThreshold`, `Execution/Rpc/Fees.lean`).
 The inputs, product and quotient round to binary64 in that order, with ties to even.
 When the threshold is at most `G` and the list of tips is nonempty, the reward is the first tip in ascending order whose cumulative gas reaches it (`BlockRecord.getElem_rewards_eq_first_reaching`, `Proofs/Rpc/Fees.lean`).
-If rounding puts the threshold above `G`, EthLib returns the last tip.
+For a percentile from 0 to 100, the threshold is at most `G` when `G * 100` is below 2^53 (`Percentile.gasThreshold_le_self`).
+The source does not cover a threshold above `G`, which rounding can give for a larger `G`; EthLib then returns the last tip.
 Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
 
@@ -11593,6 +11594,7 @@ The fee-history fork lies between the fork of the newest block and that fork (`B
 The two differ exactly when a fork after the fee-history fork activates by time at that second (`BlockRecord.feeHistoryFork_lt_submissionFork_iff`, `BlockRecord.submissionFork_mem_activations_of_lt`).
 The next base fee per blob gas uses the excess blob gas that the header rule gives to that block, under the blob schedule at the time of the newest block.
 A percentile is a JSON number from 0 to 100, and the list must strictly increase; otherwise the request gets `-32602`.
+Both checks compare the decimal numbers exactly, before any rounding to binary64.
 The range holds the blocks that the node has, so it is shorter than the count when the node holds fewer blocks, as the source allows.
 A count of 0 gives an empty range, whose oldest block follows the newest one, and an unknown newest block gets `-32001`.
 Before London the base fee is 0, so a tip is the whole gas price.

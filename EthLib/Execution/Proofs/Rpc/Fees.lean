@@ -316,6 +316,74 @@ theorem gasThreshold_mono {p q : Percentile} (hpq : p.lt q = true) (total : Nat)
   rw [Nat.mul_right_comm p.num, Nat.mul_right_comm q.num]
   exact Nat.mul_le_mul_right _ (Nat.le_of_lt hpq)
 
+/-- A value with at most 53 significant bits, times a power of two, rounds to itself. -/
+private theorem roundBinary_mul_pow {k : Nat} (hk : k < 2 ^ 53) (t : Nat) {d : Nat} (hd : 0 < d) :
+    roundBinary (k * 2 ^ t * d) d = k * 2 ^ t := by
+  -- The spacing divides the value, since its exponent is at most t.
+  have hdvd : 2 ^ ((k * 2 ^ t).log2 - 52) ∣ k * 2 ^ t := by
+    rcases Nat.eq_zero_or_pos k with rfl | hpos
+    · simp
+    have hne : k * 2 ^ t ≠ 0 := Nat.ne_of_gt (Nat.mul_pos hpos (Nat.pow_pos (by decide)))
+    have hlog : (k * 2 ^ t).log2 < 53 + t := (Nat.log2_lt hne).mpr (by
+      rw [Nat.pow_add]
+      exact Nat.mul_lt_mul_of_pos_right hk (Nat.pow_pos (by decide)))
+    exact Nat.dvd_mul_left_of_dvd (Nat.pow_dvd_pow 2 (by omega)) k
+  have hs : 0 < 2 ^ ((k * 2 ^ t).log2 - 52) := Nat.pow_pos (by decide)
+  simp only [roundBinary, Nat.mul_div_cancel _ hd]
+  generalize 2 ^ ((k * 2 ^ t).log2 - 52) = s at hdvd hs ⊢
+  obtain ⟨c, hc⟩ := hdvd
+  have hcd : k * 2 ^ t * d = c * (d * s) := by rw [hc]; ac_rfl
+  have hpos : 0 < d * s := Nat.mul_pos hd hs
+  -- The quotient is exactly c, strictly below the midpoint with c + 1.
+  have hmid : 2 * (c * (d * s)) < (2 * c + 1) * (d * s) := by
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+    omega
+  simp only [roundEven, hcd, Nat.mul_div_cancel _ hpos, hmid, true_or, ↓reduceIte]
+  rw [hc, Nat.mul_comm]
+
+/-- For a percentile up to 100 and a total below 2^53 / 100, the threshold is at most the total. -/
+theorem gasThreshold_le_self {p : Percentile} {total : Nat}
+    -- The percentile is at most 100, as the reader of the request checks.
+    (hp : p.num ≤ 100 * 10 ^ p.exponent)
+    -- The total times 100 is below 2^53, so binary64 holds it exactly.
+    (htotal : total * 100 < 2 ^ 53) :
+    p.gasThreshold total ≤ total := by
+  have hunits : units = 2 ^ (1022 + 52) := units.eq_1
+  have hten : 0 < 10 ^ p.exponent := Nat.pow_pos (by decide)
+  -- The percentile rounds to at most 100, which binary64 holds exactly.
+  have hbin : p.binaryUnits ≤ 100 * units := by
+    have h := roundBinary_mul_pow (k := 100) (by decide) (1022 + 52) hten
+    rw [← hunits] at h
+    rw [binaryUnits_eq, ← h]
+    apply roundBinary_mono
+    rw [Nat.mul_right_comm]
+    exact Nat.mul_le_mul_right _ (by simpa [Nat.mul_comm] using hp)
+  -- The total is exact in binary64.
+  have hgas : roundBinary total 1 = total := by
+    simpa using roundBinary_mul_pow (k := total) (by omega) 0 Nat.one_pos
+  simp only [gasThreshold, hgas]
+  -- The product is at most total * 100, also exact.
+  have hprod : roundBinary (total * p.binaryUnits) 1 ≤ total * 100 * units := by
+    have h := roundBinary_mul_pow htotal (1022 + 52) Nat.one_pos
+    rw [Nat.mul_one, ← hunits] at h
+    rw [← h]
+    apply roundBinary_mono
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left _ hbin
+  -- The quotient by 100 is at most the total, exact again.
+  have hquot : roundBinary (roundBinary (total * p.binaryUnits) 1) 100 ≤ total * units := by
+    have h := roundBinary_mul_pow (k := total) (by omega) (1022 + 52) (d := 100) (by decide)
+    rw [← hunits] at h
+    rw [← h]
+    apply roundBinary_mono
+    rw [Nat.mul_right_comm]
+    exact hprod
+  have hpos : 0 < units := by
+    have h := Nat.two_pow_pos (1022 + 52)
+    rwa [← hunits] at h
+  calc _ ≤ total * units / units := Nat.div_le_div_right hquot
+    _ = total := Nat.mul_div_cancel _ hpos
+
 end Percentile
 
 /-- For two or more entries, select the first tip or count its gas before the tail. -/
@@ -328,7 +396,7 @@ private theorem tipAt_cons_cons (p : Percentile) (total before tip gas : Nat) (b
 
 /-- The selected tip ends the first nonempty prefix to reach the integer gas threshold. -/
 theorem tipAt_eq_first_reaching {p : Percentile} {total : Nat}
-    -- The rounded threshold must be reachable even if the total loses precision in binary64.
+    -- The threshold is at most the total, as when p ≤ 100 and 100 times the total is below 2^53.
     (hp : p.gasThreshold total ≤ total) :
     -- Take any nonempty list, with the gas before it included in the total.
     ∀ {before : Nat} {xs : List (Nat × Nat)}, xs ≠ [] → total = before + (xs.map Prod.snd).sum →

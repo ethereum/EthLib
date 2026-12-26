@@ -3271,6 +3271,12 @@ Not yet released.
   After the count check passes, the error gives the first hash whose initial byte differs from `0x01` and its zero-based index.
   From Fusaka, a transaction with more than six blobs fails the count check before the version check.
 
+- In Lean, `tipAt_eq_first_reaching` (new, `Execution/Proofs/Rpc/Fees.lean`) identifies the tip at the integer gas threshold of a percentile ([#6202](https://github.com/ethereum/EthLib/pull/6202)).
+  For a nonempty list whose threshold is at most the total, the selected entry ends the first nonempty prefix whose gas, counted from the gas before the list, reaches the threshold.
+  The total is the gas before the list plus all the gas in it.
+  `BlockRecord.getElem_rewards_eq_first_reaching` (new, same file) states it for each reward of a block with a transaction and its receipt, where the gas starts at zero.
+  No existing statement changes.
+
 - In Lean, both decoders of the parameters of `engine_newPayloadV6` use `newPayloadParamsWithInclusionList` (new, `Engine/NewPayload.lean`) to decode the inclusion list once ([#6204](https://github.com/ethereum/EthLib/pull/6204)).
   `newPayloadParams_six_eq_map` (new, `Engine/Proofs/NewPayload.lean`): on every JSON input, the decoder of the payload checks gives what the other decoder gives without the list, so both give the same decoding errors.
 
@@ -7655,6 +7661,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- `eth_feeHistory` selects each reward at the integer gas threshold of its percentile ([#7354](https://github.com/ethereum/EthLib/pull/7354)).
+  For the gas `G` of the receipts and a percentile `p`, the threshold is `G * p / 100` in binary64 arithmetic, truncated (`Percentile.gasThreshold`, new, `Execution/Rpc/Fees.lean`).
+  With 84000 gas, 25.0001 percent gives a threshold of 21000, so it selects the tip of the transaction that uses the first 21000 gas.
+  The exact share, 21000.084, selected the next tip.
+  The threshold does not decrease as the percentile increases (`Percentile.gasThreshold_mono`, new, `Execution/Proofs/Rpc/Fees.lean`).
+  For a percentile up to 100, it is at most `G` when `G * 100` is below 2^53 (`Percentile.gasThreshold_le_self`, new, same file).
+  `tipAt` now walks the list with `tipAt.go`, so a proof that unfolds `tipAt` also unfolds `tipAt.go`.
+
 - In Lean, two theorems on included votes drop their one-fork hypothesis ([#7347](https://github.com/ethereum/EthLib/pull/7347)).
   Drop the `sameFork` argument of `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`).
   `Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) replaces its `same` and `altair` arguments with one proof that the first state of the run is at Altair or later.
@@ -7671,14 +7685,6 @@ Not yet released.
   Three theorems now require a proof that every draw position lies within both arrays.
   Pass it after `fits` to `balanceWeightedSearch_ok`.
   Pass it last to `balanceWeightedSearch_eq_searchOfVerdicts` and `evalWithAnswerFn_querySearch`.
-
-- `eth_feeHistory` now selects rewards at integer gas thresholds.
-  With 84000 gas, 25.0001 percent selects the tip at 21000 gas, where the exact share required 21000.084.
-  In Lean, use `p.gasThreshold total` (`Execution/Rpc/Fees.lean`) for the truncated binary64 result of `total * p / 100`.
-  As the percentile increases, the threshold never decreases (`Percentile.gasThreshold_mono`, new, `Execution/Proofs/Rpc/Fees.lean`).
-  The first-reaching theorems from [#6202](https://github.com/ethereum/EthLib/pull/6202) compare cumulative gas directly with that threshold.
-  For `tipAt_eq_first_reaching` and `BlockRecord.getElem_rewards_eq_first_reaching` (`Execution/Proofs/Rpc/Fees.lean`), replace the proof that the percentile is at most 100 with a proof that the threshold is at most the total gas.
-  When rounding puts it above the total, the last tip still applies.
 
 - EthLib builds with Lean v4.37.0, Mathlib `v4.37.0` and VCVio commit `72d5a06`, which pins PolyFun commit `82cc20d` ([#6778](https://github.com/ethereum/EthLib/issues/6778)).
   A Lean package that depends on EthLib moves to the same toolchain, Mathlib and VCVio.
