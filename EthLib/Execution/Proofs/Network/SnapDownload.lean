@@ -7,7 +7,7 @@ import EthLib.Execution.Proofs.State.Root
 /-!
 # Proofs: a node on snap/2 agrees with its last pivot on the ranges it checked
 
-Each download uses the root of its pivot, including the account that gives a storage root.
+Each download checks against the root of its pivot, also for the account that gives a storage root.
 
 The node may take several answers at one pivot and none at the next.
 
@@ -35,11 +35,14 @@ open EthLib.Serialization.Rlp (Item)
 
 Each case fixes the part, the addresses and slots it covers, and where a collision can occur.
 
-The last argument tests for that collision in the state of the pivot. -/
+The last argument tests for that collision in the state of the pivot.
+
+Codes are left free: the agreement below ignores them. -/
 inductive RangeDownload (root : Hash32) :
     State → (Address → Prop) → (Address → Bytes32 → Prop) → (State → Prop) → Prop
-  /-- The node writes nothing at this pivot. -/
-  | empty : RangeDownload root { accounts := ∅, storage := ∅, code := ∅ }
+  /-- The node writes no account and no word at this pivot. -/
+  | empty {code : Std.ExtTreeMap Hash32 ByteArray} :
+      RangeDownload root { accounts := ∅, storage := ∅, code := code }
       (fun _ => False) (fun _ _ => False) (fun _ => False)
   /-- The node takes the accounts at the listed addresses that the answer covers. -/
   | accounts {part : State} {addresses : List Address}
@@ -67,7 +70,8 @@ inductive RangeDownload (root : Hash32) :
         -- A collision must be at a covered address on the list.
         (fun state => ∃ data, stateEntries keccak256 state = .ok data ∧
           ∃ address ∈ addresses,
-            answer.Covers start (entries.getLast?.map (·.hash)) (keccak256 ⟨address.toArray⟩) ∧
+            answer.Covers start (entries.getLast?.map (·.hash))
+              (keccak256 ⟨address.toArray⟩) ∧
             CollidesInRange data root start (entries.filterMap fun entry =>
               (fullAccount entry.data).map fun value => (entry.hash, value))
               proof ⟨address.toArray⟩)
@@ -78,7 +82,7 @@ inductive RangeDownload (root : Hash32) :
       {roots : List Hash32} {start : Hash32} {slots ranges : List (List (RangeEntry ByteArray))}
       {proof : List ByteArray} {answer : RangeAnswer} {index : Nat}
       {range : List (RangeEntry ByteArray)}
-      -- A list can change storage without giving its new root, so check the account at this pivot.
+      -- A block access list gives no new storage root, so check the account at this pivot.
       (checked : verifyAccountRange root origin entries nodes = .ok accounts)
       -- The answer covers this address.
       (covered : accounts.Covers origin (entries.getLast?.map (·.hash))
@@ -134,7 +138,7 @@ theorem RangeDownload.partOf
     (download : RangeDownload root part account slot collision)
     -- The state has that root.
     (hroot : stateRoot keccak256 state = .ok root)
-    -- An absent account has no storage.
+    -- Assumed of the state, as on mainnet: an absent account holds no nonzero word.
     (absent : ∀ address key, state.getAccountOptional address = none →
       state.getStorage address key = 0) :
     -- The part agrees on the covered addresses and slots, unless a range gives a collision.
@@ -166,7 +170,7 @@ theorem RangeDownload.partOf
 /-! ## Along a run of blocks -/
 
 /-- An address without an account reads zero at every slot. -/
-private theorem storage_of_absent {state : State}
+private theorem getStorage_eq_zero_of_absent {state : State}
     (empty : EmptyAccountsHoldNoStorage
       { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ }) (address : Address) (key : Bytes32)
@@ -177,7 +181,7 @@ private theorem storage_of_absent {state : State}
     Std.ExtTreeMap.getElem?_empty, absent, Option.getD_none]
   exact ⟨rfl, rfl, rfl⟩
 
-/-- The pivot after a move has the root of that header and keeps absent accounts storage-free. -/
+/-- The pivot after a move has the root of its header, and only zero words at empty accounts. -/
 private theorem pivot_of_move
     -- The run through the block at position i, and the moves of the node.
     {first pivot : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
@@ -251,14 +255,15 @@ theorem agreesOn_snapSync_of_rangeDownload
     (hbals : List.Forall₂ (fun move entry => ∃ hFork : .glamsterdam ≤ entry.1,
       BlockAccessList.hash move.1 = .ok (entry.2.header.blockAccessListHash hFork)) moves blocks)
     -- Assumed of each block: a wiped account had a nonzero nonce, a code or no storage before it.
-    (hwipes : ∀ i fork (block : Block fork Transaction) before, blocks[i]? = some ⟨fork, block⟩ →
+    (hwipes : ∀ i fork (block : Block fork Transaction) before,
+      blocks[i]? = some ⟨fork, block⟩ →
       ChainRunTo first (blocks.take i) before →
       ∀ hashes output, recentHashes before.recent = .ok hashes →
         applyBody before.config (blockEnvironment before.config hashes block.header) block
           { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
             storageClears := ∅ } = .ok output →
         ∀ address ∈ output.block.storageClears, WipeAllowed before.state address)
-    -- The node trusts the root of its first pivot.
+    -- Assumed: the node trusts the root of its first pivot.
     (hroot : stateRoot keccak256 first.state = .ok root)
     -- The node starts with answers checked at that root.
     (start : RangeDownload root held (account 0) (slot 0) (collision 0))
@@ -266,7 +271,7 @@ theorem agreesOn_snapSync_of_rangeDownload
     (parts : ∀ i bal part entry, moves[i]? = some (bal, part) → blocks[i]? = some entry →
       RangeDownload entry.2.header.stateRoot part (account (i + 1)) (slot (i + 1))
         (collision (i + 1)))
-    -- Since EthLib applies each entry, the account of a slot comes before the slot, or with it.
+    -- EthLib applies every entry of a list, so the node takes a slot's account no later than it.
     (owned : ∀ i ≤ blocks.length, ∀ address key, slot i address key →
       ∃ j ≤ i, account j address) :
     -- Case 1: what the node downloaded at some block is as in the state of the last pivot.
@@ -281,20 +286,21 @@ theorem agreesOn_snapSync_of_rangeDownload
         ChainRunTo first (blocks.take i) before ∧
         -- That list and the one that the block built on `before` are a Keccak-256 collision.
         CollidesWithBuilt before block bal) ∨
-      -- Case 3: the blocks through one of the downloads lead to this pivot.
+      -- Case 3: the first `i` blocks lead to a pivot where a download was checked.
       ∃ i ≤ blocks.length, ∃ pivot, ChainRunTo first (blocks.take i) pivot ∧
         -- A range checked there gives a Keccak-256 collision in that state.
         collision i pivot.state := by
   -- Outside the range collisions, each checked download is a part at its own pivot.
   rw [← or_assoc]
   refine Classical.or_iff_not_imp_right.mpr fun intact => ?_
-  have initial := (start.partOf hroot (storage_of_absent noStorage)).resolve_right
+  have initial := (start.partOf hroot (getStorage_eq_zero_of_absent noStorage)).resolve_right
     fun found => intact ⟨0, Nat.zero_le _, first, .nil _, found⟩
   refine agreesOn_snapSync run noEmpty noStorage hcode hdelegations hbals hwipes initial ?_ owned
   intro i bal part pivot found steps
   obtain ⟨entry, atBlock, checked, empty⟩ := pivot_of_move noStorage hbals found steps
   have download := parts i bal part entry found atBlock
-  exact (download.partOf checked (storage_of_absent empty)).resolve_right fun collision =>
-    intact ⟨i + 1, (List.getElem?_eq_some_iff.mp atBlock).1, pivot, steps, collision⟩
+  exact (download.partOf checked (getStorage_eq_zero_of_absent empty)).resolve_right
+    fun collision =>
+      intact ⟨i + 1, (List.getElem?_eq_some_iff.mp atBlock).1, pivot, steps, collision⟩
 
 end EthLib.Execution.Network

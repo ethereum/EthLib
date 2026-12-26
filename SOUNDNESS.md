@@ -15357,6 +15357,7 @@ Such an answer has the first entries from the requested hash on, with the proofs
 If no key follows, it has only the proof of the requested hash (`verifyAccountRange_complete_nil` and `verifyStorageRanges_complete_nil`, same file).
 It can also be a whole trie with no proof (`verifyAccountRange_whole` and `verifyStorageRanges_whole`, same file).
 The parts of several answers at one pivot, written one over the other, are one part of the state (`partOf_writePart`, `Execution/Proofs/Network/SnapSync.lean`).
+`verifyAccountRange_sound` and `verifyStorageRanges_sound` (`Execution/Proofs/Network/SnapRangeBinding.lean`) are about every hash, so they also cover an entry under a hash of no known address.
 
 A node on snap/2 that checks its downloads agrees with its last pivot on the accounts and slots they cover (`agreesOn_snapSync_of_rangeDownload`, `Execution/Proofs/Network/SnapDownload.lean`).
 A Keccak-256 collision can occur in a range check or between the supplied list and the list its block built.
@@ -15371,10 +15372,9 @@ Each storage range uses the storage root of an account in an AccountRange answer
 The node may already hold the account and need only its storage root.
 For example, at pivot P the node downloads account A and the word 7 at slot 5 of A.
 The checked list for P+1 writes 9 there.
-Outside a collision, the node and the state at P+1 now agree on 9 even if the node downloads nothing at P+1.
+Outside a collision, the node and the state at P+1 agree on 9 even if the node downloads nothing at P+1.
 The list gives no new storage root, so the account answer at P alone cannot justify another download of slots at P+1.
 Outside the range collisions, each download gives the part that `agreesOn_snapSync` needs (`RangeDownload.partOf`, same file).
-`verifyAccountRange_sound` and `verifyStorageRanges_sound` (`Execution/Proofs/Network/SnapRangeBinding.lean`) are about every hash, so they also cover an entry under a hash of no known address.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 
