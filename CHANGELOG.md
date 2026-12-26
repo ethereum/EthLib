@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a client can check gas admission for consecutive groups of transactions ([#7370](https://github.com/ethereum/EthLib/pull/7370)).
+  A run of the access-list model passes the gas checks in order (`admitted_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
+  Results that each pass on their own starting state with the full block budgets then pass in order exactly when the combined summary fits (`exists_admittedInOrder_flatten_iff`, new, same file).
+  The summary keeps the block charges and the largest reservations including earlier charges.
+  Grouping preserves both (`GasSummary.combine_assoc` and `GasSummary.ofList_flatten`, new, same file).
+  With initial counts within the limits, `admittedInOrder_iff` (new, same file) also gives the final execution, state and blob gas counts.
+
 - In Lean, a weighted selection that shuffles each draw equals the selection in turn over the candidates shuffled once in advance.
   When each candidate names a validator and the shuffle of all positions succeeds, the shuffled selection equals the unshuffled one over the shuffled list (`computeBalanceWeightedSelection_eq_preshuffled`, new, `Consensus/Proofs/PayloadTimeliness.lean`).
   The proposer draw before Gloas is the search in turn over the shuffled candidates, errors included (`computeProposerIndex_eq_preshuffled`, new, `Consensus/Proofs/Accessors.lean`).
@@ -41,13 +48,6 @@ Not yet released.
   The halt needs no assumption that the state holds the code.
   `extcodecopyStep_eq_outOfGas_iff` (new, same file) proves that the step fails out of gas exactly below that cost.
   From Glamsterdam the run uses the meter of EIP-8037, which `extcodecopyStep_of_gasLeft_lt` already covers.
-
-- In Lean, from Glamsterdam, a client can check gas admission for consecutive groups of transactions.
-  Each transaction must pass on its own starting state with the full block budgets.
-  The transactions then pass in order exactly when the combined summary fits (`exists_admitted_flatten_iff`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
-  The summary keeps the block charges and the largest reservations including earlier charges.
-  Grouping preserves both (`GasSummary.combine_assoc` and `GasSummary.ofList_flatten`, new, same file).
-  With initial counts within the limits, `admitted_iff` (new, same file) also gives the final execution, state and blob gas counts.
 
 - In Lean, from Glamsterdam, a client can validate successive blocks from their access lists and use its own state after each block.
   The blocks pass in order with the same final reads, or the proof identifies a block with colliding codes and the client run before it (`AccessListRunTo.chainRunTo_or_codesCollideInBlock`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7353](https://github.com/ethereum/EthLib/pull/7353)).
