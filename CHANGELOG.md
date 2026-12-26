@@ -246,7 +246,7 @@ Not yet released.
 - In Lean, `Run.chargedWithdrawal_of_queue_position` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) locates the block that charges an entry of the initial queue of builder withdrawals, its offset in the list that the block records for the next payload, and its withdrawal index ([#7350](https://github.com/ethereum/EthLib/pull/7350), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   The run stays within one fork, Gloas or later.
   Enough blocks must build on a full parent to reach the entry in the initial queue.
-  The index is the start index plus every withdrawal charged before this one along the run, including sweeps.
+  The index is the start index plus the number of withdrawals charged before this one along the run, including sweeps.
   No existing statement changes.
 
 - In Lean, along a run within one fork, Gloas or later, the front entries of the queue of builder withdrawals are charged once enough blocks build on a full parent ([#7305](https://github.com/ethereum/EthLib/pull/7305), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).

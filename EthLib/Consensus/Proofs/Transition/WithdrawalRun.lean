@@ -1149,9 +1149,11 @@ theorem Run.chargedWithdrawal_of_queue_position
     (queued : (first.builderPendingWithdrawals gloas).data.toList[i]? = some pending)
     -- Enough blocks build on a full parent to reach that position.
     (enough : i < (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount) :
-    -- The charging step splits the given run into a prefix and a suffix.
-    ∃ (x y : ForkedBeaconState preset) (pre : Run config checks { fork, state := first } x)
-      (step : Step config checks x y) (post : Run config checks y { fork, state := last }),
+    -- The charging step splits the given run into a prefix and a suffix, all in the same fork.
+    ∃ (x y : BeaconState preset fork)
+      (pre : Run config checks { fork, state := first } { fork, state := x })
+      (step : Step config checks { fork, state := x } { fork, state := y })
+      (post : Run config checks { fork, state := y } { fork, state := last }),
       run = (pre.snoc step).append post ∧
       -- The quotient counts the earlier blocks on a full parent.
       pre.fullParentCount = i / (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) ∧
@@ -1162,7 +1164,7 @@ theorem Run.chargedWithdrawal_of_queue_position
           some w ∧
         -- The withdrawal names the builder, recipient and amount of the entry.
         PaysBuilderPendingWithdrawal w pending ∧
-        -- The index adds each earlier withdrawal of the run, sweeps included, to the start index.
+        -- The start index, plus each withdrawal of earlier steps (sweeps included), plus the offset.
         w.index.toNat = nextWithdrawalIndexOrZero { fork, state := first } +
           (pre.stepList Step.chargedWithdrawals).length +
             i % (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) := by
@@ -1172,7 +1174,14 @@ theorem Run.chargedWithdrawal_of_queue_position
     Nat.pos_of_mul_pos_right (Nat.lt_of_le_of_lt (Nat.zero_le i) enough)
   have reached : i / capacity < run.fullParentCount :=
     (Nat.div_lt_iff_lt_mul positive).mpr (by rw [Nat.mul_comm]; exact enough)
-  obtain ⟨x, y, pre, step, post, split, count, full⟩ := run.split_onFullParent reached
+  obtain ⟨⟨before, x⟩, ⟨after, y⟩, pre, step, post, split, count, full⟩ :=
+    run.split_onFullParent reached
+  -- The forks along a run never decrease, so both ends of the step are in the same fork.
+  obtain rfl : before = fork := Fork.ctorIdx_injective (Nat.le_antisymm
+    (Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps))
+    (fork_le_of_chainSteps pre.chainSteps))
+  obtain rfl : after = before := Fork.ctorIdx_injective (Nat.le_antisymm
+    (fork_le_of_chainSteps post.chainSteps) step.chainStep.fork_le)
   refine ⟨x, y, pre, step, post, split, count, full, ?_⟩
   -- Find the entry in the charged prefix before reading its index.
   suffices located : ∃ w, step.chargedWithdrawals[i % capacity]? = some w ∧
@@ -1187,10 +1196,7 @@ theorem Run.chargedWithdrawal_of_queue_position
     exact Option.some.inj indices
   cases step with
   | slot => simp [Step.onFullParent] at full
-  | @block f before after engine signed due ok =>
-    -- The fork stays the same at this step, since forks along a run never decrease.
-    obtain rfl : f = fork := Fork.ctorIdx_injective (Nat.le_antisymm
-      (fork_le_of_chainSteps post.chainSteps) (fork_le_of_chainSteps pre.chainSteps))
+  | block engine signed due ok =>
     simp only [Step.onFullParent, gloas, ↓reduceDIte, decide_eq_true_eq] at full
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     obtain ⟨more, -, paid, within, pays⟩ :=
