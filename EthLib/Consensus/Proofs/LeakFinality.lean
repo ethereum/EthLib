@@ -14,7 +14,7 @@ Then two epochs whose blocks hold the voters' votes, less a missed set each, fin
 
 The votes of the last slot of an epoch reach only the next epoch, so its committees are missed.
 
-Other validators can be slashed meanwhile, if the voters' stake also covers that slashed stake.
+Other validators can be slashed meanwhile, if the voters' stake also covers twice that stake.
 
 For the leak, see [Gasper §8.7](https://arxiv.org/pdf/2003.03052v3#page=31).
 -/
@@ -112,7 +112,7 @@ include altair bands biasPos quotientPos aligned driftParameters caps twoSlots r
   genesis lead epochRun sameEpoch lastSlot late rootOk missedLe included advanced nextRun nextSame
   nextLastSlot nextRootOk nextMissedLe nextIncluded nextAdvanced unslashed activeBefore
 
-/-- The votes finalize if one allowance bounds the newly slashed stake at both epoch ends. -/
+/-- Unless the leak stops or finality advances, the votes finalize despite bounded new slashings. -/
 theorem finalized_of_leakRun_included_of_newlySlashedStake
     -- From Gloas, `nextLast` has at most `2^40` validators, so no index has the builder flag.
     (room : .glamsterdam ≤ nextLast.fork → nextLast.state.validators.data.size ≤ 2 ^ 40)
@@ -120,9 +120,9 @@ theorem finalized_of_leakRun_included_of_newlySlashedStake
     {high : ℕ} (window : (getCurrentEpoch nextLast.state).toNat ≤ high + 1)
     -- The guard of the drift, with the Gloas flag of the window, holds at the run's end and `high`.
     (guard : forkGuardAt config ⟨fork, states epochs⟩ high)
-    -- At the end of the first epoch, the newly slashed stake since the leak is at most `extra`.
+    -- At the end of the first epoch, the stake slashed since the leak run is at most `extra`.
     {extra : ℕ} (firstBound : newlySlashedStake ⟨fork, states epochs⟩ last ≤ extra)
-    -- At the end of the next epoch, the same bound holds, still counted from the leak.
+    -- At the end of the next epoch, the same bound holds, still from the end of the leak run.
     (nextBound : newlySlashedStake ⟨fork, states epochs⟩ nextLast ≤ extra)
     -- At the run's end, the voters' stake covers twice the absent count times the threshold.
     (strong : 2 * absents.length * threshold +
@@ -228,9 +228,9 @@ theorem finalized_of_leakRun_included_of_slashingNames
         -- It must also cover the stake margin of the window and three times `removed`.
         forkStakeMargin config ⟨fork, states epochs⟩ high + 3 * removed +
         -- The test doubles active stake, so each validator a slashing names costs twice the cap.
-        2 * (((lead.proposerNamed ∪ lead.attesterNamed).card +
-            (epochRun.proposerNamed ∪ epochRun.attesterNamed).card +
-            (nextRun.proposerNamed ∪ nextRun.attesterNamed).card) *
+        2 * (((lead.proposerNamed ∪ lead.attesterNamed) ∪
+            (epochRun.proposerNamed ∪ epochRun.attesterNamed) ∪
+            (nextRun.proposerNamed ∪ nextRun.attesterNamed)).card *
           preset.largestEffectiveBalance) ≤
       stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
     -- Either some visited state of the leak run does not leak.
@@ -251,19 +251,13 @@ theorem finalized_of_leakRun_included_of_slashingNames
     genesis caps
   rw [Run.proposerNamed_union_attesterNamed_append, Run.proposerNamed_union_attesterNamed_append,
     Run.proposerNamed_union_attesterNamed_append, slotStep, Finset.empty_union] at nextBound
-  -- Each union counts at most the sum of its parts.
-  have firstCard := Finset.card_union_le (lead.proposerNamed ∪ lead.attesterNamed)
-    (epochRun.proposerNamed ∪ epochRun.attesterNamed)
-  have nextCard := Finset.card_union_le
-    ((lead.proposerNamed ∪ lead.attesterNamed) ∪
-      (epochRun.proposerNamed ∪ epochRun.attesterNamed))
-    (nextRun.proposerNamed ∪ nextRun.attesterNamed)
   exact finalized_of_leakRun_included_of_newlySlashedStake altair bands biasPos quotientPos
     aligned driftParameters caps twoSlots run covered shared genesis lead epochRun sameEpoch
     lastSlot late rootOk missedLe included advanced nextRun nextSame nextLastSlot nextRootOk
     nextMissedLe nextIncluded nextAdvanced unslashed activeBefore room window guard
-    (firstBound.trans (Nat.mul_le_mul_right _ (by omega)))
-    (nextBound.trans (Nat.mul_le_mul_right _ (by omega))) strong
+    -- The validators named up to the first epoch end are among those named through the next.
+    (firstBound.trans (Nat.mul_le_mul_right _ (Finset.card_le_card Finset.subset_union_left)))
+    nextBound strong
 
 /-- **Finality resumes after a leak**, unless it stops, once two epochs include most votes. -/
 theorem finalized_of_leakRun_included

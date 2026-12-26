@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, finality still resumes after an inactivity leak when other validators are slashed meanwhile, if the voters' stake also covers that slashed stake (`finalized_of_leakRun_included_of_newlySlashedStake`, new, `Consensus/Proofs/LeakFinality.lean`) ([#7345](https://github.com/ethereum/EthLib/pull/7345), leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+- In Lean, finality still resumes after an inactivity leak when other validators are slashed meanwhile, if the voters' stake also covers twice that stake (`finalized_of_leakRun_included_of_newlySlashedStake`, new, `Consensus/Proofs/LeakFinality.lean`) ([#7345](https://github.com/ethereum/EthLib/pull/7345), leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   It replaces the premise of `finalized_of_leakRun_included` that no validator active at either epoch end becomes slashed with twice a bound on the newly slashed active stake (`newlySlashedStake`, new, `Consensus/Proofs/StakeMovement.lean`).
-  `finalized_of_leakRun_included_of_slashingNames` (new, same file) takes as that bound the validators that the slashings of the runs to the two epochs name, each at the largest effective balance (`newlySlashedStake_le_card_named`, new, `Consensus/Proofs/StakeMovement.lean`).
+  `finalized_of_leakRun_included_of_slashingNames` (new, `Consensus/Proofs/LeakFinality.lean`) takes as that bound the validators that the slashings of the runs to the two epochs name, each at the largest effective balance (`newlySlashedStake_le_card_named`, new, `Consensus/Proofs/StakeMovement.lean`).
   `activeStake_le_add_referenceGain_add_newlySlashedStake` and `quorum_of_stakeMarginWith_add_newlySlashedStake` (new, same file) charge that stake in the drift of active stake and in the quorum.
   `Run.proposerNamed_union_attesterNamed_append` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) splits the named validators of two runs in sequence.
   No existing statement changes.

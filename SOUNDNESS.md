@@ -6707,7 +6707,8 @@ It must be active at the end of the leak run and unslashed at the end of `e + 1`
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
 That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing of a validator active at the end of `e` or of `e + 1` voids the premise.
 `finalized_of_leakRun_included_of_newlySlashedStake` (same file) drops it.
-Instead, the voters' stake must also cover twice a bound on the stake active and newly slashed at the end of `e` and of `e + 1`, counted from the end of the leak run (`newlySlashedStake`).
+Instead, the voters' stake must also cover twice a bound on the newly slashed stake (`newlySlashedStake`).
+At the end of `e` and of `e + 1`, that is the stake active and slashed there but not slashed at the end of the leak run.
 `finalized_of_leakRun_included_of_slashingNames` (same file) takes as that bound the validators that the slashings of the runs to `e` and through `e + 1` name, each at the largest effective balance of the preset.
 For an attester slashing it counts the validators in both attestations, not every signer of the first.
 The charge is not tight: a validator active at the end of the leak run already counts in the active stake there, and the mainnet cap of 2048 ETH applies before Electra too.
