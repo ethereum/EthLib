@@ -7802,6 +7802,14 @@ Not yet released.
 - `accountRangeOfState_ok` (`Execution/Proofs/Network/SnapServing.lean`) takes the state explicitly and no longer assumes that it has a root ([#7364](https://github.com/ethereum/EthLib/pull/7364)).
   Drop the root argument from callers.
 
+- In Lean, an Engine node stores the builder's blobs, commitments and proofs with the first build under a payload ID.
+  `BuildChoices` (`Engine/BuildPayload.lean`) gains a `bundle` field that defaults to an empty bundle.
+  Use named fields or pass a fourth argument to the constructor, and add a fourth field to positional patterns.
+  `BlobsBundle` moves from `Engine/GetPayload.lean` to `Engine/BuildPayload.lean` and remains available through the original import.
+  `Node.getPayloadStep_of_buildPayloadOnChain` (new, `Engine/Proofs/Node/Proposal.lean`) gives the ordered bundle or its validation error from version 3, for a fresh ID and a build that fits the response.
+  Versions 3 and 4 return one proof per blob and version 5 returns 128 cell proofs per blob.
+  The build's requests pass the check for their fork (`requestsFitFork_of_buildPayload`, new, `Engine/Proofs/BuildPayload.lean`).
+
 - `eth_feeHistory` selects each reward at the integer gas threshold of its percentile ([#7354](https://github.com/ethereum/EthLib/pull/7354)).
   For the gas `G` of the receipts and a percentile `p`, the threshold is `G * p / 100` in binary64 arithmetic, truncated (`Percentile.gasThreshold`, new, `Execution/Rpc/Fees.lean`).
   With 84000 gas, 25.0001 percent gives a threshold of 21000, so it selects the tip of the transaction that uses the first 21000 gas.

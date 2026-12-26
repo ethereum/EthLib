@@ -44,15 +44,6 @@ open EthLib.Serialization.JsonRpc
     (dataJson fixedBytes paramsArray fields hasExactly field array bytes
   quantity quantityJson listJson bool)
 
-/-- The blobs, commitments and proofs of the payload's network blob transactions, in order. -/
-structure BlobsBundle where
-  /-- One blob per versioned hash. -/
-  blobs : List Blob
-  /-- One commitment per blob. -/
-  commitments : List KZGCommitment
-  /-- One proof per blob, or per cell from Fusaka. -/
-  proofs : List KZGProof
-
 /-- Join the sidecars of the network transactions in payload order. -/
 def BlobsBundle.ofNetwork (transactions : List NetworkBlobTransaction) : BlobsBundle :=
   { blobs := transactions.flatMap (·.blobs)

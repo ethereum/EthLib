@@ -375,7 +375,7 @@ def forkchoiceUpdatedStep (node : Node) (version : Nat) (params : Json) :
   -- Otherwise the update runs on the validated node.
   else node.forkchoiceUpdatedOnValidatedHead version params
 
-/-- What the builder of a node chooses for the attributes of a build: its choices and transactions.
+/-- The builder gives the choices, including the blobs bundle, and the transactions of a build.
 
 The transactions are in the form of an execution payload.
 
@@ -400,9 +400,13 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
         let (choices, transactions) := builder decoded
         match buildPayloadOnChain (node.chainAt state.headBlockHash post) version decoded choices
             transactions with
-        -- The stored build has no blobs and does not ask to override an external builder.
         | .ok ⟨fork, built⟩ =>
-          { node with builds := (id, ⟨fork, built, ⟨[], [], []⟩, false⟩) :: node.builds }
+          -- `engine_getPayloadV3`, steps 2 to 4, and later versions check the bundle on retrieval.
+          --
+          -- Step 5 of version 3 recommends no override without a heuristic.
+          let stored : StoredPayload :=
+            { fork, built, bundle := choices.bundle, shouldOverrideBuilder := false }
+          { node with builds := (id, stored) :: node.builds }
         -- The node stores nothing when the build fails, so a request for that ID then fails too.
         | .error _ => node
       | _, _ => node

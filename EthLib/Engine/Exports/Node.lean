@@ -40,7 +40,9 @@ def responseJson (answer : Except EngineError Json) : Json :=
 Its target gas limit, which counts only before Glamsterdam, is 30000000, a choice of this export.
 -/
 def exportBuilder : Node.Builder := fun attributes =>
-  (⟨attributes.2.suggestedFeeRecipient, ByteArray.empty, 30000000⟩, [])
+  ({ feeRecipient := attributes.2.suggestedFeeRecipient
+     extraData := ByteArray.empty
+     targetGasLimit := 30000000 }, [])
 
 /-- The response to a request on a node, and the node after it.
 
