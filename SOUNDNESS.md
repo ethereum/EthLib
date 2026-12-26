@@ -8372,10 +8372,10 @@ With a configured terminal block hash, the block must be of the slot of the stat
 Without one, the fork choice must look blocks up in the same chain, and its hashes must differ.
 `validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the merge check of the fork choice.
 Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) from consensus-specs PR 5952.
-So the fork choice accepts each terminal block that the search of the guide returns.
-No network that EthLib configures gets another verdict on this path.
-Sepolia configures a terminal block hash, which is checked first, and Hoodi starts merged, so it runs no merge check.
-The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it.
+So, under its hypotheses, `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` covers each terminal block that the search of the guide returns, one whose parent hash is zero included.
+On every network that EthLib configures, the check accepts and refuses the same blocks as before.
+Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
+The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
 No theorem covers the payload that the execution layer builds, or the safe and finalized blocks, which come from the fork choice.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.

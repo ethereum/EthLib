@@ -106,7 +106,7 @@ def validateMergeBlock (config : Config) (powBlock : Hash32 → Option PowBlock)
     return
   -- Otherwise the block of the parent hash is known.
   let some terminal := powBlock parentHash | throw (.unknownPowBlock parentHash)
-  -- A block whose parent hash is zero is the genesis of its chain, and has no parent.
+  -- Not in EIP-3675: a block whose parent hash is zero is the genesis of its chain, with no parent.
   --
   -- It is terminal when it reaches the terminal total difficulty.
   if terminal.parentHash = ZERO_HASH then
