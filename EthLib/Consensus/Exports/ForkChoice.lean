@@ -155,9 +155,13 @@ def invalidStatuses : List String := ["INVALID", "INVALID_BLOCK_HASH"]
 
 /-- Replay a fork choice case and read the store after each number of completed steps.
 
-The first read sees the anchor at count zero. The last sees the final store.
+The first read sees the anchor at count zero.
 
-Each read takes the result of the preceding read, starting with `init`.
+The last read sees the final store.
+
+Each read takes the result of the preceding read, starting from the initial value.
+
+It also gives the final store and the outcomes of each step.
 
 An admitted block gives its admission outcome, then the outcomes of its attestations and slashings.
 
@@ -189,12 +193,12 @@ From Gloas it judges the payload of the next envelope. -/
 def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
     (checks : SignatureChecks) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
-    (init : α) (read : α → Nat → Store preset fork → Result α)
+    (init : α) (readStore : α → Nat → Store preset fork → Result α)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
     Result (α × Store preset fork ×
       Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
   let mut store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock)
-  let mut result := init
+  let mut readings := init
   let mut fcr := getFastConfirmationStore store
   let mut lastRun : Option (Store preset fork × FastConfirmationStore) := none
   let mut outcomes : Array (List StepOutcome) := #[]
@@ -204,7 +208,7 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
     UnreadArgument.mk e.message)
   for step in steps do
     -- Each finished step adds one list of outcomes, so their number counts the steps done.
-    result ← read result outcomes.size store
+    readings ← readStore readings outcomes.size store
     match step with
     | .powBlock data =>
       powBlocks := (← decodeInput PowBlock data) :: powBlocks
@@ -305,8 +309,8 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
       store := next
       outcomes := outcomes.push (.ok read :: carried.toList)
     | .error e => outcomes := outcomes.push [toResult none (.error e)]
-  result ← read result outcomes.size store
-  return (result, store, lastRun, outcomes.toList)
+  readings ← readStore readings outcomes.size store
+  return (readings, store, lastRun, outcomes.toList)
 
 /-- Replay a fork choice case, keeping the store after a requested number of steps.
 
