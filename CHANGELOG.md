@@ -7508,6 +7508,9 @@ Not yet released.
   If each remaining receipt fits alone with its request ID and framing, repeated requests for one stored block recover the requested suffix (`boundedReceipts_reconstruct`, new, same file).
   After a cut, the next request starts at the missing receipts (`boundedReceipts_resume`, new, same file, from `serveReceipts_resume`, new, `Execution/Proofs/Network/Receipts.lean`).
 
+- In Lean, `byteCodesOfState` (new, `Execution/Network/SnapServing.lean`) answers GetByteCodes from the code in a state.
+  It skips missing codes and stops at the first code that brings the total code bytes to the soft limit or above.
+
 - In Lean, `storageRangesOfState` (new, `Execution/Network/SnapServing.lean`) builds the ranges and proof of a node's answer to GetStorageRanges (0x02) of snap.md from a state ([#7368](https://github.com/ethereum/EthLib/pull/7368)).
   A node answers every request from every state and follows the serving rule (`storageRangesOfState_ok` and `servesStorageRanges_storageRangesOfState`, new, `Execution/Proofs/Network/SnapServing.lean`).
   A different root or any missing account gives no ranges and no proof, even if the account comes after the byte limit (`storageRangesOfState_missing` for the account case).

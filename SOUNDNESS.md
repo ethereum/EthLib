@@ -4056,6 +4056,13 @@ No theorem covers the byte limit: an answer that always stops after one account 
 No theorem states that the account past the limit hash goes after others, or that the entire state goes without a proof.
 No theorem states that an AccountRange proof has no other node.
 
+A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
+It counts only the code bytes and includes the first code that reaches or exceeds the soft limit, even at a limit of zero.
+It skips missing codes and keeps request order (`byteCodesOfState_prefix`, `Execution/Proofs/Network/SnapServing.lean`).
+It returns no codes exactly when all lookups fail (`byteCodesOfState_nil_iff`, same file).
+The empty code is available at its hash even if the code map has no entry there.
+A reply below the limit contains every available code (`byteCodesOfState_of_lt`, same file).
+
 `storageRangesOfState` (`Execution/Network/SnapServing.lean`) builds the answer to GetStorageRanges from a state.
 Every state gives an answer to every request (`storageRangesOfState_ok`, `Execution/Proofs/Network/SnapServing.lean`).
 The answer follows the serving rule above (`servesStorageRanges_storageRangesOfState`, same file).
