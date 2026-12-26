@@ -17,6 +17,7 @@ Not yet released.
   With such downloads, the node holds every code exactly when answers or lists supplied each nonempty code hash of a final account (`hasCodes_snapSync_iff_of_codeDownload`, new, same file).
   `AccountChanges.mem_ofList_newCodes_iff` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) tells which hashes key the codes that one entry of a list adds.
   No existing statement changes.
+
 - In Lean, `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) now also covers fork upgrades in the slot step into the third epoch ([#7347](https://github.com/ethereum/EthLib/pull/7347)).
   A vote for the second epoch can still be included in the third, after an upgrade that starts it.
   `recentParticipation_upgradeNext` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that each upgrade of a state at Altair or later keeps both lists of participation flags.
