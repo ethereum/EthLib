@@ -451,6 +451,99 @@ theorem agreesOn_snapSync
     · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
   · simpa only [← Nat.lt_succ_iff, Nat.exists_lt_succ_left] using agrees
 
+/-! ## Which code hashes the node still needs -/
+
+/-- A download has an entry at this hash or a block access list records code with this hash.
+
+Each [code change][code] supplies its bytes, even if the same account changes code again.
+
+[code]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#code -/
+def CodeSupplied (held : State) (moves : List (BlockAccessList × State)) (hash : Hash32) : Prop :=
+  hash ∈ held.code ∨ ∃ move ∈ moves,
+    (∃ entry ∈ move.1, ∃ change ∈ entry.codeChanges, keccak256 change.code = hash) ∨
+    hash ∈ move.2.code
+
+/-- Writing a map adds its keys to those at which a read succeeds. -/
+private theorem exists_getCode_of_writes
+    -- A state before and after a write, and the map of codes it writes.
+    {state after : State} {hash : Hash32} {writes : Std.ExtTreeMap Hash32 ByteArray}
+    -- Only a nonempty hash needs an entry.
+    (nonempty : hash ≠ EMPTY_CODE_HASH)
+    -- The node looks in the writes before it reads the earlier state.
+    (read : after.getCode hash = if hash = EMPTY_CODE_HASH then .ok .empty
+      else match writes[hash]? with
+        | some code => .ok code
+        | none => state.getCode hash) :
+    -- A code is available exactly when the state already held one or the map adds one.
+    (∃ code, after.getCode hash = .ok code) ↔
+    (∃ code, state.getCode hash = .ok code) ∨ hash ∈ writes := by
+  rw [Std.ExtTreeMap.mem_iff_isSome_getElem?]
+  simp only [read, ite_eq_right nonempty]
+  cases writes[hash]? <;> simp
+
+/-- A list adds exactly the nonempty hashes of all the codes it records. -/
+private theorem exists_getCode_applyAccessList_iff (state : State) (bal : BlockAccessList)
+    {hash : Hash32} (nonempty : hash ≠ EMPTY_CODE_HASH) :
+    (∃ code, (applyAccessList state bal).getCode hash = .ok code) ↔
+    (∃ code, state.getCode hash = .ok code) ∨
+    ∃ entry ∈ bal, ∃ change ∈ entry.codeChanges, keccak256 change.code = hash := by
+  induction bal generalizing state with
+  | nil => simp [applyAccessList]
+  | cons entry rest ih =>
+    -- The entry omits the empty hash and stores every other code under its own hash.
+    have keys : hash ∈ Std.ExtTreeMap.ofList entry.newCodes compare ↔
+        ∃ change ∈ entry.codeChanges, keccak256 change.code = hash := by
+      rw [Std.ExtTreeMap.mem_ofList, List.contains_iff_mem, List.mem_map]
+      constructor
+      · rintro ⟨⟨_, code⟩, listed, rfl⟩
+        obtain ⟨change, member, same⟩ := List.mem_filterMap.mp listed
+        refine ⟨change, member, ?_⟩
+        dsimp only at same
+        split at same <;> cases same
+        rfl
+      · rintro ⟨change, member, same⟩
+        exact ⟨(hash, change.code), List.mem_filterMap.mpr
+          ⟨change, member, by simp [same, nonempty]⟩, rfl⟩
+    rw [show applyAccessList state (entry :: rest) =
+      applyAccessList (applyAccountChanges state entry) rest from rfl, ih]
+    rw [exists_getCode_of_writes nonempty (getCode_applyAccountChanges state entry hash), keys]
+    simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left, or_assoc]
+
+/-- EthLib reads empty code directly at the empty code hash of the Yellow Paper, §4.1. -/
+private theorem mem_code_iff (state : State) {hash : Hash32} (nonempty : hash ≠ EMPTY_CODE_HASH) :
+    hash ∈ state.code ↔ ∃ code, state.getCode hash = .ok code := by
+  simp only [Std.ExtTreeMap.mem_iff_isSome_getElem?, State.getCode, ite_eq_right nonempty]
+  cases state.code[hash]? <;> simp
+
+/-- A read at a nonempty hash succeeds after sync exactly when some write supplied it. -/
+theorem exists_getCode_snapSync_iff (held : State) (moves : List (BlockAccessList × State))
+    {hash : Hash32} (nonempty : hash ≠ EMPTY_CODE_HASH) :
+    (∃ code, (snapSync held moves).getCode hash = .ok code) ↔ CodeSupplied held moves hash := by
+  induction moves generalizing held with
+  | nil =>
+    simpa [snapSync, CodeSupplied] using (mem_code_iff held nonempty).symm
+  | cons move rest ih =>
+    -- Each move writes the list first, then the part downloaded at the new pivot.
+    rw [show snapSync held (move :: rest) =
+      snapSync (writePart (applyAccessList held move.1) move.2) rest from rfl]
+    rw [ih, CodeSupplied, mem_code_iff _ nonempty]
+    rw [exists_getCode_of_writes nonempty (getCode_writePart _ _ _),
+      exists_getCode_applyAccessList_iff _ _ nonempty, ← mem_code_iff _ nonempty]
+    simp only [CodeSupplied, List.mem_cons, or_and_right, exists_or, exists_eq_left, or_assoc]
+
+/-- Only the nonempty hashes of accounts that remain after the last move need a write. -/
+theorem hasCodes_snapSync_iff (held : State) (moves : List (BlockAccessList × State)) :
+    (snapSync held moves).HasCodes ↔
+    ∀ address account, (snapSync held moves).getAccountOptional address = some account →
+      account.codeHash ≠ EMPTY_CODE_HASH → CodeSupplied held moves account.codeHash := by
+  constructor
+  · intro available address account found nonempty
+    exact (exists_getCode_snapSync_iff held moves nonempty).mp (available address account found)
+  · intro supplied address account found
+    by_cases empty : account.codeHash = EMPTY_CODE_HASH
+    · exact ⟨.empty, by simp [State.getCode, empty]⟩
+    exact (exists_getCode_snapSync_iff held moves empty).mpr (supplied address account found empty)
+
 end EthLib.Execution.Network
 
 namespace EthLib.Execution.State
