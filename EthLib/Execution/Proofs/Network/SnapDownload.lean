@@ -2,6 +2,8 @@ module
 
 public import EthLib.Execution.Proofs.Network.SnapRangePart
 public import EthLib.Execution.Proofs.Network.SnapSync
+import EthLib.Base.Proofs.ExtTreeMap
+import EthLib.Execution.Proofs.Network.Snap
 import EthLib.Execution.Proofs.State.Root
 
 /-!
@@ -10,6 +12,8 @@ import EthLib.Execution.Proofs.State.Root
 Each download checks against the root of its pivot, also for the account that gives a storage root.
 
 The node may take several answers at one pivot and none at the next.
+
+Checked ByteCodes answers and the lists give the codes that the node holds and their hashes.
 
 Sources: [EIP-8189][eip8189], steps 3 to 6, and [snap][snap], steps 2 to 4.
 
@@ -166,6 +170,100 @@ theorem RangeDownload.partOf
     rcases first with first | hit
     · exact second.imp (partOf_writePart first) Or.inr
     · exact .inr (.inl hit)
+
+/-! ## Codes from checked replies -/
+
+/-- The codes a node writes at one pivot, from pairs of requests and [ByteCodes answers][codes].
+
+[EIP-8189][messages] keeps these messages unchanged.
+
+[codes]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05
+[messages]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages -/
+structure CodeDownload (part : State) (answers : List (List Hash32 × List ByteArray)) : Prop where
+  /-- The node checks each reply against the requested hashes. -/
+  checked : ∀ answer ∈ answers, codesAnswer answer.1 answer.2
+  /-- The node keys the returned bytes by their own hashes; the empty code hash is unconstrained. -/
+  writes : ∀ hash, hash ≠ EMPTY_CODE_HASH → part.code[hash]? =
+    (Std.ExtTreeMap.ofList (α := Hash32) ((answers.flatMap Prod.snd).map fun code =>
+      (keccak256 code, code)) compare)[hash]?
+
+/-- A download supplies a nonempty hash exactly when a reply returned code requested under it. -/
+theorem CodeDownload.mem_code_iff {part : State} {answers : List (List Hash32 × List ByteArray)}
+    (download : CodeDownload part answers) {hash : Hash32} (nonempty : hash ≠ EMPTY_CODE_HASH) :
+    hash ∈ part.code ↔
+    ∃ answer ∈ answers, hash ∈ answer.1 ∧ ∃ code ∈ answer.2, keccak256 code = hash := by
+  rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, download.writes hash nonempty,
+    ← Std.ExtTreeMap.mem_iff_isSome_getElem?, Std.ExtTreeMap.mem_ofList, List.contains_iff_mem,
+    List.map_map, List.mem_map]
+  constructor
+  · rintro ⟨code, member, same⟩
+    obtain ⟨answer, listed, returned⟩ := List.mem_flatMap.mp member
+    -- The check makes the hashes of the returned codes a sublist of the request.
+    exact ⟨answer, listed, (sublist_of_codesAnswer (download.checked answer listed)).subset
+      (List.mem_map.mpr ⟨code, returned, same⟩), code, returned, same⟩
+  · rintro ⟨answer, listed, -, code, returned, same⟩
+    exact ⟨code, List.mem_flatMap.mpr ⟨answer, listed, returned⟩, same⟩
+
+/-- Each code read from a download has its hash, since the node keys each code by its hash. -/
+theorem CodeDownload.keccak256_eq_of_getCode {part : State}
+    {answers : List (List Hash32 × List ByteArray)} (download : CodeDownload part answers)
+    (hash : Hash32) (code : ByteArray) (read : part.getCode hash = .ok code) :
+    keccak256 code = hash := by
+  unfold State.getCode at read
+  split at read
+  · rename_i empty
+    cases read
+    exact empty.symm
+  · rename_i nonempty
+    rw [download.writes hash nonempty] at read
+    split at read
+    · rename_i stored
+      cases read
+      obtain ⟨_, _, same⟩ := List.mem_map.mp (mem_of_getElem?_ofList stored)
+      cases same
+      rfl
+    · cases read
+
+/-- After checked downloads, the node holds every code exactly when answers or lists cover them.
+
+An answer that requested it, or a list, supplied each nonempty code hash of a final account. -/
+theorem hasCodes_snapSync_iff_of_codeDownload
+    -- The initial state, the moves and the replies at each pivot.
+    {held : State} {moves : List (BlockAccessList × State)}
+    {answers : Nat → List (List Hash32 × List ByteArray)}
+    -- Away from the empty code hash, the first part holds exactly the codes returned at pivot 0.
+    (start : CodeDownload held (answers 0))
+    -- The same holds for the part at each later pivot and the codes returned there.
+    (parts : ∀ i move, moves[i]? = some move → CodeDownload move.2 (answers (i + 1))) :
+    -- The node holds the code of every account after sync exactly when,
+    (snapSync held moves).HasCodes ↔
+    -- for each final account whose code is not empty,
+    ∀ address account, (snapSync held moves).getAccountOptional address = some account →
+      account.codeHash ≠ EMPTY_CODE_HASH →
+      -- an answer at one of the pivots requested and returned the code,
+      (∃ i ≤ moves.length, ∃ answer ∈ answers i, account.codeHash ∈ answer.1 ∧
+        ∃ code ∈ answer.2, keccak256 code = account.codeHash) ∨
+      -- or a list recorded the code.
+      ∃ move ∈ moves, ∃ entry ∈ move.1, ∃ change ∈ entry.codeChanges,
+        keccak256 change.code = account.codeHash := by
+  rw [hasCodes_snapSync_iff]
+  refine forall_congr' fun _ => forall_congr' fun account => imp_congr_right fun _ =>
+    imp_congr_right fun nonempty => ?_
+  rw [CodeSupplied, start.mem_code_iff nonempty]
+  constructor
+  · rintro (answered | ⟨move, member, recorded | downloaded⟩)
+    · exact .inl ⟨0, Nat.zero_le _, answered⟩
+    · exact .inr ⟨move, member, recorded⟩
+    · -- The part of the move at position `i` comes from the answers at pivot `i + 1`.
+      obtain ⟨i, found⟩ := List.mem_iff_getElem?.mp member
+      exact .inl ⟨i + 1, List.getElem?_eq_some_iff.mp found |>.1,
+        ((parts i move found).mem_code_iff nonempty).mp downloaded⟩
+  · rintro (⟨_ | i, bound, answered⟩ | ⟨move, member, recorded⟩)
+    · exact .inl answered
+    · have inside : i < moves.length := bound
+      exact .inr ⟨moves[i], List.getElem_mem inside, .inr
+        (((parts i _ (List.getElem?_eq_getElem inside)).mem_code_iff nonempty).mpr answered)⟩
+    · exact .inr ⟨move, member, .inl recorded⟩
 
 /-! ## Along a run of blocks -/
 

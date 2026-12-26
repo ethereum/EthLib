@@ -146,6 +146,23 @@ theorem getCode_applyAccountChanges (state : State) (changes : AccountChanges) (
   simp only [TransactionState.getCode, TransactionState.ofBlock, Std.ExtTreeMap.getElem?_empty]
   rfl
 
+/-- A nonempty hash keys a code of the entry exactly when some code change has code with it. -/
+theorem AccountChanges.mem_ofList_newCodes_iff (changes : AccountChanges) {hash : Hash32}
+    (nonempty : hash ≠ EMPTY_CODE_HASH) :
+    hash ∈ Std.ExtTreeMap.ofList changes.newCodes compare ↔
+      ∃ change ∈ changes.codeChanges, keccak256 change.code = hash := by
+  rw [Std.ExtTreeMap.mem_ofList, List.contains_iff_mem, List.mem_map]
+  constructor
+  · rintro ⟨⟨_, code⟩, listed, rfl⟩
+    obtain ⟨change, member, same⟩ := List.mem_filterMap.mp listed
+    refine ⟨change, member, ?_⟩
+    dsimp only at same
+    split at same <;> cases same
+    rfl
+  · rintro ⟨change, member, same⟩
+    exact ⟨(hash, change.code), List.mem_filterMap.mpr
+      ⟨change, member, by simp [same, nonempty]⟩, rfl⟩
+
 /-- After an entry, a hash has a code if it had one before, or if the entry holds a code with it. -/
 private theorem exists_getCode_applyAccountChanges {state : State} (changes : AccountChanges)
     {hash : Hash32} (held : (∃ code, state.getCode hash = .ok code) ∨
@@ -158,13 +175,8 @@ private theorem exists_getCode_applyAccountChanges {state : State} (changes : Ac
     split
     · exact ⟨_, rfl⟩
     · rename_i missing
-      refine held.resolve_right ?_
-      rintro ⟨change, member, same⟩
-      have listed : (hash, change.code) ∈ changes.newCodes :=
-        List.mem_filterMap.mpr ⟨change, member, by subst same; exact ite_eq_right nonempty⟩
-      have stored : hash ∈ Std.ExtTreeMap.ofList changes.newCodes compare :=
-        Std.ExtTreeMap.mem_ofList.mpr
-          (List.contains_iff_mem.mpr (List.mem_map.mpr ⟨_, listed, rfl⟩))
+      refine held.resolve_right fun recorded => ?_
+      have stored := (changes.mem_ofList_newCodes_iff nonempty).mpr recorded
       rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, missing] at stored
       cases stored
 

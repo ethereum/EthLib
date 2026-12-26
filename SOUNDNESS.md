@@ -15188,7 +15188,7 @@ The only other case is a Keccak-256 collision of two codes in the two states bef
 A call can fail on a state that lacks the code that it runs, so the hypotheses on codes stay.
 A state of EthLib drops no code (`getCode_applyChanges`, `Execution/Proofs/State/Tracker.lean`), so it keeps the code of a contract that one transaction created and deleted.
 A list records no code for that contract, since its code after the transaction is the one before ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative)).
-So a node that syncs after that transaction does not get this code, and it does not need it.
+A node that syncs later needs this code only if an account still uses its hash (`hasCodes_snapSync_iff`, `Execution/Proofs/Network/SnapSync.lean`).
 
 A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
 It checks the list of each block against its header, and applies the list while it still downloads the state.
@@ -15332,6 +15332,8 @@ Then the node passes the same runs of blocks as the state of the pivot.
 On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and `rebuildReady_stateTransition`, above).
 The only other case is a Keccak-256 collision of two codes.
 No theorem says that the node has fetched these codes.
+Its final accounts and its writes determine which codes it still needs (`hasCodes_snapSync_iff`, below).
+If each code that the node downloads matches the hash it is stored under, every code it reads matches that hash (`keccak256_eq_of_getCode_snapSync`, below).
 The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 That theorem takes a state with plain addresses and keys, and not the flat state of a node, which keeps its entries under hashes.
 
@@ -15443,6 +15445,32 @@ The list gives no new storage root, so the account answer at P alone cannot just
 Outside the range collisions, each download gives the part that `agreesOn_snapSync` needs (`RangeDownload.partOf`, same file).
 Like `partOf_of_verifyAccountRange`, it assumes that the state holds no word at an address without an account.
 The main theorem derives this at each pivot from `EmptyAccountsHoldNoStorage`.
+
+`RangeDownload` leaves the code in each part unrestricted.
+A download supplies a code hash when its part has an entry under that hash.
+A block access list supplies the hash of each code it records, even if the same account changes code again.
+The node can read empty code without a write.
+For any other hash, a read after sync succeeds exactly when a download or a list supplied it (`exists_getCode_snapSync_iff`, `Execution/Proofs/Network/SnapSync.lean`).
+The node holds the code of every account exactly when these writes cover every such hash its accounts use after the last move (`hasCodes_snapSync_iff`, same file).
+Suppose that each code read at the start and in each part matches the hash it is read under.
+Then every code the node reads after sync matches its hash (`keccak256_eq_of_getCode_snapSync`, same file).
+This holds even for code that no account uses.
+
+A [ByteCodes answer](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05) can skip a requested hash or end early.
+`CodeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) requires the node to check each answer against its request and store the returned bytes under their own Keccak-256 hashes.
+Take a hash other than the hash of empty code.
+The part has an entry under it exactly when an answer returned code requested under that hash (`CodeDownload.mem_code_iff`, same file).
+Each code read from such a part matches its hash, because the node keys it by that hash and not because of the check (`CodeDownload.keccak256_eq_of_getCode`, same file).
+Suppose that the first part and each later part satisfy `CodeDownload`.
+Then the node holds the code of every account exactly when one of two writes supplied each nonempty hash its final accounts use (`hasCodes_snapSync_iff_of_codeDownload`, same file).
+Either an answer at one of the pivots requested and returned that code, or a list recorded it.
+
+For example, take three distinct code hashes A, B and C, none the hash of empty code.
+An account has a delegation with code hash A.
+At the first pivot, the node requests A and B and receives only the code for B.
+It still needs the code for A.
+The list of the next block records a replacement of the delegation and supplies the new code with hash C.
+With no other writes, the node still needs the code for A exactly when another account uses A.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 
