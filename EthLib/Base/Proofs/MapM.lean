@@ -650,6 +650,22 @@ theorem foldlM_ok_invariant_of_visits {g : β → α → Except ε β} (P : β �
     rw [List.foldlM_cons, first]
     exact hpre
 
+/-- A property kept by each step from a value that the fold reaches holds at every such value. -/
+theorem invariant_of_foldVisits {g : β → α → Except ε β} (P : β → Prop) {xs : List α} {init : β}
+    -- Each step from a value that the fold reaches keeps the property.
+    (step : ∀ b x b', FoldVisits g init xs b x → P b → g b x = .ok b' → P b')
+    -- The property holds at the start.
+    (holds : P init)
+    -- The fold reaches `b` just before the element `x`.
+    {b : β} {x : α} (visits : FoldVisits g init xs b x) :
+    -- The property holds at `b`.
+    P b := by
+  obtain ⟨pre, post, rfl, reached⟩ := visits
+  refine foldlM_ok_invariant_of_visits P (fun b y b' inner => step b y b' ?_) holds reached
+  -- A value that a prefix of the list reaches, the whole fold reaches.
+  obtain ⟨pre', post', hpre, hreached⟩ := inner
+  exact ⟨pre', post' ++ x :: post, by rw [hpre, List.append_assoc, List.cons_append], hreached⟩
+
 /-- What `c` gives at each element of `xs`, at the value that a fold of `g` reaches there.
 
 The collection stops at the first step of `g` that fails, after that step's own values. -/

@@ -26,12 +26,12 @@ open EthLib.Execution.Transactions (Transaction)
 open EthLib.Execution.Blocks.SystemContract (storageOf)
 
 /-- The block state before any writes. -/
-def initial (s : State) : BlockState :=
+def blockStart (s : State) : BlockState :=
   { preState := s, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }
 
 /-- The storage words of the history contract before the next block starts. -/
-def words (s : State) : U256 → U256 :=
-  storageOf (.ofBlock (initial s)) HISTORY_STORAGE_ADDRESS
+def historyWords (s : State) : U256 → U256 :=
+  storageOf (.ofBlock (blockStart s)) HISTORY_STORAGE_ADDRESS
 
 variable {fork : Fork} {start chain : BlockChain} {block : Block fork Transaction}
   {allowed : BlockChain → (f : Fork) → Block f Transaction → Prop}
@@ -94,8 +94,8 @@ theorem storage_of_reaches
     -- Each admitted transition on a reachable chain writes only its parent hash.
     (step : ∀ {c : BlockChain} {f : Fork} {b : Block f Transaction} {check : Bool} {s : State},
       start.Reaches allowed c → allowed c f b → stateTransition c b check = .ok s →
-      ∀ i, words s i = if i = slot (b.header.number - 1) then U256.fromBeBytes b.header.parentHash
-        else words c.state i)
+      ∀ i, historyWords s i = if i = slot (b.header.number - 1) then U256.fromBeBytes b.header.parentHash
+        else historyWords c.state i)
     -- The admitted transitions reach the chain before the current block.
     (run : start.Reaches allowed chain)
     -- The initial history is in order.
@@ -108,7 +108,7 @@ theorem storage_of_reaches
     {hashes : List Hash32} (hashesOk : recentHashes chain.recent = .ok hashes)
     -- The opening call of the current block writes its parent hash.
     {read : U256 → U256} (write : ∀ i, read i = if i = slot (block.header.number - 1)
-      then U256.fromBeBytes block.header.parentHash else words chain.state i)
+      then U256.fromBeBytes block.header.parentHash else historyWords chain.state i)
     -- The queried number precedes the current block.
     {q : Nat} (hlt : q < block.header.number)
     -- It is at most 8191 blocks behind.
@@ -121,7 +121,7 @@ theorem storage_of_reaches
       -- The block numbered `q + 1` supplied the hash.
       ParentHashOn allowed start chain block q hash) ∧
     -- A number before the first write keeps its initial word.
-    (q < parent.header.number → read (slot q) = words start.state (slot q)) := by
+    (q < parent.header.number → read (slot q) = historyWords start.state (slot q)) := by
   induction run generalizing parent with
   | refl =>
     obtain ⟨number, hash⟩ := link first transition
@@ -147,7 +147,7 @@ theorem storage_of_reaches
     obtain ⟨later, before⟩ := ih (fun pre => step (.step admitted check tr pre))
       after BlockChain.addBlock_getLast? transition hashesOk write
     change b.header.number ≤ q → _ at later
-    change q < b.header.number → read (slot q) = words s (slot q) at before
+    change q < b.header.number → read (slot q) = historyWords s (slot q) at before
     obtain ⟨kept, last, endAt, le, older⟩ :=
       recent_of_reaches tail after BlockChain.addBlock_getLast?
     change b.header.number ≤ last.header.number at le

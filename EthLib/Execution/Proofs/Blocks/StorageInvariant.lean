@@ -210,6 +210,41 @@ def BlockApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
 
 /-! ## A block -/
 
+/-- An invariant established by the opening calls holds before each transaction of the body. -/
+theorem ApplyBodyRun.goodAt_before_transaction
+    -- The body runs without overrides.
+    {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}
+    {start : BlockState} (run : ApplyBodyRun config env block start {})
+    -- The body produces no code that collides with the code.
+    (apart : BodyApart code config env block start)
+    -- Additional conditions at the calls and transactions of this body.
+    {other history : BlockState → Address → ByteArray → Prop}
+    {tx : BlockState → Included → Transaction → TransactionOutput → Prop}
+    (checks : BodyChecks config env block start other history tx)
+    -- Each transaction under these conditions keeps the invariant.
+    (transaction : ∀ {b included t out}, processTransaction env b included t = .ok out →
+      TransactionApart code env b included t out → tx b included t out →
+      GoodAt address code Inv (.ofBlock b) → GoodAt address code Inv out.state)
+    -- The invariant holds after the opening calls.
+    (h₁ : GoodAt address code Inv (.ofBlock run.started.blockState))
+    -- The fold of the transactions reaches `before` just before the transaction `item`.
+    {before : BodyOutput fork} {item : Transaction × Nat}
+    (visits : FoldVisits (fun before (tx, index) => applyTransaction env index before tx)
+      { body := run.started, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [],
+        transactionResults := [] } block.transactions.zipIdx before item) :
+    -- The invariant holds in the block state before that transaction.
+    GoodAt address code Inv (.ofBlock before.body.blockState) := by
+  obtain ⟨hTxApart, -⟩ := (apart run.transferred run.transferredOk).2.2 run.started run.startedOk
+  obtain ⟨hTx, -⟩ := (checks run.transferred run.transferredOk).2.2 run.started run.startedOk
+  refine invariant_of_foldVisits (fun b : BodyOutput fork => GoodAt address code Inv
+    (.ofBlock b.body.blockState)) (fun b item' after inner hb hstep => ?_) h₁ visits
+  obtain ⟨t, index⟩ := item'
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
+  exact goodAt_joinCall (transaction txRun.outOk
+    (hTxApart b (t, index) inner txRun.included txRun.out txRun.includedOk txRun.outOk)
+    (hTx b (t, index) inner txRun.included txRun.out txRun.includedOk txRun.outOk)
+    hb) txRun.bodyOk
+
 /-- An invariant established by the opening calls persists if transactions and requests keep it. -/
 theorem ApplyBodyRun.goodAt_of_started
     -- The body runs without overrides.

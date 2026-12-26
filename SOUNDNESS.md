@@ -3350,11 +3350,13 @@ From Pectra until Glamsterdam, `HistoryStorage.opening_of_reaches` (`Execution/P
 It starts from a chain with `HistoryOk` and the EIP-2935 code installed under its hash.
 Each block must pass its transition, have a number below `2^256` and meet `BlockApart` for that code.
 The ring bound alone permits another write to the slot of the parent.
-So `NoOtherSet` excludes nonstatic calls by the system address at the history contract in the beacon call, transactions and request calls, including nested frames.
+So `NoOtherSystemWrite` excludes nonstatic calls by the system address at the history contract in the beacon call, transactions and request calls, including nested frames.
+It is an assumption: such a call needs code or a key at the system address.
 Ordinary reads are allowed.
+The state before each transaction keeps the code and storage of the opening (`SameHistory`).
 
 In block `n`, `Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
-The direct call uses the block environment and the state before transactions.
+The direct call uses the block environment and a state with that code and storage.
 A caller other than the system address sends the block number in 32 big-endian bytes, no value and no authorizations, with at least 5,000 gas.
 The call targets the history address for both code and storage, and its precompile table maps that address to itself.
 
