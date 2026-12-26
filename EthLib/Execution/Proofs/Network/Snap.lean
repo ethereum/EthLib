@@ -17,6 +17,8 @@ The decoder reads no other ID or item, so it takes no field more or less than th
 The codes and the access lists of a checked answer are the requested ones.
 
 A node without the state of a GetStorageRanges request may only send the empty reply.
+
+An answer by the rule of GetBlockAccessLists passes the check of the requester.
 -/
 
 @[expose] public section
@@ -904,6 +906,12 @@ theorem getLast_of_servesAccountRange {accountsAt : AccountsByRoot} {root start 
 
 /-! ## The block access lists that a node sends -/
 
+/-- The wanted entries themselves follow the rule. -/
+theorem servesAccessLists_accessListsWanted {stored : Hash32 → Option Encoded}
+    {hashes : List Hash32} :
+    servesAccessLists stored hashes (accessListsWanted stored hashes) = true :=
+  List.isPrefixOf_iff_prefix.mpr (List.prefix_refl _)
+
 /-- An answer of access lists follows the rule exactly when two conditions hold.
 
 It holds no more entries than there are requested hashes.
@@ -951,6 +959,8 @@ theorem item_eq_empty_iff_of_servesAccessLists {stored : Hash32 → Option Encod
 
 /-- When the available lists are right, an answer by the rule passes the check of the requester.
 
+The requester must expect a hash for each entry of the answer.
+
 A list is right when it has the hash that the requester expects, from the header of its block.
 
 Only the positions of the answer count. -/
@@ -973,7 +983,7 @@ theorem accessListsAnswer_of_servesAccessLists {stored : Hash32 → Option Encod
   cases found : stored hashes[i] with
   | none => exact .inl rfl
   | some list =>
-    have hash := right i _ list hi (List.getElem?_eq_getElem asked) found
-    exact .inr (List.getElem?_eq_some_iff.mp hash).2.symm
+    have hashed := right i _ list hi (List.getElem?_eq_getElem asked) found
+    exact .inr (List.getElem?_eq_some_iff.mp hashed).2.symm
 
 end EthLib.Execution.Network

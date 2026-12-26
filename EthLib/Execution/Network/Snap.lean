@@ -668,7 +668,7 @@ def accessListsWanted (stored : Hash32 → Option Encoded) (hashes : List Hash32
     | some list => list
     -- The RLP empty string, `0x80`, stands at the position of an unavailable list.
     --
-    -- snap/2 also counts a list beyond the retention window as unavailable.
+    -- Both versions count a list before EIP-7928 or beyond its retention period as unavailable.
     --
     -- The entry is not collapsed, while ByteCodes skips the position of an unavailable code.
     | none => { item := .bytes .empty, bytes := ⟨#[0x80]⟩ }
@@ -680,11 +680,13 @@ Whether the entries of a BlockAccessLists answer follow the rule for its request
 
 snap/2 states the rule in [GetBlockAccessLists (0x08)][get] and [BlockAccessLists (0x09)][lists].
 
-eth/71 states the entries in [BlockAccessLists (0x13)][eth], and has a [soft limit][limit].
+eth/71 states the entries in [BlockAccessLists (0x13)][eth] and [EIP-8159][eip], with a
+[soft limit][limit].
 
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
 [lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
-[eth]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13
+[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13
 [limit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit
 -/
 def servesAccessLists (stored : Hash32 → Option Encoded) (hashes : List Hash32)
@@ -695,11 +697,13 @@ def servesAccessLists (stored : Hash32 → Option Encoded) (hashes : List Hash32
   --
   -- On eth/71 a soft limit says when a node stops appending entries.
   --
-  -- EthLib's reading: that is a cut at the tail as well, since an entry cannot name its block.
+  -- EthLib's reading: that is a cut at the tail too, at any entry, as the rule leaves sizes out.
   --
   -- So the wanted entries pass, and so does each answer that cuts them at the tail.
   --
-  -- EthLib's reading: an answer without an entry passes, as no source asks for at least one.
+  -- snap/2 allows any cut at the tail, so an answer without an entry passes.
+  --
+  -- EthLib's reading: on eth/71 too, though its soft limit only stops additional items.
   --
   -- Both EIPs ask a server to respect a limit on the size.
   --

@@ -5453,23 +5453,28 @@ The check trusts these hashes: it reads neither the block hashes of the request 
 
 `servesAccessLists` (`Execution/Network/Snap.lean`) states the other side: the rule that a node follows when it answers GetBlockAccessLists, on eth/71 and on snap/2.
 It reads the encoded access lists that are available at the node, by block hash.
-Each entry of the answer corresponds to the requested hash at its position, by [EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13) and [`execution/snap.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09).
+Each entry of the answer corresponds to the requested hash at its position, by [EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13), [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13) and [`execution/snap.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09).
 No source forbids a request that holds one hash twice, and each of its positions then has its own entry.
 An unavailable list keeps its position, and the RLP empty string stands there.
 snap/2 counts a list as unavailable when it is "pruned, never seen, or beyond the retention window" ([BlockAccessLists (0x09)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09)).
+On eth/71 too, a list is available only after EIP-7928 and within its retention period ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#getblockaccesslists-0x12)).
+The caller gives no available list outside that period.
 A node on snap/2 may send less than requested, "truncating from the tail" ([GetBlockAccessLists (0x08)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08)).
 The eth/71 texts only give a soft limit, which "governs when to stop appending additional items" ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit)).
-EthLib reads it as a cut at the tail too, since an entry cannot name its block, and the check above does the same.
+EthLib reads it as a cut at the tail too, at any entry, since the rule leaves sizes out, and the check above does the same.
 So the full answer follows the rule, and so does each answer that cuts it at the tail.
-No source asks for at least one entry, so EthLib lets an answer without an entry pass.
+snap/2 allows any cut at the tail, so an answer without an entry passes.
+EthLib reads eth/71 the same way, though its soft limit only stops additional items.
 Both EIPs say that a server should respect a limit on the size ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#amplification), [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#blockaccesslists-0x09)).
 That limit is soft, so the rule leaves it out.
 
 `servesAccessLists_eq_true_iff` (`Execution/Proofs/Network/Snap.lean`) states the rule position by position.
+The wanted entries themselves follow the rule (`servesAccessLists_accessListsWanted`, same file).
 In an answer by the rule, an entry is the RLP empty string exactly when no list of its block is available (`item_eq_empty_iff_of_servesAccessLists`, same file).
 The theorem assumes that the available list of that block, if any, is not the empty string itself.
-A block access list is an RLP list, so a real one never is.
-An answer by the rule passes the check above when each available list has the hash in the header of its block (`accessListsAnswer_of_servesAccessLists`, same file).
+The available lists are encoded items, and nothing ties their item to their bytes.
+A list decoded from its own bytes meets the assumption, since a block access list is an RLP list.
+An answer by the rule passes the check above when the requester has a hash for each entry, and each available list has the hash in the header of its block (`accessListsAnswer_of_servesAccessLists`, same file).
 That theorem reads only the positions of the answer.
 An answer can pass the check and still break the rule.
 A requester cannot tell that a list is available when the node sent the empty string for it.
@@ -5507,8 +5512,10 @@ It also refuses an answer that passes the check when an entry before the first a
 For valid blocks with the checked hashes in their headers, such an answer holds a collision too (`ChainRunTo.answerCollides_of_catchUp`, same file).
 So `catchUp` accepts the answer of an honest peer for these blocks (`ChainRunTo.exists_catchUp_eq_ok_of_built`, same file).
 Each entry of such an answer is the empty string or encodes the list that its block built, with at most one entry for each block.
-An answer without a list can follow the rule of GetBlockAccessLists too, and `catchUp` then accepts it and changes nothing.
-Take an answer by the rule, where each available list encodes an access list with the checked hash.
+An answer without a list can follow the rule of GetBlockAccessLists too.
+`catchUp` then accepts it and changes nothing, when the node has a hash for each entry.
+Take an answer by the rule, with a checked hash for each entry.
+Each available list has that hash, and each one before the first absent list encodes an access list.
 `catchUp` accepts it, and moves over the lists before the first absent one (`exists_catchUp_eq_ok_of_servesAccessLists`, same file).
 There is at least one when the answer has an entry and the first requested list is available (`length_listsBeforeGap_pos_of_servesAccessLists`, same file).
 That list must not be the empty string itself.
