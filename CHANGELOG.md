@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
-  If the block sweeps that builder, the withdrawal uses its address before those requests (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
-  `getBuildersSweepWithdrawals_address_of_processBlock` (new, same file) identifies the sweep in the withdrawals recorded for the next payload on a full parent.
+  If the block sweeps that builder, the withdrawal pays the address it had before those requests (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
+  On a full parent, the block records this sweep among the withdrawals for the next payload (`getBuildersSweepWithdrawals_address_of_processBlock`, new, same file).
   Queued payments to fee recipients and pending partial withdrawals come earlier.
   A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, new, same file).
 

@@ -23,9 +23,7 @@ From Gloas, a block on a full parent counts as charged the list it records for t
 
 Slots, upgrades and blocks on an empty parent keep that record, so it is a suffix of the charges.
 
-A block on a full parent first charges the front of the queue of builder withdrawals, in order.
-
-Its builder sweep pays a builder funded before the parent requests at the address it had then.
+On a full parent, a block charges the builder queue first, and its sweep pays earlier addresses.
 -/
 
 @[expose] public section
@@ -693,7 +691,7 @@ theorem Run.payloadExpectedWithdrawals_suffix
 
 /-! ## The sweep of builders in a block
 
-[EIP-7732] separates queued payments from the sweep of builders.
+[EIP-7732] pays the builder queue first, then pending partial withdrawals, then sweeps builders.
 
 Under [EIP-8282], a top-up keeps the registered payout address.
 
@@ -701,18 +699,19 @@ Under [EIP-8282], a top-up keeps the registered payout address.
 [EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups
 -/
 
-/-- After the parent requests, the builder sweep pays a builder funded before them as before. -/
+/-- From Gloas, the sweep after the parent requests pays a funded builder at its earlier address. -/
 theorem getBuildersSweepWithdrawals_address_of_processParentExecutionPayload
     -- The states before and after the parent payload and the header, and the block.
     {before parented headed : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {block : BeaconBlock preset fork}
-    -- The parent payload runs its requests, including builder top-ups.
+    -- Processing the parent payload, with any requests and builder top-ups, succeeds.
     (parentOk : processParentExecutionPayload config checks before gloas block.body = .ok parented)
     -- The header gives the state that the withdrawals read.
     (headerOk : processBlockHeader parented block = .ok headed)
+    -- The sweep starts at withdrawal index `start`, after the withdrawals `prior`.
     {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
     {processed : Nat}
-    -- The builder sweep of that state, after the withdrawals `prior`, gives `swept`.
+    -- The builder sweep of that state gives `swept`, the next index and the count processed.
     (computed : getBuildersSweepWithdrawals headed gloas start prior =
       .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
     -- A withdrawal of the sweep.
@@ -740,7 +739,7 @@ theorem getBuildersSweepWithdrawals_address_of_processParentExecutionPayload
 
 /-- From Gloas, a block on a full parent records its withdrawals in four parts.
 
-The builder sweep pays a builder with a nonzero balance before the block at its address then. -/
+Its builder sweep pays the address that a builder with a nonzero balance had before the block. -/
 theorem getBuildersSweepWithdrawals_address_of_processBlock
     -- The execution engine, the states before and after the block, and the block.
     {engine : ExecutionEngine preset fork} {before after : BeaconState preset fork}

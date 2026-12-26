@@ -14429,10 +14429,10 @@ Inside a block, the sweep runs after the requests of the parent payload.
 `getBuildersSweepWithdrawals_address_of_processParentExecutionPayload` (`Consensus/Proofs/Transition/WithdrawalRun.lean`) gives the builder index of each withdrawal in that sweep.
 If the position held a builder with a nonzero balance before the requests, the withdrawal pays the address registered then.
 A top-up can name another address without changing this result, because a deposit under a known key changes only the balance and the withdrawable epoch.
-A position with a zero balance before the requests is left out: a new builder may have taken it.
+The theorem says nothing about a position with a zero balance before the requests, which a new builder may have taken.
 On a full parent, `getBuildersSweepWithdrawals_address_of_processBlock` (same file) identifies the sweep in the withdrawals that the block records for the next payload.
 It follows the queued builder withdrawals and the pending partial withdrawals, and precedes the validator sweep.
-The theorem guarantees neither a place in the sweep nor a credit on the execution layer.
+Neither theorem states that a funded builder is swept, or that the execution layer credits the withdrawal.
 A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, same file).
 
 A queued builder withdrawal also carries the builder flag.
