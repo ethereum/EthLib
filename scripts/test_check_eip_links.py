@@ -37,11 +37,13 @@ def github(ref: str, eip: int = 7928) -> str:
     return f"https://github.com/ethereum/EIPs/blob/{ref}/EIPS/eip-{eip}.md"
 
 
-def pin_message(eip: int, at: str = "EthLib/Spec.lean:1", found: int = 1, listed: int = 0) -> str:
+def pin_message(
+    eip: int, at: str = "EthLib/Spec.lean:1", found: int = 1, listed: int = 0, suffix: str = ""
+) -> str:
     """The message of `found` links to `eip`, not Final, where the baseline lists `listed`."""
     return (
         f"{at}: EIP-{eip} is {STATUSES[eip]} at {PIN}, so link "
-        f"https://github.com/ethereum/EIPs/blob/{PIN}/EIPS/eip-{eip}.md "
+        f"https://github.com/ethereum/EIPs/blob/{PIN}/EIPS/eip-{eip}.md{suffix} "
         "in place of eips.ethereum.org; "
         f"the file has {found} such links and {links.BASELINE} lists {listed}"
     )
@@ -111,7 +113,23 @@ class CheckTest(unittest.TestCase):
 
     def test_unlisted_link_to_last_call_fails_with_the_pinned_link(self) -> None:
         root = self.repository("-- x\n-- [eip](https://eips.ethereum.org/EIPS/eip-7928.md#a)\n")
-        self.assertEqual(links.check(root), [pin_message(7928, "EthLib/Spec.lean:2")])
+        self.assertEqual(links.check(root), [pin_message(7928, "EthLib/Spec.lean:2", suffix="#a")])
+
+    def test_website_replacement_keeps_the_first_section(self) -> None:
+        for ending, suffix in (
+            ("#specification", "#specification"),
+            ("/#gas-cost.", "#gas-cost"),
+            ("#gas-cost-/", "#gas-cost"),
+            ("?plain=1#L49", "?plain=1#L49"),
+        ):
+            with self.subTest(ending=ending):
+                root = self.repository(
+                    f"-- {website(7928)}{ending} {website(7928)}#another\n",
+                    "EthLib/Spec.lean EIP-7928 1\n",
+                )
+                self.assertEqual(
+                    links.check(root), [pin_message(7928, found=2, listed=1, suffix=suffix)]
+                )
 
     def test_listed_link_passes(self) -> None:
         root = self.repository(
