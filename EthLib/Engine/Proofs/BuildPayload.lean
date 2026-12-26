@@ -1,9 +1,11 @@
 module
 
 public import EthLib.Engine.BuildPayload
+public import EthLib.Engine.GetPayload
 public import EthLib.Engine.Proofs.NewPayload
 public import EthLib.Execution.Proofs.Blocks.Transition
 import EthLib.Execution.Proofs.Blocks.BodyGas
+import EthLib.Execution.Proofs.Blocks.SystemCall
 import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -142,6 +144,22 @@ theorem buildPayload_fields
   rw [hBlock]
   exact ⟨toNat_ofNat_timestamp attributes.timestamp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, parent,
     hP, hHash, rfl, rfl⟩
+
+/-- The requests of a successful build have the shape that `engine_getPayload` checks at its fork.
+-/
+theorem requestsFitFork_of_buildPayload
+    (h : buildPayload chain attributes choices transactions = .ok built) :
+    requestsFitFork fork built.requests = true := by
+  obtain ⟨_, _, _, _, _, _, run, _, _, _, _, requests, _⟩ := buildPayload_spec h
+  obtain ⟨_, _, body, _⟩ := runBody_eq_ok.mp run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, collected, _⟩ := applyBody_eq_ok body
+  rw [requests, requestsFitFork]
+  split
+  · exact validRequests_of_blockRequests collected
+  · rename_i before
+    -- Before Pectra, the body collects no requests.
+    exact List.isEmpty_iff.mpr
+      (congrArg RequestsOutput.requestLists ((blockRequests_eq_ok collected).1 before))
 
 /-- From Pectra, the header of a built block commits to the requests that the build gives. -/
 theorem requestsHash_of_buildPayload

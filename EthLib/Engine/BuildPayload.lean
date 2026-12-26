@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.GasLimit
+public import EthLib.Cryptography.Kzg.Polynomials
 public import EthLib.Engine.Block
 public import EthLib.Engine.ForkchoiceUpdated
 public import EthLib.Execution.Blocks.Transition
@@ -17,12 +18,15 @@ A step comment without a method names a step of [Payload building][build].
 Sources, at commit `074c220` of execution-apis:
 
 - [Payload building][build]: the build
-- [`engine_forkchoiceUpdatedV4`][v4]: the target gas limit
+- [`engine_forkchoiceUpdatedV4`][fcu4]: the target gas limit
 - [`engine_getPayloadV2`][v2]: the value
+- [`BlobsBundleV1`][bundle1] and [`BlobsBundleV2`][bundle2]: the blobs bundle
 
 [build]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-building
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadv2
-[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
+[bundle1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#blobsbundlev1
+[bundle2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#blobsbundlev2
+[fcu4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
 -/
 
 @[expose] public section
@@ -30,11 +34,21 @@ Sources, at commit `074c220` of execution-apis:
 namespace EthLib.Engine
 
 open EthLib.Base
+open EthLib.Cryptography.Kzg (Blob KZGCommitment KZGProof)
 open EthLib.Execution.Blocks
 open EthLib.Execution.Fees.GasLimit (LIMIT_MINIMUM parentGasLimitForCheck)
 open EthLib.Execution.Transactions (Transaction priorityFeeOf)
 
 variable {fork : Fork}
+
+/-- The blobs, commitments and proofs of the payload's network blob transactions, in order. -/
+structure BlobsBundle where
+  /-- One blob per versioned hash. -/
+  blobs : List Blob
+  /-- One commitment per blob. -/
+  commitments : List KZGCommitment
+  /-- One proof per blob, or per cell from Fusaka. -/
+  proofs : List KZGProof
 
 /-- What the builder of a payload chooses. -/
 structure BuildChoices where
@@ -44,6 +58,11 @@ structure BuildChoices where
   extraData : ByteArray
   /-- The target gas limit, which counts only before Glamsterdam. -/
   targetGasLimit : UInt64
+  /-- The sidecars for the node to serve with the payload, in transaction order.
+
+  The node checks them only when it serves the payload from version 3, where a mismatch fails.
+  -/
+  bundle : BlobsBundle := { blobs := [], commitments := [], proofs := [] }
 
 /-- The target gas limit: that of the attributes from Glamsterdam, else the builder's. -/
 def targetGasLimitOf (attributes : PayloadAttributes fork) (choices : BuildChoices) : Nat :=
@@ -162,7 +181,7 @@ def buildPayload (chain : BlockChain) (attributes : PayloadAttributes fork)
     Except BlockError (BuiltPayload fork) := do
   -- Step 5, an ID for each new build, is the ID of the forkchoice update.
   --
-  -- Step 6 does not apply here, since EthLib keeps no build between calls.
+  -- Step 6 applies at the node, which keeps the build and its bundle under the ID.
 
   -- The parent is the last block of the chain.
   let some parent := chain.recent.getLast? | throw .noParent
