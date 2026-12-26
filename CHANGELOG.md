@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a client can validate successive blocks from their access lists and use its own state after each block.
+  The blocks pass in order with the same final reads, or the proof identifies a block with colliding codes and the client run before it (`AccessListRunTo.chainRunTo_or_codesCollideInBlock`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7353](https://github.com/ethereum/EthLib/pull/7353)).
+  A run of the client (`AccessListRunTo`, new, same file) checks the storage wipes of its runs alone at every block (`AccessListWipesAllowed`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+  Only the initial state needs the five hypotheses of the one-block theorem (`AccessListReady`, new, same file).
+  Each accepted block keeps them on the state of the client (`AccessListReady.stateTransition_or_codesCollideInBlock`, new, same file).
+  The one-block theorem now states its hypothesis on wipes with `AccessListWipesAllowed`, which unfolds to the same hypothesis.
+  The proofs use `State.ReadsAlike.trans` (new, `Execution/Proofs/State/Agreement.lean`) and `readRequests_tracks` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
+  Existing callers need no change.
 - In Lean, when a block changes the registration at an existing builder index, a builder deposit of the parent requests supplies the new key and payout address (`builderReplacement_of_processBlock` and `BuilderReplacement`, new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) ([#7351](https://github.com/ethereum/EthLib/pull/7351)).
   The theorem states the deposit's zero-based position among the builder deposits, the check that accepted its signature and the absence of its key just before it ran.
   Along a chain from Gloas, `builder_kept_or_replacedByDeposit_of_chainSteps` and `BuilderReplacedByDeposit` (new, same file) give the block and the deposit in the replacement case.
@@ -129,13 +137,6 @@ Not yet released.
   The premise on the sampling reads every allowed source of the run.
   So a source that samples fewer columns, such as one from before the custody count grew, must return no column for a later listed block.
   No existing statement changes.
-
-- In Lean, from Glamsterdam, a client can validate successive blocks from their access lists and use its own state after each block.
-  The blocks pass in order with the same final reads, or the proof identifies a block with colliding codes and the client run before it (`AccessListRunTo.chainRunTo`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`).
-  The client checks the storage wipes of its runs alone at every block.
-  Only the initial state needs the five hypotheses of the one-block theorem (`AccessListReady.step`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
-  The proofs use `State.ReadsAlike.trans` (new, `Execution/Proofs/State/Agreement.lean`) and `readRequests_tracks` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
-  No existing public statement changes.
 
 - In Lean, from Glamsterdam, a block that a client accepts from its block access list passes the state transition, unless two codes collide (`stateTransition_of_stateTransitionFromAccessList`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`) ([#7321](https://github.com/ethereum/EthLib/pull/7321)).
   The two states after the block read alike: they have the same accounts, words and code of each account (`State.ReadsAlike`, [#7326](https://github.com/ethereum/EthLib/pull/7326)).

@@ -15178,7 +15178,7 @@ At the end, the client compares the list that it built with the claimed one, dec
 The other steps are those of `stateTransitionBy` (same file), which gets the run of the transactions as an argument.
 With the run in order, it gives the same result or the same error as the state transition (`stateTransitionWith_eq_stateTransitionBy`, same file).
 
-Two theorems say what this client accepts, under the hypotheses that the next paragraph names.
+Two theorems say what this client accepts in one block, under the hypotheses that the next paragraph names.
 A block that it accepts passes the state transition, and the two states after it read alike (`stateTransition_of_stateTransitionFromAccessList`, same file).
 The theorem holds for any claimed list, right or wrong.
 The only other case is a Keccak-256 collision of two codes after some transactions of the block (`CodesCollideInBlock`, same file).
@@ -15214,11 +15214,11 @@ They ignore each code that no account has: a state can lack it, or hold another 
 A client can use the state it returns for one block to validate the next block from its own list.
 The theorem assumes that the client checks the wipes of its runs alone at each block (`AccessListRunTo`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 Only the initial state needs the five hypotheses above (`AccessListReady`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
-Outside a collision of codes, each accepted block preserves them on the state of the client (`AccessListReady.step`, same file).
+Outside a collision of codes, each accepted block preserves them on the state of the client (`AccessListReady.stateTransition_or_codesCollideInBlock`, same file).
 Agreement on reads alone would leave out codes that no account uses.
 Applying the list keeps every code under its own hash, as do the withdrawals and the calls to the request contracts.
 
-The same blocks then pass in order, with the same final reads, configuration and recent blocks (`AccessListRunTo.chainRunTo`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+The same blocks then pass in order, with the same final reads, configuration and recent blocks (`AccessListRunTo.chainRunTo_or_codesCollideInBlock`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 The other case gives a block index, its claimed list and the client run up to that block.
 On the chain that this prefix gives, two codes collide in that block.
 
