@@ -60,10 +60,10 @@ def validatorPqData (pre : BeaconState preset .hegota) :
 def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
     Except TransitionError (Array Validator) := do
   let epoch := getCurrentEpoch pre
-  let registrations := validatorPqData pre
+  let pqDataByIndex := validatorPqData pre
   pre.validators.data.mapIdxM fun position validator => do
     let index ← liftAccessor (liftArith (ofNatChecked position))
-    match registrations[index]? with
+    match pqDataByIndex[index]? with
     | some pqData =>
       -- A validator that registered takes its keys, and keeps its epochs.
       --

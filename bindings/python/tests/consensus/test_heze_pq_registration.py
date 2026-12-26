@@ -121,18 +121,21 @@ def test_builders_at_pq(case_name: str, keys: list[str]) -> None:
     ],
 )
 def test_validators_at_pq(case_name: str, registrations: list[tuple[int, int]]) -> None:
-    """Check both keys and the exit and withdrawal epochs of every validator at the upgrade."""
+    """A registered validator takes its PQ data and keeps its epochs, and every other one exits."""
     # Each pair gives the byte repeated 40 times in the XMSS key and in the VRF root.
-    # The two validators register in order 1, 0. The expected pairs are in registry order.
+    # In the last case the two validators register in order 1, 0; the pairs are in registry order.
     case = OPERATIONS / VALIDATOR / "pyspec_tests" / f"process_{VALIDATOR}__{case_name}"
     state = snappy.decompress((case / "post.ssz_snappy").read_bytes())
     heze = consensus.api_registry_query(PRESET, "hegota", state, "validators")["data"]
     upgraded = consensus.upgrade_state(PRESET, "pq", state, config=_config(case))
     post = read_state(upgraded)
     assert post.slot == 0
+    # Each case holds 64 validators, and none of them is exiting or slashed before the upgrade.
     assert len(heze) == len(post.validators) == 64
-    # EIP-8530, Key Migration. Each registration supplies both parts, even if only the root changed.
-    # https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8530.md#key-migration
+    # A registered validator takes the key and root of its 80 bytes, and keeps its epochs.
+    # An unregistered one takes keys derived from its BLS key, and exits at the fork epoch.
+    # Every registration here names its own validator, so that rule, which has no target, applies.
+    # https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/fork.md#new-compute_validators
     start = _offset(upgraded, "validators")
     for index, validator in enumerate(post.validators):
         before = heze[index]["validator"]
@@ -144,10 +147,13 @@ def test_validators_at_pq(case_name: str, registrations: list[tuple[int, int]]) 
             key, root = bytes([key_byte]) * 40, bytes([root_byte]) * 40
             epochs = FAR, FAR
         else:
-            # Without a registration the two keys use distinct domains and the exit is at epoch 0.
+            # Each is the first 40 bytes of SHAKE256 of the BLS key and a domain byte: 0x00, 0x01.
+            # https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-compute_legacy_xmss_pubkey
+            # https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-compute_legacy_vrf_root
             bls = bytes.fromhex(before["pubkey"].removeprefix("0x"))
             key = hashlib.shake_256(bls + b"\x00").digest(40)
             root = hashlib.shake_256(bls + b"\x01").digest(40)
+            # The fork epoch is 0, and the delay ends before the withdrawable epoch FAR.
             epochs = 0, UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY
         at = start + index * VALIDATOR_SIZE
         assert upgraded[at : at + 80] == key + root
