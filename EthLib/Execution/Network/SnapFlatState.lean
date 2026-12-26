@@ -64,9 +64,11 @@ def ofState (state : State) : FlatState where
 
 /-! ## Reconstruct the tries
 
-In snap step 5 (EIP-8189 step 7), the node compares this root with the one in the last header.
+The node computes the state root and compares it with the last header.
 
-The keys in both tries are the hashes of [Yellow Paper §4.1][yp].
+This is snap step 5 and EIP-8189 step 7.
+
+Both tries take Keccak-256 hashes as keys, as in [Yellow Paper §4.1][yp].
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L257-L299
 -/
@@ -81,9 +83,9 @@ def storageRoot (slots : Std.ExtTreeMap Hash32 U256) : Except TrieError Hash32 :
 def stateRoot (flat : FlatState) : Except TrieError Hash32 := do
   -- Each account contributes one entry, even when it has no storage.
   let entries ← flat.accounts.toList.mapM fun (hash, account) => do
-    -- `sigma[a]_s = TRIE(L_I*(S))` for the slots at `KEC(a)`, or the empty trie.
+    -- `sigma[a]_s = TRIE(L_I*(S))` for the storage `S` at `KEC(a)`, or the empty trie.
     let storageHash ← storageRoot (flat.storage.getD hash ∅)
-    -- `p(a) = (KEC(a), RLP((nonce, balance, storageRoot, codeHash)))`.
+    -- `p(a) = (KEC(a), RLP((sigma[a]_n, sigma[a]_b, sigma[a]_s, sigma[a]_c)))`.
     let encoded ← (encodeAccount account storageHash).mapError TrieError.rlp
     return (⟨hash.toArray⟩, encoded)
   -- `TRIE(L_S(sigma))` with each address already hashed.

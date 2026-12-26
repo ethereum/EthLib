@@ -7359,6 +7359,15 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `FlatState.stateRoot` (new, `Execution/Network/SnapFlatState.lean`) computes the state root on snap/2 without the original addresses or slot keys ([#7348](https://github.com/ethereum/EthLib/pull/7348)).
+  `FlatState.storageRoot` (new, same file) computes each account's storage root from the slot hashes and nonzero words.
+  Setting a word to zero has the same effect on the storage root as removing the slot (`FlatState.storageRoot_insert_zero`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
+  So a client that keeps zero words gets the same root.
+  An account with no slots keeps its entry in the state trie, with the empty storage root.
+  `FlatState.stateRoot_ofState` (new, `Execution/Proofs/Network/SnapFlatState.lean`) proves that a state and its flat form give the same result unless `findFlatCollision` returns a Keccak-256 collision.
+  With an empty access list, the search checks each address with an account or storage, and the slot keys at each.
+  No existing statement changes.
+
 - In Lean, on snap/2, `FlatState.snapSync` (new, `Execution/Network/SnapFlatState.lean`) applies each block access list and then writes the part downloaded at the new pivot ([#7346](https://github.com/ethereum/EthLib/pull/7346)).
   `FlatState.writePart` (new, same file) writes the accounts and slots under their hashes, keeps the codes under the hashes that the part gives, and keeps the entries that the part omits.
   When the held state and each part are flat states of states in the model keyed by addresses, both operations give the flat state of the result there (`FlatState.writePart_ofState` and `FlatState.snapSync_ofState`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
@@ -7384,14 +7393,6 @@ Not yet released.
   A flat state leaves out the storage root that snap sends with each account, since a block access list does not carry it.
   `FlatState.applyAccountChanges` (new, `Execution/Network/SnapFlatState.lean`) applies one entry of a list.
   `FlatState.keyHash` (new, same file) is the hash of an address or of a slot key, and `FlatState.underHashes` (new, same file) puts a map under such hashes.
-  No existing statement changes.
-
-- In Lean, `FlatState.stateRoot` (new, `Execution/Network/SnapFlatState.lean`) computes the state root on snap/2 without the original addresses or slot keys ([#7348](https://github.com/ethereum/EthLib/pull/7348)).
-  `FlatState.storageRoot` (new, same file) computes each account's storage root from the slot hashes and nonzero words.
-  Setting a word to zero has the same effect on the storage root as removing the slot.
-  If the last slot is removed, the state trie still includes the account with the empty storage root.
-  `FlatState.stateRoot_ofState` (new, `Execution/Proofs/Network/SnapFlatState.lean`) proves that a state and its flat form give the same result unless `findFlatCollision` returns a Keccak-256 collision.
-  With an empty access list, the search checks the addresses in the state and the slot keys at each address.
   No existing statement changes.
 
 - In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2 ([#7332](https://github.com/ethereum/EthLib/pull/7332)).

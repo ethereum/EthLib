@@ -13,9 +13,7 @@ import EthLib.Serialization.Proofs.Rlp.Scalar
 /-!
 # Proofs: downloads, block access lists and the state root on a flat state
 
-Lists and downloaded parts, applied under hashes, give the flat state of the state after them.
-
-The flat state of a state also gives the state root of that state.
+Lists, downloaded parts and the state root, computed under hashes, agree with those of the state.
 
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
 
@@ -158,6 +156,28 @@ private theorem write_underHashes (apart : Apart known) (keys : ∀ key ∈ entr
       ⟨fun same => apart here inside same, congrArg keyHash⟩
     simp only [getElem?_write, getElem?_underHashes apart keys inside, sameKey]
   · rw [getElem?_write, ite_eq_right (absent key here), getElem?_underHashes_eq_none keys absent]
+
+/-- With distinct hashes, a map under hashes has the same entries up to order. -/
+private theorem toList_underHashes_perm (apart : Apart known)
+    (keys : ∀ key ∈ entries, known key) :
+    (underHashes entries).toList.Perm
+      (entries.toList.map fun entry => (keyHash entry.1, entry.2)) := by
+  have distinct : (entries.toList.map fun entry => keyHash entry.1).Nodup := by
+    refine List.pairwise_map.mpr (Std.ExtTreeMap.distinct_keys_toList.imp_of_mem ?_)
+    intro a b ha hb differ same
+    have inside (x : Vector UInt8 n × β) (hx : x ∈ entries.toList) :=
+      keys _ (mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hx))
+    exact differ (by simp [apart (inside a ha) (inside b hb) same])
+  -- With distinct keys on both sides, membership determines the list up to order.
+  refine (List.perm_ext_iff_of_nodup (nodup_of_map _ (nodup_bytes_keys _))
+    (nodup_of_map Prod.fst (by rw [List.map_map]; exact distinct))).mpr ?_
+  rintro ⟨hash, value⟩
+  rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
+  refine ⟨fun found => mem_of_getElem?_ofList found, fun member => ?_⟩
+  obtain ⟨⟨key, word⟩, inside, same⟩ := List.mem_map.mp member
+  cases same
+  have found := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp inside
+  rwa [getElem?_underHashes apart keys (keys _ (mem_of_found found))]
 
 /-- A map under hashes is empty exactly when the map is. -/
 private theorem isEmpty_underHashes : (underHashes entries).isEmpty = entries.isEmpty := by
@@ -633,10 +653,6 @@ theorem snapSync_ofState (held : State) (moves : List (BlockAccessList × State)
 
 open EthLib.Serialization.Rlp
 
-/-- With no slots the storage root is the root of the empty trie. -/
-theorem storageRoot_empty : storageRoot ∅ = .ok (keccak256 ⟨#[0x80]⟩) :=
-  root_empty keccak256 false
-
 /-- Setting a word to zero has the same effect on the storage root as removing the slot. -/
 theorem storageRoot_insert_zero (slots : Std.ExtTreeMap Hash32 U256) (key : Hash32) :
     storageRoot (slots.insert key 0) = storageRoot (slots.erase key) := by
@@ -646,29 +662,6 @@ theorem storageRoot_insert_zero (slots : Std.ExtTreeMap Hash32 U256) (key : Hash
     by_cases h : key = other <;> simp [Std.ExtTreeMap.getElem?_filter,
       Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase, h]
   simp only [storageRoot, storageEntries, same]
-
-/-- With distinct hashes, a map under hashes has the same entries up to order. -/
-private theorem toList_underHashes_perm {n : Nat} {β : Type}
-    {entries : Std.ExtTreeMap (Vector UInt8 n) β} {known : Vector UInt8 n → Prop}
-    (apart : Apart known) (keys : ∀ key ∈ entries, known key) :
-    (underHashes entries).toList.Perm
-      (entries.toList.map fun entry => (keyHash entry.1, entry.2)) := by
-  have distinct : (entries.toList.map fun entry => keyHash entry.1).Nodup := by
-    refine List.pairwise_map.mpr (Std.ExtTreeMap.distinct_keys_toList.imp_of_mem ?_)
-    intro a b ha hb differ same
-    have inside (x : Vector UInt8 n × β) (hx : x ∈ entries.toList) :=
-      keys _ (mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hx))
-    exact differ (by simp [apart (inside a ha) (inside b hb) same])
-  -- With distinct keys on both sides, membership determines the list up to order.
-  refine (List.perm_ext_iff_of_nodup (nodup_of_map _ (nodup_bytes_keys _))
-    (nodup_of_map Prod.fst (by rw [List.map_map]; exact distinct))).mpr ?_
-  rintro ⟨hash, value⟩
-  rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
-  refine ⟨fun found => mem_of_getElem?_ofList found, fun member => ?_⟩
-  obtain ⟨⟨key, word⟩, inside, same⟩ := List.mem_map.mp member
-  cases same
-  have found := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp inside
-  rwa [getElem?_underHashes apart keys (keys _ (mem_of_found found))]
 
 /-- Reading the same entries in hash order gives the secured root. -/
 private theorem root_of_hashed_keys {n : Nat} {β : Type}
@@ -768,7 +761,9 @@ private theorem account_encodes (account : Account) (storageHash : Hash32) :
 theorem stateRoot_ofState (state : State) :
     -- The flat state gives the same result as the state keyed by addresses and slot keys.
     (ofState state).stateRoot = State.stateRoot keccak256 state ∨
-      -- The search checks the addresses, then the slot keys at each address.
+      -- The search checks each address with an account or storage, then the slot keys at each.
+      --
+      -- It also checks keys that cannot change the root, such as those of storage without account.
       ∃ pair, findFlatCollision state [] = some pair ∧ IsCollision keccak256 pair := by
   cases search : findFlatCollision state [] with
   | some pair => exact .inr ⟨pair, rfl, findFlatCollision_valid search⟩
