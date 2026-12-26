@@ -15,6 +15,8 @@ It adds the amount only when its credentials carry the builder prefix.
 
 It then adds it when its key is known, or when its key is new and its signature is valid.
 
+A deposit to a known key also gives a swept builder a withdrawable epoch after the delay.
+
 An exit request either changes nothing, or starts the exit of one builder.
 
 It starts the exit only when that builder is active, the address is its own and it owes nothing.
@@ -115,6 +117,53 @@ theorem builderBalanceSum_processBuilderDepositRequest_known {request : BuilderD
     index.isLt
   rw [Fin.getElem_fin] at summed
   omega
+
+/-- A deposit with the builder prefix to a known key adds its amount to that builder only.
+
+A swept builder, one that has exited with no balance, gets a new withdrawable epoch. -/
+theorem processBuilderDepositRequest_known_eq {request : BuilderDepositRequest}
+    {index : Fin (state.builders gloas).data.size}
+    -- The credentials carry the builder prefix.
+    (credential : isBuilderWithdrawalCredential request.withdrawalCredentials = true)
+    -- The key of the deposit is the key of the builder at the index.
+    (found : findBuilderByPubkey state gloas request.pubkey = some index)
+    -- The deposit succeeds.
+    (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
+    -- Only the builder at the index changes.
+    --
+    -- The sums cannot wrap: a deposit that succeeds has no overflow.
+    after = state.putBuilder gloas index index.isLt
+      { (state.builders gloas).data[index] with
+        -- A swept builder is withdrawable after the delay, and any other keeps its epoch.
+        withdrawableEpoch :=
+          if (state.builders gloas).data[index].withdrawableEpoch ≠ FAR_FUTURE_EPOCH ∧
+              (state.builders gloas).data[index].balance = 0 then
+            getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY
+          else (state.builders gloas).data[index].withdrawableEpoch
+        -- The balance grows by the amount.
+        balance := (state.builders gloas).data[index].balance + request.amount } := by
+  simp only [processBuilderDepositRequest, credential, found, Bool.true_eq_false,
+    ↓reduceIte] at computed
+  obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
+  have fits : ∀ {a b c : UInt64}, a.toNat + b.toNat < 2 ^ 64 → c.toNat = a.toNat + b.toNat →
+      c = a + b := fun fits value =>
+    UInt64.toNat_inj.mp (by rw [value, Uint64.toNat_add_of_lt fits])
+  split at computed
+  all_goals
+    rename_i swept
+    obtain ⟨withdrawableEpoch, epoch, rest⟩ := bind_ok_iff.mp computed
+    obtain ⟨balance, summed, kept⟩ := bind_ok_iff.mp rest
+    rw [liftAccessor_ok, liftArith, mapError_ok_iff, addChecked_ok_iff] at summed
+    rw [← Except.ok.inj kept, fits summed.1 summed.2]
+  · rw [liftAccessor_ok, liftArith, mapError_ok_iff, addChecked_ok_iff] at epoch
+    rw [fits epoch.1 epoch.2]
+    split
+    · rfl
+    · exact absurd swept ‹_›
+  · rw [← Except.ok.inj epoch]
+    split
+    · exact absurd ‹_› swept
+    · rfl
 
 /-- Registering a builder adds its amount to the sum of the builder balances.
 

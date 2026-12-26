@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a builder deposit that carries the builder prefix, names the key of a known builder and succeeds changes only that builder.
+  Its balance grows by the amount.
+  A builder that has exited with no balance gets the withdrawable epoch of the current epoch plus `MIN_BUILDER_WITHDRAWABILITY_DELAY`, and any other builder keeps its epoch (`processBuilderDepositRequest_known_eq`, new, `Consensus/Proofs/Transition/BuilderRequests.lean`, [#7376](https://github.com/ethereum/EthLib/pull/7376)).
+
 - In Lean, the upgrade to Gloas draws the same first window of payload timeliness committees as the Fulu state it starts from, so the window can be drawn before the upgrade copies the fields (`initializePtcWindow_upgradeGloasFields`, new, `Consensus/Proofs/Transition/Totality/Upgrades.lean`).
   It rests on a general fact: two states with the same slot, validators and RANDAO mixes, on forks on the same side of Electra, have the same first window (`initializePtcWindow_eq_of_eq`, new, `Consensus/Proofs/Transition/Totality/PtcWindow.lean`).
 
