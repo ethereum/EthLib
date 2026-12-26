@@ -2653,16 +2653,16 @@ MCOPY and RETURNDATACOPY pop three words and push none, so they cannot overflow 
 `Logic.price_short_of_extcodecopy` and `Logic.price_shortG_of_extcodecopy` (`Proofs/Evm/Logic/FaultTables.lean`) cover EXTCODECOPY at every fork with the one-counter meter.
 With all four operands on the stack, the frame halts out of gas below the full price and keeps its starting state and substate (Yellow Paper §9.4.2).
 The price of the access is 20 before Tangerine Whistle, and 700 from it (EIP-150 §Specification).
-From Berlin it is 100 gas if warm and 2600 if cold (EIP-2929, Storage read changes).
-From Glamsterdam a cold access costs 3000, and the read of the code adds a warm access (EIP-8038, Parameters and EXT* family update).
+From Berlin it is 100 gas if warm and 2600 if cold (EIP-2929 §Storage read changes).
+From Glamsterdam a cold access costs 3000, and the read of the code adds a warm access (EIP-8038 §Parameters and §EXT* family update).
 The copy adds 3 gas per 32 bytes rounded up and the cost of growing memory to cover the destination (Yellow Paper Appendices G and H.1).
-A zero-length copy pays only for the access.
+A zero-length copy pays only for the access, and from Glamsterdam for the read of the code.
 `Logic.extcodecopyStep_eq_outOfGas_iff` (same file) proves that the step fails out of gas exactly below this price.
 The charge precedes the code lookup, so the halt needs no assumption about the code.
 At the exact price the charge succeeds.
 If the state lacks the code for the account's code hash, the lookup then aborts the run.
 The success rule `Logic.extcodecopy_of_berlin_le` requires the state to supply that code.
-From Glamsterdam the run uses the two-counter meter, and `extcodecopyStep_of_gasLeft_lt` (`Proofs/Evm/ExternalCodeReads.lean`) is the rule for that meter.
+From Glamsterdam the run uses the meter of EIP-8037, and `extcodecopyStep_of_gasLeft_lt` (`Proofs/Evm/ExternalCodeReads.lean`) states that the step fails out of gas under that meter.
 `Logic.price_short_of_log`, `Logic.price_short_of_return` and `Logic.price_short_of_revert` (`Proofs/Evm/Logic/FaultTables.lean`) are the rules for LOG0 to LOG4, RETURN, and REVERT from Byzantium with less gas than their price, with the one-counter meter.
 The price of LOGn is `G_log` of 375 plus `G_logtopic` of 375 for each topic and `G_logdata` of 8 for each byte of the size (Yellow Paper Appendix G).
 The price of RETURN and REVERT is `G_zero` of 0 (Yellow Paper Appendix G), and EIP-140 §Specification gives REVERT the price of RETURN.

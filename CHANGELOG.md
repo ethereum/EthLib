@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, EXTCODECOPY halts out of gas below the full cost of the account access, the copy and memory growth, at every fork ([#7355](https://github.com/ethereum/EthLib/pull/7355)).
-  With four operands and one gas counter, the frame keeps its starting state and substate even if the state lacks the code.
-  `price_shortG_of_extcodecopy` and `price_short_of_extcodecopy` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) give the gas-monotone and ordinary rules.
+  `price_shortG_of_extcodecopy` and its `Spec` form `price_short_of_extcodecopy` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that, with the one-counter gas meter and four operands, the frame halts out of gas and keeps its starting state and substate.
+  The halt needs no assumption that the state holds the code.
   `extcodecopyStep_eq_outOfGas_iff` (new, same file) proves that the step fails out of gas exactly below that cost.
 - In Lean, from Glamsterdam, a client can validate successive blocks from their access lists and use its own state after each block.
   The blocks pass in order with the same final reads, or the proof identifies a block with colliding codes and the client run before it (`AccessListRunTo.chainRunTo_or_codesCollideInBlock`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7353](https://github.com/ethereum/EthLib/pull/7353)).

@@ -41,7 +41,7 @@ From Dencun, so does MCOPY short of that price.
 
 From Byzantium, so does RETURNDATACOPY short of that price.
 
-So does EXTCODECOPY short of that price plus the price of its account access.
+So does EXTCODECOPY short of the price of its access, its copy and the growth of memory.
 
 So does LOGn, RETURN or REVERT from Byzantium short of its price with the growth of memory.
 
@@ -1600,7 +1600,7 @@ theorem price_short_of_returndatacopy
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_returndatacopy hfork hlt hbyte hgas).toSpec
 
-/-- EXTCODECOPY runs out of gas exactly below the price of its access, copy and memory growth. -/
+/-- With the one-counter meter, EXTCODECOPY fails out of gas exactly below its price. -/
 theorem extcodecopyStep_eq_outOfGas_iff
     -- Take a frame with one gas counter, the four operands and the rest of the stack.
     {evm : Evm fork Nat} {word start offset size : U256} {rest : List U256} {access : AccessKind}
@@ -1610,7 +1610,7 @@ theorem extcodecopyStep_eq_outOfGas_iff
     (haccess : AccessKind.of (toAddressMasked word) evm.substate.accessedAddresses = access) :
     -- The step fails out of gas exactly when the gas is below the price (Yellow Paper §9.4.2).
     extcodecopyStep evm = .error .outOfGas ↔
-      -- The price adds the access, 3 gas per word and memory growth (Yellow Paper App. G, H.1).
+      -- The price adds the access, 3 gas a word and memory growth (Yellow Paper Appendices G, H.1).
       evm.gas < externalBaseCost fork access + 3 * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost := by
   have hstack : evm.stack =
@@ -1640,6 +1640,8 @@ theorem extcodecopyStep_eq_outOfGas_iff
 
 /-- With the one-counter meter, EXTCODECOPY short of its price halts the frame.
 
+The price includes the access to the account and memory growth.
+
 The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_extcodecopy
     -- Take the four operands, the rest of the stack and the kind of access.
@@ -1665,7 +1667,9 @@ theorem price_shortG_of_extcodecopy
         (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
-/-- With the one-counter meter, EXTCODECOPY short of its price halts the frame. -/
+/-- With the one-counter meter, EXTCODECOPY short of its price halts the frame.
+
+The price includes the access to the account and memory growth. -/
 theorem price_short_of_extcodecopy
     -- Take the four operands, the rest of the stack and the kind of access.
     {word start offset size : U256} {rest : List U256} {access : AccessKind}
