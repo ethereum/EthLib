@@ -11865,6 +11865,14 @@ touched dencun EthLib.Consensus.slotCommitteeMembers
 touched pectra EthLib.Consensus.slotCommitteeMembers
 touched fusaka EthLib.Consensus.slotCommitteeMembers
 touched glamsterdam EthLib.Consensus.slotCommitteeMembers
+touched phase0 EthLib.Consensus.slotCommitteeMembersOf
+touched altair EthLib.Consensus.slotCommitteeMembersOf
+touched bellatrix EthLib.Consensus.slotCommitteeMembersOf
+touched shapella EthLib.Consensus.slotCommitteeMembersOf
+touched dencun EthLib.Consensus.slotCommitteeMembersOf
+touched pectra EthLib.Consensus.slotCommitteeMembersOf
+touched fusaka EthLib.Consensus.slotCommitteeMembersOf
+touched glamsterdam EthLib.Consensus.slotCommitteeMembersOf
 touched phase0 EthLib.Consensus.slotPaymentPosition
 touched altair EthLib.Consensus.slotPaymentPosition
 touched bellatrix EthLib.Consensus.slotPaymentPosition
