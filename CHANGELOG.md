@@ -42,6 +42,13 @@ Not yet released.
   `extcodecopyStep_eq_outOfGas_iff` (new, same file) proves that the step fails out of gas exactly below that cost.
   From Glamsterdam the run uses the meter of EIP-8037, which `extcodecopyStep_of_gasLeft_lt` already covers.
 
+- In Lean, from Glamsterdam, a client can check gas admission for consecutive groups of transactions.
+  Each transaction must pass on its own starting state with the full block budgets.
+  The transactions then pass in order exactly when the combined summary fits (`exists_admitted_flatten_iff`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
+  The summary keeps the block charges and the largest reservations including earlier charges.
+  Grouping preserves both (`GasSummary.combine_assoc` and `GasSummary.ofList_flatten`, new, same file).
+  With initial counts within the limits, `admitted_iff` (new, same file) also gives the final execution, state and blob gas counts.
+
 - In Lean, from Glamsterdam, a client can validate successive blocks from their access lists and use its own state after each block.
   The blocks pass in order with the same final reads, or the proof identifies a block with colliding codes and the client run before it (`AccessListRunTo.chainRunTo_or_codesCollideInBlock`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7353](https://github.com/ethereum/EthLib/pull/7353)).
   A run of the client (`AccessListRunTo`, new, same file) checks the storage wipes of its runs alone at every block (`AccessListWipesAllowed`, new, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).

@@ -15284,6 +15284,19 @@ Each transaction runs alone, on the state before the block with the changes that
 The system calls at the start have position 0, and the transactions have the positions from 1 ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment)).
 No run reads a write of another one, so a client can run them at the same time.
 The check of the gas that the block has left goes from run to run, in the order of the block.
+
+From Glamsterdam, a client can check gas admission by combining summaries of consecutive groups in block order.
+Each transaction must pass the inclusion check with the full block budgets and give the stated result on its own starting state.
+Admission in order on those same states then succeeds exactly when the combined summary fits (`exists_admitted_flatten_iff`, `Execution/Proofs/Blocks/GasAdmission.lean`).
+This says nothing about whether the claimed list gives the right starting states.
+
+A transaction reserves its gas limit for state gas and at most `2^24` of that limit for execution gas.
+In each dimension the group needs the largest sum of a reservation and the charges before it.
+Execution charges include the call data floor and precede refunds.
+State charges account for refills.
+Blob gas has its own limit and the group needs the sum of its blob charges.
+With initial counts within the limits, `admitted_iff` (same file) gives the final counts by adding the group's charges.
+
 The model also passes one builder of the list from run to run.
 
 A client can instead give each transaction its own builder and join the records in block order.
