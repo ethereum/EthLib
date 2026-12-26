@@ -52,7 +52,7 @@ structure HistoryBlock (chain : BlockChain) (fork : Fork) (block : Block fork Tr
   counter : fork < .glamsterdam
   /-- NUMBER can push the height. -/
   fits : block.header.number < 2 ^ 256
-  /-- Frames and authorizations produce no other code with the hash of the history code. -/
+  /-- Assumed: no frame or authorization outputs other code with the hash of the history code. -/
   apart : BlockApart CODE chain block
   /-- No other call takes the write path. -/
   only : NoOtherSystemWrite chain block

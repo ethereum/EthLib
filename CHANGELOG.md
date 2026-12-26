@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a direct EIP-2935 read from the state before a transaction of an accepted block agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
+- In Lean, a top-level EIP-2935 read without authorizations, from the state before a transaction of an accepted block, agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
   `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra and before Glamsterdam.
-  It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` (no frame or authorization creates other code with the hash of the history code) and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.
+  It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` (assumed: no frame or authorization outputs other code with the hash of the history code) and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.
   The resulting `HistoryStorage.Opening` also shows that the state before each transaction keeps the history of the opening (`HistoryStorage.SameHistory`).
   `HistoryStorage.Opening.response_eq_blockHash` (new, `Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) gives the returned bytes for a direct read from such a state in the block environment.
   The caller is not the system address and sends a 32-byte big-endian block number, no value, no authorizations and at least 5,000 gas.

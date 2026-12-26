@@ -142,9 +142,11 @@ theorem Opening.response_during_fill
     directResponse state m sub paid = .ok (none, wordBytes 0) ∧
       -- BLOCKHASH reads the entry even though the contract has no write for it.
       ∃ hash, hashes.reverse[block.header.number - q - 1]? = some hash ∧
-        blockHash hashes block.header.number q = U256.fromBeBytes hash := by
-  obtain ⟨hash, hit, result, -⟩ := opening.window hashes opening.recent q lt recent
-  refine ⟨?_, hash, hit, result⟩
+        blockHash hashes block.header.number q = U256.fromBeBytes hash ∧
+        -- A recent block numbered `q` has that hash.
+        ∀ b ∈ chain.recent, b.header.number = q → b.header.hash = .ok hash := by
+  obtain ⟨hash, hit, result, -, named⟩ := opening.window hashes opening.recent q lt recent
+  refine ⟨?_, hash, hit, result, named⟩
   rw [Opening.response_of_unwritten sub paid opening call same size query before lt
     (by unfold HISTORY_SERVE_WINDOW; omega), empty]
 
