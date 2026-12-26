@@ -5524,7 +5524,7 @@ No theorem says that some peer has that list, or how many answers a whole catch-
 Nor does one cover the choice of the next peer.
 Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
 The paragraph on `snapSync` under A2 covers step 7 of EIP-8189, the check of the state root at the end.
-The paragraphs on the flat state there cover the lists on a node that keeps accounts and slots under their hashes.
+The paragraphs on the flat state under A2 cover the lists on a node that keeps accounts and slots under their hashes.
 
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
 `ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
@@ -15280,19 +15280,19 @@ The check of an AccountRange answer binds it to the state root (`verifyAccountRa
 The check of a StorageRanges answer binds it to the storage root of its account (`verifyStorageRanges_sound`, same file).
 A paragraph below joins these checks to `State.PartOf`.
 A node keeps accounts and slots under their hashes, and the model keeps them under addresses and keys.
-The store of the node is the flat state of the state in the model.
+EthLib takes the store of the node to be the flat state of the state in the model.
 For the lists, the paragraphs on the flat state below join the store to the model.
 No theorem does so for `writePart`, which writes each downloaded part.
 
 The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
 A reorganization during the download is not covered.
 
-The specification of snap calls the state that a node downloads a flat state.
-A range gives each account under the hash of its address, and each slot under the hash of its key.
+The specification of snap calls the state that a node downloads a flat state ([Synchronization algorithm](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm), step 2).
+A range gives each account under the hash of its address ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01)), and each slot under the hash of its key ([StorageRanges (0x03)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03)).
 No consensus rule requires a full node to know the address behind a hash ([GetAccountRange (0x00)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getaccountrange-0x00), Rationale).
 The specification does not say how a node stores the entries, and EthLib takes these hashes as the keys of `FlatState` (`Execution/Network/SnapFlatState.lean`).
 `FlatState.ofState` (same file) gives the flat state of a state.
-The state can be the part that the node holds so far, and the specification then speaks of a partial flat state.
+The state can be the part that the node holds so far, and the specification then speaks of a partial flat state ([Synchronization algorithm](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm), step 3).
 
 A list names addresses and slot keys.
 `FlatState.applyAccessList` (`Execution/Network/SnapFlatState.lean`) hashes the address of each entry and each slot key that the entry writes, and writes under the hashes.
@@ -15300,15 +15300,15 @@ EthLib chooses to apply an entry where the node has no account too, on top of th
 A list changes the flat state of a state into that of the state after the list (`FlatState.applyAccessList_ofState`, `Execution/Proofs/Network/SnapFlatState.lean`).
 The theorem has no hypothesis on the state or on the list.
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
-`findFlatCollision` (same file) returns it.
+`findFlatCollision` (same file) returns it, and it finds nothing in an empty state for an empty list (`findFlatCollision_empty`, same file).
 The search reads the addresses of the state and of the list.
 At each of them, it reads the slot keys that the state holds and those that the list writes.
 The same holds for several lists in turn (`FlatState.foldl_applyAccessList_ofState`, same file).
 So outside a collision, a node that starts with the flat state of a state ends with that of the state after the lists.
-The theorems above on lists speak of this last state.
+`ChainRunTo.agreesOn_foldl_applyAccessList` and `ChainRunTo.agreesOn_of_catchUp` speak of this last state.
 `catchUp` returns the state after the lists that it applies (`catchUp_eq_ok_iff`, `Execution/Proofs/Network/SnapCatchUp.lean`).
 
-A flat state of EthLib leaves out the storage root, which snap sends in the body of each account ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01)).
+A flat state of EthLib leaves out the storage root, which snap sends in the body of each account ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01), [Data format](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#data-format)).
 A block access list holds no storage root.
 So after a list, the storage root that a node got in a range can be out of date.
 No theorem covers `snapSync` on a flat state, so how the node writes the parts under hashes is not covered.

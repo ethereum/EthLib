@@ -7307,6 +7307,25 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `FlatState.applyAccessList` (new, `Execution/Network/SnapFlatState.lean`) applies a block access list to the state that a node on snap/2 keeps under Keccak-256 hashes ([#7335](https://github.com/ethereum/EthLib/pull/7335)).
+  The specification of snap calls it a flat state, and does not say how a node stores it.
+  The ranges of a peer give accounts and slots under hashes, and a full node need not know the addresses.
+  EthLib takes these hashes as the keys.
+  EthLib also chooses to apply an entry where the node has no account, as `snapSync` does.
+  `FlatState` (new, same file) holds accounts, words and codes in that form, and `FlatState.ofState` (new, same file) gives the flat state of a state.
+  A list changes the flat state of a state into that of the state after the list (`FlatState.applyAccessList_ofState`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
+  The theorem has no hypothesis on the state or on the list.
+  The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
+  `findFlatCollision` (new, same file) returns it, and each pair that it returns is a collision (`findFlatCollision_valid`, new, same file).
+  It finds nothing in an empty state for an empty list (`findFlatCollision_empty`, new, same file).
+  The search reads the addresses of the state and of the list.
+  At each of them, it reads the slot keys that the state holds and those that the list writes.
+  The same holds for several lists in turn (`FlatState.foldl_applyAccessList_ofState`, new, same file).
+  A flat state leaves out the storage root that snap sends with each account, since a block access list does not carry it.
+  `FlatState.applyAccountChanges` (new, `Execution/Network/SnapFlatState.lean`) applies one entry of a list.
+  `FlatState.keyHash` (new, same file) is the hash of an address or of a slot key, and `FlatState.underHashes` (new, same file) puts a map under such hashes.
+  No existing statement changes.
+
 - In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2 ([#7332](https://github.com/ethereum/EthLib/pull/7332)).
   It reads the access lists that are available at the node, by block hash.
   `accessListsWanted` (new, same file) gives the entries that a request asks for.
@@ -7340,24 +7359,6 @@ Not yet released.
   The C symbol is `eth_snap_entries_to_fetch`, from `entriesToFetchExport` over `entriesToFetchOf` (new, `Execution/Exports/SnapCatchUp.lean`).
   An account holds the hash of its code, so a code that the node lacks needs its own request.
   The caller checks each list against the hash in its header.
-  No existing statement changes.
-
-- In Lean, `FlatState.applyAccessList` (new, `Execution/Network/SnapFlatState.lean`) applies a block access list to the state that a node on snap/2 keeps under Keccak-256 hashes ([#7335](https://github.com/ethereum/EthLib/pull/7335)).
-  The specification of snap calls it a flat state, and does not say how a node stores it.
-  The ranges of a peer give accounts and slots under hashes, and a full node need not know the addresses.
-  EthLib takes these hashes as the keys.
-  EthLib also chooses to apply an entry where the node has no account, as `snapSync` does.
-  `FlatState` (new, same file) holds accounts, words and codes in that form, and `FlatState.ofState` (new, same file) gives the flat state of a state.
-  A list changes the flat state of a state into that of the state after the list (`FlatState.applyAccessList_ofState`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
-  The theorem has no hypothesis on the state or on the list.
-  The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
-  `findFlatCollision` (new, same file) returns it, and each pair that it returns is a collision (`findFlatCollision_valid`, new, same file).
-  The search reads the addresses of the state and of the list.
-  At each of them, it reads the slot keys that the state holds and those that the list writes.
-  The same holds for several lists in turn (`FlatState.foldl_applyAccessList_ofState`, new, same file).
-  A flat state leaves out the storage root that snap sends with each account, since no list updates it.
-  `FlatState.applyAccountChanges` (new, `Execution/Network/SnapFlatState.lean`) applies one entry of a list.
-  `keyHash` (new, same file) is the hash of an address or of a slot key, and `underHashes` (new, same file) puts a map under such hashes.
   No existing statement changes.
 
 - In Lean, `serveBlocksByHead` (new, `Consensus/ReqResp/Serving.lean`) answers a request for blocks by head, a protocol of Fulu, with the held blocks along the ancestry of the requested root ([#7322](https://github.com/ethereum/EthLib/pull/7322)).

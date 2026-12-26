@@ -12,7 +12,9 @@ One list, and several lists in turn, give the flat state of the state after them
 
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
 
-A search over the addresses, the slot keys of the state and those that the lists write returns it.
+A search returns it: it reads the addresses of the state and of the lists.
+
+At each address, it reads the slot keys that the state holds and those that the lists write.
 
 Source: Synchronization Algorithm of [snap][snap], step 3.
 
@@ -29,6 +31,7 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Blocks
 open EthLib.Execution.State
 open EthLib.Execution.Trie
+open FlatState (keyHash underHashes)
 
 /-! ## Writes at one key -/
 
@@ -206,6 +209,15 @@ theorem findFlatCollision_valid {state : State} {bal : BlockAccessList}
   · obtain ⟨_, -, found⟩ := List.exists_of_findSome?_eq_some found
     exact findKeyCollision_valid _ _ found
 
+/-- The search finds nothing in a state with no account and no storage, for an empty list. -/
+theorem findFlatCollision_empty :
+    findFlatCollision { accounts := ∅, storage := ∅, code := ∅ } [] = none := by
+  have noAccounts : (∅ : Std.ExtTreeMap Address Account).keys = [] :=
+    Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
+  have noStorage : (∅ : Std.ExtTreeMap Address (Std.ExtTreeMap Bytes32 U256)).keys = [] :=
+    Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
+  simp [findFlatCollision, findKeyCollision, noAccounts, noStorage]
+
 /-- No two different keys of a list have one hash when the search on it finds nothing. -/
 private theorem apart_of_findKeyCollision {n : Nat} {keys : List (Vector UInt8 n)}
     (search : findKeyCollision keccak256 (keys.map fun key => ⟨key.toArray⟩) = none) :
@@ -344,6 +356,8 @@ private theorem applyAccessList_ofState_of_apart
       fun changes member => listed changes (.tail _ member)
 
 /-- A list changes the flat state of a state into that of the state after the list.
+
+The state can be any state, such as the part that a node holds so far.
 
 The only other case is a collision of two addresses, or of two slot keys of one address. -/
 theorem applyAccessList_ofState (state : State) (bal : BlockAccessList) :
