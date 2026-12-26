@@ -5747,6 +5747,8 @@ This does not check the bytes of the nodes against the root.
 That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15).
 `checkCells_eq_ok_iff` (`Execution/Proofs/Network/Cells.lean`) states the rules of those cells.
 The caller gives the number of blobs of each transaction, and the check trusts it.
+"Cells (0x15)" fixes no order of the returned transactions.
+EthLib asks the order of the request, as PooledTransactions does, so a reordered answer fails with code 402.
 
 `CellMask.has_eq_true_iff` states which index a bitmap marks: index `i` exactly when `i < 128` and bit `i % 8` of byte `i / 8` is set, counting from the least significant bit.
 "Cells (0x15)" fixes no bit order, and EIP-8070 calls the bitmap a 128-bit number without its byte order.

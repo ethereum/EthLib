@@ -70,6 +70,7 @@ def check_pooled(version: int, request: bytes, response: bytes) -> None:
 def check_cells(version: int, request: bytes, response: bytes, blob_counts: Sequence[int]) -> None:
     """Accept the Cells data `response` as an answer to the GetCells `request`, or raise."""
     # The counts follow the hashes in the response, which can omit requested transactions.
+    # EthLib also asks the hashes in the order of the request, which eth.md does not fix.
     # This checks the shape of the answer. Use verify_cells to check the proofs.
     _native.eth_check_cells(version, request, response, list(blob_counts))
 

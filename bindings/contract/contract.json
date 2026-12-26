@@ -15359,7 +15359,7 @@
       {"constructor": "notAnswer", "code": 406}]}],
    "error_class": "EthWireError",
    "docstring":
-   "Whether the Cells data `response` answers the GetCells data `request`, without the proofs.\n\nThe counts give the number of blobs of each transaction of the response, in its order.\n\nIt returns true on acceptance, and raises the code of the refusal otherwise: 401 to 407."},
+   "Whether the Cells data `response` answers the GetCells data `request`, without the proofs.\n\nThe counts give the number of blobs of each transaction of the response, in its order.\n\nIt returns true on acceptance, and raises 401 to 407 for a refused answer.\n\nA version or a message that does not read raises 0, 1 or 2."},
   {"summary":
    "Whether the groups of cells of a Cells response open the commitments of their transactions.",
    "signature":
