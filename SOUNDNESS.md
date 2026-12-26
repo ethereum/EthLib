@@ -15467,9 +15467,9 @@ Either an answer at one of the pivots requested and returned that code, or a lis
 
 For example, take three distinct code hashes A, B and C, none the hash of empty code.
 An account has a delegation with code hash A.
-The node starts with no code, requests A and B and receives only the code for B.
+At the first pivot, the node requests A and B and receives only the code for B.
 It still needs the code for A.
-At the next pivot, the list records a replacement of the delegation and supplies the new code with hash C.
+The list of the next block records a replacement of the delegation and supplies the new code with hash C.
 With no other writes, the node still needs the code for A exactly when another account uses A.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.

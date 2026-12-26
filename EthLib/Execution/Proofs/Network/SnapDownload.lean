@@ -224,16 +224,16 @@ theorem CodeDownload.keccak256_eq_of_getCode {part : State}
       rfl
     · cases read
 
-/-- After checked downloads, the node holds every code exactly when answers or lists cover it.
+/-- After checked downloads, the node holds every code exactly when answers or lists cover them.
 
 An answer that requested it, or a list, supplied each nonempty code hash of a final account. -/
 theorem hasCodes_snapSync_iff_of_codeDownload
     -- The initial state, the moves and the replies at each pivot.
     {held : State} {moves : List (BlockAccessList × State)}
     {answers : Nat → List (List Hash32 × List ByteArray)}
-    -- The first part contains the codes returned at the initial pivot.
+    -- Away from the empty code hash, the first part holds exactly the codes returned at pivot 0.
     (start : CodeDownload held (answers 0))
-    -- After each list the node adds the codes returned at the next pivot.
+    -- The same holds for the part at each later pivot and the codes returned there.
     (parts : ∀ i move, moves[i]? = some move → CodeDownload move.2 (answers (i + 1))) :
     -- The node holds the code of every account after sync exactly when,
     (snapSync held moves).HasCodes ↔

@@ -453,7 +453,9 @@ theorem agreesOn_snapSync
 
 /-! ## Which code hashes the node still needs -/
 
-/-- A download has an entry at this hash or a block access list records code with this hash.
+/-- The first part, a later part or a block access list has code under this hash.
+
+It matters only away from the hash of empty code, which every state reads without an entry.
 
 Each [code change][code] supplies its bytes, even if the same account changes code again.
 
