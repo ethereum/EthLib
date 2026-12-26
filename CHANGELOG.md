@@ -16,6 +16,7 @@ Not yet released.
   `runTransactionWith_inv_of_firstFrameInputs` (new, same file) gives the observer proof the recipient, the state after the sender buys gas and the reservoir of state gas.
   These addresses stay warm in nested calls and in callers that resume after a revert (`mem_accessedAddresses_and_warm_of_warmAtFirstFrame`, new, `Execution/Proofs/Transactions/AccessListWarm.lean`).
   Every observed step of a transaction that returns an output sees them warm, at both gas meters (`processTransactionWith_inv_of_warmAtFirstFrame`, new, same file).
+
 - In Lean, from Glamsterdam, the gas checks of transactions run alone pass in block order exactly when a combined summary of their groups fits ([#7370](https://github.com/ethereum/EthLib/pull/7370)).
   A run of the access-list model passes the gas checks in order (`admitted_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
   Results that each pass on their own starting state with the full block budgets then pass in order exactly when the combined summary fits (`exists_admittedInOrder_flatten_iff`, new, same file).
