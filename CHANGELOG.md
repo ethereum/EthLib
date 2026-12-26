@@ -43,6 +43,13 @@ Not yet released.
   `price_short_of_callStep_of_routes` (new, same file) gives the plain triple; both use one counter of gas.
   `callStep_halts_of_routes` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) gives the halted frame with the reads and accesses of the target and any EIP-7702 delegate.
 
+- In Lean, from Pectra through BPO5, callers can determine exactly which addresses are warm when the first frame starts.
+  A successful authorization fold adds every authority recovered from a tuple in scope, even on a nonce mismatch (`mem_accessed_foldlM_applyAuthorization_iff`, new, `Execution/Proofs/Transactions/Authorization.lean`).
+  A call also warms the delegate named by the recipient's code after the fold, if any.
+  A creation keeps just the starting set (`FirstFrameAddress` and `mem_accessedAddresses_prepareFirstFrame_iff`, new, `Execution/Proofs/Transactions/Process.lean`).
+  `runTransactionWith_inv_of_firstFrameInputs` (new, same file) gives the observer proof the recipient and the state after the sender buys gas.
+  These addresses stay warm in nested calls and in callers that resume after a revert (`mem_accessedAddresses_and_warm_of_firstFrameAddress` and `processTransactionWith_inv_of_firstFrameAddresses`, new, `Execution/Proofs/Transactions/AccessListWarm.lean`).
+
 - In Lean, with the one-counter gas meter, EXTCODECOPY halts out of gas below the full cost of the account access, the copy and memory growth, at every fork ([#7355](https://github.com/ethereum/EthLib/pull/7355)).
   With four operands on the stack, the frame keeps its starting state and substate (`price_shortG_of_extcodecopy` and `price_short_of_extcodecopy`, new, `Execution/Proofs/Evm/Logic/FaultTables.lean`).
   The halt needs no assumption that the state holds the code.

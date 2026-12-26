@@ -178,6 +178,61 @@ variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {chainId : Nat}
   {message : Message fork} {state : State.TransactionState} {substate : Substate}
   {auths : List Authorization} {paid : Std.ExtTreeSet Address}
 
+/-- An address that starts warm or that a call warms under [EIP-7702][origination].
+
+[origination]: https://eips.ethereum.org/EIPS/eip-7702#transaction-origination -/
+def FirstFrameAddress (fork : Fork) (chainId : Nat) (recipient : Option Address)
+    (state : State.TransactionState) (accessed : Std.ExtTreeSet Address)
+    (meter : Meter) (paid : Std.ExtTreeSet Address) (auths : List Authorization)
+    (address : Address) : Prop :=
+  -- A creation keeps just the starting addresses.
+  address ∈ accessed ∨ ∃ target, recipient = some target ∧
+    -- Step 4 of EIP-7702 warms the authority even if it refuses the tuple.
+    ((∃ auth ∈ auths, authorizationInScope chainId auth = true ∧
+        recoverAuthority auth = some address) ∨
+      -- Only the code of the recipient after all tuples decides which delegate joins.
+      ∃ done, applyAuthorizations fork chainId state accessed meter paid auths = .ok done ∧
+        ∃ code, done.state.getAccountCode target = .ok code ∧ delegatedAddress code = some address)
+
+omit [LawfulGasMeter Meter] in
+/-- From Pectra through BPO5, the first frame holds exactly the addresses warm on entry. -/
+theorem mem_accessedAddresses_prepareFirstFrame_iff {first : FirstFrame fork Meter}
+    -- EIP-7702 applies, before the change to the cost of delegate access.
+    (pectra : .pectra ≤ fork) (_before : fork < .glamsterdam)
+    -- Preparation succeeds with this first frame.
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) {address : Address} :
+    -- Membership includes the starting set, the recovered authorities and the resolved delegate.
+    address ∈ first.substate.accessedAddresses ↔
+      FirstFrameAddress fork chainId message.target state substate.accessedAddresses
+        (GasMeter.start message.gas message.reservoir : Meter) paid auths address := by
+  cases target : message.target with
+  | none =>
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps target prepared
+    simp only [FirstFrameAddress, reduceCtorEq, false_and, exists_false, or_false]
+    rfl
+  | some recipient =>
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps target prepared
+    -- Recording the reads leaves the code that the authorizations set.
+    have code : run.done.state.getAccountCode recipient = .ok run.code := by
+      have read := run.codeOk
+      rw [run.readOk] at read
+      split at read <;> exact read
+    -- Substitute the unique fold result and the code read from it.
+    simp only [FirstFrameAddress, Option.some.injEq, exists_eq_left', run.doneOk,
+      Except.ok.injEq, code]
+    have fold := mem_accessed_foldlM_applyAuthorization_iff (address := address) run.doneOk
+    refine run.result_of ?_ ?_
+    · intro direct
+      rw [ite_eq_left pectra] at direct
+      simp only [direct, reduceCtorEq, or_false]
+      exact fold
+    · intro delegate _ named
+      rw [ite_eq_left pectra] at named
+      change address ∈ run.done.accessed.insert delegate ↔ _
+      rw [Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq, fold, named, Option.some.injEq,
+        or_comm, or_assoc]
+
 /-- A message whose first frame fails to start halts with the state from before it.
 
 So a transaction keeps the higher nonce and the fee of its sender, which come before its message.
@@ -1471,6 +1526,60 @@ theorem processMessageCallWith_inv_of_firstFrameRuns
       cases rest
       exact runs first hp start (Or.inl hrun)
 
+/-- The first frame uses the transaction recipient and the state after the sender buys gas. -/
+theorem runTransactionWith_inv_of_firstFrameInputs
+    -- `inv` is the invariant, and `f` changes the state at each event of the run.
+    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    -- Take the block, the transaction, the precompiles and the lifted rules.
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    -- The observer changes its state, by `authorize`, when it learns the refund.
+    (authorize : Nat → σ → σ)
+    -- The record of the refund of the authorizations keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- Each observed run of a first frame prepared from the message keeps the invariant.
+    (runs : ∀ (message : Message fork) state target first,
+      -- `target` is the recipient, or the address from the nonce of the sender before the run.
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
+          .ok target →
+      -- Preparation sees the state after the sender buys gas and increments its nonce.
+      buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok state →
+      -- A call resolves the code of the transaction recipient, and a creation has none.
+      message.target = tx.to →
+      -- The message starts at depth 0.
+      message.depth = 0 →
+      -- It holds the execution gas of the transaction.
+      message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
+      -- The first frame comes from the starting substate and the authorizations of the transaction.
+      prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
+        (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+        (paidWrites included.sender target tx) = .ok first →
+      -- Each observed run of that frame from a state with the invariant ends in one with it.
+      ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
+    -- The state `s` satisfies the invariant.
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run from `s` gives `r`.
+    (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The state after the run satisfies the invariant.
+    inv r.2 := by
+  rw [runTransactionWith] at run
+  obtain ⟨target, ht, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨state, bought, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
+  have back : inv s' := processMessageCallWith_inv_of_firstFrameRuns inv f authorize authorizes
+    (runs _ state target · ht (Base.mapError_ok_iff.mp bought)
+      (by simp only [(target_transactionMessage hm).1])
+      (by simp only [depth_transactionMessage hm])
+      (by simp only [gas_transactionMessage hm])) start hcall
+  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
+  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
+  cases run
+  exact back
+
 /-- An observed run with one gas meter keeps an invariant that each run of its first frame keeps. -/
 theorem runTransactionWith_inv_of_firstFrameRuns
     -- `inv` is the invariant, and `f` changes the state at each event of the run.
@@ -1505,19 +1614,10 @@ theorem runTransactionWith_inv_of_firstFrameRuns
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     -- The state after the run satisfies the invariant.
-    inv r.2 := by
-  rw [runTransactionWith] at run
-  obtain ⟨target, ht, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨state, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨message, hm, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨⟨output, s'⟩, hcall, run⟩ := Base.stateT_bind_eq_ok run
-  have back : inv s' := processMessageCallWith_inv_of_firstFrameRuns inv f authorize authorizes
-    (runs _ state target · ht (by simp only [depth_transactionMessage hm])
-      (by simp only [gas_transactionMessage hm])) start hcall
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
-  cases run
-  exact back
+    inv r.2 :=
+  runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles lifted
+    authorize authorizes (fun message state target first ht _ _ =>
+      runs message state target first ht) start run
 
 /-- An observed run at every meter keeps an invariant that each run of its first frame keeps. -/
 theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)

@@ -80,6 +80,35 @@ theorem accessesLe_of_runReaches {chainId : Nat} {message : Message fork}
   refine (accessesLe_prepareFirstFrame prepared).trans ?_
   rcases starts with rfl | rfl <;> exact reach.accessesLe
 
+/-- Every address warm on entry stays accessed and warm in every reached frame. -/
+theorem mem_accessedAddresses_and_warm_of_firstFrameAddress
+    -- The message, the starting state and the authorizations.
+    {chainId : Nat} {message : Message fork} {state : State.TransactionState}
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The first frame and a frame reached from it.
+    {first : FirstFrame fork Meter} {start : BurnStart fork Meter} {reached : Evm fork Meter}
+    -- The fork is Pectra through BPO5.
+    (pectra : .pectra ≤ fork) (before : fork < .glamsterdam)
+    -- The first frame starts after successful preparation.
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first)
+    -- The run starts with the call or creation of that frame.
+    (starts : start = .call first.message first.state first.substate first.meter ∨
+      start = .create first.message first.state first.substate first.meter)
+    -- The frame can be a nested call or a caller that resumes after a revert.
+    (reach : RunReaches fork Meter start reached)
+    -- The address starts warm or joins during preparation.
+    {address : Address} (mem : FirstFrameAddress fork chainId message.target state
+      substate.accessedAddresses (GasMeter.start message.gas message.reservoir : Meter)
+      paid auths address) :
+    -- The frame still holds the address and prices its access as warm.
+    address ∈ reached.substate.accessedAddresses ∧ (accessAddress reached address).1 = .warm := by
+  have entry := (mem_accessedAddresses_prepareFirstFrame_iff pectra before prepared).mpr mem
+  have held : first.substate.AccessesLe reached.substate := by
+    rcases starts with rfl | rfl <;> exact reach.accessesLe
+  have here := held.addresses _ entry
+  exact ⟨here, accessAddress_fst_of_mem here⟩
+
 /-- Every address warm at the start stays warm in each reached frame of a call or creation. -/
 theorem accessAddress_fst_of_mem_startAccessedAddresses {chainId : Nat}
     -- The message and the state of the transaction.
@@ -365,5 +394,63 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
       (processCreateMessageWith_inv_of_reaches inv f (fun _ _ _ reach => keeps _ _ _ target ht
         fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
         ends _ start)) start run
+
+/-- From Pectra through BPO5, every observed step keeps the addresses warm on frame entry. -/
+theorem processTransactionWith_inv_of_firstFrameAddresses (inv : σ → Prop)
+    -- How the observer records events, and the inputs to the transaction.
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    -- The fork uses the rules of EIP-7702 before the change to delegate access.
+    (pectra : .pectra ≤ fork) (before : fork < .glamsterdam)
+    -- Each step keeps the invariant under the following conditions.
+    (keeps : ∀ (evm : Evm fork Nat) result s target bought,
+      -- The sender's nonce before the purchase of gas determines a creation address.
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target →
+      -- The authorizations start from the state after the purchase.
+      buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok bought →
+      -- Every starting address, recovered authority and resolved delegate stays warm.
+      (∀ a, FirstFrameAddress fork env.chainId.toNat tx.to bought
+        (startAccessedAddresses fork env.coinbase included.sender target tx)
+        (allocateGas fork tx included.intrinsicGas lifted).execution
+        (paidWrites included.sender target tx) tx.authorizations a →
+        a ∈ evm.substate.accessedAddresses ∧ (accessAddress evm a).1 = .warm) →
+      inv s → inv (f (.step evm result) s))
+    -- The end of a message keeps the invariant.
+    (ends : ∀ (child : Evm fork Nat) s, inv s → inv (f (.ended child) s))
+    -- Recording the authorization refund keeps the invariant.
+    (authorize : Nat → σ → σ)
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The initial record satisfies the invariant.
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The transaction returns an output, even if its message reverts.
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record satisfies the invariant.
+    inv r.2 := by
+  -- The transaction uses a single gas counter through BPO5.
+  have single : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt before
+  rw [processTransactionWith, withForkMeter, ite_eq_right single] at run
+  refine runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles
+    lifted authorize authorizes ?_ start run
+  intro message state target first ht bought recipient _ gas prepared s r initial runs
+  -- Use the recipient of this transaction and the state from this purchase of gas.
+  have step : ∀ (evm : Evm fork Nat) result s (entry : BurnStart fork Nat),
+      (entry = .call first.message first.state first.substate first.meter ∨
+        entry = .create first.message first.state first.substate first.meter) →
+      RunReaches fork Nat entry evm → inv s → inv (f (.step evm result) s) := by
+    intro evm result s entry starts reach
+    refine keeps evm result s target state ht bought fun a mem => ?_
+    rw [← recipient, ← gas] at mem
+    exact mem_accessedAddresses_and_warm_of_firstFrameAddress pectra before prepared
+      starts reach mem
+  exact runs.elim
+    (processMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inl rfl))
+      ends first.held initial)
+    (processCreateMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inr rfl))
+      ends first.held initial)
 
 end EthLib.Execution.Transactions

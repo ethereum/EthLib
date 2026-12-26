@@ -639,30 +639,68 @@ theorem foldlM_applyAuthorization_keeps {address : Address} {code : ByteArray}
 
 /-! ## The accessed addresses -/
 
+/-- A tuple adds its recovered authority as soon as steps 1 to 3 of [EIP-7702][auth] pass.
+
+[auth]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
+private theorem mem_accessed_applyAuthorization_iff {address : Address}
+    (h : applyAuthorization fork chainId done auth = .ok done') :
+    address ∈ done'.accessed ↔ address ∈ done.accessed ∨
+      authorizationInScope chainId auth = true ∧ recoverAuthority auth = some address := by
+  cases scope : authorizationInScope chainId auth
+  · rw [applyAuthorization_of_not_inScope scope] at h
+    cases h
+    simp
+  cases recovered : recoverAuthority auth with
+  | none =>
+    rw [applyAuthorization_of_recoverAuthority_none recovered] at h
+    cases h
+    simp
+  | some authority =>
+    -- Step 4 precedes both checks of the authority, so even a refusal adds it.
+    have added : done'.accessed = done.accessed.insert authority := by
+      cases accepts : authorityAccepts done.state authority auth with
+      | error e =>
+        rw [applyAuthorization_of_authorityAccepts_error scope recovered accepts] at h
+        cases h
+      | ok b =>
+        cases b
+        · rw [applyAuthorization_of_refused scope recovered accepts] at h
+          cases h
+          rfl
+        · obtain ⟨paid, _, _, pay, _, rfl⟩ :=
+            applyAuthorization_of_accepts_eq_ok h scope recovered accepts
+          exact (state_payAuthorization pay).2.1
+    rw [added, Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq]
+    simp only [Option.some.injEq, true_and, or_comm]
+
+/-- The fold adds exactly the authorities recovered from tuples in scope. -/
+theorem mem_accessed_foldlM_applyAuthorization_iff {address : Address}
+    {auths : List Authorization} {start done : Delegations Meter}
+    (h : auths.foldlM (applyAuthorization fork chainId) start = .ok done) :
+    address ∈ done.accessed ↔ address ∈ start.accessed ∨
+      ∃ auth ∈ auths, authorizationInScope chainId auth = true ∧
+        recoverAuthority auth = some address := by
+  induction auths generalizing start with
+  | nil =>
+    cases h
+    simp
+  | cons auth rest ih =>
+    obtain ⟨next, step, tail⟩ := bind_ok_iff.mp h
+    rw [ih tail, mem_accessed_applyAuthorization_iff step]
+    simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left, or_assoc]
+
 /-- An authorization that succeeds keeps every accessed address. -/
 theorem mem_accessed_applyAuthorization {address : Address}
     (h : applyAuthorization fork chainId done auth = .ok done') (mem : address ∈ done.accessed) :
-    address ∈ done'.accessed := by
-  rcases applyAuthorization_cases h with
-    rfl | ⟨authority, -, -, ⟨-, rfl⟩ | ⟨-, paid, state, refund, hpay, -, rfl⟩⟩
-  · exact mem
-  · exact Std.ExtTreeSet.mem_insert.mpr (.inr mem)
-  · -- The payment keeps the accesses, which already hold the authority.
-    show address ∈ paid.accessed
-    rw [(state_payAuthorization hpay).2.1]
-    exact Std.ExtTreeSet.mem_insert.mpr (.inr mem)
+    address ∈ done'.accessed :=
+  (mem_accessed_applyAuthorization_iff h).mpr (.inl mem)
 
 /-- The authorizations of a list that succeed keep every accessed address. -/
 theorem mem_accessed_foldlM_applyAuthorization {address : Address} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      address ∈ start.accessed → address ∈ done.accessed
-  | [], _, _, h, mem => by
-    cases h
-    exact mem
-  | _ :: _, _, _, h, mem => by
-    obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
-    exact mem_accessed_foldlM_applyAuthorization h (mem_accessed_applyAuthorization hnext mem)
+      address ∈ start.accessed → address ∈ done.accessed :=
+  fun h mem => (mem_accessed_foldlM_applyAuthorization_iff h).mpr (.inl mem)
 
 /-! ## The meter up to BPO5 -/
 

@@ -3565,7 +3565,19 @@ From Berlin the set includes the sender, the recipient or created address, each 
 From Shapella it also includes the beneficiary, by EIP-3651.
 `processTransactionWith_inv_of_startAddressesWarm` gives this guarantee at every step of a successful run of the transaction, at both gas meters.
 For a creation the target address uses the sender's nonce before the transaction increments it.
-It does not cover the authorities or a delegate, which join the accessed addresses only when the first frame is prepared.
+This initial set alone does not account for addresses that join during preparation.
+
+From Pectra through BPO5, `mem_accessedAddresses_prepareFirstFrame_iff` (`Execution/Proofs/Transactions/Process.lean`) gives the exact set after successful preparation.
+`FirstFrameAddress` keeps the starting set for a creation.
+A call also warms the authorities recovered from tuples in scope.
+It then reads the recipient's code and warms the delegate that code names, if any.
+If two accepted tuples change the recipient's delegation, only the target named by the final code joins by this rule.
+The earlier target can still be warm for another reason.
+
+`mem_accessedAddresses_and_warm_of_firstFrameAddress` (`Execution/Proofs/Transactions/AccessListWarm.lean`) proves that every reached frame holds these addresses and prices each access as warm.
+`processTransactionWith_inv_of_firstFrameAddresses` gives this guarantee at every observed step of a transaction that returns an output.
+This includes steps in nested calls and in callers that resume after a revert.
+The set can grow during execution.
 
 `RunReaches.runStack` (`Execution/Proofs/Transactions/RefundStack.lean`) turns a reached frame into one reached with its callers.
 The reached frame has a warm access list by `accessListWarm_of_runReaches` through `RunStack.runReaches`, and `accessListWarm_caller_of_runStack` (`AccessListWarm.lean`) shows that each caller that waits for a message in that run has one too.
@@ -3813,6 +3825,11 @@ Up to BPO5, EthLib refunds an authority that has an account, as the rationale of
 Step 7 of [its behavior](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior) refunds one that is not empty.
 `refund_applyAuthorization_of_not_empty` (`Execution/Proofs/Transactions/NoEmptyAccount.lean`) proves that the two agree for an accepted authorization, from Paris on.
 It assumes that the authority holds no empty account before the first authorization of the list.
+
+When the authorization fold succeeds, `mem_accessed_foldlM_applyAuthorization_iff` gives the input addresses plus exactly the authorities recovered from tuples in scope.
+A tuple is in scope if it names chain zero or the current chain and its nonce is below `2^64 - 1`.
+A wrong chain or failed recovery adds nothing.
+A refusal on code or current nonce leaves the recovered authority warm because [step 4](https://eips.ethereum.org/EIPS/eip-7702#behavior) precedes those checks.
 
 Real code is neither empty nor a delegation indicator.
 `authorityAccepts_of_code` proves that an authority with real code refuses every authorization.
