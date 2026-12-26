@@ -10481,7 +10481,9 @@ The guard is one epoch longer than the events, because the last step that the ev
 The loss budget charges an inactivity leak in every epoch from `x`, so its leak part grows with the square of the window.
 Let `H` count the epochs from that of `x` to one past the later finalized epoch, both included, and `T` be the total active balance at `x`.
 On mainnet each margin from Electra or Gloas with this budget then has an excess of at least `14 * sum_(t < H+2) 4 (t+1) T / 2^26`, in Gwei with each quotient rounded down.
-Such a margin says nothing once its excess reaches 35% of `T`.
+The excess counts the budget twice, and the budget counts the penalties seven times on mainnet, hence 14.
+The 4 is `INACTIVITY_SCORE_BIAS` ([Altair](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/altair/beacon-chain.md#inactivity-penalties)), and `2^26` is that bias times the `2^24` of `INACTIVITY_PENALTY_QUOTIENT_BELLATRIX` ([Bellatrix](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/bellatrix/beacon-chain.md#rewards-and-penalties)).
+Such a margin says nothing once its excess reaches 35% of `T`, since `3 SAFETY_DECAY` is 30 and the unslashed stake is at most `T`.
 So by an estimate outside Lean, each such margin says nothing from an `H` of 914 on at the latest, at any stake.
 The budget also counts the exit churn of the epochs after the exit queue at `x`, up to a withdrawal delay before the window ends.
 As an example with that churn, take a million keys, inactivity scores of zero and an exit queue of 200 epochs, at 34 to 44 million ether.
