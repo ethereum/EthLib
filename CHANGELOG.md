@@ -7343,6 +7343,14 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `FlatState.snapSync` (new, `Execution/Network/SnapFlatState.lean`) applies each block access list and then writes the part downloaded at the new pivot on snap/2.
+  `FlatState.writePart` (new, same file) writes the accounts, slots and codes under their hashes and keeps the entries that the part omits.
+  Both operations give the flat state of the result in the ordinary state model (`FlatState.writePart_ofState` and `FlatState.snapSync_ofState`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
+  The only other case is a Keccak-256 collision of addresses or of slot keys at one address.
+  `findFlatCollisionWithParts` (new, same file) searches the initial state, the parts and the lists together.
+  Every pair it returns is a collision (`findFlatCollisionWithParts_valid`, new, same file).
+  No existing public statement changes.
+
 - In Lean, `FlatState.applyAccessList` (new, `Execution/Network/SnapFlatState.lean`) applies a block access list to the state that a node on snap/2 keeps under Keccak-256 hashes ([#7335](https://github.com/ethereum/EthLib/pull/7335)).
   The specification of snap calls it a flat state, and does not say how a node stores it.
   The ranges of a peer give accounts and slots under hashes, and a full node need not know the addresses.

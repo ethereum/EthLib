@@ -1,22 +1,24 @@
 module
 
 public import EthLib.Execution.Network.SnapFlatState
+public import EthLib.Execution.Network.SnapSync
 public import EthLib.Execution.Proofs.Trie.Binding
 import EthLib.Base.Proofs.ExtTreeMap
+import EthLib.Execution.Proofs.Network.SnapSync
 import EthLib.Execution.Proofs.State.Tracker
 
 /-!
-# Proofs: block access lists change a flat state as they change the state
+# Proofs: downloads and block access lists on a flat state
 
-One list, and several lists in turn, give the flat state of the state after them.
+Writing downloaded parts between lists gives the flat state of the state after the same moves.
 
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
 
-A search returns it: it reads the addresses of the state and of the lists.
+The search reads the addresses of the initial state, the downloaded parts and the lists.
 
-At each address, it reads the slot keys that the state holds and those that the lists write.
+At each address, it reads the slot keys of all these states and those that the lists write.
 
-Source: Synchronization Algorithm of [snap][snap], step 3.
+See Synchronization algorithm of [snap][snap], steps 2 to 4.
 
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
 -/
@@ -185,29 +187,45 @@ end UnderHashes
 
 /-! ## The search -/
 
+/-- Search the initial state, downloaded parts and list for a pair with one Keccak-256 hash.
+
+The pair consists of two different addresses or two different slot keys at one address. -/
+def findFlatCollisionWithParts (state : State) (parts : List State) (bal : BlockAccessList) :
+    Option (ByteArray × ByteArray) :=
+  -- Include addresses with storage even when their accounts have yet to arrive.
+  let addresses := state.accounts.keys ++ state.storage.keys ++
+    ((parts.flatMap fun part => part.accounts.keys ++ part.storage.keys) ++ bal.map (·.address))
+  -- Compare slot keys across downloads and list entries only at the same address.
+  let slotKeys (address : Address) := (state.storage.getD address ∅).keys ++
+    ((parts.flatMap fun part => (part.storage.getD address ∅).keys) ++
+      (bal.filter (·.address = address)).flatMap fun changes => changes.wordsAfter.map (·.1))
+  (findKeyCollision keccak256 (addresses.map fun address => ⟨address.toArray⟩)).or
+    (addresses.findSome? fun address =>
+      findKeyCollision keccak256 ((slotKeys address).map fun key => ⟨key.toArray⟩))
+
+/-- Every pair that the search returns is a collision. -/
+theorem findFlatCollisionWithParts_valid {state : State} {parts : List State}
+    {bal : BlockAccessList} {pair : ByteArray × ByteArray}
+    (found : findFlatCollisionWithParts state parts bal = some pair) :
+    IsCollision keccak256 pair := by
+  rcases Option.or_eq_some_iff.mp found with found | ⟨-, found⟩
+  · exact findKeyCollision_valid _ _ found
+  · obtain ⟨_, -, found⟩ := List.exists_of_findSome?_eq_some found
+    exact findKeyCollision_valid _ _ found
+
 /-- Two different addresses, or two different slot keys of one address, with one Keccak-256 hash.
 
 The search reads the addresses that the state and the list hold.
 
 At each of them, it reads the slot keys that the state holds and those that the list writes. -/
 def findFlatCollision (state : State) (bal : BlockAccessList) : Option (ByteArray × ByteArray) :=
-  -- Each address with an account or with storage, and the address of each entry of the list.
-  let addresses := state.accounts.keys ++ state.storage.keys ++ bal.map (·.address)
-  -- The slot keys in the storage of an address, and those that its entries write.
-  let slotKeys (address : Address) := (state.storage.getD address ∅).keys ++
-    (bal.filter (·.address = address)).flatMap fun changes => changes.wordsAfter.map (·.1)
-  (findKeyCollision keccak256 (addresses.map fun address => ⟨address.toArray⟩)).or
-    (addresses.findSome? fun address =>
-      findKeyCollision keccak256 ((slotKeys address).map fun key => ⟨key.toArray⟩))
+  findFlatCollisionWithParts state [] bal
 
 /-- Every pair that the search returns is a collision. -/
 theorem findFlatCollision_valid {state : State} {bal : BlockAccessList}
     {pair : ByteArray × ByteArray} (found : findFlatCollision state bal = some pair) :
-    IsCollision keccak256 pair := by
-  rcases Option.or_eq_some_iff.mp found with found | ⟨-, found⟩
-  · exact findKeyCollision_valid _ _ found
-  · obtain ⟨_, -, found⟩ := List.exists_of_findSome?_eq_some found
-    exact findKeyCollision_valid _ _ found
+    IsCollision keccak256 pair :=
+  findFlatCollisionWithParts_valid found
 
 /-- The search finds nothing in a state with no account and no storage, for an empty list. -/
 theorem findFlatCollision_empty :
@@ -216,7 +234,7 @@ theorem findFlatCollision_empty :
     Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
   have noStorage : (∅ : Std.ExtTreeMap Address (Std.ExtTreeMap Bytes32 U256)).keys = [] :=
     Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
-  simp [findFlatCollision, findKeyCollision, noAccounts, noStorage]
+  simp [findFlatCollision, findFlatCollisionWithParts, findKeyCollision, noAccounts, noStorage]
 
 /-- No two different keys of a list have one hash when the search on it finds nothing. -/
 private theorem apart_of_findKeyCollision {n : Nat} {keys : List (Vector UInt8 n)}
@@ -297,6 +315,21 @@ private theorem known_applyAccountChanges
   · rw [ite_eq_right same, ← Std.ExtTreeMap.getD_eq_getD_getElem?] at member
     exact known.slots other key member
 
+/-- Hashing the slot keys of a state keeps the addresses of its storage. -/
+private theorem storage_addresses (known : Known addresses slotKeys state) :
+    ∀ a ∈ state.storage.map (fun _ slots => underHashes slots), addresses a :=
+  fun a member => known.storage a (by simpa using member)
+
+/-- Reading the slots at an address hash gives the slots under hashes, also for absent storage. -/
+private theorem storage_ofState (apart : Apart addresses) (known : Known addresses slotKeys state)
+    {a : Address} (here : addresses a) :
+    (ofState state).storage.getD (keyHash a) ∅ = underHashes (state.storage.getD a ∅) := by
+  rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
+  refine (congrArg (Option.getD · ∅)
+    (getElem?_underHashes apart (storage_addresses known) here)).trans ?_
+  rw [Std.ExtTreeMap.getElem?_map]
+  cases state.storage[a]? <;> rfl
+
 /-- An entry changes the flat state of a state into that of the state after the entry. -/
 private theorem applyAccountChanges_ofState
     -- No two different addresses of the first set have one hash.
@@ -313,24 +346,52 @@ private theorem applyAccountChanges_ofState
     -- The entry, applied to the flat state, gives the flat state of the state after the entry.
     (ofState state).applyAccountChanges changes =
       ofState (Blocks.applyAccountChanges state changes) := by
-  have storage : ∀ address ∈ state.storage.map (fun _ slots => underHashes slots),
-      addresses address := fun other member => known.storage other (by simpa using member)
   have account : (ofState state).accounts[keyHash changes.address]? =
       state.accounts[changes.address]? := getElem?_underHashes apart known.accounts address
-  have before : (ofState state).storage.getD (keyHash changes.address) ∅ =
-      underHashes (state.storage.getD changes.address ∅) := by
-    rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
-    refine (congrArg (Option.getD · ∅) (getElem?_underHashes apart storage address)).trans ?_
-    rw [Std.ExtTreeMap.getElem?_map]
-    cases state.storage[changes.address]? <;> rfl
+  have before := storage_ofState apart known address
   have slots := applySlots_underHashes (apartSlots _ address) (known.slots changes.address) words
   rw [applyAccountChanges_eq]
   simp only [applyAccountChanges, account, before, slots, isEmpty_underHashes]
   simp only [ofState, map_write, FlatState.mk.injEq, and_true]
   exact ⟨write_underHashes apart known.accounts address _ _,
-    write_underHashes apart storage address _ _⟩
+    write_underHashes apart (storage_addresses known) address _ _⟩
 
 /-! ## Whole lists -/
+
+/-- The sets cover each address of the list and each slot key that the list writes. -/
+private def Listed (addresses : Address → Prop) (slotKeys : Address → Bytes32 → Prop)
+    (bal : BlockAccessList) : Prop :=
+  ∀ changes ∈ bal, addresses changes.address ∧
+    ∀ key ∈ Std.ExtTreeMap.ofList changes.wordsAfter compare, slotKeys changes.address key
+
+/-- Without a collision, one choice of sets covers all inputs, even across pivot moves. -/
+private theorem apart_of_search {parts : List State} {bal : BlockAccessList}
+    (search : findFlatCollisionWithParts state parts bal = none) :
+    ∃ addresses slotKeys, Apart addresses ∧
+      (∀ a, addresses a → Apart (slotKeys a)) ∧ Known addresses slotKeys state ∧
+      (∀ part ∈ parts, Known addresses slotKeys part) ∧ Listed addresses slotKeys bal := by
+  obtain ⟨addresses, slotKeys⟩ := Option.or_eq_none_iff.mp search
+  refine ⟨_, _, apart_of_findKeyCollision addresses, fun a inside =>
+    apart_of_findKeyCollision (List.findSome?_eq_none_iff.mp slotKeys a inside), ?_, ?_, ?_⟩
+  -- The initial state contributes both account and storage addresses.
+  · simp only [List.mem_append, Std.ExtTreeMap.mem_keys]
+    exact {
+      accounts := fun _ h => .inl (.inl h)
+      storage := fun _ h => .inl (.inr h)
+      slots := fun _ _ h => .inl h }
+  -- The search includes the same keys of every downloaded part.
+  · intro part member
+    simp only [List.mem_append, List.mem_flatMap, Std.ExtTreeMap.mem_keys]
+    exact {
+      accounts := fun _ h => .inr (.inl ⟨part, member, .inl h⟩)
+      storage := fun _ h => .inr (.inl ⟨part, member, .inr h⟩)
+      slots := fun _ _ h => .inr (.inl ⟨part, member, h⟩) }
+  -- A list adds its addresses and the slot keys that it writes there.
+  · intro changes member
+    simp only [List.mem_append]
+    exact ⟨.inr (.inr (List.mem_map.mpr ⟨changes, member, rfl⟩)), fun key inside =>
+      .inr (.inr (List.mem_flatMap.mpr
+        ⟨changes, List.mem_filter.mpr ⟨member, by simp⟩, by simpa using inside⟩))⟩
 
 /-- The entries of a list change the flat state of a state into that of the state after them. -/
 private theorem applyAccessList_ofState_of_apart
@@ -341,13 +402,14 @@ private theorem applyAccessList_ofState_of_apart
     -- The sets have the addresses and the slot keys of the state.
     (known : Known addresses slotKeys state)
     -- They have the address of each entry of the list, and each slot key that it writes.
-    {bal : BlockAccessList} (listed : ∀ changes ∈ bal, addresses changes.address ∧
-      ∀ key ∈ Std.ExtTreeMap.ofList changes.wordsAfter compare, slotKeys changes.address key) :
+    {bal : BlockAccessList} (listed : Listed addresses slotKeys bal) :
     -- The list, applied to the flat state, gives the flat state of the state after the list.
-    (ofState state).applyAccessList bal = ofState (Blocks.applyAccessList state bal) := by
+    (ofState state).applyAccessList bal = ofState (Blocks.applyAccessList state bal) ∧
+      -- The same sets cover the result, so they still apply at the next download.
+      Known addresses slotKeys (Blocks.applyAccessList state bal) := by
   unfold applyAccessList Blocks.applyAccessList
   induction bal generalizing state with
-  | nil => rfl
+  | nil => exact ⟨rfl, known⟩
   | cons changes rest ih =>
     obtain ⟨address, words⟩ := listed changes List.mem_cons_self
     rw [List.foldl_cons, List.foldl_cons,
@@ -368,23 +430,9 @@ theorem applyAccessList_ofState (state : State) (bal : BlockAccessList) :
   cases search : findFlatCollision state bal with
   | some pair => exact .inr ⟨pair, rfl, findFlatCollision_valid search⟩
   | none =>
-    obtain ⟨addresses, slotKeys⟩ := Option.or_eq_none_iff.mp search
-    refine .inl (applyAccessList_ofState_of_apart (apart_of_findKeyCollision addresses)
-      (fun address inside => apart_of_findKeyCollision
-        (List.findSome?_eq_none_iff.mp slotKeys address inside)) ?_ fun changes member => ⟨?_, ?_⟩)
-    -- The search reads each address and each slot key of the state.
-    · exact {
-        accounts := fun address inside => List.mem_append_left _
-          (List.mem_append_left _ (Std.ExtTreeMap.mem_keys.mpr inside))
-        storage := fun address inside => List.mem_append_left _
-          (List.mem_append_right _ (Std.ExtTreeMap.mem_keys.mpr inside))
-        slots := fun address key inside =>
-          List.mem_append_left _ (Std.ExtTreeMap.mem_keys.mpr inside) }
-    -- It reads the address of each entry.
-    · exact List.mem_append_right _ (List.mem_map.mpr ⟨changes, member, rfl⟩)
-    -- It reads each slot key that the entry writes.
-    · exact fun key inside => List.mem_append_right _ (List.mem_flatMap.mpr
-        ⟨changes, List.mem_filter.mpr ⟨member, by simp⟩, by simpa using inside⟩)
+    obtain ⟨_, _, apart, slots, known, -, listed⟩ := apart_of_search
+      (state := state) (parts := []) (bal := bal) search
+    exact .inl (applyAccessList_ofState_of_apart apart slots known listed).1
 
 /-- The lists of several blocks change a flat state as they change the state.
 
@@ -398,6 +446,171 @@ theorem foldl_applyAccessList_ofState (state : State) (bals : List BlockAccessLi
   have all := applyAccessList_ofState state bals.flatten
   rw [applyAccessList, Blocks.applyAccessList, List.foldl_flatten, List.foldl_flatten] at all
   exact all
+
+/-! ## Downloaded parts -/
+
+variable {part : State}
+
+private abbrev Slots := Std.ExtTreeMap Bytes32 U256
+
+/-- A download changes only the storage at addresses that occur in the part. -/
+private theorem storage_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α]
+    -- The outer keys can be addresses or their hashes.
+    [DecidableEq α] (base writes : Std.ExtTreeMap α Slots) (address : α) :
+    -- The node merges the slots at each key that the download supplies.
+    (writes.foldl (fun acc a slots =>
+      let merged := BlockState.applySlots (acc.getD a ∅) slots
+      if merged.isEmpty then acc.erase a else acc.insert a merged) base)[address]? =
+      match writes[address]? with
+      -- An omitted key keeps its storage, even if the map there is empty.
+      | none => base[address]?
+      -- A supplied key loses its storage if no slot remains.
+      | some slots =>
+        let merged := BlockState.applySlots (base.getD address ∅) slots
+        if merged.isEmpty then none else some merged := by
+  rw [getElem?_foldl_of_step (F := fun _ slots old =>
+    let merged := BlockState.applySlots (old.getD ∅) slots
+    if merged.isEmpty then none else some merged)]
+  · cases writes[address]? <;> simp [Std.ExtTreeMap.getD_eq_getD_getElem?]
+  · intro acc a slots other
+    rw [getElem?_write, Std.ExtTreeMap.getD_eq_getD_getElem?]
+
+/-- At a downloaded address the node keeps the slots left after the writes, if any. -/
+private theorem storage_writePart (state part : State) (address : Address) :
+    (Network.writePart state part).storage[address]? =
+      match part.storage[address]? with
+      | none => state.storage[address]?
+      | some slots =>
+        let merged := BlockState.applySlots (state.storage.getD address ∅) slots
+        if merged.isEmpty then none else some merged := by
+  simp only [Network.writePart, BlockState.applyChanges, Std.ExtTreeSet.foldl_eq_foldl_toList,
+    Std.ExtTreeSet.toList_eq_nil_iff.mpr rfl, List.foldl_nil, storage_foldl]
+
+/-- Each address and slot after a download was held before it or came from the part. -/
+private theorem known_writePart (known : Known addresses slotKeys state)
+    (download : Known addresses slotKeys part) :
+    Known addresses slotKeys (Network.writePart state part) := by
+  refine { accounts := ?_, storage := ?_, slots := ?_ }
+  · intro a member
+    rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, ← State.getAccountOptional,
+      getAccountOptional_writePart] at member
+    cases found : part.getAccountOptional a with
+    | some _ => exact download.accounts a (mem_of_found found)
+    | none =>
+      rw [found] at member
+      exact known.accounts a (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr member)
+  · intro a member
+    rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, storage_writePart] at member
+    cases found : part.storage[a]? with
+    | some _ => exact download.storage a (mem_of_found found)
+    | none =>
+      rw [found] at member
+      exact known.storage a (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr member)
+  · intro a key member
+    rw [Std.ExtTreeMap.getD_eq_getD_getElem?, storage_writePart] at member
+    cases found : part.storage[a]? with
+    | none =>
+      rw [found] at member
+      exact known.slots a key (by simpa [Std.ExtTreeMap.getD_eq_getD_getElem?] using member)
+    | some slots =>
+      simp only [found] at member
+      split at member
+      · exact absurd member (by simp)
+      · have keys := download.slots a
+        rw [Std.ExtTreeMap.getD_eq_getD_getElem?, found] at keys
+        exact known_of_mem_applySlots (known.slots a) keys key member
+
+/-- A download gives the flat state of the state after the download. -/
+private theorem writePart_ofState_of_apart
+    -- Distinct addresses in the set have distinct hashes.
+    (apart : Apart addresses)
+    -- So do distinct slot keys in the set at each address.
+    (apartSlots : ∀ address, addresses address → Apart (slotKeys address))
+    -- The sets cover the state.
+    (known : Known addresses slotKeys state)
+    -- They also cover the download.
+    (download : Known addresses slotKeys part) :
+    -- Writing under hashes gives the same result as hashing after the write.
+    (ofState state).writePart (ofState part) = ofState (Network.writePart state part) := by
+  have after := known_writePart known download
+  simp only [writePart, ofState, FlatState.mk.injEq]
+  refine ⟨?_, ?_, rfl⟩
+  · refine eq_underHashes apart after.accounts (fun a here => ?_) fun hash absent => ?_
+    · rw [Std.ExtTreeMap.getElem?_union, getElem?_underHashes apart known.accounts here,
+        getElem?_underHashes apart download.accounts here]
+      exact (getAccountOptional_writePart state part a).symm
+    · rw [Std.ExtTreeMap.getElem?_union, getElem?_underHashes_eq_none known.accounts absent,
+        getElem?_underHashes_eq_none download.accounts absent]
+      rfl
+  · refine eq_underHashes apart (storage_addresses after) (fun a here => ?_) fun hash absent => ?_
+    · rw [storage_foldl, getElem?_underHashes apart (storage_addresses download) here,
+        Std.ExtTreeMap.getElem?_map, Std.ExtTreeMap.getElem?_map, storage_writePart]
+      cases found : part.storage[a]? with
+      | none =>
+        simp only [Option.map_none]
+        rw [getElem?_underHashes apart (storage_addresses known) here, Std.ExtTreeMap.getElem?_map]
+      | some slots =>
+        -- The old slots and the downloaded words share one set of keys at this address.
+        have keys := download.slots a
+        rw [Std.ExtTreeMap.getD_eq_getD_getElem?, found] at keys
+        have before := storage_ofState apart known here
+        simp only [ofState] at before
+        simp only [Option.map_some, before, applySlots_underHashes (apartSlots a here)
+          (known.slots a) (show ∀ k ∈ slots, slotKeys a k from keys), isEmpty_underHashes]
+        split <;> rfl
+    · rw [storage_foldl, getElem?_underHashes_eq_none (storage_addresses download) absent]
+      exact getElem?_underHashes_eq_none (storage_addresses known) absent
+
+/-- A download changes a flat state as it changes the state, unless two keys collide. -/
+theorem writePart_ofState (state part : State) :
+    (ofState state).writePart (ofState part) = ofState (Network.writePart state part) ∨
+      ∃ pair, findFlatCollisionWithParts state [part] [] = some pair ∧
+        IsCollision keccak256 pair := by
+  cases search : findFlatCollisionWithParts state [part] [] with
+  | some pair => exact .inr ⟨pair, rfl, findFlatCollisionWithParts_valid search⟩
+  | none =>
+    obtain ⟨_, _, apart, slots, known, parts, -⟩ := apart_of_search search
+    exact .inl (writePart_ofState_of_apart apart slots known (parts part List.mem_cons_self))
+
+/-- Each list and the download that follows it preserve agreement under hashes. -/
+private theorem snapSync_ofState_of_apart
+    -- Distinct addresses have distinct hashes.
+    (apart : Apart addresses)
+    -- The same holds for slot keys at one address.
+    (apartSlots : ∀ a, addresses a → Apart (slotKeys a))
+    -- The sets cover the initial state.
+    (known : Known addresses slotKeys state)
+    {moves : List (BlockAccessList × State)}
+    -- They cover the list and the part at every move.
+    (inputs : ∀ move ∈ moves, Listed addresses slotKeys move.1 ∧ Known addresses slotKeys move.2) :
+    -- The node gets the flat state of the state after the moves.
+    (ofState state).snapSync (moves.map fun (bal, part) => (bal, ofState part)) =
+      ofState (Network.snapSync state moves) := by
+  unfold snapSync Network.snapSync
+  induction moves generalizing state with
+  | nil => rfl
+  | cons move rest ih =>
+    obtain ⟨listed, download⟩ := inputs move List.mem_cons_self
+    obtain ⟨step, after⟩ := applyAccessList_ofState_of_apart apart apartSlots known listed
+    simp only [List.map_cons, List.foldl_cons, step,
+      writePart_ofState_of_apart apart apartSlots after download]
+    exact ih (known_writePart after download) fun m h => inputs m (.tail _ h)
+
+/-- Moving the pivot gives the flat state of the state after the moves, or a collision. -/
+theorem snapSync_ofState (held : State) (moves : List (BlockAccessList × State)) :
+    -- Each downloaded part is supplied under hashes, and the lists stay in block order.
+    (ofState held).snapSync (moves.map fun (bal, part) => (bal, ofState part)) =
+        ofState (Network.snapSync held moves) ∨
+      -- The search covers the initial state, all downloaded parts and all list entries together.
+      ∃ pair, findFlatCollisionWithParts held (moves.map Prod.snd) (moves.flatMap Prod.fst) =
+        some pair ∧ IsCollision keccak256 pair := by
+  cases search : findFlatCollisionWithParts held (moves.map Prod.snd) (moves.flatMap Prod.fst) with
+  | some pair => exact .inr ⟨pair, rfl, findFlatCollisionWithParts_valid search⟩
+  | none =>
+    obtain ⟨_, _, apart, slots, known, parts, listed⟩ := apart_of_search search
+    refine .inl (snapSync_ofState_of_apart apart slots known fun move member => ⟨?_, ?_⟩)
+    · exact fun changes h => listed changes (List.mem_flatMap.mpr ⟨move, member, h⟩)
+    · exact parts move.2 (List.mem_map.mpr ⟨move, member, rfl⟩)
 
 end FlatState
 

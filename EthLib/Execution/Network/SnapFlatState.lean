@@ -5,13 +5,13 @@ public import EthLib.Execution.Blocks.ApplyAccessList
 /-!
 # `Execution.Network.SnapFlatState`
 
-The flat state of a node on snap/2, and a block access list applied to it.
+A node on snap/2 applies block access lists and writes downloads to its flat state.
 
 A range of snap has accounts and slots under hashes, and a full node need not know the addresses.
 
 EthLib takes these hashes as the keys of the flat state, and writes each list under them.
 
-Sources: Synchronization Algorithm of [EIP-8189][eip8189], and of [snap][snap-sync] (steps 2 and 3).
+See Synchronization Algorithm in [EIP-8189][eip8189] (steps 3 to 6) and [snap][snap-sync] (2 to 4).
 
 The keys are hashes, as in [GetAccountRange][snap-accounts] and [StorageRanges][snap-slots].
 
@@ -88,6 +88,27 @@ def applyAccountChanges (flat : FlatState) (changes : AccountChanges) : FlatStat
 It takes one pass over the list, and does not check the list. -/
 def applyAccessList (flat : FlatState) (bal : BlockAccessList) : FlatState :=
   bal.foldl applyAccountChanges flat
+
+/-- Write a downloaded part over the flat state, keeping every entry that the part omits.
+
+EthLib chooses to replace each supplied account and to merge its storage one slot at a time. -/
+def writePart (held part : FlatState) : FlatState where
+  -- A downloaded account gives the code hash even if the code has yet to arrive.
+  accounts := held.accounts ∪ part.accounts
+  storage := part.storage.foldl (fun acc hash slots =>
+    -- A zero word removes its slot.
+    let merged := BlockState.applySlots (acc.getD hash ∅) slots
+    -- Drop the storage at this hash if no slots remain.
+    if merged.isEmpty then acc.erase hash else acc.insert hash merged) held.storage
+  -- Keep each supplied code under its hash, without checking it here.
+  code := part.code.foldl (fun acc hash code => acc.insert hash code) held.code
+
+/-- The flat state after the pivot moves, given each checked list and the part downloaded there. -/
+def snapSync (held : FlatState) (moves : List (BlockAccessList × FlatState)) : FlatState :=
+  -- Step 3 of EIP-8189 gives the initial part, and steps 4 to 6 repeat in block order.
+  moves.foldl (fun flat (bal, part) =>
+    -- Apply the list to the partial state before writing the part at the new pivot.
+    (flat.applyAccessList bal).writePart part) held
 
 end FlatState
 
