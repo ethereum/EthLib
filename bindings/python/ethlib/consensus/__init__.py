@@ -1707,6 +1707,36 @@ def api_chain_events(
     )
 
 
+def api_chain_event_batches(
+    name: str,
+    fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
+    *,
+    counts: Sequence[int],
+    genesis_root: bytes,
+    optimistic_roots: Sequence[bytes] = (),
+    config: dict[str, Any] | None = None,
+    verify: bool = True,
+) -> list[list[tuple[str, str]]]:
+    """The events between consecutive step counts of one fork choice replay, or ForkChoiceError."""
+    # Counts must increase strictly from zero or later through at most the number of steps.
+    # Fewer than two counts give no intervals. A quiet interval gives an empty list.
+    return _native.consensus_api_chain_event_batches(
+        name,
+        fork,
+        anchor_state,
+        anchor_block,
+        list(steps),
+        verify,
+        list(counts),
+        genesis_root,
+        list(optimistic_roots),
+        config,
+    )
+
+
 def api_fast_confirmation_event(
     name: str,
     fork: str,
@@ -2648,6 +2678,7 @@ __all__ = [
     "api_chain_heads",
     "api_syncing",
     "api_chain_events",
+    "api_chain_event_batches",
     "api_fast_confirmation_event",
     "api_aggregate_attestation",
     "api_liveness",

@@ -7498,6 +7498,8 @@ Not yet released.
 
 ### Additions
 
+- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay.
+  Each count must exceed the previous one and be at most the number of steps.
 - In Lean, `Message.boundedReceipts` (new, `Execution/Network/Message.lean`) builds a Receipts answer from the request ID, first index, block hashes and stored lists ([#7365](https://github.com/ethereum/EthLib/pull/7365)).
   It cuts the answer with `splitReceiptPrefix` (new, `Execution/Network/Receipts.lean`), a bisection that stops where the next block or receipt would overflow.
   From eth/70 the answer passes `receiptsResponse`, so only its last list can be partial.

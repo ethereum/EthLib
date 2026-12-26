@@ -153,11 +153,11 @@ The `status` field of [the payload status of the Engine API][status] lists both 
 [status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1 -/
 def invalidStatuses : List String := ["INVALID", "INVALID_BLOCK_HASH"]
 
-/-- Replay a fork choice case, keeping the store after a requested number of steps.
+/-- Replay a fork choice case and read the store after each number of completed steps.
 
-It also gives the final store and the outcomes of each step.
+The first read sees the anchor at count zero. The last sees the final store.
 
-Without a count, or with a count at least the number of steps, the kept store is the final store.
+Each read takes the result of the preceding read, starting with `init`.
 
 An admitted block gives its admission outcome, then the outcomes of its attestations and slashings.
 
@@ -186,15 +186,15 @@ The change to the sources does not change which blocks an invalid verdict remove
 A verdict judges the payload of the next block before Gloas.
 
 From Gloas it judges the payload of the next envelope. -/
-def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
+def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
     (checks : SignatureChecks) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
-    (first : Option Nat)
+    (init : α) (read : α → Nat → Store preset fork → Result α)
     (adjust : BlockSources preset fork → BlockSources preset fork := id) :
-    Result (Store preset fork × Store preset fork ×
+    Result (α × Store preset fork ×
       Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
   let mut store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock)
-  let mut earlier : Option (Store preset fork) := none
+  let mut result := init
   let mut fcr := getFastConfirmationStore store
   let mut lastRun : Option (Store preset fork × FastConfirmationStore) := none
   let mut outcomes : Array (List StepOutcome) := #[]
@@ -204,7 +204,7 @@ def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
     UnreadArgument.mk e.message)
   for step in steps do
     -- Each finished step adds one list of outcomes, so their number counts the steps done.
-    if first == some outcomes.size then earlier := some store
+    result ← read result outcomes.size store
     match step with
     | .powBlock data =>
       powBlocks := (← decodeInput PowBlock data) :: powBlocks
@@ -305,8 +305,27 @@ def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
       store := next
       outcomes := outcomes.push (.ok read :: carried.toList)
     | .error e => outcomes := outcomes.push [toResult none (.error e)]
-  -- The kept store, the final store, the last passing confirmation run and the step outcomes.
-  return (earlier.getD store, store, lastRun, outcomes.toList)
+  result ← read result outcomes.size store
+  return (result, store, lastRun, outcomes.toList)
+
+/-- Replay a fork choice case, keeping the store after a requested number of steps.
+
+It also gives the final store and the outcomes of each step.
+
+Without a count, or with a count at least the number of steps, the kept store is the final store. -/
+def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
+    (checks : SignatureChecks) (anchorState : BeaconState preset fork)
+    (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
+    (first : Option Nat)
+    (adjust : BlockSources preset fork → BlockSources preset fork := id) :
+    Result (Store preset fork × Store preset fork ×
+      Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
+  let keep (earlier : Option (Store preset fork)) (count : Nat) (current : Store preset fork) :
+      Result (Option (Store preset fork)) :=
+    pure (if first == some count then some current else earlier)
+  let (earlier, store, lastRun, outcomes) ←
+    foldForkChoice config checks anchorState anchorBlock steps none keep adjust
+  return (earlier.getD store, store, lastRun, outcomes)
 
 /-- The final store, the last successful fast confirmation and the outcomes of each step.
 

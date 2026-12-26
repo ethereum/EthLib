@@ -42,6 +42,14 @@ instance : ExportError BeaconApi.ChainEventError where
 def eventRecord (event : BeaconApi.ApiEvent) : String × String :=
   (event.topic.name, Base.Json.toText event.data)
 
+/-- The event records between two stores, with optimism read at the later store. -/
+def chainEventRecords {preset : Preset} {fork : Fork} (config : Config)
+    (roots : List Root) (genesisRoot : Root) (before after : Store preset fork) :
+    Result (List (String × String)) := do
+  let events ← toResult none
+    (BeaconApi.chainEvents config (optimisticWithBlocks after roots) genesisRoot before after)
+  return events.map fun e => eventRecord e.toApiEvent
+
 /-- The events between the store after the first steps of a case and the store after all.
 
 After the arguments of the case comes the number of first steps.
@@ -62,9 +70,7 @@ def apiChainEventsOf (args : StoreCaseArgs (Nat × ByteArray × List Root × Opt
   let genesisRoot ← decodeInput Root genesisRoot
   let (before, after, _, _) ←
     replayForkChoiceWithPrefix config checks anchorState anchorBlock steps (some first)
-  let events ← toResult none
-    (BeaconApi.chainEvents config (optimisticWithBlocks after roots) genesisRoot before after)
-  return events.map fun e => eventRecord e.toApiEvent
+  chainEventRecords config roots genesisRoot before after
 
 /-- The events of the fork choice between two stores of a case.
 
@@ -77,6 +83,40 @@ Then come the genesis root, and the roots of the blocks whose payload is not yet
 Last come replacements of the configuration, or None. -/
 @[export eth_consensus_api_chain_events]
 def apiChainEventsExport (args : PyValue) : Result PyValue := pyExport apiChainEventsOf args
+
+/-- The events between each consecutive pair of step counts in one replay. -/
+def apiChainEventBatchesOf
+    (args : StoreCaseArgs (List Nat × ByteArray × List Root × Option PyValue)) :
+    Result (List (List (String × String))) := do
+  let (name, fork, anchorState, anchorBlock, steps, verify, counts, genesisRoot, roots,
+    replacements) := args
+  let preset ← presetOf name
+  let fork ← forkOf fork.toUTF8
+  let config ← configWithValue name replacements
+  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  let anchorState ← decodeInput (BeaconState preset fork) anchorState
+  let anchorBlock ← decodeInput (BeaconBlock preset fork) anchorBlock
+  let genesisRoot ← decodeInput Root genesisRoot
+  -- Keep the last requested store and the records, so earlier stores can be released.
+  let initial : List Nat × Option (Store preset fork) × Array (List (String × String)) :=
+    (counts, none, #[])
+  let (result, _, _, _) ← foldForkChoice config checks anchorState anchorBlock steps initial
+      fun state count current => do
+    let (pending, previous, batches) := state
+    let next :: rest := pending | return state
+    if next != count then return state
+    let some before := previous | return (rest, some current, batches)
+    let records ← chainEventRecords config roots genesisRoot before current
+    return (rest, some current, batches.push records)
+  -- The replay visits every count from zero to the length once, in that order.
+  unless result.1.isEmpty do
+    rejectArgument none "step counts must increase strictly and stay within the replay"
+  return result.2.2.toList
+
+/-- One list of Beacon API events per interval, including an empty list for a quiet interval. -/
+@[export eth_consensus_api_chain_event_batches]
+def apiChainEventBatchesExport (args : PyValue) : Result PyValue :=
+  pyExport apiChainEventBatchesOf args
 
 /-- The event of the last run of the fast confirmation rule in a case that passed.
 

@@ -374,6 +374,17 @@ py_consensus_api_chain_events(
 }
 
 extern lean_object*
+eth_consensus_api_chain_event_batches(lean_object* args);
+
+PyObject*
+py_consensus_api_chain_event_batches(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_api_chain_event_batches, args, 10, FORK_CHOICE_ERROR);
+}
+
+extern lean_object*
 eth_consensus_api_fast_confirmation_event(lean_object* args);
 
 PyObject*
