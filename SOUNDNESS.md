@@ -9106,6 +9106,17 @@ The caller then runs `Store.onInvalidPayload` for that hash, which handles the z
 The Gloas guide says so, and before Gloas the unit itself is then the first invalid block, which the store does not hold.
 A status outside the three of the guide counts as an error, a choice of EthLib, so it never invalidates a payload.
 The caller runs the import, the rejection and the invalidation; no theorem relates the action to the handlers.
+
+From Gloas, `OptimisticStore.Interleaved.removals_of_invalid_reply` takes the latest valid hash of an invalid reply.
+It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the anchor's bid.
+The fork choice store must hold the reported block, and the hash must not name the payload of that block.
+The first invalid root is then the first root of the block's payload chain whose bid builds on the hash, or the block itself when there is none.
+The fork choice handler removes at that root, both removals succeed there, and the stores stay interleaved.
+The caller still identifies the block that the reply concerns.
+A null hash at envelope import is the case of the rejection above, and runs neither removal.
+The theorem does not check the execution verdict.
+The removals follow only the chain of the reported block, so another block whose bid names the same payload keeps it until a reply concerns that block.
+
 From Gloas a builder of an optimistic node submits no bid; `mayBuilderSubmitBid_eq_ok_iff` shows that its node lets it bid exactly when the node is not optimistic.
 The rule restricts bids, not the builder domain, since a builder also signs its envelope under that domain and the guide forbids only the bid.
 
@@ -9173,6 +9184,10 @@ For a block in the store, when every known block sits at a later slot than its k
 Otherwise take the nearest block of the chain that builds on the hash.
 `firstInvalidPayload_of_chain_full` shows that the walk returns the earliest block, from that block on, whose payload the chain builds on.
 `firstInvalidPayload_of_chain_empty` shows that, when the chain builds on no such payload, the walk returns its starting candidate, the block itself.
+With ancestor closure, linked bids and each known parent below its child, `AncestorClosed.firstInvalidPayload_eq_find?_payloadChain` states the walk as a search of the payload chain of the optimistic store.
+The walk returns the first root of that chain, from the block down, whose bid builds on the hash, and none when no root does.
+`payloadChain_links` shows that on that chain each bid builds on the payload of the next root, so the root returned builds on the payload that the hash names, and is its child when that payload is on the chain, as the Gloas guide asks.
+A block whose child was built without its payload is skipped, since it builds on the same payload as that child.
 `onInvalidPayload_of_gloas_self`, `onInvalidPayload_of_gloas_unnamed`, `onInvalidPayload_of_gloas_parent` and `onInvalidPayload_of_gloas_full_parent` give the removal for a latest valid hash.
 `onInvalidPayload_eq` shows that, at every fork, an invalid payload leaves the store as it was or applies the removal of its fork.
 `Linked.onInvalidPayload` shows that the removal keeps the store linked at every fork.

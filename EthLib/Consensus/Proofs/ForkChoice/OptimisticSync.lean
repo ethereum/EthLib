@@ -1434,6 +1434,108 @@ theorem AncestorClosed.unknown {forkChoice : Store preset fork}
   | some block => rw [closed.kept _ _ found] at unknown; cases unknown
 
 variable {store} in
+/-- The walk returns its candidate when the block builds on the hash.
+
+Otherwise it returns the first root of the payload chain below the block that builds on it. -/
+private theorem AncestorClosed.firstInvalidPayload_eq_find?_payloadsOnChain
+    -- From Gloas the fork choice store keeps the ancestors of its blocks.
+    (gloas : .glamsterdam ≤ fork) {forkChoice : Store preset fork}
+    (closed : store.AncestorClosed forkChoice)
+    -- Each bid links to the bid of its parent, which sits at a lower slot.
+    (linked : forkChoice.LinkedBids) (below : forkChoice.ParentsBelow)
+    -- Start at a known block.
+    {root : Root} {block : BeaconBlock preset fork} (known : forkChoice.blocks[root]? = some block)
+    -- Search for the latest valid hash from the reply.
+    (hash : Hash32) :
+    -- The remaining beacon ancestors follow the current block.
+    ∃ rest, store.chain root = .ok (root :: rest) ∧ ∀ candidate,
+      forkChoice.firstInvalidPayload gloas hash candidate block =
+        -- The candidate is returned when the block builds on the hash.
+        .ok (if (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash then
+            some candidate
+          -- Else the first payload below the block that builds on the hash, if any.
+          else (store.payloadsOnChain gloas
+              (some (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash)
+              rest).find? fun r => (store.blocks[r]?).any fun b =>
+            (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash == hash) := by
+  induction root using chain.induct (store := store) generalizing block with
+  | case1 root unknown => exact absurd known (by rw [closed.unknown unknown]; simp)
+  | case2 root child found missing =>
+    rw [closed.kept _ _ known, Option.some.injEq] at found
+    subst child
+    refine ⟨[], chain_of_parent_unknown store (closed.kept _ _ known) missing, fun candidate => ?_⟩
+    by_cases named : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash
+    · simp [Store.firstInvalidPayload_of_named named, named]
+    · simp [Store.firstInvalidPayload_of_orphan named (closed.unknown missing), named,
+        payloadsOnChain]
+  | case3 root child found parent parentFound lower ih =>
+    have held := closed.kept _ _ known
+    rw [held, Option.some.injEq] at found
+    subst child
+    have parentKnown := closed.parents _ _ _ known parentFound
+    obtain ⟨rest, chained, step⟩ := ih parentKnown
+    refine ⟨block.parentRoot :: rest, ?_, fun candidate => ?_⟩
+    · rw [chain_of_lower store held parentFound lower, chained]
+      rfl
+    by_cases named : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash
+    · simp [Store.firstInvalidPayload_of_named named, named]
+    simp only [named, ↓reduceIte, payloadsOnChain, parentFound]
+    by_cases full : Store.parentPayloadStatus block parent = .full
+    · -- A full parent is the next payload, so the walk makes it the candidate.
+      have same : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (parent.body.signedExecutionPayloadBid gloas).message.blockHash := by
+        simpa [Store.parentPayloadStatus, gloas] using full
+      rw [Store.firstInvalidPayload_of_full named parentKnown lower full, step]
+      by_cases builds : (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash
+      <;> simp [same, parentFound, builds]
+    · -- An empty parent passes on the same expected hash and keeps the candidate.
+      have diff : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
+          (parent.body.signedExecutionPayloadBid gloas).message.blockHash := by
+        simpa [Store.parentPayloadStatus, gloas] using full
+      have same := (linked _ _ _ known parentKnown gloas).resolve_left diff
+      rw [Store.firstInvalidPayload_of_empty named parentKnown lower full, step, ← same]
+      simp [diff, named]
+  | case4 root child found parent parentFound notLower =>
+    rw [closed.kept _ _ known, Option.some.injEq] at found
+    subst child
+    exact absurd (below _ _ _ known (closed.parents _ _ _ known parentFound)) notLower
+
+variable {store} in
+/-- The Gloas walk returns the first root of the payload chain whose bid builds on the hash.
+
+On that chain each bid builds on the payload of the next root.
+
+So the root found is the child of the payload that the hash names.
+
+The walk finds nothing when no root of the chain builds on the hash. -/
+theorem AncestorClosed.firstInvalidPayload_eq_find?_payloadChain
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {forkChoice : Store preset fork}
+    -- The fork choice store keeps the ancestors of each of its blocks.
+    (closed : store.AncestorClosed forkChoice)
+    -- Each bid builds on one of the two hashes of its parent's bid.
+    (linked : forkChoice.LinkedBids)
+    -- Each known parent sits below its child.
+    (below : forkChoice.ParentsBelow) {root : Root} {block : BeaconBlock preset fork}
+    -- The fork choice store holds the block whose payload the reply concerns.
+    (known : forkChoice.blocks[root]? = some block) (hash : Hash32) :
+    -- The payload chain starts at the reported block.
+    ∃ older, store.payloadChain root = .ok (root :: older) ∧
+      -- The walk returns the first root of that chain that builds on the hash.
+      forkChoice.firstInvalidPayload gloas hash root block = .ok ((root :: older).find?
+        fun r => (store.blocks[r]?).any fun b =>
+          (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash == hash) := by
+  obtain ⟨rest, chained, walk⟩ :=
+    closed.firstInvalidPayload_eq_find?_payloadsOnChain gloas linked below known hash
+  rw [payloadChain_of_glamsterdam store gloas, chained]
+  simp only [Functor.map, Except.map, payloadsOnChain_none_cons store gloas (closed.kept _ _ known)]
+  refine ⟨_, rfl, ?_⟩
+  rw [walk root, List.find?_cons, closed.kept _ _ known]
+  by_cases named : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash
+  · simp [named]
+  · simp [named, beq_eq_false_iff_ne.mpr named]
+
+variable {store} in
 /-- Under ancestor closure, the chain of a block of the fork choice store reads only its blocks.
 
 It is the chain in the optimistic store with the blocks of the fork choice store. -/
