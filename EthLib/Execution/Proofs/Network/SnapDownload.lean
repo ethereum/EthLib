@@ -13,6 +13,8 @@ Each download checks against the root of its pivot, also for the account that gi
 
 The node may take several answers at one pivot and none at the next.
 
+Checked ByteCodes answers and the lists give the codes that the node holds and their hashes.
+
 Sources: [EIP-8189][eip8189], steps 3 to 6, and [snap][snap], steps 2 to 4.
 
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
@@ -180,13 +182,13 @@ theorem RangeDownload.partOf
 structure CodeDownload (part : State) (answers : List (List Hash32 × List ByteArray)) : Prop where
   /-- The node checks each reply against the requested hashes. -/
   checked : ∀ answer ∈ answers, codesAnswer answer.1 answer.2
-  /-- The node keys the returned bytes by their own hashes, with no entry needed for empty code. -/
+  /-- The node keys the returned bytes by their own hashes; the empty code hash is unconstrained. -/
   writes : ∀ hash, hash ≠ EMPTY_CODE_HASH → part.code[hash]? =
     (Std.ExtTreeMap.ofList (α := Hash32) ((answers.flatMap Prod.snd).map fun code =>
       (keccak256 code, code)) compare)[hash]?
 
 /-- A download supplies a nonempty hash exactly when a reply returned code requested under it. -/
-theorem CodeDownload.mem_iff {part : State} {answers : List (List Hash32 × List ByteArray)}
+theorem CodeDownload.mem_code_iff {part : State} {answers : List (List Hash32 × List ByteArray)}
     (download : CodeDownload part answers) {hash : Hash32} (nonempty : hash ≠ EMPTY_CODE_HASH) :
     hash ∈ part.code ↔
     ∃ answer ∈ answers, hash ∈ answer.1 ∧ ∃ code ∈ answer.2, keccak256 code = hash := by
@@ -202,7 +204,7 @@ theorem CodeDownload.mem_iff {part : State} {answers : List (List Hash32 × List
   · rintro ⟨answer, listed, -, code, returned, same⟩
     exact ⟨code, List.mem_flatMap.mpr ⟨answer, listed, returned⟩, same⟩
 
-/-- Each code the node reads from a download has the hash it reads it under. -/
+/-- Each code read from a download has its hash, since the node keys each code by its hash. -/
 theorem CodeDownload.keccak256_eq_of_getCode {part : State}
     {answers : List (List Hash32 × List ByteArray)} (download : CodeDownload part answers)
     (hash : Hash32) (code : ByteArray) (read : part.getCode hash = .ok code) :
@@ -222,40 +224,44 @@ theorem CodeDownload.keccak256_eq_of_getCode {part : State}
       rfl
     · cases read
 
-/-- Every code read after sync has its hash, even one that no final account uses. -/
-theorem keccak256_eq_of_getCode_snapSync
+/-- After sync from checked downloads, the node holds every code exactly when two sources cover it.
+
+An answer that requested it, or a list, supplied each nonempty code hash of a final account. -/
+theorem hasCodes_snapSync_iff_of_codeDownload
     -- The initial state, the moves and the replies at each pivot.
     {held : State} {moves : List (BlockAccessList × State)}
     {answers : Nat → List (List Hash32 × List ByteArray)}
     -- The first part contains the codes returned at the initial pivot.
     (start : CodeDownload held (answers 0))
     -- After each list the node adds the codes returned at the next pivot.
-    (parts : ∀ i move, moves[i]? = some move → CodeDownload move.2 (answers (i + 1)))
-    -- A read succeeds in the state after all the moves.
-    (hash : Hash32) (code : ByteArray) (read : (snapSync held moves).getCode hash = .ok code) :
-    -- The bytes hash to the key of the read.
-    keccak256 code = hash := by
-  -- A move leaves codes from earlier pivots in the store, along with those in its list.
-  have sound := start.keccak256_eq_of_getCode
-  clear start
-  induction moves generalizing held answers with
-  | nil => exact sound _ _ read
-  | cons move rest ih =>
-    refine ih (answers := fun i => answers (i + 1))
-      (held := writePart (applyAccessList held move.1) move.2)
-      (fun i next atNext => parts (i + 1) next atNext) read ?_
-    intro h c lookup
-    rw [getCode_writePart] at lookup
-    split at lookup
-    · rename_i empty
-      cases lookup
-      exact empty.symm
-    · rename_i nonempty
-      split at lookup
-      · rename_i stored
-        apply (parts 0 move rfl).keccak256_eq_of_getCode h c
-        simpa only [State.getCode, ite_eq_right nonempty, stored] using lookup
-      · exact keccak256_eq_of_getCode_applyAccessList _ sound lookup
+    (parts : ∀ i move, moves[i]? = some move → CodeDownload move.2 (answers (i + 1))) :
+    (snapSync held moves).HasCodes ↔
+    ∀ address account, (snapSync held moves).getAccountOptional address = some account →
+      account.codeHash ≠ EMPTY_CODE_HASH →
+      -- An answer at one of the pivots requested and returned the code.
+      (∃ i ≤ moves.length, ∃ answer ∈ answers i, account.codeHash ∈ answer.1 ∧
+        ∃ code ∈ answer.2, keccak256 code = account.codeHash) ∨
+      -- Or a list recorded the code.
+      ∃ move ∈ moves, ∃ entry ∈ move.1, ∃ change ∈ entry.codeChanges,
+        keccak256 change.code = account.codeHash := by
+  rw [hasCodes_snapSync_iff]
+  refine forall_congr' fun _ => forall_congr' fun account => imp_congr_right fun _ =>
+    imp_congr_right fun nonempty => ?_
+  rw [CodeSupplied, start.mem_code_iff nonempty]
+  constructor
+  · rintro (answered | ⟨move, member, recorded | downloaded⟩)
+    · exact .inl ⟨0, Nat.zero_le _, answered⟩
+    · exact .inr ⟨move, member, recorded⟩
+    · -- The part of the move at position `i` comes from the answers at pivot `i + 1`.
+      obtain ⟨i, found⟩ := List.mem_iff_getElem?.mp member
+      exact .inl ⟨i + 1, List.getElem?_eq_some_iff.mp found |>.1,
+        ((parts i move found).mem_code_iff nonempty).mp downloaded⟩
+  · rintro (⟨_ | i, bound, answered⟩ | ⟨move, member, recorded⟩)
+    · exact .inl answered
+    · have inside : i < moves.length := bound
+      exact .inr ⟨moves[i], List.getElem_mem inside, .inr
+        (((parts i _ (List.getElem?_eq_getElem inside)).mem_code_iff nonempty).mpr answered)⟩
+    · exact .inr ⟨move, member, .inl recorded⟩
 
 /-! ## Along a run of blocks -/
 

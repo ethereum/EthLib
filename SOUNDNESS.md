@@ -15331,7 +15331,9 @@ Both states must hold the code of each account, and each of their codes must mat
 Then the node passes the same runs of blocks as the state of the pivot.
 On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and `rebuildReady_stateTransition`, above).
 The only other case is a Keccak-256 collision of two codes.
-The node's final accounts and its writes determine which codes it still needs, as shown below.
+No theorem says that the node has fetched these codes.
+Its final accounts and its writes determine which codes it still needs (`hasCodes_snapSync_iff`, below).
+If the node keys each code it writes by its own hash, every code it reads matches that hash (`keccak256_eq_of_getCode_snapSync`, below).
 The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 That theorem takes a state with plain addresses and keys, and not the flat state of a node, which keeps its entries under hashes.
 
@@ -15450,13 +15452,17 @@ A block access list supplies the hash of each code it records, even if the same 
 The node can read empty code without a write.
 For any other hash, a read after sync succeeds exactly when a download or a list supplied it (`exists_getCode_snapSync_iff`, `Execution/Proofs/Network/SnapSync.lean`).
 The node holds the code of every account exactly when these writes cover every such hash its accounts use after the last move (`hasCodes_snapSync_iff`, same file).
+Suppose that each code read at the start and in each part matches the hash it is read under.
+Then every code the node reads after sync matches its hash (`keccak256_eq_of_getCode_snapSync`, same file).
+This holds even for code that no account uses.
 
-A [ByteCodes answer](https://github.com/ethereum/network-specs/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05) can skip a requested hash or end early.
+A [ByteCodes answer](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05) can skip a requested hash or end early.
 `CodeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) requires the node to check each answer against its request and store the returned bytes under their own Keccak-256 hashes.
 Take a hash other than the hash of empty code.
-The part has an entry under it exactly when an answer returned code requested under that hash (`CodeDownload.mem_iff`, same file).
-If the first part and each later part satisfy `CodeDownload`, every code the node reads after sync matches its hash (`keccak256_eq_of_getCode_snapSync`, same file).
-This holds even for code that no account uses.
+The part has an entry under it exactly when an answer returned code requested under that hash (`CodeDownload.mem_code_iff`, same file).
+Each code read from such a part matches its hash, because the node keys it by that hash and not because of the check (`CodeDownload.keccak256_eq_of_getCode`, same file).
+If the first part and each later part satisfy `CodeDownload`, the node holds the code of every account exactly when one of two writes supplied each nonempty hash its final accounts use (`hasCodes_snapSync_iff_of_codeDownload`, same file).
+Either an answer at one of the pivots requested and returned that code, or a list recorded it.
 
 For example, take three distinct code hashes A, B and C, none the hash of empty code.
 An account has a delegation with code hash A.

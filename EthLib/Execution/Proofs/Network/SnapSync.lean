@@ -490,26 +490,13 @@ private theorem exists_getCode_applyAccessList_iff (state : State) (bal : BlockA
   induction bal generalizing state with
   | nil => simp [applyAccessList]
   | cons entry rest ih =>
-    -- The entry omits the empty hash and stores every other code under its own hash.
-    have keys : hash ∈ Std.ExtTreeMap.ofList entry.newCodes compare ↔
-        ∃ change ∈ entry.codeChanges, keccak256 change.code = hash := by
-      rw [Std.ExtTreeMap.mem_ofList, List.contains_iff_mem, List.mem_map]
-      constructor
-      · rintro ⟨⟨_, code⟩, listed, rfl⟩
-        obtain ⟨change, member, same⟩ := List.mem_filterMap.mp listed
-        refine ⟨change, member, ?_⟩
-        dsimp only at same
-        split at same <;> cases same
-        rfl
-      · rintro ⟨change, member, same⟩
-        exact ⟨(hash, change.code), List.mem_filterMap.mpr
-          ⟨change, member, by simp [same, nonempty]⟩, rfl⟩
     rw [show applyAccessList state (entry :: rest) =
       applyAccessList (applyAccountChanges state entry) rest from rfl, ih]
-    rw [exists_getCode_of_writes nonempty (getCode_applyAccountChanges state entry hash), keys]
+    rw [exists_getCode_of_writes nonempty (getCode_applyAccountChanges state entry hash),
+      entry.mem_ofList_newCodes_iff nonempty]
     simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left, or_assoc]
 
-/-- EthLib reads empty code directly at the empty code hash of the Yellow Paper, §4.1. -/
+/-- Away from the hash of empty code, a state has an entry exactly when a read there succeeds. -/
 private theorem mem_code_iff (state : State) {hash : Hash32} (nonempty : hash ≠ EMPTY_CODE_HASH) :
     hash ∈ state.code ↔ ∃ code, state.getCode hash = .ok code := by
   simp only [Std.ExtTreeMap.mem_iff_isSome_getElem?, State.getCode, ite_eq_right nonempty]
@@ -543,6 +530,36 @@ theorem hasCodes_snapSync_iff (held : State) (moves : List (BlockAccessList × S
     by_cases empty : account.codeHash = EMPTY_CODE_HASH
     · exact ⟨.empty, by simp [State.getCode, empty]⟩
     exact (exists_getCode_snapSync_iff held moves empty).mpr (supplied address account found empty)
+
+/-- Every code read after sync has its hash if every code read at the start and in each part does.
+
+This holds even for code that no final account uses. -/
+theorem keccak256_eq_of_getCode_snapSync {held : State} {moves : List (BlockAccessList × State)}
+    -- Each code read in the state the node starts with has its hash.
+    (start : ∀ hash code, held.getCode hash = .ok code → keccak256 code = hash)
+    -- Each code read in a part downloaded at a later pivot has its hash.
+    (parts : ∀ move ∈ moves, ∀ hash code, move.2.getCode hash = .ok code →
+      keccak256 code = hash)
+    -- A read succeeds in the state after all the moves.
+    {hash : Hash32} {code : ByteArray} (read : (snapSync held moves).getCode hash = .ok code) :
+    -- The bytes hash to the key of the read.
+    keccak256 code = hash := by
+  induction moves generalizing held with
+  | nil => exact start hash code read
+  | cons move rest ih =>
+    refine ih (fun h c lookup => ?_) (fun next member => parts next (.tail _ member)) read
+    -- A move reads the part first, then the state after the list.
+    rw [getCode_writePart] at lookup
+    split at lookup
+    · rename_i empty
+      cases lookup
+      exact empty.symm
+    · rename_i nonempty
+      split at lookup
+      · rename_i stored
+        apply parts move (.head _) h c
+        simpa only [State.getCode, ite_eq_right nonempty, stored] using lookup
+      · exact keccak256_eq_of_getCode_applyAccessList _ start lookup
 
 end EthLib.Execution.Network
 
