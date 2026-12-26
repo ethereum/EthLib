@@ -418,7 +418,11 @@ theorem Interleaved.removals_ok
     Store.removeFullDescendants_ok gloas holds.linked.parentsBelow holds.orphansLe first
   ⟨kept, after, optimisticOk, forkChoiceOk⟩
 
-/-- An invalid Gloas envelope reply either rejects alone or selects one removal for both stores. -/
+/-- From Gloas, an invalid reply with a latest valid hash makes both stores remove the same root.
+
+That root is the first of the payload chain of the block whose bid builds on the hash.
+
+It is the block itself when there is none. -/
 theorem Interleaved.removals_of_invalid_reply
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -439,87 +443,35 @@ theorem Interleaved.removals_of_invalid_reply
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
-    -- The latest valid hash in the invalid reply may be absent.
-    (latestValidHash : Option Hash32) :
-    -- The reply distinguishes a missing hash from an unknown hash.
-    match latestValidHash with
-    -- A null hash rejects only the envelope, so neither removal runs.
-    | none => importAction (.status PAYLOAD_STATUS_INVALIDATED none) = .reject ∧
-        -- The envelope handler cannot accept the invalid envelope.
-        ∀ checks (sources : BlockSources preset fork) signed after,
-          store.onExecutionPayloadEnvelope config checks
-            (sources.withPayloadStatus PAYLOAD_STATUS_INVALIDATED) gloas signed ≠ .ok after
-    -- The action passes the hash from the reply to the invalidation.
-    | some hash => importAction (.status PAYLOAD_STATUS_INVALIDATED (some hash)) =
-        .invalidate hash ∧
-        -- The reported block is known at its own root.
-        ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
-        -- The hash tree root computation succeeds with that root.
-        SszType.hashTreeRoot block = .ok root →
-        -- The reply does not name the reported payload itself.
-        (block.body.signedExecutionPayloadBid gloas).message.blockHash ≠ hash →
-        -- Look up the hash among the payload ancestors, newest first.
-        ∃ older, optimistic.payloadChain root = .ok (root :: older) ∧
-          -- Identify the nearest matching ancestor, if any.
-          ∀ latest, older.find? (optimistic.namesBlockHash gloas hash) = latest →
-          -- On a miss, exclude a match below the known chain.
-          (latest = none → ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
-            store.blocks[b.parentRoot]? = none →
-            (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ hash) →
-          -- Both stores use the first invalid payload on this chain.
-          ∃ first kept after,
-            (match latest with
-            -- A match selects the next payload along the chain towards the reported block.
-            | some valid => store.firstInvalidPayload gloas hash root block = .ok (some first) ∧
-                ∃ pre post, root :: older = pre ++ first :: valid :: post
-            -- An unknown hash selects the reported payload.
-            | none => store.firstInvalidPayload gloas hash root block = .ok none ∧ first = root) ∧
-            -- The fork choice handler succeeds.
-            store.onInvalidPayload block (some hash) = .ok after ∧
-            -- It removes the full node of the selected root and its descendants.
-            store.removeFullDescendants gloas first = .ok after ∧
-            -- The optimistic removal succeeds at the same root.
-            optimistic.onInvalidatedPayload first = .ok kept ∧
-            -- The two resulting stores can take further steps together.
-            Interleaved config anchorState anchorBlock kept after ∧
-            -- The first invalid block is known and stays at its root.
-            store.blocks.contains first ∧
-            after.blocks[first]? = store.blocks[first]? ∧
-            -- Its payload leaves the store.
-            (after.payloads gloas).contains first = false ∧
-            -- All other optimistic roots stay exactly when their blocks stay.
-            ∀ r, r ∈ kept.optimisticRoots ↔
-              r ∈ optimistic.optimisticRoots ∧ r ≠ first ∧ after.blocks.contains r := by
-  cases latestValidHash with
-  | none =>
-    exact ⟨importAction_eq_reject_iff.mpr rfl,
-      fun _ _ _ _ => Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated _⟩
-  | some hash =>
-    refine ⟨importAction_eq_invalidate_iff.mpr rfl, ?_⟩
-    intro root block known rooted other
-    obtain ⟨closed, linked, below, -⟩ := interleaved.premises anchorSlot anchorHashes
-    obtain ⟨older, chain, select⟩ :=
-      closed.firstInvalidPayload_of_payloadChain gloas linked below known hash
-    refine ⟨older, chain, ?_⟩
-    intro latest identified outside
-    obtain ⟨first, present, walk⟩ := select latest identified outside
-    obtain ⟨kept, after, invalidated, removed⟩ :=
-      interleaved.removals_ok gloas anchorSlot anchorHashes first
-    obtain ⟨stays, lost⟩ := Store.removeFullDescendants_self removed present
-    refine ⟨first, kept, after, walk, ?_, removed, invalidated,
-      .invalidated gloas interleaved invalidated removed, present, stays, lost, ?_⟩
-    · -- Only the miss uses the handler's fallback to the reported root.
-      rw [Store.onInvalidPayload_of_gloas_unnamed gloas rooted other]
-      cases latest with
-      | some valid => rw [walk.1]; exact removed
-      | none => rw [walk.1]; rw [walk.2] at removed; exact removed
-    · intro r
-      -- The optimistic filter cannot introduce a root.
-      have prior := (onInvalidatedPayload_spec optimistic invalidated).1 r
-      have agrees := interleaved.onInvalidatedPayload_removeFullDescendants gloas anchorSlot
-        anchorHashes invalidated removed (root := r)
-      exact ⟨fun h => ⟨(prior.mp h).1, (agrees (prior.mp h).1).mp h⟩,
-        fun h => (agrees h.1).mpr h.2⟩
+    {hash : Hash32} {root : Root} {block : BeaconBlock preset fork}
+    -- The reply concerns the payload of a block that the fork choice store holds.
+    (known : store.blocks[root]? = some block)
+    -- The block sits at its own root.
+    (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The latest valid hash does not name the payload of that block itself.
+    (other : (block.body.signedExecutionPayloadBid gloas).message.blockHash ≠ hash) :
+    -- The payload chain of the block starts at the block.
+    ∃ older, optimistic.payloadChain root = .ok (root :: older) ∧
+      -- The first invalid root is the first of that chain whose bid builds on the hash, if any.
+      let first := ((root :: older).find? fun r => (optimistic.blocks[r]?).any fun b =>
+          (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash == hash).getD root
+      -- The fork choice handler removes the payload of that root and the blocks built on it.
+      store.onInvalidPayload block (some hash) = store.removeFullDescendants gloas first ∧
+        -- The optimistic removal at the same root and the fork choice removal both succeed.
+        ∃ kept after, optimistic.onInvalidatedPayload first = .ok kept ∧
+          store.removeFullDescendants gloas first = .ok after ∧
+          -- The two resulting stores can take further steps together.
+          Interleaved config anchorState anchorBlock kept after := by
+  obtain ⟨closed, linked, below, -⟩ := interleaved.premises anchorSlot anchorHashes
+  obtain ⟨older, chain, walk⟩ :=
+    closed.firstInvalidPayload_eq_find?_payloadChain gloas linked below known hash
+  refine ⟨older, chain, ?_⟩
+  intro first
+  obtain ⟨kept, after, invalidated, removed⟩ :=
+    interleaved.removals_ok gloas anchorSlot anchorHashes first
+  refine ⟨?_, kept, after, invalidated, removed, .invalidated gloas interleaved invalidated removed⟩
+  rw [Store.onInvalidPayload_of_gloas_unnamed gloas rooted other, walk]
+  rfl
 
 /-- Before Gloas, after any steps, the two removals of an invalid payload stay related. -/
 theorem Interleaved.onInvalidatedPayload_removeDescendants

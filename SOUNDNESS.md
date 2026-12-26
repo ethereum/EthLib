@@ -9083,7 +9083,7 @@ Each block checks the parent hash of its bid against the latest block hash of th
 In place of the condition on the final store, `OptimisticStore.Interleaved` asks that its first store not know the parent root of the anchor, and that each import's root differ from it.
 The parent root of the anchor names no known block, so no later block becomes its parent.
 The anchor state names hashes of the anchor's bid, which the state after the anchor block meets with no payload of it applied.
-The membership test for the surviving optimistic roots reads only the blocks and the optimistic roots.
+The relation between the two removals reads only the blocks and the optimistic roots.
 It leaves out the payloads that the fork choice keeps, the votes that its removal drops, and every signature.
 
 A node is optimistic when its head is optimistic, or when invalid payloads left its block tree with no viable branch.
@@ -9105,17 +9105,14 @@ The caller then runs `Store.onInvalidPayload` for that hash, which handles the z
 `importAction_eq_reject_iff` shows that an invalidated payload without a hash rejects the unit only, and the caller runs no invalidation.
 The Gloas guide says so, and before Gloas the unit itself is then the first invalid block, which the store does not hold.
 A status outside the three of the guide counts as an error, a choice of EthLib, so it never invalidates a payload.
-The caller runs the import, the rejection and the invalidation.
+The caller runs the import, the rejection and the invalidation; no theorem relates the action to the handlers.
 
-From Gloas, `OptimisticStore.Interleaved.removals_of_invalid_reply` relates an invalid reply to the handlers under both anchor conditions above.
-A null latest valid hash at envelope import gives only rejection, and the envelope handler cannot succeed with that status.
-For a reply with a hash, the fork choice store must hold the reported block at its hash tree root.
-The hash must differ from the reported payload's hash.
-If no payload ancestor matches, the theorem also assumes that no block with an unknown parent builds on that hash.
-The theorem derives the first invalid root and both successful removals from the same reply.
-The stores remain interleaved, and an optimistic root stays exactly when it differs from the first invalid root and its block stays.
+From Gloas, `OptimisticStore.Interleaved.removals_of_invalid_reply` takes the latest valid hash of an invalid reply, under both anchor conditions above.
+The fork choice store must hold the reported block at its hash tree root, and the hash must not name the payload of that block.
+The first invalid root is then the first root of the block's payload chain whose bid builds on the hash, or the block itself when there is none.
+The fork choice handler removes at that root, both removals succeed there, and the stores stay interleaved.
 The caller still identifies the block that the reply concerns.
-The theorem does not check the execution verdict or identify all blocks that share a payload.
+The theorem does not check the execution verdict.
 
 From Gloas a builder of an optimistic node submits no bid; `mayBuilderSubmitBid_eq_ok_iff` shows that its node lets it bid exactly when the node is not optimistic.
 The rule restricts bids, not the builder domain, since a builder also signs its envelope under that domain and the guide forbids only the bid.
@@ -9169,10 +9166,12 @@ The records that the store keeps by block root, such as the votes of the payload
 The latest valid hash names a payload, and each bid names the hash of the payload on which its block builds.
 The walk climbs the chain and stops at the first block whose bid builds on the latest valid payload.
 The parent of that block need not be known, so a hash that names the payload under the anchor of the store is found.
-With ancestor closure, linked bids and each known parent below its child, `AncestorClosed.firstInvalidPayload_of_payloadChain` relates the walk to the optimistic store's payload chain.
-The search reads the bids of the payload ancestors from newest to oldest.
-When the hash identifies an ancestor, the walk selects its immediate child on that chain, skipping any empty nodes.
-When the search finds no match, excluding the parent hash of every block with an unknown parent suffices for the walk to return no root.
+The walk assumes, as the execution layer promises, that the hash names a payload on the chain.
+With ancestor closure, linked bids and each known parent below its child, `AncestorClosed.firstInvalidPayload_eq_find?_payloadChain` gives the walk on the payload chain of the optimistic store.
+The walk returns the first root of that chain, from the block down, whose bid builds on the hash, and none when no root does.
+On that chain each bid builds on the payload of the next root, so the root returned is the child of the payload that the hash names, as the Gloas guide asks.
+Blocks built without their parent's payload are skipped, since they build on the same payload as their child on the chain.
+So a hash that names the payload under the oldest root of the chain is found too.
 When the hash names the payload of the block itself, nothing is removed, as `onInvalidPayload_of_gloas_self` shows.
 Otherwise the first invalid block is the earliest block of that walk whose payload is invalid; without a hash, or when the walk leaves the store first, it is the block itself.
 The theorems below give each step of the walk, and its result over a whole chain of known parents for a block in the store.
@@ -9180,10 +9179,8 @@ For a block that the store does not hold, the step theorems reduce the walk to i
 `removeFullDescendants_eq` shows that the removal drops exactly the known blocks that descend from the first invalid block with its payload, and never that block itself.
 `removeFullDescendants_self` shows that the first invalid block stays and loses its payload.
 `removeFullDescendants_of_empty` shows that every block built on the first invalid block without its payload stays.
-`removeFullDescendants_of_not_ancestor` shows that any other root outside the invalid full node's descendants keeps both its block and its payload, if present.
 `removeFullDescendants_getSupportedNode` shows that no vote left supports the first invalid block with its payload.
-`onInvalidPayload_of_gloas_none` shows that a direct invalidation without a hash starts at the reported block.
-A null hash during envelope import never requests that call.
+`onInvalidPayload_of_gloas_none` shows that without a hash the removal starts at the block itself.
 `firstInvalidPayload_of_named`, `firstInvalidPayload_of_orphan`, `firstInvalidPayload_of_full`, `firstInvalidPayload_of_empty` and `firstInvalidPayload_of_not_lower` give each step of the walk.
 For a block in the store, when every known block sits at a later slot than its known parent, `firstInvalidPayload_of_absent` shows that the walk finds nothing when no block of the chain builds on the hash.
 Otherwise take the nearest block of the chain that builds on the hash.
