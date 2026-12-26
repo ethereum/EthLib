@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) now also covers fork upgrades in the slot step into the third epoch ([#7347](https://github.com/ethereum/EthLib/pull/7347)).
+  From Deneb, a vote can be included through the end of the next epoch, even when an upgrade starts that epoch.
+  `recentParticipation_upgradeNext` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that each upgrade from Altair on keeps both lists of participation flags.
+  So the votes for the second checkpoint included before and after the upgrades count together.
+  Two statements change, as "Changes that break callers" says.
 - In Lean, finality still resumes after an inactivity leak when other validators are slashed meanwhile, if the voters' stake also covers twice that stake (`finalized_of_leakRun_included_of_newlySlashedStake`, new, `Consensus/Proofs/LeakFinality.lean`) ([#7345](https://github.com/ethereum/EthLib/pull/7345), leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   It replaces the premise of `finalized_of_leakRun_included` that no validator active at either epoch end becomes slashed with twice a bound on the newly slashed active stake (`newlySlashedStake`, new, `Consensus/Proofs/StakeMovement.lean`).
   `finalized_of_leakRun_included_of_slashingNames` (new, `Consensus/Proofs/LeakFinality.lean`) takes as that bound the validators that the slashings of the runs to the two epochs name, each at the largest effective balance (`newlySlashedStake_le_card_named`, new, `Consensus/Proofs/StakeMovement.lean`).
@@ -7601,6 +7606,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, two theorems on included votes drop their one-fork hypothesis ([#7347](https://github.com/ethereum/EthLib/pull/7347)).
+  Drop the `sameFork` argument of `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`).
+  `Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) replaces its `same` and `altair` arguments with one proof that the first state of the run is at Altair or later.
+  Pass `same ▸ altair` where a caller had both.
 
 - In Lean, `balanceWeightedSearch` returns an error if a draw reaches a position with no candidate or no balance ([#7342](https://github.com/ethereum/EthLib/pull/7342)).
   It used to substitute zero for the missing value.

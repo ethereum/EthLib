@@ -203,7 +203,7 @@ private theorem _root_.EthLib.Consensus.Run.slotEpochFlags_of_included
       flags ≠ 0 := by
   have altair : .altair ≤ endFork := Nat.le_trans (by decide) gloas
   -- Wherever the vote is included, its target flag is in the previous epoch's list at the end.
-  obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart same altair
+  obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart (same ▸ altair)
     following.symm.le target included
   have inside := lt_size_of_mem_getActiveValidatorIndices active
   have earlier : computeEpochAtSlot preset slot ≠ getCurrentEpoch middle :=

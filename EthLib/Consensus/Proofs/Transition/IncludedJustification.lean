@@ -325,8 +325,8 @@ theorem Run.active_of_included {first last : ForkedBeaconState preset}
     (beforeEpoch ▸ getCurrentEpoch_le_activityFixedEpoch before)]
   exact activeBefore
 
-/-- An included vote for a recent root gives activity and a target flag across upgrades. -/
-theorem Run.targetFlag_of_included_across_forks {first last : ForkedBeaconState preset}
+/-- From Altair, an included vote for a recent epoch root gives an active voter and its flag. -/
+theorem Run.targetFlag_of_included {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The run starts at Altair or later.
@@ -378,27 +378,6 @@ theorem Run.targetFlag_of_included_across_forks {first last : ForkedBeaconState 
       (Nat.lt_of_lt_of_le (lt_size_of_mem_getActiveValidatorIndices active) step.registryGrows)
     simpa only [afterEpoch] using flagIf eq
 
-/-- On one fork, an included vote for a recent epoch root gives an active voter and its flag. -/
-theorem Run.targetFlag_of_included {first last : ForkedBeaconState preset}
-    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The run stays on one fork.
-    (run : Run config checks first last) (same : last.fork = first.fork)
-    -- That fork is Altair or later.
-    (altair : .altair ≤ last.fork)
-    -- The target epoch is still current or previous at the end of the run.
-    {epoch : Epoch} (recent : (getCurrentEpoch last.state).toNat ≤ epoch.toNat + 1)
-    -- The last state reads the target root at the first slot of the epoch.
-    {root : Root} (rootOk : getBlockRoot last.state epoch = .ok root)
-    -- A block of this run includes the voter's attestation for the target.
-    {voter : ValidatorIndex} (included : run.IncludesTargetVote { epoch, root } voter) :
-    -- The voter is active in the target epoch.
-    voter ∈ getActiveValidatorIndices last.state epoch ∧
-      -- Its target flag is set in the list for that epoch.
-      TargetFlagAt (recentParticipation last.state altair
-        (epoch == getCurrentEpoch last.state)) voter.toNat :=
-  run.targetFlag_of_included_across_forks apart (same ▸ altair) recent rootOk included
-
 /-- From Altair, the voters that the blocks of an epoch include are counted for its target. -/
 theorem Run.counted_of_included {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
@@ -421,7 +400,8 @@ theorem Run.counted_of_included {first last : ForkedBeaconState preset}
       voters ⊆ indices.toFinset := by
   intro indices computed voter member
   obtain ⟨active, flagged⟩ := run.targetFlag_of_included apart
-    (run.fork_eq_of_same_epoch sameEpoch.symm) altair (Nat.le_succ _) rootOk (included voter member)
+    (run.fork_eq_of_same_epoch sameEpoch.symm ▸ altair) (Nat.le_succ _) rootOk
+    (included voter member)
   rw [beq_self_eq_true] at flagged
   -- An active voter with the flag and not slashed is counted.
   have participating : getUnslashedParticipatingIndices last.state altair TIMELY_TARGET_FLAG_INDEX
