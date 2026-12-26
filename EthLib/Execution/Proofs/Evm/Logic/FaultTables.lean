@@ -33,6 +33,10 @@ So does a creation with less gas than its price before the message.
 
 From Glamsterdam, so does a call with less gas than the price it knows before it reads the callee.
 
+From Berlin to before Glamsterdam, so does a call with no value short of its accesses and memory.
+
+That frame keeps the reads of its target and any delegate, if the state holds their code.
+
 From Glamsterdam, so does SELFDESTRUCT short of the price it knows before it reads the beneficiary.
 
 So does MLOAD, MSTORE or MSTORE8 short of its price with the growth of memory.
@@ -52,10 +56,6 @@ So does a full stack with gas for the price, at an environment opcode that reads
 So does one that reads a number, when the number fits a word.
 
 From Istanbul, so does a full stack at SELFBALANCE with gas for the price.
-
-From Berlin until Glamsterdam, a call with no value of its own reads its route before it pays.
-
-If the code is available and gas falls short, the frame halts and keeps those reads.
 
 The halt tactic applies the rules listed above through the stipend check at SSTORE.
 -/
@@ -1045,7 +1045,9 @@ theorem price_short_of_callStep {kind : CallKind} {byte : UInt8} {op : Op}
         state substate) :=
   (price_shortG_of_callStep hlt hbyte hop hnone hrun hfork hgas).toSpec
 
-/-- Before Glamsterdam a call with no value of its own halts below the cost of access and memory. -/
+/-- With the one-counter meter, from Berlin to before Glamsterdam, a call with no value halts.
+
+It halts below the price of its accesses and memory, after it reads its target and route. -/
 theorem price_shortG_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op : Op}
     -- The operands, the remaining stack, the target code and its route.
     {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray} {route : Route}
@@ -1069,7 +1071,7 @@ theorem price_shortG_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op 
     (hroute : Routes fork state calleeCode route)
     -- The gas falls short of the price before the call passes on gas.
     (hgas : gas < callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
-      -- The delegate access follows the target access (EIP-7702 §Gas Costs).
+      -- It adds the delegate access, priced once the target is accessed (EIP-7702 §Gas Costs).
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route +
       -- Memory must cover both ranges (Yellow Paper Appendix H.1).
       (extendMemory memory.size [(i, isz), (o, osz)]).cost) :
@@ -1094,6 +1096,44 @@ theorem price_shortG_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op 
   rw [step_of_messageInstruction (evm := low) hlt decoded hnone hrun]
   exact .inl (callStep_fails_of_routes hfork hst hcode hroute
     (Nat.lt_of_le_of_lt (Nat.le_add_right low.gas k) hgas))
+
+/-- From Berlin to before Glamsterdam, a call with no value halts below its accesses and memory. -/
+theorem price_short_of_callStep_of_routes {kind : CallKind} {byte : UInt8} {op : Op}
+    -- The operands, the remaining stack, the target code and its route.
+    {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray} {route : Route}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode is no instruction of the frame alone.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of a call of the given kind.
+    (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
+    -- From Berlin the target access is cold or warm (EIP-2929 §Specification).
+    (hfork : .berlin ≤ fork)
+    -- Before Glamsterdam the call checks its gas after the reads.
+    (hpre : fork < .glamsterdam)
+    -- The state holds the code of the target.
+    (hcode : state.getCode (state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    -- The route gives the code of the delegate, if any (EIP-7702 §Delegation Indicator).
+    (hroute : Routes fork state calleeCode route)
+    -- The gas falls short of the price before the call passes on gas.
+    (hgas : gas < callBaseCost fork (AccessKind.of (toAddressMasked a) substate.accessedAddresses) +
+      -- It adds the delegate access, priced once the target is accessed (EIP-7702 §Gas Costs).
+      routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route +
+      -- Memory must cover both ranges (Yellow Paper Appendix H.1).
+      (extendMemory memory.size [(i, isz), (o, osz)]).cost) :
+    -- CALL and CALLCODE take a zero value, and DELEGATECALL and STATICCALL take no value.
+    Spec fork (At code message pc
+        (g :: a :: ((if kind.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest))
+        memory gas state substate returnData)
+      -- The halted frame keeps the reads and accesses of the target and any delegate.
+      (Faulted .outOfGas (routeState (state.recordAccountRead (toAddressMasked a)) route)
+        (routeSub { substate with
+          accessedAddresses := substate.accessedAddresses.insert (toAddressMasked a) } route)) :=
+  (price_shortG_of_callStep_of_routes hlt hbyte hop hnone hrun hfork hpre hcode hroute hgas).toSpec
 
 /-- From Glamsterdam, SELFDESTRUCT with less gas than its known price fails.
 

@@ -19,7 +19,7 @@ The outcomes are these:
 
 The first two hold with one counter of gas.
 
-Before Glamsterdam the halt for too little gas keeps the reads and accesses along the route.
+From Berlin to before Glamsterdam, the halt for too little gas keeps the reads along the route.
 
 Out of scope: a creation, and the other outcomes of a call that sends value (see `Logic/Call.lean`).
 -/
@@ -34,13 +34,13 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
-/-- Before Glamsterdam a call short of gas halts after it reads the target and any delegate. -/
+/-- From Berlin to before Glamsterdam, a call with no value short of gas halts after its reads. -/
 theorem callStep_halts_of_routes
     -- From Berlin the call pays for the access to its target (EIP-2929 §Specification).
     (hfork : .berlin ≤ fork)
-    -- Before Glamsterdam no gas check precedes the reads.
+    -- The fork is before Glamsterdam, so no gas check precedes the reads.
     (hpre : fork < .glamsterdam)
-    -- The kind of call, the frame, its operands, the remaining stack and the route.
+    -- The kind of call, the frame, its operands, the rest of the stack, the target code, the route.
     {kind : CallKind} {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256}
     {calleeCode : ByteArray} {route : Route}
     -- CALL and CALLCODE pop a value of 0, and DELEGATECALL and STATICCALL pop no value.
@@ -120,7 +120,7 @@ theorem callStep_fails_of_routes
     dc at h hgas
   generalize extendMemory evm.memory.size [(i, isz), (o, osz)] = growth at h hgas
   rw [h]
-  -- From Glamsterdam, the check fails before the read of the target or of the delegate.
+  -- From Glamsterdam, gas below the access fails the step, and gas below the route halts the frame.
   by_cases c1 : evm.gas < cb + growth.cost
   · simp only [hG, c1, and_self, ↓reduceIte]
     exact .inl ⟨_, rfl⟩
