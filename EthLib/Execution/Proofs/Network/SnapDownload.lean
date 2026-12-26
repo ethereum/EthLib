@@ -198,7 +198,7 @@ theorem CodeDownload.mem_code_iff {part : State} {answers : List (List Hash32 ×
   constructor
   · rintro ⟨code, member, same⟩
     obtain ⟨answer, listed, returned⟩ := List.mem_flatMap.mp member
-    -- Because a peer may skip a hash, use the sublist to locate the request.
+    -- The check makes the hashes of the returned codes a sublist of the request.
     exact ⟨answer, listed, (sublist_of_codesAnswer (download.checked answer listed)).subset
       (List.mem_map.mpr ⟨code, returned, same⟩), code, returned, same⟩
   · rintro ⟨answer, listed, -, code, returned, same⟩
@@ -224,7 +224,7 @@ theorem CodeDownload.keccak256_eq_of_getCode {part : State}
       rfl
     · cases read
 
-/-- After sync from checked downloads, the node holds every code exactly when two sources cover it.
+/-- After checked downloads, the node holds every code exactly when answers or lists cover it.
 
 An answer that requested it, or a list, supplied each nonempty code hash of a final account. -/
 theorem hasCodes_snapSync_iff_of_codeDownload
@@ -235,13 +235,15 @@ theorem hasCodes_snapSync_iff_of_codeDownload
     (start : CodeDownload held (answers 0))
     -- After each list the node adds the codes returned at the next pivot.
     (parts : ∀ i move, moves[i]? = some move → CodeDownload move.2 (answers (i + 1))) :
+    -- The node holds the code of every account after sync exactly when,
     (snapSync held moves).HasCodes ↔
+    -- for each final account whose code is not empty,
     ∀ address account, (snapSync held moves).getAccountOptional address = some account →
       account.codeHash ≠ EMPTY_CODE_HASH →
-      -- An answer at one of the pivots requested and returned the code.
+      -- an answer at one of the pivots requested and returned the code,
       (∃ i ≤ moves.length, ∃ answer ∈ answers i, account.codeHash ∈ answer.1 ∧
         ∃ code ∈ answer.2, keccak256 code = account.codeHash) ∨
-      -- Or a list recorded the code.
+      -- or a list recorded the code.
       ∃ move ∈ moves, ∃ entry ∈ move.1, ∃ change ∈ entry.codeChanges,
         keccak256 change.code = account.codeHash := by
   rw [hasCodes_snapSync_iff]

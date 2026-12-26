@@ -11,9 +11,10 @@ Not yet released.
 
 - In Lean, `hasCodes_snapSync_iff` (new, `Execution/Proofs/Network/SnapSync.lean`) tells when a snap/2 node holds the code of every account after sync ([#7349](https://github.com/ethereum/EthLib/pull/7349)).
   Its downloads and block access lists together must cover each code hash those accounts use, except the hash of empty code.
+  A read at a nonempty hash succeeds after sync exactly when a download or a list supplied it (`exists_getCode_snapSync_iff` and `CodeSupplied`, new, same file).
   Every code the node reads after sync matches its hash if each code read at the start and in each part does (`keccak256_eq_of_getCode_snapSync`, new, same file).
   `CodeDownload` (new, `Execution/Proofs/Network/SnapDownload.lean`) relates the code a node writes at one pivot to checked ByteCodes answers, which can skip hashes or end early.
-  With such downloads, the node holds every code exactly when an answer that requested it or a list supplied each nonempty code hash of a final account (`hasCodes_snapSync_iff_of_codeDownload`, new, same file).
+  With such downloads, the node holds every code exactly when answers or lists supplied each nonempty code hash of a final account (`hasCodes_snapSync_iff_of_codeDownload`, new, same file).
   `AccountChanges.mem_ofList_newCodes_iff` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) tells which hashes key the codes that one entry of a list adds.
   No existing statement changes.
 - In Lean, `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) now also covers fork upgrades in the slot step into the third epoch ([#7347](https://github.com/ethereum/EthLib/pull/7347)).

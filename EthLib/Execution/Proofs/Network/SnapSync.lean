@@ -518,7 +518,9 @@ theorem exists_getCode_snapSync_iff (held : State) (moves : List (BlockAccessLis
       exists_getCode_applyAccessList_iff _ _ nonempty, ← mem_code_iff _ nonempty]
     simp only [CodeSupplied, List.mem_cons, or_and_right, exists_or, exists_eq_left, or_assoc]
 
-/-- Only the nonempty hashes of accounts that remain after the last move need a write. -/
+/-- The node holds every code after sync exactly when writes supplied the right hashes.
+
+Each nonempty code hash of an account that remains after the last move needs a write. -/
 theorem hasCodes_snapSync_iff (held : State) (moves : List (BlockAccessList × State)) :
     (snapSync held moves).HasCodes ↔
     ∀ address account, (snapSync held moves).getAccountOptional address = some account →

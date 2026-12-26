@@ -15188,7 +15188,7 @@ The only other case is a Keccak-256 collision of two codes in the two states bef
 A call can fail on a state that lacks the code that it runs, so the hypotheses on codes stay.
 A state of EthLib drops no code (`getCode_applyChanges`, `Execution/Proofs/State/Tracker.lean`), so it keeps the code of a contract that one transaction created and deleted.
 A list records no code for that contract, since its code after the transaction is the one before ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative)).
-A node that syncs later needs this code only if an account still uses its hash.
+A node that syncs later needs this code only if an account still uses its hash (`hasCodes_snapSync_iff`, `Execution/Proofs/Network/SnapSync.lean`).
 
 A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
 It checks the list of each block against its header, and applies the list while it still downloads the state.
@@ -15333,7 +15333,7 @@ On the state of the pivot, each block keeps both (`stateTransition_hasCodes` and
 The only other case is a Keccak-256 collision of two codes.
 No theorem says that the node has fetched these codes.
 Its final accounts and its writes determine which codes it still needs (`hasCodes_snapSync_iff`, below).
-If the node keys each code it writes by its own hash, every code it reads matches that hash (`keccak256_eq_of_getCode_snapSync`, below).
+If each code that the node downloads matches the hash it is stored under, every code it reads matches that hash (`keccak256_eq_of_getCode_snapSync`, below).
 The comparison of step 7 checks these accounts and words, but it does not show a word at an address without an account (`chainRun_iff_of_stateRoot`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 That theorem takes a state with plain addresses and keys, and not the flat state of a node, which keeps its entries under hashes.
 
@@ -15461,7 +15461,8 @@ A [ByteCodes answer](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb
 Take a hash other than the hash of empty code.
 The part has an entry under it exactly when an answer returned code requested under that hash (`CodeDownload.mem_code_iff`, same file).
 Each code read from such a part matches its hash, because the node keys it by that hash and not because of the check (`CodeDownload.keccak256_eq_of_getCode`, same file).
-If the first part and each later part satisfy `CodeDownload`, the node holds the code of every account exactly when one of two writes supplied each nonempty hash its final accounts use (`hasCodes_snapSync_iff_of_codeDownload`, same file).
+Suppose that the first part and each later part satisfy `CodeDownload`.
+Then the node holds the code of every account exactly when one of two writes supplied each nonempty hash its final accounts use (`hasCodes_snapSync_iff_of_codeDownload`, same file).
 Either an answer at one of the pivots requested and returned that code, or a list recorded it.
 
 For example, take three distinct code hashes A, B and C, none the hash of empty code.

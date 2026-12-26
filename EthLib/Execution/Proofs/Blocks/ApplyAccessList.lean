@@ -146,7 +146,7 @@ theorem getCode_applyAccountChanges (state : State) (changes : AccountChanges) (
   simp only [TransactionState.getCode, TransactionState.ofBlock, Std.ExtTreeMap.getElem?_empty]
   rfl
 
-/-- A nonempty hash keys a code of the entry exactly when some code change of the entry has it. -/
+/-- A nonempty hash keys a code of the entry exactly when some code change has code with it. -/
 theorem AccountChanges.mem_ofList_newCodes_iff (changes : AccountChanges) {hash : Hash32}
     (nonempty : hash ≠ EMPTY_CODE_HASH) :
     hash ∈ Std.ExtTreeMap.ofList changes.newCodes compare ↔
