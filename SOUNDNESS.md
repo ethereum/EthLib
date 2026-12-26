@@ -15338,8 +15338,7 @@ The check of a StorageRanges answer binds it to the storage root of its account 
 A paragraph below joins these checks to `State.PartOf`.
 A node keeps accounts and slots under their hashes, and the model keeps them under addresses and keys.
 EthLib takes the store of the node to be the flat state of the state in the model.
-For the lists, the paragraphs on the flat state below join the store to the model.
-No theorem does so for `writePart`, which writes each downloaded part.
+The theorems below relate the store to the model for both the lists and the downloaded parts.
 
 The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
 A reorganization during the download is not covered.
@@ -15365,10 +15364,24 @@ So outside a collision, a node that starts with the flat state of a state ends w
 `ChainRunTo.agreesOn_foldl_applyAccessList` and `ChainRunTo.agreesOn_of_catchUp` speak of this last state.
 `catchUp` returns the state after the lists that it applies (`catchUp_eq_ok_iff`, `Execution/Proofs/Network/SnapCatchUp.lean`).
 
+A node can also write a downloaded part directly under hashes (`FlatState.writePart`, `Execution/Network/SnapFlatState.lean`).
+Each supplied account replaces the one at its hash, even if its code has yet to arrive.
+The node writes each supplied word and keeps the other slots at that address.
+A zero word removes its slot, and an address with no slot left loses its storage.
+It keeps the supplied codes under their hashes without checking them against those hashes.
+`FlatState.snapSync` (same file) applies the list of each block before it writes the part downloaded there.
+
+Writing the flat state of a part gives the flat state of the state after the download in the model keyed by addresses (`Network.writePart`, `Execution/Network/SnapSync.lean`; `FlatState.writePart_ofState`, `Execution/Proofs/Network/SnapFlatState.lean`).
+The same holds over any sequence of moves, against `Network.snapSync` of that model (`FlatState.snapSync_ofState`, same file).
+The only other case is a collision of two addresses or two slot keys of one address under Keccak-256.
+`findFlatCollisionWithParts` (same file) searches the initial state, all parts and all list entries together.
+So the two keys can come from different downloads.
+Each pair it returns is a collision (`findFlatCollisionWithParts_valid`, same file).
+These equalities include the code that the node holds, even if it still lacks some of the code that its accounts need.
+
 A flat state of EthLib leaves out the storage root, which snap sends in the body of each account ([AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01), [Data format](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#data-format)).
 A block access list holds no storage root.
 So after a list, the storage root that a node got in a range can be out of date.
-No theorem covers `snapSync` on a flat state, so how the node writes the parts under hashes is not covered.
 No theorem says that an accepted range is a part of a flat state.
 Nor does one give the state root of a flat state, which the node computes in step 7 of the EIP.
 
