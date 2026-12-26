@@ -267,6 +267,7 @@ class CheckTest(unittest.TestCase):
             str(raised.exception),
             "EIP-20 moved out of ethereum/EIPs; link it in its new repository",
         )
+        self.assertEqual((root / links.STATUSES).read_text(), statuses())
 
     def test_refresh_refuses_a_repository_without_the_pin(self) -> None:
         eips, _ = self.eips("Final")
