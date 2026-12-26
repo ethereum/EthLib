@@ -378,7 +378,7 @@ theorem ReachableWithInvalidPayloads.blockState_latestBlockHeader
   subst keptStored
   exact agrees ⟨anchorSlot.symm, anchorHeader⟩
 
-/-- From Gloas each surviving non-anchor block has its own bid in its state. -/
+/-- From Gloas the state of each kept block but the anchor block holds the bid of that block. -/
 theorem ReachableWithInvalidPayloads.blockState_latestBid
     -- The handlers may remove invalid payloads between imports.
     (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)

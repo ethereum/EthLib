@@ -7777,6 +7777,7 @@ Not yet released.
 - In Lean, the theorems on served columns take a run that may remove invalid payloads ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
   `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) replace the theorems of the same suffix on `Store.ReachableWithSources`.
   Call them on `reached.reachableWithSourcesAndRemovals` for a run with allowed sources.
+  The conclusion of the range theorem also has `item.index ∈ sources.sampled item.blockRoot` before the sidecar, so add one name to patterns that take it apart.
 
 - `accountRangeOfState_ok` (`Execution/Proofs/Network/SnapServing.lean`) takes the state explicitly and no longer assumes that it has a root ([#7364](https://github.com/ethereum/EthLib/pull/7364)).
   Drop the root argument from callers.

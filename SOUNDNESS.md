@@ -6194,7 +6194,6 @@ For such a block with blobs, some allowed sources returned a valid sidecar of ea
 `Store.ReachableWithSourcesAndRemovals.sampled_of_block` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states this, and leaves the anchor block out at every fork.
 Its run may also remove invalid payloads (`Store.ReachableWithSourcesAndRemovals`, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
 Each run with allowed sources is such a run (`Store.ReachableWithSources.reachableWithSourcesAndRemovals`, same file).
-A reachable store verifies a payload only for a known block (`Store.Reachable.known_of_isPayloadVerified`, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`).
 
 `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about the items that `serveColumnsByRange` names.
 For each item, some allowed sources sampled the index of the item and returned a valid sidecar of that block with that index.

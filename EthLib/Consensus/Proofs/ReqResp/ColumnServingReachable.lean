@@ -89,7 +89,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
     ∃ block, store.blocks[root]? = some block :=
   reachable.reachableWithInvalidPayloads.known_of_isPayloadVerified gloas verified
 
-/-- From Fulu each surviving non-anchor block with blobs has valid sampled columns.
+/-- From Fulu each kept block with blobs, but the anchor block, has valid sampled columns.
 
 From Gloas the store must still hold the verified payload. -/
 theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of_block {root : Root}
@@ -202,7 +202,7 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of
 
 /-- **For each served item, allowed sources sampled its index and returned a valid sidecar.**
 
-Each listed block in range must survive at its slot, have blobs and differ from the anchor.
+Each listed block in range must be a block of the store at its slot, with blobs, not the anchor.
 
 From Gloas the store must also have verified its payload.
 
