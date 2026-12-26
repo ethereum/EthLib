@@ -726,8 +726,7 @@ def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
   --
   -- The source reads the first path of each group as a path in the account trie.
   --
-  -- EthLib's reading: the path of an account node and the account of a storage group are both
-  -- account paths.
+  -- EthLib's reading: an account node path and the account of a storage group are account paths.
   --
   -- The caller is expected to ask only for existing nodes.
   --

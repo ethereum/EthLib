@@ -16,7 +16,7 @@ The decoder reads no other ID or item, so it takes no field more or less than th
 
 The codes and the access lists of a checked answer are the requested ones.
 
-A node without the state of a GetStorageRanges or GetTrieNodes request may only send the empty reply.
+A node without the state of GetStorageRanges or GetTrieNodes may only send the empty reply.
 
 With right stored data, answers by the rules of GetBlockAccessLists and GetByteCodes pass the check.
 -/
