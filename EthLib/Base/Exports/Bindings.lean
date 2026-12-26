@@ -1379,6 +1379,12 @@ def bindings : List Binding := [
       "steps: list[ForkChoiceStep], verify: bool, first: int, genesis_root: bytes, " ++
       "optimistic_roots: list[bytes], config: dict[str, Any] | None) -> list[tuple[str, str]]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_api_chain_event_batches", `EthLib.Consensus.Exports.apiChainEventBatchesExport,
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, counts: list[int], genesis_root: bytes, " ++
+      "optimistic_roots: list[bytes], config: dict[str, Any] | None) " ++
+      "-> list[list[tuple[str, str]]]",
+    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_fast_confirmation_event",
     `EthLib.Consensus.Exports.apiFastConfirmationEventExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++

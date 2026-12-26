@@ -24,7 +24,7 @@ FILES = Path(__file__).resolve().parents[4] / "tests/consensus/fork_choice/minim
 SLOTS_PER_EPOCH = 8
 SECONDS_PER_SLOT = 6
 
-# The number of reads of the head up to which a case checks every pair of reads.
+# Short cases also check each interval in a separate replay.
 SHORT = 20
 
 # The API names of the payload statuses that a Gloas check records by code.
@@ -88,6 +88,20 @@ class Case(NamedTuple):
             **self.options,
         )
         return [_event(record) for record in records]
+
+    def batches(
+        self, counts: Sequence[int], optimistic: Sequence[str] = ()
+    ) -> list[list[dict[str, Any]]]:
+        """The events between successive reads in one replay of the whole case."""
+        batches = consensus.api_chain_event_batches(
+            *self.store,
+            self.steps,
+            counts=counts,
+            genesis_root=_hex(self.genesis),
+            optimistic_roots=[_hex(root) for root in optimistic],
+            **self.options,
+        )
+        return [[_event(record) for record in batch] for batch in batches]
 
 
 def _event(record: tuple[str, str]) -> dict[str, Any]:
@@ -215,15 +229,14 @@ def _expected(fork: str, case: Case, before: Check, after: Check) -> list[dict[s
 def test_chain_events(fork: str, path: str) -> None:
     case = _case(fork, path)
     seen: set[str] = set()
-    quiet_after_events = False
-    for (first, before), (end, after) in pairwise(case.reads()):
+    reads = case.reads()
+    batches = case.batches([count for count, _ in reads])
+    for ((first, before), (end, after)), batch in zip(pairwise(reads), batches, strict=True):
         expected = _expected(fork, case, before, after)
-        # Each call replays every step up to the second read, so a long case checks few pairs.
-        # It checks the pairs with events and the first quiet pair after them.
-        if not expected and len(case.reads()) > SHORT and not quiet_after_events:
-            continue
-        quiet_after_events = bool(expected)
-        assert case.events(first, end) == expected
+        assert batch == expected
+        # Each single call repeats the steps up to the second read.
+        if len(reads) <= SHORT:
+            assert case.events(first, end) == expected
         seen.update(event["event"] for event in expected)
     # A case that gives no event would check nothing.
     assert "head_v2" in seen
@@ -242,6 +255,26 @@ def test_chain_events_at_replay_boundaries() -> None:
     # A prefix that takes all the steps leaves no change to report.
     assert case.events(end, end) == []
     assert case.events(end + 1, end) == []
+
+
+def test_event_batch_boundaries() -> None:
+    case = _case(*CHAIN_CASES[0])
+    end = len(case.steps)
+    assert case.batches([]) == []
+    assert case.batches([end]) == []
+    assert case.batches([0, end]) == [case.events(0, end)]
+    # The first read still shows the head and finalized checkpoint of the anchor.
+    assert case.batches([0, 2, end]) == [[], case.events(2, end)]
+
+
+@pytest.mark.parametrize("counts", [[2, 2], [2, 1], [0, 1_000]])
+def test_event_batch_invalid_counts(counts: list[int]) -> None:
+    case = _case(*CHAIN_CASES[0])
+    with raises(
+        consensus.ForkChoiceError, "step counts must increase strictly and stay within the replay"
+    ) as error:
+        case.batches(counts)
+    assert error.value.code == 0
 
 
 def test_chain_cases_cover_each_event() -> None:
@@ -279,6 +312,7 @@ def test_chain_events_optimistic() -> None:
     # The old head and the anchor are not read.
     old_head = expected[1]["data"]["old_head_block"]
     assert case.events(first, end, [old_head, case.genesis]) == expected
+    assert case.batches([first, end], [old_head, case.genesis]) == [expected]
 
 
 def test_chain_events_optimistic_node() -> None:

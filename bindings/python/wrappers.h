@@ -460,6 +460,7 @@ PyObject* py_consensus_status_verdict            (PyObject* self, PyObject* args
 PyObject* py_consensus_api_chain_heads           (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_syncing               (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_chain_events          (PyObject* self, PyObject* args);
+PyObject* py_consensus_api_chain_event_batches   (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_fast_confirmation_event(PyObject* self, PyObject* args);
 PyObject* py_consensus_api_aggregate_attestation (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_sync_committee_contribution(PyObject* self, PyObject* args);

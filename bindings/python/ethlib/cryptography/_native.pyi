@@ -839,6 +839,10 @@ def consensus_api_chain_events(name: str, fork: str, anchor_state: bytes, anchor
     """The events of the fork choice between two stores of a case."""
     ...
 
+def consensus_api_chain_event_batches(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, counts: list[int] | tuple[int, ...], genesis_root: bytes, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None, /) -> list[list[tuple[str, str]]]:
+    """One list of Beacon API events per interval, including an empty list for a quiet interval."""
+    ...
+
 def consensus_api_fast_confirmation_event(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, /) -> tuple[str, str]:
     """The event of the last run of the fast confirmation rule in a case that passed."""
     ...
