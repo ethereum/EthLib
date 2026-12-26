@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.DirectSafety.FfgAccountableSafety
 public import EthLib.Consensus.Proofs.DirectSafety.Hashes
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
+import EthLib.Consensus.Proofs.Transition.EpochReads
 import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
 
@@ -14,6 +15,8 @@ Two runs from one genesis order roots by the block-root links that their states 
 Past a slot where the runs cache different headers, their roots conflict in that order.
 
 Otherwise the objects that the runs hash hold a SHA-256 collision or a zero root.
+
+In that order, two branches that finalize past their split bound the slashable stake.
 -/
 
 @[expose] public section
@@ -576,11 +579,12 @@ theorem exists_forkedSets_of_split
     (fun c a b late => False.elim (by have := fixed c a b; omega))
     (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late)))
 
-
 open scoped Classical in
 /-- **Branches split at the slot of `x` bound the stake of `x` in the recorded root order.**
 
-It is the form with slashing counts, with the order, the conflict and the sets derived. -/
+It is the form with slashing counts.
+
+The order, the conflict, the sets and the start of the window are derived. -/
 theorem accountable_safety_slack_of_forked_runs_recorded
     -- A run from genesis reaches a state `x`, and two runs go on from `x`.
     (shared : Run config checks g x) (toLeft : Run config checks x left)
@@ -593,16 +597,12 @@ theorem accountable_safety_slack_of_forked_runs_recorded
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The buffer of roots covers two epochs.
-    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
     -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    -- The slot of `x` is positive.
-    (pos : 0 < x.state.slot.toNat)
     -- The two branches cache different headers at the slot of `x`.
     (split : ∃ f k, (shared.append toLeft).Stamped x.state.slot.toNat f ∧
       (shared.append toRight).Stamped x.state.slot.toNat k ∧ f ≠ k)
@@ -610,7 +610,7 @@ theorem accountable_safety_slack_of_forked_runs_recorded
     (leftFinal : (shared.append toLeft).FinalizedPast x.state.slot.toNat)
     -- The right run did the same.
     (rightFinal : (shared.append toRight).FinalizedPast x.state.slot.toNat)
-    -- Assume each step of the left run that ends an epoch leaves more than 1.5 increments active.
+    -- Assume more than 1.5 increments active before each step of the left run that ends an epoch.
     (largeLeft : ∀ {u v} (step : Step config checks u v), (shared.append toLeft).Contains step →
       v.state.slot ≠ u.state.slot → (u.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
@@ -627,8 +627,6 @@ theorem accountable_safety_slack_of_forked_runs_recorded
     -- Assume both finalized epochs lie at or before `high`.
     (to_high : max left.state.finalizedCheckpoint.epoch.toNat
       right.state.finalizedCheckpoint.epoch.toNat ≤ high)
-    -- The withdrawal delay is positive, so a slashing assigns an exit.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {exitCap cap big inherited rise : Nat}
     -- Assume the left branch meets the caller bounds of the window other than the slashed one.
     (leftBounds : RunWindowQueueBounds config checks toLeft
@@ -677,13 +675,11 @@ theorem accountable_safety_slack_of_forked_runs_recorded
             R.checkpointWeights (toRecordedRoot S) c)
           (toRecordedRoot S (Vector.replicate 32 0))
           (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes) r ∧
-        -- Each of `l` and `r` is the genesis checkpoint or has a weight, which fixes its sets.
-        (l = { block := toRecordedRoot S (Vector.replicate 32 0), epoch := 0 } ∨
-          (L.checkpointWeights (toRecordedRoot S) l ∪
-            R.checkpointWeights (toRecordedRoot S) l).Nonempty) ∧
-        (r = { block := toRecordedRoot S (Vector.replicate 32 0), epoch := 0 } ∨
-          (L.checkpointWeights (toRecordedRoot S) r ∪
-            R.checkpointWeights (toRecordedRoot S) r).Nonempty) ∧
+        -- A branch weighs each of `l` and `r`, which fixes its sets.
+        (L.checkpointWeights (toRecordedRoot S) l ∪
+          R.checkpointWeights (toRecordedRoot S) l).Nonempty ∧
+        (L.checkpointWeights (toRecordedRoot S) r ∪
+          R.checkpointWeights (toRecordedRoot S) r).Nonempty ∧
         -- The unslashed stake of `x` is at most 3 times their slashable stake plus twice the error.
         Models.stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
           3 * Models.stake (fun i => balanceAt x.state i.toNat)
@@ -702,14 +698,25 @@ theorem accountable_safety_slack_of_forked_runs_recorded
   -- Without hash evidence, the order, the conflict and the sets all follow from the split.
   by_cases evidence : HashEvidence (L.hashObjects ++ R.hashObjects)
   · exact .inl evidence
-  have hc := (toRecordedRoot_conflicting_finalized genesis window pos split leftFinal
-    rightFinal).resolve_left evidence
+  have start := genesis_slot genesis
+  -- Genesis is at Phase 0 and `x` at Electra or later, so `x` is past the first epoch.
+  have late : 0 < (getCurrentEpoch x.state).toNat := by
+    by_contra early
+    have same : getCurrentEpoch x.state = getCurrentEpoch g.state := UInt64.toNat_inj.mp (by
+      rw [getCurrentEpoch_toNat g.state, start, UInt64.toNat_zero, Nat.zero_div]
+      omega)
+    rw [shared.fork_eq_of_same_epoch same, genesis.phase0] at electra
+    exact absurd electra (by decide)
+  have pos : 0 < x.state.slot.toNat := by
+    rw [getCurrentEpoch_toNat] at late
+    exact Nat.pos_of_ne_zero fun zero => by simp [zero] at late
+  have hc := (toRecordedRoot_conflicting_finalized genesis
+    (by have := parameters.roots; omega) pos split leftFinal rightFinal).resolve_left evidence
   obtain ⟨V, U, leftSets, rightSets⟩ :=
     (exists_forkedSets_of_split shared toLeft toRight genesis maxLookahead twoSlots
       split).resolve_left evidence
   -- Each finalized epoch is at or after the current epoch of `x`, by its cached header.
   obtain ⟨fl, fr, -, -⟩ := guards_of_not_hashEvidence evidence
-  have start := genesis_slot genesis
   have head := (genesis_header genesis).1
   have past {y} {path : Run config checks g y} (filled : StampedFilled path)
       (new : path.FinalizedPast x.state.slot.toNat) :
@@ -719,13 +726,28 @@ theorem accountable_safety_slack_of_forked_runs_recorded
     rw [getCurrentEpoch_toNat]
     exact Nat.div_le_of_le_mul (by rw [Nat.mul_comm]; exact cached)
   have from_x := Nat.le_min.mpr ⟨past fl leftFinal, past fr rightFinal⟩
-  refine .inr ⟨V, U, leftSets, rightSets, ?_⟩
-  exact accountable_safety_slack_of_forked_runs_slashingCount (block := toRecordedRoot S)
-    shared toLeft toRight genesis electra twoSlots maxLookahead parameters caps aligned
-    (fun step member => ⟨largeLeft step member,
-      fun _ link => toRecordedRoot_le_of_contains (.inl member) link⟩)
-    (fun step member => ⟨largeRight step member,
-      fun _ link => toRecordedRoot_le_of_contains (.inr member) link⟩)
-    hc leftSets rightSets guard from_x to_high delay leftBounds rightBounds
+  -- The guard asks for a withdrawal delay of at least two epochs.
+  have delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
+    obtain ⟨-, -, -, -, -, -, -, -, -, two, -⟩ := guard
+    omega
+  obtain ⟨l, r, lowL, highL, lowR, highR, justL, justR, weighL, weighR, bound⟩ :=
+    accountable_safety_slack_of_forked_runs_slashingCount (block := toRecordedRoot S)
+      shared toLeft toRight genesis electra twoSlots maxLookahead parameters caps aligned
+      (fun step member => ⟨largeLeft step member,
+        fun _ link => toRecordedRoot_le_of_contains (.inl member) link⟩)
+      (fun step member => ⟨largeRight step member,
+        fun _ link => toRecordedRoot_le_of_contains (.inr member) link⟩)
+      hc leftSets rightSets guard from_x to_high delay leftBounds rightBounds
+  -- Both epochs are positive, so neither checkpoint is the genesis checkpoint.
+  have weighed {c : Models.Ffg.Checkpoint (RecordedRoot S)}
+      (low : min left.state.finalizedCheckpoint.epoch.toNat
+        right.state.finalizedCheckpoint.epoch.toNat ≤ c.epoch) {p : Prop}
+      (either : c = { block := toRecordedRoot S (Vector.replicate 32 0), epoch := 0 } ∨ p) : p :=
+    either.resolve_left fun eq => by
+      have zero := congrArg Models.Ffg.Checkpoint.epoch eq
+      dsimp only at zero
+      omega
+  exact .inr ⟨V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
+    weighed lowL weighL, weighed lowR weighR, bound⟩
 
 end EthLib.Consensus.DirectSafety
