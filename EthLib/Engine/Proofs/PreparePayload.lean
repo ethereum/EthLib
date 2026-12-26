@@ -351,7 +351,8 @@ theorem validateMergeBlock_of_payloadHeadBlockHash_of_difficulty {state : Beacon
   | ok found =>
     simp only [searched, Except.map, Except.ok.injEq, Option.map_eq_some_iff] at headed
     obtain ⟨terminal, rfl, rfl⟩ := headed
-    obtain ⟨mem, reached, terminalAt⟩ := getPowBlockAtTerminalTotalDifficulty_go_eq_ok_some searched
+    obtain ⟨mem, reached, genesisOrParent⟩ :=
+      getPowBlockAtTerminalTotalDifficulty_go_eq_ok_some searched
     unfold validateMergeBlock
     have zero : ¬ config.TERMINAL_BLOCK_HASH ≠ Vector.replicate 32 0 := fun ne => ne unset
     simp only [zero, ↓reduceIte, parent, findPowBlock_of_mem distinct mem]
@@ -359,7 +360,7 @@ theorem validateMergeBlock_of_payloadHeadBlockHash_of_difficulty {state : Beacon
     -- A terminal block at the genesis of its chain needs only the terminal total difficulty.
     · simp [genesis, reached, pure, Except.pure]
     -- Any other terminal block has its parent in the chain.
-    · obtain ⟨before, known, valid⟩ := terminalAt.resolve_left genesis
+    · obtain ⟨before, known, valid⟩ := genesisOrParent.resolve_left genesis
       simp [genesis, known, valid, pure, Except.pure]
 
 /-! ## The payload, in the transition -/

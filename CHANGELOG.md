@@ -7543,8 +7543,10 @@ Not yet released.
   Without a configured terminal block hash, `validateMergeBlock` (`Consensus/ForkChoice/Handlers.lean`) still looks up the block that the payload follows first, and fails with `unknownPowBlock` when it is missing.
   When that block's parent hash is zero, it then checks only the terminal total difficulty and fails with `notTerminalPowBlock` below it.
   Before, it looked up a block of the zero hash as that parent, and failed with `unknownPowBlock` when none was known.
-  No shipped network reaches this path: Holesky and Hoodi start merged at slot 0, and mainnet and Sepolia never offer a terminal block at execution genesis.
-  This removes the mismatch with `Engine/PreparePayload.lean`, which already treats a block whose parent hash is zero as terminal, so the fork choice now accepts the terminal block that the proposer picks.
+  No network that EthLib configures gets another verdict on this path.
+  Sepolia configures a terminal block hash, which is checked first, and Hoodi starts merged, so it runs no merge check.
+  The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it.
+  This removes the mismatch with `Engine/PreparePayload.lean`, which already treats a block whose parent hash is zero as terminal, so when it reads the same chain of proof of work as the proposer, the fork choice now accepts the terminal block that the proposer picks.
   `validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) now gives one block of proof of work: with a zero parent hash it must reach the terminal total difficulty, and otherwise it must have a known parent and be terminal with it.
   A caller that destructured the old `∃ terminal parent, …` case splits on `terminal.parentHash = ZERO_HASH`; in the other case the old conjuncts follow, with the parent under its own existential.
   `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` (`Engine/Proofs/PreparePayload.lean`) drops its hypothesis that no block of the chain names the zero hash as its parent; a caller drops that argument.

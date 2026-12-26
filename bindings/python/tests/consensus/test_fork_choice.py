@@ -429,16 +429,12 @@ _MERGE_BLOCK = "block_0x6ec5ad13d2bf5a7d927b2e731692ecd2a42a7942b9e21aacc8589583
 
 @pytest.mark.parametrize(("difficulty", "valid"), [(1, True), (0, True), (-1, False)])
 def test_merge_block_on_genesis(difficulty: int, valid: bool) -> None:
-    """A terminal block whose parent hash is zero needs only the terminal total difficulty.
-
-    The case's terminal block loses its parent.
-    Its total difficulty becomes the terminal one plus `difficulty`.
-    consensus-specs PR 5952 checks only that.
-    Its merge commit is ce7e716e50f4337cd40038257d9517ed2bd9b950.
-    """
+    """A terminal block whose parent hash is zero needs only the terminal total difficulty."""
     config = _load(_MERGE / "config.yaml")
     total = int(config["TERMINAL_TOTAL_DIFFICULTY"]) + difficulty
     terminal = _read(_MERGE, _TERMINAL)
+    # The case's terminal block loses its parent, and its total difficulty becomes `total`.
+    # Rule: consensus-specs PR 5952, merge commit ce7e716e50f4337cd40038257d9517ed2bd9b950.
     genesis = terminal[:32] + bytes(32) + total.to_bytes(32, "little")
     steps: list[consensus.ForkChoiceStep] = [
         ("tick", 0),

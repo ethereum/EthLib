@@ -8373,11 +8373,13 @@ Without one, the fork choice must look blocks up in the same chain, and its hash
 `validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the merge check of the fork choice.
 Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) from consensus-specs PR 5952.
 So the fork choice accepts each terminal block that the search of the guide returns.
-No shipped network reaches this path: Holesky and Hoodi start merged at slot 0, and mainnet and Sepolia never offer a terminal block at execution genesis.
-`test_merge_block_on_genesis` checks such a block below, at and above the terminal total difficulty.
+No network that EthLib configures gets another verdict on this path.
+Sepolia configures a terminal block hash, which is checked first, and Hoodi starts merged, so it runs no merge check.
+The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it.
 No theorem covers the payload that the execution layer builds, or the safe and finalized blocks, which come from the fork choice.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.
+It also checks a terminal block whose parent hash is zero, below, at and above the terminal total difficulty (`test_merge_block_on_genesis`).
 
 From Gloas, `prepareExecutionPayloadGloas` reads the fork choice store and a head node.
 The proposer builds on the full node of the head when the fork choice says so at the slot of the proposal, the slot of the state.
