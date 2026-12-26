@@ -18,9 +18,11 @@ A vote reaches a committee aggregator, and a later proposer includes its aggrega
 
 [EIP-7045][delay] extends inclusion through the next epoch.
 
-A late vote misses justification in its own epoch but can still count towards proposer payment.
+A vote included in the next epoch misses the justification step at the end of its own epoch.
 
-It can also complete a quorum for finalization under [Gasper, §8.5][finality].
+The step at the end of the next epoch and the proposer payment can still count it.
+
+So it can complete the later quorum of a finalization under [Gasper, §8.5][finality].
 
 [gasper]: https://arxiv.org/pdf/2003.03052v3
 [delay]: https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot
@@ -130,11 +132,13 @@ def CoveredVoteThrough
     {final : BeaconState preset fork}
     (tail : Run config checks { fork, state := last } { fork, state := final })
     (Δ : ℕ) (v : ValidatorIndex) (att : Attestation preset fork) : Prop :=
-  -- The duty belongs to the voting epoch even if the proposal comes later.
+  -- The honest voter sends its vote at the deadline of its duty slot.
   v ∈ J ∧ ∃ slot committee deadline n indexed,
     VoteAt e v slot committee deadline n att indexed ∧
     IsAttestationDeadline fork config genesisTimeMs slot deadline ∧
+    -- The duty slot lies in the voting epoch, even if the proposal comes later.
     computeEpochAtSlot preset slot = getCurrentEpoch last ∧
+    -- A proposer packs its aggregate in the run or its continuation.
     PacksVote e first (run.append tail) Δ deadline committee att
 
 /-- The proposer packs the honest deadline vote's aggregate before the run ends. -/
@@ -283,7 +287,7 @@ theorem AnchoredRun.included_append {v : ValidatorIndex} {att : Attestation pres
     (sync : e.Synchronous Δ)
     -- Only the honest proposer can send its block first.
     (unforged : UnforgedProposals e)
-    -- A proposer packs the vote in the run or its continuation.
+    -- A proposer packs the aggregate of the vote in the run or its continuation.
     (covered : CoveredVoteThrough e run tail Δ v att) :
     -- The combined run includes the vote for the boundary of the voting epoch.
     (run.append tail).IncludesTargetVote { epoch := getCurrentEpoch last, root } v ∧
@@ -455,7 +459,7 @@ theorem VoteCoverage.finalized_of_delayed_votes
     -- The covered voters are unslashed at that state.
     (unslashed : ∀ v ∈ voters \ missed, (last.validators.data[v.toNat]?).map (·.slashed) =
       some false)
-    -- They hold two thirds of the active stake, with effective balances.
+    -- They hold at least two thirds of the active stake, with effective balances.
     (quorum : 2 * stake (fun index => balanceAt last index.toNat)
         (getActiveValidatorIndices last (getCurrentEpoch last)).toFinset ≤
       3 * stake (fun index => balanceAt last index.toNat) (voters \ missed))
@@ -491,12 +495,12 @@ theorem VoteCoverage.finalized_of_delayed_votes
     -- Only the honest proposer can send its block first.
     (unforged : UnforgedProposals e')
     {nextVoters : Finset ValidatorIndex}
-    -- Each voter has its own duty slot in the second epoch and a proposal in either run.
+    -- Each voter votes at its deadline in the second epoch, and its aggregate lands in either run.
     (covered : ∀ v ∈ nextVoters, ∃ att,
       CoveredVoteThrough e' nextRun ((Run.nil.snoc (.slot nextStep)).append tail) Δ v att)
     -- These voters are unslashed at the end of the third epoch.
     (clean : ∀ v ∈ nextVoters, (third.validators.data[v.toNat]?).map (·.slashed) = some false)
-    -- Their effective balances cover two thirds of the active stake then.
+    -- Their effective balances cover at least two thirds of the active stake then.
     (enough : 2 * stake (fun index => balanceAt third index.toNat)
         (getActiveValidatorIndices third (getCurrentEpoch third)).toFinset ≤
       3 * stake (fun index => balanceAt third index.toNat) nextVoters)

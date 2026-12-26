@@ -9,13 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `VoteCoverage.finalized_of_delayed_votes` (new, `Consensus/Proofs/VoteInclusion.lean`) gives the finalized checkpoint at the end of the third epoch from two anchored epochs of covered votes ([#7339](https://github.com/ethereum/EthLib/pull/7339)).
+  It derives the inclusions that `Run.finalized_of_delayed_included` assumes, and each vote of the second epoch can be included in that epoch or the next.
+  `CoveredVoteThrough` (new, same file) lets a proposer pack the aggregate in the voting run or its continuation on the same fork.
+  `AnchoredRun.included_append` (new, same file) proves the inclusion in the combined run, with the source and target of the anchored epoch.
+  `CoveredVote` is now the case with an empty continuation, and its meaning is unchanged.
+  No existing statement changes.
+
 - In Lean, a node on snap/2 agrees with its last pivot on the accounts and slots that its verified downloads cover (`agreesOn_snapSync_of_rangeDownload`, new, `Execution/Proofs/Network/SnapDownload.lean`) ([#7341](https://github.com/ethereum/EthLib/pull/7341)).
   The node trusts the first root and uses the state root in each later header.
   A download can combine several accepted answers, including proofs of absence (`RangeDownload`, new, same file).
   A storage range needs the storage root of an account checked at that pivot.
   Each download gives a part of the state there, or a range check gives a collision (`RangeDownload.partOf`, new, same file).
   The collision cases of the range checks and of the block access lists remain.
-  No existing statement changes.
 
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
