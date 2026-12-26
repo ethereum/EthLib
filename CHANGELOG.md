@@ -7584,6 +7584,8 @@ Not yet released.
   `FlatState.keyHash` (new, same file) is the hash of an address or of a slot key, and `FlatState.underHashes` (new, same file) puts a map under such hashes.
   No existing statement changes.
 
+- In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds.
+  If each stored code hashes to its key, the requester accepts the codes of such an answer (`codesAnswer_of_servesCodes`, new, `Execution/Proofs/Network/Snap.lean`).
 - In Lean, `servesAccessLists` (new, `Execution/Network/Snap.lean`) says whether the entries of a BlockAccessLists answer follow the rule of GetBlockAccessLists, on eth/71 and on snap/2 ([#7332](https://github.com/ethereum/EthLib/pull/7332)).
   It reads the access lists that are available at the node, by block hash.
   `accessListsWanted` (new, same file) gives the entries that a request asks for.

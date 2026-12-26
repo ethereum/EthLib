@@ -15835,6 +15835,13 @@ Suppose that each code read at the start and in each part matches the hash it is
 Then every code the node reads after sync matches its hash (`keccak256_eq_of_getCode_snapSync`, same file).
 This holds even for code that no account uses.
 
+A node that answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) must skip the codes it lacks.
+Of the codes it has, it must send a prefix in request order and include at least one if it can (`servesCodes`, `Execution/Network/Snap.lean`).
+The byte limit is soft, so the rule leaves the choice of prefix to the node.
+The node may send all available codes (`servesCodes_filterMap`, `Execution/Proofs/Network/Snap.lean`).
+It can send none exactly when it has none of the requested codes (`servesCodes_nil_iff`, same file).
+If each stored code hashes to its key, an answer by this rule passes the requester's check of the codes (`codesAnswer_of_servesCodes`, same file).
+
 A [ByteCodes answer](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05) can skip a requested hash or end early.
 `CodeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) requires the node to check each answer against its request and store the returned bytes under their own Keccak-256 hashes.
 Take a hash other than the hash of empty code.

@@ -19,6 +19,8 @@ The codes and the access lists of a checked answer are the requested ones.
 A node without the state of a GetStorageRanges request may only send the empty reply.
 
 An answer by the rule of GetBlockAccessLists passes the check of the requester.
+
+The same holds for GetByteCodes if each stored code hashes to its key.
 -/
 
 @[expose] public section
@@ -476,6 +478,44 @@ theorem trieNodesAnswer_take {groups : List PathGroup} {nodes : List ByteArray}
     trieNodesAnswer groups (nodes.take n) = true := by
   simp only [trieNodesAnswer, decide_eq_true_eq, List.length_take] at h ⊢
   omega
+
+/-! ## The bytecodes that a node sends -/
+
+open EthLib.Cryptography.Hash.Keccak (keccak256)
+
+/-- The node may send all available codes in request order. -/
+theorem servesCodes_filterMap (stored : Hash32 → Option ByteArray) (hashes : List Hash32) :
+    servesCodes stored hashes (hashes.filterMap stored) = true := by
+  unfold servesCodes
+  cases hashes.filterMap stored <;> simp
+
+/-- The node may send no codes exactly when it has none of the requested codes. -/
+theorem servesCodes_nil_iff {stored : Hash32 → Option ByteArray} {hashes : List Hash32} :
+    servesCodes stored hashes [] = true ↔ ∀ hash ∈ hashes, stored hash = none := by
+  simp [servesCodes, List.filterMap_eq_nil_iff]
+
+/-- The hashes of the available codes occur in request order, with a gap for each missing code. -/
+private theorem map_keccak256_filterMap_sublist {stored : Hash32 → Option ByteArray}
+    (correct : ∀ hash code, stored hash = some code → keccak256 code = hash)
+    (hashes : List Hash32) :
+    ((hashes.filterMap stored).map keccak256).Sublist hashes := by
+  induction hashes with
+  | nil => exact .slnil
+  | cons hash hashes ih =>
+    cases found : stored hash with
+    | none => simpa [List.filterMap, found] using! ih.cons hash
+    | some code =>
+      simpa [List.filterMap, found, correct hash code found] using! ih.cons_cons hash
+
+/-- If each stored code hashes to its key, the requester accepts the codes served. -/
+theorem codesAnswer_of_servesCodes {stored : Hash32 → Option ByteArray}
+    {hashes : List Hash32} {codes : List ByteArray}
+    (correct : ∀ hash code, stored hash = some code → keccak256 code = hash)
+    (served : servesCodes stored hashes codes = true) : codesAnswer hashes codes = true := by
+  have pref := List.isPrefixOf_iff_prefix.mp ((Bool.and_eq_true _ _).mp served).1
+  exact List.isSublist_iff_sublist.mpr
+    ((pref.sublist.map keccak256).trans
+      (map_keccak256_filterMap_sublist correct hashes))
 
 /-! ## The storage ranges that a node sends -/
 
