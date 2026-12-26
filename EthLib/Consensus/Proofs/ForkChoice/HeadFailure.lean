@@ -55,7 +55,7 @@ theorem getHead_eq_error_iff {e : ForkChoiceError} :
       · cases found.symm.trans missing
       exact ⟨node, path, keys⟩
     · exact absurd (filterNodeTree_child_rank tree node viable found child
-        (mem_of_heaviestChild found choice).1) rank
+        (mem_children_of_heaviestChild found choice)) rank
   · rintro ⟨node, path, keys⟩
     exact ⟨node, path, .inl (heaviestChild_eq_error_iff.mpr (.inr keys))⟩
 

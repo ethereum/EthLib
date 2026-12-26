@@ -701,19 +701,28 @@ theorem heaviestChild_eq {nodes : List ForkChoiceNode} {node : ForkChoiceNode}
       simp only [hw, pure, Except.pure, Except.ok.injEq] at found
       exact ⟨children, weighted, rfl, hw, found⟩
 
-/-- The heaviest child belongs to both the children and the given nodes. -/
-theorem mem_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
+/-- The heaviest child of a node is one of its children. -/
+theorem mem_children_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
     {node c : ForkChoiceNode} {nodes children : List ForkChoiceNode}
     (found : store.getNodeChildren node = .ok children)
-    (best : store.heaviestChild config tally nodes node = .ok (some c)) :
-    c ∈ children ∧ c ∈ nodes := by
+    (best : store.heaviestChild config tally nodes node = .ok (some c)) : c ∈ children := by
   obtain ⟨other, weighted, same, hw, choice⟩ := heaviestChild_eq best
   rw [found, Except.ok.injEq] at same
   subst same
   obtain ⟨w, t, mem, -⟩ := chooseHeaviest_some choice
   obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
   obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
-  simpa using List.mem_filter.mp member
+  exact (List.mem_filter.mp member).1
+
+/-- The heaviest child of a node is one of the given nodes. -/
+theorem mem_nodes_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
+    {node c : ForkChoiceNode} {nodes : List ForkChoiceNode}
+    (best : store.heaviestChild config tally nodes node = .ok (some c)) : c ∈ nodes := by
+  obtain ⟨children, weighted, -, hw, choice⟩ := heaviestChild_eq best
+  obtain ⟨w, t, mem, -⟩ := chooseHeaviest_some choice
+  obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
+  obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
+  simpa using (List.mem_filter.mp member).2
 
 /-! ## The first error on the walk -/
 
@@ -747,8 +756,7 @@ theorem HeadPath.mem {nodes : List ForkChoiceNode} {start last : ForkChoiceNode}
   induction path with
   | here => exact inside
   | step choice _ _ ih =>
-    obtain ⟨_, _, found, -⟩ := heaviestChild_eq choice
-    exact ih (mem_of_heaviestChild found choice).2
+    exact ih (mem_nodes_of_heaviestChild choice)
 
 /-- The first error of a weight or, after a successful weight, a tiebreaker.
 
@@ -1845,7 +1853,7 @@ private theorem getHead_ok_iff_of_missing_justified_of_gloas {nodes : List ForkC
       { root := store.justifiedCheckpoint.root } = .ok (some c) →
       c.root = store.justifiedCheckpoint.root ∧ c.payloadStatus ≠ .pending := by
     intro c best
-    rcases List.mem_cons.mp (mem_of_heaviestChild found best).1 with rfl | hc
+    rcases List.mem_cons.mp (mem_children_of_heaviestChild found best) with rfl | hc
     · exact ⟨rfl, by simp⟩
     · split at hc
       · rw [List.mem_singleton.mp hc]
@@ -1865,7 +1873,7 @@ private theorem getHead_ok_iff_of_missing_justified_of_gloas {nodes : List ForkC
       exact absurd hn (noChild c (same ▸ hc))
     | some c =>
       have lower := filterNodeTree_child_rank tree _ (filterNodeTree_self tree nonempty) found _
-        (mem_of_heaviestChild found best).1
+        (mem_children_of_heaviestChild found best)
       obtain ⟨rootEq, status⟩ := notPending c best
       obtain ⟨block, known⟩ := filterNodeTree_known tree
       obtain ⟨children, below⟩ : ∃ children, store.getNodeChildren c = .ok children := by
@@ -1908,7 +1916,7 @@ theorem getHead_root_of_missing_justified {head : ForkChoiceNode}
           ((getHead_ok_iff_of_missing_justified_of_gloas gloas missing tree empty).mp got).1
         have found := getNodeChildren_of_pending (store := store) gloas
           (node := { root := store.justifiedCheckpoint.root }) rfl
-        rcases List.mem_cons.mp (mem_of_heaviestChild found best).1 with rfl | hc
+        rcases List.mem_cons.mp (mem_children_of_heaviestChild found best) with rfl | hc
         · rfl
         · split at hc
           · rw [List.mem_singleton.mp hc]

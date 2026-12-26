@@ -12493,7 +12493,7 @@ The slot is then the time since genesis divided by the slot duration, rounded do
 
 At every fork, `Store.getHead_ok_iff` and `Store.getHead_eq_error_iff` (`Consensus/Proofs/ForkChoice/HeadFailure.lean`) state exactly when `getHead` succeeds on any store, and which error it returns otherwise.
 The head computation first builds the viable tree and returns any error of that step.
-From Gloas, an empty tree gives the empty node of the justified block without a vote tally.
+From Gloas, an empty tree gives the empty node of the justified block without computing the vote tally.
 Otherwise the walk starts at the pending node of that block.
 It succeeds exactly when every viable child it compares has a weight and a tiebreaker.
 

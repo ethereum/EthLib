@@ -1397,9 +1397,9 @@ theorem payloadAttestationDataResponse_eq_error_iff {config : Config} {store : S
       obtain ⟨document, wrote⟩ := toApiJson_total data
       simp [versioned, apiJsonOr500, wrote, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- From Gloas the payload attestation response gives code 500 exactly when the head fails. -/
+/-- The payload attestation response gives code 500 exactly from Gloas when the head fails. -/
 theorem payloadAttestationDataResponse_internal_iff
-    -- The store, request slot and the two observations of the node.
+    -- The store, the request slot and the two observations of the node.
     {config : Config} {store : Store preset fork} {slot : Slot}
     {payloadPresent blobDataAvailable : Bool} :
     -- The response refuses with code 500 exactly when the fork is Gloas or later
