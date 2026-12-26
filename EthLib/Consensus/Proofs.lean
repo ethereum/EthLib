@@ -214,6 +214,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.PayloadVotes
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoost
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerHeadAnchor
+public import EthLib.Consensus.Proofs.ForkChoice.ProposerHeadReorg
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerPayment
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules

@@ -1815,6 +1815,35 @@ theorem exists_leaf_above_mem_filterNodeTree
   exact lift _ (filterNodeTree_self resultOk (List.ne_nil_of_mem
     ((toTop.trans leafPath).mem_filterNodeTree resultOk terminal viable)))
 
+/-- A viable node has a viable leaf below it, which has no child. -/
+theorem viable_leaf_below (lower : store.ParentsBelow)
+    {start : ForkChoiceNode} {nodes : List ForkChoiceNode}
+    (tree : store.filterNodeTree config start = .ok nodes) :
+    ∀ node ∈ nodes, ∃ leaf ∈ nodes, store.isViableLeaf config leaf = .ok true ∧
+      store.getNodeChildren leaf = .ok [] ∧
+      (blockTree lower).Ancestor (some node.root) (some leaf.root) := by
+  intro node
+  induction rank : store.nodeRank node using Nat.strongRecOn generalizing node with
+  | _ rank ih =>
+  intro member
+  obtain ⟨nodeBlock, nodeFound⟩ := (filterNodeTree_mem tree node member).2.1
+  obtain ⟨children, childrenOk, held⟩ := getNodeChildren_held lower nodeFound
+  by_cases empty : children = []
+  · exact ⟨node, member, filterNodeTree_leaf tree node member childrenOk
+      (by simp [empty]), empty ▸ childrenOk, .refl _⟩
+  obtain ⟨child, childMem, childIn⟩ := filterNodeTree_child tree node member childrenOk empty
+  obtain ⟨-, -, decrease⟩ := held child childMem
+  -- The child's block is the node's block or a child of it.
+  have below : (blockTree lower).Ancestor (some node.root) (some child.root) := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact Models.ForkChoice.BlockTree.payloadTree_ancestor_fst
+        (isChild_of_mem_getNodeChildren gloas childrenOk childMem).ancestor
+    · obtain ⟨-, block, found, parent⟩ :=
+        (mem_getNodeChildren (Nat.lt_of_not_le gloas) childrenOk).mp childMem
+      exact (blockTree_isChild_iff.mpr ⟨block, found, parent⟩).ancestor
+  obtain ⟨leaf, leafIn, viable, terminal, above⟩ := ih _ (rank ▸ decrease) child rfl childIn
+  exact ⟨leaf, leafIn, viable, terminal, below.trans above⟩
+
 /-- The viability read of a leaf is `true` from its two checks. -/
 theorem isViableLeaf_eq_true
     -- The leaf, the verdict, the current epoch and the voting source.

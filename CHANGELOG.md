@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at one fork before Gloas, a proposer that re-orgs the head by `Store.getProposerHead` has its own timely block as the head of its store.
+  `Store.ForwardReachableWith.getHead_eq_of_getProposerHead` (new, `Consensus/Proofs/ForkChoice/ProposerHeadReorg.lean`) proves it for a store that the handlers build, when no block holds the boost.
+  It covers both cases of the rule, a late head and a head whose proposer equivocated.
+  The block must be viable.
+  At the first slot of an epoch, if its parent is before the previous epoch, it must also move neither checkpoint of the store.
+  `Store.getHead_eq_of_getProposerHead` (new, same file) is the general step, and `Models.Network.getHead_eq_of_reorg_proposal` (new, same file) applies the result when an honest validator sends the block.
+  `Store.dependentSlot_lt` (now public, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) bounds the dependent slot of an epoch by any nonzero slot from the start of its lookahead on.
+  `Store.ForwardReachable.finalized_le_of_pulledUp` (new, `Consensus/Proofs/ForkChoice/Checkpoints.lean`) bounds the finalized epoch of the pull-up of a block by that of the store, past the epoch of the block.
+  `Store.updateCheckpoints_unrealizedFinalizedCheckpoint` (new, same file) keeps the unrealized finalized checkpoint.
+  `processSlots_checkpoints` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) keeps both checkpoints within an epoch.
+  `Store.viable_leaf_below` (now public, `Consensus/Proofs/ForkChoice/PayloadGhost.lean`) also says that the leaf has no child.
+  `Handles.blocks_or_onBlock` is now public, and `getElem?_insert_root_of_fresh` is new (both in `Consensus/Proofs/ForkChoice/HonestProposal.lean`).
+  No existing public statement changes.
 - In Lean, from Gloas and at one fork, one shuffling dependent root gives a slot the same payload timeliness committee at two honest nodes with one anchor, or their stores hold different blocks at one root, a hash collision ([#7437](https://github.com/ethereum/EthLib/pull/7437)).
   `Execution.getPtc_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes two blocks from the two stores, and the states after them, perhaps after empty slots.
   The first state gives the slot a committee, and the slot is in the lookahead of the second state and not before its previous epoch.

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
+import EthLib.Consensus.Proofs.Preset
 
 /-!
 # Proofs: the checkpoints of a store and its states
@@ -166,6 +167,12 @@ theorem updateUnrealizedCheckpoints_ordered {justified finalized : Checkpoint}
 /-- Replacing the checkpoints leaves a justified epoch at least that of the given one. -/
 private theorem justified_le_updateCheckpoints (justified finalized : Checkpoint) :
     justified.epoch ≤ (store.updateCheckpoints justified finalized).justifiedCheckpoint.epoch := by
+  simp only [updateCheckpoints_eq, UInt64.le_iff_toNat_le, Checkpoint.toNat_epoch_ite]
+  omega
+
+/-- Replacing the checkpoints leaves a finalized epoch at least that of the given one. -/
+private theorem finalized_le_updateCheckpoints (justified finalized : Checkpoint) :
+    finalized.epoch ≤ (store.updateCheckpoints justified finalized).finalizedCheckpoint.epoch := by
   simp only [updateCheckpoints_eq, UInt64.le_iff_toNat_le, Checkpoint.toNat_epoch_ite]
   omega
 
@@ -532,6 +539,12 @@ theorem updateCheckpoints_unrealizedJustifiedCheckpoint (justified finalized : C
       store.unrealizedJustifiedCheckpoint := by
   rw [updateCheckpoints_eq]
 
+/-- Replacing the checkpoints keeps the unrealized finalized checkpoint. -/
+theorem updateCheckpoints_unrealizedFinalizedCheckpoint (justified finalized : Checkpoint) :
+    (store.updateCheckpoints justified finalized).unrealizedFinalizedCheckpoint =
+      store.unrealizedFinalizedCheckpoint := by
+  rw [updateCheckpoints_eq]
+
 /-- The justified checkpoint after the update: the new one for a greater epoch, else the old one. -/
 theorem updateCheckpoints_justifiedCheckpoint_eq (s : Store preset fork) (j f : Checkpoint) :
     (s.updateCheckpoints j f).justifiedCheckpoint =
@@ -680,7 +693,7 @@ theorem onTick_slot_induction
   exact ⟨target, targetFinal, low,
     step caughtSlot targetFinal (UInt64.le_refl _) (by omega) caughtHolds tick⟩
 
-/-- A tick within a slot keeps the unrealized justified checkpoint and may adopt it. -/
+/-- A tick within a slot keeps the unrealized checkpoints and may adopt them. -/
 private theorem onTickPerSlot_realizes {s t : Store preset fork} {time : UInt64} {old new : Slot}
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -692,6 +705,8 @@ private theorem onTickPerSlot_realizes {s t : Store preset fork} {time : UInt64}
     (tick : s.onTickPerSlot config time = .ok t) :
     -- The unrealized justified checkpoint stays.
     t.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
+      -- The unrealized finalized checkpoint stays.
+      t.unrealizedFinalizedCheckpoint = s.unrealizedFinalizedCheckpoint ∧
       -- Either the justified checkpoint stays.
       (t.justifiedCheckpoint = s.justifiedCheckpoint ∨
         -- Or it becomes the unrealized one.
@@ -703,7 +718,9 @@ private theorem onTickPerSlot_realizes {s t : Store preset fork} {time : UInt64}
         -- Suppose too that `new` is in a later epoch than `old`.
         computeEpochAtSlot preset old < computeEpochAtSlot preset new →
         -- Then the justified epoch after is at least the unrealized justified epoch before.
-        s.unrealizedJustifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch) := by
+        s.unrealizedJustifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch ∧
+          -- The same holds for the finalized epochs.
+          s.unrealizedFinalizedCheckpoint.epoch ≤ t.finalizedCheckpoint.epoch) := by
   have clock : ({s with timeMs := time} : Store preset fork).getCurrentSlot config = .ok new := by
     simpa only [Store.getCurrentSlot, (Store.onTickPerSlot_frame tick).1,
       (Store.onTickPerSlot_frame tick).2.1] using newOk
@@ -733,16 +750,80 @@ private theorem onTickPerSlot_realizes {s t : Store preset fork} {time : UInt64}
     split at tick <;>
     · cases Except.ok.inj tick
       exact ⟨updateCheckpoints_unrealizedJustifiedCheckpoint _ _,
+        updateCheckpoints_unrealizedFinalizedCheckpoint _ _,
         (updateCheckpoints_justifiedCheckpoint _ _ _).imp id fun eq => ⟨eq, cross⟩,
-        fun _ _ => justified_le_updateCheckpoints _ _⟩
+        fun _ _ => ⟨justified_le_updateCheckpoints _ _, finalized_le_updateCheckpoints _ _⟩⟩
   · rename_i kept
     split at tick <;>
     · cases Except.ok.inj tick
-      refine ⟨rfl, .inl rfl, fun step cross => ?_⟩
+      refine ⟨rfl, rfl, .inl rfl, fun step cross => ?_⟩
       obtain ⟨lt, zero⟩ := boundary step cross
       rw [zero] at offsetOk
       have eq : offset = 0 := by simpa [Except.mapError] using offsetOk.symm
       exact (kept ⟨lt, eq⟩).elim
+
+/-- A forward tick keeps the unrealized checkpoints, and adopts them across an epoch. -/
+private theorem onTick_realizes {s t : Store preset fork} {time : UInt64}
+    {old : Slot}
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The store `s` is at slot `old`.
+    (oldOk : s.getCurrentSlot config = .ok old)
+    -- The time of the tick is at or after the time of `s`.
+    (forward : s.timeMs ≤ time)
+    -- The tick takes `s` to `t`.
+    (tick : s.onTick config time = .ok t) :
+    -- The store `t` is at a slot `current`, at or after `old`.
+    ∃ current, t.getCurrentSlot config = .ok current ∧ old ≤ current ∧
+      -- The unrealized justified checkpoint stays.
+      t.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
+      -- The unrealized finalized checkpoint stays.
+      t.unrealizedFinalizedCheckpoint = s.unrealizedFinalizedCheckpoint ∧
+      -- Either the justified checkpoint stays.
+      (t.justifiedCheckpoint = s.justifiedCheckpoint ∨
+        -- Or it becomes the unrealized one.
+        t.justifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
+          -- Then `current` is in a later epoch than `old`.
+          computeEpochAtSlot preset old < computeEpochAtSlot preset current) ∧
+      -- Suppose `current` is in a later epoch than `old`.
+      (computeEpochAtSlot preset old < computeEpochAtSlot preset current →
+        -- Then the justified epoch after is at least the unrealized justified epoch before.
+        s.unrealizedJustifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch ∧
+          -- The same holds for the finalized epochs.
+          s.unrealizedFinalizedCheckpoint.epoch ≤ t.finalizedCheckpoint.epoch) := by
+  obtain ⟨current, currentOk, le, pending, pendingF, justified, realized, -⟩ :=
+    onTick_slot_induction
+    (fun u slot => u.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
+      u.unrealizedFinalizedCheckpoint = s.unrealizedFinalizedCheckpoint ∧
+      (u.justifiedCheckpoint = s.justifiedCheckpoint ∨
+        u.justifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
+          computeEpochAtSlot preset old < computeEpochAtSlot preset slot) ∧
+      (computeEpochAtSlot preset old < computeEpochAtSlot preset slot →
+        s.unrealizedJustifiedCheckpoint.epoch ≤ u.justifiedCheckpoint.epoch ∧
+          s.unrealizedFinalizedCheckpoint.epoch ≤ u.finalizedCheckpoint.epoch) ∧
+      computeEpochAtSlot preset old ≤ computeEpochAtSlot preset slot)
+    (fun {u v _ before after} beforeOk afterOk le next
+        ⟨pending, pendingF, justified, realized, oldLe⟩ tick => by
+      obtain ⟨same, sameF, step, stepRealized⟩ :=
+        onTickPerSlot_realizes positive beforeOk afterOk tick
+      have afterLe : computeEpochAtSlot preset before ≤ computeEpochAtSlot preset after :=
+        UInt64.le_iff_toNat_le.mpr (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp le))
+      refine ⟨same.trans pending, sameF.trans pendingF, ?_, fun cross => ?_,
+        UInt64.le_trans oldLe afterLe⟩
+      · rcases step with eq | ⟨eq, cross⟩
+        · rcases justified with eq' | ⟨eq', cross'⟩
+          · exact .inl (eq.trans eq')
+          · exact .inr ⟨eq.trans eq', UInt64.lt_of_lt_of_le cross' afterLe⟩
+        · exact .inr ⟨eq.trans pending, UInt64.lt_of_le_of_lt oldLe cross⟩
+      · by_cases first : computeEpochAtSlot preset old < computeEpochAtSlot preset before
+        · have advance := (Store.onTickPerSlot_frame tick).2.2.1
+          exact ⟨UInt64.le_trans (realized first).1 advance.1.epoch_le,
+            UInt64.le_trans (realized first).2 advance.2.epoch_le⟩
+        · rw [← pending, ← pendingF]
+          exact stepRealized next (UInt64.lt_of_le_of_lt (UInt64.not_lt.mp first) cross))
+    oldOk forward
+    ⟨rfl, rfl, .inl rfl, fun cross => (UInt64.lt_irrefl _ cross).elim, UInt64.le_refl _⟩ tick
+  exact ⟨current, currentOk, le, pending, pendingF, justified, realized⟩
 
 /-- A forward tick keeps the unrealized justified checkpoint, and adopts it across an epoch. -/
 theorem onTick_justifiedCheckpoint_of_unrealized {s t : Store preset fork} {time : UInt64}
@@ -769,51 +850,33 @@ theorem onTick_justifiedCheckpoint_of_unrealized {s t : Store preset fork} {time
       (computeEpochAtSlot preset old < computeEpochAtSlot preset current →
         -- Then the justified epoch after is at least the unrealized justified epoch before.
         s.unrealizedJustifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch) := by
-  obtain ⟨current, currentOk, le, pending, justified, realized, -⟩ := onTick_slot_induction
-    (fun u slot => u.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
-      (u.justifiedCheckpoint = s.justifiedCheckpoint ∨
-        u.justifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
-          computeEpochAtSlot preset old < computeEpochAtSlot preset slot) ∧
-      (computeEpochAtSlot preset old < computeEpochAtSlot preset slot →
-        s.unrealizedJustifiedCheckpoint.epoch ≤ u.justifiedCheckpoint.epoch) ∧
-      computeEpochAtSlot preset old ≤ computeEpochAtSlot preset slot)
-    (fun {u v _ before after} beforeOk afterOk le next ⟨pending, justified, realized, oldLe⟩
-        tick => by
-      obtain ⟨same, step, stepRealized⟩ := onTickPerSlot_realizes positive beforeOk afterOk tick
-      have afterLe : computeEpochAtSlot preset before ≤ computeEpochAtSlot preset after :=
-        UInt64.le_iff_toNat_le.mpr (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp le))
-      refine ⟨same.trans pending, ?_, fun cross => ?_, UInt64.le_trans oldLe afterLe⟩
-      · rcases step with eq | ⟨eq, cross⟩
-        · rcases justified with eq' | ⟨eq', cross'⟩
-          · exact .inl (eq.trans eq')
-          · exact .inr ⟨eq.trans eq', UInt64.lt_of_lt_of_le cross' afterLe⟩
-        · exact .inr ⟨eq.trans pending, UInt64.lt_of_le_of_lt oldLe cross⟩
-      · by_cases first : computeEpochAtSlot preset old < computeEpochAtSlot preset before
-        · exact UInt64.le_trans (realized first) (Store.onTickPerSlot_frame tick).2.2.1.1.epoch_le
-        · rw [← pending]
-          exact stepRealized next (UInt64.lt_of_le_of_lt (UInt64.not_lt.mp first) cross))
-    oldOk forward
-    ⟨rfl, .inl rfl, fun cross => (UInt64.lt_irrefl _ cross).elim, UInt64.le_refl _⟩ tick
-  exact ⟨current, currentOk, le, pending, justified, realized⟩
+  obtain ⟨current, currentOk, le, pending, -, justified, realized⟩ :=
+    onTick_realizes positive oldOk forward tick
+  exact ⟨current, currentOk, le, pending, justified, fun cross => (realized cross).1⟩
 
-/-! ### The pull-up of a held block reaches the justified checkpoint after its epoch -/
+/-! ### The pull-up of a held block reaches the checkpoints of the store after its epoch -/
 
-/-- The pull-up of each held block is at most the unrealized justified checkpoint.
+/-- The pull-up of each held block is at most the unrealized checkpoints.
 
-It is at most the justified checkpoint once the epoch is past that of the block. -/
+It is at most the realized checkpoints once the epoch is past that of the block. -/
 private def Adoption (store : Store preset fork) (epoch : Epoch) : Prop :=
   ∀ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
     store.blocks[root]? = some block → store.blockStates[root]? = some state →
     processJustificationAndFinalization state = .ok pulled →
-    pulled.currentJustifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch ∧
+    (pulled.currentJustifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch ∧
+      pulled.finalizedCheckpoint.epoch ≤ store.unrealizedFinalizedCheckpoint.epoch) ∧
       (computeEpochAtSlot preset block.slot < epoch →
-        pulled.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch)
+        pulled.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch ∧
+          pulled.finalizedCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch)
 
-/-- Replacing the unrealized checkpoints lowers no unrealized justified epoch. -/
+/-- Replacing the unrealized checkpoints lowers no unrealized epoch. -/
 private theorem unrealized_bounds (s : Store preset fork) (j f : Checkpoint) :
-    s.unrealizedJustifiedCheckpoint.epoch ≤
-        (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch ∧
-      j.epoch ≤ (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch := by
+    (s.unrealizedJustifiedCheckpoint.epoch ≤
+          (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch ∧
+        j.epoch ≤ (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint.epoch) ∧
+      s.unrealizedFinalizedCheckpoint.epoch ≤
+          (s.updateUnrealizedCheckpoints j f).unrealizedFinalizedCheckpoint.epoch ∧
+        f.epoch ≤ (s.updateUnrealizedCheckpoints j f).unrealizedFinalizedCheckpoint.epoch := by
   simp only [Store.updateUnrealizedCheckpoints_eq, UInt64.le_iff_toNat_le,
     Checkpoint.toNat_epoch_ite]
   omega
@@ -924,8 +987,8 @@ theorem onBlock_unrealized_epoch_le {before after : Store preset fork}
   rcases onBlock_pulledUp added with rfl | ⟨blockRoot, state, pulled, base, epoch, -, -, -,
       states, run, -, mid, -, baseU, moved⟩
   · exact ⟨UInt64.le_refl _, .inl rfl⟩
-  have bounds := unrealized_bounds base pulled.currentJustifiedCheckpoint
-    pulled.finalizedCheckpoint
+  have bounds := (unrealized_bounds base pulled.currentJustifiedCheckpoint
+    pulled.finalizedCheckpoint).1
   rw [baseU] at bounds
   have stateHeld : after.blockStates[blockRoot]? = some state := by
     rw [states]
@@ -948,6 +1011,31 @@ theorem onBlock_unrealized_epoch_le {before after : Store preset fork}
     · exact .inl eq
     · exact .inr ⟨blockRoot, state, pulled, stateHeld, run, bounds.2, .inl eq⟩
 
+/-- Importing a block lowers no unrealized finalized epoch. -/
+private theorem onBlock_unrealizedFinalized_epoch_le {before after : Store preset fork}
+    {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork}
+    (added : before.onBlock config checks sources signed = .ok after) :
+    before.unrealizedFinalizedCheckpoint.epoch ≤ after.unrealizedFinalizedCheckpoint.epoch := by
+  rcases Store.onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
+  · exact UInt64.le_refl _
+  obtain ⟨-, -, -, -, _, tip, -, -, _, moved, same, -⟩ :=
+    Store.computePulledUpTip_frame run.pulledOk
+  have kept : (run.boosted.updateCheckpoints run.state.currentJustifiedCheckpoint
+      run.state.finalizedCheckpoint).unrealizedFinalizedCheckpoint =
+        before.unrealizedFinalizedCheckpoint :=
+    (updateCheckpoints_unrealizedFinalizedCheckpoint _ _).trans
+      run.boosted_sameCheckpoints.unrealizedFinalized
+  have bounds := (unrealized_bounds (run.boosted.updateCheckpoints
+    run.state.currentJustifiedCheckpoint run.state.finalizedCheckpoint)
+      tip.currentJustifiedCheckpoint tip.finalizedCheckpoint).2.1
+  rw [kept] at bounds
+  rw [same.unrealizedFinalized]
+  rcases moved with eq | eq <;> rw [eq]
+  · exact bounds
+  · rw [updateCheckpoints_unrealizedFinalizedCheckpoint]
+    exact bounds
+
 /-- Importing a block adopts its pull-up without losing those of the other blocks. -/
 private theorem adoption_block {before after : Store preset fork} {epoch : Epoch}
     {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -958,6 +1046,7 @@ private theorem adoption_block {before after : Store preset fork} {epoch : Epoch
     Adoption after epoch := by
   have monotone := Store.onBlock_checkpointsAdvance added
   have raised := (onBlock_unrealized_epoch_le added).1
+  have raisedF := onBlock_unrealizedFinalized_epoch_le added
   rcases onBlock_pulledUp added with rfl | ⟨blockRoot, state, pulled, base, now, -, -,
       blockFields, fields, run, nowOk, -, -, -, moved⟩
   · exact old
@@ -965,9 +1054,11 @@ private theorem adoption_block {before after : Store preset fork} {epoch : Epoch
   have pending := unrealized_bounds base pulled.currentJustifiedCheckpoint
     pulled.finalizedCheckpoint
   have finish (pendingNew : pulled.currentJustifiedCheckpoint.epoch ≤
-        after.unrealizedJustifiedCheckpoint.epoch)
+          after.unrealizedJustifiedCheckpoint.epoch ∧
+        pulled.finalizedCheckpoint.epoch ≤ after.unrealizedFinalizedCheckpoint.epoch)
       (realized : computeEpochAtSlot preset signed.message.slot < epoch →
-        pulled.currentJustifiedCheckpoint.epoch ≤ after.justifiedCheckpoint.epoch) :
+        pulled.currentJustifiedCheckpoint.epoch ≤ after.justifiedCheckpoint.epoch ∧
+          pulled.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch) :
       Adoption after epoch := by
     intro r b s p known held runAt
     rw [fields, Std.TreeMap.getElem?_insert] at held
@@ -982,15 +1073,17 @@ private theorem adoption_block {before after : Store preset fork} {epoch : Epoch
     · rename_i ne
       simp only [ne, ↓reduceIte] at known
       obtain ⟨a, b⟩ := old r b s p known held runAt
-      exact ⟨UInt64.le_trans a raised,
-        fun earlier => UInt64.le_trans (b earlier) monotone.1.epoch_le⟩
+      exact ⟨⟨UInt64.le_trans a.1 raised, UInt64.le_trans a.2 raisedF⟩,
+        fun earlier => ⟨UInt64.le_trans (b earlier).1 monotone.1.epoch_le,
+          UInt64.le_trans (b earlier).2 monotone.2.epoch_le⟩⟩
   rcases moved with ⟨-, rfl⟩ | ⟨notEarlier, rfl⟩
   · apply finish
-    · rw [updateCheckpoints_unrealizedJustifiedCheckpoint]
-      exact pending.2
+    · rw [updateCheckpoints_unrealizedJustifiedCheckpoint,
+        updateCheckpoints_unrealizedFinalizedCheckpoint]
+      exact ⟨pending.1.2, pending.2.2⟩
     · intro _
-      exact justified_le_updateCheckpoints _ _
-  · apply finish pending.2
+      exact ⟨justified_le_updateCheckpoints _ _, finalized_le_updateCheckpoints _ _⟩
+  · apply finish ⟨pending.1.2, pending.2.2⟩
     intro earlier
     exact (notEarlier earlier).elim
 
@@ -1167,24 +1260,28 @@ private theorem Store.ForwardReachable.adoption (anchor : Invariant anchorState)
     rw [states, getElem?_insert_root] at held
     split at held
     · cases Option.some.inj held
-      have bound := (processJustificationAndFinalization_invariant anchor.ordered anchor.settled
-        run).2.2.1
-      exact ⟨anchorRun.unrealizedJustifiedCheckpointOk ▸ bound,
-        fun _ => anchorRun.justifiedCheckpointOk ▸ bound⟩
+      have facts := processJustificationAndFinalization_invariant anchor.ordered anchor.settled run
+      have bound := facts.2.2.1
+      have boundF := UInt64.le_trans (Store.finalized_le_currentJustified facts.1) bound
+      exact ⟨⟨anchorRun.unrealizedJustifiedCheckpointOk ▸ bound,
+          anchorRun.unrealizedFinalizedCheckpointOk ▸ boundF⟩,
+        fun _ => ⟨anchorRun.justifiedCheckpointOk ▸ bound,
+          anchorRun.finalizedCheckpointOk ▸ boundF⟩⟩
     · simp at held
   | tick _ le tick ih =>
     obtain ⟨old, clock, oldAdoption⟩ := ih
-    obtain ⟨current, currentOk, _, same, _, realized⟩ :=
-      Store.onTick_justifiedCheckpoint_of_unrealized positive clock le tick
+    obtain ⟨current, currentOk, _, same, sameF, _, realized⟩ :=
+      Store.onTick_realizes positive clock le tick
     refine ⟨current, currentOk, ?_⟩
     intro root block state pulled known held run
     obtain ⟨a, b⟩ := oldAdoption root block state pulled
       ((Store.onTick_frame tick).2.2.1 ▸ known) ((Store.onTick_frame tick).2.2.2 ▸ held) run
-    refine ⟨same ▸ a, fun earlier => ?_⟩
+    refine ⟨⟨same ▸ a.1, sameF ▸ a.2⟩, fun earlier => ?_⟩
     by_cases cross : computeEpochAtSlot preset old < computeEpochAtSlot preset current
-    · exact UInt64.le_trans a (realized cross)
-    · exact UInt64.le_trans (b (UInt64.lt_of_lt_of_le earlier (UInt64.not_lt.mp cross)))
-        (Store.onTick_frame tick).2.1.1.epoch_le
+    · exact ⟨UInt64.le_trans a.1 (realized cross).1, UInt64.le_trans a.2 (realized cross).2⟩
+    · have b := b (UInt64.lt_of_lt_of_le earlier (UInt64.not_lt.mp cross))
+      have advance := (Store.onTick_frame tick).2.1
+      exact ⟨UInt64.le_trans b.1 advance.1.epoch_le, UInt64.le_trans b.2 advance.2.epoch_le⟩
   | block _ added ih =>
     obtain ⟨current, clock, h⟩ := ih
     exact ⟨current, (Store.onBlock_sameClock added).getCurrentSlot.trans clock,
@@ -1196,16 +1293,18 @@ private theorem Store.ForwardReachable.adoption (anchor : Invariant anchorState)
     have frame := Store.onAttestation_frame attested
     intro root block state pulled known held run
     obtain ⟨a, b⟩ := h root block state pulled (frame.2.1 ▸ known) (frame.2.2.1 ▸ held) run
-    exact ⟨by rw [frame.2.2.2.1.unrealizedJustified]; exact a,
-      fun earlier => by rw [frame.2.2.2.1.justified]; exact b earlier⟩
+    have same := frame.2.2.2.1
+    exact ⟨by rw [same.unrealizedJustified, same.unrealizedFinalized]; exact a,
+      fun earlier => by rw [same.justified, same.finalized]; exact b earlier⟩
   | attesterSlashing _ slashed ih =>
     obtain ⟨current, clock, h⟩ := ih
     refine ⟨current, (Store.onAttesterSlashing_sameClock slashed).getCurrentSlot.trans clock, ?_⟩
     have frame := Store.onAttesterSlashing_frame slashed
     intro root block state pulled known held run
     obtain ⟨a, b⟩ := h root block state pulled (frame.2.1 ▸ known) (frame.2.2.1 ▸ held) run
-    exact ⟨by rw [frame.2.2.2.1.unrealizedJustified]; exact a,
-      fun earlier => by rw [frame.2.2.2.1.justified]; exact b earlier⟩
+    have same := frame.2.2.2.1
+    exact ⟨by rw [same.unrealizedJustified, same.unrealizedFinalized]; exact a,
+      fun earlier => by rw [same.justified, same.finalized]; exact b earlier⟩
   | payloadAttestation _ voted ih =>
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
@@ -1243,7 +1342,31 @@ theorem Store.ForwardReachable.justified_le_of_pulledUp
   -- That checkpoint is at least the pull-up of each held block.
   obtain ⟨now, nowOk, adopted⟩ := forward.adoption anchor positive slots
   cases Except.ok.inj (currentOk.symm.trans nowOk)
-  exact (adopted root block state pulled known held run).2 earlier
+  exact ((adopted root block state pulled known held run).2 earlier).1
+
+/-- Past the epoch of a held block, its pull-up is at most the finalized checkpoint of the store. -/
+theorem Store.ForwardReachable.finalized_le_of_pulledUp
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
+    -- The handlers build the store from the anchor, and no tick sets the time back.
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    -- The store is at slot `current`.
+    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current) {root : Root}
+    {block : BeaconBlock preset fork} {state pulled : BeaconState preset fork}
+    -- The store knows the block at `root`.
+    (known : store.blocks[root]? = some block)
+    -- The store holds `state` for that block.
+    (held : store.blockStates[root]? = some state)
+    -- Justification and finalization on `state` give its pull-up `pulled`.
+    (run : processJustificationAndFinalization state = .ok pulled)
+    -- The block is in an epoch before that of `current`.
+    (earlier : computeEpochAtSlot preset block.slot < computeEpochAtSlot preset current) :
+    -- The finalized epoch of the pull-up is at most that of the store.
+    pulled.finalizedCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch := by
+  obtain ⟨now, nowOk, adopted⟩ := forward.adoption anchor preset.slotsPerEpoch_toNat_pos
+    (Store.slotDuration_pos currentOk)
+  cases Except.ok.inj (currentOk.symm.trans nowOk)
+  exact ((adopted root block state pulled known held run).2 earlier).2
 
 /-- The pull-up of each held block is at most the unrealized justified checkpoint of the store.
 
@@ -1256,7 +1379,7 @@ theorem Store.ForwardReachable.pulledUp_le_unrealized (anchor : Invariant anchor
     (run : processJustificationAndFinalization state = .ok pulled) :
     pulled.currentJustifiedCheckpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   obtain ⟨_, _, adopted⟩ := forward.adoption anchor positive slots
-  exact (adopted root block state pulled known held run).1
+  exact (adopted root block state pulled known held run).1.1
 
 /-- The state of a block of a reachable store, pulled up to the current epoch, keeps the invariant.
 

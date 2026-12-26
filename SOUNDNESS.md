@@ -7498,6 +7498,7 @@ Before Gloas that assumption is vacuous.
 `ProposalAt` is a new block that an honest validator sends at the start of a slot, from an up-to-date store that names it as the proposer of the slot (`IsProposer`), whose head is older than the slot.
 The block builds on the head node of that store, and the block handler of that store accepts it.
 The duty fixes the head as the parent; the honest validator guide also lets a proposer build on the parent of a late head, which `ProposalAt` does not cover.
+For that case, `getHead_eq_of_reorg_proposal`, in the section on the honest proposer, gives the head of the store of an honest validator that sends such a block, at one fork before Gloas.
 `Proposes` assumes that the execution gives each honest validator an up-to-date store at the start of each slot of a range, whether or not it proposes; that is an assumption on the order of events in the execution.
 It asks a proposal at the first such event when that store names the validator.
 When the head of that store is already a block of the slot, the duty asks nothing; the honest validator guide has no such condition.
@@ -8786,6 +8787,46 @@ So on a head whose parent the store does not hold, the choice fails with the unk
 While a reachable store holds only its anchor block, no head has an answer (`Store.Reachable.getProposerHead_ne_ok_of_size_eq_one`, `Consensus/Proofs/ForkChoice/ProposerHeadAnchor.lean`), for example at genesis.
 It assumes that the root of the anchor block is not its own parent root, and no theorem proves this.
 By its definition, a read of the store that asks for the proposer head then fails as a whole (`storeRead`, `Consensus/Exports/ForkChoice.lean`).
+
+`Store.ForwardReachableWith.getHead_eq_of_getProposerHead` (`Consensus/Proofs/ForkChoice/ProposerHeadReorg.lean`) shows what a re-org gives the proposer, at one fixed fork before Gloas.
+Take a store that the handlers build from an anchor.
+At the slot of a new block, `Store.getProposerHead` replaces the head by its parent, and the block builds on that parent.
+The replaced head is one slot before that block, and it is weak.
+Its votes and the equivocators of its slot weigh less than `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee.
+Let the store take the block and record it as timely, while no block holds the boost.
+Then the store after the block has a head, and that head is the block.
+The rule replaces the head in two cases, a late head and a head whose proposer equivocated, and the theorem covers both.
+It bounds no other vote.
+On the way to the old head, each block was at least as heavy as each of its viable siblings.
+Those above the replaced head are also on the way to the new block, so each now gains the boost.
+The theorem derives that each known parent sits before its child, that no held block builds on the new one, and that a head exists.
+It also derives that neither checkpoint of the store moves, unless the block is at the first slot of an epoch and its parent is before the previous epoch.
+It keeps these hypotheses:
+
+- the block is new to the store, its root is not 32 zero bytes, and it is viable after the import;
+- when the block is at the first slot of an epoch and its parent is before the previous epoch, it moves neither checkpoint of the store;
+- the block roots of the history cover two epochs;
+- the anchor state keeps the invariant of the state transition, the anchor block is not after its state, and the parent root of the anchor block names no held block;
+- the threshold is at most the boost, `PROPOSER_SCORE_BOOST` percent, and the minimum seed lookahead is at least one epoch;
+- the boost fits 64 bits up to an active stake of `2 * 10^17` Gwei, and the justified state has at most that stake.
+
+Mainnet and minimal have 20 percent, 40 percent and one epoch.
+At the first slot of an epoch, take a parent in the previous epoch.
+The epoch step on its state gives the checkpoints of its pull-up.
+The checkpoint epochs of the store have already reached or passed those of the pull-up (`Store.ForwardReachable.justified_le_of_pulledUp` and `Store.ForwardReachable.finalized_le_of_pulledUp`, `Consensus/Proofs/ForkChoice/Checkpoints.lean`).
+The parent of a late head is two slots before the block, so it is in the previous epoch when an epoch has at least two slots.
+Only the case of an equivocating proposer allows an older parent.
+No theorem shows that the block then moves neither checkpoint.
+
+The general step is `Store.getHead_eq_of_getProposerHead` (same file).
+It takes two stores with the conditions derived above as hypotheses, and says that if a head is computed after the block, it is the block.
+
+`getHead_eq_of_reorg_proposal` (same file) applies the theorem to an execution of the network model.
+An honest validator sends the block when the clock of its store is at the start of the slot, and that store holds no block of the slot.
+The next event adds the same block message to that store.
+The theorem then derives the timely record, the new root and the absent boost, given an attestation deadline after the start of the slot.
+It shows neither that the validator is the proposer of the slot nor that the store took the signature that was sent, and it is not part of the duty `Proposes`.
+The three theorems are about the store of the proposer alone, so they do not show that another node takes the block as its head.
 
 ### Payload preparation
 

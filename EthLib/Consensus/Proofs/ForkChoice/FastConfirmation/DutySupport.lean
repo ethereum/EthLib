@@ -942,42 +942,6 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
 
 end EthLib.Consensus.Models.Network
 
-namespace EthLib.Consensus.Store
-
-open Base Uint64
-
-variable {preset : Preset} {fork : Fork} {config : Config} {store : Store preset fork}
-
-/-- A viable node has a viable leaf below it, by descent through the shared child theorem. -/
-private theorem viable_leaf_below (lower : store.ParentsBelow)
-    {start : ForkChoiceNode} {nodes : List ForkChoiceNode}
-    (tree : store.filterNodeTree config start = .ok nodes) :
-    ∀ node ∈ nodes, ∃ leaf ∈ nodes, store.isViableLeaf config leaf = .ok true ∧
-      (blockTree lower).Ancestor (some node.root) (some leaf.root) := by
-  intro node
-  induction rank : store.nodeRank node using Nat.strongRecOn generalizing node with
-  | _ rank ih =>
-  intro member
-  obtain ⟨nodeBlock, nodeFound⟩ := (filterNodeTree_mem tree node member).2.1
-  obtain ⟨children, childrenOk, held⟩ := getNodeChildren_held lower nodeFound
-  by_cases empty : children = []
-  · exact ⟨node, member, filterNodeTree_leaf tree node member childrenOk
-      (by simp [empty]), .refl _⟩
-  obtain ⟨child, childMem, childIn⟩ := filterNodeTree_child tree node member childrenOk empty
-  obtain ⟨-, -, decrease⟩ := held child childMem
-  -- The child's block is the node's block or a child of it.
-  have below : (blockTree lower).Ancestor (some node.root) (some child.root) := by
-    by_cases gloas : .glamsterdam ≤ fork
-    · exact Models.ForkChoice.BlockTree.payloadTree_ancestor_fst
-        (isChild_of_mem_getNodeChildren gloas childrenOk childMem).ancestor
-    · obtain ⟨-, block, found, parent⟩ :=
-        (mem_getNodeChildren (Nat.lt_of_not_le gloas) childrenOk).mp childMem
-      exact (blockTree_isChild_iff.mpr ⟨block, found, parent⟩).ancestor
-  obtain ⟨leaf, leafIn, viable, above⟩ := ih _ (rank ▸ decrease) child rfl childIn
-  exact ⟨leaf, leafIn, viable, below.trans above⟩
-
-end EthLib.Consensus.Store
-
 namespace EthLib.Consensus.Models.Network
 
 open Base Uint64
@@ -1119,7 +1083,7 @@ theorem rootFinal_or_justified_covers {anchor : Store preset fork}
     have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp early)
     have := UInt64.le_iff_toNat_le.mp boundaryLe
     omega
-  obtain ⟨leaf, leafIn, viable, leafAbove⟩ :=
+  obtain ⟨leaf, leafIn, viable, -, leafAbove⟩ :=
     Store.viable_leaf_below lower treeWalk _ inTree
   obtain ⟨-, ⟨leafBlock, leafFound⟩, -⟩ := Store.filterNodeTree_mem treeWalk _ leafIn
   have leafRead := (Store.isViableLeaf_finalized viable).resolve_left notGenesis

@@ -739,13 +739,14 @@ theorem Store.Reachable.parent_of_ne_anchor
   exact ⟨parent, parentFound, UInt64.lt_of_le_of_lt
     (reachable.slot_le_of_blockState anchorSlot parentFound parentStateFound) lower⟩
 
-/-- One slot step starts the next epoch or keeps the current justified checkpoint. -/
-private theorem advanceSlot_currentJustified {checks : SignatureChecks}
+/-- One slot step starts the next epoch or keeps the justified and finalized checkpoints. -/
+private theorem advanceSlot_checkpoints {checks : SignatureChecks}
     {state after : BeaconState preset fork}
     (computed : advanceSlot config checks state = .ok after) :
     after.slot.toNat / preset.SLOTS_PER_EPOCH.toNat =
         state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat + 1 ∨
-      after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint := by
+      after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+        after.finalizedCheckpoint = state.finalizedCheckpoint := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   obtain ⟨boundary, -⟩ | ⟨-, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · exact .inl (nextSlot_epoch_of_boundary run.next_toNat boundary)
@@ -753,17 +754,19 @@ private theorem advanceSlot_currentJustified {checks : SignatureChecks}
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     right
     rw [AdvanceSlotRun.result, same, cachedEq]
+    exact ⟨rfl, rfl⟩
 
-/-- Slot steps that stay in one epoch keep the current justified checkpoint. -/
-private theorem advanceSlots_currentJustified {checks : SignatureChecks} :
+/-- Slot steps that stay in one epoch keep the current justified and the finalized checkpoint. -/
+private theorem advanceSlots_checkpoints {checks : SignatureChecks} :
     ∀ {count : ℕ} {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after →
       (state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat =
         state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat →
-      after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint
+      after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+        after.finalizedCheckpoint = state.finalizedCheckpoint
   | 0, state, after, computed, _ => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    rw [computed]
+    simp [computed]
   | count + 1, state, after, computed, inside => by
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨next, nextOk, rest⟩ := computed
@@ -775,24 +778,34 @@ private theorem advanceSlots_currentJustified {checks : SignatureChecks} :
         (state.slot.toNat + (count + 1)) / preset.SLOTS_PER_EPOCH.toNat :=
       Nat.div_le_div_right (by omega)
     have sum : next.slot.toNat + count = state.slot.toNat + (count + 1) := by omega
-    rcases advanceSlot_currentJustified nextOk with crossed | kept
+    rcases advanceSlot_checkpoints nextOk with crossed | kept
     · omega
-    · rw [advanceSlots_currentJustified rest (by rw [sum]; omega), kept]
+    · have later := advanceSlots_checkpoints rest (by rw [sum]; omega)
+      exact ⟨later.1.trans kept.1, later.2.trans kept.2⟩
+
+/-- Processing slots inside one epoch keeps the justified and finalized checkpoints. -/
+theorem processSlots_checkpoints {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slot : Slot}
+    (computed : processSlots config checks state slot = .ok after)
+    (sameEpoch : computeEpochAtSlot preset slot = computeEpochAtSlot preset state.slot) :
+    after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+      after.finalizedCheckpoint = state.finalizedCheckpoint := by
+  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨-, lt, advanced⟩ := computed
+  refine advanceSlots_checkpoints advanced ?_
+  have epochs := congrArg UInt64.toNat sameEpoch
+  simp only [computeEpochAtSlot, UInt64.toNat_div] at epochs
+  have lt' := UInt64.lt_iff_toNat_lt.mp lt
+  rw [Nat.add_sub_cancel' (by omega)]
+  exact epochs
 
 /-- Processing slots up to a slot in the same epoch keeps the current justified checkpoint. -/
 theorem processSlots_currentJustified {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slot : Slot}
     (computed : processSlots config checks state slot = .ok after)
     (sameEpoch : computeEpochAtSlot preset slot = computeEpochAtSlot preset state.slot) :
-    after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, lt, advanced⟩ := computed
-  refine advanceSlots_currentJustified advanced ?_
-  have epochs := congrArg UInt64.toNat sameEpoch
-  simp only [computeEpochAtSlot, UInt64.toNat_div] at epochs
-  have lt' := UInt64.lt_iff_toNat_lt.mp lt
-  rw [Nat.add_sub_cancel' (by omega)]
-  exact epochs
+    after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint :=
+  (processSlots_checkpoints computed sameEpoch).1
 
 /-- A block in the epoch of its parent state keeps the current justified checkpoint. -/
 private theorem stateTransition_currentJustified {checks : SignatureChecks}
