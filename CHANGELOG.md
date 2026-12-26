@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Berlin to before Glamsterdam, EXTCODECOPY halts out of gas below the full cost of the account access, the copy and memory growth.
+- In Lean, EXTCODECOPY halts out of gas below the full cost of the account access, the copy and memory growth, at every fork ([#7355](https://github.com/ethereum/EthLib/pull/7355)).
   With four operands and one gas counter, the frame keeps its starting state and substate even if the state lacks the code.
   `price_shortG_of_extcodecopy` and `price_short_of_extcodecopy` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) give the gas-monotone and ordinary rules.
   `extcodecopyStep_eq_outOfGas_iff` (new, same file) proves that the step fails out of gas exactly below that cost.

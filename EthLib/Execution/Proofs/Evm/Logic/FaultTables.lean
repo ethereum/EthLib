@@ -41,7 +41,7 @@ From Dencun, so does MCOPY short of that price.
 
 From Byzantium, so does RETURNDATACOPY short of that price.
 
-From Berlin to before Glamsterdam, EXTCODECOPY short of its full price halts the frame.
+So does EXTCODECOPY short of that price plus the price of its account access.
 
 So does LOGn, RETURN or REVERT from Byzantium short of its price with the growth of memory.
 
@@ -1600,44 +1600,48 @@ theorem price_short_of_returndatacopy
       (Faulted .outOfGas state substate) :=
   (price_shortG_of_returndatacopy hfork hlt hbyte hgas).toSpec
 
-/-- From Berlin to before Glamsterdam, EXTCODECOPY runs out of gas exactly below its price. -/
+/-- EXTCODECOPY runs out of gas exactly below the price of its access, copy and memory growth. -/
 theorem extcodecopyStep_eq_outOfGas_iff
-    -- Berlin introduced cold and warm accesses (EIP-2929, Storage read changes).
-    (hfork : .berlin ≤ fork)
-    -- From Glamsterdam the code read costs an extra warm access (EIP-8038, EXT* family update).
-    (hglam : fork < .glamsterdam)
     -- Take a frame with one gas counter, the four operands and the rest of the stack.
     {evm : Evm fork Nat} {word start offset size : U256} {rest : List U256} {access : AccessKind}
     -- The stack holds the address word, memory offset, code offset and byte count.
     (hst : evm.stack.val = word :: start :: offset :: size :: rest)
-    -- The access depends on whether the set contains the low 160 bits of the word.
+    -- The access is cold if the low 160 bits of the word are outside the accessed set.
     (haccess : AccessKind.of (toAddressMasked word) evm.substate.accessedAddresses = access) :
-    -- The step fails out of gas exactly when the gas is below the cost (Yellow Paper §9.4.2).
+    -- The step fails out of gas exactly when the gas is below the price (Yellow Paper §9.4.2).
     extcodecopyStep evm = .error .outOfGas ↔
-      -- The cost adds 3 gas per word and memory growth (Yellow Paper Appendices G and H.1).
-      evm.gas < (if access = .cold then 2600 else 100) + 3 * wordCount size.toNat +
+      -- The price adds the access, 3 gas per word and memory growth (Yellow Paper App. G, H.1).
+      evm.gas < externalBaseCost fork access + 3 * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost := by
   have hstack : evm.stack =
       ⟨word :: start :: offset :: size :: rest, hst ▸ evm.stack.property⟩ := Subtype.ext hst
   have hword : GasCosts.OPCODE_COPY_PER_WORD = 3 := rfl
+  -- Before Berlin the step prices the access as warm, but the price ignores the kind of access.
+  have hprice : ∀ e : Evm fork Nat,
+      externalBaseCost fork (accessAddress e (toAddressMasked word)).1 =
+        externalBaseCost fork
+          (AccessKind.of (toAddressMasked word) e.substate.accessedAddresses) := by
+    intro e
+    by_cases hb : .berlin ≤ fork
+    · rw [accessAddress_fst hb]
+    · have hg : ¬fork ≥ .glamsterdam := fun h => hb (Nat.le_trans (by decide) h)
+      simp [externalBaseCost, hb, hg]
   -- The four pops and the access leave the gas and memory unchanged.
   simp only [extcodecopyStep, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure,
-    chargeGasAndMemory, chargeGas, gas_accessAddress, memory_accessAddress, accessAddress_fst hfork,
-    haccess, externalBaseCost_of_berlin hfork hglam, hword, GasMeter.charge]
+    chargeGasAndMemory, chargeGas, gas_accessAddress, memory_accessAddress, hprice, haccess, hword,
+    GasMeter.charge]
   -- After a successful charge, a failed lookup gives a state error.
-  by_cases low : evm.gas < (if access = .cold then 2600 else 100) + 3 * wordCount size.toNat +
+  by_cases low : evm.gas < externalBaseCost fork access + 3 * wordCount size.toNat +
       (extendMemory evm.memory.size [(start, size)]).cost
   · simp [low]
   · cases lookup : (evm.state.recordAccountRead (toAddressMasked word)).getAccountCode
         (toAddressMasked word) <;>
       simp [low, recordAccountRead, state_accessAddress, lookup, Except.mapError]
 
-/-- From Berlin to before Glamsterdam, EXTCODECOPY below its full price halts out of gas. -/
+/-- With the one-counter meter, EXTCODECOPY short of its price halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
 theorem price_shortG_of_extcodecopy
-    -- From Berlin, the price depends on whether the address is warm (EIP-2929).
-    (hfork : .berlin ≤ fork)
-    -- Before Glamsterdam, the code read adds no second access charge.
-    (hglam : fork < .glamsterdam)
     -- Take the four operands, the rest of the stack and the kind of access.
     {word start offset size : U256} {rest : List U256} {access : AccessKind}
     -- The program counter is inside the code.
@@ -1647,9 +1651,9 @@ theorem price_shortG_of_extcodecopy
     -- The access is cold if the address is outside the set of accessed addresses.
     (haccess : AccessKind.of (toAddressMasked word) substate.accessedAddresses = access)
     -- The frame cannot pay for the access, the copy and the growth of memory.
-    (hgas : gas < (if access = .cold then 2600 else 100) + 3 * wordCount size.toNat +
+    (hgas : gas < externalBaseCost fork access + 3 * wordCount size.toNat +
       (extendMemory memory.size [(start, size)]).cost) :
-    -- With one gas counter, the step is monotone in gas.
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc (word :: start :: offset :: size :: rest) memory gas state
         substate returnData)
       -- The frame halts out of gas with its starting state and substate.
@@ -1657,16 +1661,12 @@ theorem price_shortG_of_extcodecopy
   At.faultG_outOfGas_of_fails_le fun evm hcode _ hpc hst hmem hss hle => by
     subst hcode hpc hmem hss
     rw [step_of_instruction hlt (by rw [hbyte]; exact ofByte_of_decode rfl (Fork.frontier_le _))
-      instruction_extcodecopy, (extcodecopyStep_eq_outOfGas_iff hfork hglam hst haccess).mpr
+      instruction_extcodecopy, (extcodecopyStep_eq_outOfGas_iff hst haccess).mpr
         (Nat.lt_of_le_of_lt hle hgas)]
     rfl
 
-/-- From Berlin to before Glamsterdam, EXTCODECOPY short of its price halts before lookup. -/
+/-- With the one-counter meter, EXTCODECOPY short of its price halts the frame. -/
 theorem price_short_of_extcodecopy
-    -- From Berlin, the price depends on whether the address is warm (EIP-2929).
-    (hfork : .berlin ≤ fork)
-    -- Before Glamsterdam, the code read adds no second access charge.
-    (hglam : fork < .glamsterdam)
     -- Take the four operands, the rest of the stack and the kind of access.
     {word start offset size : U256} {rest : List U256} {access : AccessKind}
     -- The program counter is inside the code.
@@ -1676,14 +1676,14 @@ theorem price_short_of_extcodecopy
     -- The access is cold if the address is outside the set of accessed addresses.
     (haccess : AccessKind.of (toAddressMasked word) substate.accessedAddresses = access)
     -- The frame cannot pay for the access, the copy and the growth of memory.
-    (hgas : gas < (if access = .cold then 2600 else 100) + 3 * wordCount size.toNat +
+    (hgas : gas < externalBaseCost fork access + 3 * wordCount size.toNat +
       (extendMemory memory.size [(start, size)]).cost) :
-    -- The frame has one gas counter and all four operands.
+    -- The frame at `pc` stops.
     Spec fork (At code message pc (word :: start :: offset :: size :: rest) memory gas state
         substate returnData)
-      -- It halts out of gas with its starting state and substate.
+      -- It halts out of gas with its starting state and substate, even if the code is missing.
       (Faulted .outOfGas state substate) :=
-  (price_shortG_of_extcodecopy hfork hglam hlt hbyte haccess hgas).toSpec
+  (price_shortG_of_extcodecopy hlt hbyte haccess hgas).toSpec
 
 /-- With the one-counter meter, LOGn short of its price halts the frame.
 
