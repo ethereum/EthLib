@@ -11039,9 +11039,11 @@ The node records a block only when it knows its parent, so a block under that ha
 The assumption also excludes a starting block whose header hash is its own parent hash, as `chainView_of_ofAnchor` does.
 
 Suppose also that the starting block has its active fork and its state matches the state root in its header.
-Then the view satisfies `ChainView.Valid` with the seal check disabled (`Node.valid_of_chainView`, `Engine/Proofs/Node/ValidView.lean`).
+Then the view satisfies `ChainView.Valid` under either seal setting (`Node.valid_of_chainView`, `Engine/Proofs/Node/ValidView.lean`).
 The node validates each later canonical block on the last 255 blocks of the chain up to its parent, or all of them if fewer.
-From Paris, the transition and the body give the same results on the full prefix that the view uses.
+BLOCKHASH reads only the 256 most recent blocks ([Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), Appendix H.2), and those 255 blocks give all 256 hashes.
+Every block that the node validates is from Paris.
+From Paris, the transition and the body give the same results on the full prefix that the view uses, and the seal check reads nothing.
 This also covers a payload that the node first accepts and later validates when a forkchoice update changes the head.
 The RPC theorem `Valid.stateRoot_eq` therefore applies to every canonical record, including the starting block.
 

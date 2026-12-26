@@ -54,7 +54,7 @@ theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfig
     simp only at hs hrun
     simp only [hs, Execution.Rpc.BlockRecord.ofRun, hrun, bind, Except.bind, pure, Except.pure,
       Except.toOption, Option.isSome_some]
-  · -- The first block sits on the root hash, which the node does not know, and has no transaction.
+  · -- The block is the anchor, whose parent the node does not know, and has no transaction.
     have hNone : node.validPostState anchor.header.parentHash = none := by
       unfold Node.validPostState
       rw [hRoot]

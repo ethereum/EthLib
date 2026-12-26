@@ -8,9 +8,13 @@ import EthLib.Execution.Proofs.Blocks.Transition
 /-!
 # Proofs: the valid blocks of an execution node run on the chain of their parent
 
-Each valid block of a node reached from a starting block runs on the chain of its valid parent.
+Each valid block of a node reached from a starting block is from Paris.
 
-The starting block has no valid parent and no transaction, and the head of the node is valid.
+The transition on the chain of its valid parent gives its stored state.
+
+The exception is the starting block, with its given state and no transaction.
+
+The head of the node is valid.
 
 It assumes that the node knows no block under the parent hash of the starting block.
 -/
@@ -140,7 +144,7 @@ private theorem Decodes.forkchoiceUpdatedStep {version : Nat} {params : Lean.Jso
 
 /-! ## Each valid block runs again on the chain of its parent -/
 
-/-- The transition on the parent gives the stored state, except at the starting block. -/
+/-- From Paris, the transition on the parent gives the stored state, except at the anchor. -/
 private def RunsAt (node : Node) (anchor : RecentBlock) (initial : Execution.State.State)
     (b : KnownBlock) (post : Execution.State.State) : Prop :=
   (∃ before, node.validPostState b.full.2.header.parentHash = some before ∧
@@ -155,7 +159,7 @@ private def Runs (node : Node) (anchor : RecentBlock) (initial : Execution.State
 
 variable {anchor : RecentBlock} {initial : Execution.State.State}
 
-/-- A block that runs in a node runs the same in a later node that does not know the root. -/
+/-- A block that runs in a node runs the same in a later node without the anchor's parent. -/
 private theorem RunsAt.keeps {later : Node} {b : KnownBlock} {post : Execution.State.State}
     (hv : node.ValidParents anchor.header.parentHash) (hk : Keeps node later)
     (hRoot : later.blocks[anchor.header.parentHash]? = none)
@@ -196,7 +200,7 @@ private theorem Runs.executeOn {hash : Hash32} {version : Nat} {params : Lean.Js
     {checked : CheckedBlock version} {post : Execution.State.State}
     -- Each valid block runs on its valid parent's chain, or is the starting block.
     (hR : node.Runs anchor initial)
-    -- Each valid block of the node sits on a known valid parent, or on the root hash.
+    -- Each valid block of the node sits on a known valid parent, or on the anchor's parent hash.
     (hv : node.ValidParents anchor.header.parentHash)
     -- The hash is new or that of an accepted block.
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
@@ -204,10 +208,10 @@ private theorem Runs.executeOn {hash : Hash32} {version : Nat} {params : Lean.Js
     (hC : checkNewPayload node.config version params = .ok (.ok checked))
     -- The node knows the parent as valid, with the state `post` after it.
     (hp : node.validPostState checked.block.header.parentHash = some post) :
-    -- Suppose the node after the run knows no block under the root hash.
+    -- Suppose the node after the run knows no block under the anchor's parent hash.
     (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.blocks[
         anchor.header.parentHash]? = none →
-      -- Then each valid block of that node runs on its parent's chain, or is the anchor.
+      -- Then each valid block of that node runs on its parent's chain, or is the starting block.
       (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.Runs
         anchor initial := by
   simp only [Node.executeOn]
@@ -236,7 +240,7 @@ private theorem Runs.executeOn {hash : Hash32} {version : Nat} {params : Lean.Js
         exact .inl ⟨post, hp,
           (exists_acceptsNewPayloadFork_iff checked.fork).mp ⟨_, checked.accepted⟩, hST⟩
 
-/-- The answer to a new or accepted payload preserves the transitions of valid blocks. -/
+/-- The answer to a payload over a new or accepted hash keeps the transitions of valid blocks. -/
 private theorem Runs.newPayloadOnParent {hash : Hash32} {version : Nat} {params : Lean.Json}
     -- The payload has passed the checks before execution.
     {checked : CheckedBlock version}
@@ -427,7 +431,9 @@ private theorem Reachable.decodes {config : ChainConfig} {transition : Transitio
   | getPayload setup version id _ ih => exact ih
   | adoptCustody columns _ ih => exact ih
 
-/-- In every node reached from a starting block, each valid block runs on the chain of its parent.
+/-- In a node reached from a starting block, the transition gives each valid block's state.
+
+Each such block is from Paris and runs on the chain of its parent.
 
 The exception is the starting block with its given state and no transactions.
 

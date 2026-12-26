@@ -95,6 +95,49 @@ theorem ancestors_eq_of_length_lt {fuel fuel' : Nat} {start : Hash32}
       simp only [hlookup, List.length_cons] at ended enoughFuel ⊢
       rw [ih (fuel' := fuel'') (start := payload.parentHash) (by omega) (by omega)]
 
+variable (tree) in
+/-- A walk with less fuel takes the first hashes of a walk with more fuel. -/
+theorem ancestors_eq_take_of_le (start : Hash32) {fuel fuel' : Nat} (moreFuel : fuel ≤ fuel') :
+    ancestors tree fuel start = (ancestors tree fuel' start).take fuel := by
+  induction fuel generalizing start fuel' with
+  | zero => simp [ancestors]
+  | succ fuel ih =>
+    obtain ⟨fuel'', rfl⟩ : ∃ k, fuel' = k + 1 := ⟨fuel' - 1, by omega⟩
+    unfold ancestors
+    cases tree[start]? with
+    | none => simp
+    | some payload => simp [ih payload.parentHash (fuel' := fuel'') (by omega)]
+
+/-- A walk through a block continues, after it, as the walk from the parent of that block. -/
+theorem ancestors_parentHash_eq_take {start hash : Hash32} {p : KnownPayload}
+    {left rest : List Hash32}
+    -- The tree holds the block `p` at `hash`.
+    (lookup : tree[hash]? = some p)
+    -- With any fuel, the walk from `start` reads the first hashes of `left`, `hash`, then `rest`.
+    (walk : ∀ n, ancestors tree n start = (left ++ hash :: rest).take n) (n : Nat) :
+    -- The walk from the parent of `p` reads the first hashes of `rest`.
+    ancestors tree n p.parentHash = rest.take n := by
+  induction left generalizing start with
+  | nil =>
+    have h := walk (n + 1)
+    cases hs : tree[start]? with
+    | none => simp [ancestors, hs] at h
+    | some q =>
+      simp only [ancestors, hs, List.nil_append, List.take_succ_cons, List.cons.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      rw [hs] at lookup
+      cases lookup
+      exact h
+  | cons a left ih =>
+    cases hs : tree[start]? with
+    | none => simpa [ancestors, hs] using walk 1
+    | some q =>
+      apply ih (start := q.parentHash)
+      intro k
+      have h := walk (k + 1)
+      simp only [ancestors, hs, List.cons_append, List.take_succ_cons, List.cons.injEq] at h
+      exact h.2
+
 /-- A block that the tree holds is the first block of its chain. -/
 theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree[h]? = some p) :
     (chainOf tree h).head? = some h := by
