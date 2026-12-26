@@ -15167,6 +15167,17 @@ The EIP has the node fetch the entries before it applies the lists.
 A list deletes an account that it leaves empty, with its storage.
 So a node that applies the lists before it fetches the entries again can lose a word that neither fork writes.
 
+`entriesToFetch` (`Execution/Blocks/ApplyAccessList.lean`) gives the accounts and the slots to fetch, and C has it as `eth_snap_entries_to_fetch` and Python as `entries_to_fetch`.
+Its accounts are those whose nonce, balance or code the rule names, for any lists (`mem_fst_entriesToFetch_iff`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
+Its slots are those that the rule names (`mem_snd_entriesToFetch_iff`, same file).
+Each entry comes once (`nodup_fst_entriesToFetch` and `nodup_snd_entriesToFetch`, same file).
+To check a slot, the node also needs its account at the new pivot, since a block access list holds no storage root.
+A slot that is absent at the new pivot comes in no answer, so the node deletes each slot before it fetches.
+An account that only the old fork creates does not exist there, so the node deletes it with its storage.
+The node drops the slots of that account from the result, and asks for none of them.
+A peer gives an empty reply to a request that names a missing account ([GetStorageRanges (0x02)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getstorageranges-0x02)).
+No theorem covers these steps of the node.
+
 The theorems above, for one block, a run or two forks, do not cover the download itself.
 The next paragraphs do.
 
@@ -15737,12 +15748,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 624 operations and 27 size constants.
-The Python extension calls 624 of the operations and 27 of the constants.
+Lean exports 625 operations and 27 size constants.
+The Python extension calls 625 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12842 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2870), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1540), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (157), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (268), `trie.c` (128), `wrappers.h` (931), `x25519.c` (21).
+12857 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2870), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1541), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (268), `trie.c` (128), `wrappers.h` (932), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
