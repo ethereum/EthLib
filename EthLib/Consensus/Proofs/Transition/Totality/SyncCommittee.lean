@@ -151,7 +151,9 @@ theorem balanceWeightedSearch_ok
   --
   -- With such a candidate, the draw fails only if it first runs out of 64-bit draw numbers.
   --
-  -- Each pass includes a draw with remainder `j`, even if the order repeats a candidate.
+  -- Each pass includes a draw whose number leaves remainder `j` modulo the candidate count.
+  --
+  -- That holds even if the order repeats a candidate.
   --
   -- So each pass accepts at least one candidate.
   --

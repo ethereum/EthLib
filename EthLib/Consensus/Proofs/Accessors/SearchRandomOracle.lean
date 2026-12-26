@@ -143,7 +143,7 @@ theorem getD_map_range {α : Type} (f : Nat → α) (d : α) {n j : Nat} (small 
     ((List.range n).map f).getD j d = f j := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range small]
 
-/-- With every position in range, SHA-256 gives the same result in both searches. -/
+/-- Answering the exposed hash calls with SHA-256 gives the search, with every position in range. -/
 theorem evalWithAnswerFn_querySearch (preset : Preset) (fork : Base.Fork)
     -- The candidates, their balances, their order, the seed and the target size.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)

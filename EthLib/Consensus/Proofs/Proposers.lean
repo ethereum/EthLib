@@ -77,10 +77,7 @@ theorem proposerDrawAccepts_of_pectra {fork' : Base.Fork} (electra : .pectra ≤
 /-- A selection of one candidate that succeeds draws the proposer that the proposer search draws. -/
 theorem proposerSearch_of_balanceWeightedSearch
     {validators : Array Validator} {indices : Array ValidatorIndex} {balances : Array Gwei}
-    -- The candidates are not empty.
-    {order : Nat → Nat} {seed : Bytes32} (nonempty : 0 < indices.size)
-    -- The order maps each place below the count of candidates to a candidate position.
-    (positions : ∀ place < indices.size, order place < indices.size)
+    {order : Nat → Nat} {seed : Bytes32}
     -- Each candidate names a validator, whose effective balance the selection reads.
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
       validators[indices[k].toNat]? = some validator ∧
@@ -108,8 +105,9 @@ theorem proposerSearch_of_balanceWeightedSearch
     dsimp only at found
     split at found
     case isFalse => cases found
+    rename_i inRange
     simp only [bind, Except.bind] at found
-    have inside := positions _ (Nat.mod_lt i nonempty)
+    have inside := (Nat.lt_min.mp inRange).1
     obtain ⟨validator, registered, weight⟩ := weights _ inside
     rw [Array.getElem_eq_getD (xs := balances) 0, weight, carried] at found
     rw [proposerSearch]
@@ -165,8 +163,7 @@ theorem computeProposerIndex_of_computeBalanceWeightedSelection
     -- Both read the shuffled position of each draw, from the same pivots.
     unfold computeProposerIndex
     simp only [empty, fits, small, rounds, ↓reduceIte]
-    refine proposerSearch_of_balanceWeightedSearch (Nat.pos_of_ne_zero empty)
-      (fun place lt => Shuffle.shuffledIndex_lt lt) (fun k lt => ?_) computed
+    refine proposerSearch_of_balanceWeightedSearch (fun k lt => ?_) computed
     · have entry := mapM_ok_getElem onList k (by simpa using lt)
       simp only [Array.getElem_toList] at entry
       cases found : getValidator state indices[k] with

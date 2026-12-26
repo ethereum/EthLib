@@ -7572,13 +7572,14 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `balanceWeightedSearch` returns an error if a draw reaches a position with no candidate or no balance.
+- In Lean, `balanceWeightedSearch` returns an error if a draw reaches a position with no candidate or no balance ([#7342](https://github.com/ethereum/EthLib/pull/7342)).
   It used to substitute zero for the missing value.
   Keep each draw position below both array lengths or handle `AccessorError.shuffle` with `ShuffleError.indexOutOfRange`.
   The error gives the position and the shorter length.
   A position of at least `2^64` outside either array gives `AccessorError.arith` with `ArithError.overflow`.
   `balanceWeightedSearch_eq_error_of_size_le` (new, `Consensus/Proofs/PayloadTimeliness.lean`) gives the error when the selection still needs a member.
   Drop the `nonempty` and `positions` arguments of `mem_of_balanceWeightedSearch` (same file).
+  Drop the same two arguments of `proposerSearch_of_balanceWeightedSearch` (`Consensus/Proofs/Proposers.lean`).
   Three theorems now require a proof that every draw position lies within both arrays.
   Pass it after `fits` to `balanceWeightedSearch_ok`.
   Pass it last to `balanceWeightedSearch_eq_searchOfVerdicts` and `evalWithAnswerFn_querySearch`.

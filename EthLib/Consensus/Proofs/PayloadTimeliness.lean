@@ -36,7 +36,7 @@ theorem balanceWeightedSearch_eq_error_of_size_le
     (more : selected.size < size)
     -- The next position is outside at least one array.
     (outside : min indices.size balances.size ≤ order (i % indices.size)) :
-    -- Report the position and the number of pairs if the position fits in 64 bits.
+    -- The error gives the position and the number of pairs, or an overflow at `2^64` or above.
     balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
       .error (if order (i % indices.size) < 2 ^ 64 then
         .shuffle (.indexOutOfRange (order (i % indices.size)).toUInt64
