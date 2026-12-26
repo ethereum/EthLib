@@ -743,7 +743,7 @@ If the link names another revision, the check gives the file, line and replaceme
 
 Only website links to EIPs that are not Final count towards `scripts/check_eip_links_baseline.txt`.
 The check counts links to `eips.ethereum.org/EIPS/eip-<number>` per file and EIP.
-If the count exceeds the baseline, the check fails and gives the replacement for the first link.
+If the count exceeds the baseline, the check fails and gives the replacement for the first link, with the same query and fragment.
 
 The table records the status of each linked EIP at the pinned commit of `ethereum/EIPs`.
 The check fails when the commit in the table differs from the pin.
