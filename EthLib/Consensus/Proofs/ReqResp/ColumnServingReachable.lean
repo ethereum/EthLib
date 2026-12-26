@@ -202,8 +202,6 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of
 
 /-- **For each served item, allowed sources sampled its index and returned a valid sidecar.**
 
-Removals of invalid payloads may happen at any point of the run.
-
 Each listed block in range must survive at its slot, have blobs and differ from the anchor.
 
 From Gloas the store must also have verified its payload.

@@ -18,8 +18,6 @@ Such a store keeps a state exactly at the roots where it keeps a block.
 Each kept block sits at its own root, and its state has the state root that the block names.
 
 From Gloas the state of each kept block but the anchor block holds the bid of that block.
-
-The same facts hold for runs that also restrict the sources of each data check.
 -/
 
 @[expose] public section
