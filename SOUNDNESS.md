@@ -3344,6 +3344,27 @@ So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-count
 From Cancun onward, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 `BeaconRoots.framesKeepCode` covers every lawful gas meter.
 
+### History reads and BLOCKHASH
+
+From Pectra until Glamsterdam, `HistoryStorage.opening_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the contents of the history slots after the opening calls of an accepted block.
+It starts from a chain with `HistoryOk` and the EIP-2935 code installed under its hash.
+Each block must pass its transition, have a number below `2^256` and meet `BlockApart` for that code.
+The ring bound alone permits another write to the slot of the parent.
+So `NoOtherSet` excludes nonstatic calls by the system address at the history contract in the beacon call, transactions and request calls, including nested frames.
+Ordinary reads are allowed.
+
+In block `n`, `Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
+The direct call uses the block environment and the state before transactions.
+A caller other than the system address sends the block number in 32 big-endian bytes, no value and no authorizations, with at least 5,000 gas.
+The call targets the history address for both code and storage, and its precompile table maps that address to itself.
+
+The first active block writes only its parent hash.
+An earlier number in range returns the initial word of its slot, zero if the slot started empty.
+BLOCKHASH still reads its own window during this fill.
+For written ancestors from `n - 257` through `n - 8191`, the call returns the hash and BLOCKHASH gives 0.
+The write for `n - 1` reuses the slot of `n - 8192` when that number exists.
+For a number that old or older, or at least `n`, the call reverts with no output and BLOCKHASH gives 0.
+
 ### SHA-256 precompile
 
 The precompile reuses the SHA-256 of the cryptography layer, so its theorems are about the gas and the failure.

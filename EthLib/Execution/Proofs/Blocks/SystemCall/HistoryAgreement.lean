@@ -1,0 +1,146 @@
+module
+
+public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryTransition
+
+/-!
+# Proofs: direct history reads and BLOCKHASH after the opening calls
+
+[EIP-2935, Specification][history] leaves the [Yellow Paper, Appendix H.2][yp] window unchanged.
+
+[history]: https://eips.ethereum.org/EIPS/eip-2935#specification
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Blocks.HistoryStorage
+
+open EthLib.Base
+open EthLib.Execution.Evm
+open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.Transactions
+open EthLib.Execution.Blocks.SystemContract
+
+variable {fork : Fork} {start chain : BlockChain} {parent : RecentBlock}
+  {block : Block fork Transaction} {hashes : List Hash32} {body : BodyState}
+  {m : Message fork} {q : Nat}
+
+/-- A direct read of history in the environment of the block. -/
+structure Direct (env : BlockEnvironment fork) (m : Message fork) : Prop where
+  /-- The message uses the block's number and recent hashes. -/
+  environment : m.blockEnv = env
+  /-- The caller takes the read path. -/
+  caller : m.caller ≠ SYSTEM_ADDRESS
+  /-- The message reads the storage of the contract. -/
+  current : m.currentTarget = HISTORY_STORAGE_ADDRESS
+  /-- The call goes to the contract. -/
+  target : m.target = some HISTORY_STORAGE_ADDRESS
+  /-- The call loads its code there. -/
+  address : m.codeAddress = some HISTORY_STORAGE_ADDRESS
+  /-- The precompile table does not redirect the call. -/
+  precompiles : m.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS
+  /-- The message sends no value. -/
+  value : m.value = 0
+  /-- The input size fits in a word. -/
+  size : m.calldata.size < 2 ^ 256
+  /-- This gas covers every path of the read. -/
+  gas : 5000 ≤ m.gas
+
+/-- The error and output of the direct call, with no authorizations, before transactions. -/
+abbrev response (body : BodyState) (m : Message fork) (sub : Substate)
+    (paid : Std.ExtTreeSet Address) :=
+  (processMessageCall (Meter := Nat) m.blockEnv.chainId.toNat m (.ofBlock body.blockState)
+    sub [] paid).map (fun out => (out.error, out.output))
+
+variable (sub : Substate) (paid : Std.ExtTreeSet Address)
+  (opening : Opening start chain parent block hashes body)
+  (call : Direct (blockEnvironment chain.config hashes block.header) m)
+
+include opening call in
+/-- A direct call reads the opening storage, or reverts for an invalid size or number. -/
+theorem Opening.response_eq :
+    response body m sub paid =
+      .ok (readResult (getHash block.header.number
+        (storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS) m.calldata)) := by
+  have number : m.blockEnv.number = block.header.number := by rw [call.environment]; rfl
+  unfold response
+  rw [processMessageCall_query_of_lt_glamsterdam paid (Nat.le_trans (by decide) opening.active)
+    opening.counter call.caller call.current call.target call.address call.precompiles opening.code
+    call.value (number ▸ opening.positive) (number ▸ opening.fits) call.size call.gas, number]
+
+variable (size : m.calldata.size = 32) (query : (inputWord m.calldata).toNat = q)
+
+include opening call size query
+
+/-- An in-range query returns exactly one word, even when the word is zero. -/
+private theorem response_of_mem (lt : q < block.header.number)
+    (within : block.header.number ≤ q + HISTORY_SERVE_WINDOW) :
+    response body m sub paid = .ok (none, wordBytes
+      (storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS (slot q))) := by
+  rw [Opening.response_eq sub paid opening call]
+  simp [getHash, size, query, lt, within, readResult]
+
+/-- For written ancestors up to 256 blocks old the direct call returns the BLOCKHASH word. -/
+theorem Opening.response_eq_blockHash (written : parent.header.number ≤ q)
+    (lt : q < block.header.number) (recent : block.header.number ≤ q + 256) :
+    response body m sub paid = .ok (none, wordBytes (blockHash hashes block.header.number q)) := by
+  have within : block.header.number ≤ q + HISTORY_SERVE_WINDOW := by
+    unfold HISTORY_SERVE_WINDOW
+    omega
+  obtain ⟨_, stored, answer, -⟩ := opening.written q written lt within
+  rw [response_of_mem sub paid opening call size query lt within, stored, answer recent]
+
+/-- From 257 through 8191 blocks back, the call serves a written hash and BLOCKHASH gives 0. -/
+theorem Opening.response_of_old
+    -- The run wrote the queried number.
+    (written : parent.header.number ≤ q)
+    -- It is outside the BLOCKHASH window.
+    (old : q + 256 < block.header.number)
+    -- The history contract still serves it.
+    (within : block.header.number ≤ q + HISTORY_SERVE_WINDOW) :
+    -- BLOCKHASH gives 0.
+    blockHash hashes block.header.number q = 0 ∧
+      -- The block after the queried block supplied the hash.
+      ∃ hash, ParentHashOn HistoryBlock start chain block q hash ∧
+        -- The call returns that hash in big-endian order.
+        response body m sub paid = .ok (none, wordBytes (U256.fromBeBytes hash)) := by
+  have lt : q < block.header.number := by omega
+  obtain ⟨hash, stored, -, source⟩ := opening.written q written lt within
+  refine ⟨blockHash_of_not_mem (by omega), hash, source, ?_⟩
+  rw [response_of_mem sub paid opening call size query lt within, stored]
+
+/-- During the initial fill an unwritten number in range returns its initial word. -/
+theorem Opening.response_of_unwritten (before : q < parent.header.number)
+    (lt : q < block.header.number) (within : block.header.number ≤ q + HISTORY_SERVE_WINDOW) :
+    response body m sub paid = .ok (none, wordBytes (words start.state (slot q))) := by
+  rw [response_of_mem sub paid opening call size query lt within,
+    opening.unwritten q before lt within]
+
+/-- During activation, an empty slot returns zero while BLOCKHASH reads the ancestor. -/
+theorem Opening.response_during_fill
+    -- The number precedes the first write.
+    (before : q < parent.header.number)
+    -- Its initial slot is empty.
+    (empty : words start.state (slot q) = 0)
+    -- The number is in the BLOCKHASH window.
+    (lt : q < block.header.number) (recent : block.header.number ≤ q + 256) :
+    -- The call succeeds with 32 zero bytes.
+    response body m sub paid = .ok (none, wordBytes 0) ∧
+      -- BLOCKHASH reads the entry even though the contract has no write for it.
+      ∃ hash, hashes.reverse[block.header.number - q - 1]? = some hash ∧
+        blockHash hashes block.header.number q = U256.fromBeBytes hash := by
+  obtain ⟨hash, hit, result, -⟩ := opening.window hashes opening.recent q lt recent
+  refine ⟨?_, hash, hit, result⟩
+  rw [Opening.response_of_unwritten sub paid opening call size query before lt
+    (by unfold HISTORY_SERVE_WINDOW; omega), empty]
+
+/-- A current, future or evicted number gives a revert with no bytes and a zero opcode word. -/
+theorem Opening.revert_of_not_mem
+    (outside : ¬(q < block.header.number ∧ block.header.number ≤ q + HISTORY_SERVE_WINDOW)) :
+    response body m sub paid = .ok (some .revert, .empty) ∧
+    blockHash hashes block.header.number q = 0 := by
+  refine ⟨?_, blockHash_of_not_mem (by unfold HISTORY_SERVE_WINDOW at outside; omega)⟩
+  rw [Opening.response_eq sub paid opening call]
+  simp [getHash, size, query, outside, readResult]
+
+end EthLib.Execution.Blocks.HistoryStorage

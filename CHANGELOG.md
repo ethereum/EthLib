@@ -484,6 +484,16 @@ Not yet released.
   `sumEffectiveBalances_eq` (new, `Consensus/Proofs/HonestProposer.lean`) shows that checking the final sum alone gives the same result, including overflow.
   `getValidatorsCustodyRequirement_perm` (new, same file) shows that the order of the validators changes neither the requirement nor its error.
 
+- In Lean, a direct EIP-2935 read after the opening calls agrees with BLOCKHASH for each written ancestor up to 256 blocks old.
+  `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra until Glamsterdam.
+  It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` and no other nonstatic history calls by the system address.
+  `Opening.response_eq_blockHash` (new, `Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) gives the returned bytes for a direct read in the block environment.
+  The caller sends a 32-byte big-endian block number and at least 5,000 gas.
+  The call must also meet the direct call conditions below.
+  The same file covers older hashes through 8191 blocks, unwritten slots during activation and the revert outside the contract window.
+  Existing theorem statements stay the same.
+  Proofs that unfold `CallGood`, `CreateGood`, `FramesKeepCode` or `BodyApart` may also need to unfold `CallGoodOn`, `CreateGoodOn`, `FramesKeepCodeOn` or `BodyChecks`, respectively.
+
 - In Lean, a direct call before Glamsterdam returns the stored word or reverts with no output as EIP-4788 and EIP-2935 specify ([#7274](https://github.com/ethereum/EthLib/pull/7274)).
   `BeaconRoots.processMessageCall_query_of_lt_glamsterdam` covers beacon roots with at least 5,100 gas.
   `HistoryStorage.processMessageCall_query_of_lt_glamsterdam` covers block hashes with at least 5,000 gas and a current block number in `[1, 2^256)`.
