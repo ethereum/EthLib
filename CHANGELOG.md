@@ -16,6 +16,7 @@ Not yet released.
   If the block's empty node is viable, the stake of these voters must cover its weight, including any proposer boost it receives.
   `ProposalAt.latestNode_full_of_next_slot_votes` (new, same file) shows that the proposer counts each of these votes for the full node or for a node below it.
   `ProposalAt.currentSlot`, `VoteAt.latestNode_at_proposal` and `not_epoch_lt_of_lt_next` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) are now public.
+  `head_eq_full_or_child_of_isAncestor_full` (new, same file) shows that a head above the full node of the previous slot is that node or a child built on it.
   No existing statement changes.
 
 - In Lean, callers can tell when any fork choice store computes a head and which error it returns on failure ([#7374](https://github.com/ethereum/EthLib/pull/7374)).

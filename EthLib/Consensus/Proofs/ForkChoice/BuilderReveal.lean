@@ -853,6 +853,51 @@ private theorem processParentExecutionPayload_applied
   obtain ⟨_, equal, applied⟩ := bind_ok_iff.mp tail
   exact ⟨(ensure_ok_iff.mp equal) ▸ mapError_ok_iff.mp rooted, applied⟩
 
+/-- A head above the full node of the previous slot is either that full node or a direct child.
+
+The child is of the next slot and builds on the parent's payload. -/
+theorem head_eq_full_or_child_of_isAncestor_full
+    -- The store, parent root, next slot, parent and head blocks, and head node.
+    {s : Store preset fork} {r : Root} {next : Slot}
+    {parent headBlock : BeaconBlock preset fork} {head : ForkChoiceNode}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The parent block is stored at `r` and sits one slot before `next`.
+    (found : s.blocks[r]? = some parent) (succ : Uint64.addChecked parent.slot 1 = .ok next)
+    -- The head descends from the full node of `r`.
+    (full : s.isAncestor head { root := r, payloadStatus := .full } = .ok true)
+    -- The head block is stored and sits at or before `next`.
+    (known : s.blocks[head.root]? = some headBlock) (bound : headBlock.slot ≤ next) :
+    -- The head is the full node of `r`.
+    head = { root := r, payloadStatus := .full } ∨
+      -- Or it is a block of slot `next` whose parent is `r`.
+      (headBlock.slot = next ∧ headBlock.parentRoot = r ∧
+        -- That block's bid builds on the parent's payload.
+        (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (parent.body.signedExecutionPayloadBid gloas).message.blockHash) := by
+  obtain ⟨block, read, walk⟩ := (Store.isAncestor_full_iff gloas).mp full
+  obtain rfl : block = parent := Option.some.inj (read.symm.trans found)
+  change s.getAncestor head block.slot = .ok _ at walk
+  have sum := (Uint64.addChecked_ok_iff.mp succ).2
+  rw [UInt64.toNat_one] at sum
+  obtain ⟨start, held, cases⟩ := Store.getAncestor_ok_cases walk
+  have same : start = headBlock := Option.some.inj (held.symm.trans known)
+  subst start
+  rw [UInt64.le_iff_toNat_le] at bound
+  rcases cases with stop | ⟨above, prev, prevHeld, lower, reached⟩
+  · exact .inl (Except.ok.inj ((Store.getAncestor_of_le known stop).symm.trans walk))
+  · rw [UInt64.le_iff_toNat_le] at above
+    rw [UInt64.lt_iff_toNat_lt] at lower
+    have atNext : headBlock.slot = next := UInt64.toNat_inj.mp (by omega)
+    have le : prev.slot ≤ block.slot := UInt64.le_iff_toNat_le.mpr (by omega)
+    rw [Store.getAncestor_of_le prevHeld le] at reached
+    have eq := Except.ok.inj reached
+    have rootEq : headBlock.parentRoot = r := congrArg ForkChoiceNode.root eq
+    have status := congrArg ForkChoiceNode.payloadStatus eq
+    rw [rootEq] at prevHeld
+    obtain rfl : prev = block := Option.some.inj (prevHeld.symm.trans found)
+    exact .inr ⟨atNext, rootEq, (Store.parentPayloadStatus_eq_full_iff gloas).mp status⟩
+
 /-- A head above the full node of the previous slot is either that full node or a direct child. -/
 private theorem vote_head_cases
     -- The store, parent root, next slot, parent and head blocks, head node and attestation fields.
@@ -874,37 +919,20 @@ private theorem vote_head_cases
       (headBlock.slot = next ∧ headBlock.parentRoot = r ∧ data.index = 0 ∧
         (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
           (parent.body.signedExecutionPayloadBid gloas).message.blockHash) := by
-  obtain ⟨block, read, walk⟩ := (Store.isAncestor_full_iff gloas).mp full
-  obtain rfl : block = parent := Option.some.inj (read.symm.trans found)
-  change s.getAncestor head block.slot = .ok _ at walk
-  have sum := (Uint64.addChecked_ok_iff.mp succ).2
-  rw [UInt64.toNat_one] at sum
-  obtain ⟨start, held, cases⟩ := Store.getAncestor_ok_cases walk
-  have same : start = headBlock := Option.some.inj (held.symm.trans known)
-  subst start
-  rw [UInt64.le_iff_toNat_le] at bound
-  rcases cases with stop | ⟨above, prev, prevHeld, lower, reached⟩
-  · have eq := Except.ok.inj ((Store.getAncestor_of_le known stop).symm.trans walk)
-    have different : headBlock.slot ≠ next := by
-      rw [UInt64.le_iff_toNat_le] at stop
-      intro heq
-      rw [heq] at stop
+  rcases head_eq_full_or_child_of_isAncestor_full gloas found succ full known bound with
+    eq | ⟨atNext, rootEq, hash⟩
+  · -- The full node names the parent, which is one slot before `next`.
+    subst eq
+    obtain rfl : headBlock = parent := Option.some.inj (known.symm.trans found)
+    have sum := (Uint64.addChecked_ok_iff.mp succ).2
+    rw [UInt64.toNat_one] at sum
+    have different : headBlock.slot ≠ next := fun heq => by
+      rw [← heq] at sum
       omega
-    rw [eq, attestationDataIndex_of_glamsterdam_of_ne gloas different] at index
-    exact .inl ⟨eq, (Except.ok.inj index).symm⟩
-  · rw [UInt64.le_iff_toNat_le] at above
-    rw [UInt64.lt_iff_toNat_lt] at lower
-    have atNext : headBlock.slot = next := UInt64.toNat_inj.mp (by omega)
-    have le : prev.slot ≤ block.slot := UInt64.le_iff_toNat_le.mpr (by omega)
-    rw [Store.getAncestor_of_le prevHeld le] at reached
-    have eq := Except.ok.inj reached
-    have rootEq : headBlock.parentRoot = r := congrArg ForkChoiceNode.root eq
-    have status := congrArg ForkChoiceNode.payloadStatus eq
-    rw [rootEq] at prevHeld
-    obtain rfl : prev = block := Option.some.inj (prevHeld.symm.trans found)
-    rw [attestationDataIndex_of_glamsterdam_of_eq gloas atNext] at index
-    exact .inr ⟨atNext, rootEq, (Except.ok.inj index).symm,
-      (Store.parentPayloadStatus_eq_full_iff gloas).mp status⟩
+    rw [attestationDataIndex_of_glamsterdam_of_ne gloas different] at index
+    exact .inl ⟨rfl, (Except.ok.inj index).symm⟩
+  · rw [attestationDataIndex_of_glamsterdam_of_eq gloas atNext] at index
+    exact .inr ⟨atNext, rootEq, (Except.ok.inj index).symm, hash⟩
 
 end Helpers
 

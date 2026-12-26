@@ -11,7 +11,9 @@ Take a block with a timely payload, and honest voters of the next slot whose hea
 
 Whatever the proposer of that slot does, their votes support the block's full node or a child of it.
 
-If they cover the weight of the empty node, an honest proposer above the block keeps the payload.
+Take also an honest proposer two slots after the block whose head goes through it.
+
+If the votes cover the weight of the empty node, that proposer keeps the payload.
 
 [EIP-7732] states builder reveal safety under "Fork choice".
 
@@ -163,9 +165,9 @@ theorem ProposalAt.latestNode_full_of_next_slot_votes
 
 /-- A timely payload is in the chain of an honest proposal two slots after its block.
 
-This holds whatever the proposer of the slot between does.
-
 The heads of the proposer and of the honest voters of the slot between must go through the block.
+
+Beyond these heads, no premise constrains the proposer of the slot between.
 
 These voters' stake must cover the weight of the viable empty node, including any boost. -/
 theorem ProposalAt.payload_included_of_next_slot_votes
@@ -186,7 +188,7 @@ theorem ProposalAt.payload_included_of_next_slot_votes
     -- The stakes are those in the proposer's justified state.
     --
     -- A boost at this event names a block of the proposal slot, not of the slot between.
-    (light : let s := (e.world n).state v
+    (margin : let s := (e.world n).state v
       ∀ state nodes, s.checkpointState s.justifiedCheckpoint = .ok state →
       s.getFilteredNodeTree config = .ok nodes →
       { root, payloadStatus := .empty } ∈ nodes → ∀ lower : s.ParentsBelow,
@@ -224,7 +226,7 @@ theorem ProposalAt.payload_included_of_next_slot_votes
     proposal.currentSlot (UInt64.ne_of_lt (UInt64.lt_iff_toNat_lt.mpr (by omega)))
     stateOk tree fullIn (by
       intro emptyIn
-      refine (light state nodes stateOk tree emptyIn lower).trans ?_
+      refine (margin state nodes stateOk tree emptyIn lower).trans ?_
       rw [weight_withBoost]
       refine Nat.le_trans ?_ (Nat.le_add_right _ _)
       apply stake_mono
@@ -239,30 +241,15 @@ theorem ProposalAt.payload_included_of_next_slot_votes
   obtain ⟨h, b, _, _, read, held, earlier, -⟩ := proposal.names
   obtain rfl : h = head := Except.ok.inj (read.symm.trans headOk)
   obtain rfl : b = parent := Option.some.inj (held.symm.trans (headRoot ▸ parentFound))
+  -- The head is the full node of the block, or a child of slot `voted` that builds on it.
   rw [UInt64.lt_iff_toNat_lt] at earlier
-  -- The walk from the head to the full node of the block takes at most one step.
-  obtain ⟨reached, reachedFound, walk⟩ := (Store.isAncestor_full_iff gloas).mp full
-  obtain rfl : block = reached := Option.some.inj (found.symm.trans reachedFound)
-  obtain ⟨from', fromFound, cases⟩ := Store.getAncestor_ok_cases walk
-  obtain rfl : from' = b := Option.some.inj (fromFound.symm.trans held)
-  rcases cases with stop | ⟨above, prev, prevFound, under, rest⟩
+  rcases head_eq_full_or_child_of_isAncestor_full gloas found votedOk full held
+      (UInt64.le_iff_toNat_le.mpr (by omega)) with rfl | ⟨atVoted, rootEq, hash⟩
   · -- The head is the full node itself, so the bid builds on the payload.
-    have same := Except.ok.inj ((Store.getAncestor_of_le held stop).symm.trans walk)
-    subst same
     rw [← headRoot, found, Option.some.injEq] at parentFound
     subst parentFound
     exact .inl ⟨headRoot.symm, (Store.parentPayloadStatus_eq_full_iff gloas).mp status⟩
   · -- The head is a block of the slot between, and its parent node is the full node.
-    rw [UInt64.le_iff_toNat_le] at above
-    rw [UInt64.lt_iff_toNat_lt] at under
-    have atVoted : from'.slot = voted := UInt64.toNat_inj.mp (by omega)
-    rw [Store.getAncestor_of_le prevFound (UInt64.le_iff_toNat_le.mpr (by omega))] at rest
-    have eq := Except.ok.inj rest
-    have rootEq : from'.parentRoot = root := congrArg ForkChoiceNode.root eq
-    have onFull := congrArg ForkChoiceNode.payloadStatus eq
-    rw [rootEq] at prevFound
-    obtain rfl : prev = block := Option.some.inj (prevFound.symm.trans found)
-    exact .inr ⟨from', parentFound, atVoted, rootEq,
-      (Store.parentPayloadStatus_eq_full_iff gloas).mp onFull⟩
+    exact .inr ⟨b, headRoot ▸ held, atVoted, rootEq, hash⟩
 
 end EthLib.Consensus.Models.Network
