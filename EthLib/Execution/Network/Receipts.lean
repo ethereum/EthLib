@@ -390,4 +390,23 @@ def servesReceipts (version : EthVersion) (stored : Hash32 → Option (List Item
   -- That size depends on the encoding of the whole message, so the rule on the message checks it.
   else servesReceiptsFrom stored lastIncomplete firstIndex hashes lists
 
+/-- Split a list at a prefix that fits, by bisection, for a list of blocks or of receipts.
+
+The caller supplies a prefix that fits or is empty, and items that overflow when all appended.
+
+The prefix kept is then empty or fits, and the first item left out would overflow it. -/
+def splitReceiptPrefix {α : Type} (tooLarge : List α → Bool) (before rest : List α) :
+    List α × List α :=
+  if rest.length ≤ 1 then (before, rest)
+  else
+    -- Bisect the remaining lists or receipts to avoid encoding every prefix.
+    let n := rest.length / 2
+    let more := before ++ rest.take n
+    if tooLarge more then
+      let (left, right) := splitReceiptPrefix tooLarge before (rest.take n)
+      (left, right ++ rest.drop n)
+    else splitReceiptPrefix tooLarge more (rest.drop n)
+termination_by rest.length
+decreasing_by all_goals simp only [List.length_take, List.length_drop]; omega
+
 end EthLib.Execution.Network

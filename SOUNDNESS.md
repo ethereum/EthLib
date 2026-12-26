@@ -5473,6 +5473,29 @@ The rule does not bound the size of the response itself, which is a limit of the
 `receiptsResponse_of_fits` states that a set flag fails when that message fits in 10 MiB, and `receiptsResponse_serveReceipts` that, from eth/70, every prefix of the complete answer passes with the flag clear.
 A cut last list may be empty, and a first index past the end of the first list leaves that list empty; the sources say nothing of either case.
 
+From eth/70, `Message.boundedReceipts` (`Execution/Network/Message.lean`) builds a size-limited answer.
+The answer passes the rule and encodes to at most `RECEIPTS_SIZE_LIMIT` bytes (`receiptsResponse_boundedReceipts` and `encode_boundedReceipts`, `Execution/Proofs/Network/Message.lean`).
+The size is the one that the rule measures: the request ID, the flag and the RLP list prefixes.
+It is measured before Snappy compression and without the message ID, which is EthLib's reading of [Message Encoding](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-encoding) in `rlpx.md`.
+A complete answer that fits goes out whole with the flag clear, even at exactly 10 MiB (`boundedReceipts_of_fits`).
+An answer with the flag clear stops before a block only when that block, cut to its first receipt, would take it past 10 MiB (`boundedReceipts_stop`).
+A cut list stops only where its first missing receipt would take the answer past 10 MiB (`boundedReceipts_cut`).
+[Receipts (0x10)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10) recommends a soft limit of 2 MiB for the response, and the constructor leaves it to the caller.
+The caller can send a shorter prefix of whole lists with the flag clear (`receiptsResponse_serveReceipts`).
+
+A receipt too large to fit even alone ends the answer before its block with the flag clear, as for a block the node does not have.
+The sources say nothing of this case, so it is EthLib's choice.
+The [Rationale of EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#rationale) says that, under the gas cap of EIP-7825, "a transaction can produce at most 16777216/8 = 2MiB of log data".
+
+A set flag from the constructor means the last list contains at least one receipt (`boundedReceipts_part_ne_nil`) and lacks at least one.
+The next request skips the whole blocks and advances the index of the last block by the number of receipts sent for it.
+If the cut list is the first requested block, the receipts sent add to the original index; otherwise the count starts at 0.
+With the same stored lists, the next request starts at the missing tail and keeps all later available lists (`boundedReceipts_resume`).
+If the next receipt fits alone in the new answer, the constructor sends it (`boundedReceipts_progress`).
+For one stored block, `boundedReceipts_reconstruct` shows that a finite sequence of answers recovers the requested suffix in order.
+Each remaining receipt must fit alone with the request ID chosen for its index.
+The 10 MiB limit does not bound the memory used to encode candidate answers.
+
 `receiveReceiptsPart` (`Execution/Network/Receipts.lean`) is the side of the node that asks for a list in parts.
 It holds the receipts of a block received so far, each with the size of its encoding in the answer, and adds each new part after them.
 The sizes are those that `receiptSizes` reads from the answer, and the rule trusts them, as `checkPartialReceipts` does.

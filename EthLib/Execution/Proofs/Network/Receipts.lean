@@ -942,4 +942,91 @@ theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
   exact receiveReceiptsPart_held_of_servesReceipts hv (held := [])
     hstored sized checked List.nil_prefix (by simp) partSized one
 
+/-- Splitting keeps the order and stops where the next item would overflow the answer. -/
+theorem splitReceiptPrefix_spec {α : Type} {tooLarge : List α → Bool} {before rest : List α}
+    -- The initial prefix fits or is empty.
+    (small : before = [] ∨ tooLarge before = false)
+    -- The full extension would overflow.
+    (large : tooLarge (before ++ rest) = true) :
+    -- Keep the prefix on the left and the remaining items on the right.
+    let (left, right) := splitReceiptPrefix tooLarge before rest
+    -- The two parts recover all the items.
+    before ++ rest = left ++ right ∧
+    -- The prefix returned is empty or fits.
+    (left = [] ∨ tooLarge left = false) ∧
+    -- With items to add, the first one left out would exceed the limit.
+    (rest ≠ [] → ∃ x xs, right = x :: xs ∧ tooLarge (left ++ [x]) = true) := by
+  induction before, rest using splitReceiptPrefix.induct tooLarge with
+  | case1 before rest h =>
+    rw [splitReceiptPrefix, ite_eq_left h]
+    refine ⟨rfl, small, ?_⟩
+    match rest with
+    | [] => exact fun hn => absurd rfl hn
+    | [x] => exact fun _ => ⟨x, [], rfl, large⟩
+    | x :: y :: xs => simp at h
+  | case2 before rest h n more over left right splitEq ih =>
+    rw [splitReceiptPrefix, ite_eq_right h]
+    dsimp only
+    rw [ite_eq_left over, splitEq]
+    -- The right half stays after the items left out of the left half.
+    rw [splitEq] at ih
+    obtain ⟨eq, fits, next⟩ := ih small over
+    have ne : rest.take n ≠ [] := by
+      simp only [List.ne_nil_iff_length_pos, List.length_take, n]
+      omega
+    obtain ⟨x, xs, hx, overflow⟩ := next ne
+    refine ⟨?_, fits, fun _ => ⟨x, xs ++ rest.drop n, ?_, overflow⟩⟩
+    · rw [← List.append_assoc, ← eq, List.append_assoc, List.take_append_drop]
+    · rw [hx, List.cons_append]
+  | case3 before rest h n more fit ih =>
+    rw [splitReceiptPrefix, ite_eq_right h]
+    dsimp only
+    rw [ite_eq_right fit]
+    have eq : more ++ rest.drop n = before ++ rest := by
+      unfold more
+      rw [List.append_assoc, List.take_append_drop]
+    obtain ⟨parts, fits, next⟩ := ih (.inr (Bool.eq_false_iff.mpr fit)) (eq.symm ▸ large)
+    refine ⟨eq.symm.trans parts, fits, fun _ => next ?_⟩
+    simp only [List.ne_nil_iff_length_pos, List.length_drop, n]
+    omega
+
+/-- After whole lists, resume at the next hash, keeping the first index only for the first hash. -/
+theorem serveReceipts_drop {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    {hashes : List Hash32} {before rest : List (List Item)}
+    (served : serveReceipts stored firstIndex hashes = before ++ rest) :
+    serveReceipts stored (if before.isEmpty then firstIndex else 0) (hashes.drop before.length) =
+      rest := by
+  induction before generalizing firstIndex hashes with
+  | nil => simpa using served
+  | cons list before ih =>
+    cases hashes with
+    | nil => simp [serveReceipts] at served
+    | cons hash hashes =>
+      cases hs : stored hash with
+      | none => simp [serveReceipts, hs] at served
+      | some full =>
+        simp only [serveReceipts, hs, List.cons_append, List.cons.injEq] at served
+        simpa using ih served.2
+
+/-- After a cut, the next request starts at the missing tail and keeps all later lists. -/
+theorem serveReceipts_resume {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
+    -- The request and the lists on either side of the cut.
+    {hashes : List Hash32} {before rest : List (List Item)} {part missing : List Item}
+    -- The complete answer has the part followed by the missing receipts in one block.
+    (served : serveReceipts stored firstIndex hashes = before ++ (part ++ missing) :: rest) :
+    -- Skip only whole blocks and advance the index by exactly the part sent.
+    serveReceipts stored ((if before.isEmpty then firstIndex else 0) + part.length)
+      (hashes.drop before.length) = missing :: rest := by
+  have h := serveReceipts_drop served
+  generalize hashes.drop before.length = remaining at h ⊢
+  cases remaining with
+  | nil => simp [serveReceipts] at h
+  | cons hash hashes =>
+    cases hs : stored hash with
+    | none => simp [serveReceipts, hs] at h
+    | some full =>
+      simp only [serveReceipts, hs, List.cons.injEq] at h ⊢
+      rw [← List.drop_drop, h.1, List.drop_left]
+      exact ⟨rfl, h.2⟩
+
 end EthLib.Execution.Network

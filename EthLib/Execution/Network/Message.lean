@@ -423,6 +423,37 @@ def receiptsResponse (version : EthVersion) (stored : Hash32 → Option (List It
         (receipts j (some false) (serveReceipts stored firstIndex (hashes.take lists.length))))
   | _, _ => false
 
+/-- Build a Receipts answer of at most 10 MiB for the request fields of eth/70.
+
+The answer always carries the flag of eth/70, so it is an answer from eth/70 only.
+
+[Receipts (0x10)][eth] sets the flag only when the last list would overflow 10 MiB.
+
+The 2 MiB soft limit of that section is left to the caller.
+
+[EIP-7975, Specification][eip] adds the first index and the flag.
+
+[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
+
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10 -/
+def boundedReceipts (stored : Hash32 → Option (List Item)) (i : UInt64)
+    (firstIndex : Nat) (hashes : List Hash32) : Message :=
+  let wanted := serveReceipts stored firstIndex hashes
+  -- Measure the message as the rule does, with the request ID and the flag.
+  let tooLarge := fun lists => overflows (receipts i (some false) lists)
+  if tooLarge wanted then
+    -- Stop at the first block that would push the answer past 10 MiB.
+    let (before, rest) := splitReceiptPrefix tooLarge [] wanted
+    match rest with
+    | [] => receipts i (some false) before
+    | last :: _ =>
+      -- Both flag values take one byte, so the same size test applies to a partial list.
+      let (part, _) := splitReceiptPrefix (fun p => tooLarge (before ++ [p])) [] last
+      -- If no receipt fits, end before the block and leave the flag clear.
+      if part.isEmpty then receipts i (some false) before
+      else receipts i (some true) (before ++ [part])
+  else receipts i (some false) wanted
+
 end Message
 
 end EthLib.Execution.Network
