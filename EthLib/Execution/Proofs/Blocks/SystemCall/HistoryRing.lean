@@ -70,16 +70,22 @@ private theorem hoare_frame
     -- The message, the state and the substate of the frame.
     {message : Message fork}
     {state : TransactionState} {substate : Substate}
-    -- The contract holds its code and its storage is a ring.
-    (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring state)
+    -- The contract holds its code and its storage meets the invariant.
+    {Inv : (Bytes32 → U256) → Prop}
+    (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Inv state)
+    -- A nonstatic call by the system address must preserve the invariant on a write.
+    (write : message.caller = SYSTEM_ADDRESS → message.isStatic = false →
+      ∀ {tx number word}, WritesStorage HISTORY_STORAGE_ADDRESS
+        (fun s => if s = setKey number then word else storageOf state HISTORY_STORAGE_ADDRESS s)
+        state tx → GoodAt HISTORY_STORAGE_ADDRESS CODE Inv tx)
     -- The frame runs at the address of the contract, with gas `g`.
     (hat : message.currentTarget = HISTORY_STORAGE_ADDRESS) {g : Nat}
     -- The gas is at least 30,000 times the storage gas factor of the fork.
     (hg : 30000 * storageGasScale fork ≤ g) :
     -- From the start of the code, the steps from gas-monotone frames reach a frame `z`.
     HoareG fork (At CODE message 0 [] .empty g state substate .empty) fun z =>
-      -- The frame `z` has stopped with the code and the ring kept, or `z` is stuck.
-      (z.running = false ∧ GoodAt HISTORY_STORAGE_ADDRESS CODE Ring z.state) ∨ Stuck z := by
+      -- The frame `z` has stopped with the code and invariant kept, or `z` is stuck.
+      (z.running = false ∧ GoodAt HISTORY_STORAGE_ADDRESS CODE Inv z.state) ∨ Stuck z := by
   have hscale := one_le_storageGasScale fork
   -- The account of the contract exists, since it holds code.
   have hacc : (state.getAccountOptional message.currentTarget).isSome = true := by
@@ -95,7 +101,7 @@ private theorem hoare_frame
     · cases hstatic : message.isStatic
       · -- A call from the system address writes the slot of the parent number.
         refine Triple.consequence (specG_set hfork hcaller hstatic hacc hbound hg) (fun _ h => h)
-          fun _ h => .inl ⟨h.1, goodAt_of_writesStorage good (hat ▸ h.2.2.2)⟩
+          fun _ h => .inl ⟨h.1, write hcaller hstatic (hat ▸ h.2.2.2)⟩
       · -- A static call from the system address is stuck at SSTORE.
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]
@@ -112,7 +118,7 @@ private theorem hoare_frame
     have stuck : ∀ {pc : Nat} {stack : List U256} {g' : Nat}, (hlt : pc < CODE.size) →
         CODE[pc] = 0x43 →
         HoareG fork (At CODE message pc stack .empty g' state substate .empty) fun z =>
-          (z.running = false ∧ GoodAt HISTORY_STORAGE_ADDRESS CODE Ring z.state) ∨ Stuck z :=
+          (z.running = false ∧ GoodAt HISTORY_STORAGE_ADDRESS CODE Inv z.state) ∨ Stuck z :=
       fun hlt hbyte => Triple.consequence (number_stuck hlt hbyte hbig) (fun _ h => h)
         fun _ h => .inr h
     by_cases hcaller : message.caller = SYSTEM_ADDRESS
@@ -143,19 +149,52 @@ theorem codeHyp_CODE : CodeHyp CODE where
     decide +kernel
   noDelegate := delegatedAddress_CODE
 
-/-- From Shapella, each call that runs the code keeps the ring, under any lawful gas meter. -/
-theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
-    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Meter Ring := by
-  intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
+/-- An invariant holds through calls whose writes preserve it under the frame predicate. -/
+private theorem frames_of_writes
+    -- The gas meter, the storage invariant and the predicate on the frames of the run.
+    {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Meter → Prop}
+    -- The code hash differs from the empty code hash, and the code names no delegate.
+    (hyp : CodeHyp CODE)
+    -- The code uses PUSH0.
+    (hfork : .shapella ≤ fork)
+    -- A write from a frame that meets the predicate keeps the invariant.
+    (write : ∀ e, P e → e.message.currentTarget = HISTORY_STORAGE_ADDRESS →
+      GoodAt HISTORY_STORAGE_ADDRESS CODE Inv e.state →
+      e.message.caller = SYSTEM_ADDRESS → e.message.isStatic = false →
+      ∀ {tx number word}, WritesStorage HISTORY_STORAGE_ADDRESS
+        (fun s => if s = setKey number then word else storageOf e.state HISTORY_STORAGE_ADDRESS s)
+        e.state tx → GoodAt HISTORY_STORAGE_ADDRESS CODE Inv tx) :
+    -- A call that runs the code keeps the invariant.
+    FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Meter Inv P := by
+  intro bound runChild _ message state substate meter after within hat hcode _ _ good all hrun herr
   refine (runFrame_of_hoareG (B := 30000 * storageGasScale fork)
-    (Q := fun t _ _ => GoodAt HISTORY_STORAGE_ADDRESS CODE Ring t)
+    (Q := fun t _ _ => GoodAt HISTORY_STORAGE_ADDRESS CODE Inv t)
     within supportedCode_CODE hcode ?_ hrun herr).2
   intro g hg
-  refine Triple.consequence (hoare_frame hyp hfork good hat hg) (fun _ h => h) ?_
+  refine Triple.consequence (hoare_frame hyp hfork good
+    (write _ (all _ (.here _)) hat good) hat hg) (fun _ h => h) ?_
   rintro z (⟨stopped, kept⟩ | stuck)
   · exact .inl ⟨stopped, fun _ => kept⟩
   · exact .inr stuck
+
+/-- From Shapella, each call that runs the code keeps the ring, under any lawful gas meter. -/
+theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
+    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Meter Ring :=
+  frames_of_writes hyp hfork fun _ _ _ good _ _ => goodAt_of_writesStorage good
+
+/-- The frame cannot take the nonstatic write path at the history address. -/
+def NoSystemWrite (e : Evm fork Nat) : Prop :=
+  e.message.currentTarget = HISTORY_STORAGE_ADDRESS →
+    e.message.caller = SYSTEM_ADDRESS → e.message.isStatic ≠ false
+
+/-- Without a privileged write, the code preserves any invariant of its storage. -/
+theorem framesKeepCode_of_noSystemWrite {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Nat → Prop}
+    (hfork : .shapella ≤ fork) (noSystemWrite : ∀ e, P e → NoSystemWrite e) :
+    FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Nat Inv P :=
+  frames_of_writes codeHyp_CODE hfork fun e he hat _ caller static =>
+    (noSystemWrite e he hat caller static).elim
 
 /-- From Cancun onward, the ring holds in every state that a chain reaches.
 

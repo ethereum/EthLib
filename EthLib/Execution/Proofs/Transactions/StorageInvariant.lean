@@ -220,6 +220,84 @@ def TransactionApartWith (env : BlockEnvironment fork) (block : State.BlockState
   (∀ auth ∈ tx.authorizations, ¬Collides code (delegationCode auth)) ∧
     TransactionAll Meter (fun reached => ¬Collides code reached.output) env block included tx out
 
+/-- A message keeps the invariant under a predicate on the frames it reaches. -/
+theorem goodAt_processMessageCall_of_all
+    -- The code has a hash other than that of the empty code, and names no delegate.
+    (hyp : CodeHyp code)
+    -- Each call that runs the code keeps the invariant when its frames meet the predicate.
+    {P : Evm fork Meter → Prop}
+    (frames : FramesKeepCodeOn address code fork Meter Inv P)
+    -- The predicate excludes a collision at each frame.
+    (safe : ∀ r, P r → ¬Collides code r.output)
+    -- Take the chain, the message, the state, the substate, the authorizations and the output.
+    {chainId : Nat}
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- A call runs at its recipient, as the message of a transaction and a system call do.
+    (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    -- A creation runs the code of no account.
+    (creates : message.target = none → message.codeAddress = none)
+    -- The message call gives `output`.
+    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok output)
+    -- The authorizations set no code that collides.
+    (auth : ∀ a ∈ auths, ¬Collides code (delegationCode a))
+    -- Each frame of the message meets the predicate.
+    (all : CallAll P chainId message state substate auths paid)
+    -- Before the message, the account holds `code` and its storage meets the invariant.
+    (good : GoodAt address code Inv state)
+    -- The transaction has not created the account at `address`.
+    (fresh : address ∉ state.createdAccounts) :
+    -- After the message, the account holds `code` and its storage meets the invariant.
+    GoodAt address code Inv output.state ∧
+      -- The account at `address` is still not created by the transaction.
+      address ∉ output.state.createdAccounts := by
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
+  · -- A halt before the first frame keeps the state, up to its reads.
+    rw [hs]
+    exact ⟨good.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl), fresh⟩
+  obtain ⟨keeps, runs, hcodeAddress⟩ := prepareFirstFrame_keepsAt hyp recipient auth hfirst
+  -- No frame of the run of the first frame outputs a code that collides.
+  have far := all first hfirst
+  unfold FirstFrame.start at far
+  rw [(substate_prepareFirstFrame hfirst).2.2.1] at far
+  have good1 : GoodAt address code Inv first.state := good.of_keepsAt keeps
+  -- The account holds code, so a message never creates it.
+  have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
+    rw [good1.1.1]
+    exact hyp.hash_ne
+  have fresh1 : address ∉ first.state.createdAccounts := by
+    rw [createdAccounts_prepareFirstFrame hfirst]
+    exact fresh
+  have runs1 := runs good.1
+  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, hsome, evm, _, hrun, hs⟩
+  · -- A creation goes to an address without code.
+    have hne : first.message.currentTarget ≠ address := fun hat =>
+      absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
+    -- The first frame of a creation starts at an address with nonce 0.
+    have guard : (first.state.getAccount first.message.currentTarget).nonce ≠
+        State.MAX_NONCE := by
+      rw [prepareFirstFrame_create_nonce hnone hfirst]
+      decide
+    have fr := createsFresh_processCreateMessage guard hrun
+    rw [hnone] at far
+    rw [hs, state_ofFrame]
+    refine ⟨((goodAt_processMessage_induction_of_reachesAll hyp frames safe first.message.gas).2
+      _ _ _ _ _ rfl _ hrun).2.2 far
+      ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
+    rcases fr.fresh address mem fresh1 with h0 | h0
+    · exact hcode1 h0.2
+    · exact hne h0.symm
+  · have fr := createsFresh_processMessage hrun
+    rw [hsome] at far
+    rw [hs, state_ofFrame]
+    refine ⟨((goodAt_processMessage_induction_of_reachesAll hyp frames safe first.message.gas).1
+      _ _ _ _ _ rfl _ hrun).2.2.2 far good1 runs1, fun mem => ?_⟩
+    rcases fr.fresh address mem fresh1 with h0 | h0
+    · exact hcode1 h0.2
+    · exact h0.elim
+
 /-- The message of a transaction keeps the invariant and the account at `address`. -/
 theorem goodAt_processMessageCall
     -- The code has a hash other than that of the empty code, and names no delegate.
@@ -246,77 +324,47 @@ theorem goodAt_processMessageCall
     -- After the message, the account holds `code` and its storage meets the invariant.
     GoodAt address code Inv output.state ∧
       -- The account at `address` is still not created by the transaction.
-      address ∉ output.state.createdAccounts := by
-  rcases processMessageCall_ok_cases h with
-    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
-  · -- A halt before the first frame keeps the state, up to its reads.
-    rw [hs]
-    exact ⟨good.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl), fresh⟩
-  obtain ⟨keeps, runs, hcodeAddress⟩ := prepareFirstFrame_keepsAt hyp recipient apart.1 hfirst
-  -- No frame of the run of the first frame outputs a code that collides.
-  have far := apart.2 first hfirst
-  unfold FirstFrame.start at far
-  rw [(substate_prepareFirstFrame hfirst).2.2.1] at far
-  have good1 : GoodAt address code Inv first.state := good.of_keepsAt keeps
-  -- The account holds code, so a message never creates it.
-  have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
-    rw [good1.1.1]
-    exact hyp.hash_ne
-  have fresh1 : address ∉ first.state.createdAccounts := by
-    rw [createdAccounts_prepareFirstFrame hfirst]
-    exact fresh
-  have runs1 := runs good.1
-  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, hsome, evm, _, hrun, hs⟩
-  · -- A creation goes to an address without code.
-    have hne : first.message.currentTarget ≠ address := fun hat =>
-      absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
-    -- The first frame of a creation starts at an address with nonce 0.
-    have guard : (first.state.getAccount first.message.currentTarget).nonce ≠
-        State.MAX_NONCE := by
-      rw [prepareFirstFrame_create_nonce hnone hfirst]
-      decide
-    have fr := createsFresh_processCreateMessage guard hrun
-    rw [hnone] at far
-    rw [hs, state_ofFrame]
-    refine ⟨goodAt_processCreateMessage hyp frames hrun far
-      ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
-    rcases fr.fresh address mem fresh1 with h0 | h0
-    · exact hcode1 h0.2
-    · exact hne h0.symm
-  · have fr := createsFresh_processMessage hrun
-    rw [hsome] at far
-    rw [hs, state_ofFrame]
-    refine ⟨goodAt_processMessage hyp frames hrun far good1 runs1, fun mem => ?_⟩
-    rcases fr.fresh address mem fresh1 with h0 | h0
-    · exact hcode1 h0.2
-    · exact h0.elim
+      address ∉ output.state.createdAccounts :=
+  goodAt_processMessageCall_of_all hyp frames (fun _ h => h) recipient creates h
+    apart.1 apart.2 good fresh
 
-/-- From Cancun, a transaction keeps the invariant and the account at `address`.
-
-Each call that runs `code` at `address` must keep them.
-
-It runs with the gas meter `Meter`, and outputs or sets no code that collides with `code`. -/
-theorem goodAt_runTransaction (hyp : CodeHyp code)
-    (frames : FramesKeepCode address code fork Meter Inv) (hfork : .dencun ≤ fork)
+/-- A transaction keeps the invariant under a predicate on the frames it reaches. -/
+theorem goodAt_runTransaction_of_all
+    -- The code has a hash other than that of the empty code and names no delegate.
+    (hyp : CodeHyp code)
+    -- Calls that run this code keep the invariant when their frames meet the predicate.
+    {P : Evm fork Meter → Prop}
+    (frames : FramesKeepCodeOn address code fork Meter Inv P)
+    -- The predicate excludes a collision at each frame.
+    (safe : ∀ r, P r → ¬Collides code r.output)
+    -- From Cancun, the transaction deletes only accounts it created.
+    (hfork : .dencun ≤ fork)
+    -- The environment, block, inclusion, transaction and output.
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
     {tx : Transaction} {out : TransactionOutput}
+    -- The transaction succeeds.
     (h : runTransaction Meter env block included tx = .ok out)
-    (apart : TransactionApartWith Meter code env block included tx out)
-    (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
+    -- The authorizations set no code that collides.
+    (auth : ∀ a ∈ tx.authorizations, ¬Collides code (delegationCode a))
+    -- All its frames meet the predicate.
+    (all : TransactionAll Meter P env block included tx out)
+    -- The account has the code and meets the invariant before the transaction.
+    (good : GoodAt address code Inv (.ofBlock block)) :
+    -- The account still has both after the transaction.
+    GoodAt address code Inv out.state := by
   obtain ⟨target, bought, message, output, settled, htarget, hbought, hmessage, houtput, hsettle,
     hdelete, same⟩ := runTransaction_deletes_created hfork h
   let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
   -- The run of the message is the one that the hypothesis names.
-  have far : CallApart (Meter := Meter) code env.chainId.toNat
+  have far : CallAll P env.chainId.toNat
       msg bought
       (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
       (paidWrites included.sender target tx) := by
-    refine ⟨apart.1, ?_⟩
     obtain ⟨target', bought', message', output', settled', run⟩ := runTransaction_eq_ok h
     obtain rfl : target' = target := Except.ok.inj (run.1.symm.trans htarget)
     obtain rfl : bought' = bought := Except.ok.inj (run.2.1.symm.trans hbought)
     obtain rfl : message' = message := Except.ok.inj (run.2.2.1.symm.trans hmessage)
-    exact apart.2 run
+    exact all run
   -- The message of a transaction runs at its recipient.
   have recipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
     recipient_of_transactionMessage (message := message) htarget hmessage
@@ -330,7 +378,7 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
   have creates : msg.target = none → msg.codeAddress = none :=
     codeAddress_transactionMessage (message := message) hmessage
   obtain ⟨good2, fresh2⟩ :=
-    goodAt_processMessageCall hyp frames recipient creates houtput far good1 fresh
+    goodAt_processMessageCall_of_all hyp frames safe recipient creates houtput auth far good1 fresh
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)
   -- From Cancun, the deletions change only accounts that the transaction created.
   have hout := same address (by
@@ -342,6 +390,20 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
   refine ⟨⟨by rw [hacc]; exact hhash, (getCode_deleteAccounts hdelete _).trans hcode⟩, ?_⟩
   rw [show out.state.getStorage address = settled.getStorage address from funext hout.2.1]
   exact hinv
+
+/-- From Cancun, a transaction keeps the invariant and the account at `address`.
+
+Each call that runs `code` at `address` must keep them.
+
+It runs with the gas meter `Meter`, and outputs or sets no code that collides with `code`. -/
+theorem goodAt_runTransaction (hyp : CodeHyp code)
+    (frames : FramesKeepCode address code fork Meter Inv) (hfork : .dencun ≤ fork)
+    {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
+    {tx : Transaction} {out : TransactionOutput}
+    (h : runTransaction Meter env block included tx = .ok out)
+    (apart : TransactionApartWith Meter code env block included tx out)
+    (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state :=
+  goodAt_runTransaction_of_all hyp frames (fun _ h => h) hfork h apart.1 apart.2 good
 
 variable (code) in
 /-- A transaction outputs or sets no code that collides with `code`.

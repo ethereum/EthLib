@@ -334,6 +334,16 @@ def GoodAt (Inv : (Bytes32 → U256) → Prop) (tx : TransactionState) : Prop :=
 def RunsCode (message : Message fork) : Prop :=
   message.currentTarget = address → message.code = code ∧ message.target ≠ none
 
+/-- The guarantee for a call when every frame it reaches meets a predicate. -/
+def CallGoodOn (Inv : (Bytes32 → U256) → Prop)
+    (P : Evm fork Meter → Prop) (message : Message fork)
+    (state : TransactionState) (substate : Substate) (meter : Meter)
+    (ended : Evm fork Meter) : Prop :=
+  ended.message = message ∧ ended.state.blockState = state.blockState ∧
+    (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
+    (ReachesAll P (.call message state substate meter) → GoodAt address code Inv state →
+      RunsCode address code message → GoodAt address code Inv ended.state)
+
 /-- What a call keeps: its message, the block, and the invariant when it may run there.
 
 It also has a certificate of its run.
@@ -342,10 +352,19 @@ It keeps the invariant only when no frame of its run outputs a code that collide
 def CallGood (Inv : (Bytes32 → U256) → Prop) (message : Message fork)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (ended : Evm fork Meter) : Prop :=
-  ended.message = message ∧ ended.state.blockState = state.blockState ∧
-    (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
-    (NoCollision code (.call message state substate meter) → GoodAt address code Inv state →
-      RunsCode address code message → GoodAt address code Inv ended.state)
+  CallGoodOn address code Inv (fun r => ¬Collides code r.output)
+    message state substate meter ended
+
+/-- The guarantee for a creation when every frame it reaches meets a predicate. -/
+def CreateGoodOn (Inv : (Bytes32 → U256) → Prop)
+    (P : Evm fork Meter → Prop) (message : Message fork)
+    (state : TransactionState) (substate : Substate) (meter : Meter)
+    (ended : Evm fork Meter) : Prop :=
+  ended.state.blockState = state.blockState ∧
+    (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
+    (ReachesAll P (.create message state substate meter) → message.codeAddress = none →
+      GoodAt address code Inv state → message.currentTarget ≠ address →
+      GoodAt address code Inv ended.state)
 
 /-- What a creation keeps: the block, and the invariant when it goes to another address.
 
@@ -357,11 +376,29 @@ It must run the code of no account, as every creation does. -/
 def CreateGood (Inv : (Bytes32 → U256) → Prop) (message : Message fork)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (ended : Evm fork Meter) : Prop :=
-  ended.state.blockState = state.blockState ∧
-    (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
-    (NoCollision code (.create message state substate meter) → message.codeAddress = none →
-      GoodAt address code Inv state → message.currentTarget ≠ address →
-      GoodAt address code Inv ended.state)
+  CreateGoodOn address code Inv (fun r => ¬Collides code r.output)
+    message state substate meter ended
+
+/-- Calls of the code keep the invariant when each frame they reach meets a predicate. -/
+def FramesKeepCodeOn (fork : Fork) (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
+    (Inv : (Bytes32 → U256) → Prop)
+    (P : Evm fork Meter → Prop) : Prop :=
+  ∀ {bound : Nat} {runChild : MessageRunner fork Meter bound},
+    RunnerEnsures (ChildRelByKind (CallGoodOn address code Inv P) (CreateGoodOn address code Inv P))
+      runChild →
+    -- The frame is the start frame of a call to `address` that runs `code`.
+    --
+    -- It starts as a call starts it, from a state where the account holds `code`.
+    --
+    -- Every frame that its run reaches meets the predicate.
+    ∀ {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+      {after : Evm fork Meter} {within : GasMeter.gasHeld meter ≤ bound},
+      message.currentTarget = address → message.code = code → message.target ≠ none →
+      precompileAddress fork message = none → GoodAt address code Inv state →
+      ReachesAll P (.frame (startFrame message state substate meter)) →
+      runFrame (step fork) (step_decreases fork) bound runChild
+        (startFrame message state substate meter) within = .ok after →
+      after.error = none → GoodAt address code Inv after.state
 
 /-- Each call that runs `code` at `address` keeps `Inv` of its storage, and the code.
 
@@ -370,22 +407,7 @@ It keeps them when it ends with no error, and when its message runs no precompil
 A frame that sends DELEGATECALL or CALLCODE to other code gets nothing from its runner. -/
 def FramesKeepCode (fork : Fork) (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
     (Inv : (Bytes32 → U256) → Prop) : Prop :=
-  ∀ {bound : Nat} {runChild : MessageRunner fork Meter bound},
-    RunnerEnsures (ChildRelByKind (CallGood address code Inv) (CreateGood address code Inv))
-      runChild →
-    -- The frame is the start frame of a call to `address` that runs `code`.
-    --
-    -- It starts as a call starts it, from a state where the account holds `code`.
-    --
-    -- No frame that its run reaches outputs a code that collides with `code`.
-    ∀ {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
-      {after : Evm fork Meter} {within : GasMeter.gasHeld meter ≤ bound},
-      message.currentTarget = address → message.code = code → message.target ≠ none →
-      precompileAddress fork message = none → GoodAt address code Inv state →
-      NoCollision code (.frame (startFrame message state substate meter)) →
-      runFrame (step fork) (step_decreases fork) bound runChild
-        (startFrame message state substate meter) within = .ok after →
-      after.error = none → GoodAt address code Inv after.state
+  FramesKeepCodeOn address code fork Meter Inv (fun r => ¬Collides code r.output)
 
 variable {address code}
 
@@ -396,12 +418,12 @@ theorem GoodAt.of_keepsAt {Inv : (Bytes32 → U256) → Prop} {tx tx' : Transact
   let ⟨hold, hs⟩ := k h.1
   ⟨hold, hs ▸ h.2⟩
 
-variable [LawfulGasMeter Meter] {Inv : (Bytes32 → U256) → Prop}
+variable [LawfulGasMeter Meter] {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Meter → Prop}
 
 omit [LawfulGasMeter Meter] in
-/-- A message that a runner ends as `CallGood` and `CreateGood` say has a certificate. -/
-theorem runBurns_of_childGood {caller child : Evm fork Meter} {message : Message fork}
-    (hc : ChildRelByKind (CallGood address code Inv) (CreateGood address code Inv) caller
+/-- The conditional guarantees for a child include its certificate. -/
+theorem runBurns_of_childGoodOn {caller child : Evm fork Meter} {message : Message fork}
+    (hc : ChildRelByKind (CallGoodOn address code Inv P) (CreateGoodOn address code Inv P) caller
       message child) :
     ∃ log, RunBurns fork Meter (BurnStart.child caller message) child log := by
   unfold ChildRelByKind ChildRel at hc
@@ -410,24 +432,32 @@ theorem runBurns_of_childGood {caller child : Evm fork Meter} {message : Message
   · exact hc.2.2.1
   · exact hc.2.1
 
-/-- A run of a frame at another account keeps the invariant and the code of `address`. -/
-theorem goodAt_runFrame
+omit [LawfulGasMeter Meter] in
+/-- A message that a runner ends as a good call or creation has a certificate. -/
+theorem runBurns_of_childGood {caller child : Evm fork Meter} {message : Message fork}
+    (hc : ChildRelByKind (CallGood address code Inv) (CreateGood address code Inv) caller
+      message child) :
+    ∃ log, RunBurns fork Meter (BurnStart.child caller message) child log :=
+  runBurns_of_childGoodOn hc
+
+/-- A frame at another account keeps the invariant under the predicate on reached frames. -/
+theorem goodAt_runFrame_of_reachesAll
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
     -- The runner of the messages that the frame sends.
     {bound : Nat}
     {runChild : MessageRunner fork Meter bound}
     -- Each call and creation that the runner ends meets the relation of a good call or creation.
-    (runs : RunnerEnsures (ChildRelByKind (CallGood address code Inv)
-      (CreateGood address code Inv)) runChild)
+    (runs : RunnerEnsures (ChildRelByKind (CallGoodOn address code Inv P)
+      (CreateGoodOn address code Inv P)) runChild)
     -- The frame, whose gas is within the bound of the runner, and the frame at the end of its run.
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
     -- The frame runs at an account other than `address`.
     (hne : evm.message.currentTarget ≠ address)
     -- The account at `address` holds `code`, and its storage meets `Inv`.
     (good : GoodAt address code Inv evm.state)
-    -- No frame that the run reaches outputs a code that collides with `code`.
-    (apart : NoCollision code (.frame evm))
+    -- Every frame that the run reaches meets the predicate.
+    (apart : ReachesAll P (.frame evm))
     -- The run of the frame ends in `after`.
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
     -- At the end, the account at `address` holds `code`, and its storage meets `Inv`.
@@ -436,7 +466,7 @@ theorem goodAt_runFrame
   revert hne good apart h
   refine runFrame_induct
     (motive := fun evm _ r => evm.message.currentTarget ≠ address →
-      GoodAt address code Inv evm.state → NoCollision code (.frame evm) → r = .ok after →
+      GoodAt address code Inv evm.state → ReachesAll P (.frame evm) → r = .ok after →
       GoodAt address code Inv after.state)
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ evm within
   · intro _ _ _ _ _ _ _ _ _ h
@@ -462,10 +492,10 @@ theorem goodAt_runFrame
     have k := (T.step hstep).1
     have gcaller : GoodAt address code Inv caller.state := good.of_keepsAt (k.2 hne)
     have hc := runs caller message _ _ hran
-    -- No frame of the run of the message outputs a code that collides.
-    have childApart : NoCollision code (BurnStart.child caller message) :=
+    -- The predicate holds on the child run too.
+    have childApart : ReachesAll P (BurnStart.child caller message) :=
       fun r hr => apart r (.childRun running hstep hr)
-    obtain ⟨middle, run⟩ := runBurns_of_childGood hc
+    obtain ⟨middle, run⟩ := runBurns_of_childGoodOn hc
     have same := sameContext_of_step_eq_child hstep resumed
     have hstate : after.state = child.state := by rw [same.state, state_incorporateChild]
     have hmessage : after.message = e.message := by
@@ -490,6 +520,30 @@ theorem goodAt_runFrame
   · intro _ _ _ hne good _ h
     cases h
     exact good
+
+/-- A run of a frame at another account keeps the invariant and the code of `address`. -/
+theorem goodAt_runFrame
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code)
+    -- The runner of the messages that the frame sends.
+    {bound : Nat}
+    {runChild : MessageRunner fork Meter bound}
+    -- Each call and creation that the runner ends meets the relation of a good call or creation.
+    (runs : RunnerEnsures (ChildRelByKind (CallGood address code Inv)
+      (CreateGood address code Inv)) runChild)
+    -- The frame, whose gas is within the bound of the runner, and the frame at the end of its run.
+    {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- The frame runs at an account other than `address`.
+    (hne : evm.message.currentTarget ≠ address)
+    -- The account at `address` holds `code`, and its storage meets `Inv`.
+    (good : GoodAt address code Inv evm.state)
+    -- No frame that the run reaches outputs a code that collides with `code`.
+    (apart : NoCollision code (.frame evm))
+    -- The run of the frame ends in `after`.
+    (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
+    -- At the end, the account at `address` holds `code`, and its storage meets `Inv`.
+    GoodAt address code Inv after.state :=
+  goodAt_runFrame_of_reachesAll hyp runs hne good apart h
 
 omit [LawfulGasMeter Meter] in
 /-- A deposit of code at another address keeps the invariant, after an init code that keeps it. -/
@@ -545,24 +599,26 @@ theorem goodAt_depositCode
 
 /-- Every call and creation that returns a frame keeps the invariant and the code of `address`.
 
-No frame of the run may output a code that collides with `code`. -/
-theorem goodAt_processMessage_induction
+It holds for runs whose frames meet a predicate that excludes collisions with the code. -/
+theorem goodAt_processMessage_induction_of_reachesAll
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
-    -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
-    (frames : FramesKeepCode address code fork Meter Inv)
+    -- A frame that runs the code, whose reached frames meet the predicate, keeps both.
+    (frames : FramesKeepCodeOn address code fork Meter Inv P)
+    -- The predicate excludes a collision at each frame.
+    (safe : ∀ r, P r → ¬Collides code r.output)
     -- The gas of the message.
     (n : Nat) :
     -- Every call with gas `n` that returns a frame meets the relation of a good call.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        CallGood address code Inv message state substate meter ended.val) ∧
+        CallGoodOn address code Inv P message state substate meter ended.val) ∧
     -- Every creation with gas `n` that returns a frame meets the relation of a good creation.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        CreateGood address code Inv message state substate meter ended.val) := by
+        CreateGoodOn address code Inv P message state substate meter ended.val) := by
   -- A frame keeps its message and the block, has a certificate, and keeps the invariant.
   --
   -- Only start frames of messages need the invariant, since a call starts its frame there.
@@ -571,15 +627,15 @@ theorem goodAt_processMessage_induction
       (∃ log, RunBurns fork Meter (.body evm) after log) ∧
       ∀ (message : Message fork) (entry : TransactionState) (substate : Substate) (meter : Meter),
         evm = startFrame message entry substate meter →
-        (precompileAddress fork evm.message = none → NoCollision code (.frame evm)) →
+        (precompileAddress fork evm.message = none → ReachesAll P (.frame evm)) →
         GoodAt address code Inv entry → RunsCode address code message →
         after.error = none → GoodAt address code Inv after.state
   have kept : ∀ {a b : Evm fork Meter}, StaticStep a b →
       (∃ log, RunBurns fork Meter (.body a) b log) → F a b := fun h burns =>
     ⟨h.message, h.blockState, burns, fun _ _ _ _ he _ good _ _ =>
       (he ▸ good : GoodAt address code Inv _).of_keepsAt (keepsAt_staticStep h)⟩
-  refine processMessage_frame_byKind (F := F) (Mcall := CallGood address code Inv)
-    (Mcreate := CreateGood address code Inv)
+  refine processMessage_frame_byKind (F := F) (Mcall := CallGoodOn address code Inv P)
+    (Mcreate := CreateGoodOn address code Inv P)
     (fun {bound runChild evm after within} runs hpre h => ?_)
     (fun evm selected skipped => kept (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
       ⟨_, .skipPrecompile evm _ selected skipped⟩)
@@ -597,14 +653,14 @@ theorem goodAt_processMessage_induction
       · exact hc.1
     obtain ⟨log, run⟩ := runBurns_runFrame
       (fun caller message lt ended hran =>
-        runBurns_of_childGood (runs caller message lt ended hran)) h
+        runBurns_of_childGoodOn (runs caller message lt ended hran)) h
     refine ⟨message_runFrame h, blockState_runFrame blockStates h, ⟨log, .bodyFrame hpre run⟩,
       fun message entry substate meter he apart good hruns herr => ?_⟩
     have apart' := apart hpre
     subst he
     by_cases hat : message.currentTarget = address
     · exact frames runs hat (hruns hat).1 (hruns hat).2 hpre good apart' h herr
-    · exact goodAt_runFrame hyp runs hat good apart' h
+    · exact goodAt_runFrame_of_reachesAll hyp runs hat good apart' h
   · -- A call ends in its frame, or in the state it is sent from after a failure.
     obtain ⟨hmessage, hp, ⟨log, run⟩, hgood⟩ := hrun
     have hblockState : ended.state.blockState = state.blockState := hp.trans
@@ -626,11 +682,34 @@ theorem goodAt_processMessage_induction
       · exact ⟨_, .createRollback hp run hd rolled hblockState⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩
       · exact ⟨_, .createKeep hp run hd (.inr coded)⟩
-    have runApart : NoCollision code (.call message prepared substate meter) :=
+    have runApart : ReachesAll P (.call message prepared substate meter) :=
       fun r hr => apart r (.create hp hr)
-    exact goodAt_depositCode hyp run hmessage hblockState runApart hcode hne good
+    exact goodAt_depositCode hyp run hmessage hblockState
+      (fun r hr => safe r (runApart r hr)) hcode hne good
       (hgood runApart (good.of_keepsAt (keepsAt_prepareCreation hyp hp (Ne.symm hne)))
         fun hat => absurd hat hne) hd
+
+/-- Every call and creation that returns a frame keeps the invariant and the code of `address`.
+
+No frame of the run may output a code that collides with `code`. -/
+theorem goodAt_processMessage_induction
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code)
+    -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
+    (frames : FramesKeepCode address code fork Meter Inv)
+    -- The gas of the message.
+    (n : Nat) :
+    -- Every call with gas `n` that returns a frame meets the relation of a good call.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        CallGood address code Inv message state substate meter ended.val) ∧
+    -- Every creation with gas `n` that returns a frame meets the relation of a good creation.
+    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        CreateGood address code Inv message state substate meter ended.val) :=
+  goodAt_processMessage_induction_of_reachesAll hyp frames (fun _ h => h) n
 
 /-- A call that returns a frame keeps the invariant and the code of `address`. -/
 theorem goodAt_processMessage

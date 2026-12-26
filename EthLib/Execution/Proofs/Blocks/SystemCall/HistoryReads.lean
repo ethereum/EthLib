@@ -32,7 +32,8 @@ variable {fork : Fork}
 
 /-! ## The write of a hash -/
 
-private theorem inputWord_hash (hash : Hash32) :
+/-- The 32 input bytes give the hash as a big-endian word. -/
+theorem inputWord_hash (hash : Hash32) :
     inputWord ⟨hash.toArray⟩ = U256.fromBeBytes hash := by
   have h := loadWord_wordBytes (U256.fromBeBytes hash)
   rw [wordBytes, U256.toBeBytes_fromBeBytes] at h
