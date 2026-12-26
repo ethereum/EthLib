@@ -15,7 +15,7 @@ Not yet released.
   Serving from the second history gives exactly that prefix of the first answer, even with a block limit.
   The store must be reachable and the filtered tree nonempty.
   The advertised finalized checkpoint must still match the store and its epoch must be after genesis.
-  No existing statement changes.
+  No public statement changes.
 
 - In Lean, `VoteCoverage.finalized_of_delayed_votes` (new, `Consensus/Proofs/VoteInclusion.lean`) gives the finalized checkpoint at the end of the third epoch from two anchored epochs of covered votes ([#7339](https://github.com/ethereum/EthLib/pull/7339)).
   It derives the inclusions that `Run.finalized_of_delayed_included` assumes, and each vote of the second epoch can be included in that epoch or the next.

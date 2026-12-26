@@ -5735,7 +5735,7 @@ The sync rule then requests blocks that the fork choice rejects.
 
 `Consensus/ReqResp/Serving.lean` models the obligations of a node that serves blocks by range, from the networking specification of the consensus layer, Phase 0 and Fulu.
 A node holds the blocks of its chain from its earliest available slot, as a `BlockHistory`.
-The model assumes that the blocks in a history supplied by the caller are in increasing order of slot.
+The model assumes those blocks in increasing order of slot, and the theorems that need the order take it as a hypothesis.
 It also assumes that the node holds every block of its chain from that slot; nothing in the type ties the slot to the blocks.
 `serveBlocksByRange` answers ResourceUnavailable when the range starts below that slot, and otherwise the blocks of the range, up to the count and the request limit.
 The source says that a node unable to serve the window of block requests SHOULD answer ResourceUnavailable, and says nothing of a range below the window.
@@ -5754,7 +5754,7 @@ For a step other than 1 the node still serves consecutive blocks, which the sour
 A node meets the obligation when its earliest available slot is at most that slot; by `serveBlocksByRange_eq_resourceUnavailable_iff`, no request from that slot then gets ResourceUnavailable.
 The source says that the blocks after the finalized checkpoint must be kept; EthLib keeps them from the first slot of the finalized epoch, which holds at least those blocks.
 The serving model does not check that the history is the chain of the fork choice head.
-In a reachable store, `Store.Reachable.serveBlocksByRange_finalized_prefix` below relates the two up to the finalized block.
+In a reachable store, `Store.Reachable.serveBlocksByRange_finalized_prefix` below relates the finalized chain to a history built from the walk from the head.
 
 A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
 `backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.

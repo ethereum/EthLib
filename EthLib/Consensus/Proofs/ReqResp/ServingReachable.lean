@@ -197,8 +197,9 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
     exact ⟨above, by simpa using walked [], elems, lk, asc, by rw [shape]; simp⟩
 
 /-- The walk to the anchor adds the blocks above a slot after the walk from its ancestor. -/
-private theorem getAncestorRoots_eq_append_of_getAncestor {store : Store preset fork} {anchorRoot : Root}
-    {node ancestor : ForkChoiceNode} {slot : Slot} {roots : List Root}
+private theorem getAncestorRoots_eq_append_of_getAncestor
+    {store : Store preset fork} {anchorRoot : Root} {node ancestor : ForkChoiceNode} {slot : Slot}
+    {roots : List Root}
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than the anchor state.
@@ -212,9 +213,10 @@ private theorem getAncestorRoots_eq_append_of_getAncestor {store : Store preset 
     -- The walk from the node to the anchor appends the later blocks in order.
     ∃ later : List ResponseBlock,
       store.getAncestorRoots node.root anchorRoot = .ok (roots ++ later.map ResponseBlock.root) ∧
-      -- Each added entry reads a block above the slot.
+      -- Each added entry reads a block above the slot that hashes to its root.
       ∀ b ∈ later, slot < b.slot ∧ ∃ block, store.block b.root = .ok block ∧
-        b.slot = block.slot ∧ b.parentRoot = block.parentRoot := by
+        SszType.hashTreeRoot block = .ok b.root ∧ b.slot = block.slot ∧
+        b.parentRoot = block.parentRoot := by
   induction walk using getAncestor_ok_induction with
   | stop node block found le =>
     exact ⟨[], by simpa using first, by simp⟩
@@ -256,15 +258,15 @@ private theorem getAncestorRoots_eq_append_of_getAncestor {store : Store preset 
       rcases List.mem_append.mp mem with mem | mem
       · exact entries b mem
       · rw [List.mem_singleton.mp mem]
-        exact ⟨UInt64.not_le.mp above, block, block_ok_iff.mpr found, rfl, rfl⟩
+        exact ⟨UInt64.not_le.mp above, block, block_ok_iff.mpr found, reachable.root found, rfl,
+          rfl⟩
 
 /-- Cutting a list at a slot keeps exactly its first part when all later blocks are above it. -/
 private theorem takeWhile_slot_append {first later : List ResponseBlock} {slot : Slot}
     (low : ∀ b ∈ first, b.slot ≤ slot) (high : ∀ b ∈ later, slot < b.slot) :
-    (first ++ later).takeWhile (fun b => decide (b.slot ≤ slot)) = first := by
-  rw [List.takeWhile_append_of_pos (fun b mem => decide_eq_true (low b mem))]
-  rw [List.takeWhile_eq_nil_iff.mpr (fun h => by
-    simpa using UInt64.not_le.mpr (high _ (later.get_mem ⟨0, h⟩))), List.append_nil]
+    (first ++ later).takeWhile (fun b => decide (b.slot ≤ slot)) = first :=
+  List.takeWhile_append_of_head? (fun b mem => decide_eq_true (low b mem))
+    (fun b mem => by simpa using UInt64.not_le.mpr (high b (List.mem_of_mem_head? mem)))
 
 /-- Taking the blocks through a slot commutes with serving a range up to its limit. -/
 private theorem takeWhile_itemsInRange {first later : List ResponseBlock} {slot : Slot}
@@ -328,8 +330,9 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
       -- The other starts at the block the node reported as finalized.
       store.getAncestorRoots status.finalizedRoot anchorRoot =
         .ok (finalized.map ResponseBlock.root) ∧
-      -- Each entry above the anchor has its slot and parent root from the store.
-      (∀ b ∈ above, ∃ block, store.block b.root = .ok block ∧ b.slot = block.slot ∧
+      -- Each entry above the anchor reads a known block that hashes to its root.
+      (∀ b ∈ above, ∃ block, store.block b.root = .ok block ∧
+        SszType.hashTreeRoot block = .ok b.root ∧ b.slot = block.slot ∧
         b.parentRoot = block.parentRoot) ∧
       -- Both histories start with the same backfill and anchor.
       let anchor : ResponseBlock :=
@@ -368,8 +371,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_pre
     exact combined
   · intro b mem
     rcases List.mem_append.mp mem with mem | mem
-    · obtain ⟨value, ok, -, slot, parent⟩ := entries b mem
-      exact ⟨value, ok, slot, parent⟩
+    · exact entries b mem
     · exact (high b mem).2
   intro anchor blocks through keep
   have ends : through.getLast? =
