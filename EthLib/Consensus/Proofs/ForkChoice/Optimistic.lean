@@ -477,6 +477,28 @@ theorem removeFullDescendants_getSupportedNode {gloas : .glamsterdam ≤ fork} {
         simp [present] at kept
       · cases voted
 
+/-- A branch outside the invalid full node keeps both its block and its own payload. -/
+theorem removeFullDescendants_of_not_ancestor
+    -- The roots are the first invalid block and a block on another branch.
+    {gloas : .glamsterdam ≤ fork} {first root : Root} {after : Store preset fork}
+    -- The removal succeeds.
+    (removed : store.removeFullDescendants gloas first = .ok after)
+    -- The root differs from the first invalid block.
+    (other : root ≠ first)
+    -- Its ancestry does not include the invalid full node.
+    (apart : store.isAncestor { root } { root := first, payloadStatus := .full } ≠ .ok true) :
+    -- The block stays.
+    after.blocks[root]? = store.blocks[root]? ∧
+      -- So does its payload, if held.
+      (after.payloads gloas)[root]? = (store.payloads gloas)[root]? := by
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  have outside : root ∉ roots := fun mem => apart ((members root).mp mem).2
+  refine ⟨(removeBlocks_blocks roots root).trans (by simp [outside]), ?_⟩
+  -- Only the payload of the first invalid block leaves separately from its block.
+  simp only [Std.TreeMap.getElem?_filter', removeBlocks_payloads]
+  cases (store.payloads gloas)[root]? <;> simp [outside, other]
+
 /-- From Gloas, a removal keeps every block built on its root without the payload.
 
 Such a block descends from the node of the root without its payload. -/

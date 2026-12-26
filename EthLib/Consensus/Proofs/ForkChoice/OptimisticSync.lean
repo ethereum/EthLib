@@ -1434,6 +1434,145 @@ theorem AncestorClosed.unknown {forkChoice : Store preset fork}
   | some block => rw [closed.kept _ _ found] at unknown; cases unknown
 
 variable {store} in
+/-- The candidate heads the payload chain still to search, even across empty parents. -/
+private theorem AncestorClosed.payloadWalk
+    -- From Gloas the fork choice store keeps the ancestors of its blocks.
+    (gloas : .glamsterdam ≤ fork) {fc : Store preset fork} (closed : store.AncestorClosed fc)
+    -- Each bid links to the bid of its parent, which sits at a lower slot.
+    (linked : fc.LinkedBids) (below : fc.ParentsBelow)
+    -- Start at a known block.
+    {root : Root} {block : BeaconBlock preset fork} (known : fc.blocks[root]? = some block)
+    -- Search for the latest valid hash from the reply.
+    (hash : Hash32) :
+    -- The remaining beacon ancestors follow the current block.
+    ∃ rest, store.chain root = .ok (root :: rest) ∧
+      -- Filter them from the payload that the current block builds on.
+      let older := store.payloadsOnChain gloas
+        (some (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) rest
+      -- The candidate need not be the current block when the walk skips an empty parent.
+      ∀ candidate, fc.blocks.contains candidate →
+        match older.find? (store.namesBlockHash gloas hash) with
+        -- A match makes its child on the payload chain the first invalid payload.
+        | some valid => ∃ first, fc.blocks.contains first ∧
+            fc.firstInvalidPayload gloas hash candidate block = .ok (some first) ∧
+            ∃ pre post, candidate :: older = pre ++ first :: valid :: post
+        -- A miss leaves only the hash below a block with no known parent to check.
+        | none => (∀ (r : Root) (b : BeaconBlock preset fork), fc.blocks[r]? = some b →
+            fc.blocks[b.parentRoot]? = none →
+            (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ hash) →
+            fc.firstInvalidPayload gloas hash candidate block = .ok none := by
+  induction root using chain.induct (store := store) generalizing block with
+  | case1 root unknown => exact absurd known (by rw [closed.unknown unknown]; simp)
+  | case2 root child found missing =>
+    rw [closed.kept _ _ known, Option.some.injEq] at found
+    subst child
+    refine ⟨[], chain_of_parent_unknown store (closed.kept _ _ known) missing, ?_⟩
+    intro _ candidate _ outside
+    have orphan := closed.unknown missing
+    exact Store.firstInvalidPayload_of_orphan (outside root block known orphan) orphan
+  | case3 root child found parent parentFound lower ih =>
+    have held := closed.kept _ _ known
+    rw [held, Option.some.injEq] at found
+    subst child
+    have parentKnown := closed.parents _ _ _ known parentFound
+    obtain ⟨rest, chained, step⟩ := ih parentKnown
+    refine ⟨block.parentRoot :: rest, ?_, ?_⟩
+    · rw [chain_of_lower store held parentFound lower, chained]
+      rfl
+    dsimp only
+    intro candidate present
+    by_cases full : Store.parentPayloadStatus block parent = .full
+    · -- A full parent is the next payload, so test its own hash.
+      have same := full
+      simp [Store.parentPayloadStatus, gloas] at same
+      rw [payloadsOnChain, parentFound]
+      simp only [Option.all_some, beq_iff_eq, same, ↓reduceIte, List.find?_cons]
+      by_cases named : (parent.body.signedExecutionPayloadBid gloas).message.blockHash = hash
+      · have hit : store.namesBlockHash gloas hash block.parentRoot = true := by
+          simp [namesBlockHash, parentFound, named]
+        rw [hit]
+        exact ⟨candidate, present, Store.firstInvalidPayload_of_named (same.trans named),
+          [], _, rfl⟩
+      · -- The walk moves the candidate to the full parent.
+        have miss := fun eq => named (same.symm.trans eq)
+        have next := step block.parentRoot (by
+          rw [Std.TreeMap.contains_eq_isSome_getElem?, parentKnown]; rfl)
+        have skipped : store.namesBlockHash gloas hash block.parentRoot = false := by
+          simp [namesBlockHash, parentFound, named]
+        simp only [skipped, Store.firstInvalidPayload_of_full miss parentKnown lower full]
+        split
+        · rename_i valid hit
+          rw [hit] at next
+          obtain ⟨first, knownFirst, walked, pre, post, eq⟩ := next
+          exact ⟨first, knownFirst, walked, candidate :: pre, post, congrArg (candidate :: ·) eq⟩
+        · rename_i absent
+          rw [absent] at next
+          exact next
+    · -- An empty parent passes on the same expected hash and keeps the candidate.
+      have diff := full
+      simp [Store.parentPayloadStatus, gloas] at diff
+      have same := (linked _ _ _ known parentKnown gloas).resolve_left diff
+      rw [payloadsOnChain, parentFound]
+      simp only [Option.all_some, beq_iff_eq, diff, ↓reduceIte]
+      rw [same]
+      have walk : fc.firstInvalidPayload gloas hash candidate block =
+          fc.firstInvalidPayload gloas hash candidate parent := by
+        by_cases named :
+            (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash
+        · rw [Store.firstInvalidPayload_of_named named,
+            Store.firstInvalidPayload_of_named (same.symm.trans named)]
+        · exact Store.firstInvalidPayload_of_empty named parentKnown lower full
+      simp only [walk]
+      exact step candidate present
+  | case4 root child found parent parentFound notLower =>
+    rw [closed.kept _ _ known, Option.some.injEq] at found
+    subst child
+    exact absurd (below _ _ _ known (closed.parents _ _ _ known parentFound)) notLower
+
+variable {store} in
+/-- The Gloas walk selects the child of the nearest matching payload on the payload chain. -/
+theorem AncestorClosed.firstInvalidPayload_of_payloadChain
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {fc : Store preset fork}
+    -- The fork choice store keeps the ancestors of each of its blocks.
+    (closed : store.AncestorClosed fc)
+    -- Each bid builds on one of the two hashes of its parent's bid.
+    (linked : fc.LinkedBids)
+    -- Each known parent sits below its child.
+    (below : fc.ParentsBelow) {root : Root} {block : BeaconBlock preset fork}
+    -- The fork choice store holds the block whose payload the reply concerns.
+    (known : fc.blocks[root]? = some block) (hash : Hash32) :
+    -- The payload chain starts at the reported block.
+    ∃ older, store.payloadChain root = .ok (root :: older) ∧
+      -- Identify the latest valid payload by its hash among the proper payload ancestors.
+      ∀ latest, older.find? (store.namesBlockHash gloas hash) = latest →
+      -- On a miss no block with an unknown parent may build on this hash.
+      (latest = none → ∀ (r : Root) (b : BeaconBlock preset fork), fc.blocks[r]? = some b →
+        fc.blocks[b.parentRoot]? = none →
+        (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ hash) →
+      -- The walk or its fallback selects a known root.
+      ∃ first, fc.blocks.contains first ∧
+        match latest with
+        -- The selected payload immediately follows the matching payload in execution order.
+        | some valid => fc.firstInvalidPayload gloas hash root block = .ok (some first) ∧
+            ∃ pre post, root :: older = pre ++ first :: valid :: post
+        -- With no match the walk returns none and the reported root is the fallback.
+        | none => fc.firstInvalidPayload gloas hash root block = .ok none ∧ first = root := by
+  obtain ⟨rest, chained, walk⟩ := closed.payloadWalk gloas linked below known hash
+  have present : fc.blocks.contains root := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, known]; rfl
+  specialize walk root present
+  rw [payloadChain_of_glamsterdam store gloas, chained]
+  simp only [Functor.map, Except.map, payloadsOnChain_none_cons store gloas
+    (closed.kept _ _ known)]
+  refine ⟨_, rfl, ?_⟩
+  intro latest identified outside
+  rw [identified] at walk
+  cases latest with
+  | some valid => exact walk
+  | none => exact ⟨root, present, walk (outside rfl), rfl⟩
+
+variable {store} in
 /-- Under ancestor closure, the chain of a block of the fork choice store reads only its blocks.
 
 It is the chain in the optimistic store with the blocks of the fork choice store. -/

@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can derive both Gloas removals from an invalid execution reply without supplying the first invalid root.
+  `OptimisticStore.Interleaved.removals_of_invalid_reply` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) takes the anchor slot and bid hash conditions for the two stores.
+  The fork choice store must hold the reported block at its hash tree root.
+  A latest valid hash that identifies an earlier payload selects its child on the payload chain, even across empty nodes.
+  An unknown hash selects the reported payload if no block with an unknown parent builds on that hash.
+  A null hash during envelope import only rejects the envelope.
+  `Store.removeFullDescendants_of_not_ancestor` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that an unrelated branch keeps its blocks and payloads.
 - In Lean, callers can apply the RPC theorems for valid views to the chain view of a reachable Engine node (`Node.valid_of_chainView`, new, `Engine/Proofs/Node/ValidView.lean`) ([#7379](https://github.com/ethereum/EthLib/pull/7379)).
   The starting block must have its active fork, and its state must match the state root in its header.
   The node must know no block under the starting block's parent hash.
