@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a weighted selection that shuffles each draw equals the selection in turn over the candidates shuffled once in advance.
+  When each candidate names a validator and the shuffle of all positions succeeds, the shuffled selection equals the unshuffled one over the shuffled list (`computeBalanceWeightedSelection_eq_preshuffled`, new, `Consensus/Proofs/PayloadTimeliness.lean`).
+  The proposer draw before Gloas is the search in turn over the shuffled candidates, errors included (`computeProposerIndex_eq_preshuffled`, new, `Consensus/Proofs/Accessors.lean`).
+  The next sync committee is the selection in turn over the shuffled active validators (`getNextSyncCommitteeIndices_eq_preshuffled`, new, `Consensus/Proofs/SyncCommittee.lean`).
+  The three rest on a reordering lemma for each search (`balanceWeightedSearch_reorder` and `proposerSearch_reorder`, new).
+
 - In Lean, for any positive count of committees per slot whose committee bounds fit in 64 bits, the members of a slot are one contiguous slice of the attester shuffle.
   With `L` active validators, slot `s` and `P` slots per epoch, the slice runs from `L * (s mod P) / P` up to `L * (s mod P + 1) / P` (`slotCommitteeMembersOf_eq_slice` and `slotCommitteeMembers_eq_slice`, new, `Consensus/Proofs/Accessors.lean`).
   The payload timeliness committee of a slot is the weighted selection over that slice (`computePtc_eq_slice`, new, `Consensus/Proofs/PayloadTimeliness.lean`).
