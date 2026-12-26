@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, a client can check gas admission for consecutive groups of transactions ([#7370](https://github.com/ethereum/EthLib/pull/7370)).
+- In Lean, from Glamsterdam, the gas checks of transactions run alone pass in block order exactly when a combined summary of their groups fits ([#7370](https://github.com/ethereum/EthLib/pull/7370)).
   A run of the access-list model passes the gas checks in order (`admitted_of_applyTransactionsFromAccessList`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
   Results that each pass on their own starting state with the full block budgets then pass in order exactly when the combined summary fits (`exists_admittedInOrder_flatten_iff`, new, same file).
   The summary keeps the block charges and the largest reservations including earlier charges.
-  Regrouping and partitioning leave the summary unchanged (`GasSummary.combine_assoc` and `GasSummary.ofList_flatten`, new, same file).
+  Regrouping and partitioning leave the summary unchanged (`GasSummary.combine_assoc`, `GasSummary.ofList_append` and `GasSummary.ofList_flatten`, new, same file).
   With initial counts within the limits, `admittedInOrder_iff` (new, same file) also gives the final execution, state and blob gas counts.
 
 - In Lean, a weighted selection that shuffles each draw equals the selection in turn over the candidates shuffled once in advance.

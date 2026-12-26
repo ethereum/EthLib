@@ -15307,10 +15307,10 @@ The model also joins each run into its builder, which can fail, and no theorem s
 This says nothing about whether the claimed list gives the right starting states.
 
 From Glamsterdam, a transaction reserves its gas limit for state gas, and at most `2^24` of that limit for execution gas ([EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation), with the cap of [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification)).
-In each dimension the group needs the largest sum of a reservation and the charges before it.
+For execution and state gas, the group needs the largest sum of a reservation and the charges before it.
 Execution charges are at least the call data floor and count gas before refunds ([EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778)).
 State charges subtract refills (same section).
-Blob gas has its own limit and the group needs the sum of its blob charges ([EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation)).
+Blob gas has its own limit, from the blob schedule of [EIP-7840](https://eips.ethereum.org/EIPS/eip-7840#specification), and the group needs the sum of its blob charges ([EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation)).
 With initial counts within the limits, `admittedInOrder_iff` (same file) gives the final counts by adding the group's charges.
 
 The list is a claim, so these runs can start from wrong values.

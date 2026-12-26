@@ -136,7 +136,7 @@ private theorem passes_iff {env : BlockEnvironment fork} {r : IndependentTransac
     exact checkInclusion_eq_result { step with
       gasOk := execution, stateGasOk := state, blobGasOk := blob }
 
-/-- From Glamsterdam, admission in order is equivalent to independent runs and a fitting summary.
+/-- From Glamsterdam, from counts within the limits, admission in order is runs alone and a fit.
 
 The final counts then add the charges of the group to the initial counts. -/
 theorem admittedInOrder_iff
