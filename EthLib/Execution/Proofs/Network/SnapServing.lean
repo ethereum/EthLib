@@ -2,10 +2,9 @@ module
 
 public import EthLib.Execution.Network.SnapRange
 public import EthLib.Execution.Network.SnapServing
-public import EthLib.Execution.Proofs.Trie.RangeComplete
+public import EthLib.Execution.Proofs.Network.SnapRangeComplete
 import EthLib.Base.Proofs.Except
 import EthLib.Base.Proofs.List
-import EthLib.Execution.Proofs.Network.SnapRangeComplete
 import EthLib.Execution.Proofs.State.Root
 import EthLib.Execution.Proofs.Trie.Total
 
@@ -16,7 +15,7 @@ The answer from a state with a root follows the rule for its request.
 
 A node whose state has a root answers every request.
 
-If it is the root of the request, the requester accepts the answer.
+If that root is the root of the request, the requester accepts the answer.
 
 The only other cases are Keccak-256 collisions: two addresses of the state, or two proof nodes.
 
@@ -38,27 +37,6 @@ open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
 
 /-! ## The accounts by hash -/
-
-/-- The nibbles of two byte strings compare as their bytes do, from the first. -/
-private theorem bytesToNibbleList_lt_iff {a b : ByteArray} :
-    bytesToNibbleList a < bytesToNibbleList b ↔ a.data.toList < b.data.toList := by
-  obtain ⟨⟨a⟩⟩ := a
-  obtain ⟨⟨b⟩⟩ := b
-  induction a generalizing b with
-  | nil => cases b <;> simp [bytesToNibbleList_nil, bytesToNibbleList_cons]
-  | cons first rest ih =>
-    cases b with
-    | nil => simp [bytesToNibbleList_nil, bytesToNibbleList_cons]
-    | cons other others =>
-      -- The high nibble of a byte compares first, then the low one.
-      simp only [bytesToNibbleList_cons, List.cons_lt_cons_iff, ih, Fin.lt_def, Fin.ext_iff,
-        highNibble, lowNibble, UInt8.lt_iff_toNat_lt, ← UInt8.toNat_inj]
-      by_cases below : rest < others <;> simp only [below, and_true, and_false, or_false] <;> omega
-
-/-- The same comparison, where the two can be equal. -/
-private theorem bytesToNibbleList_le_iff {a b : ByteArray} :
-    bytesToNibbleList a ≤ bytesToNibbleList b ↔ a.data.toList ≤ b.data.toList :=
-  not_congr bytesToNibbleList_lt_iff
 
 /-- The accounts of a state, with their entries in its trie and in an answer. -/
 private theorem exists_witnesses {state : State} {accounts : List (Address × Account)}
@@ -110,7 +88,7 @@ private theorem pairwise_lt_sorted {α : Type} (hash : α → Hash32) {data : Li
       fun same => differ (Vector.toList_inj.mp same)
 
 /-- The accounts of a state with a root, as the node lists them by hash. -/
-private theorem exists_sorted {state : State} {root : Hash32}
+theorem accountsByHash_eq_witnesses {state : State} {root : Hash32}
     -- The state has this root.
     (hroot : stateRoot keccak256 state = .ok root) :
     -- The node lists some accounts.
@@ -172,15 +150,17 @@ private theorem filterMap_fullAccount (data : List AccountRangeWitness) :
 /-! ## The accounts that the answer sends -/
 
 /-- The cut at the byte limit keeps the first accounts, and at least one if there is any. -/
-private theorem upToSize_prefix : ∀ (limit : Nat) (accounts : List (RangeEntry Item)),
-    upToSize limit accounts <+: accounts ∧ (accounts ≠ [] → upToSize limit accounts ≠ [])
+private theorem accountsUpToBytes_prefix :
+    ∀ (limit : Nat) (accounts : List (RangeEntry Item)),
+      accountsUpToBytes limit accounts <+: accounts ∧
+        (accounts ≠ [] → accountsUpToBytes limit accounts ≠ [])
   | _, [] => ⟨List.prefix_refl _, id⟩
   | limit, entry :: rest => by
-    rw [upToSize]
+    rw [accountsUpToBytes]
     refine ⟨(List.prefix_cons_inj entry).mpr ?_, fun _ => List.cons_ne_nil _ _⟩
     split
     · exact List.nil_prefix
-    · exact (upToSize_prefix _ rest).1
+    · exact (accountsUpToBytes_prefix _ rest).1
 
 /-- The accounts sent are the first ones from the starting hash on, at least one if there is any. -/
 private theorem exists_wanted {stored : List (RangeEntry Item)}
@@ -191,10 +171,10 @@ private theorem exists_wanted {stored : List (RangeEntry Item)}
     -- The request wants some accounts.
     ∃ wanted, accountRangeWanted (fun _ => some stored) root start limit = some wanted ∧
       -- The cut keeps the first ones from the starting hash on.
-      upToSize responseBytes wanted <+:
+      accountsUpToBytes responseBytes wanted <+:
         (stored.filter fun entry => !decide (entry.hash.toList < start.toList)) ∧
       -- It keeps none only if there is none.
-      (upToSize responseBytes wanted = [] →
+      (accountsUpToBytes responseBytes wanted = [] →
         (stored.filter fun entry => !decide (entry.hash.toList < start.toList)) = []) := by
   -- The accounts up to the limit hash come before the others.
   have joined := eq_filter_append
@@ -205,19 +185,19 @@ private theorem exists_wanted {stored : List (RangeEntry Item)}
       exact inside (List.lt_trans past below))
     (sorted.filter fun entry => !decide (entry.hash.toList < start.toList))
   simp only [Bool.not_not] at joined
-  refine ⟨_, rfl, (upToSize_prefix _ _).1.trans ?_, fun noneSent => ?_⟩
+  refine ⟨_, rfl, (accountsUpToBytes_prefix _ _).1.trans ?_, fun noneSent => ?_⟩
   · conv => rhs; rw [joined]
     exact (List.prefix_append_right_inj _).mpr (List.take_prefix 1 _)
-  · have noneWanted := Decidable.not_imp_not.mp (upToSize_prefix _ _).2 noneSent
+  · have noneWanted := Decidable.not_imp_not.mp (accountsUpToBytes_prefix _ _).2 noneSent
     rw [List.append_eq_nil_iff, List.take_eq_nil_iff] at noneWanted
     rw [joined, noneWanted.1, noneWanted.2.resolve_left Nat.one_ne_zero, List.append_nil]
 
 /-- The answer that a node builds from a state with a root follows the rule for its request. -/
 theorem servesAccountRange_accountRangeOfState {state : State} {held root start limit : Hash32}
     {stored accounts : List (RangeEntry Item)} {responseBytes : Nat} {proof : List ByteArray}
-    -- Assumed of the state of the node: it has a root, here `held`.
+    -- Name the root of the state `held`: any answer computes it.
     (hheld : stateRoot keccak256 state = .ok held)
-    -- Its accounts by increasing hash are `stored`.
+    -- Name the accounts of the state, sorted by hash, `stored`.
     (hstored : accountsByHash state = .ok stored)
     -- The node gives the answer `accounts` with `proof`.
     (hanswer : accountRangeOfState state root start limit responseBytes = .ok (accounts, proof)) :
@@ -233,7 +213,7 @@ theorem servesAccountRange_accountRangeOfState {state : State} {held root start 
       rw [← hwanted]
       simp [accountRangeWanted]
     -- With and without a proof, the answer sends the same accounts.
-    obtain rfl : upToSize responseBytes wanted = accounts := by
+    obtain rfl : accountsUpToBytes responseBytes wanted = accounts := by
       simp only [accountRangeOfState, hheld, hstored, hwanted, ok_bind, ne_eq, not_true_eq_false,
         ↓reduceIte, Option.getD_some] at hanswer
       split at hanswer
@@ -241,7 +221,7 @@ theorem servesAccountRange_accountRangeOfState {state : State} {held root start 
       · obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
         obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
         exact congrArg Prod.fst (Except.ok.inj hanswer)
-    exact (servesAccountRange_of_some hwanted').mpr (upToSize_prefix _ _)
+    exact (servesAccountRange_of_some hwanted').mpr (accountsUpToBytes_prefix _ _)
   · -- Without the state of the root, the answer is the empty reply.
     simp only [accountRangeOfState, hheld, ok_bind, ne_eq, Ne.symm other, not_false_eq_true,
       ↓reduceIte] at hanswer
@@ -275,7 +255,7 @@ theorem accountRangeOfState_ok {state : State} {held : Hash32}
     ∃ answer, accountRangeOfState state root start limit responseBytes = .ok answer := by
   by_cases other : held = root
   · subst other
-    obtain ⟨data, hstored, -⟩ := exists_sorted hheld
+    obtain ⟨data, hstored, -⟩ := accountsByHash_eq_witnesses hheld
     simp only [accountRangeOfState, hheld, hstored, ok_bind, ne_eq, not_true_eq_false, ↓reduceIte,
       filterMap_fullAccount]
     split
@@ -300,23 +280,6 @@ theorem accountRangeOfState_ok {state : State} {held : Hash32}
     exact ⟨_, rfl⟩
 
 /-! ## The requester -/
-
-/-- A collision between some nodes of a proof and the whole proof is one within the proof. -/
-private theorem collides_in_proof {nodes proof : List ByteArray}
-    -- The proof has each of the nodes.
-    (sub : ∀ node ∈ nodes, node ∈ proof)
-    -- The search between the two returns a collision.
-    (h : ∃ pair, findCrossCollision keccak256 nodes proof = some pair ∧
-      IsCollision keccak256 pair) :
-    -- The search within the proof returns one too.
-    ∃ pair, findCrossCollision keccak256 proof proof = some pair ∧ IsCollision keccak256 pair := by
-  cases within : findCrossCollision keccak256 proof proof with
-  | some pair => exact ⟨pair, rfl, findCrossCollision_valid keccak256 within⟩
-  | none =>
-    obtain ⟨pair, found, different, same⟩ := h
-    obtain ⟨sent, listed⟩ := mem_of_findCrossCollision keccak256 found
-    exact absurd ((findCrossCollision_eq_none_iff keccak256).mp within _ (sub _ listed) _ sent same)
-      different
 
 /-- The requester accepts the answer of a node that has the state of the root.
 
@@ -348,7 +311,7 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
       (state.accounts.keys.map fun address => ⟨address.toArray⟩) with
   | some pair => exact .inr (.inr ⟨pair, rfl, findKeyCollision_valid keccak256 _ hsearch⟩)
   | none =>
-  obtain ⟨data, hstored, facts⟩ := exists_sorted hroot
+  obtain ⟨data, hstored, facts⟩ := accountsByHash_eq_witnesses hroot
   obtain ⟨sorted, hsecured, hmembers⟩ := facts hsearch
   -- The verdict on the addresses of the state is one on these accounts.
   suffices ∃ more : Bool, (more ↔ ∃ a ∈ data, start.toList ≤ (keccak256 a.key).toList ∧
@@ -380,7 +343,7 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
     exact (bytesToNibbleList_le_iff (a := ⟨start.toArray⟩)
       (b := ⟨(keccak256 a.key).toArray⟩)).symm
   rw [hfrom] at hprefix hnone
-  generalize upToSize responseBytes wanted = sent at hprefix hnone hanswer
+  generalize accountsUpToBytes responseBytes wanted = sent at hprefix hnone hanswer
   by_cases whole : start = Vector.replicate 32 0 ∧
       sent = data.map AccountRangeWitness.rangeEntry ∧ sent ≠ []
   · -- The entire state goes without a proof, and no account follows the last one.
@@ -412,7 +375,7 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
       exact ⟨false, ⟨nofun, fun ⟨a, member, fromStart, _⟩ =>
         absurd (bytesToNibbleList_lt_iff.mp (before a member)) fromStart⟩,
         (verifyAccountRange_complete_nil start hsecured hchain before hfirst sub).imp id
-          (collides_in_proof sub)⟩
+          (findCrossCollision_self_of_subset keccak256 sub)⟩
     | some last =>
       have hsent := List.prefix_iff_eq_take.mp hprefix
       rw [← List.map_take] at hsent
@@ -428,7 +391,7 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
       have h := verifyAccountRange_complete start sent.length hsecured hchain rfl hfinal hfirst
         hsecond sub
       rw [← hsent] at h
-      refine ⟨_, ?_, h.imp id (collides_in_proof sub)⟩
+      refine ⟨_, ?_, h.imp id (findCrossCollision_self_of_subset keccak256 sub)⟩
       simp only [List.any_eq_true, decide_eq_true_eq, bytesToNibbleList_lt_iff]
       refine exists_congr fun a => and_congr_right fun _ =>
         ⟨fun after => ⟨?_, ?_⟩, fun above => above.2 _ (List.mem_of_getLast? hlast)⟩

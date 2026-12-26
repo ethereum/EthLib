@@ -2,7 +2,6 @@ module
 
 public import EthLib.Execution.Network.Snap
 public import EthLib.Execution.State.Root
-public import EthLib.Execution.Trie.Proof
 
 /-!
 # `Execution.Network.SnapServing`
@@ -27,7 +26,7 @@ open EthLib.Execution.State
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
 
-/-- The accounts of a state by increasing hash of the address, each with its body in slim form. -/
+/-- The accounts of a state, sorted by the hash of the address, each with its body in slim form. -/
 def accountsByHash (state : State) : Except TrieError (List (RangeEntry Item)) := do
   let accounts ← state.accounts.toList.mapM fun (address, account) => do
     -- An address without storage has the root of the empty trie.
@@ -36,21 +35,23 @@ def accountsByHash (state : State) : Except TrieError (List (RangeEntry Item)) :
   -- The comparison of the bytes, from the first, is the order of the keys in the trie.
   return accounts.mergeSort fun a b => decide (a.hash.toList ≤ b.hash.toList)
 
-/-- The first accounts of a list, up to the one that brings their size to `limit` bytes.
+/-- The first accounts of a list, up to the one whose size reaches or passes `limit` bytes.
 
 EthLib chooses the size of an account: the 32 bytes of its hash, and the encoding of its body.
 
 EthLib chooses to keep the account that reaches the limit. -/
-def upToSize (limit : Nat) : List (RangeEntry Item) → List (RangeEntry Item)
+def accountsUpToBytes (limit : Nat) : List (RangeEntry Item) → List (RangeEntry Item)
   | [] => []
   | entry :: rest =>
     -- GetAccountRange: the node must return at least one account, so the first one always stays.
+    --
+    -- A slim body always encodes, so the size of 0 for a failed encoding is never used.
     let size := 32 + (encode entry.data).toOption.elim 0 ByteArray.size
-    entry :: if limit ≤ size then [] else upToSize (limit - size) rest
+    entry :: if limit ≤ size then [] else accountsUpToBytes (limit - size) rest
 
 /-- The accounts and the proof with which a node that has `state` answers a GetAccountRange request.
 
-EthLib's reading: the first account past the limit hash goes too, when the bytes allow it.
+EthLib's reading: the first account past the limit hash may follow others, when the bytes allow it.
 
 EthLib chooses to prove the starting hash of an empty state, and not to leave out the proof. -/
 def accountRangeOfState (state : State) (root start limit : Hash32) (responseBytes : Nat) :
@@ -60,17 +61,17 @@ def accountRangeOfState (state : State) (root start limit : Hash32) (responseByt
   let stored ← accountsByHash state
   -- The limit hash is the account hash after which to stop serving data.
   --
-  -- With no account between the two hashes, the node must send the first one after them, if any.
+  -- With none between the hashes, the node must send the first account past the limit hash, if any.
   --
-  -- The wanted accounts end with that one after others too, as no MUST of the section forbids it.
+  -- EthLib's reading: that account may follow others too, as no MUST of the section forbids it.
   let wanted := (accountRangeWanted (fun _ => some stored) root start limit).getD []
   -- GetAccountRange caps the response size in bytes, with a soft limit.
   --
   -- EthLib chooses to count the accounts alone, and not the proof.
-  let sent := upToSize responseBytes wanted
+  let sent := accountsUpToBytes responseBytes wanted
   -- AccountRange: an answer with the entire state, from the zero hash on, should carry no proof.
   --
-  -- For an empty state it would be the empty reply, which says that the node lacks the state.
+  -- For an empty state, no account and no proof would be the empty reply: the state is missing.
   if start = Vector.replicate 32 0 ∧ sent = stored ∧ sent ≠ [] then return (sent, [])
   -- The state trie, with each hash as the key and the full form of the account as the value.
   let trie ← prepareProof keccak256

@@ -7407,7 +7407,7 @@ Not yet released.
 - In Lean, `accountRangeOfState` (new, `Execution/Network/SnapServing.lean`) builds the answer of a node to GetAccountRange (0x00) of snap.md from a state: the accounts and the proof ([#7336](https://github.com/ethereum/EthLib/pull/7336)).
   At every fork, for a state with a root, the answer follows the rule `servesAccountRange` (`servesAccountRange_accountRangeOfState`, new, `Execution/Proofs/Network/SnapServing.lean`).
   The function answers every request from such a state (`accountRangeOfState_ok`, new, same file).
-  If its root is the root of the request, `verifyAccountRange` accepts the answer (`verifyAccountRange_accountRangeOfState`, new, same file).
+  If the root of the state is the root of the request, `verifyAccountRange` accepts the answer (`verifyAccountRange_accountRangeOfState`, new, same file).
   The check then says whether the state has more accounts after those sent.
   The only other cases of the last theorem are Keccak-256 collisions: two addresses of the state, or two nodes of the proof, with one hash.
   With another root, the answer is the empty reply.
@@ -7419,7 +7419,10 @@ Not yet released.
   No MUST of the section forbids it.
   The entire state, from the zero hash on, goes without a proof, as AccountRange (0x01) recommends, unless the state is empty.
   EthLib chooses to keep the proof for an empty state, since no account and no proof would be the empty reply.
-  `accountsByHash` (new, `Execution/Network/SnapServing.lean`) lists the accounts of a state by increasing hash, and `upToSize` (new, same file) cuts such a list at the byte limit.
+  `accountsByHash` (new, `Execution/Network/SnapServing.lean`) lists the accounts of a state sorted by the hash of the address, and `accountsUpToBytes` (new, same file) cuts such a list at the byte limit.
+  `accountsByHash_eq_witnesses` (new, `Execution/Proofs/Network/SnapServing.lean`) says that this list builds the state trie, by strictly increasing hash, unless two addresses have one Keccak-256 hash.
+  `bytesToNibbleList_lt_iff` and `bytesToNibbleList_le_iff` (new, `Execution/Proofs/Trie/HexPrefix.lean`) say that the nibbles of two byte strings compare as their bytes do.
+  `findCrossCollision_self_of_subset` (new, `Execution/Proofs/Trie/RangeComplete.lean`) turns a collision between some nodes of a proof and the proof into one within the proof.
   `eq_filter_append` is now public in `Base/Proofs/List.lean`, moved from `Base/Proofs/ChainConfig/File.lean`.
   No existing statement changes.
 

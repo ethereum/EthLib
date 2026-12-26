@@ -3990,7 +3990,7 @@ All three theorems hold at every fork, since they read no rule of a fork.
 EthLib chooses to count the accounts alone, and not the proof.
 Each account counts 32 bytes for its hash, and the encoding of its slim body.
 EthLib chooses to send the account that reaches the limit, so an answer can pass the limit with its last account.
-The section requires at least one account, if the state has one from the starting hash on, and a limit of 0 gives one.
+The section requires at least one account, if the state has one from the starting hash on, and a byte limit of 0 gives one.
 It calls the limit hash the "Account hash after which to stop serving data".
 If no account lies between the two hashes of the request, the node must still send the first one after the limit hash, if any.
 EthLib's reading is that a node may send that account after others too, since no MUST of the section forbids it.
