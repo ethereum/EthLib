@@ -25,6 +25,7 @@ public import EthLib.Engine.Proofs.Node.Proposal
 public import EthLib.Engine.Proofs.Node.ProposalReplay
 public import EthLib.Engine.Proofs.Node.Replay
 public import EthLib.Engine.Proofs.Node.ReplayRuns
+public import EthLib.Engine.Proofs.Node.ValidView
 public import EthLib.Engine.Proofs.Node.View
 public import EthLib.Engine.Proofs.PayloadBodies
 public import EthLib.Engine.Proofs.PreparePayload

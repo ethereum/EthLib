@@ -5617,6 +5617,11 @@ Not yet released.
   `accessesLe_processMessage` and `accessesLe_processCreateMessage` state it for one call and one creation.
   `stepRules_accessesLe` says that each step keeps every accessed address and storage key, so the step rules carry the accesses.
 
+- In Lean, callers can apply the RPC theorems for valid views to the chain view of a reachable Engine node (`Node.valid_of_chainView`, new, `Engine/Proofs/Node/ValidView.lean`).
+  The starting block must have its active fork, and its state must match the state root in its header.
+  The node must know no block under the starting block's parent hash.
+  The proof uses the same seal setting as `engine_newPayload`, with the proof of work check disabled.
+
 - In Lean, `Node.validRecord_isSome` (`Engine/Proofs/Node/Replay.lean`) says that every valid block of a node reached from a starting block has a record, so its body runs again ([#4557](https://github.com/ethereum/EthLib/pull/4557)).
   `Node.view_isSome` says that such a node has a chain view, and `Node.Reachable.validRecord_eq` that the record of a valid block stays the same in every later node.
   `Node.Reachable.chainAt_eq` (`Engine/Proofs/Node/Ancestry.lean`) says that the chain at a valid block stays the same in later nodes.
