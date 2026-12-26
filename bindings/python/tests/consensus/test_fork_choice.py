@@ -434,7 +434,7 @@ def test_merge_block_on_genesis(difficulty: int, valid: bool) -> None:
     total = int(config["TERMINAL_TOTAL_DIFFICULTY"]) + difficulty
     terminal = _read(_MERGE, _TERMINAL)
     # The case's terminal block loses its parent, and its total difficulty becomes `total`.
-    # Rule: consensus-specs PR 5952, merge commit ce7e716e50f4337cd40038257d9517ed2bd9b950.
+    # Rule: the merge check of the Bellatrix fork choice, as consensus-specs PR 5952 changed it.
     genesis = terminal[:32] + bytes(32) + total.to_bytes(32, "little")
     steps: list[consensus.ForkChoiceStep] = [
         ("tick", 0),
