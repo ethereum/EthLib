@@ -17,6 +17,7 @@ Not yet released.
   The one-block theorem now states its hypothesis on wipes with `AccessListWipesAllowed`, which unfolds to the same hypothesis.
   The proofs use `State.ReadsAlike.trans` (new, `Execution/Proofs/State/Agreement.lean`) and `readRequests_tracks` (now public, `Execution/Proofs/Blocks/AccessListRebuild.lean`).
   Existing callers need no change.
+
 - In Lean, when a block changes the registration at an existing builder index, a builder deposit of the parent requests supplies the new key and payout address (`builderReplacement_of_processBlock` and `BuilderReplacement`, new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) ([#7351](https://github.com/ethereum/EthLib/pull/7351)).
   The theorem states the deposit's zero-based position among the builder deposits, the check that accepted its signature and the absence of its key just before it ran.
   Along a chain from Gloas, `builder_kept_or_replacedByDeposit_of_chainSteps` and `BuilderReplacedByDeposit` (new, same file) give the block and the deposit in the replacement case.
