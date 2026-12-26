@@ -43,7 +43,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
+[eip8037]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#transaction-validation
 [eip8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#frame-transaction
 -/
 

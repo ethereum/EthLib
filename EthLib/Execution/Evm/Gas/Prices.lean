@@ -65,12 +65,12 @@ The blob prices are with the blob fees.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [yp-berlin]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
-[eip-2780]: https://eips.ethereum.org/EIPS/eip-2780#parameters
-[eip-7843]: https://eips.ethereum.org/EIPS/eip-7843#gas-cost
-[eip-7976]: https://eips.ethereum.org/EIPS/eip-7976#specification
-[eip-8024]: https://eips.ethereum.org/EIPS/eip-8024#specification
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
-[eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
+[eip-2780]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-2780.md#parameters
+[eip-7843]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7843.md#gas-cost
+[eip-7976]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7976.md#specification
+[eip-8024]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8024.md#specification
+[eip-8037]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#specification
+[eip-8038]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8038.md#parameters
 [eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#introspection
 -/
 
