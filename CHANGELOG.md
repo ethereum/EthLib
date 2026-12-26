@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the state checks of a forkchoice update give no error to the update that a proposer prepares from its own store ([#7454](https://github.com/ethereum/EthLib/pull/7454)).
+  `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) takes a sequence of nodes of the execution layer, compatible with a `VALID` answer to each payload that the store verified (`Node.AnsweredValid`, new, same file).
+  The safe and the finalized block must be the head block or ancestors of it, other than the anchor block.
+  `Node.AnsweredValid.held` (new, same file) shows that the node then holds each of those payloads and its parent.
+  `forkchoiceUpdated_ne_error_of_getHead` (new, same file) derives the ancestry of the finalized block for the head that the fork choice selects, when some leaf is viable.
+  Neither the safe nor the finalized block may be the anchor block there either.
+  It reads `Store.isAncestor_finalized_of_getHead` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), which holds past the genesis epoch.
 - In Lean, a voluntary exit that a client signs through the Keymanager API from Deneb on passes the checks of a later block of the chain, also after fork upgrades ([#7453](https://github.com/ethereum/EthLib/pull/7453)).
   When the exit is processed, the validator must have no exit and, from Electra, no pending partial withdrawal.
   The shard committee period must have passed since the activation epoch of the validator.
