@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, for any positive count of committees per slot whose committee bounds fit in 64 bits, the members of a slot are one contiguous slice of the attester shuffle.
+  With `L` active validators, slot `s` and `P` slots per epoch, the slice runs from `L * (s mod P) / P` up to `L * (s mod P + 1) / P` (`slotCommitteeMembersOf_eq_slice` and `slotCommitteeMembers_eq_slice`, new, `Consensus/Proofs/Accessors.lean`).
+  The payload timeliness committee of a slot is the weighted selection over that slice (`computePtc_eq_slice`, new, `Consensus/Proofs/PayloadTimeliness.lean`).
+
 - In Lean, each transaction that runs on a claimed block access list can use its own builder ([#7367](https://github.com/ethereum/EthLib/pull/7367)).
   `AccessListBuilder.combine` (new, `Execution/Proofs/Blocks/JoinedAccessList.lean`) joins the records from separate positions.
   `applyTransactionsWithSeparateBuilders` and `runTransactionsWithSeparateBuilders` (new, same file) run each transaction with its own builder.
