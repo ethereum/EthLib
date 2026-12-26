@@ -17,9 +17,7 @@ A number crosses as an `int`, and a fork as its name, a `str`.
 
 An unknown name fails with code 0.
 
-The difficulty, the seal hash and the proof-of-work check stop at Glamsterdam.
-
-A later fork fails with code 0 there too.
+The difficulty, the seal hash and the proof-of-work check fail with code 0 after Glamsterdam.
 -/
 
 public section
