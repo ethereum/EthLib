@@ -201,10 +201,16 @@ class Source:
         self.starts = [0]
         for line in self.lines:
             self.starts.append(self.starts[-1] + len(line) + 1)
-        ilean = json.loads((ILEAN / self.path).with_suffix(".ilean").read_text())
+        path = (ILEAN / self.path).with_suffix(".ilean")
+        ilean = json.loads(path.read_text())
+        # Lean v4.37.0, Lean/Server/References.lean, `Ilean.version`; another module is stale.
+        version, module = ilean.get("version"), ilean.get("module")
+        if version != 6 or module != name:
+            raise SystemExit(f"{path} is version {version} of {module}, not version 6 of {name}.")
         self.ranges: dict[str, list[int]] = ilean["decls"]
+        # The references inside each declaration, as the `.ilean` file groups them.
         self.refs: dict[str, list[Ref]] = defaultdict(list)
-        # Lean 4.37 alternates each identifier with its definition and uses.
+        # Lean v4.37.0, Lean/Data/Lsp/Internal.lean, `ToJson ModuleRefs`: identifier, `RefInfo`.
         for (kind, _, target), entry in batched(ilean["references"], 2):
             # Tag 0 names a constant and tag 1 a local variable.
             const = target if kind == 0 else None
