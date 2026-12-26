@@ -685,4 +685,17 @@ theorem upgradeToElectra_exists_ok
   exact foldlM_queueCompoundingExcess_exists_ok _ middle matchedMiddle
     (by rw [List.length_range, kept]; omega)
 
+/-- The upgrade to Gloas draws the same first window of payload timeliness committees as the Fulu
+state it starts from.
+
+So the window can be drawn from the Fulu state, before the fields are copied. -/
+theorem initializePtcWindow_upgradeGloasFields
+    -- The Fulu state before the upgrade.
+    (pre : BeaconState preset .fusaka)
+    -- The root of the execution requests of the upgraded header.
+    (requestsRoot : Root) :
+    -- The first window is the one drawn from the Fulu state.
+    initializePtcWindow (upgradeGloasFields config pre requestsRoot) = initializePtcWindow pre :=
+  initializePtcWindow_eq_of_eq rfl (upgradeGloasFields_lists pre requestsRoot).1 rfl (by decide)
+
 end EthLib.Consensus
