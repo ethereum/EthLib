@@ -3,7 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.AnchoredVote
 public import EthLib.Consensus.Proofs.ForkChoice.ProposalRun
 public import EthLib.Consensus.Proofs.VotePacking
-public import EthLib.Consensus.Proofs.Transition.IncludedJustification
+public import EthLib.Consensus.Proofs.Transition.DelayedFinality
 import EthLib.Consensus.Proofs.HonestAggregation
 import EthLib.Consensus.Proofs.Transition.EpochAttesters
 import EthLib.Consensus.Proofs.Transition.EpochReads
@@ -18,12 +18,15 @@ A vote reaches a committee aggregator, and a later proposer includes its aggrega
 
 [EIP-7045][delay] extends inclusion through the next epoch.
 
-That is too late for justification at the end of the voting epoch.
+A vote included in the next epoch misses the justification step at the end of its own epoch.
 
-It is in time for the proposer payment.
+The step at the end of the next epoch and the proposer payment can still count it.
+
+So it can complete the later quorum of a finalization under [Gasper, §8.5][finality].
 
 [gasper]: https://arxiv.org/pdf/2003.03052v3
 [delay]: https://eips.ethereum.org/EIPS/eip-7045#extended-max-inclusion-slot
+[finality]: https://arxiv.org/pdf/2003.03052v3#page=28
 -/
 
 @[expose] public section
@@ -121,20 +124,30 @@ def PacksVote
         proposalAttestation ((e.world j).view proposer) group = some a ∧
         a ∈ signed.message.body.attestations.data
 
-/-- An honest vote with time for both deliveries and a proposal that holds its aggregate's group.
+/-- An honest deadline vote whose aggregate a proposer packs in the run or its continuation. -/
+def CoveredVoteThrough
+    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
+      genesisTimeMs) J)
+    (run : Run config checks { fork, state := first } { fork, state := last })
+    {final : BeaconState preset fork}
+    (tail : Run config checks { fork, state := last } { fork, state := final })
+    (Δ : ℕ) (v : ValidatorIndex) (att : Attestation preset fork) : Prop :=
+  -- The honest voter sends its vote at the deadline of its duty slot.
+  v ∈ J ∧ ∃ slot committee deadline n indexed,
+    VoteAt e v slot committee deadline n att indexed ∧
+    IsAttestationDeadline fork config genesisTimeMs slot deadline ∧
+    -- The duty slot lies in the voting epoch, even if the proposal comes later.
+    computeEpochAtSlot preset slot = getCurrentEpoch last ∧
+    -- A proposer packs its aggregate in the run or its continuation.
+    PacksVote e first (run.append tail) Δ deadline committee att
 
-The chain records the slot of the proposal, which may follow other blocks in the same epoch. -/
+/-- The proposer packs the honest deadline vote's aggregate before the run ends. -/
 def CoveredVote
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J)
     (run : Run config checks { fork, state := first } { fork, state := last })
     (Δ : ℕ) (v : ValidatorIndex) (att : Attestation preset fork) : Prop :=
-  -- The voter sends a vote for a slot in this epoch.
-  v ∈ J ∧ ∃ slot committee deadline n indexed,
-    VoteAt e v slot committee deadline n att indexed ∧
-    IsAttestationDeadline fork config genesisTimeMs slot deadline ∧
-    computeEpochAtSlot preset slot = getCurrentEpoch last ∧
-    PacksVote e first run Δ deadline committee att
+  CoveredVoteThrough e run .nil Δ v att
 
 /-- A run in one anchored epoch visits the state of the boundary block. -/
 structure AnchoredRun
@@ -262,6 +275,36 @@ private theorem PacksVote.included {state : BeaconState preset fork}
     exact ⟨currentEpoch_le_of_chainSteps pre.chainSteps,
       currentEpoch_le_of_chainSteps tail.chainSteps⟩
 
+/-- The combined run includes a covered vote, with its anchored source and target. -/
+theorem AnchoredRun.included_append {v : ValidatorIndex} {att : Attestation preset fork}
+    {final : BeaconState preset fork}
+    {tail : Run config checks { fork, state := last } { fork, state := final }}
+    -- The run and the network agree on the boundary block.
+    (anchored : AnchoredRun e run root)
+    -- The buffer of mixes leaves room for the seed lookahead.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Both messages travel within the delay.
+    (sync : e.Synchronous Δ)
+    -- Only the honest proposer can send its block first.
+    (unforged : UnforgedProposals e)
+    -- A proposer packs the aggregate of the vote in the run or its continuation.
+    (covered : CoveredVoteThrough e run tail Δ v att) :
+    -- The combined run includes the vote for the boundary of the voting epoch.
+    (run.append tail).IncludesTargetVote { epoch := getCurrentEpoch last, root } v ∧
+      -- The source is the justified checkpoint at the start of that epoch's run.
+      att.data.source = first.currentJustifiedCheckpoint ∧
+      -- The proposal follows the vote and lies within the combined run's epochs.
+      ∃ later, att.data.slot < later ∧ getCurrentEpoch last ≤ computeEpochAtSlot preset later ∧
+        computeEpochAtSlot preset later ≤ getCurrentEpoch final := by
+  obtain ⟨honest, slot, committee, deadline, n, indexed, vote, due, inside, packed⟩ := covered
+  obtain ⟨slotEq, target, source, single⟩ := anchored.link_of_vote apart honest vote inside due
+  have epoch : computeEpochAtSlot preset att.data.slot = getCurrentEpoch first := by
+    rw [slotEq, inside, anchored.same]
+  obtain ⟨included, later, lt, low, high⟩ :=
+    packed.included Run.nil apart sync unforged honest vote due epoch single
+  rw [anchored.same] at low
+  exact ⟨target ▸ included, source, later, slotEq ▸ lt, low, high⟩
+
 /-- A covered vote reaches a later block of its own epoch, with the link of the run. -/
 theorem AnchoredRun.included {v : ValidatorIndex} {att : Attestation preset fork}
     -- The run and the network agree on the boundary block.
@@ -280,14 +323,9 @@ theorem AnchoredRun.included {v : ValidatorIndex} {att : Attestation preset fork
       att.data.source = first.currentJustifiedCheckpoint ∧
       -- Its slot precedes a slot of this epoch, so it cannot be the last one.
       ∃ later, att.data.slot < later ∧ computeEpochAtSlot preset later = getCurrentEpoch last := by
-  obtain ⟨honest, slot, committee, deadline, n, indexed, vote, due, inside, packed⟩ := covered
-  obtain ⟨slotEq, target, source, single⟩ := anchored.link_of_vote apart honest vote inside due
-  have epoch : computeEpochAtSlot preset att.data.slot = getCurrentEpoch first := by
-    rw [slotEq, inside, anchored.same]
-  obtain ⟨included, later, lt, low, high⟩ :=
-    packed.included Run.nil apart sync unforged honest vote due epoch single
-  rw [anchored.same] at low
-  exact ⟨target ▸ included, source, later, slotEq ▸ lt, UInt64.le_antisymm high low⟩
+  obtain ⟨included, source, later, lt, low, high⟩ :=
+    anchored.included_append (tail := .nil) apart sync unforged covered
+  exact ⟨included, source, later, lt, UInt64.le_antisymm high low⟩
 
 /-- A run after an anchored boundary includes each tracked voter's packed vote for the slot. -/
 theorem AnchoredEpoch.included_of_packed_votes {slot : Slot} {state : BeaconState preset fork}
@@ -400,5 +438,87 @@ theorem VoteCoverage.next_source
     late rootOk (coverage.included apart) unslashed quorum advanced
   obtain ⟨-, target, source, -⟩ := anchored.link_of_vote apart honest vote inside due
   exact ⟨source.trans justified, target⟩
+
+open scoped Classical in
+/-- Covered quorums make the first checkpoint final unless both later epochs reach quorum. -/
+theorem VoteCoverage.finalized_of_delayed_votes
+    -- The first epoch covers every voter outside its missed set.
+    (coverage : VoteCoverage e run root voters missed)
+    -- The history holds two epochs of roots.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The buffer of mixes leaves room for the seed lookahead.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The first epoch is at or after Altair.
+    (altair : .altair ≤ fork)
+    -- It ends at its last slot.
+    (lastSlot : (last.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- It is past the first two epochs.
+    (late : GENESIS_EPOCH + 1 < getCurrentEpoch last)
+    -- The last state reads the anchored root.
+    (rootOk : getBlockRoot last (getCurrentEpoch last) = .ok root)
+    -- The covered voters are unslashed at that state.
+    (unslashed : ∀ v ∈ voters \ missed, (last.validators.data[v.toNat]?).map (·.slashed) =
+      some false)
+    -- They hold at least two thirds of the active stake, with effective balances.
+    (quorum : 2 * stake (fun index => balanceAt last index.toNat)
+        (getActiveValidatorIndices last (getCurrentEpoch last)).toFinset ≤
+      3 * stake (fun index => balanceAt last index.toNat) (voters \ missed))
+    {nextFork : Fork} {nextFirst nextLast : BeaconState preset nextFork}
+    -- The slot step that ends the first epoch starts the next run.
+    (advanced : advanceSlotAcross config checks { fork, state := last } =
+      .ok { fork := nextFork, state := nextFirst })
+    {nextRun : Run config checks { fork := nextFork, state := nextFirst }
+      { fork := nextFork, state := nextLast }}
+    {sources' : BlockSources preset nextFork} {anchorState' : BeaconState preset nextFork}
+    {anchorBlock' : BeaconBlock preset nextFork} {assignment' : Assignment preset}
+    {J' : Set ValidatorIndex} {e' : Execution (honestForkChoice config checks sources'
+      anchorState' anchorBlock' assignment' genesisTimeMs) J'} {nextRoot : Root}
+    -- The second run visits the boundary state of its anchored epoch.
+    (anchored : AnchoredRun e' nextRun nextRoot)
+    -- The second run ends at the last slot of its epoch.
+    (nextSlot : (nextLast.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- Its last state reads the second anchored root.
+    (nextRootOk : getBlockRoot nextLast (getCurrentEpoch nextLast) = .ok nextRoot)
+    {thirdFirst third : BeaconState preset nextFork}
+    -- The step into the third epoch keeps the fork of the second epoch.
+    (nextStep : advanceSlotAcross config checks { fork := nextFork, state := nextLast } =
+      .ok { fork := nextFork, state := thirdFirst })
+    -- The third run starts at the result of that step.
+    (tail : Run config checks { fork := nextFork, state := thirdFirst }
+      { fork := nextFork, state := third })
+    -- It stays in the third epoch.
+    (thirdSame : getCurrentEpoch thirdFirst = getCurrentEpoch third)
+    -- It ends at that epoch's last slot.
+    (thirdSlot : (third.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The second execution delivers both messages within the delay.
+    (sync : e'.Synchronous Δ)
+    -- Only the honest proposer can send its block first.
+    (unforged : UnforgedProposals e')
+    {nextVoters : Finset ValidatorIndex}
+    -- Each voter votes at its deadline in the second epoch, and its aggregate lands in either run.
+    (covered : ∀ v ∈ nextVoters, ∃ att,
+      CoveredVoteThrough e' nextRun ((Run.nil.snoc (.slot nextStep)).append tail) Δ v att)
+    -- These voters are unslashed at the end of the third epoch.
+    (clean : ∀ v ∈ nextVoters, (third.validators.data[v.toNat]?).map (·.slashed) = some false)
+    -- Their effective balances cover at least two thirds of the active stake then.
+    (enough : 2 * stake (fun index => balanceAt third index.toNat)
+        (getActiveValidatorIndices third (getCurrentEpoch third)).toFinset ≤
+      3 * stake (fun index => balanceAt third index.toNat) nextVoters)
+    {after : ForkedBeaconState preset}
+    -- The step at the end of the third epoch succeeds.
+    (thirdStep : advanceSlotAcross config checks { fork := nextFork, state := third } = .ok after) :
+    -- Only two current quorums at the later epoch ends select the second checkpoint.
+    after.state.finalizedCheckpoint =
+      if CurrentTargetQuorum nextLast ∧ CurrentTargetQuorum third then
+        { epoch := getCurrentEpoch nextLast, root := nextRoot }
+      else { epoch := getCurrentEpoch last, root } := by
+  refine run.finalized_of_delayed_included window apart altair coverage.anchored.same lastSlot late
+    rootOk (coverage.included apart) unslashed quorum advanced nextRun anchored.same nextSlot
+    nextRootOk nextStep tail thirdSame thirdSlot rfl ?_ clean enough thirdStep
+  -- Keep the epoch step between the two runs in which the second votes can arrive.
+  rw [Run.snoc_append_eq]
+  intro v member
+  obtain ⟨att, vote⟩ := covered v member
+  exact (anchored.included_append apart sync unforged vote).1
 
 end EthLib.Consensus.Models.Network

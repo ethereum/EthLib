@@ -6777,6 +6777,13 @@ In the state just before the block, `getAttestingIndices` includes the voter amo
 The proposal comes strictly after the vote's slot and still in the same epoch.
 A last-slot vote can only be included in the next epoch, where it counts toward justification only at the end of that epoch, too late for this result.
 
+`CoveredVoteThrough` lets the proposer pack the aggregate in the voting run or its continuation on the same fork.
+`AnchoredRun.included_append` still requires the voting run to visit the anchored boundary state and stay in one epoch.
+Each voter can have a different duty slot in that epoch.
+Under the same delivery and proposal conditions, the theorem proves inclusion in the combined run.
+The vote keeps the source from the start of the voting run and targets its boundary block.
+With an empty continuation this gives the same-epoch result.
+
 From Altair, `VoteCoverage.next_source` links consecutive anchored epochs.
 The first run must end at its last slot past the first two epochs and read `C` as its epoch root.
 If the covered voters are unslashed and hold two thirds of the active stake there, the slot step justifies `(e, C)`.
@@ -9574,6 +9581,17 @@ If `e + 1` missed quorum at its own end, case 3 can only select that same checkp
 Case 4 replaces it with `(e + 1, C')` exactly when both `e + 1` and `e + 2` reached quorum at their own ends.
 `CurrentTargetQuorum` (same file) tests all current target voters at each of those states.
 The target and active balances each have a floor of one effective balance increment.
+
+`VoteCoverage.finalized_of_delayed_votes` (`Consensus/Proofs/VoteInclusion.lean`) gives this same checkpoint from two anchored epochs under the [network and packing conditions](#inactivity-leak).
+For the first set, the coverage of `e` gives the inclusion of every voter outside the missed set.
+At the end of `e`, these voters must be unslashed and hold at least two thirds of the active stake.
+Each voter of the second set votes at its deadline in `e + 1`, and a proposer packs its aggregate in the run of `e + 1` or its continuation.
+That continuation is the slot step into `e + 2`, which keeps the fork of `e + 1`, and the run of `e + 2`.
+The voters, aggregators and proposers of the second set are honest in the execution anchored at `e + 1`.
+Its synchrony and unforged proposals also cover `e + 2`, which needs no anchor of its own.
+The same stake and slashing conditions apply to the second set at the end of `e + 2`.
+A vote first included in `e + 2` still counts toward the previous target balance at the end of `e + 2`, where the second set justifies `(e + 1, C')`.
+It does not count toward the current target balance at the end of `e + 1`, so case 4 cannot use it.
 
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
 It takes a branch from `x` to a later state `w`, before Gloas, inside the window of the a priori drift and under its guard.
