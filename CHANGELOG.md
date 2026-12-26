@@ -24,6 +24,12 @@ Not yet released.
   The collision cases of the range checks and of the block access lists remain.
   No existing statement changes.
 
+- In Lean, the blocks through the start of the finalized epoch in a range answer agree with the finalized chain (`Store.Reachable.serveBlocksByRange_finalized_prefix`, new, `Consensus/Proofs/ReqResp/ServingReachable.lean`).
+  A walk from the selected head and a walk from the advertised finalized block use the same anchor and accepted backfill.
+  Serving from the second history gives exactly that prefix of the first answer, even with a block limit.
+  The store must be reachable and the filtered tree nonempty.
+  The advertised finalized checkpoint must still match the store and its epoch must be after genesis.
+
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).
   On a full parent, the block records this sweep among the withdrawals for the next payload (`getBuildersSweepWithdrawals_address_of_processBlock`, new, same file).

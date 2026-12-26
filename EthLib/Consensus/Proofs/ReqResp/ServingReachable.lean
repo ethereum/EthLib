@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ReqResp.Serving
+import Mathlib.Data.List.TakeWhile
 
 /-!
 # Proofs: the ancestor chain of a reachable fork-choice store
@@ -12,6 +13,8 @@ In a reachable store, every known block connects back to the anchor block by par
 Along that chain the slots increase.
 
 The anchor block must not be after the anchor state.
+
+A block range answer through the start of the finalized epoch agrees with the finalized chain.
 -/
 
 @[expose] public section
@@ -27,7 +30,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 With the anchor in front, each block of the walk names the one before as parent, at a higher slot.
 
-The roots gathered before the walk stay after the roots that it adds. -/
+The same chain precedes any roots that the walk has already gathered. -/
 private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
     -- The store is reachable from the anchor state and anchor block.
     (reachable : Reachable config anchorState anchorBlock store)
@@ -36,13 +39,14 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
     -- The anchor block hashes to `anchorRoot`.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
     -- Every known block other than the anchor, at a slot up to `n`, has a walk to the anchor.
-    ∀ (n : Nat) (root : Root) (block : BeaconBlock preset fork) (acc : List Root),
+    ∀ (n : Nat) (root : Root) (block : BeaconBlock preset fork),
       block.slot.toNat ≤ n → root ≠ anchorRoot → store.blocks[root]? = some block →
       let anchorEntry : ResponseBlock :=
         { slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot }
       ∃ above : List ResponseBlock,
         -- The walk lists the roots of `above`, oldest first, before the roots in `acc`.
-        store.getAncestorRoots root anchorRoot acc = .ok (above.map ResponseBlock.root ++ acc) ∧
+        (∀ acc, store.getAncestorRoots root anchorRoot acc =
+          .ok (above.map ResponseBlock.root ++ acc)) ∧
         -- Each of them reads a known block that hashes to its root, with its slot and parent root.
         (∀ b ∈ above, ∃ value : BeaconBlock preset fork,
           store.block b.root = .ok value ∧
@@ -82,18 +86,19 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
   intro n
   induction n with
   | zero =>
-    intro root block acc small ne found
+    intro root block small ne found
     have := UInt64.lt_iff_toNat_lt.mp (higher root block found ne)
     omega
   | succ n ih =>
-    intro root block acc small ne found
+    intro root block small ne found
     have up := higher root block found ne
     have notLe : ¬ block.slot ≤ anchorBlock.slot := UInt64.not_le.mpr up
     obtain ⟨value, blockOk, hashed, slotEq, parentEq⟩ := elem root block found
     by_cases stop : block.parentRoot = anchorRoot
     · refine ⟨[{ slot := block.slot, parentRoot := block.parentRoot, root := root }], ?_, ?_,
         ⟨[_], rfl⟩, ?_, ?_⟩
-      · rw [Store.getAncestorRoots]
+      · intro acc
+        rw [Store.getAncestorRoots]
         generalize hb : store.blocks[root]? = o
         rw [found] at hb
         subst hb
@@ -104,11 +109,12 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
       · simp [ResponseBlock.slotsAscending, up]
     · obtain ⟨p, pFound, lt⟩ := parentBelow found ne
       obtain ⟨above, walked, elems, ⟨init, shape⟩, lk, asc⟩ :=
-        ih block.parentRoot p (root :: acc)
+        ih block.parentRoot p
           (by have := UInt64.lt_iff_toNat_lt.mp lt; omega) stop pFound
       refine ⟨above ++ [{ slot := block.slot, parentRoot := block.parentRoot, root := root }],
         ?_, ?_, ⟨_, by rw [← List.cons_append, shape, List.append_assoc]⟩, ?_, ?_⟩
-      · rw [Store.getAncestorRoots]
+      · intro acc
+        rw [Store.getAncestorRoots]
         generalize hb : store.blocks[root]? = o
         rw [found] at hb
         subst hb
@@ -186,8 +192,215 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
       subst kept
       rfl
   · obtain ⟨above, walked, elems, ⟨init, shape⟩, lk, asc⟩ :=
-      walkToAnchor reachable anchorSlot anchorRooted _ root block [] (Nat.le_refl _)
+      walkToAnchor reachable anchorSlot anchorRooted _ root block (Nat.le_refl _)
         atAnchor found
-    exact ⟨above, by simpa using walked, elems, lk, asc, by rw [shape]; simp⟩
+    exact ⟨above, by simpa using walked [], elems, lk, asc, by rw [shape]; simp⟩
+
+/-- The walk to the anchor adds the blocks above a slot after the walk from its ancestor. -/
+private theorem extendWalk {store : Store preset fork} {anchorRoot : Root}
+    {node ancestor : ForkChoiceNode} {slot : Slot} {roots : List Root}
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The walk stops at the root of the anchor block.
+    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
+    -- The walk from the node to the slot reaches the ancestor.
+    (walk : store.getAncestor node slot = .ok ancestor)
+    -- From there the walk to the anchor gives the older roots.
+    (first : store.getAncestorRoots ancestor.root anchorRoot = .ok roots) :
+    -- The walk from the node to the anchor appends the later blocks in order.
+    ∃ later : List ResponseBlock,
+      store.getAncestorRoots node.root anchorRoot = .ok (roots ++ later.map ResponseBlock.root) ∧
+      -- Each added entry reads a block above the slot.
+      ∀ b ∈ later, slot < b.slot ∧ ∃ block, store.block b.root = .ok block ∧
+        b.slot = block.slot ∧ b.parentRoot = block.parentRoot := by
+  induction walk using getAncestor_ok_induction with
+  | stop node block found le =>
+    exact ⟨[], by simpa using first, by simp⟩
+  | step node ancestor block parent found above parentFound lower walk ih =>
+    obtain ⟨later, earlier, entries⟩ := ih first
+    refine ⟨later ++ [⟨block.slot, block.parentRoot, node.root⟩], ?_, ?_⟩
+    · -- When the parent is the anchor, the parent walk lists no roots.
+      obtain ⟨r, hashed, known⟩ := reachable.anchor_known
+      rw [anchorRooted, Except.ok.injEq] at hashed
+      subst r
+      have higher := UInt64.lt_of_le_of_lt (reachable.anchorSlot_le anchorSlot parentFound) lower
+      rw [Store.getAncestorRoots]
+      generalize hb : store.blocks[node.root]? = o
+      rw [found] at hb
+      subst hb
+      simp only [block_ok_iff.mpr known, UInt64.not_le.mpr higher, bind, Except.bind,
+        pure, Except.pure, ↓reduceIte, List.map_append, List.map_singleton]
+      change store.getAncestorRoots block.parentRoot anchorRoot = _ at earlier
+      by_cases stop : block.parentRoot = anchorRoot
+      · rw [stop, Store.getAncestorRoots] at earlier
+        generalize ha : store.blocks[anchorRoot]? = a at earlier
+        rw [known] at ha
+        subst ha
+        have empty : roots ++ later.map ResponseBlock.root = [] := by
+          simpa [block_ok_iff.mpr known, bind, Except.bind, pure, Except.pure] using earlier.symm
+        simp [stop, ← List.append_assoc, empty]
+      · -- Carry the child root along the same parent walk.
+        obtain ⟨_, append, -⟩ := walkToAnchor reachable anchorSlot anchorRooted _
+          block.parentRoot parent (Nat.le_refl _) stop parentFound
+        have same := Except.ok.inj ((append []).symm.trans earlier)
+        rw [List.append_nil] at same
+        rw [ite_eq_right stop]
+        generalize hp : store.blocks[block.parentRoot]? = o
+        rw [parentFound] at hp
+        subst hp
+        simp [lower, append, same]
+    · intro b mem
+      rcases List.mem_append.mp mem with mem | mem
+      · exact entries b mem
+      · rw [List.mem_singleton.mp mem]
+        exact ⟨UInt64.not_le.mp above, block, block_ok_iff.mpr found, rfl, rfl⟩
+
+/-- Cutting a list at a slot keeps exactly its first part when all later blocks are above it. -/
+private theorem takeWhile_slot_append {first later : List ResponseBlock} {slot : Slot}
+    (low : ∀ b ∈ first, b.slot ≤ slot) (high : ∀ b ∈ later, slot < b.slot) :
+    (first ++ later).takeWhile (fun b => decide (b.slot ≤ slot)) = first := by
+  rw [List.takeWhile_append_of_pos (fun b mem => decide_eq_true (low b mem))]
+  rw [List.takeWhile_eq_nil_iff.mpr (fun h => by
+    simpa using UInt64.not_le.mpr (high _ (later.get_mem ⟨0, h⟩))), List.append_nil]
+
+/-- Taking the blocks through a slot commutes with serving a range up to its limit. -/
+private theorem takeWhile_itemsInRange {first later : List ResponseBlock} {slot : Slot}
+    (low : ∀ b ∈ first, b.slot ≤ slot) (high : ∀ b ∈ later, slot < b.slot)
+    (start : Slot) (count : UInt64) (limit : Nat) :
+    (itemsInRange ResponseBlock.slot start count limit (first ++ later)).takeWhile
+      (fun b => decide (b.slot ≤ slot)) =
+        itemsInRange ResponseBlock.slot start count limit first := by
+  let skip := fun b : ResponseBlock => decide (b.slot < start)
+  let keep := fun b : ResponseBlock => decide (b.slot ≤ slot)
+  -- Dropping the blocks before the request may skip the entire first part.
+  have drop : ((first ++ later).dropWhile skip).takeWhile keep = first.dropWhile skip := by
+    rw [List.dropWhile_append]
+    split
+    · rename_i empty
+      rw [List.isEmpty_iff.mp empty]
+      exact List.takeWhile_eq_nil_iff.mpr fun h => by
+        have above := high _ ((List.dropWhile_sublist skip).subset
+          ((later.dropWhile skip).get_mem ⟨0, h⟩))
+        simpa [keep] using UInt64.not_le.mpr above
+    · exact takeWhile_slot_append (fun b mem => low b ((List.dropWhile_sublist skip).subset mem))
+        high
+  -- Either upper bound can stop the range first.
+  have commute (p : ResponseBlock → Bool) (xs : List ResponseBlock) :
+      (xs.takeWhile p).takeWhile keep = (xs.takeWhile keep).takeWhile p := by
+    simp only [List.takeWhile_takeWhile, and_comm]
+  unfold itemsInRange
+  dsimp only
+  rw [← List.take_takeWhile, commute, drop]
+
+/-- The finalized history and its answers are prefixes of the head history and its answers. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_finalized_prefix
+    {store : Store preset fork} {anchorRoot : Root} {head : ForkChoiceNode}
+    {status : Status fork} {checks : SignatureChecks} {backfilled : List ResponseBlock}
+    {signedBlocks : List ((blockFork : Fork) × SignedBeaconBlock preset blockFork)}
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- Fork choice selects the head in this store.
+    (selected : store.getHead config = .ok head)
+    -- Some leaf is viable, so the head must agree with the finalized checkpoint.
+    (viable : store.getFilteredNodeTree config ≠ .ok [])
+    -- The node still has the finalized epoch it sent in its status.
+    (epoch : status.finalizedEpoch = store.finalizedCheckpoint.epoch)
+    -- The root it sent is still the finalized root.
+    (root : status.finalizedRoot = store.finalizedCheckpoint.root)
+    -- At genesis the status may carry the zero root in place of the block root.
+    (afterGenesis : status.finalizedEpoch ≠ GENESIS_EPOCH)
+    -- The anchor block hashes to the root where both walks stop.
+    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- It has the slot of the latest block header of that state.
+    (atSlot : anchorBlock.slot = anchorState.latestBlockHeader.slot)
+    -- It also has the parent root of that header.
+    (named : anchorBlock.parentRoot = anchorState.latestBlockHeader.parentRoot)
+    -- The node accepts the backfill below the anchor.
+    (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok backfilled) :
+    -- The boundary is the first slot of the finalized epoch, even when that slot is empty.
+    ∃ (boundary : Slot) (above finalized : List ResponseBlock),
+      computeStartSlotAtEpoch preset status.finalizedEpoch = .ok boundary ∧
+      -- One walk starts at the selected head.
+      store.getAncestorRoots head.root anchorRoot = .ok (above.map ResponseBlock.root) ∧
+      -- The other starts at the block the node reported as finalized.
+      store.getAncestorRoots status.finalizedRoot anchorRoot =
+        .ok (finalized.map ResponseBlock.root) ∧
+      -- Each entry above the anchor has its slot and parent root from the store.
+      (∀ b ∈ above, ∃ block, store.block b.root = .ok block ∧ b.slot = block.slot ∧
+        b.parentRoot = block.parentRoot) ∧
+      -- Both histories start with the same backfill and anchor.
+      let anchor : ResponseBlock :=
+        { slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot }
+      let blocks := backfilled ++ anchor :: above
+      let through := backfilled ++ anchor :: finalized
+      let keep := fun b : ResponseBlock => decide (b.slot ≤ boundary)
+      -- The history through the boundary is exactly the history to the finalized block.
+      blocks.takeWhile keep = through ∧
+      -- Its last root is the advertised root, even when the anchor is finalized.
+      through.getLast?.map ResponseBlock.root = some status.finalizedRoot ∧
+      -- Use the same fork, earliest available slot and request for both histories.
+      ∀ (servedFork : Fork) (earliest : Slot) (request : BeaconBlocksByRangeRequest)
+        (answer : List ResponseBlock),
+        -- The request on the head history gives a list of blocks.
+        serveBlocksByRange config servedFork
+          { earliestAvailableSlot := earliest, blocks } request = .blocks answer →
+        -- The finalized history gives exactly the prefix of that answer through the boundary.
+        serveBlocksByRange config servedFork
+          { earliestAvailableSlot := earliest, blocks := through } request =
+            .blocks (answer.takeWhile keep) := by
+  have read : store.getCheckpointBlock head.root status.finalizedEpoch =
+      .ok status.finalizedRoot := by
+    rw [epoch, root]
+    exact (getHead_finalized selected viable).resolve_left (epoch ▸ afterGenesis)
+  obtain ⟨boundary, ancestor, start, walk, reported⟩ := getCheckpointBlock_walk_root read
+  obtain ⟨block, found, low⟩ := getAncestor_le walk
+  obtain ⟨finalized, walked, entries, -, ascending, last⟩ :=
+    reachable.getAncestorRoots_chain anchorSlot anchorRooted found
+  obtain ⟨later, combined, high⟩ := extendWalk reachable anchorSlot anchorRooted walk walked
+  refine ⟨boundary, finalized ++ later, finalized, start, ?_, reported ▸ walked, ?_, ?_⟩
+  · rw [List.map_append]
+    exact combined
+  · intro b mem
+    rcases List.mem_append.mp mem with mem | mem
+    · obtain ⟨value, ok, -, slot, parent⟩ := entries b mem
+      exact ⟨value, ok, slot, parent⟩
+    · exact (high b mem).2
+  intro anchor blocks through keep
+  have ends : through.getLast? = some ⟨block.slot, block.parentRoot, ancestor.root⟩ := by
+    simp only [through, anchor, List.getLast?_append, last]
+    rfl
+  -- Every block through the finalized block is at or below the epoch boundary.
+  have before : ∀ b ∈ through, b.slot ≤ boundary := by
+    have ordered : ResponseBlock.slotsAscending through = true :=
+      isChain_append_cons (chain_backfillFromAnchor (anchor := anchor) computed named atSlot).2
+        ascending
+    obtain ⟨init, shape⟩ := List.getLast?_eq_some_iff.mp ends
+    have pairs := Validity.pairwise_of_slotsAscending ordered
+    rw [shape] at pairs ⊢
+    intro b mem
+    rcases List.mem_append.mp mem with mem | mem
+    · exact UInt64.le_trans (UInt64.le_of_lt
+        ((List.pairwise_append.mp pairs).2.2 b mem _ List.mem_cons_self)) low
+    · rw [List.mem_singleton.mp mem]
+      exact low
+  have laterSlots := fun b mem => (high b mem).1
+  have splitBlocks : blocks = through ++ later := by simp [blocks, through]
+  rw [splitBlocks]
+  refine ⟨takeWhile_slot_append before laterSlots, ?_, ?_⟩
+  · rw [ends]
+    exact congrArg some reported
+  intro servedFork earliest request answer served
+  unfold serveBlocksByRange at served ⊢
+  dsimp only at served ⊢
+  split at served
+  · cases served
+  · rename_i available
+    rw [ite_eq_right available]
+    cases served
+    rw [takeWhile_itemsInRange before laterSlots]
 
 end EthLib.Consensus.Proofs.ReqResp.Serving
