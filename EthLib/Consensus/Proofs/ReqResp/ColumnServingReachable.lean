@@ -40,7 +40,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
   rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
     at verified
   obtain ⟨_, held⟩ := verified
-  obtain ⟨block, found, -⟩ := reachable.ofBlock_eq_ok_of_payload gloas held
+  obtain ⟨-, block, found, -⟩ := reachable.ofBlock_eq_ok_of_payload gloas held
   exact ⟨block, found⟩
 
 /-- From Fulu, each block of the store with blobs, but the anchor block, has valid sampled columns.

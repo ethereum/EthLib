@@ -189,11 +189,11 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, each item of a Gloas envelope range answer from the selected head of a reachable store has a stored message ([#7352](https://github.com/ethereum/EthLib/pull/7352)).
-  Above the anchor, the item agrees with that message.
+  That message names the root of the item, and above the anchor it agrees on the other three fields.
   Each item also names a full ancestor of the selected head.
-  `Store.Reachable.payloads_of_serveEnvelopesByRange` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the message at the root of each item, and above the anchor the four fields that agree.
+  `Store.Reachable.payloads_of_serveEnvelopesByRange` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) gives the message at the root of each item, and the fields that agree.
   The anchor block must be no later than the anchor state.
-  `Store.Reachable.ofBlock_eq_ok_of_payload` (new, same file) relates the current message to its block, except at the anchor.
+  `Store.Reachable.ofBlock_eq_ok_of_payload` (new, same file) relates the current message to its root everywhere, and to its block except at the anchor.
   `Store.onExecutionPayloadEnvelope_payloads` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) gives the new message at the written root and keeps the messages at other roots.
   No existing statement changes.
 

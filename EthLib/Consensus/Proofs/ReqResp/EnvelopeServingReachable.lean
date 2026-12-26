@@ -17,7 +17,7 @@ The bids of the list link if the anchor state names hashes of the bid of the anc
 
 An optimistic store with these blocks picks the same payloads if the bids and expected hash link.
 
-An envelope served from the selected head has a stored message, which it matches above the anchor.
+Above the anchor, an envelope served from the selected head agrees with the message stored for it.
 -/
 
 @[expose] public section
@@ -240,7 +240,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
 
 The node itself is left out: a full node need not have a verified payload.
 
-The anchor block, or a block whose envelope has not arrived, has none. -/
+The anchor block may have none, and a block whose envelope has not arrived has none. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_full
     {node : ForkChoiceNode} {root : Root}
     -- The fork is Gloas or later.
@@ -284,6 +284,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
     {root : Root} {message : ExecutionPayloadEnvelope preset fork}
     -- The store holds this message at that root.
     (held : (store.payloads gloas)[root]? = some message) :
+    -- The message names the root it is held at, even at the anchor.
+    message.beaconBlockRoot = root ∧
     -- The store holds the corresponding block.
     ∃ block, store.blocks[root]? = some block ∧
       -- The anchor has no checked transition in this run.
@@ -304,8 +306,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
     exact ih held
   | block _ added ih =>
     rw [onBlock_payloads added gloas] at held
-    obtain ⟨block, found, agrees⟩ := ih held
-    exact ⟨block, onBlock_blocks_of_found added found, agrees⟩
+    obtain ⟨named, block, found, agrees⟩ := ih held
+    exact ⟨named, block, onBlock_blocks_of_found added found, agrees⟩
   | attestation _ attested ih =>
     rw [onAttestation_payloads attested gloas] at held
     rw [(QuietStep.of_onAttestation attested).blocks]
@@ -326,7 +328,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
       cases held
       obtain ⟨state, stored, -, verified, -⟩ := onExecutionPayloadEnvelope_ok accepted
       obtain ⟨block, found⟩ := earlier.known_of_blockState stored
-      refine ⟨block, found, fun other => ?_⟩
+      refine ⟨rfl, block, found, fun other => ?_⟩
       -- The handler checked the envelope against the state that this block produced.
       obtain ⟨_, kept, -, produced⟩ := earlier.blockStatesFromParents found
       rw [stored, Option.some.injEq] at kept
@@ -370,12 +372,12 @@ theorem _root_.EthLib.Consensus.Store.Reachable.payloads_of_serveEnvelopesByRang
             .ok true ∧
           -- The store holds a message at the root of this item.
           ∃ message, (store.payloads gloas)[item.beaconBlockRoot]? = some message ∧
+            -- The message names this beacon block, even at the anchor.
+            item.beaconBlockRoot = message.beaconBlockRoot ∧
             -- The anchor itself need not have passed a block transition.
             (anchorBlock.slot < item.slot →
               -- The slot is that of the payload.
               item.slot = message.payload.slotNumber gloas ∧
-              -- The message names this beacon block.
-              item.beaconBlockRoot = message.beaconBlockRoot ∧
               -- The parent hash is that of the parent execution block.
               item.parentHash = message.payload.parentHash ∧
               -- The block hash is that of the payload itself.
@@ -398,8 +400,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.payloads_of_serveEnvelopesByRang
   rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
     at verified
   obtain ⟨message, held⟩ := verified
-  refine ⟨message, held, fun above => ?_⟩
-  obtain ⟨block, known, agrees⟩ := reachable.ofBlock_eq_ok_of_payload gloas held
+  obtain ⟨named, block, known, agrees⟩ := reachable.ofBlock_eq_ok_of_payload gloas held
+  refine ⟨message, held, named.symm, fun above => ?_⟩
   obtain ⟨_, lookup, entry⟩ := read item ((chainPayloads_sublist _ _).subset picked)
   rw [known, Option.some.injEq] at lookup
   rw [← lookup] at entry
@@ -409,7 +411,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.payloads_of_serveEnvelopesByRang
     rw [fields, same] at above
     exact UInt64.lt_irrefl _ above
   have eq := Except.ok.inj (entry.symm.trans (agrees other))
-  exact ResponseEnvelope.mk.inj eq
+  obtain ⟨slot, -, parentHash, blockHash⟩ := ResponseEnvelope.mk.inj eq
+  exact ⟨slot, parentHash, blockHash⟩
 
 /-! ## The payload chain of the optimistic store -/
 
