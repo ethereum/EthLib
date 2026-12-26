@@ -122,6 +122,37 @@ theorem mem_of_computePtc {state : BeaconState preset fork} {slot : Slot}
   simp only [slotCommitteeMembers, shuffleOk, bind, Except.bind]
   exact found
 
+/-- With the seed and shuffle of its epoch, the payload timeliness committee draws from one slice.
+
+The slice runs from `L * (s mod P) / P` up to, not including, `L * (s mod P + 1) / P`.
+
+Here `L` is the number of active validators, `s` the slot and `P` the number of slots of an epoch.
+-/
+theorem computePtc_eq_slice {state : BeaconState preset fork} {slot : Slot} {epochSeed : Bytes32}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    -- The seed of the epoch of the slot for this duty is `epochSeed`.
+    (seedOk : getSeed state (computeEpochAtSlot preset slot) DOMAIN_PTC_ATTESTER = .ok epochSeed)
+    -- The shuffle of the epoch of the slot gives the active validators and their positions.
+    (shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) = .ok (active, shuffled))
+    -- The number of active validators times the count of committees of the epoch is below `2^64`.
+    (fits : active.size * ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *
+      preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64) :
+    -- The committee is the weighted selection, without a shuffle, over the slice.
+    computePtc state slot = computeBalanceWeightedSelection state
+      ((((List.range active.size).map fun place =>
+          active.getD (shuffled.getD place 0).toNat 0).drop
+        (active.size * (slot.toNat % preset.SLOTS_PER_EPOCH.toNat) /
+          preset.SLOTS_PER_EPOCH.toNat)).take
+        (active.size * (slot.toNat % preset.SLOTS_PER_EPOCH.toNat + 1) /
+            preset.SLOTS_PER_EPOCH.toNat -
+          active.size * (slot.toNat % preset.SLOTS_PER_EPOCH.toNat) /
+            preset.SLOTS_PER_EPOCH.toNat)).toArray
+      (Cryptography.Hash.Sha256.hash32 ⟨epochSeed.toArray ++ (ByteOrder.toLE 8 slot.toNat).toArray⟩)
+      preset.PTC_SIZE false := by
+  have members := slotCommitteeMembers_eq_slice shuffleOk fits
+  simp only [slotCommitteeMembers, shuffleOk, bind, Except.bind] at members
+  simp only [computePtc, computePtcOf, seedOk, shuffleOk, members, bind, Except.bind]
+
 /-- Each attester of a committee is a member of it. -/
 theorem mem_of_ptcAttesters {committee : PayloadTimelinessCommittee preset}
     {bits : PayloadTimelinessCommitteeBits preset} {index : ValidatorIndex}
