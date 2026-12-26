@@ -15369,12 +15369,14 @@ The transition checks that root and keeps empty and absent accounts free of stor
 `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) records which accounts and words the node takes from accepted answers at one root.
 It allows several answers at a pivot or none.
 Each storage range uses the storage root of an account in an AccountRange answer checked at that pivot.
-The node may already hold the account and need only its storage root.
+The node may hold the account from an earlier pivot, and then takes only that storage root again, without writing the account.
 For example, at pivot P the node downloads account A and the word 7 at slot 5 of A.
 The checked list for P+1 writes 9 there.
 Outside a collision, the node and the state at P+1 agree on 9 even if the node downloads nothing at P+1.
 The list gives no new storage root, so the account answer at P alone cannot justify another download of slots at P+1.
 Outside the range collisions, each download gives the part that `agreesOn_snapSync` needs (`RangeDownload.partOf`, same file).
+Like `partOf_of_verifyAccountRange`, it assumes that the state holds no word at an address without an account.
+The main theorem derives this at each pivot from `EmptyAccountsHoldNoStorage`.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 

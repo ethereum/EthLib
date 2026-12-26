@@ -78,7 +78,7 @@ inductive RangeDownload (root : Hash32) :
   /-- The node takes the words of one range against the storage root of a checked account. -/
   | storage {part : State} {address : Address} {keys : List Bytes32}
       {origin : Hash32} {entries : List (RangeEntry Item)} {nodes : List ByteArray}
-      {accounts : RangeAnswer} {account : Account} {storageHash : Hash32}
+      {accounts : RangeAnswer} {checkedAccount : Account} {storageHash : Hash32}
       {roots : List Hash32} {start : Hash32} {slots ranges : List (List (RangeEntry ByteArray))}
       {proof : List ByteArray} {answer : RangeAnswer} {index : Nat}
       {range : List (RangeEntry ByteArray)}
@@ -88,7 +88,7 @@ inductive RangeDownload (root : Hash32) :
       (covered : accounts.Covers origin (entries.getLast?.map (·.hash))
         (keccak256 ⟨address.toArray⟩))
       -- The account at that address gives the storage root.
-      (found : accountAt? entries address = some (account, storageHash))
+      (found : accountAt? entries address = some (checkedAccount, storageHash))
       -- The node checks the answer for storage against the requested roots.
       (verified : verifyStorageRanges roots start slots proof = .ok answer)
       -- A proof alone gives one empty range.
@@ -263,7 +263,7 @@ theorem agreesOn_snapSync_of_rangeDownload
           { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
             storageClears := ∅ } = .ok output →
         ∀ address ∈ output.block.storageClears, WipeAllowed before.state address)
-    -- Assumed: the node trusts the root of its first pivot.
+    -- Assumed: the root that the node trusts is that of its first pivot.
     (hroot : stateRoot keccak256 first.state = .ok root)
     -- The node starts with answers checked at that root.
     (start : RangeDownload root held (account 0) (slot 0) (collision 0))
