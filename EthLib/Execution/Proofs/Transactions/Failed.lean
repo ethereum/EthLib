@@ -1044,7 +1044,7 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     fun hs hc => by rw [hbal hs hc, hkeep.1, hb_bal hs], fun key hcoinbase => ?_⟩
   rw [hstore key hcoinbase, hkeep.2 key, hb_store key]
 
-/-- Before Hegotá, a failed message leaves each authority what it accepts, by [EIP-7702][e7702].
+/-- A failed message leaves each authority what it accepts, by [EIP-7702][e7702].
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_of_error {block : State.BlockState}
@@ -1118,7 +1118,7 @@ theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockStat
   · exact absurd hglam (Nat.not_le_of_lt hlt)
   · exact failedRun_authority_of_halts hrun guard hhalt authority
 
-/-- Before Hegotá, a transaction whose message fails keeps an authority with real code. -/
+/-- A transaction whose message fails keeps an authority with real code. -/
 theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
@@ -1219,7 +1219,7 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
       · exact .inr (.inr (.inr (by rw [hb_nonce]; exact hf)))
   rw [hstore key hcoinbase, hkept, (buyGas_keeps guard hbought).2.1 authority key]
 
-/-- Before Hegotá, a failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
+/-- A failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_storage_of_error {block : State.BlockState}

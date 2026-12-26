@@ -35,7 +35,9 @@ These EIPs are in Last Call, so their rules may still change.
 
 Hegotá adds no rule here, so it keeps those of Glamsterdam; its frame transactions have their own.
 
-The exports of the intrinsic gas and of the check take Hegotá, and reject PQ.
+The exports of the intrinsic gas and of the check take Hegotá and the provisional fork.
+
+They reject PQ, whose rules they do not hold yet.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/

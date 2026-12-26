@@ -5,7 +5,7 @@ public import EthLib.Execution.Proofs.Transactions.StateAborts
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
-# Proofs: before Hegotá, a block aborts only with an error of the state
+# Proofs: a block aborts only with an error of the state
 
 A block aborts when a system call, a transaction or a read of a system contract aborts.
 -/
