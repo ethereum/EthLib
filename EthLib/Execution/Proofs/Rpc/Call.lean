@@ -24,6 +24,8 @@ A request without a fee, from a sender that holds its value, never gets code 809
 That code means insufficient funds.
 
 An empty list of blob hashes, or a blob fee cap without them, fails with code -32000.
+
+This holds on a block that the view holds.
 -/
 
 public section
