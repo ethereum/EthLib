@@ -2582,6 +2582,20 @@ The rule leaves out a creation that pays the price and then fails: init code ove
 `Logic.create_halts_of_isStatic` and `Logic.create2_halts_of_isStatic` (`Proofs/Evm/Logic/Static.lean`) state that a step from any static frame at CREATE or CREATE2 halts it with an error, whatever its gas.
 The halt tactic does not apply this rule, since it has no case for an opcode that sends a message.
 A creation pops three or four words and pushes one, so it cannot overflow the stack.
+
+From Berlin to before Glamsterdam, with the one-counter meter, `Logic.price_short_of_callStep_of_routes` (`Proofs/Evm/Logic/FaultTables.lean`) covers CALL and CALLCODE with value zero, DELEGATECALL and STATICCALL.
+The state must hold the code of the target and, from Pectra, of any delegate it names.
+Before passing on gas the call must cover the target access (EIP-2929 §Specification) and any delegate access (EIP-7702 §Gas Costs).
+The price also includes memory growth for both ranges.
+Each cold access costs 2600 (`COLD_ACCOUNT_ACCESS_COST`) and each warm access costs 100 (`WARM_STORAGE_READ_COST`), by EIP-2929 §Parameters.
+The call accesses the target first, so a cold target that delegates to itself costs 2600 then 100.
+If the gas falls short of that price, the frame halts out of gas without sending a message.
+`Logic.price_shortG_of_callStep_of_routes` (same file) also shows that the step fails from any smaller gas.
+`Logic.callStep_halts_of_routes` (`Proofs/Evm/Logic/CallSteps.lean`) gives the frame after the operands are popped, before memory grows.
+Its state records the account reads of the target and any delegate, and its substate adds those addresses to the accessed set.
+Those reads are the ones that the block access list of EIP-7928 holds, and no block carries that list before Glamsterdam.
+These facts describe the halted frame before rollback.
+
 `Logic.price_short_of_callStep` (`Proofs/Evm/Logic/FaultTables.lean`) is the rule for CALL, CALLCODE, DELEGATECALL and STATICCALL from Glamsterdam with less gas than the price they know before they read the callee, with the one-counter meter.
 That price is the access to the address, 3000 when cold and 100 when warm, plus 11300 for a nonzero value at CALL and CALLCODE, plus the growth of memory.
 The access is cold or warm by EIP-2929 §Specification.
@@ -2687,7 +2701,9 @@ Below 375 gas plus 375 for each topic at LOGn, `Logic.gas_short` covers LOG too,
 The halt tactic does not apply these rules, since its gas case compares the gas with the constant price, and this price depends on the range and on the size of memory.
 LOGn pops two words and its topics, and RETURN and REVERT pop two words, and none of them pushes, so they cannot overflow the stack.
 At the other instructions, no rule covers too little gas above the constant price.
-Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call.
+Before Glamsterdam, no rule covers too little gas at SELFDESTRUCT or at a call that sends a nonzero value of its own.
+Before Berlin, no rule covers too little gas above the constant price at any call.
+From Berlin to before Glamsterdam, the rule covers a call without value only when the state holds the code along its route.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.

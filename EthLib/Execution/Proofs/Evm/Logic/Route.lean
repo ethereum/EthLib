@@ -70,9 +70,13 @@ def routeCode (c : ByteArray) : Route → ByteArray
   | none => c
   | some (_, c') => c'
 
-/-- The price of the route: 0, or the access to the delegate, cold or warm by EIP-2929.
+/-- A direct route costs 0 and a delegation adds the [price of the delegate access][gas].
 
-The access is cold when the delegate is not in the accessed addresses `accessed`. -/
+By EIP-2929 the delegate is cold if it is absent from `accessed`, and warm otherwise.
+
+The call inserts its target first, so a target that delegates to itself is warm.
+
+[gas]: https://eips.ethereum.org/EIPS/eip-7702#gas-costs -/
 def routeCost (fork : Fork) (accessed : Std.ExtTreeSet Address) : Route → Nat
   | none => 0
   | some (d, _) => accountAccessCost fork (AccessKind.of d accessed)
