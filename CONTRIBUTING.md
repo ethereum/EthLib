@@ -742,15 +742,14 @@ The check scans each Lean file under `EthLib/` that git tracks or would add.
 It reads each link to `eips.ethereum.org/EIPS/eip-<number>` and looks up its status in `scripts/check_eip_links_statuses.tsv`.
 The check fails on a missing status, even for a Final EIP, until `--refresh` adds it.
 
+For an EIP that is not Final, each GitHub link to `EIPS/eip-<number>.md` must name the full commit that `tests/sources.toml` pins.
+The check and `--refresh` read no link into `ethereum/EIPs` on GitHub, so the review checks the commit of each such link.
+
 Only website links to EIPs that are not Final count towards `scripts/check_eip_links_baseline.txt`.
 The check counts links to `eips.ethereum.org/EIPS/eip-<number>` per file and EIP.
 If the count exceeds the baseline, the check fails and gives the replacement for the first link.
 
-For an EIP that is not Final, each GitHub link to `EIPS/eip-<number>.md` must name the full commit that `tests/sources.toml` pins.
-On `pq`, the check and `--refresh` both leave out links into `ethereum/EIPs` on GitHub.
-Check those commits in review.
-
-The table records the status of each EIP linked on the website at the pinned commit of `ethereum/EIPs`.
+For each EIP linked on the website, the table records its status at the pinned commit of `ethereum/EIPs`.
 The check fails when the commit in the table differs from the pin.
 When you change the pin, rebuild the table from a git repository of `ethereum/EIPs` that holds the new commit.
 
@@ -758,7 +757,7 @@ When you change the pin, rebuild the table from a git repository of `ethereum/EI
 uv run --no-project --python 3.12 python scripts/check_eip_links.py --refresh path/to/EIPs
 ```
 
-`--refresh` reads each status from the file at the pinned commit, not from the working tree, and fails when the repository does not hold that commit or when a linked EIP is Moved.
+`--refresh` reads each status from the file at the pinned commit, not from the working tree, and fails when the repository does not hold that commit or when an EIP linked on the website is Moved.
 
 `scripts/check_eip_links_baseline.txt` lists, for each file, how many links to each EIP that is not Final remain to pin.
 Lower or remove its entries only: a new link to an EIP that is not Final is pinned, never added to the list.
