@@ -351,7 +351,7 @@ private theorem replacesBuilder_of_processBuilderDepositRequest
       · exact found
 
 /-- A changed registration comes from a request at a position in the original deposit list. -/
-theorem builderReplacement_of_deposits
+theorem replacesBuilder_of_foldlM_processBuilderDepositRequest
     {requests : List BuilderDepositRequest} {n : Nat} {new : Builder}
     -- All deposits succeed, including any that the transition ignores.
     (computed : requests.foldlM (processBuilderDepositRequest config checks · gloas ·) state =

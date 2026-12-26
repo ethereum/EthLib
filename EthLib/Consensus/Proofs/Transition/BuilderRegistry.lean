@@ -375,11 +375,12 @@ def BuilderReplacement (config : Config) (checks : SignatureChecks)
   ∃ start before next,
     -- The builder deposits follow settlement and the validator requests.
     ParentBuilderDepositsStart config state gloas body start ∧
-    -- The earlier requests establish the registry in which the key is new.
+    -- The first `i` builder deposits run from that state to `before`.
     (deposits.toList.take i).foldlM (processBuilderDepositRequest config checks · gloas ·) start =
       .ok before ∧
-    -- The request succeeds as a registration at this existing position.
+    -- The request succeeds.
     processBuilderDepositRequest config checks before gloas request = .ok next ∧
+    -- It registers a new key at this existing position.
     ReplacesBuilder config checks before gloas request n
 
 /-- A changed registration in a block comes from a particular deposit of its parent. -/
@@ -408,7 +409,8 @@ theorem builderReplacement_of_processBlock (gloas : .glamsterdam ≤ fork)
   simp only [Array.getElem?_map, last] at final
   rw [← builders] at read
   obtain ⟨i, request, before, next, lookup, earlier, ok, replaces, key, address⟩ :=
-    builderReplacement_of_deposits folded (Array.getElem?_eq_some_iff.mp read).1
+    replacesBuilder_of_foldlM_processBuilderDepositRequest folded
+      (Array.getElem?_eq_some_iff.mp read).1
       (by simp only [read, Option.map_some, ne_eq, Option.some.injEq]; exact Ne.symm changed) final
   exact ⟨i, request, by simpa using lookup, key, address, start, before, next, ran, earlier,
     ok, replaces⟩
@@ -482,12 +484,14 @@ def BuilderReplacedByDeposit (config : Config) (checks : SignatureChecks)
       withdrawableEpoch ≤ getCurrentEpoch before) ∧
     -- The new builder holds the position after the block.
     (after.builders gloas).data[n]? = some new ∧
+    -- Its deposit epoch is the epoch of `before`.
     new.depositEpoch = getCurrentEpoch before ∧
+    -- With at least two slots in an epoch, its key is another one.
     (2 ≤ preset.SLOTS_PER_EPOCH.toNat → new.pubkey ≠ builder.pubkey) ∧
     -- The request at position `i` registered its key and payout address.
     BuilderReplacement config checks before gloas signed.message.body n new i request
 
-/-- A builder keeps its registration until a block replaces it with an identified deposit. -/
+/-- Along a chain from Gloas, a builder keeps its registration until a block deposit replaces it. -/
 theorem builder_kept_or_replacedByDeposit_of_chainSteps
     {first last : ForkedBeaconState preset}
     -- The steps connect the two states.

@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when a block changes the registration at an existing builder index, a builder deposit of the parent requests supplies the new key and payout address (`builderReplacement_of_processBlock` and `BuilderReplacement`, new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) ([#7351](https://github.com/ethereum/EthLib/pull/7351)).
+  The theorem states the deposit's zero-based position among the builder deposits, the check that accepted its signature and the absence of its key just before it ran.
+  Along a chain from Gloas, `builder_kept_or_replacedByDeposit_of_chainSteps` and `BuilderReplacedByDeposit` (new, same file) give the block and the deposit in the replacement case.
+  `replacesBuilder_of_foldlM_processBuilderDepositRequest` and `ReplacesBuilder` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) give the same facts for one list of builder deposits.
+  `processParentExecutionPayload_cases` and `ParentBuilderDepositsStart` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) give the bid checks of a full parent and the state just before its builder deposits.
+  `Builder.registration` moves to `Consensus/Proofs/Transition/BuilderRequests.lean` unchanged.
+  No existing statement changes.
+
 - In Lean, `hasCodes_snapSync_iff` (new, `Execution/Proofs/Network/SnapSync.lean`) tells when a snap/2 node holds the code of every account after sync ([#7349](https://github.com/ethereum/EthLib/pull/7349)).
   Its downloads and block access lists together must cover each code hash those accounts use, except the hash of empty code.
   A read at a nonempty hash succeeds after sync exactly when a download or a list supplied it (`exists_getCode_snapSync_iff` and `CodeSupplied`, new, same file).
@@ -54,11 +62,6 @@ Not yet released.
   Each download gives a part of the state there, or a range check gives a collision (`RangeDownload.partOf`, new, same file).
   The collision cases of the range checks and of the block access lists remain.
   No existing statement changes.
-
-- In Lean, when a block changes the registration at a builder index, the new payout address comes from a specific builder deposit in the parent requests (`builderReplacement_of_processBlock`, new, `Consensus/Proofs/Transition/BuilderRegistry.lean`).
-  The proof gives the deposit's position, the check that accepted its signature and the absence of its key just before it ran.
-  Along a chain from Gloas, `builder_kept_or_replacedByDeposit_of_chainSteps` (new, same file) gives the block and the deposit in the replacement case.
-  The existing theorems keep their statements.
 
 - In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
   Each withdrawal of a builder sweep after those requests that names its position pays the address it had before them (`getBuildersSweepWithdrawals_address_of_processParentExecutionPayload`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) ([#7338](https://github.com/ethereum/EthLib/pull/7338)).

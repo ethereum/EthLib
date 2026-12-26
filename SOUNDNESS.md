@@ -14471,10 +14471,11 @@ The deposit epoch of the new builder is the epoch of the step.
 With at least two slots in an epoch, its key is another one.
 
 In the replacement case, `builder_kept_or_replacedByDeposit_of_chainSteps` (same file) identifies the signed block and the deposit.
-For a given block that changes a registration, `builderReplacement_of_processBlock` (same file) gives the request and its zero-based position among the builder deposits of the parent.
+Suppose a block changes the registration at a position that already held a builder.
+Then `builderReplacement_of_processBlock` (same file) gives the request and its zero-based position among the builder deposits of the parent.
 The requests match the root in the parent bid.
 The position counts ignored deposits too.
-Just before that request, the key is absent and the search for a reusable position selects the old builder's index.
+Just before that request, the registry lacks its key and the search for a reusable position selects the old builder's index.
 The credentials have the builder prefix and the configured signature check accepts the request under the builder deposit domain.
 The last 20 bytes of those credentials give the new builder's payout address, even if a later top-up names another address.
 No theorem states that the owner of the address agreed to it.
