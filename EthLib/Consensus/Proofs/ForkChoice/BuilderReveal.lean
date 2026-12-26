@@ -898,7 +898,9 @@ theorem head_eq_full_or_child_of_isAncestor_full
     obtain rfl : prev = block := Option.some.inj (prevHeld.symm.trans found)
     exact .inr ⟨atNext, rootEq, (Store.parentPayloadStatus_eq_full_iff gloas).mp status⟩
 
-/-- A head above the full node of the previous slot is either that full node or a direct child. -/
+/-- A vote whose head is above the full node of the previous slot names it or a direct child.
+
+Its index is 1 on the full node and 0 on the child. -/
 private theorem vote_head_cases
     -- The store, parent root, next slot, parent and head blocks, head node and attestation fields.
     {s : Store preset fork} {r : Root} {next : Slot}

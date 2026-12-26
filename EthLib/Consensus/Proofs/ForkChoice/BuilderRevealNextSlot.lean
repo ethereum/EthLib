@@ -9,11 +9,9 @@ import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 
 Take a block with a timely payload, and honest voters of the next slot whose heads go through it.
 
-Whatever the proposer of that slot does, their votes support the block's full node or a child of it.
+Whatever that slot's proposer does, their votes count for the block's full node or a node below.
 
-Take also an honest proposer two slots after the block whose head goes through it.
-
-If the votes cover the weight of the empty node, that proposer keeps the payload.
+With enough votes, an honest proposer two slots later whose head goes through it keeps the payload.
 
 [EIP-7732] states builder reveal safety under "Fork choice".
 
@@ -167,9 +165,7 @@ theorem ProposalAt.latestNode_full_of_next_slot_votes
 
 The heads of the proposer and of the honest voters of the slot between must go through the block.
 
-Beyond these heads, no premise constrains the proposer of the slot between.
-
-These voters' stake must cover the weight of the viable empty node, including any boost. -/
+If the empty node is viable, these voters' stake must cover its weight, including any boost. -/
 theorem ProposalAt.payload_included_of_next_slot_votes
     -- The selected validators are active and unslashed in the proposer's justified state.
     --
@@ -187,7 +183,7 @@ theorem ProposalAt.payload_included_of_next_slot_votes
     --
     -- The stakes are those in the proposer's justified state.
     --
-    -- A boost at this event names a block of the proposal slot, not of the slot between.
+    -- Each slot start clears the boost, so a boost here names a block of the proposal slot.
     (margin : let s := (e.world n).state v
       ∀ state nodes, s.checkpointState s.justifiedCheckpoint = .ok state →
       s.getFilteredNodeTree config = .ok nodes →
