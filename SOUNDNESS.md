@@ -15297,6 +15297,22 @@ This needs fewer than `2^32` transactions so that their positions fit.
 From Glamsterdam, the transition of a block with separate builders then equals the one with the shared builder, on any claimed list (`stateTransitionBy_separateBuilders`, same file).
 Calls at the same position still share a builder, and both models check gas in order.
 
+A client can also check the gas of the block after the runs, by combining summaries of consecutive groups in block order.
+A run of the model passes the gas checks in order and ends with its final counts (`admitted_of_applyTransactionsFromAccessList`, `Execution/Proofs/Blocks/GasAdmission.lean`).
+Each transaction there runs on the state that the claimed list gives at its position.
+From Glamsterdam, take results whose inclusion check and run each pass on their own starting state with the full block budgets.
+They pass in order exactly when the combined summary fits (`exists_admittedInOrder_flatten_iff`, same file).
+That converse covers only the inclusion checks and the runs.
+The model also joins each run into its builder, which can fail, and no theorem says that a fitting summary makes the model succeed.
+This says nothing about whether the claimed list gives the right starting states.
+
+From Glamsterdam, a transaction reserves its gas limit for state gas, and at most `2^24` of that limit for execution gas ([EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation), with the cap of [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification)).
+For execution and state gas, the group needs the largest sum of a reservation and the charges before it.
+Execution charges are at least the call data floor and count gas before refunds ([EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778)).
+State charges subtract refills (same section).
+Blob gas has its own limit, from the blob schedule of [EIP-7840](https://eips.ethereum.org/EIPS/eip-7840#specification), and the group needs the sum of its blob charges ([EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation)).
+With initial counts within the limits, `admittedInOrder_iff` (same file) gives the final counts by adding the group's charges.
+
 The list is a claim, so these runs can start from wrong values.
 The type of a list allows any claim, and the protocol gives a client a list whose hash is in the header ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification)).
 A header can hold the hash of a wrong list, so that hash alone does not make the runs right.

@@ -1,0 +1,262 @@
+module
+
+public import EthLib.Execution.Proofs.Blocks.TransactionsFromAccessList
+public import EthLib.Execution.Proofs.Transactions.Inclusion
+public import EthLib.Execution.Proofs.Transactions.StateGas
+
+/-!
+# Proofs: gas admission for consecutive groups of transactions
+
+From Glamsterdam, runs alone pass the gas checks in order exactly when their combined summary fits.
+
+Sources: [EIP-7928][bal], EIP-8037 [validation][validation] and [charges][charges].
+
+Also [EIP-7778][refunds] for refunds and [EIP-4844][blobs] for blob gas.
+
+[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract
+[validation]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
+[charges]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
+[refunds]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#gas-accounting-changes
+[blobs]: https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Blocks
+
+open EthLib.Base
+open EthLib.Execution.Evm (BlockEnvironment)
+open EthLib.Execution.State (BlockState State)
+open EthLib.Execution.Transactions
+
+variable {fork : Fork}
+
+/-- A transaction with its own starting state and the results to check. -/
+structure IndependentTransaction where
+  /-- The block state that the transaction starts from. -/
+  block : BlockState
+  /-- The transaction. -/
+  tx : Transaction
+  /-- What the inclusion check returns. -/
+  included : Included
+  /-- What the run leaves. -/
+  out : TransactionOutput
+
+/-- The inclusion check and the run give the stated results at the given block counts. -/
+def IndependentTransaction.Passes (r : IndependentTransaction) (env : BlockEnvironment fork)
+    (used : BlockGas) : Prop :=
+  checkInclusion env.chainId env used (.ofBlock r.block) r.tx = .ok r.included ∧
+    processTransaction env r.block r.included r.tx = .ok r.out
+
+/-- Check the results in block order, passing only the three block gas counts between runs. -/
+def AdmittedInOrder (env : BlockEnvironment fork) (used : BlockGas) :
+    List IndependentTransaction → BlockGas → Prop
+  | [], final => final = used
+  | r :: rs, final => r.Passes env used ∧ AdmittedInOrder env (used.add r.out.blockGas) rs final
+
+/-- The gas a group spends and the gas it needs at entry. -/
+structure GasSummary where
+  /-- The amounts to add to the three block counts. -/
+  spent : BlockGas
+  /-- The largest sum of an execution reservation and the execution charges before it. -/
+  executionNeeded : Nat
+  /-- The largest sum of a state reservation and the state charges before it. -/
+  stateNeeded : Nat
+
+namespace GasSummary
+
+/-- An empty group spends and needs no gas. -/
+def empty : GasSummary := { spent := .zero, executionNeeded := 0, stateNeeded := 0 }
+
+/-- Combine consecutive groups, with the first group on the left. -/
+def combine (a b : GasSummary) : GasSummary :=
+  { spent := a.spent.add b.spent
+    -- The second group starts after the first has paid its charges.
+    executionNeeded := max a.executionNeeded (a.spent.execution + b.executionNeeded)
+    stateNeeded := max a.stateNeeded (a.spent.state + b.stateNeeded) }
+
+/-- Regrouping consecutive summaries preserves both charges and reservations. -/
+theorem combine_assoc (a b c : GasSummary) :
+    (a.combine b).combine c = a.combine (b.combine c) := by
+  simp only [combine, BlockGas.add, ← Nat.add_max_add_left, Nat.max_assoc, Nat.add_assoc]
+
+/-- Summarize the block charges and reservations of a group in block order, from Glamsterdam.
+
+Before Glamsterdam no check reads the state gas reservation. -/
+def ofList (fork : Fork) (rs : List IndependentTransaction) : GasSummary :=
+  rs.foldr (fun r rest =>
+    -- From Glamsterdam, only the execution reservation has the `2^24` cap of EIP-7825 (EIP-8037).
+    combine { spent := r.out.blockGas, executionNeeded := executionCapacity fork r.tx,
+              stateNeeded := r.tx.gas.toNat } rest) empty
+
+/-- Splitting a group at any position gives the same summary. -/
+theorem ofList_append (fork : Fork) (xs ys : List IndependentTransaction) :
+    ofList fork (xs ++ ys) = (ofList fork xs).combine (ofList fork ys) := by
+  induction xs with
+  | nil => simp [ofList, combine, empty, BlockGas.zero, BlockGas.add]
+  | cons r rs ih =>
+    simp only [List.cons_append, ofList, List.foldr_cons] at ih ⊢
+    rw [ih, combine_assoc]
+
+/-- Combining the parts in order gives the same summary for any partition. -/
+theorem ofList_flatten (fork : Fork) (groups : List (List IndependentTransaction)) :
+    ofList fork groups.flatten = (groups.map (ofList fork)).foldr combine empty := by
+  induction groups with
+  | nil => rfl
+  | cons group groups ih => rw [List.flatten_cons, ofList_append, ih]; rfl
+
+/-- The reservations fit after the gas already spent, and the blob charges fit in the blob limit. -/
+def Fits (s : GasSummary) (env : BlockEnvironment fork) (used : BlockGas) : Prop :=
+  used.execution + s.executionNeeded ≤ env.gasLimit ∧
+  used.state + s.stateNeeded ≤ env.gasLimit ∧
+  used.blob + s.spent.blob ≤ maxBlobGasPerBlock env
+
+end GasSummary
+
+open GasSummary
+
+/-- Only the three gas checks depend on the amounts spent before this transaction. -/
+private theorem passes_iff {env : BlockEnvironment fork} {r : IndependentTransaction}
+    {used : BlockGas} :
+    r.Passes env used ↔ r.Passes env .zero ∧ checkBlockGas env used r.tx = .ok () := by
+  constructor
+  · rintro ⟨checked, run⟩
+    obtain ⟨step, result⟩ := checkInclusion_steps checked
+    refine ⟨⟨?_, run⟩, step.checkBlockGas_ok⟩
+    rw [result]
+    exact checkInclusion_eq_result { step with
+      gasOk := Nat.le_trans step.gasOk (Nat.sub_le _ _)
+      stateGasOk := fun h => Nat.le_trans (step.stateGasOk h) (Nat.sub_le _ _)
+      blobGasOk := Nat.le_trans step.blobGasOk (Nat.sub_le _ _) }
+  · rintro ⟨⟨checked, run⟩, gas⟩
+    obtain ⟨step, result⟩ := checkInclusion_steps checked
+    obtain ⟨execution, state, blob⟩ := checkBlockGas_ok_iff.mp gas
+    refine ⟨?_, run⟩
+    rw [result]
+    exact checkInclusion_eq_result { step with
+      gasOk := execution, stateGasOk := state, blobGasOk := blob }
+
+/-- From Glamsterdam, from counts within the limits, admission in order is runs alone and a fit.
+
+The final counts then add the charges of the group to the initial counts. -/
+theorem admittedInOrder_iff
+    -- The block environment, initial counts, transactions and final counts.
+    {env : BlockEnvironment fork} {used : BlockGas} {rs : List IndependentTransaction}
+    {final : BlockGas}
+    -- The fork has separate execution and state gas.
+    (glam : .glamsterdam ≤ fork)
+    -- The counts before the group already fit.
+    (start : empty.Fits env used) :
+    -- The run in order gives the final counts exactly under the following conditions.
+    AdmittedInOrder env used rs final ↔
+      -- Each transaction passes on its own state with the full block budgets.
+      (∀ r ∈ rs, r.Passes env .zero) ∧
+      -- The group fits in the remaining budgets.
+      (ofList fork rs).Fits env used ∧
+      -- The final counts add the group's charges to the initial counts.
+      final = used.add (ofList fork rs).spent := by
+  induction rs generalizing used with
+  | nil =>
+    simp [AdmittedInOrder, ofList, start]
+    rfl
+  | cons r rs ih =>
+    rw [AdmittedInOrder, passes_iff, and_assoc, List.forall_mem_cons, and_assoc]
+    refine and_congr_right fun pass => ?_
+    have blob := processTransaction_blockGas_blob pass.2
+    -- Split the peak at the first reservation and the charges before the remaining group.
+    have fits : (ofList fork (r :: rs)).Fits env used ↔
+        checkBlockGas env used r.tx = .ok () ∧
+        (ofList fork rs).Fits env (used.add r.out.blockGas) := by
+      simp only [Fits, ofList, List.foldr_cons, combine, BlockGas.add, checkBlockGas_ok_iff,
+        ge_iff_le, glam, true_implies, blob]
+      simp only [Fits, empty, BlockGas.zero] at start
+      omega
+    have spent : used.add (ofList fork (r :: rs)).spent =
+        (used.add r.out.blockGas).add (ofList fork rs).spent := by
+      simp only [ofList, List.foldr_cons, combine, BlockGas.add, Nat.add_assoc]
+    rw [fits, spent, and_assoc, and_left_comm]
+    refine and_congr_right fun gas => ih ?_
+    -- A run spends no more than it reserved, so the next counts are still in range.
+    have exec := processTransaction_blockGas_execution_le_of_glamsterdam glam
+      (checkInclusion_validateTransaction pass.1) pass.2
+    have state := processTransaction_blockGas_state_le_of_glamsterdam glam pass.2
+    obtain ⟨fitExec, fitState, fitBlob⟩ := checkBlockGas_ok_iff.mp gas
+    have := fitState glam
+    simp only [Fits, empty, BlockGas.add, BlockGas.zero] at start ⊢
+    omega
+
+/-- From Glamsterdam, independent runs pass in order exactly when their combined summary fits. -/
+theorem exists_admittedInOrder_flatten_iff
+    -- The block environment and the consecutive groups of transactions.
+    {env : BlockEnvironment fork} {groups : List (List IndependentTransaction)}
+    -- The fork has separate execution and state gas.
+    (glam : .glamsterdam ≤ fork)
+    -- Each transaction passes on its own state with the full block budgets.
+    (runs : ∀ r ∈ groups.flatten, r.Passes env .zero) :
+    -- Some final counts witness admission in block order.
+    (∃ final, AdmittedInOrder env .zero groups.flatten final) ↔
+      -- Equivalently, the summary of the groups fits in the block.
+      ((groups.map (ofList fork)).foldr combine empty).Fits env .zero := by
+  have start : empty.Fits env .zero := by simp [Fits, empty, BlockGas.zero]
+  simp only [admittedInOrder_iff glam start, ofList_flatten]
+  exact ⟨fun ⟨_, _, fit, _⟩ => fit, fun fit => ⟨_, runs, fit, rfl⟩⟩
+
+/-- A successful fold of runs on given block states is admitted, with one result per transaction. -/
+private theorem admitted_of_foldlM {env : BlockEnvironment fork} {stateAt : Nat → BlockState} :
+    -- For any transactions, first index, and outputs before and after them.
+    ∀ (transactions : List Transaction) (start : Nat) (before output : BodyOutput fork),
+      -- Each transaction runs from the block state for its index, with the counts so far.
+      (transactions.zipIdx start).foldlM
+          (fun before (tx, index) => applyTransaction env index
+            { before with body := { before.body with blockState := stateAt index } } tx)
+          before = .ok output →
+      -- Some results hold the transactions, in order.
+      ∃ rs : List IndependentTransaction, rs.map (·.tx) = transactions ∧
+        -- The result at index `i` runs on the state for index `start + i`.
+        (∀ (i : Nat) (hi : i < rs.length), rs[i].block = stateAt (start + i)) ∧
+        -- They pass in order from the counts before to the counts of the output.
+        AdmittedInOrder env before.gas rs output.gas
+  | [], _, before, output, h => by
+    cases h
+    exact ⟨[], rfl, fun _ hi => absurd hi (Nat.not_lt_zero _), rfl⟩
+  | tx :: transactions, start, before, output, h => by
+    rw [List.zipIdx_cons, List.foldlM_cons] at h
+    obtain ⟨next, step, rest⟩ := bind_ok_iff.mp h
+    obtain ⟨run, rfl⟩ := applyTransaction_steps step
+    obtain ⟨rs, txs, blocks, admitted⟩ :=
+      admitted_of_foldlM transactions (start + 1) run.result output rest
+    refine ⟨{ block := stateAt start, tx, included := run.included, out := run.out } :: rs,
+      by rw [List.map_cons, txs], fun i hi => ?_, ⟨run.includedOk, run.outOk⟩, admitted⟩
+    cases i with
+    | zero => rfl
+    | succ i =>
+      rw [List.getElem_cons_succ, blocks i (by simpa using hi)]
+      congr 1
+      omega
+
+/-- A run of the access-list model is admitted in order, with its final gas counts.
+
+Each result runs on the state that the claimed list gives at its position. -/
+theorem admitted_of_applyTransactionsFromAccessList {env : BlockEnvironment fork} {pre : State}
+    {bal : BlockAccessList} {body : BodyState} {transactions : List Transaction}
+    {output : BodyOutput fork}
+    -- The model runs every transaction of the list and gives `output`.
+    (h : applyTransactionsFromAccessList env pre bal body transactions = .ok output) :
+    -- Some results, one per transaction, are admitted in order from no gas to the final counts.
+    ∃ rs : List IndependentTransaction,
+      -- They hold the transactions of the list, in order.
+      rs.map (·.tx) = transactions ∧
+      -- The transaction at index `i` runs on the list's changes up to position `i`, in 32 bits.
+      (∀ (i : Nat) (hi : i < rs.length), rs[i].block =
+        { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
+          storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }) ∧
+      -- They pass in order, and end with the gas counts of the model.
+      AdmittedInOrder env .zero rs output.gas := by
+  obtain ⟨rs, txs, blocks, admitted⟩ := admitted_of_foldlM (env := env)
+    (stateAt := fun index =>
+      { preState := applyAccessList pre (bal.upTo (UInt32.ofNat index)), accountWrites := ∅,
+        storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
+    transactions 0 _ output h
+  exact ⟨rs, txs, fun i hi => (blocks i hi).trans (by rw [Nat.zero_add]), admitted⟩
+
+end EthLib.Execution.Blocks
