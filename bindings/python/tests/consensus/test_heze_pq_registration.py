@@ -12,6 +12,12 @@ from ethlib.networking import snappy
 from json_values import as_object
 
 from .test_data_column import replacements
+from .test_pq_transition import (
+    UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY,
+    VALIDATOR_SIZE,
+    _offset,
+    read_state,
+)
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "heze_pq_registration"
 PRESET = "minimal"
@@ -104,6 +110,48 @@ def test_builders_at_pq(case_name: str, keys: list[str]) -> None:
         assert found["index"] == str(index)
         assert found["builder"]["pubkey"] == key
         assert found["builder"]["withdrawable_epoch"] == str(epoch)
+
+
+@pytest.mark.parametrize(
+    ("case_name", "registrations"),
+    [
+        ("overwrites_registration", [(0x33, 0x33)]),
+        ("overwrites_second_part", [(0x22, 0x33)]),
+        ("registrations_for_two_validators", [(0x33, 0x33), (0x22, 0x22)]),
+    ],
+)
+def test_validators_at_pq(case_name: str, registrations: list[tuple[int, int]]) -> None:
+    """Check both keys and the exit and withdrawal epochs of every validator at the upgrade."""
+    # Each pair gives the byte repeated 40 times in the XMSS key and in the VRF root.
+    # The two validators register in order 1, 0. The expected pairs are in registry order.
+    case = OPERATIONS / VALIDATOR / "pyspec_tests" / f"process_{VALIDATOR}__{case_name}"
+    state = snappy.decompress((case / "post.ssz_snappy").read_bytes())
+    heze = consensus.api_registry_query(PRESET, "hegota", state, "validators")["data"]
+    upgraded = consensus.upgrade_state(PRESET, "pq", state, config=_config(case))
+    post = read_state(upgraded)
+    assert post.slot == 0
+    assert len(heze) == len(post.validators) == 64
+    # EIP-8530, Key Migration. Each registration supplies both parts, even if only the root changed.
+    # https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8530.md#key-migration
+    start = _offset(upgraded, "validators")
+    for index, validator in enumerate(post.validators):
+        before = heze[index]["validator"]
+        assert heze[index]["index"] == str(index)
+        assert before["exit_epoch"] == before["withdrawable_epoch"] == str(FAR)
+        assert not before["slashed"]
+        if index < len(registrations):
+            key_byte, root_byte = registrations[index]
+            key, root = bytes([key_byte]) * 40, bytes([root_byte]) * 40
+            epochs = FAR, FAR
+        else:
+            # Without a registration the two keys use distinct domains and the exit is at epoch 0.
+            bls = bytes.fromhex(before["pubkey"].removeprefix("0x"))
+            key = hashlib.shake_256(bls + b"\x00").digest(40)
+            root = hashlib.shake_256(bls + b"\x01").digest(40)
+            epochs = 0, UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY
+        at = start + index * VALIDATOR_SIZE
+        assert upgraded[at : at + 80] == key + root
+        assert (validator.exit_epoch, validator.withdrawable_epoch) == epochs
 
 
 @pytest.mark.archive(ARCHIVE)
