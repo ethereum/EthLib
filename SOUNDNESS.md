@@ -3358,7 +3358,8 @@ The state before each transaction keeps the code and storage of the opening (`Sa
 
 In block `n`, `HistoryStorage.Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
 The direct call is a top-level call without authorizations, in the block environment, from a state with that code and storage.
-The state before each transaction is such a state; the state after the purchase of gas, a call with authorizations and a nested call are not covered.
+The state before each transaction is such a state.
+The theorems do not cover the state after the purchase of gas, a call with authorizations or a nested call.
 A caller other than the system address sends the block number in 32 big-endian bytes, no value and no authorizations, with at least 5,000 gas.
 The call targets the history address for both code and storage, and its precompile table maps that address to itself.
 
