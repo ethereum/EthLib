@@ -17,6 +17,7 @@ Not yet released.
   A removal keeps a verified payload only with its block (`isPayloadVerified_of_onInvalidPayload`, new, `Consensus/Proofs/ForkChoice/Optimistic.lean`, and `Store.ReachableWithInvalidPayloads.known_of_isPayloadVerified`, new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`).
   From Gloas the state of each kept block but the anchor block holds the bid of that block (`Store.ReachableWithInvalidPayloads.blockState_latestBid`, new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
   `Store.ReachableWithInvalidPayloads.known_of_blockState`, `Store.ReachableWithSources.reachableWithSourcesAndRemovals` and `Store.ReachableWithSourcesAndRemovals.reachableWithInvalidPayloads` (new, same file) complete the API of these runs.
+
 - In Lean, from Glamsterdam, a builder deposit that carries the builder prefix, names the key of a known builder and succeeds changes only that builder.
   Its balance grows by the amount.
   A builder that has exited with no balance gets the withdrawable epoch of the current epoch plus `MIN_BUILDER_WITHDRAWABILITY_DELAY`, and any other builder keeps its epoch (`processBuilderDepositRequest_known_eq`, new, `Consensus/Proofs/Transition/BuilderRequests.lean`, [#7376](https://github.com/ethereum/EthLib/pull/7376)).
