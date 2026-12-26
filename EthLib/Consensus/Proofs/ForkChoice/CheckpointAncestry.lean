@@ -1222,19 +1222,9 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
     have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
       have := parameters.roots
       omega
-    have notZero : SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0) := by
-      rw [reachable.anchorState_root]
-      exact fun eq => nonzero (Except.ok.inj eq)
     obtain ⟨epoch, hashed⟩ := reachableEarlier.finalized_eq_anchor_of_epoch_le atAnchor
-    have known : store.blocks.contains j.root := by
-      rcases reachable.checkpoints_known sound (UInt64.le_of_eq anchorSlot) positive window
-          (checkpoint := j) (by rcases selected with rfl | rfl <;> simp) with ⟨-, -, held⟩ |
-        ⟨-, held⟩ | zero
-      · exact held
-      · exact held
-      · exact False.elim (notZero zero)
-    rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
-    obtain ⟨block, found⟩ := Option.isSome_iff_exists.mp known
+    obtain ⟨block, found⟩ := reachable.checkpoint_held sound (UInt64.le_of_eq anchorSlot) positive
+      window nonzero (checkpoint := j) (by rcases selected with rfl | rfl <;> simp)
     exact .inl (epoch ▸ reachable.getCheckpointBlock_anchor anchorSlot boundary unknownParent
       found hashed)
   · exact .inl read

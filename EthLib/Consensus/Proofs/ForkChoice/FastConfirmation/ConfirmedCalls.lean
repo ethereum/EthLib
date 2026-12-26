@@ -869,20 +869,14 @@ theorem observed_epoch_le_justified
   have read := reads older
   have reachedM := (ctx.forward m).reachable
   have nBound : (e.world n).time ≤ limit := by omega
-  have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound
   obtain ⟨boundary, finalBlock, boundaryOk, finalFound, finalLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock read
   have aboveAnchor : anchorBlock.slot ≤ boundary :=
     UInt64.le_trans ((ctx.forward n).reachable.anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
       finalFound) finalLe
-  have known : ∃ block, ((e.world m).state u).blocks[
-      ((e.world m).state u).unrealizedJustifiedCheckpoint.root]? = some block := by
-    rcases reachedM.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
-        ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
-        (by simp) with ⟨-, -, held⟩ | ⟨-, held⟩ | zero
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact absurd zero notZero
+  have known := reachedM.checkpoint_held ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
+    ctx.window (Execution.anchor_stateRoot_nonzero ctx.anchored ctx.start ctx.roots ctx.caller
+      mBound) (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint) (by simp)
   exact Store.getCheckpointBlock_of_same_blocks reachedM
     (fun r left right one two => agree u ctx.caller u ctx.caller n m nBound mBound r left right
       one two) boundaryOk aboveAnchor known read
@@ -948,20 +942,15 @@ theorem observed_epoch_le_justified_of_finality
   have read := finality w receiver u ctx.caller k m bounded mBound _ (.inr rfl)
     (UInt64.le_of_lt older)
   -- The call's store holds the earlier store's blocks, so it reads the same.
-  have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound
   obtain ⟨boundary, finalBlock, boundaryOk, finalFound, finalLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock read
   have aboveAnchor : anchorBlock.slot ≤ boundary :=
     UInt64.le_trans ((ctx.forward m).reachable.anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
       finalFound) finalLe
-  obtain ⟨block, held⟩ : ∃ block, ((e.world m).state u).blocks[
-      ((e.world m).state u).unrealizedJustifiedCheckpoint.root]? = some block := by
-    rcases (ctx.forward m).reachable.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot)
-        ctx.positive ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
-        (by simp) with ⟨-, -, held⟩ | ⟨-, held⟩ | zero
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact absurd zero notZero
+  obtain ⟨block, held⟩ := (ctx.forward m).reachable.checkpoint_held ctx.sound
+    (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.window
+    (Execution.anchor_stateRoot_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound)
+    (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint) (by simp)
   exact Store.getCheckpointBlock_of_same_blocks (ctx.forward n).reachable
     (fun r left right one two => agree u ctx.caller u ctx.caller m n mBound nBound r left right
       one two) boundaryOk aboveAnchor ⟨block, e.blocks_of_le before.le held⟩ read
