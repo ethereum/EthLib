@@ -15,6 +15,7 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "heze_pq_registration"
 PRESET = "minimal"
+FAR = 2**64 - 1
 OPERATIONS = FILES / PRESET / "heze" / "operations"
 VALIDATOR = "validator_pq_registration_request"
 BUILDER = "builder_pq_registration_request"
@@ -73,28 +74,36 @@ def test_case(handler: str, case: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("case_name", "stage", "keys"),
-    [
-        ("overwrites_registration", "pre", ["22"]),
-        ("overwrites_registration", "post", ["33"]),
-        ("registrations_for_two_builders", "post", ["33", "22"]),
-    ],
+    ("case_name", "keys"),
+    [("overwrites_registration", ["33"]), ("registrations_for_two_builders", ["33", "22"])],
 )
-def test_registered_builders_at_pq(case_name: str, stage: str, keys: list[str]) -> None:
-    """Each builder keeps its latest registered key and stays in the registry without exiting."""
-    # These Heze vectors register 40 copies of one byte per key.
-    # The overwrite replaces builder 0's key, and the two builders register in order 1, 0.
+def test_builders_at_pq(case_name: str, keys: list[str]) -> None:
+    """A registered builder takes its key and stays, and every other builder exits."""
+    # These Heze vectors register 40 copies of one byte per key, at slot 0 of epoch 0.
+    # The overwrite replaces the key of builder 0, and the two builders register in order 1, 0.
     case = OPERATIONS / BUILDER / "pyspec_tests" / f"process_{BUILDER}__{case_name}"
-    state = snappy.decompress((case / f"{stage}.ssz_snappy").read_bytes())
+    state = snappy.decompress((case / "post.ssz_snappy").read_bytes())
+    heze = consensus.api_registry_query(PRESET, "hegota", state, "builders")["data"]
+    # Each case holds 8 builders, and none of them is exiting before the upgrade.
+    assert len(heze) == 8
+    assert all(entry["builder"]["withdrawable_epoch"] == str(FAR) for entry in heze)
     upgraded = consensus.upgrade_state(PRESET, "pq", state, config=_config(case))
-    # EIP-8530, Key Migration. A registered builder takes its key and keeps its withdrawal epoch.
-    for index, byte in enumerate(keys):
-        key = "0x" + byte * 40
+    # EIP-8530, Key Migration: a registered builder adopts its key.
+    # An unregistered one takes the key derived from its BLS key, and is immediately withdrawable.
+    # https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8530.md#key-migration
+    for entry in heze:
+        index = int(entry["index"])
+        if index < len(keys):
+            key, epoch = "0x" + keys[index] * 40, FAR
+        else:
+            # The derived key is the first 40 bytes of SHAKE256 of the BLS key and the byte 0x00.
+            bls = bytes.fromhex(entry["builder"]["pubkey"].removeprefix("0x"))
+            key, epoch = "0x" + hashlib.shake_256(bls + b"\x00").hexdigest(40), 0
         response = consensus.api_registry_query(PRESET, "pq", upgraded, "builders", ids=[key])
-        (entry,) = response["data"]
-        assert entry["index"] == str(index)
-        assert entry["builder"]["pubkey"] == key
-        assert entry["builder"]["withdrawable_epoch"] == str(2**64 - 1)
+        (found,) = response["data"]
+        assert found["index"] == str(index)
+        assert found["builder"]["pubkey"] == key
+        assert found["builder"]["withdrawable_epoch"] == str(epoch)
 
 
 @pytest.mark.archive(ARCHIVE)
