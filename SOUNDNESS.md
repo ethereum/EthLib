@@ -3567,7 +3567,7 @@ From Shapella it also includes the beneficiary, by EIP-3651.
 For a creation the target address uses the sender's nonce before the transaction increments it.
 This initial set alone does not account for addresses that join during preparation.
 
-From Pectra through BPO5, `mem_accessedAddresses_prepareFirstFrame_iff` (`Execution/Proofs/Transactions/Process.lean`) gives the exact set after successful preparation.
+From Pectra, `mem_accessedAddresses_prepareFirstFrame_iff` (`Execution/Proofs/Transactions/Process.lean`) gives the exact set after successful preparation.
 `FirstFrameAddress` keeps the starting set for a creation.
 A call also warms the authorities recovered from tuples in scope.
 It then reads the recipient's code and warms the delegate that code names, if any.
@@ -3575,7 +3575,7 @@ If two accepted tuples change the recipient's delegation, only the target named 
 The earlier target can still be warm for another reason.
 
 `mem_accessedAddresses_and_warm_of_firstFrameAddress` (`Execution/Proofs/Transactions/AccessListWarm.lean`) proves that every reached frame holds these addresses and prices each access as warm.
-`processTransactionWith_inv_of_firstFrameAddresses` gives this guarantee at every observed step of a transaction that returns an output.
+Through BPO5, `processTransactionWith_inv_of_firstFrameAddresses` gives this guarantee at every observed step of a transaction that returns an output.
 This includes steps in nested calls and in callers that resume after a revert.
 The set can grow during execution.
 

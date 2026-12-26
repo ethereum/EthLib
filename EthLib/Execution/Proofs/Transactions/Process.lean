@@ -195,10 +195,10 @@ def FirstFrameAddress (fork : Fork) (chainId : Nat) (recipient : Option Address)
         ∃ code, done.state.getAccountCode target = .ok code ∧ delegatedAddress code = some address)
 
 omit [LawfulGasMeter Meter] in
-/-- From Pectra through BPO5, the first frame holds exactly the addresses warm on entry. -/
+/-- From Pectra, the first frame holds exactly the addresses warm on entry. -/
 theorem mem_accessedAddresses_prepareFirstFrame_iff {first : FirstFrame fork Meter}
-    -- EIP-7702 applies, before the change to the cost of delegate access.
-    (pectra : .pectra ≤ fork) (_before : fork < .glamsterdam)
+    -- EIP-7702 applies.
+    (pectra : .pectra ≤ fork)
     -- Preparation succeeds with this first frame.
     (prepared : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) {address : Address} :

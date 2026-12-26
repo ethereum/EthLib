@@ -87,8 +87,8 @@ theorem mem_accessedAddresses_and_warm_of_firstFrameAddress
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     -- The first frame and a frame reached from it.
     {first : FirstFrame fork Meter} {start : BurnStart fork Meter} {reached : Evm fork Meter}
-    -- The fork is Pectra through BPO5.
-    (pectra : .pectra ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Pectra or later.
+    (pectra : .pectra ≤ fork)
     -- The first frame starts after successful preparation.
     (prepared : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first)
@@ -103,7 +103,7 @@ theorem mem_accessedAddresses_and_warm_of_firstFrameAddress
       paid auths address) :
     -- The frame still holds the address and prices its access as warm.
     address ∈ reached.substate.accessedAddresses ∧ (accessAddress reached address).1 = .warm := by
-  have entry := (mem_accessedAddresses_prepareFirstFrame_iff pectra before prepared).mpr mem
+  have entry := (mem_accessedAddresses_prepareFirstFrame_iff pectra prepared).mpr mem
   have held : first.substate.AccessesLe reached.substate := by
     rcases starts with rfl | rfl <;> exact reach.accessesLe
   have here := held.addresses _ entry
@@ -401,7 +401,7 @@ theorem processTransactionWith_inv_of_firstFrameAddresses (inv : σ → Prop)
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
-    -- The fork uses the rules of EIP-7702 before the change to delegate access.
+    -- EIP-7702 applies, and the transaction meters gas with one counter, as before Glamsterdam.
     (pectra : .pectra ≤ fork) (before : fork < .glamsterdam)
     -- Each step keeps the invariant under the following conditions.
     (keeps : ∀ (evm : Evm fork Nat) result s target bought,
@@ -445,8 +445,7 @@ theorem processTransactionWith_inv_of_firstFrameAddresses (inv : σ → Prop)
     intro evm result s entry starts reach
     refine keeps evm result s target state ht bought fun a mem => ?_
     rw [← recipient, ← gas] at mem
-    exact mem_accessedAddresses_and_warm_of_firstFrameAddress pectra before prepared
-      starts reach mem
+    exact mem_accessedAddresses_and_warm_of_firstFrameAddress pectra prepared starts reach mem
   exact runs.elim
     (processMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inl rfl))
       ends first.held initial)
