@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `hasCodes_snapSync_iff` (new, `Execution/Proofs/Network/SnapSync.lean`) tells when a snap/2 node holds the code of every account after sync ([#7349](https://github.com/ethereum/EthLib/pull/7349)).
+  Its downloads and block access lists together must cover each code hash those accounts use, except the hash of empty code.
+  `CodeDownload` (new, `Execution/Proofs/Network/SnapDownload.lean`) relates the code a node writes at one pivot to checked ByteCodes answers.
+  The answers can skip hashes or end early.
+  If each download satisfies `CodeDownload`, every code the node reads after sync matches its hash (`keccak256_eq_of_getCode_snapSync`, new, same file).
+  No existing statement changes.
 - In Lean, `Run.finalized_of_delayed_included` (`Consensus/Proofs/Transition/DelayedFinality.lean`) now also covers fork upgrades in the slot step into the third epoch ([#7347](https://github.com/ethereum/EthLib/pull/7347)).
   A vote for the second epoch can still be included in the third, after an upgrade that starts it.
   `recentParticipation_upgradeNext` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that each upgrade of a state at Altair or later keeps both lists of participation flags.
