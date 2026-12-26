@@ -243,9 +243,11 @@ Not yet released.
   If no empty or absent account holds a word other than 0 before a block, none does after it.
   No existing statement changes.
 
-- In Lean, `Run.chargedWithdrawal_of_queue_position` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) locates the block that charges an entry of the initial queue of builder withdrawals, its offset in the list that the block records for the next payload, and its withdrawal index ([#7350](https://github.com/ethereum/EthLib/pull/7350), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, `Run.chargedWithdrawal_of_queue_position` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) locates where a run charges an entry of the initial queue of builder withdrawals ([#7350](https://github.com/ethereum/EthLib/pull/7350), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  It names the block, the offset in the list that the block records for the next payload, and the withdrawal index.
+  The withdrawal at that offset has the builder, recipient and amount of the entry.
   The run stays within one fork, Gloas or later.
-  Enough blocks must build on a full parent to reach the entry in the initial queue.
+  For the entry at zero-based position `i`, the run must contain more than `i / (MAX_WITHDRAWALS_PER_PAYLOAD - 1)` blocks on a full parent.
   The index is the start index plus the number of withdrawals charged before this one along the run, including sweeps.
   No existing statement changes.
 

@@ -14704,7 +14704,8 @@ Suppose the run has `n` blocks on a full parent and the initial position `i` sat
 The run splits at the next block on a full parent after `i / c` such blocks, with the quotient rounded down.
 The withdrawal at offset `i % c` in the list that this block records for the next payload names the builder, recipient and amount of entry `i`.
 The statement fixes the block and the offset, so a sweep with the same values elsewhere cannot stand for the entry.
-It compares only the values; that the withdrawal at this offset comes from the queue follows from the rule that [the queue comes first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#L426), which the proof uses.
+It compares only the values.
+The withdrawal at this offset comes from the queue because [the queue comes first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L426), which the proof uses.
 The withdrawal index is the initial next index plus the number of withdrawals charged before the block, including sweeps, plus the offset.
 By `Run.nextWithdrawalIndex_eq` (same file) on the prefix, it is also the next withdrawal index of the state before the block plus the offset.
 

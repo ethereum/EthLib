@@ -1164,7 +1164,7 @@ theorem Run.chargedWithdrawal_of_queue_position
           some w ∧
         -- The withdrawal names the builder, recipient and amount of the entry.
         PaysBuilderPendingWithdrawal w pending ∧
-        -- The start index, plus each withdrawal of earlier steps (sweeps included), plus the offset.
+        -- The start index, plus the charges of earlier steps (sweeps included), plus the offset.
         w.index.toNat = nextWithdrawalIndexOrZero { fork, state := first } +
           (pre.stepList Step.chargedWithdrawals).length +
             i % (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) := by
