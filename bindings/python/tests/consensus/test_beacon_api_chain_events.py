@@ -218,8 +218,8 @@ def test_chain_events(fork: str, path: str) -> None:
     quiet_after_events = False
     for (first, before), (end, after) in pairwise(case.reads()):
         expected = _expected(fork, case, before, after)
-        # Each call replays all steps up to the second read.
-        # A long case checks pairs with events and the first quiet pair after them.
+        # Each call replays every step up to the second read, so a long case checks few pairs.
+        # It checks the pairs with events and the first quiet pair after them.
         if not expected and len(case.reads()) > SHORT and not quiet_after_events:
             continue
         quiet_after_events = bool(expected)
@@ -234,7 +234,8 @@ def test_chain_events_at_replay_boundaries() -> None:
     case = _case(fork, path)
     reads = case.reads()
     end, after = reads[-1]
-    # The first check reads the anchor. A prefix of zero steps gives that same store.
+    # The first read shows the anchor as head and as finalized checkpoint.
+    # The store after zero steps has the same head and checkpoint.
     expected = _expected(fork, case, reads[0][1], after)
     assert expected
     assert case.events(0, end) == expected

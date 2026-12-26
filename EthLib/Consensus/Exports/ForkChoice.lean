@@ -153,11 +153,11 @@ The `status` field of [the payload status of the Engine API][status] lists both 
 [status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1 -/
 def invalidStatuses : List String := ["INVALID", "INVALID_BLOCK_HASH"]
 
-/-- Replay a fork choice case and keep the store after a requested number of steps.
+/-- Replay a fork choice case, keeping the store after a requested number of steps.
 
-With no request or too few steps, the earlier store is the final store.
+It also gives the final store and the outcomes of each step.
 
-The other results are the final store, the last successful confirmation and the step outcomes.
+Without a count, or with a count at least the number of steps, the kept store is the final store.
 
 An admitted block gives its admission outcome, then the outcomes of its attestations and slashings.
 
@@ -203,7 +203,7 @@ def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
     UnreadArgument.mk e.message)
   for step in steps do
-    -- Each completed step adds one list of outcomes, even when a handler rejects it.
+    -- Each finished step adds one list of outcomes, so their number counts the steps done.
     if first == some outcomes.size then earlier := some store
     match step with
     | .powBlock data =>
@@ -305,10 +305,12 @@ def replayForkChoiceWithPrefix {preset : Preset} {fork : Fork} (config : Config)
       store := next
       outcomes := outcomes.push (.ok read :: carried.toList)
     | .error e => outcomes := outcomes.push [toResult none (.error e)]
-  -- A prefix that reaches or passes the end takes all the steps.
+  -- The kept store, the final store, the last passing confirmation run and the step outcomes.
   return (earlier.getD store, store, lastRun, outcomes.toList)
 
-/-- The final store, the last successful fast confirmation and the outcomes of each step. -/
+/-- The final store, the last successful fast confirmation and the outcomes of each step.
+
+It replays as the function above does, without keeping an earlier store. -/
 def replayForkChoiceConfirming {preset : Preset} {fork : Fork} (config : Config)
     (checks : SignatureChecks) (anchorState : BeaconState preset fork)
     (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
