@@ -15100,9 +15100,31 @@ The proposal names the block at slot 100 as its parent and builds on the block h
 This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
 For one skipped slot, the proposal itself supplies the up-to-date event (`ProposalAt.extendsPayload_of_skipped_slot`).
 
+`ProposalAt.payload_included_of_next_slot_votes` (`Consensus/Proofs/ForkChoice/BuilderRevealNextSlot.lean`) covers a dishonest or missing proposal in the slot after the block.
+For example, take a block at slot 100 with a timely payload, honest votes at the deadline of slot 101 and an honest proposal at slot 102.
+The proposer of slot 101 may build on the block without its payload, send two blocks or send none.
+No premise names its blocks.
+They matter only through the assumed heads, the checkpoints that the proposer reads on the voted blocks, and the weight of the empty node.
+A missing proposal is the case of one skipped slot (`ProposalAt.extendsPayload_of_skipped_slot`).
+This theorem covers that case too, without the premise that the voters hold no child of the block from slot 101.
+If the proposer holds no such child either, the proposal names the block at slot 100 itself as its parent.
+
+The theorem assumes that each voter's head at slot 101 goes through the block at slot 100.
+It also requires a viable full node and both payload committee majorities in the voter's store.
+Each vote then names the block with index 1, or a block of slot 101 that builds on its payload (`VoteAt.head_full_of_timely`).
+So the proposer of slot 102 counts each of these votes for the full node or for a node below it (`ProposalAt.latestNode_full_of_next_slot_votes`, same file).
+The delivery, agreement and committee conditions are those of the skipped slots above, except that the proposer reads each target checkpoint on the voted block.
+
+The theorem also assumes that the proposer's head at slot 102 goes through the block at slot 100.
+The full node must also be viable in the proposer's store.
+EthLib does not derive these heads of the voters and of the proposer.
+If the empty node is viable, the stake of the voters must cover its weight, including any proposer boost it receives.
+The voters must be active and unslashed in the proposer's justified state, and the proof shows that the proposer reads that state.
+The proposal then builds on the block and its payload, or on a block of slot 101 that does.
+
 No theorem states these remaining cases of reveal safety:
 
-- A dishonest proposal in the next slot.
+- A dishonest or missing proposal in the next slot without the heads of the voters and of the proposer assumed above.
 - Several skipped slots after the block when a selected voter has a duty in a later epoch before the proposal.
 - Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
