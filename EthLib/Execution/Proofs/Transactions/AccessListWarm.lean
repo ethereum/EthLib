@@ -80,6 +80,33 @@ theorem accessesLe_of_runReaches {chainId : Nat} {message : Message fork}
   refine (accessesLe_prepareFirstFrame prepared).trans ?_
   rcases starts with rfl | rfl <;> exact reach.accessesLe
 
+/-- Every address warm on entry stays accessed and warm in every reached frame. -/
+theorem mem_accessedAddresses_and_warm_of_warmAtFirstFrame
+    -- The message, the starting state and the authorizations.
+    {chainId : Nat} {message : Message fork} {state : State.TransactionState}
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The first frame and a frame reached from it.
+    {first : FirstFrame fork Meter} {start : BurnStart fork Meter} {reached : Evm fork Meter}
+    -- The first frame starts after successful preparation.
+    (prepared : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first)
+    -- The run starts with the call or creation of that frame.
+    (starts : start = .call first.message first.state first.substate first.meter ∨
+      start = .create first.message first.state first.substate first.meter)
+    -- The frame can be a nested call or a caller that resumes after a revert.
+    (reach : RunReaches fork Meter start reached)
+    -- The address starts warm or joins during preparation.
+    {address : Address} (mem : WarmAtFirstFrame fork chainId message.target state
+      substate.accessedAddresses (GasMeter.start message.gas message.reservoir : Meter)
+      paid auths address) :
+    -- The frame still holds the address and prices its access as warm.
+    address ∈ reached.substate.accessedAddresses ∧ (accessAddress reached address).1 = .warm := by
+  have entry := (mem_accessedAddresses_prepareFirstFrame_iff prepared).mpr mem
+  have held : first.substate.AccessesLe reached.substate := by
+    rcases starts with rfl | rfl <;> exact reach.accessesLe
+  have here := held.addresses _ entry
+  exact ⟨here, accessAddress_fst_of_mem here⟩
+
 /-- Every address warm at the start stays warm in each reached frame of a call or creation. -/
 theorem accessAddress_fst_of_mem_startAccessedAddresses {chainId : Nat}
     -- The message and the state of the transaction.
@@ -365,5 +392,73 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
       (processCreateMessageWith_inv_of_reaches inv f (fun _ _ _ reach => keeps _ _ _ target ht
         fun _ mem => accessAddress_fst_of_mem_startAccessedAddresses prepared (.inr rfl) reach mem)
         ends _ start)) start run
+
+/-- A record keeps an invariant that each step keeps with the addresses warm on entry. -/
+theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
+    -- How the record takes in each event of the run, at every meter.
+    (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- The block environment, the block state, and what the checks of the transaction gave.
+    (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
+    -- The transaction, where each precompile runs, and the rules that a simulation lifts.
+    (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
+    -- At every meter, a step keeps the invariant at a frame where those addresses are warm.
+    (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s target bought,
+      -- The sender's nonce before the purchase of gas determines a creation address.
+      messageTarget included.sender
+        ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat
+          tx = .ok target →
+      -- The authorizations start from the state after the purchase.
+      buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok bought →
+      -- Every starting address, recovered authority and resolved delegate stays warm.
+      (∀ a, WarmAtFirstFrame fork env.chainId.toNat tx.to bought
+        (startAccessedAddresses fork env.coinbase included.sender target tx)
+        (GasMeter.start (allocateGas fork tx included.intrinsicGas lifted).execution
+          (allocateGas fork tx included.intrinsicGas lifted).reservoir : Meter)
+        (paidWrites included.sender target tx) tx.authorizations a →
+        a ∈ evm.substate.accessedAddresses ∧ (accessAddress evm a).1 = .warm) →
+      inv s → inv (f (.step evm result) s))
+    -- At every meter, the end of each message keeps the invariant.
+    (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
+      inv (f (.ended child) s))
+    -- How the record takes in the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- Each refund of the authorizations keeps the invariant.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The record `s` at the start satisfies the invariant.
+    {s : σ} (start : inv s)
+    -- The output of the transaction and the final record.
+    {r : TransactionOutput × σ}
+    -- The transaction runs with no error, as when a call reverts or halts.
+    (run : processTransactionWith (M := StateT σ (Except EvmError))
+      (fun event => modify (f event)) env block included tx precompiles lifted
+      (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record satisfies the invariant.
+    inv r.2 := by
+  -- At each meter, the first frame uses the recipient, the bought state and the reservoir.
+  have each : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {s : σ}
+      {r : TransactionOutput × σ}, inv s →
+      runTransactionWith Meter (M := StateT σ (Except EvmError)) (fun event => modify (f event))
+        env block included tx precompiles lifted (fun refund => modify (authorize refund)) s =
+          .ok r → inv r.2 := by
+    intro Meter _ _ s r start run
+    refine runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles
+      lifted authorize authorizes ?_ start run
+    intro message state target first ht bought recipient _ gas reservoir prepared s r initial runs
+    -- Every step is reached from the first frame, even after a nested call reverts.
+    have step : ∀ (evm : Evm fork Meter) result s (entry : BurnStart fork Meter),
+        (entry = .call first.message first.state first.substate first.meter ∨
+          entry = .create first.message first.state first.substate first.meter) →
+        RunReaches fork Meter entry evm → inv s → inv (f (.step evm result) s) := by
+      intro evm result s entry starts reach
+      refine keeps evm result s target state ht bought fun a mem => ?_
+      rw [← recipient, ← gas, ← reservoir] at mem
+      exact mem_accessedAddresses_and_warm_of_warmAtFirstFrame prepared starts reach mem
+    exact runs.elim
+      (processMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inl rfl))
+        ends first.held initial)
+      (processCreateMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inr rfl))
+        ends first.held initial)
+  exact processTransactionWith_inv_of_runTransactionWith inv f env block included tx precompiles
+    lifted authorize each each start run
 
 end EthLib.Execution.Transactions
