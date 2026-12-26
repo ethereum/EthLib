@@ -2653,7 +2653,7 @@ MCOPY and RETURNDATACOPY pop three words and push none, so they cannot overflow 
 `Logic.price_short_of_extcodecopy` and `Logic.price_shortG_of_extcodecopy` (`Proofs/Evm/Logic/FaultTables.lean`) cover EXTCODECOPY at every fork with the one-counter meter.
 With all four operands on the stack, the frame halts out of gas below the full price and keeps its starting state and substate (Yellow Paper §9.4.2).
 The price of the access is 20 before Tangerine Whistle, and 700 from it (EIP-150 §Specification).
-From Berlin it is 100 gas if warm and 2600 if cold (EIP-2929 §Storage read changes).
+From Berlin it is 100 gas if warm and 2600 if cold (EIP-2929 §Parameters and §Storage read changes).
 From Glamsterdam a cold access costs 3000, and the read of the code adds a warm access (EIP-8038 §Parameters and §EXT* family update).
 The copy adds 3 gas per 32 bytes rounded up and the cost of growing memory to cover the destination (Yellow Paper Appendices G and H.1).
 A zero-length copy pays only for the access, and from Glamsterdam for the read of the code.
