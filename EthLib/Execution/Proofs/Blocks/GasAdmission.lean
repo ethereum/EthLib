@@ -7,15 +7,11 @@ public import EthLib.Execution.Proofs.Transactions.StateGas
 /-!
 # Proofs: gas admission for consecutive groups of transactions
 
-Each transaction can run on its own input state, as [EIP-7928][bal] allows.
+From Glamsterdam, runs alone pass the gas checks in order exactly when their combined summary fits.
 
-[EIP-8037][validation] reserves execution and state gas before the run.
+Sources: [EIP-7928][bal], EIP-8037 [validation][validation] and [charges][charges].
 
-[Block charges][charges] count execution before [refunds][refunds] and state after refills.
-
-[Blob gas][blobs] has its own limit and the run uses all it reserves.
-
-A run of the access-list model gives such results, each on its own state.
+Also [EIP-7778][refunds] for refunds and [EIP-4844][blobs] for blob gas.
 
 [bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract
 [validation]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
@@ -62,9 +58,9 @@ def AdmittedInOrder (env : BlockEnvironment fork) (used : BlockGas) :
 structure GasSummary where
   /-- The amounts to add to the three block counts. -/
   spent : BlockGas
-  /-- The largest execution gas reservation including the charges before it. -/
+  /-- The largest sum of an execution reservation and the execution charges before it. -/
   executionNeeded : Nat
-  /-- The largest state gas reservation including the charges before it. -/
+  /-- The largest sum of a state reservation and the state charges before it. -/
   stateNeeded : Nat
 
 namespace GasSummary
@@ -89,7 +85,7 @@ theorem combine_assoc (a b c : GasSummary) :
 Before Glamsterdam no check reads the state gas reservation. -/
 def ofList (fork : Fork) (rs : List IndependentTransaction) : GasSummary :=
   rs.foldr (fun r rest =>
-    -- Only the execution reservation has the cap of `2^24` of EIP-7825, as EIP-8037 asks.
+    -- From Glamsterdam, only the execution reservation has the `2^24` cap of EIP-7825 (EIP-8037).
     combine { spent := r.out.blockGas, executionNeeded := executionCapacity fork r.tx,
               stateNeeded := r.tx.gas.toNat } rest) empty
 
@@ -109,7 +105,7 @@ theorem ofList_flatten (fork : Fork) (groups : List (List IndependentTransaction
   | nil => rfl
   | cons group groups ih => rw [List.flatten_cons, ofList_append, ih]; rfl
 
-/-- The reservations fit after the gas already spent, with blob gas counted at its full cost. -/
+/-- The reservations fit after the gas already spent, and the blob charges fit in the blob limit. -/
 def Fits (s : GasSummary) (env : BlockEnvironment fork) (used : BlockGas) : Prop :=
   used.execution + s.executionNeeded ≤ env.gasLimit ∧
   used.state + s.stateNeeded ≤ env.gasLimit ∧
@@ -207,15 +203,18 @@ theorem exists_admittedInOrder_flatten_iff
 
 /-- A successful fold of runs on given block states is admitted, with one result per transaction. -/
 private theorem admitted_of_foldlM {env : BlockEnvironment fork} {stateAt : Nat → BlockState} :
+    -- For any transactions, first index, and outputs before and after them.
     ∀ (transactions : List Transaction) (start : Nat) (before output : BodyOutput fork),
       -- Each transaction runs from the block state for its index, with the counts so far.
       (transactions.zipIdx start).foldlM
           (fun before (tx, index) => applyTransaction env index
             { before with body := { before.body with blockState := stateAt index } } tx)
           before = .ok output →
-      -- Some results, one per transaction on the state for its index, are admitted in order.
+      -- Some results hold the transactions, in order.
       ∃ rs : List IndependentTransaction, rs.map (·.tx) = transactions ∧
+        -- The result at index `i` runs on the state for index `start + i`.
         (∀ (i : Nat) (hi : i < rs.length), rs[i].block = stateAt (start + i)) ∧
+        -- They pass in order from the counts before to the counts of the output.
         AdmittedInOrder env before.gas rs output.gas
   | [], _, before, output, h => by
     cases h
@@ -247,7 +246,7 @@ theorem admitted_of_applyTransactionsFromAccessList {env : BlockEnvironment fork
     ∃ rs : List IndependentTransaction,
       -- They hold the transactions of the list, in order.
       rs.map (·.tx) = transactions ∧
-      -- The transaction at index `i` runs on the changes of the list before position `i + 1`.
+      -- The transaction at index `i` runs on the list's changes up to position `i`, in 32 bits.
       (∀ (i : Nat) (hi : i < rs.length), rs[i].block =
         { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
           storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }) ∧
