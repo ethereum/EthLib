@@ -680,8 +680,7 @@ Whether the entries of a BlockAccessLists answer follow the rule for its request
 
 snap/2 states the rule in [GetBlockAccessLists (0x08)][get] and [BlockAccessLists (0x09)][lists].
 
-eth/71 states the entries in [BlockAccessLists (0x13)][eth] and [EIP-8159][eip], with a
-[soft limit][limit].
+eth/71 states it in [BlockAccessLists (0x13)][eth] and [EIP-8159][eip], with a [soft limit][limit].
 
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
 [lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
