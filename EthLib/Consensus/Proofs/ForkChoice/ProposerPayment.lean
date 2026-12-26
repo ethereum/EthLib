@@ -185,9 +185,9 @@ private theorem _root_.EthLib.Consensus.Run.slotEpochFlags_of_included
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x : ForkedBeaconState preset} {endFork : Fork} {middle : BeaconState preset endFork}
-    -- The run stays in one fork.
-    (run : Run config checks x ⟨endFork, middle⟩) (same : endFork = x.fork)
-    -- That fork is Gloas or later.
+    -- The run starts at Altair or later.
+    (run : Run config checks x ⟨endFork, middle⟩) (early : .altair ≤ x.fork)
+    -- It ends at Gloas or later.
     (gloas : .glamsterdam ≤ endFork)
     -- The run ends in the epoch after the epoch of the slot.
     {slot : Slot} (following :
@@ -203,7 +203,7 @@ private theorem _root_.EthLib.Consensus.Run.slotEpochFlags_of_included
       flags ≠ 0 := by
   have altair : .altair ≤ endFork := Nat.le_trans (by decide) gloas
   -- Wherever the vote is included, its target flag is in the previous epoch's list at the end.
-  obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart (same ▸ altair)
+  obtain ⟨active, flags, found, set⟩ := run.targetFlag_of_included apart early
     following.symm.le target included
   have inside := lt_size_of_mem_getActiveValidatorIndices active
   have earlier : computeEpochAtSlot preset slot ≠ getCurrentEpoch middle :=
@@ -500,7 +500,8 @@ theorem Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes
             step.SlashingNames v.toNat)) :=
   run.slotPaymentReleasedOnce_or_cancelled_of_quorum positive twoSlots apart slot started funded
     named voters balance unflagged
-    (fun i member => run.slotEpochFlags_of_included apart rfl gloas following target
+    (fun i member => run.slotEpochFlags_of_included apart (Nat.le_trans (by decide) gloas)
+      gloas following target
       (included i member))
     (fun i member u w step contains data vote epochEq =>
       have voted := e.sameSlot_of_headAtDeadline run atSlot voters honest assigned
@@ -594,11 +595,8 @@ theorem Execution.slotPaymentReleased_of_included_votes :
     dueOk inSlot clear voters honest processed ancestry atDeadline positive apart run gloasStart
     started funded atSlot assigned unflagged ?_ balance balanceLe signedVotes holds computed ends
     following reaches
-  -- Gloas is the last fork, so no upgrade separates the vote from the end of the run.
-  have same : endFork = x.fork := Fork.ctorIdx_injective (Nat.le_antisymm
-    (Nat.le_trans (Fork.le_last endFork) gloasStart) (fork_le_of_chainSteps run.chainSteps))
-  exact fun i member => run.slotEpochFlags_of_included apart same gloas following target
-    (included i member)
+  exact fun i member => run.slotEpochFlags_of_included apart
+    (Nat.le_trans (by decide) gloasStart) gloas following target (included i member)
 
 end SynchronousProposal
 

@@ -13,6 +13,7 @@ Not yet released.
   A vote for the second epoch can still be included in the third, after an upgrade that starts it.
   `recentParticipation_upgradeNext` (new, `Consensus/Proofs/Transition/Upgrade.lean`) shows that each upgrade of a state at Altair or later keeps both lists of participation flags.
   So the votes for the second checkpoint included before and after the upgrades count together.
+  `Run.targetFlag_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) now covers runs that cross upgrades from Altair.
   Two statements change, as "Changes that break callers" says.
 - In Lean, finality still resumes after an inactivity leak when other validators are slashed meanwhile, if the voters' stake also covers twice that stake (`finalized_of_leakRun_included_of_newlySlashedStake`, new, `Consensus/Proofs/LeakFinality.lean`) ([#7345](https://github.com/ethereum/EthLib/pull/7345), leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   It replaces the premise of `finalized_of_leakRun_included` that no validator active at either epoch end becomes slashed with twice a bound on the newly slashed active stake (`newlySlashedStake`, new, `Consensus/Proofs/StakeMovement.lean`).

@@ -9597,8 +9597,9 @@ Both slot steps, into `e + 1` and into `e + 2`, can cross fork boundaries.
 The step into `e + 2` copies the current participation flags to the previous epoch's list before any upgrade.
 Each upgrade keeps both lists, so votes for `e + 1` included before and after the upgrades count together.
 Two upgrades can share the epoch `e + 2`.
-The previous fork version after them is then that of the first upgrade.
-With the BLS checks, a vote signed under the fork version of `e + 1` then fails after both upgrades, so a block of `e + 1` must include it.
+The previous fork version is then that of the first upgrade (consensus-specs `get_domain` and `upgrade_to_*`).
+If the two fork versions differ, a vote for `e + 1` checked with BLS then uses a different domain than the one it was signed under.
+Such a vote can count only if a block of `e + 1` includes it.
 The committee seed needs `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The history holds at least two epochs of roots, and the last state of `e + 1` reads `C'` as its epoch root.
 Each voter for `(e + 1, C')` is active in `e + 1`, since its vote was included.
