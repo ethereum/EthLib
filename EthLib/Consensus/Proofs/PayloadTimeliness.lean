@@ -25,13 +25,29 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- Each validator that the search draws is a candidate, when each position of the order is. -/
+/-- An unfinished search fails if its next position lacks a candidate or a balance. -/
+theorem balanceWeightedSearch_eq_error_of_size_le
+    -- The candidates, their balances, their order and the seed.
+    {indices : Array ValidatorIndex} {balances : Array Gwei} {order : Nat → Nat} {seed : Bytes32}
+    -- The selection so far and the next draw.
+    {size : Nat} {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat}
+    {random : { random // random = drawHash fork seed i }}
+    -- The search still needs a member.
+    (more : selected.size < size)
+    -- The next position is outside at least one array.
+    (outside : min indices.size balances.size ≤ order (i % indices.size)) :
+    -- The error gives the position and the number of pairs, or an overflow at `2^64` or above.
+    balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
+      .error (if order (i % indices.size) < 2 ^ 64 then
+        .shuffle (.indexOutOfRange (order (i % indices.size)).toUInt64
+          (min indices.size balances.size).toUInt64)
+      else .arith .overflow) := by
+  rw [balanceWeightedSearch]
+  simp only [Nat.ne_of_lt more, Nat.not_lt.mpr outside, ↓reduceDIte]
+
+/-- If the initial selection contains only candidates, so does every successful result. -/
 theorem mem_of_balanceWeightedSearch {indices : Array ValidatorIndex} {balances : Array Gwei}
-    {order : Nat → Nat} {seed : Bytes32} {size : Nat}
-    -- The candidates are not empty.
-    (nonempty : 0 < indices.size)
-    -- The order maps each place below the count of candidates to a candidate position.
-    (positions : ∀ place < indices.size, order place < indices.size) :
+    {order : Nat → Nat} {seed : Bytes32} {size : Nat} :
     -- Take a search from the validators `selected`, at draw `i`, that returns `result`.
     ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat}
       {random : { random // random = drawHash fork seed i }}
@@ -43,12 +59,6 @@ theorem mem_of_balanceWeightedSearch {indices : Array ValidatorIndex} {balances 
         .ok result →
       -- Each validator that it returns is a candidate.
       ∀ index ∈ result.toList, index ∈ indices := by
-  -- The candidate of every draw is one of the indices.
-  have candidateMem : ∀ j, indices.getD (order (j % indices.size)) 0 ∈ indices := by
-    intro j
-    have lt := positions _ (Nat.mod_lt j nonempty)
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem lt, Option.getD_some]
-    exact Array.getElem_mem lt
   intro selected bound i random result start found
   -- Each step either returns or moves closer to the end of the counter.
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
@@ -59,6 +69,10 @@ theorem mem_of_balanceWeightedSearch {indices : Array ValidatorIndex} {balances 
     · cases found
       intro index member
       exact start index (by simpa using member)
+    dsimp only at found
+    split at found
+    case isFalse => cases found
+    rename_i inside
     simp only [bind, Except.bind] at found
     split at found
     · cases found
@@ -69,7 +83,7 @@ theorem mem_of_balanceWeightedSearch {indices : Array ValidatorIndex} {balances 
       · intro index member
         rcases Array.mem_push.mp member with old | new
         · exact start index old
-        · exact new ▸ candidateMem i
+        · exact new ▸ Array.getElem_mem (Nat.lt_min.mp inside).1
       · exact start
     · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at found
 
@@ -92,11 +106,7 @@ theorem mem_of_computeBalanceWeightedSelection {state : BeaconState preset fork}
     · cases computed
     split at computed
     · cases computed
-    refine mem_of_balanceWeightedSearch (Nat.pos_of_ne_zero empty) ?_ (by simp) computed
-    intro place lt
-    split
-    · exact Shuffle.shuffledIndex_lt lt
-    · exact lt
+    exact mem_of_balanceWeightedSearch (by simp) computed
   · simp [empty, fits, bind, Except.bind, throw, throwThe, MonadExcept.throw,
       MonadExceptOf.throw] at computed
 
@@ -998,6 +1008,9 @@ private theorem prefix_of_balanceWeightedSearch {indices : Array ValidatorIndex}
     split at found
     · cases found
       exact List.prefix_refl _
+    dsimp only at found
+    split at found
+    case isFalse => cases found
     simp only [bind, Except.bind] at found
     split at found
     · cases found
@@ -1044,13 +1057,17 @@ theorem balanceWeightedSearch_take {indices : Array ValidatorIndex} {balances : 
       · omega
       split
       · contradiction
-      simp only [bind, Except.bind] at found ⊢
+      dsimp only at found
+      split at found
+      case isFalse => cases found
+      rename_i inside
+      simp only [inside, ↓reduceDIte, bind, Except.bind] at found ⊢
       split at found
       · cases found
-      rename_i accepted _
+      rename_i accepted draw
       split at found
       · rename_i inRange
-        simp only [inRange, ↓reduceIte]
+        simp only [draw, inRange, ↓reduceIte]
         -- The two searches take the same validators, under bounds of different types.
         cases accepted <;> simp only [Bool.false_eq_true, ↓reduceIte] at found ⊢ <;>
           exact ih (2 ^ 64 - (i + 1)) (by omega) _ _ found rfl
