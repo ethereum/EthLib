@@ -5,12 +5,17 @@ public import EthLib.Execution.Network.SnapSync
 public import EthLib.Execution.Proofs.Trie.Binding
 import EthLib.Base.Proofs.ExtTreeMap
 import EthLib.Execution.Proofs.Network.SnapSync
+import EthLib.Execution.Proofs.State.Root
 import EthLib.Execution.Proofs.State.Tracker
+import EthLib.Execution.Proofs.Trie.Total
+import EthLib.Serialization.Proofs.Rlp.Scalar
 
 /-!
-# Proofs: downloads and block access lists on a flat state
+# Proofs: downloads, block access lists and the state root on a flat state
 
 Lists and downloaded parts, applied under hashes, give the flat state of the state after them.
+
+The flat state of a state also gives the state root of that state.
 
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
 
@@ -18,7 +23,7 @@ The search reads the addresses of the initial state, the downloaded parts and th
 
 At each address, it reads the slot keys of all these states and those that the lists write.
 
-See Synchronization Algorithm in [EIP-8189][eip8189] (steps 3 to 6) and [snap][snap] (2 to 4).
+See Synchronization Algorithm in [EIP-8189][eip8189] (steps 3 to 7) and [snap][snap] (2 to 5).
 
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
@@ -321,13 +326,14 @@ private theorem storage_addresses (known : Known addresses slotKeys state) :
     ∀ a ∈ state.storage.map (fun _ slots => underHashes slots), addresses a :=
   fun a member => known.storage a (by simpa using member)
 
-/-- Reading the slots at an address hash gives the slots under hashes, also for absent storage. -/
-private theorem storage_ofState (apart : Apart addresses) (known : Known addresses slotKeys state)
-    {a : Address} (here : addresses a) :
+/-- A lookup under the address hash gives the slots under their hashes, or the empty map. -/
+private theorem getD_storage_ofState (apart : Apart addresses)
+    (storage : ∀ a ∈ state.storage, addresses a) {a : Address} (here : addresses a) :
     (ofState state).storage.getD (keyHash a) ∅ = underHashes (state.storage.getD a ∅) := by
+  have keys : ∀ k ∈ state.storage.map (fun _ slots => underHashes slots), addresses k :=
+    fun k h => storage k (by simpa using h)
   rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
-  refine (congrArg (Option.getD · ∅)
-    (getElem?_underHashes apart (storage_addresses known) here)).trans ?_
+  refine (congrArg (Option.getD · ∅) (getElem?_underHashes apart keys here)).trans ?_
   rw [Std.ExtTreeMap.getElem?_map]
   cases state.storage[a]? <;> rfl
 
@@ -349,7 +355,7 @@ private theorem applyAccountChanges_ofState
       ofState (Blocks.applyAccountChanges state changes) := by
   have account : (ofState state).accounts[keyHash changes.address]? =
       state.accounts[changes.address]? := getElem?_underHashes apart known.accounts address
-  have before := storage_ofState apart known address
+  have before := getD_storage_ofState apart known.storage address
   have slots := applySlots_underHashes (apartSlots _ address) (known.slots changes.address) words
   rw [applyAccountChanges_eq]
   simp only [applyAccountChanges, account, before, slots, isEmpty_underHashes]
@@ -561,7 +567,7 @@ private theorem writePart_ofState_of_apart
         -- The old slots and the downloaded words share one set of keys at this address.
         have keys := download.slots a
         rw [Std.ExtTreeMap.getD_eq_getD_getElem?, found] at keys
-        have before := storage_ofState apart known here
+        have before := getD_storage_ofState apart known.storage here
         simp only [ofState] at before
         simp only [Option.map_some, before, applySlots_underHashes (apartSlots a here)
           (known.slots a) (show ∀ k ∈ slots, slotKeys a k from keys), isEmpty_underHashes]
@@ -622,6 +628,189 @@ theorem snapSync_ofState (held : State) (moves : List (BlockAccessList × State)
     refine .inl (snapSync_ofState_of_apart apart slots known fun move member => ⟨?_, ?_⟩)
     · exact fun changes h => listed changes (List.mem_flatMap.mpr ⟨move, member, h⟩)
     · exact parts move.2 (List.mem_map.mpr ⟨move, member, rfl⟩)
+
+/-! ## Reconstruct the tries -/
+
+open EthLib.Serialization.Rlp
+
+/-- With no slots the storage root is the root of the empty trie. -/
+theorem storageRoot_empty : storageRoot ∅ = .ok (keccak256 ⟨#[0x80]⟩) :=
+  root_empty keccak256 false
+
+/-- Setting a word to zero has the same effect on the storage root as removing the slot. -/
+theorem storageRoot_insert_zero (slots : Std.ExtTreeMap Hash32 U256) (key : Hash32) :
+    storageRoot (slots.insert key 0) = storageRoot (slots.erase key) := by
+  have same : (slots.insert key 0).filter (fun _ v => v != 0) =
+      (slots.erase key).filter (fun _ v => v != 0) := by
+    refine Std.ExtTreeMap.ext_getElem? fun other => ?_
+    by_cases h : key = other <;> simp [Std.ExtTreeMap.getElem?_filter,
+      Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase, h]
+  simp only [storageRoot, storageEntries, same]
+
+/-- With distinct hashes, a map under hashes has the same entries up to order. -/
+private theorem toList_underHashes_perm {n : Nat} {β : Type}
+    {entries : Std.ExtTreeMap (Vector UInt8 n) β} {known : Vector UInt8 n → Prop}
+    (apart : Apart known) (keys : ∀ key ∈ entries, known key) :
+    (underHashes entries).toList.Perm
+      (entries.toList.map fun entry => (keyHash entry.1, entry.2)) := by
+  have distinct : (entries.toList.map fun entry => keyHash entry.1).Nodup := by
+    refine List.pairwise_map.mpr (Std.ExtTreeMap.distinct_keys_toList.imp_of_mem ?_)
+    intro a b ha hb differ same
+    have inside (x : Vector UInt8 n × β) (hx : x ∈ entries.toList) :=
+      keys _ (mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hx))
+    exact differ (by simp [apart (inside a ha) (inside b hb) same])
+  -- With distinct keys on both sides, membership determines the list up to order.
+  refine (List.perm_ext_iff_of_nodup (nodup_of_map _ (nodup_bytes_keys _))
+    (nodup_of_map Prod.fst (by rw [List.map_map]; exact distinct))).mpr ?_
+  rintro ⟨hash, value⟩
+  rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some]
+  refine ⟨fun found => mem_of_getElem?_ofList found, fun member => ?_⟩
+  obtain ⟨⟨key, word⟩, inside, same⟩ := List.mem_map.mp member
+  cases same
+  have found := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp inside
+  rwa [getElem?_underHashes apart keys (keys _ (mem_of_found found))]
+
+/-- Reading the same entries in hash order gives the secured root. -/
+private theorem root_of_hashed_keys {n : Nat} {β : Type}
+    -- The flat map lists the same entries under the hashes of their keys.
+    {entries : Std.ExtTreeMap (Vector UInt8 n) β} {flat : Std.ExtTreeMap Hash32 β}
+    (order : flat.toList.Perm (entries.toList.map fun entry => (keyHash entry.1, entry.2)))
+    -- Both tries give each entry the same bytes.
+    (value : Hash32 → β → ByteArray) :
+    -- The plain trie of the flat map has the root of the secured trie.
+    root keccak256 { secured := false, data := flat.toList.map fun (hash, v) =>
+      (⟨hash.toArray⟩, value hash v) } =
+    root keccak256 { secured := true, data := entries.toList.map fun (key, v) =>
+      (⟨key.toArray⟩, value (keyHash key) v) } := by
+  rw [root_secured_eq_plain keccak256]
+  -- Only the order changes when the secured trie hashes its keys.
+  have perm := order.map fun (hash, v) => ((⟨hash.toArray⟩ : ByteArray), value hash v)
+  rw [List.map_map] at perm ⊢
+  have distinct := nodup_bytes_keys flat
+  apply root_plain_eq keccak256 _ _ (fun _ => perm.mem_iff)
+  · rw [List.map_map]
+    exact distinct
+  · apply (perm.map Prod.fst).nodup_iff.mp
+    rw [List.map_map]
+    exact distinct
+
+/-- A 256-bit word has a nonempty encoding of at most 33 bytes. -/
+private theorem word_encodes (v : U256) :
+    ∃ e, Codec.encode v = .ok e ∧ 1 ≤ e.size ∧ e.size ≤ 33 := by
+  obtain ⟨e, he, bound⟩ := encode_scalar_exists_ok _ v.isLt
+  exact ⟨e, he, one_le_encode_size _ _ he, bound⟩
+
+/-- Every storage trie has a root, since its keys and encoded words are short. -/
+private theorem storageRoot_ok (slots : Std.ExtTreeMap Hash32 U256) :
+    ∃ hash, storageRoot slots = .ok hash := by
+  have entries : ∃ data, storageEntries slots = .ok data ∧
+      ∀ entry ∈ data, entry.1.size = 32 ∧ 1 ≤ entry.2.size ∧ entry.2.size ≤ 33 := by
+    refine mapM_exists_ok_forall _ ?_
+    rintro ⟨key, v⟩ _
+    obtain ⟨e, he, bounds⟩ := word_encodes v
+    exact ⟨(⟨key.toArray⟩, e), by simp only [he]; rfl, by simp [ByteArray.size], bounds⟩
+  obtain ⟨data, made, small⟩ := entries
+  unfold storageRoot
+  rw [made]
+  change ∃ hash, root keccak256 { secured := false, data } = .ok hash
+  -- Each key and value has fewer than 2^32 bytes and no value is empty.
+  apply (root_exists_ok_iff _ _ ?_).mpr
+  · intro entry h
+    have := small entry h
+    omega
+  · intro entry h
+    have := small entry h
+    dsimp
+    omega
+
+/-- A storage under hashes has the same root if its slot keys have distinct hashes. -/
+private theorem storageRoot_underHashes {slots : Std.ExtTreeMap Bytes32 U256}
+    (apart : Apart (· ∈ slots)) :
+    storageRoot (underHashes slots) = State.storageRoot keccak256 slots := by
+  -- Fix the encoding of each word so the two orders can use the same function.
+  obtain ⟨bytes, encoded⟩ := Classical.axiomOfChoice word_encodes
+  have entries (m : Std.ExtTreeMap Hash32 U256) :
+      storageEntries m = .ok ((m.filter fun _ v => v != 0).toList.map fun (k, v) =>
+        (⟨k.toArray⟩, bytes v)) := by
+    refine mapM_eq_ok_map ?_
+    rintro ⟨key, v⟩ _
+    simp only [(encoded v).1]
+    rfl
+  rw [storageRoot, State.storageRoot_eq keccak256, entries, entries]
+  -- Filtering out zero words preserves the permutation of the two lists.
+  have order := (toList_underHashes_perm apart (fun key h => h)).filter (fun p => p.2 != 0)
+  rw [List.filter_map] at order
+  exact root_of_hashed_keys (entries := slots.filter fun _ v => v != 0)
+    (flat := (underHashes slots).filter fun _ v => v != 0)
+    (by rw [Std.ExtTreeMap.toList_filter, Std.ExtTreeMap.toList_filter]; exact order)
+    (fun _ => bytes)
+
+/-- Each of the four account fields encodes to at most 33 bytes, so the list encodes. -/
+private theorem account_encodes (account : Account) (storageHash : Hash32) :
+    ∃ e, encodeAccount account storageHash = .ok e := by
+  have hash_encodes (hash : Hash32) :
+      ∃ e, Codec.encode hash = .ok e ∧ e.size ≤ 33 := by
+    have size : (⟨hash.toArray⟩ : ByteArray).size = 32 := by simp [ByteArray.size]
+    obtain ⟨e, he, -, bound⟩ := encode_bytes_exists_ok ⟨hash.toArray⟩ (by omega)
+    exact ⟨e, he, by have := bound (by omega); omega⟩
+  show ∃ e, encode (.list [Codec.toItem account.nonce, Codec.toItem account.balance,
+    Codec.toItem storageHash, Codec.toItem account.codeHash]) = .ok e
+  refine (encode_list_exists_ok_of_size_le 33 _ ?_ (by simp)).imp fun _ h => h.1
+  intro item member
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl
+  · exact encode_scalar_exists_ok _ (by have := account.nonce.toNat_lt; omega)
+  · exact encode_scalar_exists_ok _ account.balance.isLt
+  · exact hash_encodes _
+  · exact hash_encodes _
+
+/-- The flat state gives the state root unless the search returns two keys with one hash. -/
+theorem stateRoot_ofState (state : State) :
+    -- The flat state gives the same result as the state keyed by addresses and slot keys.
+    (ofState state).stateRoot = State.stateRoot keccak256 state ∨
+      -- The search checks the addresses, then the slot keys at each address.
+      ∃ pair, findFlatCollision state [] = some pair ∧ IsCollision keccak256 pair := by
+  cases search : findFlatCollision state [] with
+  | some pair => exact .inr ⟨pair, rfl, findFlatCollision_valid search⟩
+  | none =>
+    left
+    simp only [findFlatCollision, findFlatCollisionWithParts, List.map_nil, List.append_nil,
+      List.filter_nil, List.flatMap_nil, Option.or_eq_none_iff] at search
+    obtain ⟨addresses, slots⟩ := search
+    have apart := apart_of_findKeyCollision addresses
+    have accounts (a : Address) (h : a ∈ state.accounts) :=
+      List.mem_append_left state.storage.keys (Std.ExtTreeMap.mem_keys.mpr h)
+    have storage (a : Address) (h : a ∈ state.storage) :=
+      List.mem_append_right state.accounts.keys (Std.ExtTreeMap.mem_keys.mpr h)
+    -- At each account the search covers all keys, including those with a zero word.
+    have same (a : Address) (h : a ∈ state.accounts) :
+        storageRoot ((ofState state).storage.getD (keyHash a) ∅) =
+          State.storageRoot keccak256 (state.storage.getD a ∅) := by
+      rw [getD_storage_ofState apart storage (accounts a h)]
+      have keys := apart_of_findKeyCollision
+        (List.findSome?_eq_none_iff.mp slots a (accounts a h))
+      exact storageRoot_underHashes fun _ _ x y =>
+        keys (Std.ExtTreeMap.mem_keys.mpr x) (Std.ExtTreeMap.mem_keys.mpr y)
+    -- Fix the storage roots and account encodings for both orders of traversal.
+    obtain ⟨digest, hashed⟩ := Classical.axiomOfChoice fun hash =>
+      storageRoot_ok ((ofState state).storage.getD hash ∅)
+    obtain ⟨value, encoded⟩ := Classical.axiomOfChoice fun hash =>
+      Classical.axiomOfChoice fun account => account_encodes account (digest hash)
+    have ordinary : stateEntries keccak256 state = .ok (state.accounts.toList.map fun (a, v) =>
+        (⟨a.toArray⟩, value (keyHash a) v)) := by
+      rw [stateEntries_eq keccak256]
+      refine mapM_eq_ok_map ?_
+      rintro ⟨a, v⟩ member
+      have inside := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
+      simp only [← same a inside, hashed, encoded, bind, Except.bind, Except.mapError]
+      rfl
+    rw [stateRoot, State.stateRoot_eq keccak256, ordinary]
+    rw [mapM_eq_ok_map (g := fun p : Hash32 × Account =>
+      ((⟨p.1.toArray⟩ : ByteArray), value p.1 p.2))]
+    · exact root_of_hashed_keys (toList_underHashes_perm apart accounts) value
+    · rintro ⟨hash, v⟩ _
+      simp only [hashed, encoded, bind, Except.bind, Except.mapError]
+      rfl
 
 end FlatState
 
