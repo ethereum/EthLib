@@ -40,7 +40,7 @@ def github(ref: str, eip: int = 7928) -> str:
 def pin_message(
     eip: int, at: str = "EthLib/Spec.lean:1", found: int = 1, listed: int = 0, suffix: str = ""
 ) -> str:
-    """The message of `found` links to `eip`, not Final, where the baseline lists `listed`."""
+    """The message of `found` links to `eip`, not Final, `listed` in the baseline, with `suffix`."""
     return (
         f"{at}: EIP-{eip} is {STATUSES[eip]} at {PIN}, so link "
         f"https://github.com/ethereum/EIPs/blob/{PIN}/EIPS/eip-{eip}.md{suffix} "
@@ -115,12 +115,16 @@ class CheckTest(unittest.TestCase):
         root = self.repository("-- x\n-- [eip](https://eips.ethereum.org/EIPS/eip-7928.md#a)\n")
         self.assertEqual(links.check(root), [pin_message(7928, "EthLib/Spec.lean:2", suffix="#a")])
 
-    def test_website_replacement_keeps_the_first_section(self) -> None:
+    def test_website_replacement_keeps_the_suffix_of_the_first_link(self) -> None:
         for ending, suffix in (
             ("#specification", "#specification"),
             ("/#gas-cost.", "#gas-cost"),
             ("#gas-cost-/", "#gas-cost"),
+            ("#gas-cost.-/", "#gas-cost"),
+            ("#modified-compute_fork_digest", "#modified-compute_fork_digest"),
             ("?plain=1#L49", "?plain=1#L49"),
+            ("/#.", ""),
+            ("?", ""),
         ):
             with self.subTest(ending=ending):
                 root = self.repository(
@@ -234,8 +238,10 @@ class CheckTest(unittest.TestCase):
             f"/- {github('master')}#L49-/\n"
             f"-- See {github('master')}#specification.\n"
             f"-- _{github('master')}_\n"
+            f"-- Is it {github('master')}?\n"
+            f"/- {github('master')}#-/\n"
         )
-        suffixes = ("", "#specification", "#L49", "#specification", "")
+        suffixes = ("", "#specification", "#L49", "#specification", "", "", "")
         self.assertEqual(
             links.check(root),
             [

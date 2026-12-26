@@ -30,6 +30,7 @@ STATUSES: Final = "scripts/check_eip_links_statuses.tsv"
 BASELINE: Final = "scripts/check_eip_links_baseline.txt"
 # Keep the query and fragment when suggesting a pinned link, including line links like ?plain=1#L49.
 SUFFIX: Final = r"(?P<suffix>[?#][\w%&=+./#-]*)?"
+# A link to the page of an EIP on the website; a .md or a final slash can come before the suffix.
 WEBSITE: Final = re.compile(
     r"https?://eips\.ethereum\.org/EIPS/eip-(?P<eip>\d+)(?:\.md)?/?" + SUFFIX
 )
@@ -74,8 +75,8 @@ def eip_links(root: Path) -> list[Link]:
         for number, line in enumerate(lines, start=1):
             for pattern in (WEBSITE, GITHUB):
                 for match in pattern.finditer(line):
-                    # A bare URL can end a sentence or touch the end of a Lean comment.
-                    suffix = (match["suffix"] or "").removesuffix("-/").rstrip(".")
+                    # A bare URL can end a sentence or a Lean comment; a lone ? or # adds nothing.
+                    suffix = (match["suffix"] or "").removesuffix("-/").rstrip(".?#")
                     ref = match["ref"] if pattern is GITHUB else None
                     links.append(Link(path, number, int(match["eip"]), ref, suffix))
     return links
