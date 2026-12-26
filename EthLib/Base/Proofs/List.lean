@@ -122,6 +122,23 @@ theorem eq_append_cons_of_filter {α : Type} {p : α → Bool} {l before after :
     · exact .inr (by simpa using keep)
   · exact .inr (by simpa using dropped x late)
 
+/-- A list where no element failing a test precedes one passing it splits by the test. -/
+theorem eq_filter_append {α : Type} {R : α → α → Prop} {p : α → Bool}
+    (hR : ∀ x y, p x = false → p y = true → ¬R x y) :
+    ∀ {l : List α}, l.Pairwise R → l = l.filter p ++ l.filter (fun x => !p x)
+  | [], _ => rfl
+  | x :: l, hl => by
+    rw [List.pairwise_cons] at hl
+    have ih := eq_filter_append hR hl.2
+    cases hx : p x
+    · have : l.filter p = [] := List.filter_eq_nil_iff.2 fun y hy hpy =>
+        hR x y hx (by simpa using hpy) (hl.1 y hy)
+      rw [this] at ih
+      simp [hx, this]
+      exact ih
+    · simp [hx]
+      exact ih
+
 /-- Each element that removing repeated keys keeps is the first of its key in the list. -/
 theorem eq_append_cons_of_mem_eraseDupsBy {α β : Type} [BEq β] [LawfulBEq β] (key : α → β)
     {a : α} : ∀ l : List α, a ∈ l.eraseDupsBy (fun x y => key x == key y) →
