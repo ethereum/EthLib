@@ -13,6 +13,7 @@ Not yet released.
   `price_shortG_of_callStep_of_routes` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) gives this rule over the steps from frames monotone in gas, so the step also fails with less gas.
   `price_short_of_callStep_of_routes` (new, same file) gives the plain triple; both use one counter of gas.
   `callStep_halts_of_routes` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) gives the halted frame with the reads and accesses of the target and any EIP-7702 delegate.
+
 - In Lean, with the one-counter gas meter, EXTCODECOPY halts out of gas below the full cost of the account access, the copy and memory growth, at every fork ([#7355](https://github.com/ethereum/EthLib/pull/7355)).
   With four operands on the stack, the frame keeps its starting state and substate (`price_shortG_of_extcodecopy` and `price_short_of_extcodecopy`, new, `Execution/Proofs/Evm/Logic/FaultTables.lean`).
   The halt needs no assumption that the state holds the code.
