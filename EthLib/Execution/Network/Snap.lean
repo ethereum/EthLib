@@ -652,6 +652,24 @@ def servesStorageRanges
       -- So it is never the empty reply of a node without the state.
       (accounts.isEmpty || !slots.isEmpty)
 
+/-! ## The bytecodes that a node sends
+
+[GetByteCodes (0x04)][get] requires a node to skip unavailable codes and keep the request order.
+
+[ByteCodes (0x05)][codes] allows the answer to end early.
+
+[get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04
+[codes]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05
+-/
+
+/-- Whether the codes of a ByteCodes answer follow GetByteCodes, given the code at each hash. -/
+def servesCodes (stored : Hash32 → Option ByteArray) (hashes : List Hash32)
+    (codes : List ByteArray) : Bool :=
+  -- Each unavailable hash drops out, with no placeholder.
+  let available := hashes.filterMap stored
+  -- The byte limit is soft, but the node must return at least one code if it has any.
+  codes.isPrefixOf available && (available.isEmpty || !codes.isEmpty)
+
 /-! ## The block access lists that a node sends -/
 
 /--
