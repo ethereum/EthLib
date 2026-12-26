@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when a block changes the registration at an existing builder index, a builder deposit of the parent requests supplies the new key and payout address (`builderReplacement_of_processBlock` and `BuilderReplacement`, new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) ([#7351](https://github.com/ethereum/EthLib/pull/7351)).
+  The theorem states the deposit's zero-based position among the builder deposits, the check that accepted its signature and the absence of its key just before it ran.
+  Along a chain from Gloas, `builder_kept_or_replacedByDeposit_of_chainSteps` and `BuilderReplacedByDeposit` (new, same file) give the block and the deposit in the replacement case.
+  `replacesBuilder_of_foldlM_processBuilderDepositRequest` and `ReplacesBuilder` (new, `Consensus/Proofs/Transition/BuilderRequests.lean`) give the same facts for one list of builder deposits.
+  `processParentExecutionPayload_cases` and `ParentBuilderDepositsStart` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) give the bid checks of a full parent and the state just before its builder deposits.
+  `Builder.registration` moves to `Consensus/Proofs/Transition/BuilderRequests.lean` unchanged.
+  No existing statement changes.
+
 - In Lean, `hasCodes_snapSync_iff` (new, `Execution/Proofs/Network/SnapSync.lean`) tells when a snap/2 node holds the code of every account after sync ([#7349](https://github.com/ethereum/EthLib/pull/7349)).
   Its downloads and block access lists together must cover each code hash those accounts use, except the hash of empty code.
   A read at a nonempty hash succeeds after sync exactly when a download or a list supplied it (`exists_getCode_snapSync_iff` and `CodeSupplied`, new, same file).
