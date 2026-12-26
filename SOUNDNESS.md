@@ -14694,8 +14694,21 @@ The match is by these values only.
 A withdrawal of the sweep of builders that names the same values can stand for an entry.
 Equal entries are told apart by their order.
 The theorem does not name the block or the withdrawal index that answers for an entry, or the slot that an entry comes from.
+`Run.chargedWithdrawal_of_queue_position`, below, names the block and the index.
 `Run.builderPendingWithdrawals_drop_fullParentCount` (same file) shows that these entries leave the queue.
 The final queue is the original queue less its first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries for each such block, or less all of them, followed by later entries.
+
+`Run.chargedWithdrawal_of_queue_position` (same file) locates the block that charges a given entry of the initial queue.
+Count positions from zero and let `c = MAX_WITHDRAWALS_PER_PAYLOAD - 1`.
+Suppose the run has `n` blocks on a full parent and the initial position `i` satisfies `i < c * n`.
+The run splits at the next block on a full parent after `i / c` such blocks, with the quotient rounded down.
+The withdrawal at offset `i % c` in the list that this block records for the next payload names the builder, recipient and amount of entry `i`.
+The statement fixes the block and the offset, so a sweep with the same values elsewhere cannot stand for the entry.
+It compares only the values.
+The withdrawal at this offset comes from the queue because [the queue comes first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L426), which the proof uses.
+The withdrawal index is the initial next index plus the number of withdrawals charged before the block, including sweeps, plus the offset.
+By `Run.nextWithdrawalIndex_eq` (same file) on the prefix, it is also the next withdrawal index of the state before the block plus the offset.
+
 The run stays within one fork, Gloas or later, so the theorems give no bound across a fork upgrade.
 They assume nothing on the votes or on dishonest validators, but they take the number of such blocks as given.
 They do not show that the balance of the builder covers the amount, that the next payload is delivered, or that the execution layer credits the recipient.
