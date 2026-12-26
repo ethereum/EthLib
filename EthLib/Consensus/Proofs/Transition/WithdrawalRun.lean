@@ -23,7 +23,9 @@ From Gloas, a block on a full parent counts as charged the list it records for t
 
 Slots, upgrades and blocks on an empty parent keep that record, so it is a suffix of the charges.
 
-On a full parent, a block charges the builder queue first, then pays funded builders as before.
+A block on a full parent first charges the front of the queue of builder withdrawals, in order.
+
+Its builder sweep pays a builder funded before the parent requests at its earlier address.
 -/
 
 @[expose] public section
