@@ -491,42 +491,6 @@ def trieNodesAnswer (groups : List PathGroup) (nodes : List ByteArray) : Bool :=
   -- At most one node per path asked for; an empty answer passes.
   nodes.length ≤ nodeCount groups
 
-/-! ## The trie nodes that a snap/1 node sends
-
-[GetTrieNodes (0x06)][get] expects the caller to ask only for existing nodes.
-
-If any requested account path is unavailable, even past the soft limit, the answer must be empty.
-
-[get]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06
--/
-
-/-- The trie nodes that a peer can read at a state root. -/
-structure TrieNodeSource where
-  /-- The account trie node at a path, when available. -/
-  account : TriePath → Option ByteArray
-  /-- The lookup of existing storage nodes for an account, when the peer has that account. -/
-  storage : TriePath → Option (TriePath → ByteArray)
-
-/-- The nodes in request order, or none if any account path is unavailable. -/
-def trieNodesWanted (source : TrieNodeSource) : List PathGroup → Option (List ByteArray)
-  | [] => some []
-  | .account path :: rest => do
-    let node ← source.account path
-    return node :: (← trieNodesWanted source rest)
-  | .storage account slots _ :: rest => do
-    let read ← source.storage account
-    -- The account path selects the trie. Only the storage paths ask for nodes.
-    return slots.map read ++ (← trieNodesWanted source rest)
-
-/-- Whether a TrieNodes reply follows GetTrieNodes, given the lookup at the root. -/
-def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
-    (nodes : List ByteArray) : Bool :=
-  match held.bind (trieNodesWanted · groups) with
-  -- Missing state or account path: the peer must answer with no nodes.
-  | none => nodes.isEmpty
-  -- The peer may stop early, but must send at least one node if there is one to send.
-  | some wanted => nodes.isPrefixOf wanted && (wanted.isEmpty || !nodes.isEmpty)
-
 /-! ## The account range that a node sends -/
 
 /-- The accounts of the state trie under a state root, when the node has them.
@@ -717,6 +681,69 @@ def servesCodes (stored : Hash32 → Option ByteArray) (hashes : List Hash32)
   codes.isPrefixOf available &&
     -- The node must return at least one code, unless none of the requested codes is available.
     (available.isEmpty || !codes.isEmpty)
+
+/-! ## The trie nodes that a snap/1 node sends
+
+[GetTrieNodes (0x06)][get] requires the nodes in the order of the request.
+
+Without the state of the root or of any requested account path, the answer must be empty.
+
+[TrieNodes (0x07)][nodes] allows fewer nodes than requested.
+
+snap/2 removes both messages, so the source is snap/1.
+
+[get]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06
+[nodes]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#trienodes-0x07
+-/
+
+/--
+The trie nodes that a peer can read at the requested state root.
+
+Nothing ties the two lookups to each other or to a trie under the root.
+-/
+structure TrieNodeSource where
+  /-- The node at a path in the account trie, when the peer can read it. -/
+  account : TriePath → Option ByteArray
+  /-- The storage nodes of an account by path, when the peer has the account. -/
+  storage : TriePath → Option (TriePath → Option ByteArray)
+
+/-- The nodes that the groups ask for, in the order of the request, or none if one is missing. -/
+def trieNodesWanted (source : TrieNodeSource) : List PathGroup → Option (List ByteArray)
+  | [] => some []
+  | .account path :: rest => do
+    let node ← source.account path
+    return node :: (← trieNodesWanted source rest)
+  | .storage account slots _ :: rest => do
+    -- The account path selects the trie, and only the storage paths ask for nodes.
+    let read ← source.storage account
+    let nodes ← slots.mapM read
+    return nodes ++ (← trieNodesWanted source rest)
+
+/-- Whether the nodes of a TrieNodes answer follow GetTrieNodes, given the nodes at the root. -/
+def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
+    (nodes : List ByteArray) : Bool :=
+  -- The rule judges one answer, so it cannot ask that the node always answers.
+  --
+  -- The source reads the first path of each group as a path in the account trie.
+  --
+  -- EthLib's reading: the path of an account node and the account of a storage group are both
+  -- account paths.
+  --
+  -- The caller is expected to ask only for existing nodes.
+  --
+  -- EthLib's reading: a node that the peer cannot read counts as missing, at either trie.
+  match held.bind (trieNodesWanted · groups) with
+  -- Without the state or a requested node, the node must send the empty reply.
+  --
+  -- EthLib's reading: the source says any account path, so this holds past the soft limit too.
+  | none => nodes.isEmpty
+  | some wanted =>
+    -- The nodes carry no paths, so a shorter answer is the wanted nodes up to some point.
+    --
+    -- The byte limit is soft, so the rule leaves it out.
+    nodes.isPrefixOf wanted &&
+      -- The node must return at least one node; only an empty request wants none.
+      (wanted.isEmpty || !nodes.isEmpty)
 
 /-! ## The block access lists that a node sends -/
 

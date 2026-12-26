@@ -16,7 +16,7 @@ The decoder reads no other ID or item, so it takes no field more or less than th
 
 The codes and the access lists of a checked answer are the requested ones.
 
-A node without the state of a GetStorageRanges request may only send the empty reply.
+A node without the state of a GetStorageRanges or GetTrieNodes request may only send the empty reply.
 
 With right stored data, answers by the rules of GetBlockAccessLists and GetByteCodes pass the check.
 -/
@@ -470,53 +470,6 @@ theorem length_readGroups {paths : List (List ByteArray)} {groups : List PathGro
     (h : readGroups paths = .ok groups) : groups.length = paths.length :=
   mapM_ok_length h
 
-/-- A complete lookup gives one node per account group and one per requested storage path. -/
-theorem length_trieNodesWanted {source : TrieNodeSource} {groups : List PathGroup}
-    {nodes : List ByteArray} (h : trieNodesWanted source groups = some nodes) :
-    nodes.length = nodeCount groups := by
-  induction groups generalizing nodes with
-  | nil =>
-    simp [trieNodesWanted] at h
-    subst nodes
-    rfl
-  | cons group rest ih =>
-    cases group with
-    | account path =>
-      cases found : source.account path <;> cases more : trieNodesWanted source rest <;>
-        simp [trieNodesWanted, found, more] at h
-      subst nodes
-      simp [nodeCount, ih more, Nat.add_comm]
-    | storage account slots _ =>
-      cases found : source.storage account <;> cases more : trieNodesWanted source rest <;>
-        simp [trieNodesWanted, found, more] at h
-      subst nodes
-      simp [nodeCount, ih more]
-
-/-- A peer without the requested state can only send an empty answer. -/
-theorem servesTrieNodes_none (groups : List PathGroup) (nodes : List ByteArray) :
-    servesTrieNodes none groups nodes = true ↔ nodes = [] := by
-  simp [servesTrieNodes]
-
-/-- A missing account path rules out even a prefix from the paths before it. -/
-theorem servesTrieNodes_missing {source : TrieNodeSource} {groups : List PathGroup}
-    (missing : trieNodesWanted source groups = none) (nodes : List ByteArray) :
-    servesTrieNodes (some source) groups nodes = true ↔ nodes = [] := by
-  simp [servesTrieNodes, missing]
-
-/-- The requester's count check accepts every answer by the serving rule. -/
-theorem trieNodesAnswer_of_servesTrieNodes {held : Option TrieNodeSource}
-    {groups : List PathGroup} {nodes : List ByteArray}
-    (served : servesTrieNodes held groups nodes = true) : trieNodesAnswer groups nodes = true := by
-  simp only [trieNodesAnswer, decide_eq_true_eq]
-  unfold servesTrieNodes at served
-  split at served
-  · simp at served
-    simp [served]
-  · rename_i wanted found
-    obtain ⟨source, _, read⟩ := Option.bind_eq_some_iff.mp found
-    rw [← length_trieNodesWanted read]
-    exact (List.isPrefixOf_iff_prefix.mp ((Bool.and_eq_true _ _).mp served).1).length_le
-
 /-- Every prefix of an accepted TrieNodes answer is accepted. -/
 theorem trieNodesAnswer_take {groups : List PathGroup} {nodes : List ByteArray}
     (h : trieNodesAnswer groups nodes = true) (n : Nat) :
@@ -580,6 +533,113 @@ theorem codesAnswer_of_servesCodes {stored : Hash32 → Option ByteArray}
   List.isSublist_iff_sublist.mpr
     (((servesCodes_eq_true_iff.mp served).1.sublist.map _).trans
       (map_keccak256_filterMap_sublist correct))
+
+/-! ## The trie nodes that a snap/1 node sends -/
+
+/-- The wanted nodes, when the peer has them all, are one per path that the groups ask for. -/
+theorem length_trieNodesWanted {source : TrieNodeSource} {groups : List PathGroup}
+    {wanted : List ByteArray} (h : trieNodesWanted source groups = some wanted) :
+    wanted.length = nodeCount groups := by
+  induction groups generalizing wanted with
+  | nil =>
+    simp [trieNodesWanted] at h
+    subst wanted
+    rfl
+  | cons group rest ih =>
+    cases group with
+    | account path =>
+      cases found : source.account path <;> cases more : trieNodesWanted source rest <;>
+        simp [trieNodesWanted, found, more] at h
+      subst wanted
+      simp [nodeCount, ih more, Nat.add_comm]
+    | storage account slots _ =>
+      cases found : source.storage account with
+      | none => simp [trieNodesWanted, found] at h
+      | some read =>
+        cases read? : slots.mapM read <;> cases more : trieNodesWanted source rest <;>
+          simp [trieNodesWanted, found, read?, more] at h
+        subst wanted
+        simp [nodeCount, ih more, mapM_some_length read?]
+
+/-- Only an empty request wants no node, since each group asks for at least one. -/
+theorem eq_nil_of_trieNodesWanted {source : TrieNodeSource} {groups : List PathGroup}
+    (h : trieNodesWanted source groups = some []) : groups = [] := by
+  cases groups with
+  | nil => rfl
+  | cons group rest =>
+    have count := length_trieNodesWanted h
+    cases group with
+    | account path => simp [nodeCount] at count; omega
+    | storage account slots nonempty =>
+      simp [nodeCount] at count
+      exact absurd (List.length_eq_zero_iff.mp (by omega)) nonempty
+
+/-- A peer without the requested state can only send an empty answer. -/
+theorem servesTrieNodes_none (groups : List PathGroup) (nodes : List ByteArray) :
+    servesTrieNodes none groups nodes = true ↔ nodes = [] := by
+  simp [servesTrieNodes]
+
+/-- A missing requested node rules out even a prefix from the paths before it. -/
+theorem servesTrieNodes_missing {source : TrieNodeSource} {groups : List PathGroup}
+    (missing : trieNodesWanted source groups = none) (nodes : List ByteArray) :
+    servesTrieNodes (some source) groups nodes = true ↔ nodes = [] := by
+  simp [servesTrieNodes, missing]
+
+/-- With every requested node, an answer follows the rule exactly when it starts the wanted nodes.
+
+It must hold a node when one is wanted. -/
+theorem servesTrieNodes_of_some {source : TrieNodeSource} {groups : List PathGroup}
+    {wanted : List ByteArray}
+    -- The peer has every requested node, and the request wants `wanted`.
+    (h : trieNodesWanted source groups = some wanted) (nodes : List ByteArray) :
+    -- The answer follows the rule.
+    servesTrieNodes (some source) groups nodes = true ↔
+      -- Its nodes start the wanted ones, in the order of the request.
+      nodes <+: wanted ∧
+        -- It holds a node when one is wanted.
+        (wanted ≠ [] → nodes ≠ []) := by
+  simp only [servesTrieNodes, Option.bind_some, h, Bool.and_eq_true, List.isPrefixOf_iff_prefix,
+    Bool.or_eq_true, List.isEmpty_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+    Decidable.or_iff_not_imp_left]
+
+/-- With every requested node, the wanted nodes themselves follow the rule. -/
+theorem servesTrieNodes_wanted {source : TrieNodeSource} {groups : List PathGroup}
+    {wanted : List ByteArray} (h : trieNodesWanted source groups = some wanted) :
+    servesTrieNodes (some source) groups wanted = true :=
+  (servesTrieNodes_of_some h wanted).mpr ⟨List.prefix_refl _, id⟩
+
+/-- With every node of a nonempty request, the empty reply breaks the rule. -/
+theorem servesTrieNodes_nil_of_some {source : TrieNodeSource} {groups : List PathGroup}
+    {wanted : List ByteArray}
+    -- The peer has every requested node, and the request wants `wanted`.
+    (h : trieNodesWanted source groups = some wanted)
+    -- The request asks for some node.
+    (asked : groups ≠ []) :
+    -- The empty reply does not follow the rule.
+    servesTrieNodes (some source) groups [] = false := by
+  cases served : servesTrieNodes (some source) groups []
+  · rfl
+  · cases wanted with
+    | nil => exact absurd (eq_nil_of_trieNodesWanted h) asked
+    | cons node more =>
+      exact absurd rfl (((servesTrieNodes_of_some h []).mp served).2 (List.cons_ne_nil _ _))
+
+/-- The requester's count check accepts every answer by the rule. -/
+theorem trieNodesAnswer_of_servesTrieNodes {held : Option TrieNodeSource}
+    {groups : List PathGroup} {nodes : List ByteArray}
+    -- The answer follows the rule for the request.
+    (served : servesTrieNodes held groups nodes = true) :
+    -- At most one node per requested path.
+    trieNodesAnswer groups nodes = true := by
+  simp only [trieNodesAnswer, decide_eq_true_eq]
+  cases wanted? : held.bind (trieNodesWanted · groups) with
+  | none =>
+    have : nodes = [] := by simpa [servesTrieNodes, wanted?] using served
+    simp [this]
+  | some wanted =>
+    obtain ⟨source, rfl, found⟩ := Option.bind_eq_some_iff.mp wanted?
+    rw [← length_trieNodesWanted found]
+    exact ((servesTrieNodes_of_some found nodes).mp served).1.length_le
 
 /-! ## The storage ranges that a node sends -/
 

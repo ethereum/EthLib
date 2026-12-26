@@ -7498,10 +7498,16 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes answer against the nodes that a peer can read at the requested root ([#7393](https://github.com/ethereum/EthLib/pull/7393)).
+  `TrieNodeSource` (new, same file) holds those nodes, and `trieNodesWanted` (new, same file) gives the nodes of a request in order, or none if one is missing.
+  Without the state or a requested node, only the empty reply passes (`servesTrieNodes_none` and `servesTrieNodes_missing`, new, `Execution/Proofs/Network/Snap.lean`).
+  Otherwise an answer passes exactly when it starts the wanted nodes and holds one if any is wanted (`servesTrieNodes_of_some`, `servesTrieNodes_wanted` and `servesTrieNodes_nil_of_some`, new, same file).
+  The wanted nodes are one per requested path (`length_trieNodesWanted` and `eq_nil_of_trieNodesWanted`, new, same file), so every such answer passes the requester's count check (`trieNodesAnswer_of_servesTrieNodes`, new, same file).
+
+- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay.
 - In C and Python, `check_cells` (new, `ethlib.execution.network`) checks a Cells response against its GetCells request on eth/72 ([#7392](https://github.com/ethereum/EthLib/pull/7392)).
   The caller supplies one blob count per returned transaction and uses `verify_cells` separately to check cell proofs.
 
-- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay ([#7387](https://github.com/ethereum/EthLib/pull/7387)).
   Each count must exceed the previous one and be at most the number of steps.
 
 - In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds ([#7386](https://github.com/ethereum/EthLib/pull/7386)).
@@ -7539,9 +7545,6 @@ Not yet released.
   The next bid must build on the payload, the envelope must match the block and the engine must accept the block hash (`verifyBackfilledExecutionPayloadEnvelope_ok_iff`, new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`).
   `verifyBackfilledExecutionPayloadEnvelopeSignature` (new, `Consensus/ReqResp/EnvelopeServing.lean`) checks the signature separately for a self-build or a builder whose deposit predates the block epoch (`verifyBackfilledExecutionPayloadEnvelopeSignature_ok_iff`, new, same proof file).
   A passing envelope gives the response fields that its block fixes, and its payload belongs to a chain that holds the block and the next block (`ofBlock_eq_ok_ofSigned_of_verifyBackfilledExecutionPayloadEnvelope` and `mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope`, new, same proof file).
-
-- In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes reply against the nodes a peer can read.
-  Every such answer passes the requester's count check (`trieNodesAnswer_of_servesTrieNodes`, new, `Execution/Proofs/Network/Snap.lean`).
 
 - In Lean, `accountRangeOfState` (new, `Execution/Network/SnapServing.lean`) builds the answer of a node to GetAccountRange (0x00) of snap.md from a state: the accounts and the proof ([#7336](https://github.com/ethereum/EthLib/pull/7336)).
   At every fork, for a state with a root, the answer follows the rule `servesAccountRange` (`servesAccountRange_accountRangeOfState`, new, `Execution/Proofs/Network/SnapServing.lean`).
