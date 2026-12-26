@@ -15194,7 +15194,7 @@ On mainnet, it can fail only for a creation at one of the 28 accounts above.
 A client sees what its own runs wipe, so it can run such a block in order.
 No theorem is about a client that does so.
 
-The two theorems on whole blocks cover one block, and not a chain of blocks.
+The two directions above concern one block.
 After a block that passes the state transition, the state in order meets the hypotheses on the state again.
 No account is empty (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
 No empty or absent account holds a word of storage other than 0 (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
@@ -15203,7 +15203,6 @@ Codes match hashes, and no account with nonce 0 has a delegation (`rebuildReady_
 Outside a collision of codes, the state of the client reads like the state in order (`State.ReadsAlike`, `Execution/Proofs/State/Agreement.lean`).
 The accounts, the words and the code of each account are the same.
 So the same runs of blocks pass on both states, by the next paragraph.
-No theorem is about a client that validates each block of a run from its list.
 
 From Glamsterdam, a block that passes on a state also passes on each state that reads alike (`stateTransition_of_readsAlike`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 The two states after the block read alike again.
@@ -15211,6 +15210,17 @@ So the same runs of blocks pass on two states that read alike (`chainRun_iff_of_
 The two chains have the same configuration and the same recent blocks.
 These theorems have no other hypothesis on the states, and no collision case.
 They ignore each code that no account has: a state can lack it, or hold another code under its hash.
+
+A client can use the state it returns for one block to validate the next block from its own list.
+The theorem assumes that the client checks the wipes of its runs alone at each block (`AccessListRunTo`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+Only the initial state needs the five hypotheses above (`AccessListReady`, `Execution/Proofs/Blocks/TransitionFromAccessList.lean`).
+Outside a collision of codes, each accepted block preserves them on the state of the client (`AccessListReady.step`, same file).
+Agreement on reads alone would leave out codes that no account uses.
+Applying the list keeps every code under its own hash, as do the withdrawals and the calls to the request contracts.
+
+The same blocks then pass in order, with the same final reads, configuration and recent blocks (`AccessListRunTo.chainRunTo`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
+The other case gives a block index, its claimed list and the client run up to that block.
+On the chain that this prefix gives, two codes collide in that block.
 
 A node can check the code of an account only by its hash.
 From Glamsterdam, two states with the same accounts and words pass the same runs of blocks, if both hold their codes (`chainRun_iff_of_agreesOn`, same file).

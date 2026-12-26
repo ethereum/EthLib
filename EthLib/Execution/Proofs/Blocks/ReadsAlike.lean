@@ -186,6 +186,76 @@ theorem chainRun_iff_of_readsAlike
   · obtain ⟨_, run, -⟩ := run.of_readsAlike (other := chain.state) forks alike.symm
     exact run.chainRun
 
+/-! ## Successive blocks from their access lists
+
+Each step uses the state that the client returned for the preceding block.
+
+Source: [EIP-7928, State Transition Function][validate].
+
+[validate]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function
+-/
+
+/-- The client accepts each block with its claimed list and checks the wipes of its runs alone. -/
+inductive AccessListRunTo : BlockChain → List ((fork : Fork) × Block fork Transaction) →
+    List BlockAccessList → BlockChain → Prop
+  /-- An empty run leaves the chain unchanged. -/
+  | nil (chain : BlockChain) : AccessListRunTo chain [] [] chain
+  /-- The client adds the block with its own state after the block, then continues. -/
+  | cons {chain last : BlockChain} {fork : Fork} {block : Block fork Transaction}
+      {bal : BlockAccessList} {post : State} {rest : List ((fork : Fork) × Block fork Transaction)}
+      {bals : List BlockAccessList} (hFork : .glamsterdam ≤ fork) (checkSeal : Bool)
+      (wipes : AccessListWipesAllowed chain block bal)
+      (accepted : stateTransitionFromAccessList hFork chain block bal checkSeal = .ok post)
+      (tail : AccessListRunTo (chain.addBlock block post) rest bals last) :
+      AccessListRunTo chain (⟨fork, block⟩ :: rest) (bal :: bals) last
+
+variable {bals : List BlockAccessList} {last : BlockChain}
+
+/-- Every block the client accepts is from Glamsterdam or later. -/
+private theorem AccessListRunTo.forks (run : AccessListRunTo chain blocks bals last) :
+    ∀ block ∈ blocks, .glamsterdam ≤ block.1 := by
+  induction run with
+  | nil => simp
+  | cons hFork _ _ _ _ ih => exact List.forall_mem_cons.mpr ⟨hFork, ih⟩
+
+/-- A client run gives an ordered run with the same final reads or a block with colliding codes. -/
+theorem AccessListRunTo.chainRunTo
+    -- The client accepts each block and checks the wipes of its runs alone.
+    (run : AccessListRunTo chain blocks bals last)
+    -- Only the initial state must meet the hypotheses on accounts, storage and codes.
+    (ready : AccessListReady chain.state) :
+    -- The final state of the client is ready for another block.
+    (AccessListReady last.state ∧
+      -- The same blocks pass in order, with the same configuration and recent blocks at the end.
+      ∃ post, ChainRunTo chain blocks { last with state := post } ∧
+        -- The two final states agree on accounts, storage and the code of each account.
+        last.state.ReadsAlike post) ∨
+      -- Otherwise the block at index `i` has two codes that collide.
+      ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        -- The client used this list at that index.
+        bals[i]? = some bal ∧
+        -- The preceding client steps lead to this chain.
+        AccessListRunTo chain (blocks.take i) (bals.take i) before ∧
+        -- The collision occurs on that chain in this block.
+        CodesCollideInBlock before block bal := by
+  induction run with
+  | nil chain =>
+    exact .inl ⟨ready, chain.state, .nil _,
+      { account _ _ := rfl, slot _ _ _ := rfl, code _ _ _ := rfl }⟩
+  | cons hFork checkSeal wipes accepted tail ih =>
+    obtain ⟨next, ordered, passed, alike⟩ | collision := ready.step hFork wipes accepted
+    · obtain ⟨final, _, rest, reads⟩ | collision := ih next
+      · -- The tail starts from the client state, so move its ordered run to the ordered state.
+        obtain ⟨post, rest, same⟩ := rest.of_readsAlike (other := ordered) tail.forks alike
+        refine .inl ⟨final, post, .cons checkSeal passed ?_, reads.trans same⟩
+        simpa only [BlockChain.addBlock] using rest
+      · -- Extend the prefix with the actual client step, including its claimed list.
+        obtain ⟨i, _, _, _, _, found, given, prefixRun, collision⟩ := collision
+        exact .inr ⟨i + 1, _, _, _, _, found, given,
+          .cons hFork checkSeal wipes accepted prefixRun, collision⟩
+    · exact .inr ⟨0, _, _, _, _, rfl, rfl, .nil _, collision⟩
+
 /-! ## What a node can check -/
 
 /-- From Glamsterdam, two states with the same accounts and words pass the same runs.

@@ -6,7 +6,7 @@ import EthLib.Execution.Proofs.State.Root
 /-!
 # Proofs: a client that validates a block from its block access list
 
-A model of such a client, and two theorems on what it accepts.
+The proofs cover acceptance and the hypotheses needed for the next block.
 
 It accepts only blocks that pass the transition, for any claimed list, unless two codes collide.
 
@@ -408,6 +408,195 @@ def CodesCollideInBlock (chain : BlockChain) (block : Block fork Transaction)
       -- The two states hold codes that collide.
       CodesCollide before.block (applyAccessList chain.state (bal.upTo (UInt32.ofNat i)))
 
+/-- The state meets the hypotheses for validation from the next block access list. -/
+structure AccessListReady (state : State) : Prop where
+  /-- No account is empty. -/
+  noEmpty : state.NoEmptyAccount
+  /-- Empty and absent accounts hold only zeros in storage. -/
+  noStorage : EmptyAccountsHoldNoStorage
+    { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+      storageClears := ∅ }
+  /-- The state holds the code of each account. -/
+  available : state.HasCodes
+  /-- Codes match their hashes and each delegation has a nonzero nonce. -/
+  rebuild : RebuildReady state
+    { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+      storageClears := ∅ }
+
+/-- Each wipe in a run alone is at an address with a nonce or code, or with no storage. -/
+def AccessListWipesAllowed (chain : BlockChain) (block : Block fork Transaction)
+    (bal : BlockAccessList) : Prop :=
+  ∀ hashes started, recentHashes chain.recent = .ok hashes →
+    startSystemCalls (blockEnvironment chain.config hashes block.header) block.header.parentHash
+      (.init { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+               storageClears := ∅ }) = .ok started →
+    ∀ i before,
+      applyTransactionsFromAccessList (blockEnvironment chain.config hashes block.header)
+        chain.state bal started (block.transactions.take i) = .ok before →
+      ∀ address ∈ before.block.storageClears, WipeAllowed chain.state address
+
+/-- The client runs withdrawals and requests on the output of its own transactions. -/
+private theorem stateTransitionBy_after {result : BodyResult fork}
+    {run : BlockEnvironment fork → BodyState → Except BlockError (BodyOutput fork)}
+    {hashes : List Hash32} {started : BodyState} {txs : BodyOutput fork}
+    -- The transition succeeds.
+    (h : stateTransitionBy hFork chain block checkSeal run = .ok result)
+    -- The recent blocks give these hashes.
+    (hashesOk : recentHashes chain.recent = .ok hashes)
+    -- The calls at the start give the input to the transactions.
+    (startedOk : startSystemCalls (blockEnvironment chain.config hashes block.header)
+      block.header.parentHash
+      (.init { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+               storageClears := ∅ }) = .ok started)
+    -- The transactions give the output before withdrawals.
+    (ran : run (blockEnvironment chain.config hashes block.header) started = .ok txs) :
+    -- The remaining steps give the output of the block.
+    applyAfterTransactions hFork chain.config (blockEnvironment chain.config hashes block.header)
+      block txs = .ok result.output := by
+  rw [stateTransitionBy] at h
+  dsimp only at h
+  split at h
+  swap
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  simp only [hashesOk, startedOk, Except.mapError, ran, bind, Except.bind] at h
+  obtain ⟨_, after, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  cases h
+  exact after
+
+/-- The list supplies codes with their hashes and the ordered accounts supply the nonces. -/
+private theorem rebuildReady_applyAccessList {pre : State} {ordered : BlockState}
+    {changes : BlockAccessList}
+    -- The state before the block is ready.
+    (ready : RebuildReady pre
+      { preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The transactions in order leave each delegation with a nonzero nonce.
+    (delegations : DelegationsHaveNonce (.ofBlock ordered))
+    -- Applying the changes of the list gives the same reads as the transactions in order.
+    (same : ordered.ReadsAlike
+      { preState := applyAccessList pre changes, accountWrites := ∅, storageWrites := ∅,
+        codeWrites := ∅, storageClears := ∅ }) :
+    -- The client can start the withdrawals from the state that the list gives.
+    RebuildReady (applyAccessList pre changes)
+      { preState := applyAccessList pre changes, accountWrites := ∅, storageWrites := ∅,
+        codeWrites := ∅, storageClears := ∅ } := by
+  refine .start ?_ ?_
+  · -- Agreement covers only codes of accounts, but the next block needs every code to fit.
+    intro hash code read
+    rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState] at read
+    exact keccak256_eq_of_getCode_applyAccessList _ (fun hash code read =>
+      ready.code hash code (by
+        rwa [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState])) read
+  · intro address code
+    rw [TransactionState.getAccount, same.account address trivial]
+    exact delegations address code
+
+/-- The steps after the transactions keep the state ready for the next block. -/
+private theorem rebuildReady_applyAfterTransactions {config : ChainConfig}
+    {env : BlockEnvironment fork} {txs : BodyOutput fork} {output : BlockOutput fork}
+    {pre : State}
+    -- The state after the transactions is ready.
+    (ready : RebuildReady pre txs.block)
+    -- The withdrawals and requests succeed and the builder gives the hash of the list.
+    (h : applyAfterTransactions hFork config env block txs = .ok output) :
+    -- The state that the client takes into the next block is ready.
+    RebuildReady output.block.applyChanges
+      { preState := output.block.applyChanges, accountWrites := ∅, storageWrites := ∅,
+        codeWrites := ∅, storageClears := ∅ } := by
+  obtain ⟨_, withdrawn, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, joined, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, requested, h⟩ := bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  cases h
+  have keeps := keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) pre env
+  have after := (keeps.withdrawals _ _ _ ready (mapError_ok_iff.mp withdrawn)).keeps
+  obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok (mapError_ok_iff.mp joined)
+  obtain ⟨_, _, -, read, rfl⟩ :=
+    (blockRequests_eq_ok requested).2 (Nat.le_trans (by decide) hFork)
+  have final := (readRequests_tracks (base := txs.block) keeps after
+    ((readRequests_of_pectra (Nat.le_trans (by decide) hFork)).trans read)).1
+  -- Applying the writes preserves each code read and the nonce and code hash of each account.
+  refine .start ?_ ?_
+  · intro hash code read
+    rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState,
+      BlockState.getCode_applyChanges] at read
+    exact final.code hash code read
+  · intro address code
+    rw [BlockState.getAccount_applyChanges]
+    exact final.delegations address code
+
+/-- An accepted block passes in order and leaves the client ready, unless two codes collide. -/
+theorem AccessListReady.step {post : State}
+    -- The state before the block meets the five hypotheses.
+    (ready : AccessListReady chain.state)
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The client checks the storage that each run alone wipes.
+    (hwipes : AccessListWipesAllowed chain block bal)
+    -- The client accepts this block and returns its own state.
+    (h : stateTransitionFromAccessList hFork chain block bal checkSeal = .ok post) :
+    -- The state of the client meets the hypotheses again.
+    (AccessListReady post ∧
+      -- The block passes in order.
+      ∃ ordered, stateTransition chain block checkSeal = .ok ordered ∧
+        -- The two states after it read alike.
+        post.ReadsAlike ordered) ∨
+      -- The other case is a collision of codes in this block.
+      CodesCollideInBlock chain block bal := by
+  obtain ⟨result, passed, h⟩ := bind_ok_iff.mp h
+  split at h
+  swap
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  rename_i built
+  cases h
+  subst built
+  obtain ⟨hashes, started, _, hashesOk, startedOk, ran, hlength, confirmed, passes⟩ :=
+    stateTransitionBy_steps passed
+  have after := stateTransitionBy_after passed hashesOk startedOk ran
+  obtain ⟨alone, aloneOk, ran⟩ := bind_ok_iff.mp ran
+  cases ran
+  obtain ⟨body, ordered, records, same⟩ | collide :=
+    applyTransactions_of_applyTransactionsFromAccessList (Nat.le_trans (by decide) hFork)
+      ready.noEmpty ready.noStorage ready.available ready.rebuild.code ready.rebuild.delegations
+      hlength startedOk aloneOk confirmed
+      (hwipes hashes started hashesOk startedOk)
+  · obtain ⟨result', passed', -, agrees⟩ :=
+      passes startedOk (fun env body => applyTransactions env body block.transactions) body ordered
+        records same.symm
+    have transition : stateTransition chain block checkSeal = .ok result'.postState := by
+      rw [stateTransition, stateTransitionWith_eq_stateTransitionBy hFork, passed']
+      rfl
+    refine .inl ⟨?_, _, transition, agrees⟩
+    -- The accounts and storage of the ordered result give three of the hypotheses.
+    have paris : .paris ≤ fork := Nat.le_trans (by decide) hFork
+    refine ⟨fun address empty => stateTransition_noEmptyAccount paris ready.noEmpty transition
+      address ((agrees.account address trivial).trans empty), ?_, ?_, ?_⟩
+    · intro address empty key
+      have alike := agrees.blockState
+      rw [← alike.slot address key trivial]
+      apply emptyAccountsHoldNoStorage_stateTransition paris ready.noStorage transition address
+      simpa only [TransactionState.EmptyAt, TransactionState.getAccount,
+        alike.account address trivial] using empty
+    · intro address account held
+      rw [← agrees.code address account held]
+      exact stateTransition_hasCodes ready.available transition address account
+        ((agrees.account address trivial).trans held)
+    -- The run in order supplies the nonces and code hashes just before withdrawals.
+    · have keeps := keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state
+        (blockEnvironment chain.config hashes block.header)
+      obtain ⟨startReady, -, -, index⟩ := startSystemCalls_tracks
+        (base := started.blockState) keeps ready.rebuild startedOk
+      have fit := (applyTransactions_tracks (base := started.blockState) keeps block.transactions
+        0 ⟨started, .zero, 0, [], [], []⟩ _ startReady
+        (by rw [index]; exact Nat.le_refl _) (by omega) ordered).1
+      -- Switch to the state of the list for the client's withdrawals and request contracts.
+      exact rebuildReady_applyAfterTransactions
+        (rebuildReady_applyAccessList ready.rebuild fit.delegations same) after
+  · exact .inr ⟨hashes, started, hashesOk, startedOk, collide⟩
+
 /-- From Glamsterdam, a block that a client accepts passes the transition, under these hypotheses.
 
 For any claimed list, the other case is a collision of a code in order and a code of the list.
@@ -451,28 +640,8 @@ theorem stateTransition_of_stateTransitionFromAccessList {post : State}
     (∃ ordered, stateTransition chain block checkSeal = .ok ordered ∧ post.ReadsAlike ordered) ∨
       -- Case 2: two codes are a Keccak-256 collision.
       CodesCollideInBlock chain block bal := by
-  obtain ⟨result, passed, h⟩ := bind_ok_iff.mp h
-  split at h
-  swap
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  rename_i built
-  cases h
-  subst built
-  obtain ⟨hashes, started, _, hashesOk, startedOk, ran, hlength, confirmed, passes⟩ :=
-    stateTransitionBy_steps passed
-  obtain ⟨alone, aloneOk, ran⟩ := bind_ok_iff.mp ran
-  cases ran
-  obtain ⟨body, ordered, records, same⟩ | collide :=
-    applyTransactions_of_applyTransactionsFromAccessList (Nat.le_trans (by decide) hFork) noEmpty
-      noStorage available hcode hdelegations hlength startedOk aloneOk confirmed
-      (hwipes hashes started hashesOk startedOk)
-  · obtain ⟨result', passed', -, agrees⟩ :=
-      passes startedOk (fun env body => applyTransactions env body block.transactions) body ordered
-        records same.symm
-    refine .inl ⟨result'.postState, ?_, agrees⟩
-    rw [stateTransition, stateTransitionWith_eq_stateTransitionBy hFork, passed']
-    rfl
-  · exact .inr ⟨hashes, started, hashesOk, startedOk, collide⟩
+  exact (AccessListReady.step ⟨noEmpty, noStorage, available, .start hcode hdelegations⟩
+    hFork hwipes h).imp_left And.right
 
 /-- From Glamsterdam, a client accepts a block that passes the transition, under these hypotheses.
 
