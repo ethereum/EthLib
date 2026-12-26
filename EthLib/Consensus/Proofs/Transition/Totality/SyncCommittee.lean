@@ -61,6 +61,8 @@ private theorem balanceWeightedSearch_ok_of_next
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
+    -- Every draw has a candidate and a balance.
+    (positions : ∀ k, order (k % indices.size) < min indices.size balances.size)
     -- Each balance that the order reads is at most the cap of the draw.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
     -- A position `j` below the number of candidates.
@@ -90,7 +92,8 @@ private theorem balanceWeightedSearch_ok_of_next
   obtain ⟨accepted, draw, top⟩ :=
     drawAccepts_ok_of_le fits random.1 i (capped _ (Nat.mod_lt i nonempty))
   have iLt : i + 1 < 2 ^ 64 := by omega
-  simp only [bind, Except.bind, draw, iLt, ↓reduceIte]
+  simp only [positions i, ↓reduceDIte, Array.getElem_eq_getD (xs := balances) 0, bind,
+    Except.bind, draw, iLt, ↓reduceIte]
   refine ih (2 ^ 64 - (i + 1)) (leftEq ▸ Nat.sub_lt_sub_left (by omega) (Nat.lt_succ_self i))
     rfl ?_
   rcases m with _ | m
@@ -118,7 +121,7 @@ private theorem balanceWeightedSearch_ok_of_next
       · exact .inl last
       exact .inr ⟨m, by rw [← reaches]; congr 1; omega, by omega⟩
 
-/-- The search succeeds when one position of the order holds a candidate at the cap. -/
+/-- The search succeeds with valid positions, a draw at the cap per pass and enough draws. -/
 theorem balanceWeightedSearch_ok
     -- The candidates, their balances, the order, the seed, the size and the selection so far.
     {indices : Array ValidatorIndex} {balances : Array Gwei}
@@ -131,6 +134,8 @@ theorem balanceWeightedSearch_ok
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
+    -- Every draw has a candidate and a balance.
+    (positions : ∀ k, order (k % indices.size) < min indices.size balances.size)
     -- Each balance that the order reads is at most the cap, so that no draw fails.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
     -- A position `j` below the number of candidates.
@@ -146,12 +151,12 @@ theorem balanceWeightedSearch_ok
   --
   -- With such a candidate, the draw fails only if it first runs out of 64-bit draw numbers.
   --
-  -- The order visits every candidate once in each pass over them.
+  -- Each pass includes a draw with remainder `j`, even if the order repeats a candidate.
   --
   -- So each pass accepts at least one candidate.
   --
   -- The draw ends within as many passes as members.
-  refine balanceWeightedSearch_ok_of_next fits capped jLt atCap _ rfl ?_
+  refine balanceWeightedSearch_ok_of_next fits positions capped jLt atCap _ rfl ?_
   by_cases full : selected.size = size
   · exact .inl full
   -- The capped position comes back within one pass, before the last pass ends.
@@ -221,7 +226,10 @@ theorem computeBalanceWeightedSelection_ok
       ∃ out, balanceWeightedSearch preset fork indices balances order seed size.toNat #[]
         (Nat.zero_le _) 0 ⟨drawHash fork seed 0, rfl⟩ = .ok out := by
     intro order inside ⟨j, jLt, reachesP⟩
-    refine balanceWeightedSearch_ok fits (fun k kLt => ?_) jLt ?_ (by simpa using room)
+    refine balanceWeightedSearch_ok fits ?_ (fun k kLt => ?_) jLt ?_ (by simpa using room)
+    · intro k
+      rw [sizeEq, Nat.min_self]
+      exact inside _ (Nat.mod_lt k (Nat.pos_of_ne_zero nonempty))
     · obtain ⟨v, read, le⟩ := known _ (Array.getElem_mem (inside k kLt))
       rw [balanceAt _ (inside k kLt) v read]
       exact le
@@ -279,6 +287,9 @@ private theorem balanceWeightedSearch_eq_of_electra_iff
   obtain ⟨random', rfl⟩ := random'
   obtain ⟨random, rfl⟩ := random
   dsimp only
+  by_cases inside : order (i % indices.size) < min indices.size balances.size
+  case neg => rw [dite_eq_right inside, dite_eq_right inside]
+  simp only [inside, ↓reduceDIte, Array.getElem_eq_getD (xs := balances) 0]
   rw [show drawAccepts preset fork' (drawHash fork' seed i) =
     drawAccepts preset fork (drawHash fork seed i) by rw [hash, accepts]]
   cases drawAccepts preset fork (drawHash fork seed i) i

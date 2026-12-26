@@ -50,13 +50,11 @@ variable {preset : Preset} {fork : Base.Fork}
 
 /-- The search of a balance-weighted selection, from draw number `i` on.
 
-Draw `i` reads the candidate at position `order (i mod n)`, among `n` candidates.
+It fails if a draw reaches a position outside the candidates or their effective balances.
 
 It carries the hash of the block of draw `i`, and hashes again only when a new block starts.
 
-The draw counter is a 64-bit integer, so the search fails when it would reach `2^64`.
-
-The default candidate is never read when each position of the order is in range. -/
+The draw counter is a 64-bit integer, so the search fails when it would reach `2^64`. -/
 def balanceWeightedSearch (preset : Preset) (fork : Base.Fork) (indices : Array ValidatorIndex)
     (balances : Array Gwei) (order : Nat → Nat) (seed : Bytes32) (size : Nat)
     (selected : Array ValidatorIndex) (bound : selected.size ≤ size) (i : Nat)
@@ -64,22 +62,29 @@ def balanceWeightedSearch (preset : Preset) (fork : Base.Fork) (indices : Array 
     Except AccessorError (Vector ValidatorIndex size) :=
   -- The selection stops once it holds `size` candidates.
   if full : selected.size = size then .ok ⟨selected, full⟩
-  else do
-    -- Draw `i` reads the candidate at position `order(i mod n)`, and accepts it by its balance.
+  else
+    -- Draw `i` reads position `order(i mod n)` among `n` candidates.
     let position := order (i % indices.size)
-    let accepted ← drawAccepts preset fork random.1 i (balances.getD position 0)
-    -- An accepted candidate joins the selection.
-    let next : { next : Array ValidatorIndex // next.size ≤ size } :=
-      if accepted then ⟨selected.push (indices.getD position 0), by simp; omega⟩
-      else ⟨selected, bound⟩
-    -- A new hash only when draw `i + 1` starts a new block of draws.
-    let random : { random // random = drawHash fork seed (i + 1) } :=
-      if start : (i + 1) % drawsPerHash fork = 0 then ⟨drawHash fork seed (i + 1), rfl⟩
-      else ⟨random.1, random.2.trans (drawHash_succ start).symm⟩
-    if i + 1 < 2 ^ 64 then
-      balanceWeightedSearch preset fork indices balances order seed size next.1 next.2 (i + 1)
-        random
-    else throw (.arith .overflow)
+    -- Only positions below both counts pair a candidate with its effective balance.
+    let count := min indices.size balances.size
+    if inside : position < count then do
+      let accepted ← drawAccepts preset fork random.1 i balances[position]
+      -- An accepted candidate joins the selection.
+      let next : { next : Array ValidatorIndex // next.size ≤ size } :=
+        if accepted then ⟨selected.push indices[position], by simp; omega⟩
+        else ⟨selected, bound⟩
+      -- A new hash only when draw `i + 1` starts a new block of draws.
+      let random : { random // random = drawHash fork seed (i + 1) } :=
+        if start : (i + 1) % drawsPerHash fork = 0 then ⟨drawHash fork seed (i + 1), rfl⟩
+        else ⟨random.1, random.2.trans (drawHash_succ start).symm⟩
+      if i + 1 < 2 ^ 64 then
+        balanceWeightedSearch preset fork indices balances order seed size next.1 next.2 (i + 1)
+          random
+      else throw (.arith .overflow)
+    -- On failure the count is at most the position, so it fits whenever the position fits.
+    else .error (if position < 2 ^ 64 then
+      .shuffle (.indexOutOfRange position.toUInt64 count.toUInt64)
+    else .arith .overflow)
 termination_by 2 ^ 64 - i
 
 /-- A list of `size` candidates, each drawn with a chance that grows with its effective balance.

@@ -7572,6 +7572,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `balanceWeightedSearch` returns an error if a draw reaches a position with no candidate or no balance.
+  It used to substitute zero for the missing value.
+  Keep each draw position below both array lengths or handle `AccessorError.shuffle` with `ShuffleError.indexOutOfRange`.
+  The error gives the position and the shorter length.
+  A position of at least `2^64` outside either array gives `AccessorError.arith` with `ArithError.overflow`.
+  `balanceWeightedSearch_eq_error_of_size_le` (new, `Consensus/Proofs/PayloadTimeliness.lean`) gives the error when the selection still needs a member.
+  Drop the `nonempty` and `positions` arguments of `mem_of_balanceWeightedSearch` (same file).
+  Three theorems now require a proof that every draw position lies within both arrays.
+  Pass it after `fits` to `balanceWeightedSearch_ok`.
+  Pass it last to `balanceWeightedSearch_eq_searchOfVerdicts` and `evalWithAnswerFn_querySearch`.
+
 - EthLib builds with Lean v4.37.0, Mathlib `v4.37.0` and VCVio commit `72d5a06`, which pins PolyFun commit `82cc20d` ([#6778](https://github.com/ethereum/EthLib/issues/6778)).
   A Lean package that depends on EthLib moves to the same toolchain, Mathlib and VCVio.
   In this VCVio, `QueryImpl` is a structure with the one field `toFun`.

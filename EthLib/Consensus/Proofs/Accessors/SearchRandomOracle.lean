@@ -57,11 +57,16 @@ termination_by 2 ^ 64 - i
 
 /-- The search of a balance-weighted selection is the search on the verdicts of its draws.
 
-Draw `i` weighs the balance at position `order (i mod n)`, among `n` candidates. -/
+The order must give a candidate and a balance for every draw. -/
 theorem balanceWeightedSearch_eq_searchOfVerdicts (preset : Preset) (fork : Base.Fork)
+    -- The candidates, their balances and the order of their positions.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
+    -- The seed, the target size, the selection so far and the next draw.
     (seed : Bytes32) (size : Nat) (selected : Array ValidatorIndex) (bound : selected.size ≤ size)
-    (i : Nat) (random : { random // random = drawHash fork seed i }) :
+    (i : Nat) (random : { random // random = drawHash fork seed i })
+    -- Every draw has a candidate and a balance.
+    (positions : ∀ j, order (j % indices.size) < min indices.size balances.size) :
+    -- Both searches give the same result from draw `i`.
     balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
       searchOfVerdicts (fun j => proposerDrawAccepts preset fork seed j
         (balances.getD (order (j % indices.size)) 0)) indices order size selected bound i := by
@@ -80,7 +85,8 @@ theorem balanceWeightedSearch_eq_searchOfVerdicts (preset : Preset) (fork : Base
   · rw [dite_eq_left full, dite_eq_left full]
   rw [dite_eq_right full, dite_eq_right full]
   obtain ⟨random, rfl⟩ := random
-  simp only [proposerDrawAccepts]
+  simp only [positions i, ↓reduceDIte, Array.getElem_eq_getD (xs := balances) 0,
+    Array.getElem_eq_getD (xs := indices) 0, proposerDrawAccepts]
   cases drawAccepts preset fork (drawHash fork seed i) i
     (balances.getD (order (i % indices.size)) 0) with
   | error e => rfl
@@ -93,7 +99,9 @@ theorem balanceWeightedSearch_eq_searchOfVerdicts (preset : Preset) (fork : Base
 
 /-- The search of a balance-weighted selection, with its hash calls exposed to a shared oracle.
 
-It makes the `2^64` draws of the seed up front, then searches on their verdicts. -/
+It makes the `2^64` draws of the seed up front, then searches on their verdicts.
+
+The model substitutes zero for a missing candidate or balance. -/
 def querySearch (preset : Preset) (fork : Base.Fork) (indices : Array ValidatorIndex)
     (balances : Array Gwei) (order : Nat → Nat) (seed : Bytes32) (size : Nat) :
     OracleComp (ByteArray →ₒ Bytes32) (Except AccessorError (Vector ValidatorIndex size)) :=
@@ -135,15 +143,20 @@ theorem getD_map_range {α : Type} (f : Nat → α) (d : α) {n j : Nat} (small 
     ((List.range n).map f).getD j d = f j := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range small]
 
-/-- Answering the exposed hash calls with SHA-256 gives the specified search. -/
+/-- With every position in range, SHA-256 gives the same result in both searches. -/
 theorem evalWithAnswerFn_querySearch (preset : Preset) (fork : Base.Fork)
+    -- The candidates, their balances, their order, the seed and the target size.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
-    (seed : Bytes32) (size : Nat) :
+    (seed : Bytes32) (size : Nat)
+    -- Every draw has a candidate and a balance.
+    (positions : ∀ j, order (j % indices.size) < min indices.size balances.size) :
+    -- SHA-256 gives the same result as the search from draw zero.
     evalWithAnswerFn (QueryImpl.ofFn Cryptography.Hash.Sha256.hash32)
       (querySearch preset fork indices balances order seed size) =
       balanceWeightedSearch preset fork indices balances order seed size #[] (Nat.zero_le _) 0
         ⟨drawHash fork seed 0, rfl⟩ := by
-  rw [balanceWeightedSearch_eq_searchOfVerdicts, querySearch, map_eq_bind_pure_comp,
+  rw [balanceWeightedSearch_eq_searchOfVerdicts (positions := positions),
+    querySearch, map_eq_bind_pure_comp,
     evalWithAnswerFn_bind, evalWithAnswerFn_queryDraws]
   simp only [Function.comp_apply, evalWithAnswerFn_pure]
   exact searchOfVerdicts_congr _ rfl (Nat.two_pow_pos 64) fun j _ small => getD_map_range _ _ small

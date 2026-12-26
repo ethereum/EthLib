@@ -105,10 +105,13 @@ theorem proposerSearch_of_balanceWeightedSearch
       rfl
     split at found
     · simp at *
+    dsimp only at found
+    split at found
+    case isFalse => cases found
     simp only [bind, Except.bind] at found
     have inside := positions _ (Nat.mod_lt i nonempty)
     obtain ⟨validator, registered, weight⟩ := weights _ inside
-    rw [weight, carried] at found
+    rw [Array.getElem_eq_getD (xs := balances) 0, weight, carried] at found
     rw [proposerSearch]
     simp only [Array.getElem?_eq_getElem inside, registered, bind, Except.bind]
     cases draw : proposerDrawAccepts preset fork seed i validator.effectiveBalance with

@@ -24,7 +24,6 @@ Array.getD EthLib.Consensus.addFlagDelta 1
 Array.getD EthLib.Consensus.addInactivityPenalty 1
 Array.getD EthLib.Consensus.addInactivityScorePenalty 1
 List.headD EthLib.Consensus.aggregateKeyCommittee 1
-Array.getD EthLib.Consensus.balanceWeightedSearch 2
 Array.getD EthLib.Consensus.constructAggregate 1
 Array.getD EthLib.Consensus.getAttestationComponentDeltas 1
 Option.getD EthLib.Consensus.getEth1Vote 1

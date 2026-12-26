@@ -8011,7 +8011,9 @@ They assume that no draw input of the seed is in the starting cache.
 Seed derivation, including a seed chosen after the oracle answers are seen, is not part of this model.
 
 `Consensus/Proofs/Accessors/SearchRandomOracle.lean` exposes the hash calls of the search of a balance-weighted selection as `querySearch`.
-Answering them with SHA-256 gives `balanceWeightedSearch`, by `evalWithAnswerFn_querySearch`.
+When every draw position lies within both the candidates and the balances, answering with SHA-256 gives `balanceWeightedSearch` (`evalWithAnswerFn_querySearch`).
+The model uses zero for a missing candidate or balance.
+The Lean search returns an error if it reaches such a position.
 The oracle search makes all `2^64` draws of the seed, then searches on their verdicts.
 `prEvent_querySearch_fails_le` bounds the probability that the search fails, for `n` members.
 The bound is `n * (1 - 2^-b)^k`, with `k` the floor of `(2^64 - 1) / n`.
@@ -14342,7 +14344,9 @@ That is an assumption, not a bound that an epoch keeps.
 `SyncDrawEnds.of_atCap` meets it with one validator active in the next epoch at the largest effective balance of the draw (`drawCap`), and no validator above it.
 Before Electra that balance is 32 ETH, and from Electra it is the cap of a compounding validator, 2048 ETH.
 Such a validator may never join, or may exit.
-The draw accepts it on every pass over the candidates, so the committee fills within as many passes as members; `balanceWeightedSearch_ok` proves it.
+The draw accepts it on every pass over the candidates, so the committee fills within as many passes as members.
+The proof (`balanceWeightedSearch_ok`) requires that every draw position lie within both the candidates and the balances.
+The sync committee shuffle stays within the candidates, and each candidate supplies one balance.
 That form also needs the products of the draw to fit in 64 bits (`DrawFits`), and the committee size times the registry size to stay below `2^64`.
 Without such a validator, whether the draw ends before its counter reaches `2^64` depends on the hashes.
 In the random oracle model, `prEvent_querySearch_fails_le` (`Consensus/Proofs/Accessors/SearchRandomOracle.lean`) bounds the chance that one search fails.
