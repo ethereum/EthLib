@@ -150,7 +150,7 @@ theorem stateTransition_rebuild_of_wipeAllowed {fork : Fork} {chain : BlockChain
           none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition, with the state `post` after it.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
@@ -297,7 +297,7 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
         { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
           storageClears := ∅ } = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition, with the state `post` after it.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, the body gives `output`.
     --

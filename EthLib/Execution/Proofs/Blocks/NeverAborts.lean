@@ -27,7 +27,7 @@ open EthLib.Execution.Transactions (Transaction)
 
 variable {fork : Fork}
 
-/-- Before Hegotá, the transition of a block fails only with an error that makes it invalid. -/
+/-- The transition of a block fails only with an error that makes it invalid. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {e : BlockError}
     -- The state holds the code of every account.

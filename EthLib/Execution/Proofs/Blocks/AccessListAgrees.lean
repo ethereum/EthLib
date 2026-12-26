@@ -136,7 +136,7 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition, with the state `post` after it.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition goes through the steps below.
     ∃ hashes env output body,
@@ -186,7 +186,7 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition, with the state `post` after it.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition goes through the steps below.
     ∃ hashes env output body txOutput withdrawn,

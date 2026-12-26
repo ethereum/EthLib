@@ -8399,6 +8399,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, `BeaconRoots.processMessageCall_query` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) now holds at every fork from Glamsterdam on ([#7337](https://github.com/ethereum/EthLib/pull/7337)).
+  It drops the hypothesis `fork < .hegota`, which its proof never used, and keeps its conclusion.
+  A caller removes that argument.
+
 - In Lean, `applyPendingDeposit_known_increase` (`Consensus/Proofs/Transition/Operations.lean`) now holds at every fork ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   It drops the hypothesis `fork < .pq`, and its `known` hypothesis searches for `depositRegistryKey fork deposit.pubkey`.
   A caller before PQ rewrites its search with `depositRegistryKey_of_lt_pq` (same file).

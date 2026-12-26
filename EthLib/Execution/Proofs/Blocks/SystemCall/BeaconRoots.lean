@@ -977,7 +977,7 @@ private theorem processMessage_query
 
 -- The first frame is a large structure: checking its fields by unfolding needs a deeper recursion.
 set_option maxRecDepth 10000 in
-/-- From Glamsterdam to before Hegotá, a call to the contract returns the read of EIP-4788. -/
+/-- From Glamsterdam, a call to the contract returns the read of EIP-4788. -/
 theorem processMessageCall_query
     -- The chain identifier.
     {chainId : Nat}
@@ -985,8 +985,6 @@ theorem processMessageCall_query
     (paid : Std.ExtTreeSet Address)
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
-    -- The fork is before Hegotá, whose rules are not yet specified.
-    (_hlate : fork < .hegota)
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The message runs at the beacon roots address.

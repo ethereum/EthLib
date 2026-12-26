@@ -14,7 +14,7 @@ import EthLib.Execution.Proofs.Transactions.ProofFrame
 /-!
 # Proofs: a transaction aborts only with an error of the state
 
-Before Hegotá, a transaction aborts only with an error of the state.
+A transaction aborts only with an error of the state.
 -/
 
 @[expose] public section
