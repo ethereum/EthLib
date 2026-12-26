@@ -14397,7 +14397,8 @@ The source leaves fifteen points about the requests open, and EthLib reads each 
   A client that sends a fork info whose version at the epoch of the exit is that of Capella is signed at the same version (`exitForkVersion_of_capella`), so it gets the same root.
   A client that also sends its own signing root, computed at the version of a fork info from Deneb on, gets 400.
   `voluntaryExitDomain_of_requestSigningRoot` gives the root that the check of an exit verifies, and `exitForkVersion_ofState` meets its hypothesis for the fork info of the state.
-  Gap A lists the hypothesis of `exitForkVersion_ofState` on the fork epoch.
+  `voluntaryExitDomain_of_requestSigningRoot_of_runs` (`Consensus/Proofs/RemoteSigningApi/VoluntaryExitRun.lean`) compares two states of runs from one genesis, also across forks.
+  Gap A lists its hypotheses and the hypothesis of `exitForkVersion_ofState` on the fork epoch.
 - The source says only that the signing root of a request is "for optional verification"; it does not say what a signer does when it differs from its own.
   EthLib refuses such a request with 400, since client and signer then disagree on what is signed.
 - The source does not say which kinds slashing protection covers.
@@ -15544,7 +15545,22 @@ No theorem of plausible liveness reads `Run.Honest.advanceSlotAcross_exists_ok`,
 
 The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
 The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.
-EthLib does not prove that every state that the transition reaches meets it; a Capella state of a fork schedule that starts Capella and Deneb at the same epoch does not.
+`Run.activationEpoch_le_forkEpoch_iff` (`Consensus/Proofs/Transition/OnForkSchedule.lean`) proves it for each state that a run reaches from a genesis of deposits, after the upgrades due at genesis.
+It takes that the forks of the configuration start in order (`Config.ForkEpochsOrdered`), as those of mainnet, minimal, Sepolia and Hoodi do.
+Two forks may start at one epoch.
+If Deneb starts with Capella, a Capella state would break the hypothesis, but the upgrades of one slot run together, so no such run ends at one.
+A checkpoint state is covered only if such a run reaches it, which the checkpoint state alone does not establish.
+
+`voluntaryExitDomain_of_requestSigningRoot_of_runs` (`Consensus/Proofs/RemoteSigningApi/VoluntaryExitRun.lean`) takes the same order of the forks.
+It takes two states that runs reach from one such genesis, after the upgrades due at genesis, perhaps on two branches.
+A signer computes the root of an exit under the fork info of the first state.
+The second state checks the exit against that same root in three cases:
+
+- the two states are at one fork;
+- both are from Deneb on;
+- both are from Capella on, and the exit is for an epoch from Capella on.
+
+The theorem covers the signing root alone, and none of the other checks of an exit, such as the age of the validator.
 
 Three roots of the kinds that Gloas adds hold under a hypothesis, which the Remote-signing API leaves open.
 The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot`) assumes that the epoch of the slot of its payload and the current epoch of the state take the same fork version; the source names the domain type of an envelope, not its epoch.

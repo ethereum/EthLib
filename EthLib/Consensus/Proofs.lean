@@ -139,6 +139,7 @@ public import EthLib.Consensus.Proofs.RemoteSigningApi.Endpoints
 public import EthLib.Consensus.Proofs.RemoteSigningApi.Request
 public import EthLib.Consensus.Proofs.RemoteSigningApi.Response
 public import EthLib.Consensus.Proofs.RemoteSigningApi.SigningRoot
+public import EthLib.Consensus.Proofs.RemoteSigningApi.VoluntaryExitRun
 public import EthLib.Consensus.Proofs.SyncCommittee
 public import EthLib.Consensus.Proofs.ConsensusVersion
 public import EthLib.Consensus.Proofs.Constants
