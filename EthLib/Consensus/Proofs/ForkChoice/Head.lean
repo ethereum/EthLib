@@ -701,6 +701,133 @@ theorem heaviestChild_eq {nodes : List ForkChoiceNode} {node : ForkChoiceNode}
       simp only [hw, pure, Except.pure, Except.ok.injEq] at found
       exact ⟨children, weighted, rfl, hw, found⟩
 
+/-- The heaviest child belongs to both the children and the given nodes. -/
+theorem mem_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
+    {node c : ForkChoiceNode} {nodes children : List ForkChoiceNode}
+    (found : store.getNodeChildren node = .ok children)
+    (best : store.heaviestChild config tally nodes node = .ok (some c)) :
+    c ∈ children ∧ c ∈ nodes := by
+  obtain ⟨other, weighted, same, hw, choice⟩ := heaviestChild_eq best
+  rw [found, Except.ok.injEq] at same
+  subst same
+  obtain ⟨w, t, mem, -⟩ := chooseHeaviest_some choice
+  obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
+  obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
+  simpa using List.mem_filter.mp member
+
+/-! ## The first error on the walk -/
+
+/-- A path follows successful comparisons, each to the chosen child of lower rank. -/
+inductive HeadPath (store : Store preset fork) (config : Config)
+    (tally : Except ForkChoiceError VoteTally) (nodes : List ForkChoiceNode) :
+    ForkChoiceNode → ForkChoiceNode → Prop where
+  /-- The walk reaches its starting node before any comparison. -/
+  | here (node) : HeadPath store config tally nodes node node
+  /-- The comparison succeeds and the walk continues at its choice. -/
+  | step {node child last}
+      (choice : store.heaviestChild config tally nodes node = .ok (some child))
+      (lower : store.nodeRank child < store.nodeRank node)
+      (rest : HeadPath store config tally nodes child last) :
+      HeadPath store config tally nodes node last
+
+/-- Starting at a node the walk reaches gives the same result, including the error. -/
+theorem HeadPath.getHeadFrom_eq {nodes : List ForkChoiceNode} {start last : ForkChoiceNode}
+    (path : store.HeadPath config tally nodes start last) :
+    store.getHeadFrom config tally nodes start = store.getHeadFrom config tally nodes last := by
+  induction path with
+  | here => rfl
+  | step choice lower _ ih =>
+    rw [getHeadFrom, choice]
+    simpa only [bind, Except.bind, lower, ↓reduceDIte] using ih
+
+/-- The first error of a weight or, after a successful weight, a tiebreaker.
+
+The children are in the order in which the walk weighs them. -/
+def FirstChildError (store : Store preset fork) (config : Config)
+    (tally : Except ForkChoiceError VoteTally) (children : List ForkChoiceNode)
+    (e : ForkChoiceError) : Prop :=
+  ∃ i, ∃ hi : i < children.length,
+    -- Every earlier child has both a weight and a tiebreaker.
+    (∀ k (hk : k < i), ∃ w, store.weighNode config tally children[k] = .ok w) ∧
+    -- A failed weight takes precedence over the tiebreaker of the same child.
+    (store.getWeight config tally children[i] = .error e ∨
+      (∃ w, store.getWeight config tally children[i] = .ok w) ∧
+        store.tiebreaker config children[i] = .error e)
+
+/-- Weighing the children stops on the first failed weight or tiebreaker. -/
+theorem mapM_weighNode_eq_error_iff {children : List ForkChoiceNode} {e : ForkChoiceError} :
+    children.mapM (store.weighNode config tally) = .error e ↔
+      store.FirstChildError config tally children e := by
+  have key (child : ForkChoiceNode) : store.weighNode config tally child = .error e ↔
+      store.getWeight config tally child = .error e ∨
+        (∃ w, store.getWeight config tally child = .ok w) ∧
+          store.tiebreaker config child = .error e := by
+    simp [weighNode, bind_eq_error_iff, pure, Except.pure, ← exists_and_right]
+  constructor
+  · intro failed
+    obtain ⟨i, hi, bad, earlier⟩ := mapM_error failed
+    exact ⟨i, hi, earlier, (key _).mp bad⟩
+  · rintro ⟨i, hi, earlier, bad⟩
+    exact mapM_eq_error_of_getElem hi earlier ((key _).mpr bad)
+
+/-- A comparison fails when it cannot list the children or weigh them in order. -/
+theorem heaviestChild_eq_error_iff {nodes : List ForkChoiceNode} {node : ForkChoiceNode}
+    {e : ForkChoiceError} :
+    store.heaviestChild config tally nodes node = .error e ↔
+      store.getNodeChildren node = .error e ∨
+      ∃ children, store.getNodeChildren node = .ok children ∧
+        store.FirstChildError config tally (children.filter (· ∈ nodes)) e := by
+  simp [heaviestChild, bind_eq_error_iff, pure, Except.pure, mapM_weighNode_eq_error_iff]
+
+/-- The walk fails at a reached comparison or at the rank check on its chosen child. -/
+theorem getHeadFrom_eq_error_iff
+    -- The candidate nodes, starting node and exact error.
+    {nodes : List ForkChoiceNode} {start : ForkChoiceNode} {e : ForkChoiceError} :
+    -- The walk gives this error exactly when it reaches a node where
+    store.getHeadFrom config tally nodes start = .error e ↔
+      ∃ node, store.HeadPath config tally nodes start node ∧
+        -- The comparison fails, or
+        (store.heaviestChild config tally nodes node = .error e ∨
+        -- The choice succeeds but its rank does not fall.
+        ∃ child, store.heaviestChild config tally nodes node = .ok (some child) ∧
+          ¬ store.nodeRank child < store.nodeRank node ∧ e = .parentSlotNotLower child.root) := by
+  constructor
+  · induction start using getHeadFrom.induct store with
+    | _ start ih =>
+    intro failed
+    rw [getHeadFrom] at failed
+    cases pick : store.heaviestChild config tally nodes start with
+    | error fault =>
+      simp [pick, bind, Except.bind] at failed
+      exact ⟨start, .here _, .inl (failed ▸ pick)⟩
+    | ok choice =>
+      cases choice with
+      | none => simp [pick, bind, Except.bind, pure, Except.pure] at failed
+      | some child =>
+        simp only [pick, bind, Except.bind] at failed
+        split at failed
+        · obtain ⟨last, path, bad⟩ := ih child ‹_› failed
+          exact ⟨last, .step pick ‹_› path, bad⟩
+        · cases failed
+          exact ⟨start, .here _, .inr ⟨child, pick, ‹_›, rfl⟩⟩
+  · rintro ⟨node, path, bad⟩
+    rw [path.getHeadFrom_eq, getHeadFrom]
+    rcases bad with failed | ⟨child, pick, rank, rfl⟩
+    · rw [failed]
+      rfl
+    · simp [pick, rank, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- The first head error from Gloas, in the viable tree or a comparison on the walk.
+
+The walk checks each viable child in order at each node it reaches. -/
+def HeadFailure (store : Store preset fork) (config : Config) (e : ForkChoiceError) : Prop :=
+  store.getFilteredNodeTree config = .error e ∨
+  ∃ nodes, store.getFilteredNodeTree config = .ok nodes ∧ nodes ≠ [] ∧
+    ∃ node, store.HeadPath config store.justifiedTally nodes
+      { root := store.justifiedCheckpoint.root } node ∧
+    ∃ children, store.getNodeChildren node = .ok children ∧
+      store.FirstChildError config store.justifiedTally (children.filter (· ∈ nodes)) e
+
 /-- The walk stops at a node with no child among the given nodes. -/
 theorem getHeadFrom_leaf {nodes : List ForkChoiceNode} {start head : ForkChoiceNode}
     (walk : store.getHeadFrom config tally nodes start = .ok head) :
@@ -1666,14 +1793,8 @@ theorem getHead_eq_error_of_missing_justified_of_gloas {nodes : List ForkChoiceN
 private theorem mem_children_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
     {node c : ForkChoiceNode} {nodes children : List ForkChoiceNode}
     (found : store.getNodeChildren node = .ok children)
-    (best : store.heaviestChild config tally nodes node = .ok (some c)) : c ∈ children := by
-  obtain ⟨other, weighted, same, hw, choice⟩ := heaviestChild_eq best
-  rw [found, Except.ok.injEq] at same
-  subst same
-  obtain ⟨w, t, mem, -⟩ := chooseHeaviest_some choice
-  obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
-  obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
-  exact (List.mem_filter.mp member).1
+    (best : store.heaviestChild config tally nodes node = .ok (some c)) : c ∈ children :=
+  (mem_of_heaviestChild found best).1
 
 /-- From Gloas, without a tally, the walk cannot leave an empty or full node for a viable child. -/
 private theorem heaviestChild_not_mem_of_pending_children {e : ForkChoiceError}

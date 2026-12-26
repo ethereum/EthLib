@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, callers can tell when any fork choice store computes a head and which error it returns on failure.
+  `Store.getHead_ok_iff_of_gloas` and `Store.getHead_eq_error_iff_of_gloas` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) require weights and tiebreakers only for the viable children the walk compares.
+  A later comparison can fail on missing payload votes even when the first succeeds.
+  `payloadAttestationDataResponse_internal_iff` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`) gives the corresponding condition for code 500.
 - In Lean, from Fulu, the theorems on served columns also cover runs that remove invalid payloads at any point ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
   `Store.ReachableWithSourcesAndRemovals` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) is such a run, with allowed sources for each data check.
   `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) keep the premises of [#7320](https://github.com/ethereum/EthLib/pull/7320) and read the store after the run.

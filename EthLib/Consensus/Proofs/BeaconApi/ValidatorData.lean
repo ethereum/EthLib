@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.BeaconApi.ValidatorData
+public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
@@ -9,7 +10,7 @@ import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
 import EthLib.Consensus.Proofs.Containers.Attestation
 import EthLib.Consensus.Proofs.Containers.Builder
 import EthLib.Consensus.Proofs.Containers.SyncCommittee
-import EthLib.Consensus.Proofs.ForkChoice.Head
+import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
 
 /-!
 # Proofs: the data that the Beacon API hands a validator
@@ -1395,6 +1396,21 @@ theorem payloadAttestationDataResponse_eq_error_iff {config : Config} {store : S
     | some data =>
       obtain ⟨document, wrote⟩ := toApiJson_total data
       simp [versioned, apiJsonOr500, wrote, Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- From Gloas the payload attestation response gives code 500 on a tree or comparison error. -/
+theorem payloadAttestationDataResponse_internal_iff
+    -- The store, request slot and the two observations of the node.
+    {config : Config} {store : Store preset fork} {slot : Slot}
+    {payloadPresent blobDataAvailable : Bool} :
+    -- The response refuses with code 500 exactly when the fork is Gloas or later
+    (∃ error, payloadAttestationDataResponse config store slot payloadPresent blobDataAvailable =
+      .error error ∧ error.code = 500) ↔
+      -- And the viable tree fails or a comparison lacks a weight or a tiebreaker.
+      .glamsterdam ≤ fork ∧ ∃ fault, store.HeadFailure config fault := by
+  simp only [payloadAttestationDataResponse_eq_error_iff,
+    producePayloadAttestationData_internal_iff]
+  exact and_congr_right fun gloas =>
+    exists_congr fun _ => Store.getHead_eq_error_iff_of_gloas gloas
 
 /-- The aggregate response refuses exactly when the answer does, with the same error. -/
 theorem aggregateAttestationResponse_eq_error_iff

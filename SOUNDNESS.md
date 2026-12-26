@@ -12490,9 +12490,26 @@ The viable tree or the first comparison at the justified block decides: a deeper
 `getWeight_ok_iff_of_lt_gloas` (same file) states exactly when a weight is computed before Gloas.
 `Store.getCurrentSlot_ok_iff` (`Consensus/Proofs/ForkChoice/Store.lean`) states exactly when the store has a current slot: the store time is not before genesis and the slot duration is positive.
 The slot is then the time since genesis divided by the slot duration, rounded down.
-No theorem states exactly when `getHead` fails from Gloas.
+
+From Gloas, `getHead_ok_iff_of_gloas` and `getHead_eq_error_iff_of_gloas` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) apply to every store.
+The head computation first builds the viable tree and returns any error of that step.
+An empty tree gives the empty node of the justified block without a vote tally.
+Otherwise the walk starts at the pending node of that block.
+It succeeds exactly when every viable child it compares has a weight and a tiebreaker.
+
+`Store.HeadPath` (`Consensus/Proofs/ForkChoice/Head.lean`) follows the chosen child of each successful comparison while the rank falls.
+On an arbitrary list of nodes the walk can also fail when it lists the children or checks the rank of its choice.
+Building the viable tree already checks both at every node the walk can reach.
+At each such node EthLib checks the viable children in order, the weight before the tiebreaker of each child.
+`Store.HeadFailure` (same file) gives the tree error or the first error in that order.
+A later comparison can fail even if the first succeeds.
+For instance, a viable full child from the previous slot weighs zero.
+If the walk compares that child, its tiebreaker needs the entry for the payload timeliness votes (`getHead_eq_error_of_missing_payload_votes`, `Consensus/Proofs/ForkChoice/HeadTotality.lean`).
+
+The payload attestation data response gives code 500 exactly when the fork is Gloas or later and one of these errors occurs (`payloadAttestationDataResponse_internal_iff`, `Consensus/Proofs/BeaconApi/ValidatorData.lean`).
+
 `processSlots_ok_iff` (`Consensus/Proofs/Transition/StateTransition.lean`) reduces the success of `processSlots` to that of its slot steps, but no theorem states exactly which states make a slot step fail.
-So no theorem states exactly which stores make the two answers refuse with code 500.
+So for ordinary attestation data the condition for code 500 still depends on the success of those steps.
 `produceAttestationData_ne_internal_of_forwardReachable` (`Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) excludes code 500 from the attestation data answer on a store that the handlers build with a forward clock.
 It holds for every request.
 It takes two hypotheses on the store: its head, and the success of the empty slots from the state of the head up to the requested slot.

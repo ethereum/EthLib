@@ -11,6 +11,7 @@ import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.Ghost
+import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
@@ -19,7 +20,7 @@ import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
 The head of a store that the handlers build can be computed, before and from Gloas.
 
-Before Gloas, it also states exactly when the head of any store is computed.
+At every fork the proofs give exact conditions for the head of any store to succeed or fail.
 
 This is part of [#2060][issue].
 
@@ -844,6 +845,146 @@ theorem getHead_ok_iff_of_lt_gloas
       cases done : store.getHead config with
       | ok head => exact ⟨head, rfl⟩
       | error e => cases first.symm.trans ((fails e).mp done)
+
+/-! ## Exact conditions from Gloas -/
+
+/-- A path from a viable node stays among the viable nodes. -/
+private theorem HeadPath.mem {nodes : List ForkChoiceNode} {start last : ForkChoiceNode}
+    {tally : Except ForkChoiceError VoteTally} (path : store.HeadPath config tally nodes start last)
+    (viable : start ∈ nodes) : last ∈ nodes := by
+  induction path with
+  | here => exact viable
+  | step choice _ _ ih =>
+    obtain ⟨_, _, found, -⟩ := heaviestChild_eq choice
+    exact ih (mem_of_heaviestChild found choice).2
+
+/-- From Gloas, the first error of the tree or a reached weight or tiebreaker is the head error. -/
+theorem getHead_eq_error_iff_of_gloas (gloas : .glamsterdam ≤ fork) {e : ForkChoiceError} :
+    store.getHead config = .error e ↔ store.HeadFailure config e := by
+  unfold HeadFailure
+  cases tree : store.getFilteredNodeTree config with
+  | error fault => simp [getHead, tree, bind, Except.bind]
+  | ok nodes =>
+  simp only [reduceCtorEq, false_or, Except.ok.injEq, exists_eq_left']
+  by_cases empty : nodes = []
+  · subst nodes
+    simp [getHead_of_empty gloas tree]
+  have walk : store.getHead config = store.getHeadFrom config store.justifiedTally nodes
+      { root := store.justifiedCheckpoint.root } := by
+    simp [getHead, tree, empty, bind, Except.bind]
+  rw [walk, getHeadFrom_eq_error_iff, and_iff_right empty]
+  constructor
+  · rintro ⟨node, path, bad⟩
+    -- Filtering already read the children and checked the rank of every child.
+    have viable := path.mem (filterNodeTree_self tree empty)
+    obtain ⟨block, held⟩ := (filterNodeTree_mem tree node viable).2.1
+    obtain ⟨children, found⟩ := getNodeChildren_ok_of_known (status := node.payloadStatus) held
+    rcases bad with failed | ⟨child, choice, rank, -⟩
+    · rcases heaviestChild_eq_error_iff.mp failed with missing | keys
+      · cases found.symm.trans missing
+      exact ⟨node, path, keys⟩
+    · exact absurd (filterNodeTree_child_rank tree node viable found child
+        (mem_of_heaviestChild found choice).1) rank
+  · rintro ⟨node, path, keys⟩
+    exact ⟨node, path, .inl (heaviestChild_eq_error_iff.mpr (.inr keys))⟩
+
+/-- From Gloas only the viable children the walk compares need weights and tiebreakers. -/
+theorem getHead_ok_iff_of_gloas
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) :
+    -- A head exists exactly when the viable tree is computed,
+    (∃ head, store.getHead config = .ok head) ↔
+      ∃ nodes, store.getFilteredNodeTree config = .ok nodes ∧
+        -- And, unless the tree is empty, at each node the walk reaches,
+        (nodes ≠ [] → ∀ node, store.HeadPath config store.justifiedTally nodes
+          { root := store.justifiedCheckpoint.root } node →
+          -- Each viable child has both a weight and a tiebreaker.
+          ∀ children, store.getNodeChildren node = .ok children → ∀ c ∈ children, c ∈ nodes →
+            ∃ w t, store.getWeight config store.justifiedTally c = .ok w ∧
+              store.tiebreaker config c = .ok t) := by
+  constructor
+  · rintro ⟨head, got⟩
+    cases tree : store.getFilteredNodeTree config with
+    | error e => cases got.symm.trans ((getHead_eq_error_iff_of_gloas gloas).mpr (.inl tree))
+    | ok nodes =>
+    refine ⟨nodes, rfl, fun nonempty node path children found c mem viable => ?_⟩
+    -- If the map fails at this node, its first error is also the head error.
+    cases weighed : (children.filter (· ∈ nodes)).mapM (store.weighNode config store.justifiedTally)
+      with
+    | error e =>
+      have bad : store.HeadFailure config e :=
+        .inr ⟨nodes, tree, nonempty, node, path, children, found, mapM_weighNode_eq_error_iff.mp
+          weighed⟩
+      cases got.symm.trans ((getHead_eq_error_iff_of_gloas gloas).mpr bad)
+    | ok keys =>
+      obtain ⟨key, ok⟩ := mapM_ok_of_mem weighed c
+        (List.mem_filter.mpr ⟨mem, by simpa using viable⟩)
+      exact ⟨_, _, (weighNode_ok_iff.mp ok).2⟩
+  · rintro ⟨nodes, tree, each⟩
+    by_cases empty : nodes = []
+    · subst nodes
+      exact ⟨_, getHead_of_empty gloas tree⟩
+    cases got : store.getHead config with
+    | ok head => exact ⟨head, rfl⟩
+    | error e =>
+      rcases (getHead_eq_error_iff_of_gloas gloas).mp got with
+        failed | ⟨other, same, _, node, path, children, found, bad⟩
+      · cases tree.symm.trans failed
+      have eq := Except.ok.inj (same.symm.trans tree)
+      subst other
+      -- All the keys at this node exist, contradicting the failed map.
+      have failed := mapM_weighNode_eq_error_iff.mpr bad
+      obtain ⟨c, mem, fault⟩ := exists_mem_of_mapM_error failed
+      obtain ⟨inside, viable⟩ := List.mem_filter.mp mem
+      obtain ⟨w, t, weight, tie⟩ := each empty node path children found c inside
+        (of_decide_eq_true viable)
+      have key : store.weighNode config store.justifiedTally c =
+          .ok { node := c, weight := w, tiebreaker := t } :=
+        weighNode_ok_iff.mpr ⟨rfl, weight, tie⟩
+      cases key.symm.trans fault
+
+/-- A viable full child from the previous slot needs a timeliness entry for its tiebreaker. -/
+theorem getHead_eq_error_of_missing_payload_votes
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode}
+    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    -- The store computes the viable tree.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The full node of this block is viable.
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
+    -- The walk reaches its pending node, possibly after earlier successful comparisons.
+    (path : store.HeadPath config store.justifiedTally nodes
+      { root := store.justifiedCheckpoint.root } { root })
+    -- The store holds the block.
+    (found : store.blocks[root]? = some block)
+    -- Its next slot fits.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- That slot is the current slot.
+    (current : store.getCurrentSlot config = .ok next)
+    -- The store lacks the entry for the block's timeliness votes.
+    (missing : (store.payloadTimelinessVote gloas)[root]? = none) :
+    -- The full node weighs zero but its tiebreaker gives the head error.
+    store.getHead config = .error (.unknownPayloadVotes root) := by
+  have verified := isPayloadVerified_of_mem_getFilteredNodeTree gloas tree fullIn
+  have extend := shouldExtendPayload_of_unknown_timeliness found nextOk current verified missing
+  have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk
+    current (by decide)
+  have fullDecision := isPreviousSlotPayloadDecision_of_previous (status := .full) found nextOk
+    current (by decide)
+  -- The empty node, if viable, comes first and needs no votes.
+  have first : store.weighNode config store.justifiedTally { root, payloadStatus := .empty } =
+      .ok { node := { root, payloadStatus := .empty }, weight := 0, tiebreaker := 1 } :=
+    weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas emptyDecision, by
+      simp [tiebreaker, gloas, getPayloadStatusTiebreaker, emptyDecision, bind, Except.bind,
+        pure, Except.pure]⟩
+  have full : store.weighNode config store.justifiedTally { root, payloadStatus := .full } =
+      .error (.unknownPayloadVotes root) := by
+    simp [weighNode, getWeight_of_payloadDecision gloas fullDecision, tiebreaker, gloas,
+      getPayloadStatusTiebreaker, fullDecision, extend, bind, Except.bind]
+  refine (getHead_eq_error_iff_of_gloas gloas).mpr (.inr ⟨nodes, tree, List.ne_nil_of_mem fullIn,
+    _, path, _, getNodeChildren_of_pending gloas rfl, mapM_weighNode_eq_error_iff.mp ?_⟩)
+  by_cases emptyIn : ({ root, payloadStatus := .empty } : ForkChoiceNode) ∈ nodes <;>
+    simp [verified, emptyIn, fullIn, first, full, bind, Except.bind]
 
 /-! ## From Gloas: the payload decisions and the tiebreaker -/
 
