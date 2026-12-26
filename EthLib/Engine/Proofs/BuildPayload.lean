@@ -145,7 +145,8 @@ theorem buildPayload_fields
   exact ⟨toNat_ofNat_timestamp attributes.timestamp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, parent,
     hP, hHash, rfl, rfl⟩
 
-/-- The requests of a successful build pass the check of the payload request at their fork. -/
+/-- The requests of a successful build have the shape that `engine_getPayload` checks at its fork.
+-/
 theorem requestsFitFork_of_buildPayload
     (h : buildPayload chain attributes choices transactions = .ok built) :
     requestsFitFork fork built.requests = true := by

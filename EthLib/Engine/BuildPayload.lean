@@ -20,13 +20,12 @@ Sources, at commit `074c220` of execution-apis:
 - [Payload building][build]: the build
 - [`engine_forkchoiceUpdatedV4`][fcu4]: the target gas limit
 - [`engine_getPayloadV2`][v2]: the value
-- [Cancun][v3], [Prague][v4] and [Osaka][v5]: the blobs bundle
+- [`BlobsBundleV1`][bundle1] and [`BlobsBundleV2`][bundle2]: the blobs bundle
 
 [build]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-building
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadv2
-[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getpayloadv3
-[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#engine_getpayloadv4
-[v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getpayloadv5
+[bundle1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#blobsbundlev1
+[bundle2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#blobsbundlev2
 [fcu4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
 -/
 
@@ -59,7 +58,10 @@ structure BuildChoices where
   extraData : ByteArray
   /-- The target gas limit, which counts only before Glamsterdam. -/
   targetGasLimit : UInt64
-  /-- The sidecars for the node to serve with the payload, in transaction order. -/
+  /-- The sidecars for the node to serve with the payload, in transaction order.
+
+  The node checks them only when it serves the payload from version 3, where a mismatch fails.
+  -/
   bundle : BlobsBundle := { blobs := [], commitments := [], proofs := [] }
 
 /-- The target gas limit: that of the attributes from Glamsterdam, else the builder's. -/

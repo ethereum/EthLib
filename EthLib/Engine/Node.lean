@@ -19,6 +19,7 @@ Sources, at commit `074c220` of execution-apis:
 - the method [`engine_newPayloadV1`][new] of Paris
 - the method [`engine_forkchoiceUpdatedV1`][fcu] of Paris
 - the method [`engine_getPayloadV1`][get] of Paris
+- the method [`engine_getPayloadV3`][get3] of Cancun, whose bundle the builds keep
 - the [payload building][building] of Paris, which the builds follow
 - the method [`engine_forkchoiceUpdatedV4`][fcu4] of Amsterdam, whose custody set the node adopts
 
@@ -30,6 +31,7 @@ At that commit the EIP is in Last Call, so its text may still change.
 [new]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_newpayloadv1
 [fcu]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1
 [get]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_getpayloadv1
+[get3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getpayloadv3
 [building]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-building
 [fcu4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
 [eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
@@ -401,9 +403,11 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
         match buildPayloadOnChain (node.chainAt state.headBlockHash post) version decoded choices
             transactions with
         | .ok ⟨fork, built⟩ =>
-          -- `engine_getPayloadV3`, steps 2 to 4, and later versions check the bundle on retrieval.
+          -- From `engine_getPayloadV3`, steps 2 to 4 require a matching bundle.
           --
-          -- Step 5 of version 3 recommends no override without a heuristic.
+          -- The node checks it on retrieval.
+          --
+          -- Step 5 of that version recommends no override without a heuristic.
           let stored : StoredPayload :=
             { fork, built, bundle := choices.bundle, shouldOverrideBuilder := false }
           { node with builds := (id, stored) :: node.builds }

@@ -10976,14 +10976,17 @@ The update stores a build at every fork.
 
 The node stores the bundle that the builder supplies with its transactions.
 The bundle defaults to empty, and the builder of the Python export still supplies no transactions.
+For a fresh ID, `payloadStore_of_buildPayloadOnChain` (`Proofs/Node/Proposal.lean`) shows that a successful build on the known valid head of the update is stored with that bundle.
 From version 3, the node checks the bundle when it serves the payload.
-For a fresh ID, `getPayloadStep_of_buildPayloadOnChain` (`Proofs/Node/Proposal.lean`) gives the response from version 3 for a successful build on the known valid head of the update.
+`getPayloadStep_of_buildPayloadOnChain` (same file) gives that response.
 The requested version must accept the fork, the block must have a payload form and its value must fit in 256 bits.
 The build itself gives requests that fit the fork (`requestsFitFork_of_buildPayload`, `Proofs/BuildPayload.lean`).
 If the bundle passes the count, hash and KZG checks with the supplied setup, the node returns that exact bundle.
-The commitments hash to the versioned hashes in transaction order, with one commitment per blob.
-Versions 3 and 4 return one proof per blob, and from version 5 each blob has 128 cell proofs.
+`getPayload_bundle` and the proof count lemmas then give the hash order and the counts of that bundle.
 If a check fails, the request returns the corresponding bundle error and leaves the build in place.
+The source requires the node to return a matching bundle, while EthLib leaves the bundle to the builder and checks it only on retrieval.
+No theorem shows that a builder's bundle passes the check.
+A builder whose bundle does not match its transactions gets the error for that ID.
 
 `newPayloadStep_of_getPayloadStep` (`Proofs/Node/Proposal.lean`) composes the update, the request for its payload ID and `engine_newPayload` into one `VALID` answer, with the payload's own hash.
 The payload sits on the head of the update, and carries the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot of its attributes.

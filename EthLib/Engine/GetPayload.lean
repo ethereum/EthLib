@@ -56,7 +56,7 @@ structure StoredPayload where
   fork : Fork
   /-- The block of the build, with its requests and its value. -/
   built : BuiltPayload fork
-  /-- The blobs of the network forms of the block's blob transactions. -/
+  /-- The bundle that the builder supplied, checked against the block from version 3. -/
   bundle : BlobsBundle
   /-- Whether the builder recommends its payload over an external builder's. -/
   shouldOverrideBuilder : Bool

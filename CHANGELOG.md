@@ -7794,6 +7794,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, an Engine node stores the builder's blobs, commitments and proofs with the first build under a payload ID ([#7382](https://github.com/ethereum/EthLib/pull/7382)).
+  `BuildChoices` (`Engine/BuildPayload.lean`) gains a `bundle` field that defaults to an empty bundle.
+  Use named fields or pass a fourth argument to the constructor, and add a fourth field to positional patterns.
+  `BlobsBundle` moves from `Engine/GetPayload.lean` to `Engine/BuildPayload.lean` and remains available through the original import.
+  `Node.payloadStore_of_buildPayloadOnChain` (new, `Engine/Proofs/Node/Proposal.lean`) shows that a fresh ID holds the build with the builder's bundle.
+  `Node.getPayloadStep_of_buildPayloadOnChain` (new, same file) gives, from version 3, that exact bundle or its validation error, for a version that accepts the fork, a payload form and a value under 2^256.
+  The build's requests pass the check for their fork (`requestsFitFork_of_buildPayload`, new, `Engine/Proofs/BuildPayload.lean`).
+
 - In Lean, the theorems on served columns take a run that may remove invalid payloads ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
   `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) replace the theorems of the same suffix on `Store.ReachableWithSources`.
   Call them on `reached.reachableWithSourcesAndRemovals` for a run with allowed sources.
@@ -7801,14 +7809,6 @@ Not yet released.
 
 - `accountRangeOfState_ok` (`Execution/Proofs/Network/SnapServing.lean`) takes the state explicitly and no longer assumes that it has a root ([#7364](https://github.com/ethereum/EthLib/pull/7364)).
   Drop the root argument from callers.
-
-- In Lean, an Engine node stores the builder's blobs, commitments and proofs with the first build under a payload ID.
-  `BuildChoices` (`Engine/BuildPayload.lean`) gains a `bundle` field that defaults to an empty bundle.
-  Use named fields or pass a fourth argument to the constructor, and add a fourth field to positional patterns.
-  `BlobsBundle` moves from `Engine/GetPayload.lean` to `Engine/BuildPayload.lean` and remains available through the original import.
-  `Node.getPayloadStep_of_buildPayloadOnChain` (new, `Engine/Proofs/Node/Proposal.lean`) gives the ordered bundle or its validation error from version 3, for a fresh ID and a build that fits the response.
-  Versions 3 and 4 return one proof per blob and version 5 returns 128 cell proofs per blob.
-  The build's requests pass the check for their fork (`requestsFitFork_of_buildPayload`, new, `Engine/Proofs/BuildPayload.lean`).
 
 - `eth_feeHistory` selects each reward at the integer gas threshold of its percentile ([#7354](https://github.com/ethereum/EthLib/pull/7354)).
   For the gas `G` of the receipts and a percentile `p`, the threshold is `G * p / 100` in binary64 arithmetic, truncated (`Percentile.gasThreshold`, new, `Execution/Rpc/Fees.lean`).

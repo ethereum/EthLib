@@ -304,7 +304,56 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
   · rw [hChain]
     exact hbuild
 
-/-- A fresh build serves its builder's bundle in order or reports its exact validation error. -/
+/-- A fresh ID holds the build on the head of the update, with the bundle of the same builder call.
+-/
+theorem payloadStore_of_buildPayloadOnChain
+    -- The update, its decoded input and the state after the head.
+    {builder : Builder} {status : PayloadStatus} {pid : PayloadId} {next : Node}
+    {state : ForkchoiceState} {j : Lean.Json} {decoded : Σ f, PayloadAttributes f}
+    {post : Execution.State.State} {fork : Fork} {built : BuiltPayload fork}
+    -- The update answers an ID and leaves the node at `next`.
+    (step : node.forkchoiceUpdatedBuildStep builder version params =
+      (.ok { payloadStatus := status, payloadId := some pid }, next))
+    -- No earlier build holds the ID.
+    (fresh : node.builds.lookup pid = none)
+    -- The request gives the head and attributes.
+    (request : forkchoiceUpdatedParams version params = .ok (state, some j))
+    -- The version decodes those attributes.
+    (attrs : payloadAttributesOfVersion version j = .ok decoded)
+    -- The updated node knows the state after the head.
+    (head : next.validPostState state.headBlockHash = some post)
+    -- The builder's choices and transactions give this block on the chain of that head.
+    (build : buildPayloadOnChain (next.chainAt state.headBlockHash post) version decoded
+      (builder decoded).1 (builder decoded).2 = .ok ⟨fork, built⟩) :
+    -- The ID holds the block, the builder's bundle and no override of an external builder.
+    next.payloadStore pid = some
+      { fork, built, bundle := (builder decoded).1.bundle, shouldOverrideBuilder := false } := by
+  -- Storing the build preserves the head's chain and state.
+  obtain ⟨blocks, config, _⟩ := forkchoiceUpdatedBuildStep_keeps node builder version params
+  simp only [step] at blocks config
+  let mid := (node.forkchoiceUpdatedStep version params).2
+  have update : node.forkchoiceUpdatedStep version params =
+      (.ok { payloadStatus := status, payloadId := some pid }, mid) := by
+    refine Prod.ext ?_ rfl
+    rw [← forkchoiceUpdatedBuildStep_answer _ builder, step]
+  have put : mid.storeBuild builder version params pid = next := by
+    rw [forkchoiceUpdatedBuildStep, update] at step
+    exact congrArg Prod.snd step
+  -- The update alone keeps the builds, so the ID is still fresh when storage begins.
+  have miss : mid.builds.lookup pid = none := by
+    rw [show mid.builds = node.builds from forkchoiceUpdatedStep_builds node version params]
+    exact fresh
+  have postState : mid.validPostState state.headBlockHash = some post := by
+    simpa only [validPostState, blocks] using head
+  have chain : next.chainAt state.headBlockHash post = mid.chainAt state.headBlockHash post := by
+    simp only [chainAt, recentTo, payloadTree, blocks, config, mid]
+  rw [chain] at build
+  rw [← put]
+  simp [storeBuild, miss, request, attrs, postState, build, payloadStore]
+
+/-- From version 3, a fresh build serves its builder's bundle or reports its validation error.
+
+The bundle lemmas of the method then give the hash order, the counts and the KZG check. -/
 theorem getPayloadStep_of_buildPayloadOnChain
     -- The update, its decoded input and the state after the head.
     {builder : Builder} {status : PayloadStatus} {pid : PayloadId} {next : Node}
@@ -317,7 +366,7 @@ theorem getPayloadStep_of_buildPayloadOnChain
     (step : node.forkchoiceUpdatedBuildStep builder version params =
       (.ok { payloadStatus := status, payloadId := some pid }, next))
     -- No earlier build holds the ID.
-    (fresh : node.payloadStore pid = none)
+    (fresh : node.builds.lookup pid = none)
     -- The request gives the head and attributes.
     (request : forkchoiceUpdatedParams version params = .ok (state, some j))
     -- The version decodes those attributes.
@@ -335,53 +384,19 @@ theorem getPayloadStep_of_buildPayloadOnChain
     (value : built.blockValue < 2 ^ 256)
     -- The block has a payload form.
     (form : payloadOfBlock built.block = some payload) :
-    -- The ID holds the block together with the bundle from the same builder call.
+    -- The stored build carries the bundle from the same builder call.
     let bundle := (builder decoded).1.bundle
     let stored : StoredPayload := { fork, built, bundle, shouldOverrideBuilder := false }
-    next.payloadStore pid = some stored ∧
-      -- The bundle check uses the versioned hashes of the built block.
-      match validateBlobs setup fork built.block.blobVersionedHashes
-          bundle.blobs bundle.commitments bundle.proofs with
-      -- A bad count, hash or proof gives the same error and leaves the node unchanged.
-      | .error e => next.getPayloadStep setup getVersion pid = (.error (.bundle e), next)
-      | .ok () =>
-        -- The request returns the exact build and its payload without changing the node.
-        next.getPayloadStep setup getVersion pid = (.ok { stored, payload }, next) ∧
-        -- The commitments hash to the versioned hashes in transaction order.
-        bundle.commitments.map kzgCommitmentToVersionedHash = built.block.blobVersionedHashes ∧
-        -- There is one commitment per blob.
-        bundle.commitments.length = bundle.blobs.length ∧
-        -- Versions 3 and 4 have one proof per blob.
-        --
-        -- From version 5 each blob has 128 cell proofs.
-        bundle.proofs.length = if 5 ≤ getVersion then
-          Cryptography.Kzg.Constants.CELLS_PER_EXT_BLOB * bundle.blobs.length
-        else bundle.blobs.length := by
+    -- The bundle check uses the versioned hashes of the built block.
+    match validateBlobs setup fork built.block.blobVersionedHashes
+        bundle.blobs bundle.commitments bundle.proofs with
+    -- A bad count, hash or proof gives the same error and leaves the node unchanged.
+    | .error e => next.getPayloadStep setup getVersion pid = (.error (.bundle e), next)
+    -- Otherwise the request returns the exact build and its payload without changing the node.
+    | .ok () => next.getPayloadStep setup getVersion pid = (.ok { stored, payload }, next) := by
   intro bundle stored
-  have saved : next.payloadStore pid = some stored := by
-    -- Storing the build preserves the head's chain and state.
-    obtain ⟨blocks, config, _⟩ := forkchoiceUpdatedBuildStep_keeps node builder version params
-    simp only [step] at blocks config
-    let mid := (node.forkchoiceUpdatedStep version params).2
-    have update : node.forkchoiceUpdatedStep version params =
-        (.ok { payloadStatus := status, payloadId := some pid }, mid) := by
-      refine Prod.ext ?_ rfl
-      rw [← forkchoiceUpdatedBuildStep_answer _ builder, step]
-    have put : mid.storeBuild builder version params pid = next := by
-      rw [forkchoiceUpdatedBuildStep, update] at step
-      exact congrArg Prod.snd step
-    -- The update alone keeps the builds, so the ID is still fresh when storage begins.
-    have miss : mid.builds.lookup pid = none := by
-      rw [show mid.builds = node.builds from forkchoiceUpdatedStep_builds node version params]
-      exact fresh
-    have postState : mid.validPostState state.headBlockHash = some post := by
-      simpa only [validPostState, blocks] using head
-    have chain : next.chainAt state.headBlockHash post = mid.chainAt state.headBlockHash post := by
-      simp only [chainAt, recentTo, payloadTree, blocks, config, mid]
-    rw [chain] at build
-    rw [← put]
-    simp [storeBuild, miss, request, attrs, postState, build, payloadStore, stored, bundle]
-  refine ⟨saved, ?_⟩
+  have saved : next.payloadStore pid = some stored :=
+    payloadStore_of_buildPayloadOnChain step fresh request attrs head build
   -- The successful build fixes the active fork and the shape of the requests.
   obtain ⟨_, _, _, _, _, _, builtOk⟩ := buildPayload_of_buildPayloadOnChain build
   have active : next.config.activeFork built.block.header.number
@@ -401,15 +416,9 @@ theorem getPayloadStep_of_buildPayloadOnChain
     exact Prod.ext (getPayload_eq_error_of_validateBlobs_eq_error saved active accepts requests
       value form header withBlobs check) rfl
   | ok u =>
-    have get : getPayload next.config setup next.payloadStore getVersion pid =
-        .ok { stored, payload } := by
-      simp [getPayload, saved, stored, active, accepts, requests, value, form, header,
-        withBlobs, check, bind, Except.bind, Except.mapError, pure, Except.pure]
-    obtain ⟨hashes, count, _⟩ := getPayload_bundle get withBlobs
-    refine ⟨Prod.ext get rfl, hashes, count, ?_⟩
-    split
-    · exact getPayload_cell_proof_count get ‹_›
-    · exact getPayload_blob_proof_count get withBlobs (by omega)
+    refine Prod.ext ?_ rfl
+    simp [getPayloadStep_eq, getPayload, saved, stored, active, accepts, requests, value, form,
+      header, withBlobs, check, bind, Except.bind, Except.mapError, pure, Except.pure]
 
 /-- An update that applies a head has a chain that passes the terminal block check. -/
 private theorem chainPassesTerminalCheck_of_forkchoiceUpdated
