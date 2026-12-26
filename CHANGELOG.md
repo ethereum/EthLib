@@ -7500,7 +7500,7 @@ Not yet released.
 
 - In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes answer against the nodes that a peer can read at the requested root ([#7393](https://github.com/ethereum/EthLib/pull/7393)).
   `TrieNodeSource` (new, same file) holds those nodes, and `trieNodesWanted` (new, same file) gives the nodes of a request in order, or none if one is missing.
-  Without the state or a requested node, only the empty reply passes (`servesTrieNodes_none` and `servesTrieNodes_missing`, new, `Execution/Proofs/Network/Snap.lean`).
+  Without the state or a requested node, only the empty reply passes (`servesTrieNodes_none`, `servesTrieNodes_missing` and `trieNodesWanted_eq_none_iff`, new, `Execution/Proofs/Network/Snap.lean`).
   Otherwise an answer passes exactly when it starts the wanted nodes and holds one if any is wanted (`servesTrieNodes_of_some`, `servesTrieNodes_wanted` and `servesTrieNodes_nil_of_some`, new, same file).
   The wanted nodes are one per requested path (`length_trieNodesWanted` and `eq_nil_of_trieNodesWanted`, new, same file), so every such answer passes the requester's count check (`trieNodesAnswer_of_servesTrieNodes`, new, same file).
 

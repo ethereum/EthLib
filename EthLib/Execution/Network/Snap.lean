@@ -686,11 +686,9 @@ def servesCodes (stored : Hash32 → Option ByteArray) (hashes : List Hash32)
 
 [GetTrieNodes (0x06)][get] requires the nodes in the order of the request.
 
-Without the state of the root or of any requested account path, the answer must be empty.
+Without the state of the root or of a requested account path, the answer must be empty.
 
 [TrieNodes (0x07)][nodes] allows fewer nodes than requested.
-
-snap/2 removes both messages, so the source is snap/1.
 
 [get]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06
 [nodes]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#trienodes-0x07
@@ -719,7 +717,7 @@ def trieNodesWanted (source : TrieNodeSource) : List PathGroup → Option (List 
     let nodes ← slots.mapM read
     return nodes ++ (← trieNodesWanted source rest)
 
-/-- Whether the nodes of a TrieNodes answer follow GetTrieNodes, given the nodes at the root. -/
+/-- Whether a TrieNodes answer follows GetTrieNodes, given the nodes at the root, if held. -/
 def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
     (nodes : List ByteArray) : Bool :=
   -- The rule judges one answer, so it cannot ask that the node always answers.
@@ -728,13 +726,15 @@ def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
   --
   -- EthLib's reading: an account node path and the account of a storage group are account paths.
   --
-  -- The caller is expected to ask only for existing nodes.
-  --
-  -- EthLib's reading: a node that the peer cannot read counts as missing, at either trie.
+  -- The source expects the caller to ask only for existing nodes, and says no more of the others.
   match held.bind (trieNodesWanted · groups) with
-  -- Without the state or a requested node, the node must send the empty reply.
+  -- Without the state or a requested account path, the node must send the empty reply.
   --
-  -- EthLib's reading: the source says any account path, so this holds past the soft limit too.
+  -- EthLib's reading: one missing account path is enough, even one past the soft limit.
+  --
+  -- EthLib's reading: a storage node that the peer cannot read counts as missing state too.
+  --
+  -- That goes beyond the source, which leaves such a request open.
   | none => nodes.isEmpty
   | some wanted =>
     -- The nodes carry no paths, so a shorter answer is the wanted nodes up to some point.

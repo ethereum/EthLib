@@ -5737,11 +5737,13 @@ The source leaves these points open, and the check takes one reading of each.
 
 On the serving side, `servesTrieNodes` (`Execution/Network/Snap.lean`) takes the nodes that the peer can read at the requested state root.
 Nothing ties that lookup to a trie under the root, and the rule does not check the bytes of the nodes against it.
-[GetTrieNodes](https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06) expects the requester to ask only for existing nodes, and leaves a missing one open.
-EthLib's reading: a node that the peer cannot read counts as missing state, in the account trie and in a storage trie.
-Without the state or any requested node, only the empty reply passes, even for a node after the soft limit (`servesTrieNodes_none`, `servesTrieNodes_missing`, `Execution/Proofs/Network/Snap.lean`).
-With every node, an answer passes exactly when it starts the wanted nodes in request order and holds one when any is wanted (`servesTrieNodes_of_some`, same file).
-The wanted nodes pass, and only an empty request wants none (`servesTrieNodes_wanted`, `eq_nil_of_trieNodesWanted`, same file).
+[GetTrieNodes](https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06) requires the empty reply when the peer lacks the state or a requested account path, and expects the requester to ask only for existing nodes.
+EthLib reads one missing account path as enough, even one past the soft limit.
+The source leaves a missing storage node open, and EthLib's reading goes beyond it: the peer then lacks state too.
+Without the state or a requested node, only the empty reply passes (`servesTrieNodes_none`, `servesTrieNodes_missing` and `trieNodesWanted_eq_none_iff`, `Execution/Proofs/Network/Snap.lean`).
+With every node, an answer passes exactly when it starts the wanted nodes in request order and holds one when one is wanted (`servesTrieNodes_of_some`, same file).
+The wanted nodes pass, and the empty reply fails for a nonempty request (`servesTrieNodes_wanted` and `servesTrieNodes_nil_of_some`, same file).
+The wanted nodes are one per requested path, so only an empty request wants none (`length_trieNodesWanted` and `eq_nil_of_trieNodesWanted`, same file).
 Each such answer passes the count check (`trieNodesAnswer_of_servesTrieNodes`, same file).
 
 `checkCellsResponse_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`) states that a Cells answer of eth/72 passes exactly when it repeats the request ID and its cells pass `checkCells` (`Execution/Network/Cells.lean`).

@@ -561,6 +561,44 @@ theorem length_trieNodesWanted {source : TrieNodeSource} {groups : List PathGrou
         subst wanted
         simp [nodeCount, ih more, mapM_some_length read?]
 
+/-- A map in `Option` fails exactly when it fails on some input. -/
+private theorem mapM_eq_none_iff {α β : Type} {f : α → Option β} {xs : List α} :
+    xs.mapM f = none ↔ ∃ x ∈ xs, f x = none := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    cases hx : f x with
+    | none => simp [List.mapM_cons, hx]
+    | some y => cases hl : xs.mapM f <;> simp_all [List.mapM_cons]
+
+/-- The peer lacks a wanted node exactly when one group misses its node or a storage node. -/
+theorem trieNodesWanted_eq_none_iff {source : TrieNodeSource} {groups : List PathGroup} :
+    -- The peer lacks a wanted node.
+    trieNodesWanted source groups = none ↔
+      -- Some group of the request misses a node.
+      ∃ group ∈ groups, match group with
+        -- An account node that the peer cannot read.
+        | .account path => source.account path = none
+        -- An account without its storage trie, or a storage node that the peer cannot read.
+        | .storage account slots _ =>
+          ∀ read, source.storage account = some read → ∃ slot ∈ slots, read slot = none := by
+  induction groups with
+  | nil => simp [trieNodesWanted]
+  | cons group rest ih =>
+    simp only [List.mem_cons, exists_eq_or_imp]
+    rw [← ih]
+    cases group with
+    | account path =>
+      cases found : source.account path <;> cases more : trieNodesWanted source rest <;>
+        simp [trieNodesWanted, found, more]
+    | storage account slots nonempty =>
+      cases found : source.storage account with
+      | none => simp [trieNodesWanted, found]
+      | some read =>
+        have missing := (mapM_eq_none_iff (f := read) (xs := slots)).symm
+        cases read? : slots.mapM read <;> cases more : trieNodesWanted source rest <;>
+          simp [trieNodesWanted, found, read?, more, missing]
+
 /-- Only an empty request wants no node, since each group asks for at least one. -/
 theorem eq_nil_of_trieNodesWanted {source : TrieNodeSource} {groups : List PathGroup}
     (h : trieNodesWanted source groups = some []) : groups = [] := by
@@ -579,7 +617,7 @@ theorem servesTrieNodes_none (groups : List PathGroup) (nodes : List ByteArray) 
     servesTrieNodes none groups nodes = true ↔ nodes = [] := by
   simp [servesTrieNodes]
 
-/-- A missing requested node rules out even a prefix from the paths before it. -/
+/-- Without every wanted node, only the empty reply follows the rule. -/
 theorem servesTrieNodes_missing {source : TrieNodeSource} {groups : List PathGroup}
     (missing : trieNodesWanted source groups = none) (nodes : List ByteArray) :
     servesTrieNodes (some source) groups nodes = true ↔ nodes = [] := by
@@ -691,17 +729,6 @@ theorem rangesPrefix_self {α : Type} [DecidableEq α] :
   | [] => rfl
   | [range] => by simp [rangesPrefix]
   | range :: next :: ranges => by simp [rangesPrefix, rangesPrefix_self (next :: ranges)]
-
-/-- The accounts read through `mapM` fail exactly when one of them is missing. -/
-private theorem mapM_eq_none_iff {slotsOf : Hash32 → Option (List (RangeEntry ByteArray))}
-    {accounts : List Hash32} :
-    accounts.mapM slotsOf = none ↔ ∃ account ∈ accounts, slotsOf account = none := by
-  induction accounts with
-  | nil => simp
-  | cons a l ih =>
-    cases ha : slotsOf a with
-    | none => simp [List.mapM_cons, ha]
-    | some full => cases hl : l.mapM slotsOf <;> simp_all [List.mapM_cons]
 
 /-- The accounts read through `mapM` keep their number. -/
 private theorem length_of_mapM_eq_some {slotsOf : Hash32 → Option (List (RangeEntry ByteArray))}
