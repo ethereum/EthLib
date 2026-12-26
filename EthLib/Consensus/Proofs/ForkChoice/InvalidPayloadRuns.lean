@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.Optimistic
+import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
@@ -77,6 +78,70 @@ inductive ReachableWithInvalidPayloads (config : Config) (anchorState : BeaconSt
       store.onInvalidPayload block latestValidHash = .ok after →
       ReachableWithInvalidPayloads config anchorState anchorBlock after
 
+/-- The handlers use allowed sources for each data check and may remove invalid payloads.
+
+At Fulu the block handler checks the sampled columns ([EIP-7594][das]).
+
+From Gloas the envelope handler checks them against the bid ([EIP-7732][bid]).
+
+[das]: https://eips.ethereum.org/EIPS/eip-7594#specification
+[bid]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
+-/
+inductive ReachableWithSourcesAndRemovals (config : Config)
+    (allowed : BlockSources preset fork → Prop)
+    (anchorState : BeaconState preset fork) (anchorBlock : BeaconBlock preset fork) :
+    Store preset fork → Prop where
+  /-- The store built from the anchor. -/
+  | anchor {store : Store preset fork} :
+    getForkchoiceStore config anchorState anchorBlock = .ok store →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store
+  /-- The store after a tick. -/
+  | tick {store after : Store preset fork} {timeMs : UInt64} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      store.onTick config timeMs = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+  /-- The store after a signed block. -/
+  | block {store after : Store preset fork} {checks : SignatureChecks}
+      {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      -- From Gloas only the envelope handler checks the columns.
+      (fork < .glamsterdam → allowed sources) →
+      store.onBlock config checks sources signed = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+  /-- The store after an attestation, from the wire or from a block. -/
+  | attestation {store after : Store preset fork} {checks : SignatureChecks}
+      {attestation : Attestation preset fork} {isFromBlock : Bool} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      store.onAttestation config checks attestation isFromBlock = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+  /-- The store after an attester slashing. -/
+  | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}
+      {slashing : AttesterSlashing preset fork} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      store.onAttesterSlashing config checks slashing = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+  /-- From Gloas, the store after a vote of a member of the payload committee. -/
+  | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
+      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+  /-- From Gloas, the store after a signed envelope. -/
+  | envelope {store after : Store preset fork} {checks : SignatureChecks}
+      {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+      {signed : SignedExecutionPayloadEnvelope preset fork} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      -- The node takes the columns of the payload from these sources.
+      allowed sources →
+      store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+  /-- The store after removing an invalid payload and its descendants. -/
+  | invalidPayload {store after : Store preset fork} {block : BeaconBlock preset fork}
+      {latestValidHash : Option Hash32} :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store →
+      store.onInvalidPayload block latestValidHash = .ok after →
+      ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock after
+
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork} {store after : Store preset fork}
 
@@ -93,6 +158,35 @@ theorem Reachable.reachableWithInvalidPayloads
   | payloadAttestation _ voted ih => exact .payloadAttestation ih voted
   | envelope _ accepted ih => exact .envelope ih accepted
 
+variable {allowed : BlockSources preset fork → Prop}
+
+/-- A run with allowed sources and no removals is a run that permits removals. -/
+theorem ReachableWithSources.withRemovals
+    (reached : ReachableWithSources config allowed anchorState anchorBlock store) :
+    ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store := by
+  induction reached with
+  | anchor made => exact .anchor made
+  | tick _ ticked ih => exact ih.tick ticked
+  | block _ allow added ih => exact ih.block allow added
+  | attestation _ attested ih => exact ih.attestation attested
+  | attesterSlashing _ slashed ih => exact ih.attesterSlashing slashed
+  | payloadAttestation _ voted ih => exact ih.payloadAttestation voted
+  | envelope _ allow accepted ih => exact ih.envelope allow accepted
+
+/-- Forget the restriction on sources and keep every handler step, including removals. -/
+theorem ReachableWithSourcesAndRemovals.reachableWithInvalidPayloads
+    (reached : ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store) :
+    ReachableWithInvalidPayloads config anchorState anchorBlock store := by
+  induction reached with
+  | anchor made => exact .anchor made
+  | tick _ ticked ih => exact ih.tick ticked
+  | block _ _ added ih => exact ih.block added
+  | attestation _ attested ih => exact ih.attestation attested
+  | attesterSlashing _ slashed ih => exact ih.attesterSlashing slashed
+  | payloadAttestation _ voted ih => exact ih.payloadAttestation voted
+  | envelope _ _ accepted ih => exact ih.envelope accepted
+  | invalidPayload _ removed ih => exact ih.invalidPayload removed
+
 /-- The state of a block sits at its slot, and has its header but for the state root. -/
 private def BlockStateAgrees (block : BeaconBlock preset fork)
     (state : BeaconState preset fork) : Prop :=
@@ -102,7 +196,8 @@ private def BlockStateAgrees (block : BeaconBlock preset fork)
     SszType.hashTreeRoot block.body = .ok state.latestBlockHeader.bodyRoot
 
 /-- The facts of each root, with the header agreement when the anchor state agrees. -/
-private structure RootSound (anchored : Prop) (store : Store preset fork) : Prop where
+private structure RootSound (anchorBlock : BeaconBlock preset fork) (anchored : Prop)
+    (store : Store preset fork) : Prop where
   /-- The store keeps a state exactly at the roots where it keeps a block. -/
   keys : ∀ root, store.blockStates.contains root = store.blocks.contains root
   /-- Each kept block sits at its own root, with a state of the state root that it names. -/
@@ -110,12 +205,16 @@ private structure RootSound (anchored : Prop) (store : Store preset fork) : Prop
     store.blocks[root]? = some block →
     ∃ state : BeaconState preset fork, store.blockStates[root]? = some state ∧
       SszType.hashTreeRoot block = .ok root ∧ SszType.hashTreeRoot state = .ok block.stateRoot ∧
-      (anchored → BlockStateAgrees block state)
+      (anchored → BlockStateAgrees block state) ∧
+      -- Each block after the anchor enters with its own bid in its state.
+      (block ≠ anchorBlock → ∀ gloas : .glamsterdam ≤ fork,
+        state.latestExecutionPayloadBid gloas =
+          (block.body.signedExecutionPayloadBid gloas).message)
 
 /-- The store built from the anchor keeps the facts of each root. -/
 private theorem rootSound_anchor
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
-    RootSound (BlockStateAgrees anchorBlock anchorState) store := by
+    RootSound anchorBlock (BlockStateAgrees anchorBlock anchorState) store := by
   have reachable : Reachable config anchorState anchorBlock store := .anchor made
   refine ⟨fun root => ?_, fun root block found => ?_⟩
   · cases heldState : store.blockStates[root]? with
@@ -131,13 +230,14 @@ private theorem rootSound_anchor
       simp [Std.TreeMap.contains_eq_isSome_getElem?, heldState, held]
   · obtain ⟨state, heldState, -⟩ := reachable.blockStatesFromParents found
     refine ⟨state, heldState, reachable.root found,
-      reachable.blockState_root found heldState, fun agrees => ?_⟩
+      reachable.blockState_root found heldState, fun agrees => ?_,
+      reachable.blockState_latestBid found heldState⟩
     obtain ⟨anchorSlot, anchorHeader⟩ := agrees
     exact reachable.blockState_latestBlockHeader anchorSlot.symm anchorHeader found heldState
 
 /-- A step that keeps the blocks and their states keeps the facts of each root. -/
-private theorem RootSound.of_quiet {anchored : Prop} (sound : RootSound anchored store)
-    (quiet : store.QuietStep after) : RootSound anchored after := by
+private theorem RootSound.of_quiet {anchored : Prop} (sound : RootSound anchorBlock anchored store)
+    (quiet : store.QuietStep after) : RootSound anchorBlock anchored after := by
   refine ⟨fun root => ?_, fun root block found => ?_⟩
   · rw [quiet.blocks, quiet.blockStates]
     exact sound.keys root
@@ -146,10 +246,11 @@ private theorem RootSound.of_quiet {anchored : Prop} (sound : RootSound anchored
     exact ⟨state, quiet.blockStates ▸ heldState, rest⟩
 
 /-- A removal keeps or drops each root with its block and its state, so it keeps the facts. -/
-private theorem RootSound.onInvalidPayload {anchored : Prop} (sound : RootSound anchored store)
+private theorem RootSound.onInvalidPayload {anchored : Prop}
+    (sound : RootSound anchorBlock anchored store)
     {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
-    RootSound anchored after := by
+    RootSound anchorBlock anchored after := by
   have each := onInvalidPayload_blocks_blockStates invalidated
   refine ⟨fun root => ?_, fun root block found => ?_⟩
   · have keys := sound.keys root
@@ -165,11 +266,11 @@ private theorem RootSound.onInvalidPayload {anchored : Prop} (sound : RootSound 
       cases found
 
 /-- A new block enters with the state after it, which has its root, slot and header. -/
-private theorem RootSound.onBlock {anchored : Prop} (sound : RootSound anchored store)
+private theorem RootSound.onBlock {anchored : Prop} (sound : RootSound anchorBlock anchored store)
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
     (added : store.onBlock config checks sources signed = .ok after) :
-    RootSound anchored after := by
+    RootSound anchorBlock anchored after := by
   rcases onBlock_same_or_insert added with same | ⟨blockRoot, hashed, -, blocks, pre,
     state, -, transition, states⟩
   · subst same
@@ -186,7 +287,8 @@ private theorem RootSound.onBlock {anchored : Prop} (sound : RootSound anchored 
     by_cases same : blockRoot = root
     · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
       subst found same
-      refine ⟨run.result, rfl, hashed, rooted, fun _ => ⟨slot, ?_⟩⟩
+      refine ⟨run.result, rfl, hashed, rooted, fun _ => ⟨slot, ?_⟩,
+        fun _ gloas => latestExecutionPayloadBid_processBlock gloas run.block.processedOk⟩
       simp only [StateTransitionRun.result] at header ⊢
       rw [header]
       exact ⟨rfl, rfl, rfl, bodyRooted⟩
@@ -196,7 +298,7 @@ private theorem RootSound.onBlock {anchored : Prop} (sound : RootSound anchored 
 /-- Each store reached with invalid payload removals keeps the facts of each root. -/
 private theorem ReachableWithInvalidPayloads.rootSound
     (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store) :
-    RootSound (BlockStateAgrees anchorBlock anchorState) store := by
+    RootSound anchorBlock (BlockStateAgrees anchorBlock anchorState) store := by
   induction reachable with
   | anchor made => exact rootSound_anchor made
   | tick _ ticked ih => exact ih.of_quiet (.of_onTick ticked)
@@ -259,10 +361,31 @@ theorem ReachableWithInvalidPayloads.blockState_latestBlockHeader
       state.latestBlockHeader.parentRoot = block.parentRoot ∧
       -- Its body root is the root of the body of the block.
       SszType.hashTreeRoot block.body = .ok state.latestBlockHeader.bodyRoot := by
-  obtain ⟨kept, keptStored, -, -, agrees⟩ := reachable.rootSound.held found
+  obtain ⟨kept, keptStored, -, -, agrees, -⟩ := reachable.rootSound.held found
   rw [stored, Option.some.injEq] at keptStored
   subst keptStored
   exact agrees ⟨anchorSlot.symm, anchorHeader⟩
+
+/-- From Gloas each surviving non-anchor block has its own bid in its state. -/
+theorem ReachableWithInvalidPayloads.blockState_latestBid
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    -- The store knows the block at this root.
+    (found : store.blocks[root]? = some block)
+    -- The store holds the state at the same root.
+    (stored : store.blockStates[root]? = some state)
+    -- The anchor state need not hold the bid of the anchor block.
+    (other : block ≠ anchorBlock)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) :
+    -- The latest bid is the one in the block.
+    state.latestExecutionPayloadBid gloas =
+      (block.body.signedExecutionPayloadBid gloas).message := by
+  obtain ⟨kept, keptStored, -, -, -, bid⟩ := reachable.rootSound.held found
+  rw [stored, Option.some.injEq] at keptStored
+  subst keptStored
+  exact bid other gloas
 
 end Store
 

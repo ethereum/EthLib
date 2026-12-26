@@ -174,6 +174,13 @@ Not yet released.
   So each part that `agreesOn_snapSync` takes can come from several answers.
   No existing statement changes.
 
+- In Lean, from Fulu, the proof for served columns also covers runs that remove invalid payloads between imports.
+  `Store.ReachableWithSourcesAndRemovals` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) requires allowed sources for each data check in such a run.
+  For each item served by range, some allowed sources sampled its index and returned a valid sidecar for the surviving block.
+  `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) keeps the block and sampling premises of [#7320](https://github.com/ethereum/EthLib/pull/7320).
+  From Gloas the store must still hold the verified payload, even if it kept the block.
+  No existing statement changes.
+
 - In Lean, from Fulu, a node got a valid sidecar for each item that it serves, if it sampled the column and checked the block ([#7320](https://github.com/ethereum/EthLib/pull/7320)).
   `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states it for the items that `serveColumnsByRange` names.
   Each listed block in the range of the request must be a block of the fork choice store with blobs, at its slot.

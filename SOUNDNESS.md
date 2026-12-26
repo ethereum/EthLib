@@ -6192,7 +6192,7 @@ So at Fulu each block of the store but the anchor block has passed that check.
 From Gloas each block whose payload the store has verified has passed it.
 For such a block with blobs, some allowed sources returned a valid sidecar of each column that they sample for it.
 `Store.ReachableWithSources.sampled_of_block` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states this, and leaves the anchor block out at every fork.
-Its proof uses that a reachable store verifies a payload only for a known block (`Store.Reachable.known_of_isPayloadVerified`, same file).
+A reachable store verifies a payload only for a known block (`Store.Reachable.known_of_isPayloadVerified`, same file).
 
 `Store.ReachableWithSources.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) is about the items that `serveColumnsByRange` names.
 For each item, some allowed sources returned a valid sidecar of that block, with the index of the item.
@@ -6208,6 +6208,18 @@ The theorem still covers each request whose range has none of these blocks.
 A node whose custody count grows SHOULD set its earliest available slot to the slot of that change ([Fulu validator text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/validator.md#validator-custody)).
 Its older sources sample fewer columns.
 The premise reads every allowed source of the run, so it holds only if they return no column for a later listed block.
+
+`Store.ReachableWithSourcesAndRemovals` (`Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) allows invalid payload removals at any point in a run with allowed sources.
+The premises on the listed blocks and sampling stay the same.
+For each item served by range, some allowed sources sampled its index and returned a valid sidecar for the surviving block.
+`Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) states this for the store after the run.
+
+From Gloas the store can remove an invalid payload and keep its block.
+The block alone gives no evidence of a data check.
+The store must still hold a verified payload for each listed block in range.
+A removal cannot leave a verified payload without its block (`Store.ReachableWithInvalidPayloads.known_of_isPayloadVerified`, same file).
+If the store later accepts an envelope, it checks the sampled columns against the bid in the state at that root.
+For a block other than the anchor, this is the bid of the block now at that root (`Store.ReachableWithInvalidPayloads.blockState_latestBid`, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
 
 So a node that keeps what it gets has each sidecar that such an answer names.
 EthLib does not model the storage of a node, so no theorem says that the node keeps them.
@@ -6231,7 +6243,7 @@ At Fulu no handler checks the columns of the anchor block.
 From Gloas the handler of envelopes checks them against the bid in the anchor state, and no premise ties that bid to the anchor block.
 No theorem covers the columns that a node backfills below the anchor block, or adds to older blocks when its custody count grows.
 A store holds the blocks of one fork, so no theorem covers a chain that crosses from Fulu into Gloas.
-Nor does one cover a store after the removal of an invalid payload (`Store.ReachableWithInvalidPayloads`, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
+The theorem that constructs the list from the chain still requires a run without removals.
 No theorem says that the slot in a returned sidecar is that of the item.
 At Fulu the root of its header is that of the block, which fixes the slot up to a SHA-256 collision.
 From Gloas the data check reads neither the slot nor the root that a sidecar names.
