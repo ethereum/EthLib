@@ -15392,7 +15392,11 @@ A flat state of EthLib leaves out the storage root, which snap sends in the body
 A block access list holds no storage root.
 So after a list, the storage root that a node got in a range can be out of date.
 No theorem says that an accepted range is a part of a flat state.
-Nor does one give the state root of a flat state, which the node computes in step 7 of the EIP.
+
+For step 7 of [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm), `FlatState.stateRoot` (`Execution/Network/SnapFlatState.lean`) computes the root that the node compares with the last header.
+It recomputes each account's storage root from the nonzero words and uses the hashes as trie keys at both levels.
+The flat state of a state gives the same root as that state unless `findFlatCollision` with an empty list returns a collision (`FlatState.stateRoot_ofState`, `Execution/Proofs/Network/SnapFlatState.lean`).
+This does not establish that the download is complete or that the node has the code.
 
 An accepted answer of a snap peer gives a part of the state whose root was checked, as `State.PartOf` asks.
 At each address that an accepted AccountRange answer covers, it has the account of the state with its storage root, or neither has one (`accountAt?_of_verifyAccountRange`, `Execution/Proofs/Network/SnapRangePart.lean`).

@@ -5,13 +5,13 @@ public import EthLib.Execution.Blocks.ApplyAccessList
 /-!
 # `Execution.Network.SnapFlatState`
 
-A node on snap/2 applies block access lists and writes downloads to its flat state.
+A node on snap/2 applies block access lists, writes downloads and computes its state root.
 
 A range of snap has accounts and slots under hashes, and a full node need not know the addresses.
 
 EthLib takes these hashes as the keys of the flat state, and writes lists and parts under them.
 
-See Synchronization Algorithm in [EIP-8189][eip8189] (steps 3 to 6) and [snap][snap-sync] (2 to 4).
+See Synchronization Algorithm in [EIP-8189][eip8189] (steps 3 to 7) and [snap][snap-sync] (2 to 5).
 
 The keys are hashes, as in [GetAccountRange][snap-accounts] and [StorageRanges][snap-slots].
 
@@ -28,7 +28,8 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Blocks (AccountChanges BlockAccessList)
-open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT State)
+open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT State encodeAccount storageEntries)
+open EthLib.Execution.Trie (TrieError root)
 
 /-- The state that a node on snap/2 holds: accounts and slots under hashes, and codes.
 
@@ -60,6 +61,37 @@ def ofState (state : State) : FlatState where
   -- The slots of each address go under the hashes of their keys too.
   storage := underHashes (state.storage.map fun _ slots => underHashes slots)
   code := state.code
+
+/-! ## Reconstruct the tries
+
+The node computes the state root and compares it with the last header.
+
+This is snap step 5 and EIP-8189 step 7.
+
+Both tries take Keccak-256 hashes as keys, as in [Yellow Paper §4.1][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L257-L299
+-/
+
+/-- The storage root from slot hashes and words, omitting zero words. -/
+def storageRoot (slots : Std.ExtTreeMap Hash32 U256) : Except TrieError Hash32 := do
+  -- In `L_I(k, v) = (KEC(k), RLP(v))`, the key is already `KEC(k)`.
+  let entries ← (storageEntries slots).mapError TrieError.rlp
+  root keccak256 { secured := false, data := entries }
+
+/-- The state root from the accounts and their storage, without the preimages of the keys. -/
+def stateRoot (flat : FlatState) : Except TrieError Hash32 := do
+  -- Each account contributes one entry, even when it has no storage.
+  let entries ← flat.accounts.toList.mapM fun (hash, account) => do
+    -- `sigma[a]_s = TRIE(L_I*(S))` for the storage `S` at `KEC(a)`, or the empty trie.
+    let storageHash ← storageRoot (flat.storage.getD hash ∅)
+    -- `p(a) = (KEC(a), RLP((sigma[a]_n, sigma[a]_b, sigma[a]_s, sigma[a]_c)))`.
+    let encoded ← (encodeAccount account storageHash).mapError TrieError.rlp
+    return (⟨hash.toArray⟩, encoded)
+  -- `TRIE(L_S(sigma))` with each address already hashed.
+  root keccak256 { secured := false, data := entries }
+
+/-! ## Apply block access lists -/
 
 /-- The flat state after the changes of one entry of a block access list.
 
