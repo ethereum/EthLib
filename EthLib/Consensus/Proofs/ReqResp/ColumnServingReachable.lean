@@ -2,8 +2,10 @@ module
 
 public import EthLib.Consensus.BeaconApi.Blocks
 public import EthLib.Consensus.ForkChoice.FastConfirmation
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.ReqResp.ColumnServing
+import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ReqResp.ColumnJoin
 import EthLib.Consensus.Proofs.ReqResp.EnvelopeServingReachable
@@ -27,10 +29,10 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork} {allowed : BlockSources preset fork → Prop}
 
-/-- From Gloas, a payload that a reachable store has verified is that of a known block. -/
-theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
-    -- The store is reachable from the anchor state and anchor block.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+/-- From Gloas even a run with removals verifies payloads only for known blocks. -/
+theorem _root_.EthLib.Consensus.Store.ReachableWithInvalidPayloads.known_of_isPayloadVerified
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The fork is Gloas or later.
     {root : Root} (gloas : .glamsterdam ≤ fork)
     -- The store has verified the payload of the block at `root`.
@@ -66,22 +68,36 @@ theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
   | envelope earlier accepted holds =>
     rw [(QuietStep.of_onExecutionPayloadEnvelope accepted).blocks]
     rcases (onExecutionPayloadEnvelope_isPayloadVerified_iff accepted root).mp verified with
-      old | rfl
+      old | same
     · exact holds old
     · obtain ⟨_, held, -⟩ := onExecutionPayloadEnvelope_ok accepted
-      exact earlier.known_of_blockState held
+      exact earlier.known_of_blockState (same ▸ held)
+  | invalidPayload _ removed holds =>
+    obtain ⟨old, same⟩ := isPayloadVerified_of_onInvalidPayload removed verified
+    rw [same]
+    exact holds old
 
-/-- From Fulu, each block of the store with blobs, but the anchor block, has valid sampled columns.
+/-- From Gloas, a payload that a reachable store has verified is that of a known block. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.known_of_isPayloadVerified
+    -- The store is reachable from the anchor state and anchor block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Gloas or later.
+    {root : Root} (gloas : .glamsterdam ≤ fork)
+    -- The store has verified the payload of the block at `root`.
+    (verified : store.isPayloadVerified gloas root = true) :
+    -- The store knows a block at `root`.
+    ∃ block, store.blocks[root]? = some block :=
+  reachable.reachableWithInvalidPayloads.known_of_isPayloadVerified gloas verified
 
-From Gloas the store must also have verified its payload.
+/-- From Fulu each kept block with blobs, but the anchor block, has valid sampled columns.
 
-At Fulu the handler of blocks runs the data check, and from Gloas the handler of envelopes. -/
-theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {root : Root}
+From Gloas the store must still hold the verified payload. -/
+theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of_block {root : Root}
     {block : BeaconBlock preset fork}
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
-    -- The handlers build the store from the anchor, with allowed sources.
-    (reached : Store.ReachableWithSources config allowed anchorState anchorBlock store)
+    -- The handlers use allowed sources for data checks and may remove invalid payloads.
+    (reached : Store.ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store)
     -- The store knows `block` at `root`.
     (found : store.blocks[root]? = some block)
     -- The block is not the anchor block.
@@ -138,7 +154,8 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
       subst same found
       by_cases gloas : .glamsterdam ≤ fork
       · -- From Gloas, the store has no verified payload of a new block.
-        obtain ⟨_, known⟩ := earlier.reachable.known_of_isPayloadVerified gloas (verified gloas)
+        obtain ⟨_, known⟩ :=
+          earlier.reachableWithInvalidPayloads.known_of_isPayloadVerified gloas (verified gloas)
         exact absurd (fresh.symm.trans known) (by simp)
       · -- At Fulu, the handler checked the columns against the commitments of the body.
         have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
@@ -167,28 +184,36 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_block {roo
     · exact holds found fun _ => old
     · -- The handler checked the columns against the bid in the state, which is that of the block.
       obtain ⟨_, held, -⟩ := onExecutionPayloadEnvelope_ok accepted
-      have bid := earlier.reachable.blockState_latestBid found held other gloas
+      have bid := earlier.reachableWithInvalidPayloads.blockState_latestBid found held other gloas
       obtain ⟨sidecars, returned, all⟩ := onExecutionPayloadEnvelope_sampled held
         (by simpa [BeaconApi.blockCommitments, BeaconBlock.bidCommitments, gloas, bid] using blobs)
         accepted
       rw [bid] at all
       exact ⟨_, allow, sidecars, returned, fun column sampled =>
         (all column sampled).imp fun _ ⟨member, same, checks⟩ => ⟨member, same, valid rfl checks⟩⟩
+  | invalidPayload _ removed holds =>
+    -- Removal can drop a block or its payload, but it cannot supply either one.
+    rcases onInvalidPayload_blocks_blockStates removed root with ⟨same, -⟩ | ⟨gone, -⟩
+    · rw [same] at found
+      exact holds found fun gloas =>
+        (isPayloadVerified_of_onInvalidPayload removed (verified gloas)).1
+    · rw [gone] at found
+      cases found
 
-/-- **For each item that a node serves, its sources returned a valid sidecar of that column.**
+/-- **For each served item, allowed sources sampled its index and returned a valid sidecar.**
 
-Each listed block in the range must be a known block at its slot, with blobs, not the anchor.
+Each listed block in range must be a block of the store at its slot, with blobs, not the anchor.
 
 From Gloas the store must also have verified its payload.
 
 Each allowed source with columns for it must sample each requested column that the node holds. -/
-theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColumnsByRange
+theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange
     {history : ColumnHistory} {request : DataColumnSidecarsByRangeRequest preset}
     {items : List ResponseSidecar}
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
-    -- The handlers build the store from the anchor, with allowed sources.
-    (reached : Store.ReachableWithSources config allowed anchorState anchorBlock store)
+    -- The handlers use allowed sources for data checks and may remove invalid payloads.
+    (reached : Store.ReachableWithSourcesAndRemovals config allowed anchorState anchorBlock store)
     -- The store knows each listed block in the range of the request, at the listed slot.
     --
     -- The block is not the anchor block, it has blobs, and from Gloas its payload is verified.
@@ -209,7 +234,9 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColum
     ∀ item ∈ items, ∃ block, store.blocks[item.blockRoot]? = some block ∧ block.slot = item.slot ∧
       -- Some allowed sources return columns for that block.
       ∃ sources, allowed sources ∧ ∃ sidecars, sources.columns item.blockRoot = some sidecars ∧
-        -- One of these has the index of the item, and is valid for the block.
+        -- These sources sampled the served column for this block.
+        item.index ∈ sources.sampled item.blockRoot ∧
+        -- A returned sidecar has that index and is valid for the block.
         ∃ sidecar ∈ sidecars, sidecar.index = item.index ∧
           columnsValid config sources.setup item.blockRoot #[sidecar] block.bidCommitments =
             true := by
@@ -226,9 +253,9 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSources.sampled_of_serveColum
   obtain ⟨block, found, slot, other, blobs, verified⟩ := listed _ entry inside
   obtain ⟨sources, allow, sidecars, returned, all⟩ :=
     reached.sampled_of_block fulu found other blobs verified
-  exact ⟨block, found, slot, sources, allow, sidecars, returned,
-    all _ (covers _ entry inside sources allow sidecars returned _ requested
-      (of_decide_eq_true held))⟩
+  have sampled := covers _ entry inside sources allow sidecars returned _ requested
+    (of_decide_eq_true held)
+  exact ⟨block, found, slot, sources, allow, sidecars, returned, sampled, all _ sampled⟩
 
 /-- The chain of a fork choice node gives a list of blocks to serve columns from.
 

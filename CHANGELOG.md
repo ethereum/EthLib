@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Fulu, the theorems on served columns also cover runs that remove invalid payloads at any point ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
+  `Store.ReachableWithSourcesAndRemovals` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) is such a run, with allowed sources for each data check.
+  `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) keep the premises of [#7320](https://github.com/ethereum/EthLib/pull/7320) and read the store after the run.
+  For each item served by range, some allowed sources also sampled its index.
+  From Gloas a removal can keep a block and drop its payload, so the store must still hold the verified payload of each listed block.
+  A removal keeps a verified payload only with its block (`isPayloadVerified_of_onInvalidPayload`, new, `Consensus/Proofs/ForkChoice/Optimistic.lean`, and `Store.ReachableWithInvalidPayloads.known_of_isPayloadVerified`, new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`).
+  From Gloas the state of each kept block but the anchor block holds the bid of that block (`Store.ReachableWithInvalidPayloads.blockState_latestBid`, new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
+  `Store.ReachableWithInvalidPayloads.known_of_blockState`, `Store.ReachableWithSources.reachableWithSourcesAndRemovals` and `Store.ReachableWithSourcesAndRemovals.reachableWithInvalidPayloads` (new, same file) complete the API of these runs.
+
 - In Lean, from Glamsterdam, a builder deposit that carries the builder prefix, names the key of a known builder and succeeds changes only that builder.
   Its balance grows by the amount.
   A builder that has exited with no balance gets the withdrawable epoch of the current epoch plus `MIN_BUILDER_WITHDRAWABILITY_DELAY`, and any other builder keeps its epoch (`processBuilderDepositRequest_known_eq`, new, `Consensus/Proofs/Transition/BuilderRequests.lean`, [#7376](https://github.com/ethereum/EthLib/pull/7376)).
@@ -7765,6 +7774,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the theorems on served columns take a run that may remove invalid payloads ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
+  `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) replace the theorems of the same suffix on `Store.ReachableWithSources`.
+  Call them on `reached.reachableWithSourcesAndRemovals` for a run with allowed sources.
+  The conclusion of the range theorem also has `item.index ∈ sources.sampled item.blockRoot` before the sidecar, so add one name to patterns that take it apart.
 
 - `accountRangeOfState_ok` (`Execution/Proofs/Network/SnapServing.lean`) takes the state explicitly and no longer assumes that it has a root ([#7364](https://github.com/ethereum/EthLib/pull/7364)).
   Drop the root argument from callers.
