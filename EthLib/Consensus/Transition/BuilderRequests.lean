@@ -173,7 +173,7 @@ def applyBuilderDeposit (config : Config) (checks : SignatureChecks)
 
 [EIP-8282] states the deposit.
 
-[EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8282.md#consensus-layer-processing
 -/
 def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)

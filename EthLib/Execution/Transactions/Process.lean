@@ -34,8 +34,8 @@ The run records what it reads, for the block access list of EIP-7928.
 [eip2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
 [eip3651]: https://eips.ethereum.org/EIPS/eip-3651#specification
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[eip2780]: https://eips.ethereum.org/EIPS/eip-2780#runtime-gas-costs
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-level-gas-accounting-reservoir-model
+[eip2780]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-2780.md#runtime-gas-costs
+[eip8037]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 [eip8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
