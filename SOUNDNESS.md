@@ -5735,8 +5735,9 @@ The sync rule then requests blocks that the fork choice rejects.
 
 `Consensus/ReqResp/Serving.lean` models the obligations of a node that serves blocks by range, from the networking specification of the consensus layer, Phase 0 and Fulu.
 A node holds the blocks of its chain from its earliest available slot, as a `BlockHistory`.
-The model assumes those blocks in increasing order of slot, and the theorems that need the order take it as a hypothesis.
-It also assumes that the node holds every block of its chain from that slot; nothing in the type ties the slot to the blocks.
+For an arbitrary history, the serving theorems that need increasing slot order take it as a hypothesis.
+The model assumes that the node holds every block of its chain from that slot.
+Nothing in the type ties the slot to the blocks.
 `serveBlocksByRange` answers ResourceUnavailable when the range starts below that slot, and otherwise the blocks of the range, up to the count and the request limit.
 The source says that a node unable to serve the window of block requests SHOULD answer ResourceUnavailable, and says nothing of a range below the window.
 EthLib makes that answer a rule, whenever the start of the range is missing, since a partial answer would read as empty slots.
@@ -5753,7 +5754,8 @@ For a step other than 1 the node still serves consecutive blocks, which the sour
 `requiredEarliestSlot_toNat` gives it in closed form.
 A node meets the obligation when its earliest available slot is at most that slot; by `serveBlocksByRange_eq_resourceUnavailable_iff`, no request from that slot then gets ResourceUnavailable.
 The source says that the blocks after the finalized checkpoint must be kept; EthLib keeps them from the first slot of the finalized epoch, which holds at least those blocks.
-The model reads only the slots, the parent roots and the roots of the blocks, so the rule that the blocks lead to the head of the fork choice stays out.
+Each entry of the history records only the slot, parent root and root of a block.
+The history alone cannot say whether those blocks lead to the head of the fork choice.
 
 A node that starts from a checkpoint backfills the blocks below its anchor, and the source says that it MUST check the proposer signatures and that the blocks form a chain up to the anchor.
 `backfillFromAnchor` takes the blocks newest first, below the latest block header of the anchor state; the node holds that anchor block already, so the backfill does not check it.
@@ -5777,9 +5779,20 @@ No premise concerns the signature of the anchor block or of any block above it; 
 `Store.Reachable.getAncestorRoots_chain` (`Consensus/Proofs/ReqResp/ServingReachable.lean`) derives a chain above the anchor block, of the form that `isValidBlocksByRangeResponse_of_backfillFromAnchor` takes, from a reachable store.
 It needs the slot of the anchor block to be at most that of the anchor state.
 The chain runs from the anchor block to any block that the store knows, along the walk of `Store.getAncestorRoots`.
-No theorem joins it to `isValidBlocksByRangeResponse_of_backfillFromAnchor`, so the blocks of the node are still assumed to be exactly the backfill, the anchor block and that chain.
-No theorem derives from the store that the anchor block has the slot and the parent root of the latest block header of the anchor state.
-The walk can start from a block on any branch, so no theorem ties the chain to the head of the fork choice.
+That block can be on any branch.
+
+`Store.Reachable.serveBlocksByRange_of_getHead` starts the walk at the head that `Store.getHead` returns in the same store.
+It builds the history from the accepted backfill, the anchor block and the blocks on that walk, oldest first.
+When the head is the anchor, the walk adds no blocks.
+The caller supplies the hash of the anchor block and the slot bound above.
+The slot and parent root of the anchor block must match the latest block header of the anchor state.
+No theorem derives those two equalities from the store.
+
+The caller supplies the earliest available slot.
+An earlier start gives ResourceUnavailable.
+Otherwise the node serves exactly the blocks of this chain in the requested range, in order, up to the count and the fork limit.
+The list passes the response check.
+The theorem does not show that a node retains this history or that a store is reachable across a fork change.
 
 The networking specification caps an answer to a request for blocks by range at the request limit of the fork.
 That limit is `MAX_REQUEST_BLOCKS` before Deneb and `MAX_REQUEST_BLOCKS_DENEB` from Deneb, so a backfill fetched with such requests runs in batches.

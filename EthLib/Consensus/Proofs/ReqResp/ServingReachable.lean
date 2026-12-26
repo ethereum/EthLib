@@ -12,6 +12,8 @@ In a reachable store, every known block connects back to the anchor block by par
 Along that chain the slots increase.
 
 The anchor block must not be after the anchor state.
+
+With an accepted backfill, the chain to the selected head gives the exact range answer.
 -/
 
 @[expose] public section
@@ -189,5 +191,73 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
       walkToAnchor reachable anchorSlot anchorRooted _ root block [] (Nat.le_refl _)
         atAnchor found
     exact ⟨above, by simpa using walked, elems, lk, asc, by rw [shape]; simp⟩
+
+/-- A node serves the requested part of the chain from its backfill to its selected head. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.serveBlocksByRange_of_getHead
+    {store : Store preset fork} {anchorRoot : Root} {head : ForkChoiceNode}
+    {checks : SignatureChecks} {backfilled : List ResponseBlock}
+    {signedBlocks : List ((blockFork : Fork) × SignedBeaconBlock preset blockFork)}
+    -- The store is reachable from the anchor state and block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- Fork choice selects this head in that store.
+    (selected : store.getHead config = .ok head)
+    -- The anchor block hashes to the root where the walk stops.
+    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor block has the slot of the latest block header of the anchor state.
+    (atSlot : anchorBlock.slot = anchorState.latestBlockHeader.slot)
+    -- It also has the parent root of that header.
+    (named : anchorBlock.parentRoot = anchorState.latestBlockHeader.parentRoot)
+    -- The node accepts the backfill below that header.
+    (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok backfilled) :
+    -- The walk from the head lists exactly the roots above the anchor, oldest first.
+    ∃ above : List ResponseBlock,
+      store.getAncestorRoots head.root anchorRoot = .ok (above.map ResponseBlock.root) ∧
+      -- Each entry has the root, slot and parent root of the block at that root in the store.
+      (∀ b ∈ above, ∃ block, store.block b.root = .ok block ∧
+        SszType.hashTreeRoot block = .ok b.root ∧ b.slot = block.slot ∧
+        b.parentRoot = block.parentRoot) ∧
+      -- The backfill and the walk share the anchor block, which occurs once at the join.
+      let anchor : ResponseBlock :=
+        { slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot }
+      let blocks := backfilled ++ anchor :: above
+      -- The chain ends at the selected head, even when it is the anchor.
+      blocks.getLast?.map ResponseBlock.root = some head.root ∧
+      -- The same chain serves every request, given the serving fork and earliest available slot.
+      ∀ (servedFork : Fork) (earliest : Slot) (request : BeaconBlocksByRangeRequest),
+        let history : BlockHistory := { earliestAvailableSlot := earliest, blocks }
+        -- The node reports ResourceUnavailable for a range that starts before that slot.
+        if request.startSlot < earliest then
+          serveBlocksByRange config servedFork history request = .resourceUnavailable
+        else
+          -- It serves the blocks in range, in order, up to the count and the fork limit.
+          let answer := (blocks.filter fun b => request.containsSlot b.slot).take
+            (min request.count.toNat (config.maxRequestBlocks servedFork).toNat)
+          serveBlocksByRange config servedFork history request = .blocks answer ∧
+            -- That list passes the response check.
+            isValidBlocksByRangeResponse config servedFork request answer = true := by
+  obtain ⟨block, found⟩ := getHead_known selected
+  obtain ⟨above, walked, entries, linked, ascending, last⟩ :=
+    reachable.getAncestorRoots_chain anchorSlot anchorRooted found
+  refine ⟨above, walked, entries, ?_⟩
+  intro anchor blocks
+  refine ⟨?_, ?_⟩
+  · -- The anchor makes the part after the backfill nonempty.
+    simp only [blocks, List.getLast?_append, anchor, last]
+    rfl
+  intro servedFork earliest request history
+  split
+  · rename_i below
+    exact serveBlocksByRange_eq_resourceUnavailable_iff.mpr below
+  · rename_i available
+    -- The two chains meet at the anchor, so the slots increase across the join.
+    have ordered : ResponseBlock.slotsAscending history.blocks = true :=
+      isChain_append_cons (chain_backfillFromAnchor (anchor := anchor) computed named atSlot).2
+        ascending
+    have served := serveBlocksByRange_eq_filter (config := config) (fork := servedFork)
+      (history := history) (request := request) ordered (UInt64.not_lt.mp available)
+    exact ⟨served, isValidBlocksByRangeResponse_of_backfillFromAnchor (anchor := anchor)
+      computed named atSlot linked ascending rfl served⟩
 
 end EthLib.Consensus.Proofs.ReqResp.Serving

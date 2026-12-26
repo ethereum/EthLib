@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a reachable fork-choice store with a selected head gives a chain for serving blocks by range (`Store.Reachable.serveBlocksByRange_of_getHead`, new, `Consensus/Proofs/ReqResp/ServingReachable.lean`).
+  The history joins an accepted backfill to the walk from that head at the anchor block.
+  From the given earliest available slot, the answer is exactly the blocks in range, in order, up to the count and the fork limit.
+  An earlier start gives ResourceUnavailable.
+
 - In Lean, from Glamsterdam, a node passes the same runs of blocks as a full node after three checks on its state (`chainRun_iff_of_stateRoot`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7328](https://github.com/ethereum/EthLib/pull/7328)).
   Both must have the same configuration and the same recent blocks.
   The state root must be that of the full node.
