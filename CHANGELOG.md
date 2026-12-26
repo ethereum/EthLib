@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, suppose a builder has a nonzero balance before the parent requests.
+  If the block sweeps that builder, the withdrawal uses its address before those requests.
+  `builderSweep_address_of_processBlock` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) identifies the sweep in the withdrawals recorded for the next payload on a full parent.
+  Queued payments to fee recipients come earlier.
+  A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, new, same file).
+
 - In Lean, from Glamsterdam, a node passes the same runs of blocks as a full node after three checks on its state (`chainRun_iff_of_stateRoot`, new, `Execution/Proofs/Blocks/ReadsAlike.lean`) ([#7328](https://github.com/ethereum/EthLib/pull/7328)).
   Both must have the same configuration and the same recent blocks.
   The state root must be that of the full node.

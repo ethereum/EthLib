@@ -14424,9 +14424,18 @@ None states that the owner of an address agreed to it.
 `getBuildersSweepWithdrawals_address_of_chainSteps` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) states that this is its address in any earlier state of the chain from Gloas.
 The exception is a builder whose position a new builder has taken since.
 That theorem is about the sweep of a state of the chain.
-The sweep inside a block runs after the requests of the parent payload, and the theorem does not cover it.
-The queued withdrawals of builders are not part of that sweep.
-Each of them pays the fee recipient of its entry (`getBuilderWithdrawals_pays`, `Consensus/Proofs/Transition/Withdrawals.lean`).
+
+Inside a block on a full parent, the sweep runs after the requests of the parent payload.
+`builderSweep_address_of_processBlock` (`Consensus/Proofs/Transition/WithdrawalRun.lean`) identifies the sweep in the withdrawals that the block records for the next payload.
+It follows the queued builder withdrawals and the pending partial withdrawals, and precedes the validator sweep.
+For each withdrawal in the builder sweep, the theorem gives the builder index and the holder of that position at the sweep.
+If the position held a builder with a nonzero balance before the requests, the withdrawal pays the address registered then.
+A top-up can name another address without changing this result.
+The theorem guarantees neither a place in the sweep nor a credit on the execution layer.
+A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, same file).
+
+A queued builder withdrawal also carries the builder flag.
+It pays the fee recipient of its entry (`getBuilderWithdrawals_pays`, `Consensus/Proofs/Transition/Withdrawals.lean`).
 
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
 The registry must also be within its limit, and the sum of effective balances below `2^64`.
