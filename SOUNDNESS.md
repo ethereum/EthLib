@@ -8371,7 +8371,8 @@ Before the merge, `validateMergeBlock_of_payloadHeadBlockHash_of_configured` and
 With a configured terminal block hash, the block must be of the slot of the state.
 Without one, the fork choice must look blocks up in the same chain, and its hashes must differ.
 `validateMergeBlock_ok` (`Consensus/Proofs/ForkChoice/Handlers.lean`) states the merge check of the fork choice.
-Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) from consensus-specs PR 5952, so the fork choice accepts each terminal block that the search of the guide returns.
+Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) from consensus-specs PR 5952.
+So the fork choice accepts each terminal block that the search of the guide returns.
 No shipped network reaches this path: Holesky and Hoodi start merged at slot 0, and mainnet and Sepolia never offer a terminal block at execution genesis.
 `test_merge_block_on_genesis` checks such a block below, at and above the terminal total difficulty.
 No theorem covers the payload that the execution layer builds, or the safe and finalized blocks, which come from the fork choice.
