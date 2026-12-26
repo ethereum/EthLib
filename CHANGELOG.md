@@ -7498,7 +7498,10 @@ Not yet released.
 
 ### Additions
 
-- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay ([#7387](https://github.com/ethereum/EthLib/pull/7387)).
+- In C and Python, `check_cells` (new, `ethlib.execution.network`) checks a Cells response against its GetCells request on eth/72 ([#7392](https://github.com/ethereum/EthLib/pull/7392)).
+  The caller supplies one blob count per returned transaction and uses `verify_cells` separately to check cell proofs.
+
+- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay.
   Each count must exceed the previous one and be at most the number of steps.
 
 - In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds ([#7386](https://github.com/ethereum/EthLib/pull/7386)).
@@ -7616,9 +7619,6 @@ Not yet released.
   If these lists also encode access lists, `catchUp` accepts the answer and moves over the lists before the first absent one (`exists_catchUp_eq_ok_of_servesAccessLists`, new, `Execution/Proofs/Network/SnapCatchUp.lean`).
   There is at least one when the answer has an entry and the first requested list is available and is not the empty string itself (`length_listsBeforeGap_pos_of_servesAccessLists`, new, same file).
   No existing statement changes.
-
-- In Python, `ethlib.execution.network.check_cells` checks a Cells reply against its GetCells request on eth/72.
-  The caller supplies one blob count per returned transaction and uses `verify_cells` separately to check cell proofs.
 
 - In C and Python, `entries_to_fetch` (new, `ethlib.execution.network.snap`) gives what a node on snap/2 fetches again after a reorganization past its pivot block ([#7330](https://github.com/ethereum/EthLib/pull/7330)).
   It takes the block access lists of the old fork and of the new fork, which blocks have from Glamsterdam.

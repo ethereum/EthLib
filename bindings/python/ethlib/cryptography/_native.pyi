@@ -1823,8 +1823,8 @@ def eth_check_partial_receipts(gas_limits: bytes, block_gas_limit: int, receipts
     """The checks that EIP-7975 asks of the receipts of a block that arrive in parts."""
     ...
 
-def eth_check_cells(version: int, request: bytes, response: bytes, blobs: list[int] | tuple[int, ...], /) -> bool:
-    """Whether the Cells data answers GetCells, without checking proofs of the cells."""
+def eth_check_cells(version: int, request: bytes, response: bytes, blob_counts: list[int] | tuple[int, ...], /) -> bool:
+    """Whether the Cells data `response` answers the GetCells data `request`, without the proofs."""
     ...
 
 def eth_verify_cells(mask: bytes, groups: list[list[bytes]] | tuple[list[bytes] | tuple[bytes, ...], ...], transactions: list[tuple[list[bytes], list[bytes]]] | tuple[tuple[list[bytes] | tuple[bytes, ...], list[bytes] | tuple[bytes, ...]], ...], /) -> bool:

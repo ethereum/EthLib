@@ -2306,7 +2306,7 @@ def bindings : List Binding := [
     "(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> bool",
     [`EthLib.Execution.Network.PartialReceiptsError], some "EthWireError"⟩,
   ⟨"eth_check_cells", `EthLib.Execution.Network.Exports.checkCellsExport,
-    "(version: int, request: bytes, response: bytes, blobs: list[int]) -> bool",
+    "(version: int, request: bytes, response: bytes, blob_counts: list[int]) -> bool",
     [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.CellsError],
     some "EthWireError"⟩,
   ⟨"eth_verify_cells", `EthLib.Execution.Network.Exports.verifyCellsExport,

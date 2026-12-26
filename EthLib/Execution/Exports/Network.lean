@@ -251,10 +251,11 @@ def cellsMessage : CellsError → String
 
 /-- A rejected Cells response reaches Python with the code of the failed shape check. -/
 instance : ExportError CellsError where
+  -- Cell errors have codes from 401.
   code := CellsError.code
   message := cellsMessage
 
-/-- Check the form of a Cells answer against its request, given one blob count per returned hash. -/
+/-- Whether the Cells data `response` answers the GetCells data `request`, with blob counts. -/
 def checkCellsOf (args : UInt64 × ByteArray × ByteArray × List Nat) : Result Bool := do
   let (version, request, response, blobs) := args
   let v ← readVersion version
@@ -262,7 +263,11 @@ def checkCellsOf (args : UInt64 × ByteArray × ByteArray × List Nat) : Result 
   let resp ← toResult none (Message.decode v CELLS_ID response)
   toResult none ((Message.checkCellsResponse blobs req resp).map fun _ => true)
 
-/-- Whether the Cells data answers GetCells, without checking proofs of the cells. -/
+/-- Whether the Cells data `response` answers the GetCells data `request`, without the proofs.
+
+The counts give the number of blobs of each transaction of the response, in its order.
+
+It returns true on acceptance, and raises the code of the refusal otherwise: 401 to 407. -/
 @[export eth_check_cells]
 def checkCellsExport (args : PyValue) : Result PyValue :=
   pyExport checkCellsOf args
