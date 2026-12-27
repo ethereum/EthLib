@@ -8876,7 +8876,7 @@ On every network that EthLib configures, the check accepts and refuses the same 
 Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
 The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
 No theorem covers the payload that the execution layer builds.
-The safe and finalized blocks come from the fork choice, and before Gloas no theorem covers them.
+The safe and finalized blocks come from the fork choice: from Gloas, the theorems below cover them under their hypotheses, and before Gloas no theorem covers them.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.
 It also checks a terminal block whose parent hash is zero, below, at and above the terminal total difficulty (`test_merge_block_on_genesis`).

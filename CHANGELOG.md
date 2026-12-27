@@ -15,7 +15,7 @@ Not yet released.
   `Node.AnsweredValid.holds_payload_and_parent` (new, same file) shows that a node holds a payload and its parent once it is reached after a step that answers `VALID` to the payload (`Node.AnsweredValid`, new, same file).
   `forkchoiceUpdated_ne_error_of_getHead` (new, same file) derives the ancestry of the finalized block for the head that the fork choice selects, when some leaf is viable.
   Neither the safe nor the finalized block may be the anchor block there either.
-  It reads `Store.isAncestor_finalized_of_getHead` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), which needs a finalized epoch other than the genesis epoch.
+  It reads `Store.isAncestor_finalized_of_getHead` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), which needs some viable leaf and a finalized epoch other than the genesis epoch.
   `Store.Reachable.blockState_latestBlockHash` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) gives the latest block hash of the state of a block other than the anchor block: the parent hash of its bid.
   `mem_chainOf_of_mem_ancestors`, `mem_chainOf_of_parent` and `mem_chainOf_self` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) place a hash on the chain of a block of the payload tree.
   No existing statement changes.

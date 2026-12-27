@@ -22,6 +22,8 @@ Step 5 of [`engine_forkchoiceUpdatedV1`][fcu] requires both on the chain of the 
 
 They are, when the execution layer holds the head and each verified payload of its branch.
 
+Neither block may be the anchor block, and the execution layer holds no block at the zero hash.
+
 [fcu]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1
 -/
 
@@ -279,12 +281,12 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
 
 /-- From Gloas, the state checks of a forkchoice update give no error to the update of a proposer.
 
-The execution layer holds each payload that the store verified on the branch of the head.
+The execution layer holds the verified payloads of the branch, and no block at the zero hash.
 
-The checks can still answer `SYNCING` or `INVALID`, and a request can fail before them. -/
+The checks can still answer `SYNCING` or `INVALID`, or skip an update below the finalized block. -/
 theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
     -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
+    (gloas : .glamsterdam ≤ fork)
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
@@ -394,12 +396,10 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
 
 /-- From Gloas, the state checks give no error to the update of a proposer on the head it selects.
 
-The fork choice then gives the ancestry of the finalized block.
-
-The other assumptions are those of the theorem above. -/
+The fork choice gives the ancestry of the finalized block; that of the safe block is assumed. -/
 theorem forkchoiceUpdated_ne_error_of_getHead
     -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
+    (gloas : .glamsterdam ≤ fork)
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
@@ -442,7 +442,7 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
     -- The checks of the update give no error.
     forkchoiceUpdated transition tree finalized update ≠ .error error := by
-  refine forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas reachable anchorSlot held
+  refine forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas gloas reachable anchorSlot held
     zeroFree stored advanced (fun root among => ?_) pastAnchor safeRead finalRead prepared error
   rcases List.mem_pair.mp among with rfl | rfl
   · exact safeBelow
