@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `accountRangeOfState_accounts` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit of an AccountRange reply when the node has the state ([#7413](https://github.com/ethereum/EthLib/pull/7413)).
+  A reply below the limit sends every wanted account (`accountsUpToBytes_eq_self_of_sum_lt`, new, same file).
+  Only the last account can bring it to a positive limit (`accountsUpToBytes_dropLast_sum_lt`, new, same file).
+  At zero it sends the first wanted account if there is one (`accountsUpToBytes_zero`, new, same file).
+  `accountEntryBytes` (new, `Execution/Network/SnapServing.lean`) gives the size that the cut counts for each account.
+  No existing public statement changes.
+
+- In Lean, `accountRangeOfState_proof` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the exact proof sent with an AccountRange reply for a state the node holds ([#7412](https://github.com/ethereum/EthLib/pull/7412)).
+  A reply that sends the whole nonempty state from the zero hash goes without a proof.
+  Otherwise the proof gives the path to the starting hash and, if the node sends accounts, the path to the last one.
+  Each node of those paths occurs once, and no other node occurs.
+  No existing statement changes.
+
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript, handshake secret, main secret and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which follows from it.
   It models each side reading the other's bytes unchanged, and does not cover the application traffic secrets, the second ClientHello or a completion.
@@ -38,11 +51,6 @@ Not yet released.
   `shares_makeClientHello` and `serverFlight_negotiated` (new, same file) and `readMessage_emit`, `serverHello_fields` and `clientServerHello_negotiated` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) give the facts of each step.
   No existing statement changes.
 
-- In Lean, `accountRangeOfState_proof` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the exact proof sent with an AccountRange reply for a state the node holds.
-  The whole nonempty state from the zero hash goes without a proof.
-  Otherwise the proof gives the path to the starting hash and, if the node sends accounts, the path to the last one.
-  Each node occurs once.
-
 - In Lean, five steps of the epoch transition change only their own fields of the state, and a frame lemma now states this for each ([#7406](https://github.com/ethereum/EthLib/pull/7406)).
   They are `processHistoricalRootsUpdate_frame` before Capella, `processHistoricalSummariesUpdate_frame` from Capella, `processSyncCommitteeUpdates_frame` from Altair, `processProposerLookahead_frame` from Fulu and `processPtcWindow_frame` from Gloas (new, `Consensus/Proofs/Transition/EpochUpdates.lean`).
   21 proofs rewrite with them in place of unfolding the steps or splitting their cases, and 5 more with frame lemmas that existed.
@@ -59,10 +67,6 @@ Not yet released.
   `ConfirmedCalls.anchorStateEpoch_lt_call` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) shows that each call is of an epoch after the anchor state's.
   `Store.Reachable.checkpoint_held` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) gives the block of each of a store's four checkpoints, and `Store.Reachable.finalized_known` now reads it.
   No existing public statement changes.
-
-- In Lean, `accountRangeOfState_accounts` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit of an AccountRange reply when the node has the state.
-  A reply below the limit sends every wanted account, and only the last can bring it to a positive limit.
-  At zero it sends the first wanted account if there is one.
 
 - In Lean, the anchored condition for a whole epoch needs an assumption on honest heads only until a call of the fast confirmation rule confirms a block of that epoch ([#7404](https://github.com/ethereum/EthLib/pull/7404), for [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   The confirmed block must be the block at the first slot of the epoch, or descend from it.
