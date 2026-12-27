@@ -6162,6 +6162,11 @@ It also stops at `MAX_REQUEST_PAYLOADS`, the limit of the [list of the response]
 `serveEnvelopesByRange_eq_resourceUnavailable_iff` states the first case.
 `serveEnvelopesByRange_eq_filter` states the second for a chain whose slots increase, and that the count never cuts the answer.
 `mem_chainPayloads_of_serveEnvelopesByRange` shows that a node serves no payload that the chain skipped.
+`mem_serveEnvelopesByRange_iff` states exactly which payloads the answer holds, for a chain whose slots increase.
+The chain must keep the payload, and its slot must lie in the range.
+The earlier payloads of the chain in the range must number fewer than both the block limit of the fork and `MAX_REQUEST_PAYLOADS`.
+A skipped payload takes no place in that count.
+The specification lets a node send fewer, so a real node can leave out a payload that this answer holds.
 
 `isValidExecutionPayloadEnvelopesByRangeResponse_of_serveEnvelopesByRange` shows that the answer passes the response check of `Consensus/ReqResp/Validity.lean`.
 It takes two facts of the chain.
@@ -6217,13 +6222,9 @@ This check does not execute the payload.
 `verifyBackfilledExecutionPayloadEnvelope_ok_iff` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states these conditions.
 A passing envelope then gives the response fields that its block fixes (`ofBlock_eq_ok_ofSigned_of_verifyBackfilledExecutionPayloadEnvelope`, same file).
 When the entries of the two blocks are adjacent in a chain, its payloads include those fields (`mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope`, same file).
-For such a chain with increasing slots, suppose the node answers a range request with a list of envelopes.
-`mem_serveEnvelopesByRange_iff_of_backfill` (same file) states exactly when that list contains the fields of the checked envelope.
-Its slot must lie in the requested range.
-The number of earlier payloads of the chain in that range must be below both the block limit of the fork and `MAX_REQUEST_PAYLOADS`.
-A skipped payload takes no place in that count.
+If the slots of that chain increase, `mem_serveEnvelopesByRange_iff` then says when a range answer carries those fields.
 The check cannot establish that the caller chose the canonical chain.
-No theorem connects storage of the signed envelope to a later range answer.
+No theorem shows that storing the signed envelope puts its entry in the history.
 
 A later state can have a different builder at the same index.
 `verifyBackfilledExecutionPayloadEnvelopeSignature` checks the signature separately using a state at or after the block.
