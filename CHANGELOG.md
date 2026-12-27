@@ -7503,6 +7503,7 @@ Not yet released.
   The reply follows the serving rule (`servesCodes_byteCodesOfState`, new, `Execution/Proofs/Network/SnapServing.lean`), as a prefix of the available codes (`byteCodesOfState_prefix`, new, same file) that is empty exactly when none is available (`byteCodesOfState_nil_iff`, new, same file).
   A reply below the limit holds every available code, and only its last code can bring it to a nonzero limit (`byteCodesOfState_eq_filterMap_of_sum_lt` and `byteCodesOfState_dropLast_sum_lt`, new, same file).
   At a limit of zero it holds the first available code alone (`byteCodesOfState_zero`, new, same file).
+
 - In Lean, `checkEraBoundary` (new, `Consensus/History/Era.lean`) checks an empty first slot of an era against the state of the preceding era ([#7394](https://github.com/ethereum/EthLib/pull/7394)).
   `checkEraBoundary_iff` (new, `Consensus/Proofs/History/Era.lean`) gives the eras, slots and block roots that make it pass.
   Files still decode independently.
