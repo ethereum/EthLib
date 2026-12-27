@@ -114,7 +114,7 @@ Not yet released.
   `OptimisticStore.Interleaved.removals_of_invalid_reply` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) shows that the fork choice handler and the optimistic store then remove at that root, or at the reported block when no root builds on the hash.
   `OptimisticStore.Interleaved.root` (new, same file) shows that each block of the fork choice store sits at its own root.
 
-- In Lean, callers can trace the subnets for attestation aggregation back to the duties of the selected validators.
+- In Lean, callers can trace the subnets for attestation aggregation back to the duties of the selected validators ([#7444](https://github.com/ethereum/EthLib/pull/7444)).
   `mem_aggregatingDuties_iff` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) identifies the first selection that matches a duty by validator and slot.
   `aggregationSubnets_eq` (new, same file) requires a subnet for every subscription, even those of validators that do not aggregate.
   `aggregationSubnets_of_attesterDuties` (new, same file) gives the subnet and slot of each selected duty in order when all computations succeed.
