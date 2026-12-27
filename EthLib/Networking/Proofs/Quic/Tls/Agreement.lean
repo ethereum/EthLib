@@ -10,7 +10,7 @@ After fresh starts, the client's step on the first message of the server agrees 
 
 Unless the server asks for a retry, both hold the same cipher suite, group and ECDHE secret.
 
-They also hold the same transcript through ServerHello and the same handshake and main secrets.
+They also save the same hello transcript and handshake, main and handshake traffic secrets.
 
 The proof uses the X25519 and P-256 computations and assumes no agreement of the secrets.
 
@@ -387,16 +387,9 @@ private theorem serverClientHello_cases {config : Config} {state : State} {hello
     obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
     rw [hemittedState]
 
-/-- After fresh starts, unless the server asks for a retry, both sides save the same hello
-transcript: the ClientHello bytes, then the ServerHello bytes.
+/-- After fresh starts and without a retry, both sides save the same ClientHello-ServerHello bytes.
 
-They also hold the same suite, group, ECDHE secret, handshake secret, main secret and handshake
-traffic secrets.
-
-The application traffic secrets may differ: the server has already derived them from its whole
-flight.
-
-After a HelloRetryRequest, neither side has negotiated yet. -/
+They also hold the same suite, group, ECDHE, handshake, main and handshake traffic secrets. -/
 theorem handshake_agree_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer clientAnswer : Step} {serverState : State}

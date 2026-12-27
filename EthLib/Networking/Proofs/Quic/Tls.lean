@@ -112,8 +112,9 @@ theorem keySchedule_congr_hash (shared hello hello' server server' : ByteArray)
 /-- The handshake, main and handshake traffic secrets ignore the server-Finished transcript. -/
 theorem keySchedule_handshake_fields_eq
     {shared hello server server' : ByteArray} {a b : KeySchedule}
-    -- Two key schedules share the secret and hello transcript, with any server transcripts.
+    -- One key schedule over `hello` and the server transcript `server` gives `a`.
     (ha : keySchedule shared hello server = .ok a)
+    -- One over the same inputs but any server transcript `server'` gives `b`.
     (hb : keySchedule shared hello server' = .ok b) :
     -- They agree on the handshake secret,
     a.handshake = b.handshake ∧

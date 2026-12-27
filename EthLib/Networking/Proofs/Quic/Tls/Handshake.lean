@@ -1209,7 +1209,7 @@ theorem serverHello_fields {config : Config} {state : State} {hello : ClientHell
   exact ⟨ownShare, hown, rfl, rfl, rfl,
     encoded_server_share_payload ownShare extensions hextensions⟩
 
-/-- An accepted negotiation saves the key schedule of its shared secret and hello transcript. -/
+/-- An accepted negotiation saves its key schedule over the hello transcript and no server one. -/
 theorem negotiate_negotiated {state after : State} {suite group : Wire.CodePoint}
     {shared : Vector UInt8 32} (accepted : negotiate state suite group shared = .ok after) :
     ∃ secrets,
