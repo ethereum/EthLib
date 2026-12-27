@@ -12112,10 +12112,10 @@ Each reward of a block with transactions, whose receipts match them, is the tip 
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
 
 `BlockRecord.getElem_rewards_le_iff` (same file) compares a reward with a bound using the tips in transaction order.
-Take a nonempty list of tips paired with gas and keep the pairs whose tips are at most the bound.
-If all pairs remain, the reward is at most the bound even when the threshold exceeds the total gas.
+Take the tips paired with gas and keep the pairs whose tips are at most the bound.
+If all pairs remain, the reward is at most the bound, even for a block without transactions or a threshold above the total gas.
 Otherwise the reward is at most the bound exactly when at least one pair remains and their gas reaches the threshold.
-The nonempty condition matters for a threshold of zero.
+At a threshold of zero, an empty set of pairs would reach the threshold, so the second case needs at least one pair.
 
 The source leaves several points of the fee history open, and EthLib decides them.
 EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.feeHistoryFork`).
