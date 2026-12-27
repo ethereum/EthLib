@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the anchored condition for a whole epoch needs an assumption on honest heads only until a call of the fast confirmation rule confirms a block of that epoch ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), for [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+- In Lean, the anchored condition for a whole epoch needs an assumption on honest heads only until a call of the fast confirmation rule confirms a block of that epoch ([#7404](https://github.com/ethereum/EthLib/pull/7404), for [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   The confirmed block must be the block at the first slot of the epoch, or descend from it.
   From the call through the limit of its invariant, every up-to-date honest head then descends from that first block (`ConfirmedCalls.CallInvariant.covers_boundary`, new, `Consensus/Proofs/ForkChoice/AnchoredCall.lean`).
   `AnchoredEpoch.of_callInvariant` (new, same file) builds `AnchoredEpoch`, which the inclusion and finality theorems of `VoteCoverage` read, when that limit reaches the end of the epoch.
