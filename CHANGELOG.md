@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, all accounts of a StorageRanges reply share one byte limit ([#7414](https://github.com/ethereum/EthLib/pull/7414)).
+  `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows it for a matching root and all accounts present: removing the range boundaries gives one cut through the requested slots.
+  `slotsUpToBytes_dropLast_sum_lt` (new, same file) shows that only the last slot can reach a positive limit.
+  `slotsUpToBytes_zero` (new, same file) shows that a zero limit keeps just the first slot if any.
+  `slotsUpToBytes_eq_self_of_sum_lt` (new, same file) shows that a cut below the limit keeps every slot.
+  No existing statement changes.
+
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client's step on the server's first message holds the cipher suite, group and ECDHE secret that the server negotiated ([#7407](https://github.com/ethereum/EthLib/pull/7407)).
   `negotiated_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) states it for the steps `clientStart`, `serverStart`, `serverStep` and `clientStep`, up to the first ServerHello.
   After a HelloRetryRequest, it shows that neither side has negotiated.
@@ -56,10 +63,6 @@ Not yet released.
   The theorem derives the root links of every step, the conflict of the finalized blocks, the maps of active sets and the start of the window.
   The caller still gives the stake floor of each epoch end, the guard of the window, both finalized epochs at or before its end, and the queue bounds of each branch.
   No existing statement changes.
-
-- In Lean, `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows that all accounts of a StorageRanges reply share one byte limit.
-  With a matching root and all accounts present, removing the range boundaries gives one cut through the requested slots.
-  Only the last slot can reach a positive limit, and a zero limit keeps just the first slot if any.
 
 - In Lean, a top-level EIP-2935 read without authorizations, from the state before a transaction of an accepted block, agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
   `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra and before Glamsterdam.

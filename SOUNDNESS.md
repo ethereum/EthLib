@@ -4100,9 +4100,11 @@ When the root and all accounts are present, the serving theorem guarantees at le
 The byte limit applies across account boundaries.
 For a matching root and present accounts, `storageRangesOfState_flatten` (`Execution/Proofs/Network/SnapServing.lean`) removes the boundaries from the reply.
 The result is a single cut through the wanted slots in request order.
-Below the limit the reply contains every wanted slot (`slotsUpToBytes_eq_self_of_sum_lt`, same file).
-Only the last slot can bring the total to a positive limit (`slotsUpToBytes_dropLast_sum_lt`, same file).
-At zero the reply contains just the first wanted slot, if any (`slotsUpToBytes_zero`, same file).
+It drops the boundaries, so which range holds each slot comes from the serving theorem alone.
+Three facts about that cut follow, each in the same file.
+If the slots sent total fewer bytes than the limit, the reply holds every wanted slot (`slotsUpToBytes_eq_self_of_sum_lt`).
+Only the last slot can bring the total to a positive limit (`slotsUpToBytes_dropLast_sum_lt`).
+At zero the reply holds just the first wanted slot, if any (`slotsUpToBytes_zero`).
 
 `storageRangesOfState_proof` (`Execution/Proofs/Network/SnapServing.lean`) gives the exact proof of every answer that has a range.
 If the last range is the whole trie, the proof is empty.
