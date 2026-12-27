@@ -51,7 +51,7 @@ Not yet released.
   `slotsUpToBytes_eq_self_of_sum_lt` (new, same file) shows that a cut below the limit keeps every slot.
   No existing statement changes.
 
-- In Lean, the gas limit of each block in a run stays above a lower bound even across London.
+- In Lean, the gas limit of each block in a run stays above a lower bound even across London ([#7434](https://github.com/ethereum/EthLib/pull/7434)).
   `ChainRun.lt_gasLimit` (new, `Execution/Proofs/Blocks/GasLimitChain.lean`) multiplies the starting limit by `1023 / 1024` for each step.
   Both limits count double before London, as in the upper bound of `ChainRun.gasLimit_lt`.
   No public statement changes.
