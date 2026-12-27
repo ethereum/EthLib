@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the signing root that a remote signer computes for a voluntary exit is the root that the chain checks, also on another branch or at another compatible fork.
+- In Lean, the signing root that a remote signer computes for a voluntary exit is the root that the chain checks, also on another branch or at another compatible fork ([#7417](https://github.com/ethereum/EthLib/pull/7417)).
   Runs from one genesis of deposits must reach both states, and the forks must start in order.
   The states are at one fork, or both from Deneb on, or both from Capella on for an exit epoch from Capella on.
   `voluntaryExitDomain_of_requestSigningRoot_of_runs` (new, `Consensus/Proofs/RemoteSigningApi/VoluntaryExitRun.lean`) states this for the signing root alone, not for the other checks of an exit.
