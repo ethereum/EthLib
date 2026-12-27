@@ -648,7 +648,6 @@ Not yet released.
 
 - In Lean, `eq_of_mem_beaconCommittees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two beacon committees of one epoch, without the registry limit ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
   It still needs the active count times the committee count of the epoch to fit in 64 bits.
-  `eq_of_mem_getBeaconCommittee` now follows from it and keeps its statement.
 
 - In Lean, from Gloas, a payment whose votes reach the quorum is released once, or a slashing of its proposer cancels it ([#7297](https://github.com/ethereum/EthLib/pull/7297), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   Take a run that starts after the slot of the block, with the payment funded at its start.
@@ -3531,7 +3530,7 @@ Not yet released.
   The two reads split the current epoch at the current slot, on one head.
   `Store.remaining_stake_bound_iff_committees_to_come` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`) equates the two inequalities.
   The pulled-up state must be at the store's epoch, and the store's epoch at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
-  The registry of the head state must stay within its limit, with `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64` for its size `N`.
+  The size `N` of the head state's registry must satisfy `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64`.
   `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active` and `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp` (new, same file) place each validator active in the head state, or in the pulled-up state, in exactly one of the two reads.
   `mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) shows that each unslashed active index is active.
   `computeEpochAtSlot_of_add_one_eq` (new, `Consensus/Proofs/Time.lean`) places the slot just before the next epoch in the current one.
@@ -3897,7 +3896,7 @@ Not yet released.
   It assumes that the including block is after the start of the target epoch, and it does not need the including block in the store.
   The state of the target checkpoint is at or after the target epoch, which gives the epoch bound, but not the mix-ring bounds.
   Both assume that the store's state for the vote is the state that gossip read, and that the anchor block is not after the anchor state.
-  Both keep the gossip, registry, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`.
+  Both keep the gossip, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`.
   `Store.ForwardReachableWith.target_run_of_parent` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) gives the including block's side: the state of the parent's checkpoint block runs to the parent state advanced to a later slot.
   The proof of the private `target_run` there now reads it.
   `Store.blockStateAtEpoch_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) reads the vote state as the block's held state, advanced to the start of the epoch if earlier.
@@ -4686,7 +4685,7 @@ Not yet released.
 
 - In Lean, `onChainAggregate_checks_of_gossip` (new, `Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, when network aggregates of one data that gossip accepts, with distinct committees, join into an attestation, it passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at the state that gossip reads for their vote (part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   Gossip may accept each aggregate against its own store, as long as each store gives that state for the vote.
-  It takes the registry bound of `nodup_flatten_of_distinct_committees` at that state from Gloas, and a preset that allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
+  It takes a preset that allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
   `onChainAggregate_checks_of_gossip_of_runKept` (above) carries the checks to a later state, such as the one at which a block runs the attestation, given runs from one common state.
   `AggregateChecksPass` and `AggregateChecksPass.of_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) name and read five checks that an aggregate accepted in a committee passes at that state.
   `validateAggregateAndProof_eq_accept_iff_of_electra` (new, same file) states that, from Electra, gossip accepts an aggregate exactly when its data index is allowed and it is accepted in the one committee that it names.
@@ -8107,6 +8106,15 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, theorems that read beacon committees, all added earlier in 0.4.0, drop the hypothesis that the registry stays within its limit ([#7460](https://github.com/ethereum/EthLib/pull/7460)).
+  A committee with a value comes from the checked read of the active validators, which returns a strictly increasing list, so these proofs do not need the limit.
+  Delete the `within` argument of `getBeaconCommittees_nodup` (`Consensus/Proofs/Accessors.lean`) and `getCommitteeAssignment_unique` (`Consensus/Proofs/HonestValidator.lean`).
+  Delete it from `Store.not_mem_getCommitteesBetweenSlots_of_mem` (`Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
+  Delete it from `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active`, `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp` and `Store.remaining_stake_bound_iff_committees_to_come` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`).
+  Delete it from `nodup_flatten_of_distinct_committees`, `onChainAggregate_checks_of_gossip`, `onChainAggregate_checks_of_gossip_of_runKept` and `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`).
+  Delete it from `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` and `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (`Consensus/Proofs/OnChainAggregateStore.lean`).
+  `eq_of_mem_getBeaconCommittee` is removed: call `eq_of_mem_beaconCommittees` (`Consensus/Proofs/Accessors.lean`) with the same arguments, without `within`.
 
 - `testing_buildBlockV1` and `testing_commitBlockV1` take a blob transaction in its network form, with its blobs, commitments and proofs, as `eth_sendRawTransaction` does.
   The build checks the sidecar against the trusted setup, and puts the transaction into the block without it.

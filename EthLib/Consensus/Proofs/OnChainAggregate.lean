@@ -431,8 +431,6 @@ theorem nodup_flatten_of_distinct_committees
     {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {signers : List (List ValidatorIndex)}
     {data : AttestationData}
-    -- The registry is within its limit.
-    (within : state.RegistryWithinLimit)
     -- The active validators of the epoch of the slot, times its committees, fit in 64 bits.
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset data.slot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset data.slot)).toNat *
@@ -483,7 +481,7 @@ theorem nodup_flatten_of_distinct_committees
     rw [sameData aggregate List.mem_cons_self] at committeeOk
     rw [sameData other (List.mem_cons_of_mem _ otherMember)] at committeeOk'
     -- Two committees of one slot that share a member are one committee.
-    have same := (eq_of_mem_getBeaconCommittee within rfl
+    have same := (eq_of_mem_beaconCommittees rfl
       (below aggregate List.mem_cons_self index named)
       (below other (List.mem_cons_of_mem _ otherMember) index' named') fits committeeOk
       committeeOk' inCommittee inCommittee').2
@@ -628,8 +626,6 @@ theorem onChainAggregate_checks_of_gossip
       validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
         .ok .accept ∧
       store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
-    -- From Gloas, the registry of that state is within its limit; before, its type bounds it.
-    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- The preset shuffles with at least one round, as mainnet and minimal do.
@@ -698,11 +694,7 @@ theorem onChainAggregate_checks_of_gossip
   have slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot :=
     firstData ▸ firstPass.slotEpoch
   have fits := firstData ▸ firstPass.length_mul_lt small shuffles
-  have within : state.RegistryWithinLimit := by
-    by_cases gloas : .glamsterdam ≤ fork
-    · exact within gloas
-    · exact state.validators.size_le (Nat.lt_of_not_le gloas)
-  have disjoint := nodup_flatten_of_distinct_committees within fits aggregatesData slotEpoch
+  have disjoint := nodup_flatten_of_distinct_committees fits aggregatesData slotEpoch
     checked distinct attesters
   refine ⟨checkAttestationCommittees_of_computeOnChainAggregate aggregatesData
     (fun aggregate member => by
@@ -748,8 +740,6 @@ theorem onChainAggregate_checks_of_gossip_of_runKept
       validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
         .ok .accept ∧
       store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
-    -- From Gloas, the registry of that state is within its limit; before, its type bounds it.
-    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- The preset shuffles with at least one round, as mainnet and minimal do.
@@ -787,7 +777,7 @@ theorem onChainAggregate_checks_of_gossip_of_runKept
         -- That indexed form passes the indexed check with the BLS checks at that state.
         isValidIndexedAttestation config .bls block indexed = .ok true := by
   obtain ⟨checked, valid⟩ := onChainAggregate_checks_of_gossip electra sameData accepted
-    within small shuffles distinct joined
+    small shuffles distinct joined
   -- The attestation has the shared data, and gossip checked that its target is its slot's epoch.
   have attestationData : attestation.data = data :=
     computeOnChainAggregate_data (fun aggregate member => by
@@ -825,8 +815,6 @@ theorem processAttestation_onChainAggregate_of_gossip
       validateAggregateAndProof config .bls seen store statuses signed currentTimeMs =
         .ok .accept ∧
       store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state)
-    -- Assume that from Gloas the registry of `state` is in its limit; before, its type bounds it.
-    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- Assume that the preset allows under `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- The preset shuffles with at least one round, as mainnet and minimal do.
@@ -910,7 +898,7 @@ theorem processAttestation_onChainAggregate_of_gossip
       exact sameData signed signedMember) joined
   -- Gossip and the runs give the committee check and the signature check at `block`.
   obtain ⟨committees, valid⟩ := onChainAggregate_checks_of_gossip_of_runKept electra sameData
-    accepted within small shuffles distinct joined voteRun blockRun voteContext blockContext final
+    accepted small shuffles distinct joined voteRun blockRun voteContext blockContext final
     lookahead voteInRing blockInRing
   -- From Electra the one-epoch slot limit does not apply: EIP-7045 removes it in Deneb.
   --

@@ -731,9 +731,7 @@ theorem not_mem_getCommitteesBetweenSlots_of_mem {head : Root} {first last next 
     {validator : ValidatorIndex}
     -- The committees are read in the state `headState` of the head.
     (stateOk : store.blockState head = .ok headState)
-    -- The registry of that state stays within its limit.
-    (within : headState.RegistryWithinLimit)
-    -- Its validators times a bound on the committees of an epoch fit in 64 bits.
+    -- The validators of that state times a bound on the committees of an epoch fit in 64 bits.
     (committeeRoom : headState.validators.data.size *
       (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The committees of the slots from `first` to `last` are `participants`.
@@ -767,7 +765,7 @@ theorem not_mem_getCommitteesBetweenSlots_of_mem {head : Root} {first last next 
   rw [sameEpoch] at highEpoch
   have same : computeEpochAtSlot preset slot = computeEpochAtSlot preset laterSlot :=
     UInt64.toNat_inj.mp (by omega)
-  obtain ⟨slotEq, -⟩ := eq_of_mem_getBeaconCommittee within same below laterBelow
+  obtain ⟨slotEq, -⟩ := eq_of_mem_beaconCommittees same below laterBelow
     (committeeCount_fits _ committeeRoom).2 committeeOk laterCommitteeOk inCommittee
     inLaterCommittee
   -- The same slot cannot be both in the range and after it.

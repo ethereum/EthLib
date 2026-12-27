@@ -97,8 +97,6 @@ private theorem committeeAttesters_honest {honest : Finset ValidatorIndex}
 
 /-- From Electra, committees of a slot with honest members, and bits for those members, pass. -/
 private theorem attestationCommitteesSize_honest
-    -- The registry holds at most the number of validators that the preset allows.
-    (within : state.RegistryWithinLimit)
     {honest : Finset ValidatorIndex} {data : AttestationData}
     -- The target epoch of the data is the epoch of its slot.
     (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) {bits : Array Bool}
@@ -135,8 +133,8 @@ private theorem attestationCommitteesSize_honest
   have someAttester : attesters ≠ [] := by
     obtain ⟨index, member⟩ := List.exists_mem_of_ne_nil _ someHonest
     exact List.ne_nil_of_mem ((members index).mpr member)
-  rw [attestationCommitteesSize_cons, getCommitteeCountPerSlotChecked_of_within within, slotEpoch,
-    committeeOk]
+  rw [attestationCommitteesSize_cons, slotEpoch,
+    getCommitteeCountPerSlotChecked_of_getBeaconCommittee committeeOk, committeeOk]
   simp only [List.length_nil] at attestersOk
   simp only [liftAccessor, mapError_ok_bind, ensure, Uint64.toUInt64_lt_of_lt below, ↓reduceIte,
     ok_bind, attestersOk, ne_eq, someAttester, not_false_eq_true, attestationCommitteesSize_nil,
@@ -865,7 +863,7 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     signed⟩ := honestSlotAggregate_spec electra committeesOk built
   -- Each committee has an honest attester, and the bits run over the committees exactly.
   have committeesChecked : checkAttestationCommittees state attestation = .ok () := by
-    have size := attestationCommitteesSize_honest holds.within (sameData ▸ slotEpoch) selected
+    have size := attestationCommitteesSize_honest (sameData ▸ slotEpoch) selected
       (sameData ▸ good) (bits := attestation.aggregationBits.bits) (before := [])
       (split.trans (List.nil_append _).symm)
     rw [sameData, List.length_nil] at size
@@ -885,7 +883,7 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     exact sum (by rw [empty]; rfl)
   -- The committees of the slot do not overlap, so the signers are distinct.
   have distinct : (committees.flatMap (honestSigners honest)).Nodup :=
-    (getBeaconCommittees_nodup holds.within shuffleRoom committeesOk).sublist
+    (getBeaconCommittees_nodup shuffleRoom committeesOk).sublist
       (flatMap_honestSigners_sublist honest committees)
   have permuted : found.Perm (committees.flatMap (honestSigners honest)) :=
     (List.perm_ext_iff_of_nodup ((getAttestingIndices_sorted computed).imp
