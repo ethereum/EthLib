@@ -972,7 +972,8 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     cases h
     exact ⟨hashes, hHashes, hOutput, hRoots⟩
   · rintro ⟨hashes, hHashes, hOutput, hRoots⟩
-    simp only [runBody_unfold, hHashes, hOutput, hRoots, bind, Except.bind, pure, Except.pure]
+    simp only [runBody_unfold, BodyOverrides.blockHashes_default, hHashes, hOutput, hRoots, bind,
+      Except.bind, pure, Except.pure]
 
 /-- A body whose output passes the checks of its header has the receipts root of that header. -/
 theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transaction}
