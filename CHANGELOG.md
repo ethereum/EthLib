@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a store that the fork choice handlers reach with invalid payloads removed keeps the links of its blocks and of their bids, as a store reached without removals does.
+  `Store.ReachableWithInvalidPayloads.parentsBelow`, `.orphans_le`, `.linked_of_unknown` and `.linked` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) show that each known parent sits at an earlier slot than its child, and that a block with an unknown parent sits at or below every known block.
+  `Store.ReachableWithInvalidPayloads.statesKeepBidHashes` and `.linkedBids` (new, same file) show that from Gloas each state names hashes of the bid of its block, and each block with a known parent builds on a hash of that parent's bid.
+  All but `.statesKeepBidHashes` need the anchor block at or before the slot of the anchor state, and the two facts on bids need the anchor state to name hashes of the anchor bid.
+  `.parentsBelow`, `.linked_of_unknown` and `.linkedBids` also need the parent root of the anchor to name no known block.
+  `Store.parent_of_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that a removal keeps the known parent of a kept block when that parent sits at an earlier slot.
+  `Store.StatesKeepBidHashes.onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) shows that a removal keeps the hashes of the bids of the states.
 - In Lean, the registry updates of an epoch keep the total active balance, at every fork, and each churn limit of Electra and later reads the state only through that balance.
   `getTotalActiveBalance_processRegistryUpdates` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states the first fact.
   `exitChurnLimitAtFork_congr`, `depositChurnLimitAtFork_congr` and `getConsolidationChurnLimit_congr` (new, `Consensus/Proofs/Churn.lean`) state the second fact for the exit, deposit and consolidation churns.

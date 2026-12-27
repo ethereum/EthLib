@@ -875,12 +875,10 @@ theorem blocks_of_removeDescendants {first : Root} {after : Store preset fork}
   · exact found
   · exact blocks_of_removeBlocks found
 
-/-- Removing roots closed under descent keeps the known parent of each block that stays. -/
+/-- Removing roots closed under descent keeps the known parent of a block that stays above it. -/
 private theorem parent_of_removeBlocks
     -- The roots to remove and a node.
     {roots : List Root} {node : ForkChoiceNode}
-    -- Each known parent sits at a lower slot than its child.
-    (below : store.ParentsBelow)
     -- The roots are the known blocks that descend from the node.
     (members : ∀ root, root ∈ roots ↔ store.blocks.contains root ∧
       store.isAncestor { root } node = .ok true)
@@ -888,7 +886,9 @@ private theorem parent_of_removeBlocks
     -- The block stays after the removal.
     (found : (store.removeBlocks roots).blocks[root]? = some block)
     -- The parent of the block is known before the removal.
-    (parentFound : store.blocks[block.parentRoot]? = some parent) :
+    (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent sits at a lower slot than the block.
+    (lower : parent.slot < block.slot) :
     -- The parent stays after the removal.
     (store.removeBlocks roots).blocks[block.parentRoot]? = some parent := by
   have known := blocks_of_removeBlocks found
@@ -896,8 +896,11 @@ private theorem parent_of_removeBlocks
   have stays : root ∉ roots := fun member => by
     simp only [List.contains_eq_mem, member, decide_true, ↓reduceIte, reduceCtorEq] at found
   -- A dropped parent would drop the block too, since the block descends from it.
-  have parentStays : block.parentRoot ∉ roots := fun member =>
-    stays (mem_of_parentRoot_mem below members known member)
+  have parentStays : block.parentRoot ∉ roots := fun member => by
+    obtain ⟨-, descends⟩ := (members _).mp member
+    refine stays ((members root).mpr ⟨?_, isAncestor_of_parent known parentFound lower descends⟩)
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, known]
+    rfl
   simp only [List.contains_eq_mem, parentStays, decide_false, Bool.false_eq_true, ↓reduceIte,
     parentFound]
 
@@ -912,7 +915,8 @@ theorem parent_of_removeDescendants {first : Root} {after : Store preset fork}
     after.blocks[block.parentRoot]? = some parent := by
   rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, rfl⟩
   · exact parentFound
-  · exact parent_of_removeBlocks below members found parentFound
+  · exact parent_of_removeBlocks members found parentFound
+      (below _ _ _ (blocks_of_removeBlocks found) parentFound)
 
 /-- A removal of descendants keeps each known parent below its child. -/
 theorem ParentsBelow.removeDescendants {first : Root} {after : Store preset fork}
@@ -943,7 +947,31 @@ theorem parent_of_removeFullDescendants {gloas : .glamsterdam ≤ fork} {first :
   rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
   · exact parentFound
   -- The removal also drops votes and a payload, which leave the blocks as the removal of roots.
-  exact parent_of_removeBlocks below members found parentFound
+  exact parent_of_removeBlocks members found parentFound
+    (below _ _ _ (blocks_of_removeBlocks found) parentFound)
+
+/-- After an invalid payload, a block that stays keeps its known parent at an earlier slot. -/
+theorem parent_of_onInvalidPayload {block : BeaconBlock preset fork}
+    {latestValidHash : Option Hash32} {after : Store preset fork}
+    -- The removal takes `store` to `after`.
+    (invalidated : store.onInvalidPayload block latestValidHash = .ok after) {root : Root}
+    {child parent : BeaconBlock preset fork}
+    -- The store after the removal keeps `child` at `root`.
+    (found : after.blocks[root]? = some child)
+    -- Before the removal, `parent` is the known block at the parent root of `child`.
+    (parentFound : store.blocks[child.parentRoot]? = some parent)
+    -- The parent sits at an earlier slot than the child.
+    (lower : parent.slot < child.slot) :
+    -- Then the store after the removal keeps the parent.
+    after.blocks[child.parentRoot]? = some parent := by
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨-, _, removed⟩ | ⟨_, _, removed⟩
+  · exact parentFound
+  · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, rfl⟩
+    · exact parentFound
+    · exact parent_of_removeBlocks members found parentFound lower
+  · rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
+    · exact parentFound
+    · exact parent_of_removeBlocks members found parentFound lower
 
 /-- From Gloas, the removal on a payload keeps each known parent below its child. -/
 theorem ParentsBelow.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
