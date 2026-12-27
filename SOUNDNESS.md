@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1504 | 102 |
-| altair | 1524 | 104 |
-| bellatrix | 1533 | 104 |
-| shapella | 1544 | 104 |
-| dencun | 1556 | 104 |
-| pectra | 1583 | 104 |
-| fusaka | 1590 | 104 |
-| glamsterdam | 1704 | 113 |
+| phase0 | 1506 | 102 |
+| altair | 1526 | 104 |
+| bellatrix | 1535 | 104 |
+| shapella | 1546 | 104 |
+| dencun | 1558 | 104 |
+| pectra | 1585 | 104 |
+| fusaka | 1592 | 104 |
+| glamsterdam | 1706 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -12624,7 +12624,13 @@ This applies to gossip when its head state is reached in that way, which no theo
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.
 The subscription then gives the subnets that gossip computes at that slot, as the same list in the same order.
 No theorem covers a sync subscription read against another state, or at a slot outside that period.
-The list of subnets that aggregators join and the aggregation decisions have no theorem of their own.
+`mem_aggregatingDuties_iff` (same file) shows that a duty aggregates exactly when the first selection for its validator and slot exists and passes the aggregator test for its committee size.
+`aggregationSubnets_eq` (same file) shows that a failure to compute any subnet gives code 400, even for a validator that does not aggregate.
+Otherwise the answer lists the subnet and slot of each aggregator in subscription order.
+`aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
+If the duty and head states descend from a state that fixes validator activity for the duty epoch, the answer follows the gossip computations at the head.
+It keeps repeated pairs and fails if any duty has no subnet.
+No theorem covers the choice of sync committee aggregators.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.

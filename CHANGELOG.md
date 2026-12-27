@@ -114,6 +114,12 @@ Not yet released.
   `OptimisticStore.Interleaved.removals_of_invalid_reply` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) shows that the fork choice handler and the optimistic store then remove at that root, or at the reported block when no root builds on the hash.
   `OptimisticStore.Interleaved.root` (new, same file) shows that each block of the fork choice store sits at its own root.
 
+- In Lean, callers can trace the subnets for attestation aggregation back to the duties of the selected validators.
+  `mem_aggregatingDuties_iff` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) identifies the first selection that matches a duty by validator and slot.
+  `aggregationSubnets_eq` (new, same file) requires a subnet for every subscription, even those of validators that do not aggregate.
+  `aggregationSubnets_of_attesterDuties` (new, same file) gives the subnet and slot of each selected duty in order when all computations succeed.
+  The duty and head states must descend from a state that fixes validator activity for the duty epoch.
+
 - In Lean, callers can apply the RPC theorems for valid views to the chain view of a reachable Engine node (`Node.valid_of_chainView`, new, `Engine/Proofs/Node/ValidView.lean`) ([#7379](https://github.com/ethereum/EthLib/pull/7379)).
   The starting block must have its active fork, and its state must match the state root in its header.
   The node must know no block under the starting block's parent hash.
