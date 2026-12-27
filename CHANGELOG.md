@@ -10,11 +10,12 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the signing root that a remote signer computes for a voluntary exit is the root that the chain checks, also on another branch or at another compatible fork ([#7417](https://github.com/ethereum/EthLib/pull/7417)).
-  Runs from one genesis of deposits must reach both states, and the forks must start in order.
+  Runs from the state after the upgrades due at one genesis of deposits must reach both states, and the forks must start in order.
   The states are at one fork, or both from Deneb on, or both from Capella on for an exit epoch from Capella on.
   `voluntaryExitDomain_of_requestSigningRoot_of_runs` (new, `Consensus/Proofs/RemoteSigningApi/VoluntaryExitRun.lean`) states this for the signing root alone, not for the other checks of an exit.
   `Run.activationEpoch_le_forkEpoch_iff` (new, `Consensus/Proofs/Transition/OnForkSchedule.lean`) shows that a state's fork epoch is at least the first epoch of a fork exactly from that fork on.
   With Deneb as that fork, it gives the hypothesis of `exitForkVersion_ofState`.
+  The proofs use `currentVersion_of_launched_chainSteps`, `activationEpoch_of_launched_chainSteps` and `forkVersions_eq_of_fork_of_launched` (new, `Consensus/Proofs/Transition/ForkVersions.lean`), on chains that start after the upgrades due at genesis.
   The proofs use `forkVersions_current_of_launched_chainSteps` and `forkVersions_eq_of_fork_of_launched` (new, `Consensus/Proofs/Transition/ForkVersions.lean`), on chains that start after the upgrades due at genesis.
 - In Lean, the StorageRanges reply that EthLib's node builds spends one byte limit across all requested accounts ([#7414](https://github.com/ethereum/EthLib/pull/7414)).
   `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows it for a matching root and all accounts present.

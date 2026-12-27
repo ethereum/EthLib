@@ -82,8 +82,8 @@ theorem voluntaryExitDomain_of_requestSigningRoot_of_runs
     -- Before Deneb, the fork is Capella, and its version holds from its first epoch on.
     have atCapella : x.fork = .shapella :=
       Fork.ctorIdx_injective (Nat.le_antisymm (Nat.le_of_lt_succ (Nat.lt_of_not_le early)) capella)
-    obtain ⟨version, recorded⟩ :=
-      forkVersions_current_of_launched_chainSteps initialized upgraded run.chainSteps
+    have version := currentVersion_of_launched_chainSteps initialized upgraded run.chainSteps
+    have recorded := activationEpoch_of_launched_chainSteps initialized upgraded run.chainSteps
     have epoch : x.state.forkVersions.epoch = config.CAPELLA_FORK_EPOCH :=
       Option.some.inj (recorded.symm.trans (congrArg config.activationEpoch atCapella))
     rw [ForkVersions.versionAt, epoch, ite_eq_right (UInt64.not_lt.mpr started), version,

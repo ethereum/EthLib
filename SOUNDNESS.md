@@ -15548,7 +15548,7 @@ The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the
 `Run.activationEpoch_le_forkEpoch_iff` (`Consensus/Proofs/Transition/OnForkSchedule.lean`) proves it for each state that a run reaches from a genesis of deposits, after the upgrades due at genesis.
 It takes that the forks of the configuration start in order (`Config.ForkEpochsOrdered`), as those of mainnet, minimal, Sepolia and Hoodi do.
 Two forks may start at one epoch.
-If Deneb starts with Capella, a Capella state would break the hypothesis, but the upgrades of one slot run together, so no such run ends at one.
+If Deneb starts with Capella, a Capella state would break the hypothesis, but the upgrades of one slot run together, so no such run ends at one (`Run.onForkSchedule_of_genesis`).
 A checkpoint state is covered only if such a run reaches it, which the checkpoint state alone does not establish.
 
 `voluntaryExitDomain_of_requestSigningRoot_of_runs` (`Consensus/Proofs/RemoteSigningApi/VoluntaryExitRun.lean`) takes the same order of the forks.
@@ -15559,6 +15559,10 @@ The second state checks the exit against that same root in three cases:
 - the two states are at one fork;
 - both are from Deneb on;
 - both are from Capella on, and the exit is for an epoch from Capella on.
+
+The roots also agree when the signer is one fork before a checker that is before Deneb.
+The exit must then be for an epoch from the first epoch of the signer's fork and before that of the checker's fork.
+The theorem does not cover that case.
 
 The theorem covers the signing root alone, and none of the other checks of an exit, such as the age of the validator.
 

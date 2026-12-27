@@ -272,8 +272,8 @@ private theorem ForkEntry.unique {fork : Fork} {one two : ForkVersions}
   · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextB
     rw [sameA, sameB]
 
-/-- After the upgrades due at genesis, a state records the version and first epoch of its fork. -/
-theorem forkVersions_current_of_launched_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+/-- After the upgrades due at genesis, a state holds the version of its fork as current. -/
+theorem currentVersion_of_launched_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {launched last : ForkedBeaconState preset}
     -- The genesis fork is Phase 0.
@@ -287,15 +287,35 @@ theorem forkVersions_current_of_launched_chainSteps {fork : Fork} {eth1BlockHash
     -- Steps of a chain lead from `launched` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) launched last) :
     -- The current version of the last state is that of its fork.
-    last.state.forkVersions.currentVersion = config.forkVersion last.fork ∧
-      -- The epoch that it records is the first epoch of that fork in the config.
-      config.activationEpoch last.fork = some last.state.forkVersions.epoch := by
+    last.state.forkVersions.currentVersion = config.forkVersion last.fork := by
   rcases forkEntry_of_launched_chainSteps initialized upgraded steps with
     ⟨early, same⟩ | ⟨previous, epoch, next, same⟩
   · rw [same, early]
-    exact ⟨rfl, rfl⟩
+    rfl
   · rw [same]
-    exact ⟨rfl, (Config.nextConsensusFork_activationEpoch next).2⟩
+
+/-- After the upgrades due at genesis, a state records the first epoch of its fork. -/
+theorem activationEpoch_of_launched_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {launched last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
+    {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- The upgrades due at the slot of genesis take it to `launched`.
+    (upgraded : processUpgrades config checks ⟨fork, genesis⟩ = .ok launched)
+    -- Steps of a chain lead from `launched` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) launched last) :
+    -- The epoch that the last state records is the first epoch of its fork in the config.
+    config.activationEpoch last.fork = some last.state.forkVersions.epoch := by
+  rcases forkEntry_of_launched_chainSteps initialized upgraded steps with
+    ⟨early, same⟩ | ⟨previous, epoch, next, same⟩
+  · rw [same, early]
+    rfl
+  · rw [same]
+    exact (Config.nextConsensusFork_activationEpoch next).2
 
 /-- Two states at one fork hold the same versions, on chains from one launched genesis. -/
 theorem forkVersions_eq_of_fork_of_launched {fork0 : Fork} {eth1BlockHash : Hash32}

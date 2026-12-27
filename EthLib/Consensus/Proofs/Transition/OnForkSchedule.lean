@@ -265,8 +265,7 @@ theorem Run.activationEpoch_le_forkEpoch_iff
     (config := config) (computeEpochAtSlot preset x.state.slot)
   rw [← on] at current
   obtain ⟨_, _, _, _, initialized⟩ := genesis
-  have recorded :=
-    (forkVersions_current_of_launched_chainSteps initialized upgraded run.chainSteps).2
+  have recorded := activationEpoch_of_launched_chainSteps initialized upgraded run.chainSteps
   rw [Option.some.inj (recorded.symm.trans current)]
   constructor
   · -- A fork that starts by then has started by the epoch of the slot too.
