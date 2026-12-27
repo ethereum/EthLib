@@ -1,4 +1,4 @@
-seed: 216858937
+seed: 942460382
 model_params:
   block_epochs: [0, 1]
   current_epoch: 1
@@ -10,13 +10,15 @@ model_params:
   store_justified_epoch: 0
   target_block: 1
 bls_setting: 2
-mut_seed: 216858938
+mut_seed: 942460384
 mutations:
+- [late_arrival, 20, 96]
 - - multi_route
-  - 19
-  - [-1]
-- [late_arrival, 19, 102]
-- [late_arrival, 13, 108]
+  - 20
+  - [24, 20]
 - - multi_route
-  - 21
-  - [-9]
+  - 25
+  - [-5]
+- - multi_route
+  - 16
+  - [9]

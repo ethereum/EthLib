@@ -71,6 +71,10 @@ NOT_IN_CONFIG = {
     "IZAR_FORK_VERSION",
     "IZAR_FORK_EPOCH",
     "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY",
+    "CORE_SIZE",
+    "ORBIT_SIZE",
+    "ATTESTATION_SUBNET_COUNT_IZAR",
+    "SUBNETS_PER_NODE_IZAR",
     "EIP8198_FORK_VERSION",
     "EIP8198_FORK_EPOCH",
     "SLOT_DURATION_MS_EIP8198",
@@ -82,17 +86,6 @@ NOT_IN_CONFIG = {
     "MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS",
     "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
 }
-
-# Configuration values that EthLib holds and the pinned files lack, with their values.
-# The release v1.7.3 of consensus-specs adds the epoch of EIP-8560 to both files.
-AFTER_RELEASE = {
-    "ATTESTER_SLASHINGS_DISABLED_EPOCH": {"mainnet": "501248", "minimal": "18446744073709551615"},
-}
-
-
-def _after_release(name: str) -> dict[str, JsonValue]:
-    """The values of a configuration that the pinned file lacks, as the file would write them."""
-    return {key: values[name] for key, values in AFTER_RELEASE.items()}
 
 
 def _load(relative: str) -> dict[str, JsonValue]:
@@ -172,8 +165,6 @@ def test_config(name: str) -> None:
     source = _load(f"configs/{name}.yaml")
     assert NOT_IN_CONFIG <= set(source)
     expected = {key: value for key, value in source.items() if key not in NOT_IN_CONFIG}
-    assert not set(AFTER_RELEASE) & set(source)
-    expected.update(_after_release(name))
     assert consensus.config(name) == _canonical(expected)
 
 

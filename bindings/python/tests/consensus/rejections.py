@@ -193,11 +193,11 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # The handlers assert that a block is in the store before they read it.
     # A read inside the store is a `KeyError`, which a consistent store never meets.
     2: ("unknownBlock", AssertionError),
-    # A dictionary of the store without the checkpoint (phase0/fork-choice.md line 370).
+    # A dictionary of the store without the checkpoint (phase0/fork-choice.md line 371).
     3: ("unknownCheckpointState", KeyError),
     # As for a block: an assert in the handlers, a `KeyError` that cannot happen elsewhere.
     4: ("unknownBlockState", AssertionError),
-    # A dictionary of the store without the block (phase0/fork-choice.md line 406).
+    # A dictionary of the store without the block (phase0/fork-choice.md line 414).
     5: ("unknownUnrealizedJustification", KeyError),
     # Every parent of the store has a lower slot, so the source never fails there.
     6: ("parentSlotNotLower", None),
@@ -206,7 +206,7 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     8: ("ssz", None),
     9: ("accessor", NESTED),
     10: ("transition", NESTED),
-    # A dictionary of the store without the block (phase0/fork-choice.md line 609).
+    # A dictionary of the store without the block (phase0/fork-choice.md line 617).
     11: ("unknownBlockTimeliness", KeyError),
     12: ("futureBlock", AssertionError),
     13: ("blockNotAfterFinalized", AssertionError),
@@ -247,7 +247,7 @@ FORK_CHOICE: dict[int, tuple[str, Kind]] = {
     # That bound is in phase0/fast-confirmation.md line 599.
     53: ("supportDiscountAboveMaximum", None),
     # From Fulu the source asserts that a block of the disabled epoch or later has none.
-    # The assert is in fulu/fork-choice.md line 152 at the release v1.7.3.
+    # The assert is in fulu/fork-choice.md line 152.
     61: ("attesterSlashingsDisabled", AssertionError),
 }
 

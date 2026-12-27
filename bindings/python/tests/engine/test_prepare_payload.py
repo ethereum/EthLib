@@ -230,9 +230,9 @@ def test_after_the_merge_the_head_is_the_latest_payload():
 @pytest.mark.parametrize("validator_index", [0, 1])
 def test_withdrawals_and_parent_root(fork: str, validator_index: int) -> None:
     # After the upgrade to Capella, the sweep starts at validator 0 and the next withdrawal is 0.
-    # consensus-specs v1.7.0, specs/capella/fork.md, upgrade_to_capella.
+    # consensus-specs v1.7.3, specs/capella/fork.md, upgrade_to_capella.
     # The sweep skips the validator with BLS credentials: the only withdrawal is the other's.
-    # consensus-specs v1.7.0, get_validators_sweep_withdrawals, in Capella and Electra.
+    # consensus-specs v1.7.3, get_validators_sweep_withdrawals, in Capella and Electra.
     withdrawal = {
         "index": "0x0",
         "validatorIndex": hex(validator_index),

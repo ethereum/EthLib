@@ -31,7 +31,7 @@ Its `tests/` directory holds the same 344 cases, byte for byte.
 They are its copies of the cases of consensus-specs runs from `v1.5.0-alpha.9` to `v1.6.0-beta.0`.
 Those runs used the specification's own KZG functions, with an external library only for the elliptic-curve arithmetic.
 That library is pinned in [`setup.py`](https://github.com/ethereum/consensus-specs/blob/v1.5.0-alpha.9/setup.py#L579) at `v1.5.0-alpha.9` and in [`pyproject.toml`](https://github.com/ethereum/consensus-specs/blob/v1.6.0-beta.0/pyproject.toml#L24) at `v1.6.0-beta.0`.
-The `eth_*` cases of `bls/` are pinned to consensus-specs `v1.7.0`, at commit `2c9db45badf116acf6b96fb256cdeb47c04a9b1a`.
+The `eth_*` cases of `bls/` are pinned to consensus-specs `v1.7.3`, at commit `f6c5571616b2e22b1975a7da6757a026f909c49b`.
 Its `general.tar.gz` holds all 21 cases byte for byte, and has sha256 `3bb36a4b261a117ef69367dce45b5f143125e5491b98317d8ce45ca364026f02`.
 One of them, `eth_fast_aggregate_verify_infinity_aggregate_pubkey`, is not in `v1.7.0-alpha.12`.
 Only the path of a case differs from upstream:
