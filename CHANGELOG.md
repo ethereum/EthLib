@@ -7925,7 +7925,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `accessListsUpToBytes_eq_wanted_of_sum_lt` (`Execution/Proofs/Network/Snap.lean`, added earlier in 0.4.0) is replaced by `accessListsUpToBytes_eq_wanted_iff` (new, same file).
+- In Lean, `accessListsUpToBytes_eq_wanted_of_sum_lt` (`Execution/Proofs/Network/Snap.lean`, added earlier in 0.4.0) is replaced by `accessListsUpToBytes_eq_wanted_iff` (new, same file) ([#7422](https://github.com/ethereum/EthLib/pull/7422)).
   It says exactly when a BlockAccessLists reply cut at a byte limit holds every requested entry.
   That happens when the entries before the last sum to less than the limit.
   The old theorem missed complete replies whose total reaches the limit.
