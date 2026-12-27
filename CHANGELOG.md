@@ -19,6 +19,7 @@ Not yet released.
   `Store.Reachable.blockState_latestBlockHash` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) gives the latest block hash of the state of a block other than the anchor block: the parent hash of its bid.
   `mem_chainOf_of_mem_ancestors`, `mem_chainOf_of_parent` and `mem_chainOf_self` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) place a hash on the chain of a block of the payload tree.
   No existing statement changes.
+
 - In Lean, a voluntary exit that a client signs through the Keymanager API from Deneb on passes the checks of a later block of the chain, also after fork upgrades ([#7453](https://github.com/ethereum/EthLib/pull/7453)).
   When the exit is processed, the validator must have no exit and, from Electra, no pending partial withdrawal.
   The shard committee period must have passed since the activation epoch of the validator.
@@ -26,11 +27,13 @@ Not yet released.
   `processVoluntaryExit_ok_iff_of_signVoluntaryExit` (new, `Consensus/Proofs/KeymanagerApi/VoluntaryExitLater.lean`) states that the exit then succeeds exactly when `initiateValidatorExit` does.
   It derives from the chain the kept key and the shared genesis validators root that `verify_of_signVoluntaryExit_of_dencun_le` assumes.
   `processVoluntaryExit_ok_iff_of_checks` (new, same file) states the same at one state, for any exit whose signature verifies.
+  No existing statement changes.
 
 - In Lean, from Gloas, the withdrawals that a payload pays to builders each name a builder ([#7450](https://github.com/ethereum/EthLib/pull/7450)).
   `allBuilders_of_getBuilderWithdrawals` states this for the queued withdrawals of builders, and `allBuilders_of_getBuildersSweepWithdrawals` for the sweep of builders (new, `Consensus/Proofs/Transition/Withdrawals.lean`).
   7 proofs read them in place of a repeated block.
   `getExpectedWithdrawals_sweep_floor_gloas` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) now follows from `getExpectedWithdrawals_sweep_floor_builders`.
+  No existing statement changes.
 
 - In Lean, the first pending deposit with builder credentials and an accepted signature fixes a key's payout address at the Gloas upgrade ([#7436](https://github.com/ethereum/EthLib/pull/7436)).
   `upgradeToGloas_builder_registration` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) assumes a successful upgrade and at least two slots per epoch.
