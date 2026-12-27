@@ -59,6 +59,58 @@ private theorem currentEpoch_lt_of_initiateValidatorExit {state after : BeaconSt
   rw [UInt64.lt_iff_toNat_lt, show FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 from rfl]
   omega
 
+/-- A voluntary exit whose signature verifies succeeds exactly when starting the exit does.
+
+The validator must have no exit and no pending partial withdrawal.
+
+Its shard committee period must have passed, and the epoch of the exit must have come.
+
+Activity is not a premise: an exit that starts puts the current epoch below the far future. -/
+theorem processVoluntaryExit_ok_iff_of_checks {checks : SignatureChecks}
+    {state : BeaconState preset fork} {signed : SignedVoluntaryExit} {current : Validator}
+    -- The validator of the exit is `current`.
+    (read : getValidator state signed.message.validatorIndex = .ok current)
+    -- The shard committee period has passed since its activation epoch.
+    (aged : current.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat ≤
+      (getCurrentEpoch state).toNat)
+    -- It has no exit.
+    (unexited : current.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The epoch of the exit has come.
+    (come : signed.message.epoch ≤ getCurrentEpoch state)
+    -- It has no pending partial withdrawal, which only Electra and later forks have.
+    (idle : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok 0)
+    -- The domain of a voluntary exit at the epoch of the exit is `domain`.
+    {domain : Domain}
+    (domainOk : voluntaryExitDomain config state signed.message.epoch = .ok domain)
+    -- The signing root of the exit under that domain is `root`.
+    {root : Root} (rootOk : computeSigningRoot signed.message domain = .ok root)
+    -- The signature verifies against that root under the key of the validator.
+    (verified : checks.verify current.pubkey (bytesOfVector root) signed.signature = true)
+    (after : BeaconState preset fork) :
+    -- The exit takes `state` to `after` exactly when starting the exit does.
+    processVoluntaryExit config checks state signed = .ok after ↔
+      initiateValidatorExit config state signed.message.validatorIndex = .ok after := by
+  refine ⟨processVoluntaryExit_initiates, fun exited => ?_⟩
+  -- An exit that starts leaves after the current epoch, which is thus not the far future one.
+  have finite := currentEpoch_lt_of_initiateValidatorExit read unexited exited
+  have active : isActiveValidator current (getCurrentEpoch state) = true := by
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨?_, unexited ▸ finite⟩
+    rw [UInt64.le_iff_toNat_le]
+    omega
+  -- The sum with the shard committee period fits, since it is at most the current epoch.
+  have fits : current.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt aged (getCurrentEpoch state).toNat_lt
+  have eligible : current.activationEpoch + config.SHARD_COMMITTEE_PERIOD ≤
+      getCurrentEpoch state := by
+    rw [UInt64.le_iff_toNat_le, Uint64.toNat_add_of_lt fits]
+    exact aged
+  -- So every check of the exit passes, and the exit starts.
+  simp only [processVoluntaryExit, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok,
+    liftArith, mapError_ok_iff, checkNoPendingWithdrawal]
+  exact ⟨current, read, (), active, (), unexited, (), come, _, Uint64.addChecked_of_lt fits, (),
+    eligible, (), ⟨0, idle, rfl⟩, domain, domainOk, root, rootOk, (), verified, exited⟩
+
 /-- An exit signed at a state from Deneb passes its checks in a later block, if it can start there.
 
 It is applied after the first `j` entries of the exit list of the block body.
@@ -116,7 +168,6 @@ theorem processVoluntaryExit_ok_iff_of_signVoluntaryExit
     -- The exit takes `turn` to `after` exactly when starting the exit does.
     processVoluntaryExit config .bls turn signed = .ok after ↔
       initiateValidatorExit config turn signed.message.validatorIndex = .ok after := by
-  refine ⟨processVoluntaryExit_initiates, fun exited => ?_⟩
   -- The steps of the block before the exit keep the frame of the state.
   have block : Frame advanced turn :=
     (frame_operationsInput started).toFrame.trans <|
@@ -144,30 +195,13 @@ theorem processVoluntaryExit_ok_iff_of_signVoluntaryExit
           (getValidator_eq_ok_iff.mp oldRead)
         exact ⟨later, getValidator_eq_ok_iff.mpr laterRead, same⟩)
   obtain rfl := Except.ok.inj (read.symm.trans holderRead)
-  -- An exit that starts leaves after the current epoch, which is thus not the far future one.
-  have finite := currentEpoch_lt_of_initiateValidatorExit read unexited exited
-  have active : isActiveValidator current (getCurrentEpoch turn) = true := by
-    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨?_, unexited ▸ finite⟩
-    rw [UInt64.le_iff_toNat_le]
-    omega
   -- The epoch of the exit has come, since a chain never moves its current epoch back.
   have come : signed.message.epoch ≤ getCurrentEpoch turn := by
     rw [sameEpoch, epoch_of_signVoluntaryExit call]
     cases epoch with
     | none => exact currentEpoch_le_of_chainSteps steps
     | some named => exact reached named rfl
-  -- The sum with the shard committee period fits, since it is at most the current epoch.
-  have fits : current.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt aged (getCurrentEpoch turn).toNat_lt
-  have eligible : current.activationEpoch + config.SHARD_COMMITTEE_PERIOD ≤
-      getCurrentEpoch turn := by
-    rw [UInt64.le_iff_toNat_le, Uint64.toNat_add_of_lt fits]
-    exact aged
-  -- So every check of the exit passes, and the exit starts.
-  simp only [processVoluntaryExit, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok,
-    liftArith, mapError_ok_iff, checkNoPendingWithdrawal]
-  exact ⟨current, read, (), active, (), unexited, (), come, _, Uint64.addChecked_of_lt fits, (),
-    eligible, (), ⟨0, idle, rfl⟩, domain, domainOk, root, rootOk, (), verified, exited⟩
+  exact processVoluntaryExit_ok_iff_of_checks read aged unexited come idle domainOk rootOk
+    verified after
 
 end EthLib.Consensus.KeymanagerApi

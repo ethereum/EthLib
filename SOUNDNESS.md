@@ -14396,7 +14396,8 @@ The shard committee period must have passed since the activation epoch that the 
 If the client named an epoch for the exit, that epoch must have come.
 The exit then succeeds exactly when its last step, `initiateValidatorExit`, does, and with the same state.
 So no other check refuses an exit that can start.
-From Electra, `initiateValidatorExit_total_of_electra` (`Consensus/Proofs/Transition/Totality/RegistryElectra.lean`) gives bounds on a state under which the exit can start.
+At one state, `processVoluntaryExit_ok_iff_of_checks` (same file) states the same for any exit whose signature verifies.
+Bounds on a state under which the exit can start come from `initiateValidatorExit_total_of_lt_electra` (`Consensus/Proofs/Transition/Totality/Registry.lean`) before Electra, and from `initiateValidatorExit_total_of_electra` (`Consensus/Proofs/Transition/Totality/RegistryElectra.lean`) from Electra.
 The theorem does not state that a block includes the exit, and it covers neither the gossip rules nor an exit signed before Deneb.
 That each key has the public key of its secret key holds after any run of calls from a client whose keys have it, in particular one that holds no key (`keyed_handleRequest`, `keyed_of_run`, `Consensus/Proofs/KeymanagerApi/Keyed.lean`).
 The import derives the public key from the decrypted secret, a delete only removes keys, and no other call changes them.

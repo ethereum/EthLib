@@ -15,6 +15,7 @@ Not yet released.
   If the client names an epoch, that epoch must have come.
   `processVoluntaryExit_ok_iff_of_signVoluntaryExit` (new, `Consensus/Proofs/KeymanagerApi/VoluntaryExitLater.lean`) states that the exit then succeeds exactly when `initiateValidatorExit` does.
   It derives from the chain the kept key and the shared genesis validators root that `verify_of_signVoluntaryExit_of_dencun_le` assumes.
+  `processVoluntaryExit_ok_iff_of_checks` (new, same file) states the same at one state, for any exit whose signature verifies.
   No existing statement changes.
 
 - In Lean, from Gloas, the withdrawals that a payload pays to builders each name a builder ([#7450](https://github.com/ethereum/EthLib/pull/7450)).
