@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.ForkSchedule
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.Genesis
@@ -156,13 +157,13 @@ theorem forkVersion_of_lt_altair {fork : Fork} (before : fork < .altair) :
 
 /-- The versions that a chain from a genesis of deposits holds at a fork.
 
-Before Altair it is the genesis version twice, from epoch 0.
+At Phase 0 it is the genesis version twice, from epoch 0.
 
 At a later fork the previous version is that of the fork before it, and the current one its own.
 
 The epoch is the one of the config at which the fork is due. -/
 private def ForkEntry (config : Config) (fork : Fork) (versions : ForkVersions) : Prop :=
-  (fork < .altair ∧
+  (fork = .phase0 ∧
       versions =
         { previousVersion := config.GENESIS_FORK_VERSION
           currentVersion := config.GENESIS_FORK_VERSION
@@ -213,7 +214,7 @@ private theorem forkEntry_upgrade {pre : ForkedBeaconState preset}
   rw [versions]
   rcases holds with ⟨early, same⟩ | ⟨previous, epoch, -, same⟩
   · -- A fork before Altair has the genesis version.
-    rw [same, forkVersion_of_lt_altair early]
+    rw [same, forkVersion_of_lt_altair (lt_altair_of_phase0 early)]
   · rw [same]
 
 /-- Along a chain from the genesis state of deposits, each state holds the entry of its fork. -/
@@ -232,7 +233,113 @@ private theorem forkEntry_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : H
     ForkEntry config last.fork last.state.forkVersions :=
   chainSteps_forkVersions (property := ForkEntry config)
     (fun computed due holds => forkEntry_upgrade computed due holds) steps
-    (.inl ⟨lt_altair_of_phase0 phase0, initializeBeaconStateFromEth1_forkVersions initialized⟩)
+    (.inl ⟨phase0, initializeBeaconStateFromEth1_forkVersions initialized⟩)
+
+/-- After the upgrades due at genesis, each state of a chain holds the entry of its fork. -/
+private theorem forkEntry_of_launched_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {launched last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
+    {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- The upgrades due at the slot of genesis take it to `launched`.
+    (upgraded : processUpgrades config checks ⟨fork, genesis⟩ = .ok launched)
+    -- Steps of a chain lead from `launched` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) launched last) :
+    -- The last state holds the versions of the entry of its fork.
+    ForkEntry config last.fork last.state.forkVersions :=
+  chainSteps_forkVersions (property := ForkEntry config)
+    (fun computed due holds => forkEntry_upgrade computed due holds) steps
+    (processUpgrades_induction_due
+      (property := fun forked => ForkEntry config forked.fork forked.state.forkVersions)
+      (fun due holds computed => forkEntry_upgrade computed due holds)
+      (.inl ⟨phase0, initializeBeaconStateFromEth1_forkVersions initialized⟩)
+      upgraded)
+
+/-- A fork has one entry. -/
+private theorem ForkEntry.unique {fork : Fork} {one two : ForkVersions}
+    (entryA : ForkEntry config fork one) (entryB : ForkEntry config fork two) : one = two := by
+  rcases entryA with ⟨earlyA, sameA⟩ | ⟨previous, epoch, nextA, sameA⟩ <;>
+    rcases entryB with ⟨earlyB, sameB⟩ | ⟨other, later, nextB, sameB⟩
+  · rw [sameA, sameB]
+  · exact absurd (altair_le_of_nextConsensusFork nextB)
+      (Nat.not_le_of_lt (lt_altair_of_phase0 earlyA))
+  · exact absurd (altair_le_of_nextConsensusFork nextA)
+      (Nat.not_le_of_lt (lt_altair_of_phase0 earlyB))
+  · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextB
+    rw [sameA, sameB]
+
+/-- After the upgrades due at genesis, a state holds the version of its fork as current. -/
+theorem currentVersion_of_launched_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {launched last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
+    {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- The upgrades due at the slot of genesis take it to `launched`.
+    (upgraded : processUpgrades config checks ⟨fork, genesis⟩ = .ok launched)
+    -- Steps of a chain lead from `launched` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) launched last) :
+    -- The current version of the last state is that of its fork.
+    last.state.forkVersions.currentVersion = config.forkVersion last.fork := by
+  rcases forkEntry_of_launched_chainSteps initialized upgraded steps with
+    ⟨early, same⟩ | ⟨previous, epoch, next, same⟩
+  · rw [same, early]
+    rfl
+  · rw [same]
+
+/-- After the upgrades due at genesis, a state records the first epoch of its fork. -/
+theorem activationEpoch_of_launched_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
+    {launched last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
+    {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- The upgrades due at the slot of genesis take it to `launched`.
+    (upgraded : processUpgrades config checks ⟨fork, genesis⟩ = .ok launched)
+    -- Steps of a chain lead from `launched` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) launched last) :
+    -- The epoch that the last state records is the first epoch of its fork in the config.
+    config.activationEpoch last.fork = some last.state.forkVersions.epoch := by
+  rcases forkEntry_of_launched_chainSteps initialized upgraded steps with
+    ⟨early, same⟩ | ⟨previous, epoch, next, same⟩
+  · rw [same, early]
+    rfl
+  · rw [same]
+    exact (Config.nextConsensusFork_activationEpoch next).2
+
+/-- Two states at one fork hold the same versions, on chains from one launched genesis. -/
+theorem forkVersions_eq_of_fork_of_launched {fork0 : Fork} {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork0}
+    {launched a b : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
+    {phase0 : fork0 = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
+    (initialized :
+      initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
+        .ok genesis)
+    -- The upgrades due at the slot of genesis take it to `launched`.
+    (upgraded : processUpgrades config checks ⟨fork0, genesis⟩ = .ok launched)
+    -- Steps of a chain lead from `launched` to `a`.
+    (toA : Relation.ReflTransGen (ChainStep config checks) launched a)
+    -- Steps of a chain lead from `launched` to `b`.
+    (toB : Relation.ReflTransGen (ChainStep config checks) launched b)
+    -- The two states are at the same fork.
+    (same : a.fork = b.fork) :
+    -- The states `a` and `b` hold the same versions.
+    a.state.forkVersions = b.state.forkVersions :=
+  (same ▸ forkEntry_of_launched_chainSteps initialized upgraded toA :
+    ForkEntry config b.fork a.state.forkVersions).unique
+      (forkEntry_of_launched_chainSteps initialized upgraded toB)
 
 /-- Two states that chains from one genesis of deposits reach at one fork hold the same versions. -/
 theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
@@ -251,19 +358,10 @@ theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Tim
     -- The two states are at the same fork.
     (same : a.fork = b.fork) :
     -- The states `a` and `b` hold the same versions.
-    a.state.forkVersions = b.state.forkVersions := by
-  have entryA := forkEntry_of_genesis_chainSteps initialized toA
-  have entryB := forkEntry_of_genesis_chainSteps initialized toB
-  generalize a.state.forkVersions = versionsA at entryA ⊢
-  generalize b.state.forkVersions = versionsB at entryB ⊢
-  rw [same] at entryA
-  rcases entryA with ⟨earlyA, sameA⟩ | ⟨previous, epoch, nextA, sameA⟩ <;>
-    rcases entryB with ⟨earlyB, sameB⟩ | ⟨other, later, nextB, sameB⟩
-  · rw [sameA, sameB]
-  · exact absurd (altair_le_of_nextConsensusFork nextB) (Nat.not_le_of_lt earlyA)
-  · exact absurd (altair_le_of_nextConsensusFork nextA) (Nat.not_le_of_lt earlyB)
-  · obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextA nextB
-    rw [sameA, sameB]
+    a.state.forkVersions = b.state.forkVersions :=
+  (same ▸ forkEntry_of_genesis_chainSteps initialized toA :
+    ForkEntry config b.fork a.state.forkVersions).unique
+      (forkEntry_of_genesis_chainSteps initialized toB)
 
 /-- A state one fork later reads the version that a state of the fork before reads at an epoch.
 
@@ -291,7 +389,8 @@ theorem versionAt_eq_of_nextConsensusFork {fork0 : Fork} {eth1BlockHash : Hash32
     later.state.forkVersions.versionAt epoch = earlier.state.forkVersions.versionAt epoch := by
   rcases forkEntry_of_genesis_chainSteps initialized toLater with
     ⟨early, -⟩ | ⟨previous, first, nextLater, versionsLater⟩
-  · exact absurd (altair_le_of_nextConsensusFork next) (Nat.not_le_of_lt early)
+  · exact absurd (altair_le_of_nextConsensusFork next)
+      (Nat.not_le_of_lt (lt_altair_of_phase0 early))
   · -- The fork before that of `later` is that of `earlier`, and `later` reads it before `upgrade`.
     obtain ⟨rfl, rfl⟩ := nextConsensusFork_unique nextLater next
     have readLater :
@@ -301,7 +400,7 @@ theorem versionAt_eq_of_nextConsensusFork {fork0 : Fork} {eth1BlockHash : Hash32
     -- From the start of its fork, `earlier` reads the version of that fork.
     rcases forkEntry_of_genesis_chainSteps initialized toEarlier with
       ⟨early, versionsEarlier⟩ | ⟨_, _, _, versionsEarlier⟩
-    · rw [forkVersion_of_lt_altair early]
+    · rw [forkVersion_of_lt_altair (lt_altair_of_phase0 early)]
       simp [ForkVersions.versionAt, versionsEarlier]
     · have notBefore : ¬epoch < earlier.state.forkVersions.epoch := UInt64.not_lt.mpr started
       rw [versionsEarlier] at notBefore
@@ -375,7 +474,7 @@ theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     ⟨early, same⟩ | ⟨previous, first, next, same⟩
   · -- Before Altair both stored versions are the genesis version, which is that of the fork.
     left
-    rw [forkVersion_of_lt_altair early]
+    rw [forkVersion_of_lt_altair (lt_altair_of_phase0 early)]
     rcases last.state.forkVersions.versionAt_eq_or_eq epoch with read | read <;> rw [read, same]
   · -- From Altair the stored versions are that of the fork before, and that of the fork.
     rcases last.state.forkVersions.versionAt_eq_or_eq epoch with read | read

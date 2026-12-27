@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkSchedule
 public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.Transition.ForkVersions
 import EthLib.Consensus.Proofs.Transition.Genesis
 
 /-!
@@ -239,5 +240,38 @@ theorem Run.onForkSchedule_of_genesis (ordered : config.ForkEpochsOrdered)
   have zero := (initializeBeaconStateFromEth1_checkpoints initialized).1
   exact run.onForkSchedule ordered
     (processUpgrades_onForkSchedule_of_phase0 ordered phase0 zero upgraded)
+
+/-- A state's fork epoch is at least the first epoch of a fork exactly from that fork on.
+
+The forks start in order, and a run leads to the state after the upgrades due at genesis. -/
+theorem Run.activationEpoch_le_forkEpoch_iff
+    -- The consensus forks of the config start in the order of the timeline.
+    (ordered : config.ForkEpochsOrdered)
+    {g launched x : ForkedBeaconState preset}
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The upgrades due at the slot of genesis take it to `launched`.
+    (upgraded : processUpgrades config checks g = .ok launched)
+    -- A run leads from `launched` to `x`.
+    (run : Run config checks launched x)
+    {fork : Fork} {start : Epoch}
+    -- The fork `fork` starts at the epoch `start` in the config.
+    (starts : config.activationEpoch fork = some start) :
+    -- The epoch that `x` records for its fork is `start` or later exactly from `fork` on.
+    start ≤ x.state.forkVersions.epoch ↔ fork ≤ x.fork := by
+  have on := run.onForkSchedule_of_genesis ordered genesis upgraded
+  -- The fork of `x` has started by the epoch of its slot, and `x` records its first epoch.
+  obtain ⟨first, current, started⟩ := Config.activationEpoch_consensusForkAtEpoch
+    (config := config) (computeEpochAtSlot preset x.state.slot)
+  rw [← on] at current
+  obtain ⟨_, _, _, _, initialized⟩ := genesis
+  have recorded := activationEpoch_of_launched_chainSteps initialized upgraded run.chainSteps
+  rw [Option.some.inj (recorded.symm.trans current)]
+  constructor
+  · -- A fork that starts by then has started by the epoch of the slot too.
+    intro le
+    have reached := Config.le_consensusForkAtEpoch starts (UInt64.le_trans le started)
+    rwa [← on] at reached
+  · exact Config.activationEpoch_le_of_le ordered starts current
 
 end EthLib.Consensus
