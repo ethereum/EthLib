@@ -7498,6 +7498,11 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `byteCodesOfState` (new, `Execution/Network/SnapServing.lean`) answers GetByteCodes from the code in a state ([#7395](https://github.com/ethereum/EthLib/pull/7395)).
+  It skips missing codes and stops at the first code that brings the total code bytes to the soft limit or above.
+  The reply follows the serving rule (`servesCodes_byteCodesOfState`, new, `Execution/Proofs/Network/SnapServing.lean`), as a prefix of the available codes (`byteCodesOfState_prefix`, new, same file) that is empty exactly when none is available (`byteCodesOfState_nil_iff`, new, same file).
+  A reply below the limit holds every available code, and only its last code can bring it to a nonzero limit (`byteCodesOfState_eq_filterMap_of_sum_lt` and `byteCodesOfState_dropLast_sum_lt`, new, same file).
+  At a limit of zero it holds the first available code alone (`byteCodesOfState_zero`, new, same file).
 - In Lean, `checkEraBoundary` (new, `Consensus/History/Era.lean`) checks an empty first slot of an era against the state of the preceding era ([#7394](https://github.com/ethereum/EthLib/pull/7394)).
   `checkEraBoundary_iff` (new, `Consensus/Proofs/History/Era.lean`) gives the eras, slots and block roots that make it pass.
   Files still decode independently.
@@ -7529,9 +7534,6 @@ Not yet released.
   A cut list holds at least one receipt, and if the next receipt fits alone, a fresh answer starts with it (`boundedReceipts_part_ne_nil` and `boundedReceipts_progress`, new, same file).
   If each remaining receipt fits alone with its request ID and framing, repeated requests for one stored block recover the requested suffix (`boundedReceipts_reconstruct`, new, same file).
   After a cut, the next request starts at the missing receipts (`boundedReceipts_resume`, new, same file, from `serveReceipts_resume`, new, `Execution/Proofs/Network/Receipts.lean`).
-
-- In Lean, `byteCodesOfState` (new, `Execution/Network/SnapServing.lean`) answers GetByteCodes from the code in a state.
-  It skips missing codes and stops at the first code that brings the total code bytes to the soft limit or above.
 
 - In Lean, `storageRangesOfState` (new, `Execution/Network/SnapServing.lean`) builds the ranges and proof of a node's answer to GetStorageRanges (0x02) of snap.md from a state ([#7368](https://github.com/ethereum/EthLib/pull/7368)).
   A node answers every request from every state and follows the serving rule (`storageRangesOfState_ok` and `servesStorageRanges_storageRangesOfState`, new, `Execution/Proofs/Network/SnapServing.lean`).

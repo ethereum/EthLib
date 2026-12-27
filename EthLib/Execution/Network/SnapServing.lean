@@ -172,7 +172,9 @@ def storageRangesOfState (state : State) (root : Hash32) (accounts : List Hash32
 [reply]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05
 -/
 
-/-- The bytecodes of a state up to and including the code that reaches the byte limit. -/
+/-- The available bytecodes of a state, up to the one that brings their size to `limit` or more.
+
+EthLib chooses to keep the code that reaches the limit. -/
 def byteCodesOfState (state : State) (limit : Nat) : List Hash32 → List ByteArray
   | [] => []
   | hash :: rest =>

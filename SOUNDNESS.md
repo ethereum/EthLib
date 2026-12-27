@@ -4058,10 +4058,15 @@ No theorem states that an AccountRange proof has no other node.
 
 A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
 It counts only the code bytes and includes the first code that reaches or exceeds the soft limit, even at a limit of zero.
-It skips missing codes and keeps request order (`byteCodesOfState_prefix`, `Execution/Proofs/Network/SnapServing.lean`).
+The reply follows the serving rule (`servesCodes_byteCodesOfState`, `Execution/Proofs/Network/SnapServing.lean`).
+It skips missing codes and keeps request order (`byteCodesOfState_prefix`, same file).
 It returns no codes exactly when all lookups fail (`byteCodesOfState_nil_iff`, same file).
 The empty code is available at its hash even if the code map has no entry there.
-A reply below the limit contains every available code (`byteCodesOfState_of_lt`, same file).
+A reply below the limit contains every available code (`byteCodesOfState_eq_filterMap_of_sum_lt`, same file).
+At a limit of zero it holds the first available code alone (`byteCodesOfState_zero`, same file).
+The codes before the last one stay below a nonzero limit, so the reply stops at the first code that reaches it (`byteCodesOfState_dropLast_sum_lt`, same file).
+The requester accepts the reply if each code that the state holds at a requested hash hashes to that hash (`codesAnswer_of_servesCodes`, `Execution/Proofs/Network/Snap.lean`).
+A state does not guarantee that.
 
 `storageRangesOfState` (`Execution/Network/SnapServing.lean`) builds the answer to GetStorageRanges from a state.
 Every state gives an answer to every request (`storageRangesOfState_ok`, `Execution/Proofs/Network/SnapServing.lean`).
