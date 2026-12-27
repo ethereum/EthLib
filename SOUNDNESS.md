@@ -12038,11 +12038,14 @@ A simulated block differs from a real one in these places:
 - without validation, such a call runs with the budget left as its gas limit, and the block holds it with that gas limit;
 - with validation, such a call gets `-38026`, the code of a client limit, before every check of the call, so its gas is never changed;
 - otherwise, a call whose gas limit is below its intrinsic gas gets `-38013`, as a default gas does;
-- a call that reads with BLOCKHASH a hash of its window that the view lacks gets `4444`, as `eth_call` does.
+- a call that reads with BLOCKHASH a hash of its window that the view lacks gets `4444`, as `eth_call` does;
+- after a base block without a slot, a block from Glamsterdam has none either, so its object omits `slotNumber`, as the [result schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L143-L146) says.
 
 Each simulated block follows the last block of its chain at the number that it is given (`simulateBlock_links`, `Proofs/Rpc/SimulateBlocks.lean`).
-Its parent hash is the hash of the header of that block, and its own hash is the hash of its header.
+Its parent hash is the hash of the header of that block, and its own hash is the hash of its header, both without the slot when the base block has none.
+A block has a slot exactly when the base block is from Glamsterdam.
 When the view holds the hash of each header, there is one block for each planned block and each gap block before it (`simulateBlocks_links`).
+Each of them has a slot exactly when the canonical block with the hash of the base block is from Glamsterdam.
 They have consecutive numbers after the base block.
 The first has the hash of the base block as parent hash, and each other the hash of the block before it.
 Without validation, a block whose base fee is not overridden has a base fee of 0, whatever the base fee of the block before it (`simulateBlock_baseFee`).
@@ -12057,6 +12060,7 @@ The fork must be active at the block.
 Its calls must be signed transactions whose signatures give their senders and name the chain.
 Each gas limit must be at most `2^32 - 1` at every fork, and their blob gas must fit 64 bits.
 The parent must be the last block of the chain, from London on, at a fork no later than the block's.
+The block must have a slot, or the parent be from before Glamsterdam, so that the parent keeps the hash of a real header.
 The block must be from Paris on, one number above its parent, later in time, and its time must fit 256 bits.
 The parent's gas limit must be at least 5,000, and its excess blob gas and blob gas used must add up to less than `2^64`.
 The block with those transactions and their root must fit the size limit, which depends on the signatures.
@@ -12067,7 +12071,9 @@ Before Paris, the simulated difficulty is that of the base block, which the diff
 Where the source is silent or conflicts with itself for the blocks, EthLib follows the fixtures, else decides:
 
 - the root of the parent beacon block is zero, as the fixtures show, where the notes give none;
-- after a block without a slot, the slot is 0, where the notes omit it;
+- a block without a slot leaves the slot out of its hash and its size, where the source only omits it from the object (`withoutSlot_toItem`);
+- that hash is the parent hash of the next block and what BLOCKHASH reads;
+- SLOTNUM reads 0 in a block without a slot, where the source is silent (`simulateBlock_slotNumber_of_not_slot`);
 - an override creates no account that it leaves empty, as the fixtures show;
 - a blob fee cap on a call without blobs is ignored, as the fixtures show;
 - a nonce at `2^64 - 1` gets `-32603`, as the fixtures show;
@@ -12116,7 +12122,7 @@ So when each block of a simulation is from Glamsterdam or has no transactions, t
 That covers a simulation whose blocks are all from Glamsterdam (`simulate_traceTransfers`).
 A block simulated without calls has no transactions (`simulateBlock_transactions`, `Proofs/Rpc/SimulateBlocks.lean`).
 A property holds for each block of a simulation when two kinds of blocks have it (`simulateBlocks_forall`).
-They are the blocks simulated from the base block with an empty request, as gap blocks are, and the blocks of the plan.
+They are the blocks simulated from any base block with an empty request, as gap blocks are, and the blocks of the plan.
 Suppose that each block of the plan is from Glamsterdam or has no calls.
 Then each block of the simulation, gap blocks included, is from Glamsterdam or has no transactions (`simulateBlocks_glamsterdam_le_or_nil`).
 So the answer is the same either way (`simulate_traceTransfers_of_plan`, `Proofs/Rpc/SimulateCalls.lean`).

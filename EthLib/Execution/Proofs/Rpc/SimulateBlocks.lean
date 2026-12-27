@@ -11,6 +11,7 @@ public import EthLib.Execution.Proofs.Transactions.StateGas
 public import EthLib.Execution.Proofs.Transactions.Unsigned
 import EthLib.Base.Proofs.ChainConfig.Basic
 import EthLib.Execution.Proofs.Blocks.BodyGas
+import EthLib.Execution.Proofs.Blocks.Header
 public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
@@ -37,6 +38,25 @@ open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions
 
+/-- From Glamsterdam, `withoutSlot` drops exactly the slot, the last item of a header. -/
+theorem withoutSlot_toItem {fork : Fork} (header : Header fork) (hf : .glamsterdam ≤ fork) :
+    -- The item of the header is a list of items `fs`, then the item of its slot.
+    ∃ fs, Serialization.Rlp.Codec.toItem header =
+        .list (fs ++ [Serialization.Rlp.Codec.toItem (header.slotNumber hf)]) ∧
+      -- Without its slot, the item is the list `fs`.
+      withoutSlot (Serialization.Rlp.Codec.toItem header) = .list fs := by
+  have hs : Serialization.Rlp.Item.ofSince header.slotNumber =
+      [Serialization.Rlp.Codec.toItem (header.slotNumber hf)] := by
+    simp [Serialization.Rlp.Item.ofSince, hf]
+  rw [Header.toItem_eq, hs]
+  exact ⟨_, rfl, by simp only [withoutSlot, List.dropLast_concat]⟩
+
+/-- A header with a slot, or from before Glamsterdam, keeps the hash of a real header. -/
+theorem simulatedHash_of_hash {fork : Fork} {slot : Bool} {header : Header fork}
+    (h : slot = true ∨ fork < .glamsterdam) : simulatedHash slot header = header.hash := by
+  simp only [simulatedHash]
+  rw [ite_eq_left h]
+
 /-- A simulated block unfolded into its parent, its header, its hash and the chain after it. -/
 private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
     -- Take the number, the time, the gas budgets, the request, the mode and the block.
@@ -47,15 +67,16 @@ private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlo
       .ok (chain', budget', b)) :
     -- The chain ends with a block `parent`.
     ∃ parent parentHash, chain.recent.getLast? = some parent ∧
-      -- The header of `parent` has the hash `parentHash`.
-      parent.header.hash = .ok parentHash ∧
+      -- The header of `parent` has the hash `parentHash`, without a slot when the base has none.
+      simulatedHash (decide (.glamsterdam ≤ base.fork)) parent.header = .ok parentHash ∧
       -- There are a body result, transactions, withdrawals, a hash, a chain and senders.
       ∃ (result : BodyResult fork) (txs : List Transaction)
         (ws : Since .shapella fork (List Withdrawal)) (hash : Hash32)
         (c : BlockChain) (senders : List Address),
         -- The simulated header, filled from the result of the body, has the hash `hash`.
-        (fillHeader (simulatedHeader chain.config fork base parent parentHash number time
-          request.blockOverrides validation) result.output result.roots).hash = .ok hash ∧
+        simulatedHash (decide (.glamsterdam ≤ base.fork))
+          (fillHeader (simulatedHeader chain.config fork base parent parentHash number time
+            request.blockOverrides validation) result.output result.roots) = .ok hash ∧
         -- The block `b` holds that header with `txs` and `ws`, `hash`, the result and `senders`.
         b = ⟨{ fork := fork
                block := ⟨fillHeader (simulatedHeader chain.config fork base parent parentHash
@@ -64,7 +85,8 @@ private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlo
                hash := hash
                postState := result.postState
                receipts := result.output.receipts
-               logs := result.output.logs }, senders, result.output.transactionResults⟩ ∧
+               logs := result.output.logs }, decide (.glamsterdam ≤ base.fork), senders,
+               result.output.transactionResults⟩ ∧
         -- The chain `chain'` is `c` with that block and the post-state added.
         chain' = c.addBlock (⟨fillHeader (simulatedHeader chain.config fork base parent parentHash
           number time request.blockOverrides validation) result.output result.roots, txs, [], ws⟩ :
@@ -112,19 +134,39 @@ theorem simulateBlock_links {chain chain' : BlockChain} {base : RecentBlock} {fo
       .ok (chain', budget', b)) :
     -- The chain ends with a block `parent`.
     (∃ parent, chain.recent.getLast? = some parent ∧
-      -- The parent hash of the block is the hash of the header of `parent`.
-      parent.header.hash = .ok b.record.block.header.parentHash) ∧
+      -- The parent hash of the block is the hash of the header of `parent`, with a slot or not.
+      simulatedHash b.slot parent.header = .ok b.record.block.header.parentHash) ∧
+    -- The block has a slot exactly when the base block is from Glamsterdam.
+    b.slot = decide (.glamsterdam ≤ base.fork) ∧
     -- The block has the number that it is given.
     b.record.block.header.number = number ∧
-    -- Its hash is the hash of its own header.
-    b.record.block.header.hash = .ok b.record.hash ∧
+    -- Its hash is the hash of its own header, with a slot or not.
+    simulatedHash b.slot b.record.block.header = .ok b.record.hash ∧
     -- The chain after it ends with it.
     chain'.recent.getLast? = some b.record.recent := by
   obtain ⟨parent, ph, hP, hph, res, txs, ws, hash, c, senders, hh, rfl, rfl⟩ :=
     simulateBlock_spec h
-  refine ⟨⟨parent, hP, hph⟩, rfl, hh, ?_⟩
+  refine ⟨⟨parent, hP, hph⟩, rfl, rfl, hh, ?_⟩
   simp [BlockChain.addBlock, List.getLast?_drop, BlockRecord.recent]
   omega
+
+/-- A simulated block without a slot holds the slot 0, which SLOTNUM reads. -/
+theorem simulateBlock_slotNumber_of_not_slot {chain chain' : BlockChain} {base : RecentBlock}
+    -- Take the fork, the number, the time, the gas budgets, the request, the mode and the block.
+    {fork : Fork} {number time budget budget' : Nat} {request : BlockStateCall}
+    {validation : Bool} {b : SimulatedBlock}
+    -- Simulating the block on `chain` succeeds with the chain `chain'`, the budget left and `b`.
+    (h : simulateBlock chain base fork number time request validation budget =
+      .ok (chain', budget', b))
+    -- The block has no slot.
+    (hSlot : b.slot = false) :
+    -- At Glamsterdam or later, its header holds the slot 0.
+    ∀ hf, b.record.block.header.slotNumber hf = 0 := by
+  obtain ⟨parent, ph, hP, hph, res, txs, ws, hash, c, senders, hh, rfl, rfl⟩ :=
+    simulateBlock_spec h
+  have hBase : ¬ .glamsterdam ≤ base.fork := by simpa using hSlot
+  intro hf
+  simp [fillHeader, simulatedHeader, hBase]
 
 /-- Without validation, a simulated block whose base fee is not overridden has a base fee of 0. -/
 theorem simulateBlock_baseFee {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
@@ -377,11 +419,14 @@ private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : R
       -- Each other block has the hash of the one before as parent hash.
       (∀ i (hi : i + 1 < t.blocks.length),
         t.blocks[i + 1].record.block.header.parentHash = t.blocks[i].record.hash) ∧
-      -- The hash of each block is the hash of its header.
-      (∀ b ∈ t.blocks, b.record.block.header.hash = .ok b.record.hash) ∧
+      -- The hash of each block is the hash of its header, with a slot or not.
+      (∀ b ∈ t.blocks, simulatedHash b.slot b.record.block.header = .ok b.record.hash) ∧
       -- The chain of `t` ends with a block whose header hash is that of the last block, else `H0`.
       (∃ r, t.chain.recent.getLast? = some r ∧
-        r.header.hash = .ok ((t.blocks.getLast?.map (·.record.hash)).getD H0)))
+        simulatedHash (decide (.glamsterdam ≤ base.fork)) r.header =
+          .ok ((t.blocks.getLast?.map (·.record.hash)).getD H0)) ∧
+      -- Each block has a slot exactly when the base block is from Glamsterdam.
+      (∀ b ∈ t.blocks, b.slot = decide (.glamsterdam ≤ base.fork)))
     -- The new block has the number after that of `t`.
     (hn : n = t.number + 1)
     -- Simulating it on the chain of `t` succeeds with `chain`, `budget` and the block `blk`.
@@ -398,18 +443,22 @@ private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : R
       -- Each other block has the hash of the one before as parent hash.
       (∀ i (hi : i + 1 < u.blocks.length),
         u.blocks[i + 1].record.block.header.parentHash = u.blocks[i].record.hash) ∧
-      -- The hash of each block is the hash of its header.
-      (∀ b ∈ u.blocks, b.record.block.header.hash = .ok b.record.hash) ∧
+      -- The hash of each block is the hash of its header, with a slot or not.
+      (∀ b ∈ u.blocks, simulatedHash b.slot b.record.block.header = .ok b.record.hash) ∧
       -- The chain of `u` ends with a block whose header hash is that of the last block, else `H0`.
       (∃ r, u.chain.recent.getLast? = some r ∧
-        r.header.hash = .ok ((u.blocks.getLast?.map (·.record.hash)).getD H0)) := by
-  obtain ⟨hNum, hNums, hHead, hLinks, hHashes, r, hr, hrHash⟩ := hQ
-  obtain ⟨⟨parent, hParent, hParentHash⟩, hBlkNum, hBlkHash, hLast⟩ := simulateBlock_links hBlk
+        simulatedHash (decide (.glamsterdam ≤ base.fork)) r.header =
+          .ok ((u.blocks.getLast?.map (·.record.hash)).getD H0)) ∧
+      -- Each block has a slot exactly when the base block is from Glamsterdam.
+      (∀ b ∈ u.blocks, b.slot = decide (.glamsterdam ≤ base.fork)) := by
+  obtain ⟨hNum, hNums, hHead, hLinks, hHashes, ⟨r, hr, hrHash⟩, hSlots⟩ := hQ
+  obtain ⟨⟨parent, hParent, hParentHash⟩, hSlot, hBlkNum, hBlkHash, hLast⟩ :=
+    simulateBlock_links hBlk
   rw [hr, Option.some.injEq] at hParent
   subst hParent
-  rw [hrHash, Except.ok.injEq] at hParentHash
+  rw [hSlot, hrHash, Except.ok.injEq] at hParentHash
   intro u
-  refine ⟨by simp [u]; omega, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simp [u]; omega, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi
     simp only [u, List.length_append, List.length_singleton] at hi ⊢
     by_cases hlt : i < t.blocks.length
@@ -453,7 +502,12 @@ private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : R
   · refine ⟨blk.record.recent, hLast, ?_⟩
     simp only [u, List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.map_some,
       Option.getD_some]
-    exact hBlkHash
+    exact hSlot ▸ hBlkHash
+  · intro b hb
+    rcases List.mem_append.mp hb with hb | hb
+    · exact hSlots b hb
+    · rw [List.mem_singleton] at hb
+      exact hb ▸ hSlot
 
 /-- The simulated blocks, gap blocks included, follow the base block of the plan one by one. -/
 theorem simulateBlocks_links {v : ChainView}
@@ -476,8 +530,12 @@ theorem simulateBlocks_links {v : ChainView}
     -- Each other has the hash of the one before.
     (∀ i (hi : i + 1 < blocks.length),
       blocks[i + 1].record.block.header.parentHash = blocks[i].record.hash) ∧
-    -- The hash of each block is the hash of its header.
-    (∀ b ∈ blocks, b.record.block.header.hash = .ok b.record.hash) := by
+    -- The hash of each block is the hash of its header, without the slot of a block without one.
+    (∀ b ∈ blocks, simulatedHash b.slot b.record.block.header = .ok b.record.hash) ∧
+    -- The base block is the canonical block at some index `i`, found by its hash.
+    (∃ i : Fin v.canonical.length, v.canonical.findFinIdx? (·.hash == plan.base.hash) = some i ∧
+      -- Each block has a slot exactly when that canonical block is from Glamsterdam.
+      ∀ b ∈ blocks, b.slot = decide (.glamsterdam ≤ v.canonical[i].fork)) := by
   simp only [ChainView.simulateBlocks] at h
   obtain ⟨plan', hPlan', h⟩ := bind_ok_iff.mp h
   rw [hPlan, Except.ok.injEq] at hPlan'
@@ -495,17 +553,19 @@ theorem simulateBlocks_links {v : ChainView}
       (∀ b ∈ t.blocks.head?, b.record.block.header.parentHash = H0) ∧
       (∀ i (hi : i + 1 < t.blocks.length),
         t.blocks[i + 1].record.block.header.parentHash = t.blocks[i].record.hash) ∧
-      (∀ b ∈ t.blocks, b.record.block.header.hash = .ok b.record.hash) ∧
+      (∀ b ∈ t.blocks, simulatedHash b.slot b.record.block.header = .ok b.record.hash) ∧
       (∃ r, t.chain.recent.getLast? = some r ∧
-        r.header.hash = .ok ((t.blocks.getLast?.map (·.record.hash)).getD H0))
+        simulatedHash (decide (.glamsterdam ≤ v.canonical[i].recent.fork)) r.header =
+          .ok ((t.blocks.getLast?.map (·.record.hash)).getD H0)) ∧
+      (∀ b ∈ t.blocks, b.slot = decide (.glamsterdam ≤ v.canonical[i].recent.fork))
     suffices hAll : ∀ (L : List (PlannedBlock × Fork)) (num time : Nat)
         (cs : List BlockStateCall) (t t' : SimulateStep),
         L.map Prod.fst = planBlocks choices.blockTime num time cs →
         checkOrder choices.blockTime num time (planBlocks choices.blockTime num time cs) =
           .ok () →
         Q t → t.number = num →
-        L.foldlM (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
-          choices.blockTime) t = .ok t' →
+        L.foldlM (SimulateStep.simulateNextBlock v.config v.canonical[i].recent
+          payload.validation choices.blockTime) t = .ok t' →
         Q t' ∧ t'.number = num + PlannedBlock.count (L.map Prod.fst) by
       have hBase : v.canonical[i].hash = plan.base.hash := by
         have := (List.findFinIdx?_eq_some_iff.mp hi).1
@@ -514,17 +574,22 @@ theorem simulateBlocks_links {v : ChainView}
           plan.base.block.header.timestamp.toNat, []⟩ := by
         refine ⟨rfl, fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ hb => by simp at hb,
           fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ hb => absurd hb List.not_mem_nil,
-          v.canonical[i].recent, ?_, ?_⟩
+          ⟨v.canonical[i].recent, ?_, ?_⟩, fun _ hb => absurd hb List.not_mem_nil⟩
         · show (v.history ++ (v.canonical.take (i + 1)).map BlockRecord.recent).getLast? = _
           rw [List.take_succ_eq_append_getElem i.2, List.map_append, List.map_singleton,
             ← List.append_assoc, List.getLast?_concat]
           rfl
-        · show v.canonical[i].block.header.hash = .ok plan.base.hash
-          rw [← hBase]
-          exact hHash v.canonical[i] (List.getElem_mem _)
-      obtain ⟨⟨hLen, hNums, hHead, hLinks, hHashes, -⟩, hCount⟩ := hAll plan.blocks _ _ _ _ s
-        (planSimulate_spec hPlan).1 (planSimulate_spec hPlan).2.1 hStart rfl hFold
-      exact ⟨by omega, hNums, hHead, hLinks, hHashes⟩
+        · show simulatedHash _ v.canonical[i].block.header = .ok plan.base.hash
+          -- The base keeps its hash: it has a slot, or it is from before Glamsterdam.
+          rw [simulatedHash_of_hash, ← hBase]
+          · exact hHash v.canonical[i] (List.getElem_mem _)
+          · by_cases hg : .glamsterdam ≤ v.canonical[i].fork
+            · exact .inl (decide_eq_true hg)
+            · exact .inr (Nat.lt_of_not_le hg)
+      obtain ⟨⟨hLen, hNums, hHead, hLinks, hHashes, -, hSlots⟩, hCount⟩ :=
+        hAll plan.blocks _ _ _ _ s (planSimulate_spec hPlan).1 (planSimulate_spec hPlan).2.1
+          hStart rfl hFold
+      exact ⟨by omega, hNums, hHead, hLinks, hHashes, i, hi, hSlots⟩
     intro L
     induction L with
     | nil =>
@@ -568,26 +633,27 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
     {choices : SimulateChoices} {blocks : List SimulatedBlock} (P : SimulatedBlock → Prop)
     -- Simulating the blocks gives `blocks`.
     (h : v.simulateBlocks payload p choices = .ok blocks)
-    -- Each block simulated from the base block with an empty request, as a gap block is, has it.
+    -- Each block simulated from any base block with an empty request, as a gap block is, has it.
     (gap : ∀ plan, v.planSimulate payload p choices = .ok plan →
-      ∀ chain fork number time budget chain' budget' b, simulateBlock chain plan.base.recent fork
+      ∀ base chain fork number time budget chain' budget' b, simulateBlock chain base fork
         number time {} payload.validation budget = .ok (chain', budget', b) → P b)
-    -- Each block of the plan, simulated from the base block at its fork with its request, has it.
+    -- Each block of the plan, simulated from any base block at its fork with its request, has it.
     (planned : ∀ plan, v.planSimulate payload p choices = .ok plan → ∀ x ∈ plan.blocks,
-      ∀ chain budget chain' budget' b, simulateBlock chain plan.base.recent x.2 x.1.number
+      ∀ base chain budget chain' budget' b, simulateBlock chain base x.2 x.1.number
         x.1.time x.1.request payload.validation budget = .ok (chain', budget', b) → P b) :
     -- Each block of `blocks` has the property.
     ∀ b ∈ blocks, P b := by
   simp only [ChainView.simulateBlocks] at h
   obtain ⟨plan, hPlan, h⟩ := bind_ok_iff.mp h
   split at h
-  · obtain ⟨s, hFold, h⟩ := bind_ok_iff.mp h
+  · rename_i i _
+    obtain ⟨s, hFold, h⟩ := bind_ok_iff.mp h
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     let Q : SimulateStep → Prop := fun s => ∀ b ∈ s.blocks, P b
     suffices ∀ (L : List (PlannedBlock × Fork)) (t t' : SimulateStep),
         (∀ x ∈ L, x ∈ plan.blocks) → Q t →
-        L.foldlM (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
+        L.foldlM (SimulateStep.simulateNextBlock v.config v.canonical[i].recent payload.validation
           choices.blockTime) t = .ok t' → Q t' from
       this plan.blocks _ s (fun _ hx => hx) (fun _ hb => absurd hb List.not_mem_nil) hFold
     intro L
@@ -608,13 +674,13 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
         · exact hu c hc
         · rw [List.mem_singleton] at hc
           subst hc
-          exact gap plan hPlan _ _ _ _ _ _ _ _ hBlk
+          exact gap plan hPlan _ _ _ _ _ _ _ _ _ hBlk
       · intro u chain budget blk hu _ hBlk c hc
         rcases List.mem_append.mp hc with hc | hc
         · exact hu c hc
         · rw [List.mem_singleton] at hc
           subst hc
-          exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ hBlk
+          exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ _ hBlk
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- With validation off, every block whose base fee is not overridden has a base fee of 0. -/
@@ -636,13 +702,13 @@ theorem simulateBlocks_baseFee {v : ChainView} {payload : SimulatePayload} {p : 
       ∀ hLondon : .london ≤ b.record.fork, b.record.block.header.baseFeePerGas hLondon = 0 := by
   -- A caller shows the hypothesis for a gap block: no planned block has its number.
   refine simulateBlocks_forall _ h ?_ ?_
-  · intro _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
+  · intro _ _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
     rw [hOff] at hBlk
     exact simulateBlock_baseFee hBlk rfl hLondon
-  · intro plan' hPlan' x hx _ _ _ _ _ hBlk hNone hLondon
+  · intro plan' hPlan' x hx _ _ _ _ _ _ hBlk hNone hLondon
     rw [hPlan, Except.ok.injEq] at hPlan'
     subst hPlan'
-    have hNum := (simulateBlock_links hBlk).2.1
+    have hNum := (simulateBlock_links hBlk).2.2.1
     rw [hOff] at hBlk
     exact simulateBlock_baseFee hBlk (hNone x hx hNum.symm) hLondon
 
@@ -665,8 +731,8 @@ theorem simulateBlocks_mem_exists {v : ChainView} {payload : SimulatePayload} {p
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, -⟩ := simulateBlock_spec hBlk
     exact ⟨_, _, _, _, _, _, _, _, hBlk⟩
   exact simulateBlocks_forall _ h
-    (fun _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ hBlk)
-    fun _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ hBlk
+    (fun _ _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ hBlk)
+    fun _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ hBlk
 
 /-- Each block of a simulation, gap blocks included, is from Glamsterdam or has no transactions.
 
@@ -678,9 +744,9 @@ theorem simulateBlocks_glamsterdam_le_or_nil {v : ChainView} {payload : Simulate
     ∀ blocks, v.simulateBlocks payload p choices = .ok blocks →
       ∀ b ∈ blocks, .glamsterdam ≤ b.record.fork ∨ b.record.block.transactions = [] := by
   intro blocks h
-  refine simulateBlocks_forall _ h (fun _ _ _ _ _ _ _ _ _ _ hBlk =>
+  refine simulateBlocks_forall _ h (fun _ _ _ _ _ _ _ _ _ _ _ hBlk =>
     .inr (simulateBlock_transactions hBlk rfl)) ?_
-  intro plan hPlan x hx _ _ _ _ _ hBlk
+  intro plan hPlan x hx _ _ _ _ _ _ hBlk
   rcases hCalls plan hPlan x hx with hFork | hNil
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, -⟩ := simulateBlock_spec hBlk
     exact .inl hFork
@@ -1077,12 +1143,16 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
       -- The default header follows the last block `parent` of the chain.
       chain.recent.getLast? = some parent ∧
       -- The header of `parent` has the hash `parentHash`, the parent hash of the default header.
-      parent.header.hash = .ok parentHash ∧
+      simulatedHash (decide (.glamsterdam ≤ base.fork)) parent.header = .ok parentHash ∧
       -- With the senders, all precompiles and only the gas cap lifted, the body gives `result`.
+      --
+      -- BLOCKHASH reads `parentHash` for the parent where it differs from the hash of its header.
       runBody chain ⟨simulatedHeader chain.config fork base parent parentHash number time {} true,
           filled.map (·.1), [], fun _ => []⟩
         { senders := ((filled.map (·.2))[·]?), precompiles := some,
-          lifted := { totalGasCap := true } } = .ok result ∧
+          lifted := { totalGasCap := true }
+          parentHash := if decide (.glamsterdam ≤ base.fork) = true ∨ parent.fork < .glamsterdam
+            then none else some parentHash } = .ok result ∧
       -- The block `b` holds the filled header, the calls, `hash`, the result and the senders.
       b = ⟨{ fork := fork
              block := ⟨fillHeader (simulatedHeader chain.config fork base parent parentHash number
@@ -1090,7 +1160,8 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
              hash := hash
              postState := result.postState
              receipts := result.output.receipts
-             logs := result.output.logs }, filled.map (·.2), result.output.transactionResults⟩ := by
+             logs := result.output.logs }, decide (.glamsterdam ≤ base.fork), filled.map (·.2),
+             result.output.transactionResults⟩ := by
   have hState : overrideState fork chain.state [] = chain.state := by
     simp [overrideState, applyOverrides]
   have hMoves : simulatedPrecompiles [] = some := by
@@ -1145,6 +1216,8 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
       .ok (chain', budget', b))
     -- The parent must be the last block of the chain.
     (hParent : chain.recent.getLast? = some parent)
+    -- The parent keeps the hash of a real header: the block has a slot, or the parent is older.
+    (hSlot : b.slot = true ∨ parent.fork < .glamsterdam)
     -- The parent is from London on.
     (hLondon : .london ≤ parent.fork)
     -- The parent is at a fork no later than the block's.
@@ -1167,10 +1240,13 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
     (hSize : (do validateBlockSize (← bodyItems (b.withTransactions txs root))) = .ok ()) :
     -- The block with `txs` and `root` passes the checks of a block, without the seal.
     checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok () := by
+  rw [(simulateBlock_links h).2.1] at hSlot
   obtain ⟨parent', parentHash, filled, result, hash, hP, hph, hRun, rfl⟩ :=
     simulateBlock_valid_header h
   rw [hParent, Option.some.injEq] at hP
   subst hP
+  -- The parent hash is the hash of the header of the parent.
+  rw [simulatedHash_of_hash hSlot] at hph
   have hUsed : result.output.gas.gasUsed ≤ parent.header.gasLimit := by
     have hU : txs.map Transaction.unsigned = filled.map (·.1) := hUnsigned
     rw [runBody_unfold] at hRun
@@ -1258,7 +1334,11 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     -- The root is that of the signed transactions.
     (hRoot : transactionsRoot txs = .ok root)
     -- The block with those transactions and that root passes the checks of a block.
-    (hCheck : checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok ()) :
+    (hCheck : checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok ())
+    -- The parent must be the last block of the chain.
+    {parent : RecentBlock} (hParent : chain.recent.getLast? = some parent)
+    -- The parent keeps the hash of a real header: the block has a slot, or the parent is older.
+    (hSlot : b.slot = true ∨ parent.fork < .glamsterdam) :
     -- The transition succeeds with the state after the simulated block.
     stateTransition chain (b.withTransactions txs root) false = .ok b.record.postState ∨
       -- Or it fails at a transaction `i` with an error `e`.
@@ -1268,7 +1348,13 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
         ((∃ s, b.senders[i]? = some s ∧ e = .senderNotEoa s)
           ∨ ∃ codeHash, e = .missingCode codeHash) := by
   -- Unlike the theorem below, this one takes the block check itself, and no codes of the state.
-  obtain ⟨parent, parentHash, filled, result, hash, -, -, hRun, rfl⟩ := simulateBlock_valid_header h
+  rw [(simulateBlock_links h).2.1] at hSlot
+  obtain ⟨parent', parentHash, filled, result, hash, hP, -, hRun, rfl⟩ :=
+    simulateBlock_valid_header h
+  rw [hParent, Option.some.injEq] at hP
+  subst hP
+  -- BLOCKHASH reads the hash of the header of the parent, as in a real block.
+  rw [ite_eq_left hSlot] at hRun
   dsimp only at hFork hUnsigned hSenders hCheck ⊢
   -- Name the default header, the header that the block runs under.
   generalize simulatedHeader chain.config fork base parent parentHash number time {} true =
@@ -1316,8 +1402,8 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     have hBody : runBody chain (⟨header, txs, [], fun _ => []⟩ : Block fork Transaction) =
         .ok ⟨output, { roots with transactionsRoot := root }⟩ := by
       rw [runBody_unfold]
-      simp only [hHashes, hReal, outputRoots_of_transactionsRoot hRoots hRoot, bind, Except.bind,
-        pure, Except.pure]
+      simp only [BodyOverrides.blockHashes_default, hHashes, hReal,
+        outputRoots_of_transactionsRoot hRoots hRoot, bind, Except.bind, pure, Except.pure]
     obtain ⟨run, hOutput⟩ := applyBody_steps hReal
     have hb : output.gas.blob < 2 ^ 64 := by
       -- The gas counts of the output are those of its transactions.
@@ -1339,10 +1425,12 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     have hBody : runBody chain (⟨header, txs, [], fun _ => []⟩ : Block fork Transaction) =
         .error (.invalidTransaction i e) := by
       rw [runBody_unfold]
-      simp only [hHashes, hErr, bind, Except.bind]
+      simp only [BodyOverrides.blockHashes_default, hHashes, hErr, bind, Except.bind]
     exact stateTransition_of_runBody_error hFork hCheck (Eq.trans rfl hBody)
 
 /-- Without overrides, a validated block agrees with the transition, but for [EIP-3607][eip].
+
+This holds only after a parent with the hash of a real header.
 
 [eip]: https://eips.ethereum.org/EIPS/eip-3607#specification -/
 theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : RecentBlock}
@@ -1368,6 +1456,8 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
     (hRoot : transactionsRoot txs = .ok root)
     -- The parent must be the last block of the chain.
     {parent : RecentBlock} (hParent : chain.recent.getLast? = some parent)
+    -- The parent keeps the hash of a real header: the block has a slot, or the parent is older.
+    (hSlot : b.slot = true ∨ parent.fork < .glamsterdam)
     -- The parent is from London on.
     (hLondon : .london ≤ parent.fork)
     -- The parent is at a fork no later than the block's.
@@ -1393,11 +1483,11 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
         -- The transition fails there as `s` has code, by EIP-3607, which the simulation skips.
         stateTransition chain (b.withTransactions txs root) false =
           .error (.invalidTransaction i (.senderNotEoa s)) := by
-  have hCheck := checkBlock_simulateBlock h hParent hLondon hParentFork hParis hNumber hTime
+  have hCheck := checkBlock_simulateBlock h hParent hSlot hLondon hParentFork hParis hNumber hTime
     hTimeBits hGasLimit hUnsigned hGas hSize
   -- The block with those transactions has the gas used, roots and logs Bloom of the simulated one.
   rcases stateTransition_of_simulateBlock_or h hFork hUnsigned hSenders hGas hBlob hRoot
-    hCheck with ok | ⟨i, e, he, hE⟩
+    hCheck hParent hSlot with ok | ⟨i, e, he, hE⟩
   · exact .inl ok
   · rcases hE with ⟨s, hs, rfl⟩ | ⟨c, rfl⟩
     · exact .inr ⟨i, s, hs, he⟩
@@ -1751,7 +1841,7 @@ def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p :
   let (b, fork) ← plan.blocks[i]?
   let _ ← b.request.calls[j]?
   let s ← ((plan.blocks.take i).foldlM
-    (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
+    (SimulateStep.simulateNextBlock v.config v.canonical[k].recent payload.validation
       choices.blockTime) start).toOption
   -- Run the gap before this block at the active fork of each missing height.
   let gaps := (List.range b.gap).map fun n =>
@@ -1760,19 +1850,23 @@ def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p :
     let some fork := v.config.activeFork number time
       | throw (callInternalError "no fork for the block")
     let (chain, budget, block) ←
-      simulateBlock s.chain plan.base.recent fork number time {} payload.validation s.budget
+      simulateBlock s.chain v.canonical[k].recent fork number time {} payload.validation s.budget
     return ({ chain, budget, number, time, blocks := s.blocks ++ [block] } : SimulateStep)).toOption
   -- Prepare the block on the resulting chain, including overrides and system calls.
   let chain := t.chain
   let parent ← chain.recent.getLast?
   guard (childExcessBlobGas chain.config fork parent.header b.number b.time < 2 ^ 64)
-  let parentHash ← parent.header.hash.toOption
+  -- The block has a slot exactly when the base has one, and its parent hash follows.
+  let slot := decide (.glamsterdam ≤ v.canonical[k].recent.fork)
+  let parentHash ← (simulatedHash slot parent.header).toOption
+  let lastHash := if slot ∨ parent.fork < .glamsterdam then none else some parentHash
   let o := b.request.blockOverrides
-  let header := simulatedHeader chain.config fork plan.base.recent parent parentHash
+  let header := simulatedHeader chain.config fork v.canonical[k].recent parent parentHash
     b.number b.time o payload.validation
   let overrides := b.request.stateOverrides
   let hashes ← (recentHashes chain.recent).toOption
-  let env := blockEnvironment chain.config hashes header o.blobBaseFee
+  let blockHashes := ({ parentHash := lastHash } : BodyOverrides).blockHashes hashes
+  let env := blockEnvironment chain.config blockHashes header o.blobBaseFee
   let state ← (daoTransfer chain.config fork b.number
     { preState := overrideState fork chain.state overrides, accountWrites := ∅
       storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }).toOption

@@ -8086,6 +8086,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- `eth_simulateV1` omits `slotNumber` from a block from Glamsterdam after a base block without a slot, as the [result schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L143-L146) says.
+  It wrote `"slotNumber":"0x0"`, and counted that slot in the hash of the block.
+  The hash, the size, the parent hash of the next block and BLOCKHASH now leave the slot out of its header (`simulatedHash`, new, `Execution/Rpc/Simulate/Blocks.lean`).
+  In Lean, a simulated block records whether it has a slot (`SimulatedBlock.slot`, new), and a body run can take the hash of its parent for BLOCKHASH (`BodyOverrides.parentHash`, new, `Execution/Blocks/Transition.lean`).
+  `simulateBlock_links` and `simulateBlocks_links` (`Execution/Proofs/Rpc/SimulateBlocks.lean`) state the hashes with `simulatedHash`.
+  `simulateBlocks_links` also says that each block has a slot exactly when the canonical block with the base hash is from Glamsterdam.
+  `checkBlock_simulateBlock` and `stateTransition_of_simulateBlock` take a block with a slot, or a parent from before Glamsterdam.
+  `simulateBlocks_forall` asks its two hypotheses for any base block.
+  A block without a slot holds the slot 0, which SLOTNUM reads (`simulateBlock_slotNumber_of_not_slot`, new); before, the slots after the first counted up from 0.
+  `withoutSlot_toItem` (new) says that `withoutSlot` drops exactly the slot of a header.
+
 - `testing_buildBlockV1` builds on a block that the view holds off the canonical chain, as the source asks of any parent hash it names.
   It answered `-32602` for such a parent before; a hash that names no block of the view still gets `-32602`, now with the message "unknown parent block".
   The chain of such a parent is its state and the ancestors that the view holds, on or off the canonical chain (`sideChain` and `recentTo`, new, `Engine/Testing.lean`).

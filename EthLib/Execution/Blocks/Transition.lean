@@ -174,6 +174,15 @@ structure BodyOverrides where
   lifted : LiftedRules := {}
   /-- Whether the block access list must fit the gas limit, as EIP-7928 asks. -/
   enforceItemCap : Bool := true
+  /-- The hash of the parent that BLOCKHASH reads, in place of the hash of its header. -/
+  parentHash : Option Hash32 := none
+
+/-- The hashes of the blocks before a block, with the hash of the parent that `o` gives, if any. -/
+def BodyOverrides.blockHashes (o : BodyOverrides) (hashes : List Hash32) : List Hash32 :=
+  match o.parentHash with
+  | none => hashes
+  -- The parent is the last block, so its hash is the last one.
+  | some hash => hashes.dropLast ++ [hash]
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
@@ -549,7 +558,9 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   -- The body runs in the environment of its header and of the recent hashes of the chain.
   let hashes ← liftExcept (recentHashes chain.recent)
   -- A simulation sets its base fee per blob gas here.
-  let env := blockEnvironment chain.config hashes block.header blobGasPrice
+  --
+  -- A simulation can give the hash of the parent.
+  let env := blockEnvironment chain.config (overrides.blockHashes hashes) block.header blobGasPrice
   -- The body starts from the state of the chain with no write, and a simulation gives overrides.
   let output ← applyBodyWith obs chain.config env block
     { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅

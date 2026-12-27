@@ -9,6 +9,7 @@ from typing import Any, Final
 
 import pytest
 
+from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import rpc
 from ethlib.serialization import rlp
 from ethlib.state import state_root
@@ -1226,3 +1227,133 @@ def test_transfer_logs_across_amsterdam() -> None:
     before, after = json.loads(text)["result"]
     assert [_logs(c) for c in before["calls"]] == [[(TRACE_ADDRESS, *TRANSFER, "0x0")]]
     assert [_logs(c) for c in after["calls"]] == [[(SYSTEM_ADDRESS, *TRANSFER, "0x0")]]
+
+
+# The fields of a header object from Amsterdam, in the order of its RLP list, the slot last.
+HEADER_FIELDS: Final = (
+    "parentHash",
+    "sha3Uncles",
+    "miner",
+    "stateRoot",
+    "transactionsRoot",
+    "receiptsRoot",
+    "logsBloom",
+    "difficulty",
+    "number",
+    "gasLimit",
+    "gasUsed",
+    "timestamp",
+    "extraData",
+    "mixHash",
+    "nonce",
+    "baseFeePerGas",
+    "withdrawalsRoot",
+    "blobGasUsed",
+    "excessBlobGas",
+    "parentBeaconBlockRoot",
+    "requestsHash",
+    "blockAccessListHash",
+    "slotNumber",
+)
+
+# The fields of a header object that are quantities, written without leading zero bytes in RLP.
+QUANTITIES: Final = {
+    "difficulty",
+    "number",
+    "gasLimit",
+    "gasUsed",
+    "timestamp",
+    "baseFeePerGas",
+    "blobGasUsed",
+    "excessBlobGas",
+    "slotNumber",
+}
+
+# NUMBER, PUSH1 1, SWAP1, SUB, BLOCKHASH, then return the word: the hash of the parent.
+PARENT_HASH_CODE: Final = "0x4360019003405f5260205ff3"
+
+
+def _header_hash(block: Mapping[str, Any]) -> str:
+    """The Keccak-256 hash of the RLP list of the header fields that the block object holds."""
+    fields = [
+        scalar(block[name]) if name in QUANTITIES else bytes.fromhex(block[name][2:])
+        for name in HEADER_FIELDS
+        if name in block
+    ]
+    return "0x" + keccak256(rlp.encode(fields)).hex()
+
+
+def _slot_blocks(base: int) -> list[dict[str, Any]]:
+    """Two simulated blocks at Amsterdam after block `base`, the second reading the first's hash."""
+    # Block `n` of the test chain is at the time `10 n`, so these times follow the base.
+    time = max(10 * base + 10, AMSTERDAM_TIME)
+    calls = [{"from": CALLER, "to": MOVED}]
+    blocks = [
+        {"blockOverrides": {"time": hex(time)}},
+        {
+            "blockOverrides": {"time": hex(time + 10)},
+            "stateOverrides": {MOVED: {"code": PARENT_HASH_CODE}},
+            "calls": calls,
+        },
+    ]
+    (text,) = replay_chain().serve([_request({"blockStateCalls": blocks}, hex(base))])
+    assert text is not None
+    return [as_object(block) for block in as_list(parse(text), "result")]
+
+
+def test_no_slot_after_a_base_without_one() -> None:
+    """After a base before Amsterdam, the blocks omit slotNumber, and their hash leaves it out."""
+    # The base block 56 is at the time 560, before Amsterdam at 570, so it has no slot.
+    first, second = _slot_blocks(56)
+    assert "slotNumber" not in first
+    assert "slotNumber" not in second
+    assert "blockAccessListHash" in first
+    # The hash is that of the RLP list of the other fields.
+    assert first["hash"] == _header_hash(first)
+    assert second["hash"] == _header_hash(second)
+    # The second block links to the first, and BLOCKHASH reads that same hash.
+    assert second["parentHash"] == first["hash"]
+    assert second["calls"][0]["returnData"] == first["hash"]
+
+
+# SLOTNUM, PUSH0, MSTORE, PUSH1 32, PUSH0, RETURN: the slot of the block as a word.
+SLOT_CODE: Final = "0x4b5f5260205ff3"
+
+
+def test_slotnum_reads_zero_without_a_slot() -> None:
+    """After a base before Amsterdam, SLOTNUM reads 0 in every block, not a count of blocks."""
+    # The base block 56 is at the time 560, before Amsterdam at 570, so it has no slot.
+    calls = [{"from": CALLER, "to": MOVED}]
+    blocks: list[dict[str, Any]] = [
+        {
+            "blockOverrides": {"time": hex(AMSTERDAM_TIME)},
+            "stateOverrides": {MOVED: {"code": SLOT_CODE}},
+        },
+        {"blockOverrides": {"time": hex(AMSTERDAM_TIME + 10)}, "calls": calls},
+        {"blockOverrides": {"time": hex(AMSTERDAM_TIME + 20)}, "calls": calls},
+    ]
+    (text,) = replay_chain().serve([_request({"blockStateCalls": blocks}, hex(56))])
+    assert text is not None
+    _, second, third = (as_object(block) for block in as_list(parse(text), "result"))
+    for block in (second, third):
+        assert "slotNumber" not in block
+        assert as_str(block, "calls", 0, "returnData") == f"0x{0:064x}"
+
+
+def test_slot_after_a_base_with_one() -> None:
+    """After a base from Amsterdam, each block takes the slot after that of its parent."""
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBlockByNumber",
+        "params": ["0x39", False],
+    }
+    (text,) = replay_chain().serve([json.dumps(request)])
+    assert text is not None
+    base = as_object(parse(text), "result")
+    first, second = _slot_blocks(57)
+    assert int(first["slotNumber"], 16) == int(as_str(base, "slotNumber"), 16) + 1
+    assert int(second["slotNumber"], 16) == int(first["slotNumber"], 16) + 1
+    assert first["hash"] == _header_hash(first)
+    assert second["parentHash"] == first["hash"]
+    assert second["calls"][0]["returnData"] == first["hash"]

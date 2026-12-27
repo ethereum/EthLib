@@ -26,6 +26,8 @@ A simulated block runs through the body of a real block, with the changes of the
 
 Its roots, its gas used, its hash and its size are computed as for a real block.
 
+After a parent without a slot, they leave out the slot, which the [schema][schema] omits.
+
 [notes]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 [schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml
 [blob-fee]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
@@ -158,9 +160,32 @@ def simulatedHeader (config : ChainConfig) (fork : Fork) (base parent : RecentBl
     blockAccessListHash := fun _ => 0
     -- The slot after that of the parent, as the notes say.
     --
-    -- After a block without a slot, the notes omit it, and EthLib takes 0.
+    -- After a base without a slot, the schema omits it: EthLib keeps 0, out of its hash and JSON.
+    --
+    -- So SLOTNUM reads 0 in every block of such a simulation.
     slotNumber := fun _ =>
-      if h : .glamsterdam ≤ parent.fork then parent.header.slotNumber h + 1 else 0 }
+      if h : .glamsterdam ≤ parent.fork ∧ .glamsterdam ≤ base.fork then
+        parent.header.slotNumber h.1 + 1
+      else 0 }
+
+/-- A header item without its last field, the slot that EIP-7843 appends from Glamsterdam. -/
+def withoutSlot : Serialization.Rlp.Item → Serialization.Rlp.Item
+  | .list fields => .list fields.dropLast
+  | item => item
+
+/-- The hash of a simulated header, without its slot when `slot` is false from Glamsterdam.
+
+By the [schema][result], a simulated block omits its slot when its parent has none.
+
+[result]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L143-L146
+-/
+def simulatedHash {fork : Fork} (slot : Bool) (header : Header fork) :
+    Except Serialization.Rlp.RlpError Hash32 :=
+  -- With a slot, or before Glamsterdam, the hash of a real header.
+  if slot ∨ fork < .glamsterdam then header.hash
+  -- Without it, `KEC` of the RLP list of the other fields.
+  else Cryptography.Hash.Keccak.keccak256 <$>
+    Serialization.Rlp.encode (withoutSlot (Serialization.Rlp.Codec.toItem header))
 
 /-- The state after the overrides of a block at `fork`.
 
@@ -319,6 +344,8 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
 structure SimulatedBlock where
   /-- The block, its hash, the state after it, its receipts and its logs. -/
   record : BlockRecord
+  /-- Whether the block has a slot, which it omits from Glamsterdam when false. -/
+  slot : Bool
   /-- The sender of each transaction, in order. -/
   senders : List Address
   /-- The result of each transaction, in order. -/
@@ -336,7 +363,14 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   -- The header holds the excess blob gas in 64 bits, so a larger excess builds no block.
   let excess := childExcessBlobGas chain.config fork parent.header number time
   ensure (excess < 2 ^ 64) (callInternalError "the excess blob gas is 2^64 or more")
-  let parentHash ← parent.header.hash.mapError fun _ => BlockRecord.encodingError "parent hash"
+  -- The first block follows the base, and each later one a simulated block.
+  --
+  -- So a block has a slot exactly when the base has one, from Glamsterdam.
+  let slot := decide (.glamsterdam ≤ base.fork)
+  let parentHash ← (simulatedHash slot parent.header).mapError fun _ =>
+    BlockRecord.encodingError "parent hash"
+  -- BLOCKHASH reads that hash for the parent where it differs from the hash of a real header.
+  let lastHash := if slot ∨ parent.fork < .glamsterdam then none else some parentHash
   let o := request.blockOverrides
   let header : Header fork :=
     simulatedHeader chain.config fork base parent parentHash number time o validation
@@ -348,7 +382,8 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   let blobGasPrice := o.blobBaseFee
   let precompiles := simulatedPrecompiles request.stateOverrides
   let hashes ← (recentHashes chain.recent).mapError simulateBlockError
-  let env := blockEnvironment chain.config hashes header blobGasPrice
+  let blockHashes := ({ parentHash := lastHash } : BodyOverrides).blockHashes hashes
+  let env := blockEnvironment chain.config blockHashes header blobGasPrice
   let start ← (daoTransfer chain.config fork number ⟨chain.state, ∅, ∅, ∅, ∅⟩).mapError
     simulateBlockError
   let body ← (startSystemCalls env parentHash (.init start)).mapError fun _ =>
@@ -359,18 +394,19 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   -- Without validation, the block access list need not fit the gas limit, as a fixture shows.
   let overrides : BodyOverrides :=
     { senders := (senders[·]?), precompiles, lifted := simulateLifted validation
-      enforceItemCap := validation }
+      enforceItemCap := validation, parentHash := lastHash }
   let block : Block fork Transaction :=
     ⟨header, filled.map (·.1), [], fun _ => o.withdrawals.getD []⟩
   let result ← (runBody chain block overrides blobGasPrice).mapError simulateBlockError
   -- The header takes the fields that the run of the body gives.
   let block := { block with header := fillHeader header result.output result.roots }
-  let hash ← block.header.hash.mapError fun _ => BlockRecord.encodingError "block hash"
+  let hash ← (simulatedHash slot block.header).mapError fun _ =>
+    BlockRecord.encodingError "block hash"
   let record : BlockRecord :=
     { fork, block, hash, postState := result.postState, receipts := result.output.receipts
       logs := result.output.logs }
   return (chain.addBlock block result.postState, budget,
-    { record, senders, results := result.output.transactionResults })
+    { record, slot, senders, results := result.output.transactionResults })
 
 /-- A simulated block with other transactions in place of its calls, with their root.
 
@@ -422,8 +458,9 @@ def ChainView.simulateBlocks (v : ChainView) (payload : SimulatePayload) (p : Bl
     { chain := v.chainAt i i.2, budget := choices.gasCap
       number := plan.base.block.header.number, time := plan.base.block.header.timestamp.toNat
       blocks := [] }
+  -- Each block follows the canonical block that the chain ends with, so its slot follows that one.
   let s ← plan.blocks.foldlM
-    (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
+    (SimulateStep.simulateNextBlock v.config v.canonical[i].recent payload.validation
       choices.blockTime) start
   return s.blocks
 
@@ -501,6 +538,18 @@ def SimulatedBlock.callsJson (b : SimulatedBlock) (trace : Bool := false) :
     return callResultJson result (receipt.cumulativeGasUsed - r.gasBefore index) logs
   return .arr items.toArray
 
+/-- The size of a simulated block: that of its RLP form, without the slot of a block without one.
+-/
+def SimulatedBlock.size (b : SimulatedBlock) : Except RpcError Nat := do
+  let r := b.record
+  if b.slot ∨ r.fork < .glamsterdam then r.size else
+  -- The header is the first item of the block, as in its RLP form.
+  let block ← (bodyItems r.block).mapError fun _ => BlockRecord.encodingError "block"
+  let item := match block.toItem with
+    | .list (header :: rest) => .list (withoutSlot header :: rest)
+    | item => item
+  ((·.size) <$> Serialization.Rlp.encode item).mapError fun _ => BlockRecord.encodingError "block"
+
 /-- A simulated block as a block object, with the objects of its transactions when asked for.
 
 Without validation, a call with a fee cap of 0 reports a gas price of 0, which it paid.
@@ -509,7 +558,7 @@ It also holds the results of its calls, with traced transfers when asked for. -/
 def SimulatedBlock.json (b : SimulatedBlock) (full validation : Bool) (trace : Bool := false) :
     Except RpcError Json := do
   let r := b.record
-  let size ← r.size
+  let size ← b.size
   let transactions ← if full then
       listJson transactionInfoJson <$> (r.block.transactions.zip b.senders).zipIdx.mapM
         fun ((tx, sender), index) => do
@@ -521,8 +570,11 @@ def SimulatedBlock.json (b : SimulatedBlock) (full validation : Bool) (trace : B
                      (if !validation && tx.maxFeePerGas == 0 then 0 else r.baseFee) tx, tx }
     else listJson hash32Json <$> r.transactionHashes
   let calls ← b.callsJson trace
-  return Json.mkObj (headerFields r.hash r.block.header ++
-    blockFields size [] transactions r.block.withdrawals ++ [("calls", calls)])
+  -- A block without a slot omits the field, by the schema.
+  let header := (headerFields r.hash r.block.header).filter fun (name, _) =>
+    b.slot || name != "slotNumber"
+  return Json.mkObj (header ++ blockFields size [] transactions r.block.withdrawals ++
+    [("calls", calls)])
 
 /-- The answer of `eth_simulateV1`: the simulated blocks, gap blocks included. -/
 def ChainView.simulate (v : ChainView) (payload : SimulatePayload) (p : BlockParam)
