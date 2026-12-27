@@ -28,9 +28,13 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- The supporters of a block outweigh the conflicts below a base, plus the boost, in honest stores.
+/-- The supporters of a block outweigh the conflicts below a base, plus the boost.
 
-It holds at each event from time `first` through time `last`, where the block must stay viable.
+The block is the base or descends from it.
+
+It holds in each up-to-date honest store from time `first` through time `last`.
+
+The block must stay viable there.
 
 Votes that do not support the base do not count against the block.
 
@@ -147,7 +151,9 @@ theorem honestHeadsCover_of_votes
   obtain ⟨_, baseFound⟩ := Store.held_of_isAncestor above
   exact (Store.isAncestor_iff_of_gloas (lower := lower) gloas baseFound above).mp rfl
 
-/-- A timely payload survives any proposer of the next slot when honest votes keep its block.
+/-- A timely payload is in the chain of an honest proposal two slots after its block.
+
+Whatever the proposer of the slot between does, honest votes for the block keep it on honest heads.
 
 No head through the block is assumed, only heads through a base, the block or an ancestor of it. -/
 theorem ProposalAt.payload_included_of_votes

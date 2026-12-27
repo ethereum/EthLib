@@ -297,7 +297,7 @@ Not yet released.
 - In Lean, a timely payload stays in the chain of an honest proposal two slots after its block, whatever the proposer of the slot between does ([#7377](https://github.com/ethereum/EthLib/pull/7377), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.payload_included_of_next_slot_votes` (new, `Consensus/Proofs/ForkChoice/BuilderRevealNextSlot.lean`) says that the proposal builds on the block and its payload, or on a block of the slot between that does.
   It assumes that the heads of the honest voters of the slot between, and the head of the proposer, go through the block.
-  `ProposalAt.payload_included_of_votes` replaces these heads with heads through a base, the block or an ancestor of it, honest votes for the block and their stake lead.
+  `ProposalAt.payload_included_of_votes` replaces these heads with three premises: heads through a base (the block or an ancestor of it), honest votes for the block, and their stake lead.
   If the block's empty node is viable, the stake of these voters must cover its weight, including any proposer boost it receives.
   `ProposalAt.latestNode_full_of_next_slot_votes` (new, same file) shows that the proposer counts each of these votes for the full node or for a node below it.
   `ProposalAt.currentSlot`, `VoteAt.latestNode_at_proposal` and `not_epoch_lt_of_lt_next` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) are now public.
