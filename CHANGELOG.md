@@ -51,7 +51,7 @@ Not yet released.
   `shares_makeClientHello` and `serverFlight_negotiated` (new, same file) and `readMessage_emit`, `serverHello_fields` and `clientServerHello_negotiated` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) give the facts of each step.
   No existing statement changes.
 
-- In Lean, `catchUp_count_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) gives the number of blocks applied from an accepted reply by the serving rule.
+- In Lean, `catchUp_count_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) gives the number of blocks applied from an accepted reply by the serving rule ([#7427](https://github.com/ethereum/EthLib/pull/7427)).
   It is the smaller of the reply length and the position of the first unavailable list in the request.
   An available list must differ from the marker for a missing list.
 
