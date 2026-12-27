@@ -1935,6 +1935,10 @@ def era_decode(name: str, config: dict[str, Any] | None, data: bytes, /) -> tupl
     """The name of the file and its groups, as plain values."""
     ...
 
+def era_check_boundary(name: str, config: dict[str, Any] | None, previous: bytes, current: bytes, previous_index: int, current_index: int, /) -> bool:
+    """Whether two groups of the same chain pass the check at the first slot of the later era."""
+    ...
+
 def snappy_decompress(block: bytes, /) -> bytes:
     """The bytes a Snappy block decompresses to, or why it is not a valid block."""
     ...

@@ -7556,6 +7556,9 @@ Not yet released.
   A reply below the limit holds every available code, and only its last code can bring it to a nonzero limit (`byteCodesOfState_eq_filterMap_of_sum_lt` and `byteCodesOfState_dropLast_sum_lt`, new, same file).
   At a limit of zero it holds the first available code alone (`byteCodesOfState_zero`, new, same file).
 
+- In Python, `ethlib.consensus.history.check_era_boundary` checks the first slot of one era against the preceding era on the same chain.
+  Each group can come from a separate file or from a position in the same file.
+
 - In Lean, `checkEraBoundary` (new, `Consensus/History/Era.lean`) checks an empty first slot of an era against the state of the preceding era ([#7394](https://github.com/ethereum/EthLib/pull/7394)).
   `checkEraBoundary_iff` (new, `Consensus/Proofs/History/Era.lean`) gives the eras, slots and block roots that make it pass.
   Files still decode independently.

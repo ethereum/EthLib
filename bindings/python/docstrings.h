@@ -1409,6 +1409,9 @@
 #define DOC_era_decode \
   "The name of the file and its groups, as plain values."
 
+#define DOC_era_check_boundary \
+  "Whether two groups of the same chain pass the check at the first slot of the later era."
+
 #define DOC_snappy_decompress \
   "The bytes a Snappy block decompresses to, or why it is not a valid block."
 

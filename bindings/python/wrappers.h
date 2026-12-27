@@ -784,6 +784,7 @@ PyObject* py_history_check_epoch_root                     (PyObject* self, PyObj
 PyObject* py_ere_encode                                   (PyObject* self, PyObject* args);
 PyObject* py_ere_accumulator_root                         (PyObject* self, PyObject* args);
 PyObject* py_era_decode                                   (PyObject* self, PyObject* args);
+PyObject* py_era_check_boundary                           (PyObject* self, PyObject* args);
 PyObject* py_receipt_reencode                             (PyObject* self, PyObject* args);
 PyObject* py_receipt_logs_bloom                           (PyObject* self, PyObject* args);
 PyObject* py_block_make_receipts                          (PyObject* self, PyObject* args);
