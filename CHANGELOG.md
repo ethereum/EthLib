@@ -29,6 +29,11 @@ Not yet released.
   Each node of those paths occurs once, and no other node occurs.
   No existing statement changes.
 
+- In Lean, a response by root keeps every occurrence of each requested column that the node holds, in request order.
+  `map_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) states this for the block roots and column indices.
+  `length_serveColumnsByRoot_eq_iff` (new, same file) shows that the answer reaches the requested count exactly when the node holds every requested pair.
+  No existing statement changes.
+
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript, handshake secret, main secret and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which follows from it.
   It models each side reading the other's bytes unchanged, and does not cover the application traffic secrets, the second ClientHello or a completion.
