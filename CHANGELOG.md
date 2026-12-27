@@ -51,6 +51,11 @@ Not yet released.
   `slotsUpToBytes_eq_self_of_sum_lt` (new, same file) shows that a cut below the limit keeps every slot.
   No existing statement changes.
 
+- In Lean, the gas limit of each block in a run stays above a lower bound even across London.
+  `ChainRun.lt_gasLimit` (new, `Execution/Proofs/Blocks/GasLimitChain.lean`) multiplies the starting limit by `1023 / 1024` for each step.
+  Both limits count double before London, as in the upper bound of `ChainRun.gasLimit_lt`.
+  No public statement changes.
+
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client's step on the server's first message holds the cipher suite, group and ECDHE secret that the server negotiated ([#7407](https://github.com/ethereum/EthLib/pull/7407)).
   `negotiated_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) states it for the steps `clientStart`, `serverStart`, `serverStep` and `clientStep`, up to the first ServerHello.
   After a HelloRetryRequest, it shows that neither side has negotiated.
