@@ -4081,6 +4081,10 @@ It skips missing codes and keeps request order (`byteCodesOfState_prefix`, same 
 It returns no codes exactly when all lookups fail (`byteCodesOfState_nil_iff`, same file).
 The empty code is available at its hash even if the code map has no entry there.
 A reply below the limit contains every available code (`byteCodesOfState_eq_filterMap_of_sum_lt`, same file).
+`byteCodesOfState_eq_filterMap_iff` (same file) states exactly when the reply holds every available code.
+With zero or one available code it always does.
+With two or more, the sizes before the last must sum to less than the limit, even when the last code is empty.
+At a larger limit the reply starts with all the codes of the smaller reply (`byteCodesOfState_prefix_of_le`, same file).
 At a limit of zero it holds the first available code alone (`byteCodesOfState_zero`, same file).
 The codes before the last one stay below a nonzero limit, so the reply stops at the first code that reaches it (`byteCodesOfState_dropLast_sum_lt`, same file).
 The requester accepts the reply if each code that the state holds at a requested hash hashes to that hash (`codesAnswer_of_servesCodes`, `Execution/Proofs/Network/Snap.lean`).

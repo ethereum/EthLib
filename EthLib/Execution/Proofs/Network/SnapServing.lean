@@ -1458,4 +1458,60 @@ theorem byteCodesOfState_dropLast_sum_lt {state : State} {limit : Nat} {hashes :
           simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at below ⊢
           omega
 
+/-- A larger byte limit keeps all the codes sent at a smaller one, in order. -/
+theorem byteCodesOfState_prefix_of_le (state : State) (hashes : List Hash32)
+    {small large : Nat} (le : small ≤ large) :
+    byteCodesOfState state small hashes <+: byteCodesOfState state large hashes := by
+  induction hashes generalizing small large with
+  | nil => exact List.nil_prefix
+  | cons hash rest ih =>
+    cases found : state.getCode hash with
+    | error => simpa [byteCodesOfState, found] using ih le
+    | ok code =>
+      simp only [byteCodesOfState, found, List.prefix_cons_inj]
+      -- If the smaller budget admits another lookup, so does the larger one.
+      split
+      · exact List.nil_prefix
+      · rw [ite_eq_right (by omega)]
+        exact ih (Nat.sub_le_sub_right le _)
+
+/-- Exactly when the reply holds every available code, including any empty codes. -/
+theorem byteCodesOfState_eq_filterMap_iff (state : State) (limit : Nat) (hashes : List Hash32) :
+    -- Keep each successful lookup in request order.
+    let available := hashes.filterMap fun hash => (state.getCode hash).toOption
+    byteCodesOfState state limit hashes = available ↔
+      -- The first available code always goes out, even at zero.
+      available.length ≤ 1 ∨
+      -- Otherwise the codes before the last must leave room for it.
+      (available.dropLast.map ByteArray.size).sum < limit := by
+  intro available
+  constructor
+  · intro full
+    by_cases zero : limit = 0
+    · subst limit
+      left
+      rw [← full, byteCodesOfState_zero, List.length_take]
+      omega
+    · right
+      rw [← full]
+      exact byteCodesOfState_dropLast_sum_lt (by omega)
+  · intro fits
+    have initial := byteCodesOfState_prefix state limit hashes
+    rcases fits with few | room
+    · apply initial.eq_of_length_le
+      by_cases empty : byteCodesOfState state limit hashes = []
+      · have missing : available = [] :=
+          List.filterMap_eq_nil_iff.mpr ((byteCodesOfState_nil_iff ..).mp empty)
+        change available.length ≤ _
+        simp [missing]
+      · exact Nat.le_trans few (List.length_pos_iff.mpr empty)
+    · -- A proper prefix fits before the last available code.
+      obtain ⟨tail, eq⟩ := initial
+      cases tail with
+      | nil => simpa using eq
+      | cons next rest =>
+        change _ = available at eq
+        rw [← eq, List.dropLast_append_cons, List.map_append, List.sum_append] at room
+        exact byteCodesOfState_eq_filterMap_of_sum_lt (by omega)
+
 end EthLib.Execution.Network
