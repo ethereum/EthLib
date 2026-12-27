@@ -380,6 +380,9 @@ def test_boundary_rejects_an_absent_group_or_a_bad_file() -> None:
     with raises(EraError, "current group index out of range") as info:
         check_era_boundary("minimal", data, data, CONFIG, current_index=1)
     assert info.value.code == 0
+    # The C converter rejects a negative index before Lean runs.
+    with raises(ValueError, "cannot pass a negative int to Lean"):
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=-1)
     # A bad file has the code of its fault, 1 for an e2store fault.
     fault = _error("e2store (EthLib.Serialization.E2store.E2storeError.noVersion none)")
     with raises(EraError, fault) as info:

@@ -71,9 +71,10 @@ def check_era_boundary(
     previous_index: int = 0,
     current_index: int = 0,
 ) -> bool:
-    """Whether the groups at these indices pass the check at the first slot of the later era."""
+    """Whether the selected groups pass the check at the first slot of the era of `current`."""
     # The check does not establish that the two groups belong to the same chain.
     # The indices count from zero, and two groups of one file come from the file passed twice.
+    # A negative index raises ValueError.
     return _native.era_check_boundary(
         name, config, previous, current, previous_index, current_index
     )

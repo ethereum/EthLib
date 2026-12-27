@@ -86,7 +86,9 @@ A file that is not a valid era file has the code of its fault. -/
 def decodeEraExport (args : PyValue) : Result PyValue :=
   pyExport decodeEraOf args
 
-/-- Whether two groups of the same chain pass the check at the first slot of the later era.
+/-- Whether a group of each file, by position, passes the check at the first slot of the later era.
+
+The check does not establish that the two groups belong to one chain.
 
 An absent group has code 0. -/
 def checkEraBoundaryOf (args : String × Option PyValue × ByteArray × ByteArray × Nat × Nat) :

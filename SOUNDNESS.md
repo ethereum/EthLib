@@ -6525,7 +6525,7 @@ Slot zero has no slot before it, so the check of era 1 against the genesis group
 The check does not establish that the groups belong to the same chain.
 In Python, `ethlib.consensus.history.check_era_boundary` decodes both files under the same preset and configuration.
 The caller selects each group by its position in its file, counting from zero.
-A bad file or an absent group raises `EraError`.
+A bad file or an absent group raises `EraError`, and a negative position raises `ValueError`.
 A pair of valid groups that fails the check gives `False`.
 
 The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L52) says that each group is a full, independent era file, so groups can be split and combined.
