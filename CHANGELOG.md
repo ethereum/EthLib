@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript, handshake secret, main secret and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
+  `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which follows from it.
+  It models each side reading the other's bytes unchanged, and does not cover the application traffic secrets, the second ClientHello or a completion.
+  `keySchedule_handshake_fields_eq` (new, `Networking/Proofs/Quic/Tls.lean`) shows that the handshake, main and handshake traffic secrets do not depend on the transcript through server Finished.
+  Four helper lemmas of `Networking/Proofs/Quic/Tls/Handshake.lean` become public: the transcript of a sent or received message other than a retry, a saved value, and a negotiation.
+
 - In Lean, the signing root that a remote signer computes for a voluntary exit is the root that the chain checks, also on another branch or at another compatible fork ([#7417](https://github.com/ethereum/EthLib/pull/7417)).
   Runs from the state after the upgrades due at one genesis of deposits must reach both states, and the forks must start in order.
   The states are at one fork, or both from Deneb on, or both from Capella on for an exit epoch from Capella on.

@@ -27,7 +27,7 @@ namespace EthLib.Networking.Quic.Tls.Handshake
 open EthLib.Base
 
 /-- Reading a saved value succeeds exactly when that value is present. -/
-private theorem saved_eq_ok_iff {α : Type} (value : Option α) (out : α) :
+theorem saved_eq_ok_iff {α : Type} (value : Option α) (out : α) :
     saved value = .ok out ↔ value = some out := by
   cases value <;> simp [saved]
 
@@ -636,12 +636,12 @@ inductive Reachable (config : Config) : Option ByteArray → State → Prop wher
     Reachable config none step.state
 
 /-- Receiving a message other than a retry extends the transcript and keeps the other fields. -/
-private theorem appendReceived_eq_of_read {state after : State} {level : Level}
+theorem appendReceived_eq_of_read {state after : State} {level : Level}
     {input : FlightMessage} {message : Message}
     (read : readMessage level input = .ok message) (not_retry : message.isRetry = false)
     (appended : appendReceived state input = .ok after) :
-    after = { state with transcript := ⟨state.transcript.bytes ++ input.data,
-      state.transcript.retried⟩ } := by
+    after = { state with transcript :=
+      { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried } } := by
   simp only [readMessage, bind_ok_iff, liftWireError, mapError_ok_iff] at read
   obtain ⟨_, _, decoded⟩ := read
   simp only [appendReceived, liftWireError,
@@ -650,11 +650,12 @@ private theorem appendReceived_eq_of_read {state after : State} {level : Level}
   exact appended.symm
 
 /-- Sending a message other than a retry extends the transcript and keeps the other fields. -/
-private theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Message}
+theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Message}
     {output : FlightMessage} (not_retry : message.isRetry = false)
     (emitted : emit state level message = .ok (after, output)) :
-    after = { state with transcript := ⟨state.transcript.bytes ++ output.data,
-      state.transcript.retried⟩ } := by
+    after = { state with transcript :=
+      { bytes := state.transcript.bytes ++ output.data,
+        retried := state.transcript.retried } } := by
   simp only [emit, bind_ok_iff, liftWireError, mapError_ok_iff, encode] at emitted
   obtain ⟨data, encoded, transcript, appended, same⟩ := emitted
   cases written : encodeList 32 message with
@@ -1208,8 +1209,8 @@ theorem serverHello_fields {config : Config} {state : State} {hello : ClientHell
   exact ⟨ownShare, hown, rfl, rfl, rfl,
     encoded_server_share_payload ownShare extensions hextensions⟩
 
-/-- An accepted `negotiate` saves the key schedule of its shared secret and hello transcript. -/
-private theorem negotiate_negotiated {state after : State} {suite group : Wire.CodePoint}
+/-- An accepted negotiation saves its key schedule over the hello transcript and no server one. -/
+theorem negotiate_negotiated {state after : State} {suite group : Wire.CodePoint}
     {shared : Vector UInt8 32} (accepted : negotiate state suite group shared = .ok after) :
     ∃ secrets,
       keySchedule (bytesOfVector shared) state.transcript.bytes ByteArray.empty = .ok secrets ∧
