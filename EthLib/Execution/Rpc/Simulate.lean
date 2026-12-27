@@ -198,7 +198,7 @@ It ignores any key outside `genericCallTransactionKeys`.
 def genericCallTransaction (j : Json) : Read GenericTransaction := do
   -- The schema sets no `additionalProperties: false`, so a key that it does not name is allowed.
   let fs := (← fields "transaction" j).filter (genericCallTransactionKeys.contains ·.1)
-  -- The keys left are keys of a call request, read as `eth_call` reads them.
+  -- The keys left are keys of a call request, read as for a plain call.
   let tx ← genericTransaction (Json.mkObj fs)
   let opt (name : String) (bits : Nat) : Read (Option Nat) :=
     (fs.lookup name).mapM (quantity name bits)
