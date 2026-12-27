@@ -10,15 +10,17 @@ import EthLib.Execution.Proofs.Trie.Total
 import EthLib.Serialization.Proofs.Rlp.Scalar
 
 /-!
-# Proofs: serving account and storage ranges from a state
+# Proofs: serving account ranges, storage ranges and bytecodes from a state
 
-The answer from a state follows the rule for its request.
+The account and storage ranges from a state follow the rules for their requests.
 
 A node answers every request, from every state.
 
-The requester accepts answers for the state and accounts that the node holds.
+The requester accepts ranges for the state and accounts that the node holds.
 
 The only other cases are Keccak-256 collisions of addresses, slot keys or proof nodes.
+
+The bytecodes form a prefix of the available codes, in request order.
 
 For accounts see [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
 
@@ -1006,5 +1008,51 @@ theorem storageRangesOfState_proof {state : State} {root start : Hash32}
           obtain ⟨paths, hp, built⟩ := bind_ok_iff.mp built
           exact ⟨paths, (mapM_congr fun _ _ => getProof_of_prepareProof prepared _).trans hp,
             (Except.ok.inj built).symm⟩
+
+/-! ## The bytecodes of the state -/
+
+/-- The reply keeps the first available codes, in request order. -/
+theorem byteCodesOfState_prefix (state : State) (limit : Nat) (hashes : List Hash32) :
+    (byteCodesOfState state limit hashes).IsPrefix
+      (hashes.filterMap fun hash => (state.getCode hash).toOption) := by
+  induction hashes generalizing limit with
+  | nil => exact List.nil_prefix
+  | cons hash rest ih =>
+    cases found : state.getCode hash with
+    | error => simpa [byteCodesOfState, List.filterMap, found, Except.toOption] using ih limit
+    | ok code =>
+      simp only [byteCodesOfState, found, List.filterMap, Except.toOption]
+      split
+      · simp
+      · exact (List.prefix_cons_inj code).mpr (ih _)
+
+/-- The peer sends no bytecodes exactly when every requested lookup fails. -/
+theorem byteCodesOfState_nil_iff (state : State) (limit : Nat) (hashes : List Hash32) :
+    byteCodesOfState state limit hashes = [] ↔
+      ∀ hash ∈ hashes, (state.getCode hash).toOption = none := by
+  induction hashes with
+  | nil => simp [byteCodesOfState]
+  | cons hash rest ih =>
+    cases found : state.getCode hash <;> simp [byteCodesOfState, ih, found, Except.toOption]
+
+/-- If the reply falls short of the byte limit, the peer sent every available code. -/
+theorem byteCodesOfState_of_lt {state : State} {limit : Nat} {hashes : List Hash32}
+    (small : ((byteCodesOfState state limit hashes).map ByteArray.size).sum < limit) :
+    byteCodesOfState state limit hashes =
+      hashes.filterMap fun hash => (state.getCode hash).toOption := by
+  induction hashes generalizing limit with
+  | nil => rfl
+  | cons hash rest ih =>
+    cases found : state.getCode hash with
+    | error =>
+      simp only [byteCodesOfState, found, List.filterMap, Except.toOption] at small ⊢
+      exact ih small
+    | ok code =>
+      simp only [byteCodesOfState, found, List.filterMap, Except.toOption, List.map_cons,
+        List.sum_cons] at small ⊢
+      have room : ¬limit ≤ code.size := by omega
+      rw [ite_eq_right room] at small ⊢
+      rw [ih (limit := limit - code.size) (by omega)]
+      rfl
 
 end EthLib.Execution.Network
