@@ -7023,7 +7023,8 @@ The theorem also assumes that the anchor block is at the slot of the anchor stat
 
 A call of the fast confirmation rule can supply the later part of the cover.
 Take a call by an honest validator in epoch `e` that confirms `C`, or a block of `e` that descends from `C`.
-`ConfirmedCalls.CallInvariant.covers_boundary` (`Consensus/Proofs/ForkChoice/AnchoredCall.lean`) shows that every up-to-date honest head from that call through the limit of the call invariant then descends from `C`.
+`ConfirmedCalls.CallInvariant.covers_boundary` (`Consensus/Proofs/ForkChoice/AnchoredCall.lean`) shows that every up-to-date honest head descends from `C` through the limit of the call invariant.
+The cover starts at that call, or at an earlier event that the invariant does not name.
 `AnchoredEpoch.of_callInvariant` (same file) builds the anchored epoch from it.
 It takes the cover as an assumption only from the first attestation deadline until the call, and never after the end of `e`.
 It also takes the other conditions of `AnchoredEpoch`: the caller holds the state of `C`, `C` is after the anchor block, the deadline falls inside the slot, and held blocks have nonzero state roots.
@@ -7033,7 +7034,7 @@ They also assume no collision of two honest stores through the limit.
 For the anchored epoch, that limit must reach the end of `e`.
 The execution stays at one fork, as for `VoteCoverage`, so neither theorem covers an epoch across an upgrade.
 They apply when such a call exists; no theorem shows that a run has one.
-No theorem derives the cover of every up-to-date honest head before the call.
+The earlier event is not fixed, so no theorem derives the cover of every up-to-date honest head from the first deadline until the call.
 
 `VoteCoverage.included` (`Consensus/Proofs/VoteInclusion.lean`) gives `Run.IncludesTargetVote` for every voter outside the missed set.
 The run stays in one epoch at one fork and visits the state that an honest store holds for `C`.

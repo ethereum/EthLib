@@ -9,7 +9,9 @@ import EthLib.Consensus.Proofs.Preset
 
 Take a call that confirms a block of its epoch, at or above the block of the epoch's first slot.
 
-Up to the limit of its invariant, later up-to-date honest heads descend from that first block.
+Up to the limit of its invariant, up-to-date honest heads then descend from that first block.
+
+The cover starts at the call, or at an earlier event that the invariant does not name.
 
 So the anchored condition needs the cover only until the call, besides its other conditions.
 
@@ -54,9 +56,12 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 include initial start anchorSlot caller invariant agree epochOk rootEpoch found first above
 
-/-- From the call to the limit, up-to-date honest heads descend from the epoch's first block. -/
-theorem ConfirmedCalls.CallInvariant.covers_boundary :
-    HonestHeadsCover (e := e) boundary (e.world n).time (limit + 1) := by
+/-- From the call or an earlier event to the limit, honest heads keep the epoch's first block. -/
+theorem ConfirmedCalls.CallInvariant.covers_boundary
+    -- The call is by the limit.
+    (bound : (e.world n).time ≤ limit) :
+    -- Some event at or before event `n` starts the cover.
+    ∃ k ≤ n, HonestHeadsCover (e := e) boundary (e.world k).time (limit + 1) := by
   have reach := fun k w (hw : w ∈ J) =>
     e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor initial) k w hw
   -- The invariant supplies a covered origin of the epoch, at or below the confirmed block.
@@ -82,10 +87,10 @@ theorem ConfirmedCalls.CallInvariant.covers_boundary :
     have same : boundary = origin := by rw [← rooted, ← walk]
     rw [same]
     exact Store.isAncestor_self originFound
+  refine ⟨k, earlier, ?_⟩
   intro time low high w hw i head atTime ready headOk
   -- The head descends from the origin in the receiver's store.
-  have supports := cover time ((e.monotone_time earlier).trans low) high w hw i head atTime ready
-    headOk
+  have supports := cover time low high w hw i head atTime ready headOk
   obtain ⟨held, heldFound⟩ := Store.held_of_isAncestor supports
   -- Honest stores agree on shared blocks, so the origin descends from the first block there too.
   have same := (e.blocksAgree_or_collision limit).resolve_right agree u caller w hw n i
@@ -96,16 +101,21 @@ theorem ConfirmedCalls.CallInvariant.covers_boundary :
   obtain ⟨_, boundaryFound⟩ := Store.held_of_isAncestor moved
   exact Store.isAncestor_trans heldFound boundaryFound supports moved
 
-/-- A call that confirms a block of its epoch anchors the epoch, given the heads until the call. -/
+omit found first in
+/-- A call that confirms a block at or above the epoch's first block anchors the epoch.
+
+The heads are assumed until the call. -/
 theorem AnchoredEpoch.of_callInvariant
     -- The call is by the limit.
     (bound : (e.world n).time ≤ limit)
-    -- The first block of the epoch is after the anchor block.
-    (afterAnchor : anchorBlock.slot < block.slot)
-    -- The caller holds its state.
+    -- The state of the boundary block.
     {boundaryState : BeaconState preset fork}
-    -- That state is at the root of the block.
+    -- The caller holds it at the root of that block.
     (state : ((e.world n).state u).blockStates[boundary]? = some boundaryState)
+    -- That state is at the first slot of the epoch.
+    (first : computeStartSlotAtEpoch preset epoch = .ok boundaryState.slot)
+    -- That slot is after the anchor block.
+    (afterAnchor : anchorBlock.slot < boundaryState.slot)
     -- Through the limit, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) limit)
     -- Attestations are due `due` milliseconds into a slot.
@@ -113,36 +123,32 @@ theorem AnchoredEpoch.of_callInvariant
     -- The deadline falls inside the slot.
     (inside : due < config.SLOT_DURATION_MS)
     -- The limit is at or after the end of the epoch.
-    (whole : genesisTimeMs.toNat + (block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat) *
+    (whole : genesisTimeMs.toNat + (boundaryState.slot.toNat + preset.SLOTS_PER_EPOCH.toNat) *
       config.SLOT_DURATION_MS.toNat ≤ limit)
     -- Assumed: from the first attestation deadline, honest heads keep the block until the call.
     --
     -- Nothing is assumed after the end of the epoch.
     (untilCall : HonestHeadsCover (e := e) boundary
-      (genesisTimeMs.toNat + block.slot.toNat * config.SLOT_DURATION_MS.toNat + due.toNat)
+      (genesisTimeMs.toNat + boundaryState.slot.toNat * config.SLOT_DURATION_MS.toNat + due.toNat)
       (min (e.world n).time (genesisTimeMs.toNat +
-        (block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat) * config.SLOT_DURATION_MS.toNat))) :
+        (boundaryState.slot.toNat + preset.SLOTS_PER_EPOCH.toNat) *
+          config.SLOT_DURATION_MS.toNat))) :
     -- The epoch is anchored at its first block.
     AnchoredEpoch e epoch boundary boundaryState := by
-  have fromCall := invariant.covers_boundary initial start anchorSlot caller agree epochOk rootEpoch
-    found first above
-  have atSlot := (e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor initial) n u
-    caller).blockState_slot_eq anchorSlot found state
-  constructor
-  · exact ⟨anchor, initial, start⟩
-  · exact anchorSlot
-  · rw [atSlot]
-    exact first
-  · rw [atSlot]
-    exact afterAnchor
-  · refine ⟨due, dueOk, inside, ?_⟩
-    rw [atSlot]
-    -- Before the call the heads are given, and from the call on the invariant covers them.
-    intro time low high
-    by_cases before : time < (e.world n).time
-    · exact untilCall time low (Nat.lt_min.mpr ⟨before, high⟩)
-    · exact fromCall time (Nat.le_of_not_lt before) (by omega)
-  · rw [atSlot]
-    exact ⟨limit, whole, roots, agree, u, caller, n, bound, state⟩
+  have reached := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor initial) n u
+    caller
+  -- The caller holds the boundary block, at the slot of its state.
+  obtain ⟨block, found⟩ := reached.known_of_blockState state
+  have atSlot := reached.blockState_slot_eq anchorSlot found state
+  obtain ⟨k, earlier, fromCall⟩ := invariant.covers_boundary initial start anchorSlot caller agree
+    epochOk rootEpoch found (atSlot ▸ first) above bound
+  refine { start := ⟨anchor, initial, start⟩, anchorSlot, boundary := first, afterAnchor,
+            coverage := ⟨due, dueOk, inside, ?_⟩,
+            boundaryObserved := ⟨limit, whole, roots, agree, u, caller, n, bound, state⟩ }
+  -- Before the call the heads are given, and from an earlier event on the invariant covers them.
+  intro time low high
+  by_cases before : time < (e.world n).time
+  · exact untilCall time low (Nat.lt_min.mpr ⟨before, high⟩)
+  · exact fromCall time ((e.monotone_time earlier).trans (Nat.le_of_not_lt before)) (by omega)
 
 end EthLib.Consensus.Models.Network
