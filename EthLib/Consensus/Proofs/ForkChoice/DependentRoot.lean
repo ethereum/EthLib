@@ -273,27 +273,6 @@ private theorem Store.ForwardReachableWith.ptcKept_of_dependentRoot (gloas : .gl
     (late_of_epoch_le startOk oneNear) (late_of_epoch_le startOk twoNear)
   exact ⟨common, epoch_le_of_late startOk commonLate, toOne, toTwo⟩
 
-/-- The position of a slot in the window reads only the current epoch of the state. -/
-private theorem ptcWindowPosition_of_epoch {state other : BeaconState preset fork} {slot : Slot}
-    {position : UInt64} (same : getCurrentEpoch other = getCurrentEpoch state)
-    (computed : ptcWindowPosition config state slot = .ok position) :
-    ptcWindowPosition config other slot = .ok position := by
-  simp only [ptcWindowPosition, same] at computed ⊢
-  by_cases started : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot
-  swap
-  · simp [started, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at computed
-  by_cases before : computeEpochAtSlot preset slot < getCurrentEpoch state
-  · by_cases next : computeEpochAtSlot preset slot + 1 = getCurrentEpoch state
-    · simpa [started, before, next] using computed
-    · simp [started, before, next, throw, throwThe, MonadExceptOf.throw, bind,
-        Except.bind] at computed
-  · simp only [started, before, ↓reduceIte] at computed ⊢
-    obtain ⟨last, lastOk, computed⟩ := bind_ok_iff.mp computed
-    rw [lastOk]
-    by_cases near : computeEpochAtSlot preset slot ≤ last
-    · simpa [near, bind, Except.bind] using computed
-    · simp [near, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at computed
-
 /-- A state that gives a slot a payload timeliness committee has the slot in its window. -/
 private theorem near_of_getPtc {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
     {slot : Slot} {committee : PayloadTimelinessCommittee preset}
@@ -331,7 +310,7 @@ private theorem PtcKept.getPtc_eq {gloas : .glamsterdam ≤ fork}
       exact getPtc_exists gloas preset.slotsPerEpoch_toNat_pos lastFits windowFits
         (ptcWindowPosition_sound positionOk).1 recent covers
     · -- In the epoch of the common state, the slot keeps its position in the window.
-      have positionHere := ptcWindowPosition_of_epoch (UInt64.toNat_inj.mp same).symm positionOk
+      have positionHere := ptcWindowPosition_ok_of_epoch (UInt64.toNat_inj.mp same) positionOk
       refine ⟨(twoState.ptcWindow gloas).elements[position.toNat], ?_⟩
       simp only [getPtc, positionHere, bind, Except.bind, Vector.getElem?_eq_getElem inside]
       rfl
