@@ -15560,9 +15560,9 @@ The second state checks the exit against that same root in three cases:
 - both are from Deneb on;
 - both are from Capella on, and the exit is for an epoch from Capella on.
 
-The roots also agree when the signer is one fork before a checker that is before Deneb.
-The exit must then be for an epoch from the first epoch of the signer's fork and before that of the checker's fork.
-The theorem does not cover that case.
+The roots also agree when the two states are at consecutive forks before Deneb, in either order.
+The exit must then be for an epoch from the first epoch of the earlier fork and before that of the later fork.
+The theorem does not cover these cases.
 
 The theorem covers the signing root alone, and none of the other checks of an exit, such as the age of the validator.
 
