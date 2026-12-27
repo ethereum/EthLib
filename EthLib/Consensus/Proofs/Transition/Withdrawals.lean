@@ -1576,7 +1576,7 @@ theorem withdrawnFrom_of_allBuilders {withdrawals : Array Withdrawal}
   rw [same, notBuilder] at this
   cases this
 
-/-- The queued withdrawals of builders each name a builder. -/
+/-- From Gloas, the queued withdrawals of builders each name a builder. -/
 theorem allBuilders_of_getBuilderWithdrawals {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {start : WithdrawalIndex} {prior : Array Withdrawal}
     {part : WithdrawalsPart}
@@ -1586,7 +1586,7 @@ theorem allBuilders_of_getBuilderWithdrawals {state : BeaconState preset fork}
   rw [named]
   exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
 
-/-- The withdrawals of the sweep of builders each name a builder. -/
+/-- From Gloas, the withdrawals of the sweep of builders each name a builder. -/
 theorem allBuilders_of_getBuildersSweepWithdrawals {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {start : WithdrawalIndex} {prior : Array Withdrawal}
     {part : WithdrawalsPart}
