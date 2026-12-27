@@ -1233,7 +1233,7 @@ private theorem target_or_later_duty_of_noConflictingCheckpoint
     honest duty after before
   exact .inr ⟨v, honest, j, data, duty, dataTarget, atCall.le.trans low, high⟩
 
-/-- A justified checkpoint of the target epoch descends from a covered root below the target.
+/-- A justified checkpoint of the target epoch descends from a covered root up to its first slot.
 
 The honest call is at a slot start and passes the no-conflict test for that target.
 

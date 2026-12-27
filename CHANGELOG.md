@@ -17,6 +17,7 @@ Not yet released.
   `Execution.justified_descends_of_noConflictingCheckpoint` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointConsistency.lean`) gives the step for one call that passes the no-conflict test.
   It takes any root on the caller's head chain at or before the target epoch's first slot.
   Up-to-date honest heads must descend from that root from the call until just before the receiver's event.
+  `ConfirmedCalls.anchorStateEpoch_lt_call` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) shows that each call is of an epoch after the anchor state's.
   `Store.Reachable.checkpoint_held` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) gives the block of each of a store's four checkpoints, and `Store.Reachable.finalized_known` now reads it.
   No existing public statement changes.
 
