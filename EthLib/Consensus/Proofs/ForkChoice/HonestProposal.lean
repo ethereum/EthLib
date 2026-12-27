@@ -93,18 +93,22 @@ theorem exists_computeShufflingDependentSlot (slot : Slot) :
   exact ⟨_, by simp only [computeShufflingDependentSlot, start]; rfl⟩
 
 /-- The dependent slot of an epoch is before each nonzero slot from the lookahead epoch on. -/
-theorem dependentSlot_lt {earlier slot dependent : Slot} (positive : 0 < earlier)
-    -- The epoch of `earlier` is at or after the epoch where the lookahead of `slot` starts.
+theorem dependentSlot_lt {later slot dependent : Slot}
+    -- The slot `later` is not 0.
+    (positive : 0 < later)
+    -- The epoch of `later` is at or after the epoch where the lookahead of `slot` starts.
     (lookahead : (Uint64.saturatingSub (computeEpochAtSlot preset slot)
-      preset.MIN_SEED_LOOKAHEAD).toNat ≤ (computeEpochAtSlot preset earlier).toNat)
+      preset.MIN_SEED_LOOKAHEAD).toNat ≤ (computeEpochAtSlot preset later).toNat)
     -- The dependent slot of the epoch of `slot` is `dependent`.
     (computed : computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) =
-      .ok dependent) : dependent < earlier := by
+      .ok dependent) :
+    -- That dependent slot is before `later`.
+    dependent < later := by
   simp only [computeShufflingDependentSlot, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq] at computed
   obtain ⟨start, startOk, rfl⟩ := computed
   -- The lookahead starts at the first slot of an epoch no later than that of the slot.
-  have le : start ≤ earlier := computeStartSlotAtEpoch_le_of_epoch_le startOk lookahead
+  have le : start ≤ later := computeStartSlotAtEpoch_le_of_epoch_le startOk lookahead
   have le := UInt64.le_iff_toNat_le.mp le
   have positive := UInt64.lt_iff_toNat_lt.mp positive
   simp only [Uint64.saturatingSub]

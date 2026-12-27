@@ -7498,7 +7498,7 @@ Before Gloas that assumption is vacuous.
 `ProposalAt` is a new block that an honest validator sends at the start of a slot, from an up-to-date store that names it as the proposer of the slot (`IsProposer`), whose head is older than the slot.
 The block builds on the head node of that store, and the block handler of that store accepts it.
 The duty fixes the head as the parent; the honest validator guide also lets a proposer build on the parent of a late head, which `ProposalAt` does not cover.
-For that case, `getHead_eq_of_reorg_proposal`, in the section on the honest proposer, gives the head of the store of an honest validator that sends such a block, at one fork before Gloas.
+`Models.Network.getHead_eq_of_reorg_proposal`, in the section on the honest proposer, leaves the duty as it is and only gives the head of the own store of an honest validator that sends such a block, at one fork before Gloas.
 `Proposes` assumes that the execution gives each honest validator an up-to-date store at the start of each slot of a range, whether or not it proposes; that is an assumption on the order of events in the execution.
 It asks a proposal at the first such event when that store names the validator.
 When the head of that store is already a block of the slot, the duty asks nothing; the honest validator guide has no such condition.
@@ -8796,7 +8796,7 @@ Its votes and the equivocators of its slot weigh less than `REORG_HEAD_WEIGHT_TH
 Let the store take the block and record it as timely, while no block holds the boost.
 Then the store after the block has a head, and that head is the block.
 The rule replaces the head in two cases, a late head and a head whose proposer equivocated, and the theorem covers both.
-It bounds no other vote.
+It bounds only the weight of the replaced head, not the other votes.
 On the way to the old head, each block was at least as heavy as each of its viable siblings.
 Those above the replaced head are also on the way to the new block, so each now gains the boost.
 The theorem derives that each known parent sits before its child, that no held block builds on the new one, and that a head exists.
@@ -8810,7 +8810,7 @@ It keeps these hypotheses:
 - the threshold is at most the boost, `PROPOSER_SCORE_BOOST` percent, and the minimum seed lookahead is at least one epoch;
 - the boost fits 64 bits up to an active stake of `2 * 10^17` Gwei, and the justified state has at most that stake.
 
-Mainnet and minimal have 20 percent, 40 percent and one epoch.
+Mainnet and minimal have 20 percent, 40 percent and one epoch (`REORG_HEAD_WEIGHT_THRESHOLD` and `PROPOSER_SCORE_BOOST` in the phase0 fork choice of the consensus specs, and `MIN_SEED_LOOKAHEAD` in the phase0 presets).
 At the first slot of an epoch, take a parent in the previous epoch.
 The epoch step on its state gives the checkpoints of its pull-up.
 The checkpoint epochs of the store have already reached or passed those of the pull-up (`Store.ForwardReachable.justified_le_of_pulledUp` and `Store.ForwardReachable.finalized_le_of_pulledUp`, `Consensus/Proofs/ForkChoice/Checkpoints.lean`).

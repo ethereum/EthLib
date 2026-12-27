@@ -629,7 +629,7 @@ The rule replaces a weak head of the slot before, and the new block builds on it
 
 The block must be timely and viable, and must move neither checkpoint.
 
-The theorem reads one store, before and after the block, and assumes that a head is found after it.
+It compares the store before the block with the store after it, where it assumes a head.
 -/
 theorem getHead_eq_of_getProposerHead {store after : Store preset fork}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
@@ -654,7 +654,7 @@ theorem getHead_eq_of_getProposerHead {store after : Store preset fork}
     (rooted : SszType.hashTreeRoot signed.message = .ok blockRoot)
     -- The store does not hold it.
     (fresh : store.blocks[blockRoot]? = none)
-    -- That root is not the zero root, which stands for no boosted block.
+    -- An assumption on roots: that root is not the zero root, which stands for no boosted block.
     (nonzero : blockRoot ≠ Vector.replicate 32 0)
     -- The store takes the new block and becomes `after`.
     (added : store.onBlock config checks sources signed = .ok after)
@@ -901,7 +901,7 @@ theorem ForwardReachableWith.getHead_eq_of_getProposerHead {anchorState : Beacon
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The weight that makes a head weak is at most the boost.
     (percent : config.REORG_HEAD_WEIGHT_THRESHOLD ≤ config.PROPOSER_SCORE_BOOST)
-    -- The boost fits the cap of `2 * 10^17` Gwei.
+    -- The boost fits 64 bits for an active stake up to `2 * 10^17` Gwei.
     (fits : config.ProposerScoreFits preset (2 * 10 ^ 17))
     -- The block roots of the history cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -925,13 +925,13 @@ theorem ForwardReachableWith.getHead_eq_of_getProposerHead {anchorState : Beacon
     (rooted : SszType.hashTreeRoot signed.message = .ok blockRoot)
     -- The store does not hold it.
     (fresh : store.blocks[blockRoot]? = none)
-    -- That root is not the zero root, which stands for no boosted block.
+    -- An assumption on roots: that root is not the zero root, which stands for no boosted block.
     (nonzero : blockRoot ≠ Vector.replicate 32 0)
     -- The store takes the new block and becomes `after`.
     (added : store.onBlock config checks sources signed = .ok after)
     -- The new store records the block as timely, so it came in its slot, before the deadline.
     (timely : after.blockTimeliness[blockRoot]? = some true)
-    -- The parent root of the anchor block names no held block.
+    -- An assumption on roots: the parent root of the anchor block names no held block.
     (unknown : after.blocks[anchorBlock.parentRoot]? = none)
     -- The active stake of the justified state is at most the cap.
     (bounded : ∀ state, store.checkpointState store.justifiedCheckpoint = .ok state →
@@ -1042,7 +1042,7 @@ theorem getHead_eq_of_reorg_proposal
     (duePositive : ∀ due, getAttestationDueMs config fork = .ok due → 0 < due)
     -- The weight that makes a head weak is at most the boost.
     (percent : config.REORG_HEAD_WEIGHT_THRESHOLD ≤ config.PROPOSER_SCORE_BOOST)
-    -- The boost fits the cap of `2 * 10^17` Gwei.
+    -- The boost fits 64 bits for an active stake up to `2 * 10^17` Gwei.
     (fits : config.ProposerScoreFits preset (2 * 10 ^ 17))
     -- The block roots of the history cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
@@ -1077,7 +1077,7 @@ theorem getHead_eq_of_reorg_proposal
     (builds : signed.message.parentRoot = chosen.root) {root : Root}
     -- The next event adds the message of the block to that store, under `root`.
     (taken : ((e.world (n + 2)).state v).blocks[root]? = some signed.message)
-    -- The root is not 32 zero bytes, the value that means no boost.
+    -- An assumption on roots: the root is not 32 zero bytes, the value that means no boost.
     (nonzero : root ≠ Vector.replicate 32 0)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world (n + 2)).state v).blocks[anchorBlock.parentRoot]? = none)

@@ -19,7 +19,7 @@ Not yet released.
   `Store.ForwardReachable.finalized_le_of_pulledUp` (new, `Consensus/Proofs/ForkChoice/Checkpoints.lean`) bounds the finalized epoch of the pull-up of a block by that of the store, past the epoch of the block.
   `Store.updateCheckpoints_unrealizedFinalizedCheckpoint` (new, same file) keeps the unrealized finalized checkpoint.
   `processSlots_checkpoints` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) keeps both checkpoints within an epoch.
-  `Store.viable_leaf_below` (now public, `Consensus/Proofs/ForkChoice/PayloadGhost.lean`) also says that the leaf has no child.
+  `Store.viable_leaf_below` (now public, moved from `Consensus/Proofs/ForkChoice/FastConfirmation/DutySupport.lean` to `Consensus/Proofs/ForkChoice/PayloadGhost.lean`) also says that the leaf has no child.
   `Handles.blocks_or_onBlock` is now public, and `getElem?_insert_root_of_fresh` is new (both in `Consensus/Proofs/ForkChoice/HonestProposal.lean`).
   No existing public statement changes.
 - In Lean, from Gloas and at one fork, one shuffling dependent root gives a slot the same payload timeliness committee at two honest nodes with one anchor, or their stores hold different blocks at one root, a hash collision ([#7437](https://github.com/ethereum/EthLib/pull/7437)).
