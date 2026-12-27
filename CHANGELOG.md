@@ -56,7 +56,7 @@ Not yet released.
   21 proofs rewrite with them in place of unfolding the steps or splitting their cases, and 5 more with frame lemmas that existed.
   No existing statement changes.
 
-- In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a node sends the first eligible account past the limit hash.
+- In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a node sends the first eligible account past the limit hash ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
   For the requested state, that account follows all accounts inside the interval exactly when those accounts leave room or there are none.
 
 - In Lean, after a fast confirmation call stores a block of an epoch before its own, the justified checkpoint of the call's epoch in each up-to-date honest store descends from that block ([#7405](https://github.com/ethereum/EthLib/pull/7405), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
