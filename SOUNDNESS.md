@@ -8229,7 +8229,7 @@ The bound counts validators, not pending deposits: from Gloas a payload's deposi
 On mainnet the room of genesis reads `v + 528 H + 512 <= 2^40` for `v` validators at genesis and a horizon of `H` epochs (`genesisRegistryRoom_mainnet_iff`).
 A genesis registry of at most `2^20` validators leaves room for every horizon up to 2082406399 epochs, about 25,000 years at 12-second slots (`genesisRegistryRoom_mainnet`).
 For the call endpoint, whose room runs through the epoch after the horizon, that horizon is 2082406398 epochs.
-`Config.mainnet` schedules Gloas at epoch 505600, as consensus-specs `v1.7.0` does, so these premises matter on mainnet from that epoch.
+`Config.mainnet` schedules Gloas at epoch 505600, as consensus-specs `v1.7.3` does, so these premises matter on mainnet from that epoch.
 `anchorRegistryRoom_of_run` works from any first state of a run, not only a deposited genesis.
 A caller with a run to the same anchor, at least one slot per epoch, the bound on the anchor's epoch and the matching room at the first state can supply `room` to any theorem that takes it.
 Some theorems that take `room` have no such run in their own statements, such as `registryWithinLimit_of_anchorRoom`, `Run.registryWithinLimit_of_room`, `Store.ForwardReachable.registriesWithinLimit_of_room`, `Execution.heldState_registry_small`, `Execution.honestRegistries_of_room` and `Execution.isAncestor_getHead_of_duty_epoch`.

@@ -456,7 +456,7 @@ def test_unknown_topic():
 
 
 # The v1.7.3 minimal fixtures supply the anchor states, blocks and valid gossip messages.
-# The expected outcomes follow the untagged rule and tests in consensus-specs#5895.
+# The expected outcomes follow the rule and tests of consensus-specs#5895, which the pin includes.
 # The two slots are its far-future slots, whose start times do not fit in 64 bits.
 @pytest.mark.parametrize(
     "fork,topic,kind,reason",
