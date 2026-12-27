@@ -182,6 +182,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.BuilderReveal
 public import EthLib.Consensus.Proofs.ForkChoice.BuilderRevealNextSlot
+public import EthLib.Consensus.Proofs.ForkChoice.HeadsFromVotes
 public import EthLib.Consensus.Proofs.ForkChoice.BuilderWithhold
 public import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
 public import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks

@@ -194,6 +194,125 @@ theorem stakeAgainstNode_eq_zero {lower : store.ParentsBelow} {root : Root}
   · exact notChain chain
   · exact notSubtree subtree
 
+variable (store) in
+open scoped Classical in
+/-- The stake of the latest votes at or below a base block that conflict with a block.
+
+A vote counts when it supports the pending node of the base or a node below it.
+
+The other conditions are those of `stakeAgainstNode`. -/
+noncomputable def stakeAgainstNodeBelow (lower : store.ParentsBelow)
+    (state : BeaconState preset fork) (base root : Root) : ℕ :=
+  stake (balanceAt state)
+    {i ∈ conflicting (nodeTree lower) (voters state) (store.latestNode ·.toUInt64) (some root, none)
+      | ∃ node, store.latestNode i.toUInt64 = some node ∧
+        (nodeTree lower).Ancestor (some base, none) node}
+
+/-- The conflicts below a base are among all conflicts. -/
+theorem stakeAgainstNodeBelow_le {lower : store.ParentsBelow} {base root : Root} :
+    store.stakeAgainstNodeBelow lower state base root ≤
+      store.stakeAgainstNode lower state root := by
+  classical
+  exact stake_mono (Finset.filter_subset _ _)
+
+/-- The head descends from a block whose votes outweigh the conflicts below a base, and the boost.
+
+The head must descend from the base, and the block from the base too. -/
+theorem isAncestor_getHead_of_stakeAgainstNodeBelow_add_lt_of_gloas
+    -- The viable nodes, the head, the base, the block at `root` and the current slot.
+    {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    {root base : Root} {block : BeaconBlock preset fork} {current : Slot}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The justified state determines which validators count and their effective balances.
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- The store computes its viable nodes.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- At least one node of the block is viable.
+    {status : PayloadStatus} (viable : { root, payloadStatus := status } ∈ nodes)
+    -- The store holds the block at this root.
+    (known : store.blocks[root]? = some block)
+    -- The block is the base or descends from it.
+    (above : (nodeTree lower).Ancestor (some base, none) (some root, none))
+    -- The store is at slot `current`.
+    (currentOk : store.getCurrentSlot config = .ok current)
+    -- The block is from an earlier slot.
+    (after : block.slot < current)
+    -- The voters for the block are active and unslashed in the justified state.
+    {backers : Finset ℕ} (active : backers ⊆ voters state)
+    -- Their latest votes count for its pending node or a node below it.
+    (support : ∀ i ∈ backers, ∃ node, store.latestNode i.toUInt64 = some node ∧
+      (nodeTree lower).Ancestor (some root, none) node)
+    -- They outweigh the conflicting votes below the base even if a rival gets the boost.
+    (margin : store.stakeAgainstNodeBelow lower state base root +
+      store.boostScoreOfGloas config gloas < stake (balanceAt state) backers)
+    -- The head walk succeeds.
+    (headOk : store.getHead config = .ok head)
+    -- The head descends from the base.
+    (through : store.isAncestor head { root := base } = .ok true) :
+    -- The walk reaches the pending node before it decides on the payload.
+    store.isAncestor head { root } = .ok true := by
+  classical
+  -- The path from the justified node to any viable node of the block includes its pending node.
+  have closed := filterNodeTree_closed (T := nodeTree lower) (·.toModel) tree
+    fun _ _ _ ok _ mem => isChild_of_mem_getNodeChildren gloas ok mem
+  obtain ⟨below, between⟩ := closed _ viable
+  have rootBelow := BlockTree.payloadTree_ancestor_fst below
+  obtain ⟨m, pendingIn, same⟩ := between (some root, none)
+    (BlockTree.payloadTree_ancestor_none_of rootBelow)
+    (BlockTree.payloadTree_ancestor_none_of (.refl _))
+  have pending : m = { root } := ForkChoiceNode.toModel_injective same.symm
+  subst m
+  have notEmpty : ¬ (.glamsterdam ≤ fork ∧ nodes.isEmpty = true) :=
+    fun ⟨_, empty⟩ => List.ne_nil_of_mem viable (List.isEmpty_iff.mp empty)
+  simp only [getHead, tree, notEmpty, ↓reduceIte, bind, Except.bind] at headOk
+  have justifiedAbove := (closed _ pendingIn).1
+  obtain ⟨_, baseKnown⟩ := held_of_isAncestor through
+  -- The walk passes the lower of the justified block and the base, both on the block's chain.
+  obtain ⟨start, fromJustified, fromBase, toRoot, walk⟩ : ∃ start : ForkChoiceNode,
+      (nodeTree lower).Ancestor (some store.justifiedCheckpoint.root, none) start.toModel ∧
+      (nodeTree lower).Ancestor (some base, none) start.toModel ∧
+      (nodeTree lower).Ancestor start.toModel (some root, none) ∧
+      store.getHeadFrom config store.justifiedTally nodes start = .ok head := by
+    rcases justifiedAbove.total above with first | second
+    · exact ⟨{ root := base }, first, .refl _, above, getHeadFrom_of_visited lower gloas
+        ((isAncestor_iff_of_gloas (lower := lower) gloas baseKnown through).mp rfl) headOk first⟩
+    · exact ⟨{ root := store.justifiedCheckpoint.root }, .refl _, second, justifiedAbove, headOk⟩
+  refine isAncestor_getHeadFrom_of_sibling_bound lower gloas tree stateOk pendingIn
+    fromJustified toRoot ?_ ?_ walk
+  · -- A full or empty node on the path to the pending node is from a strictly earlier slot.
+    intro n nIn _ above
+    obtain ⟨-, ⟨nBlock, nFound⟩, -⟩ := filterNodeTree_mem tree n nIn
+    have heights := above.height_le
+    rw [nodeTree_height, nodeTree_height] at heights
+    simp only [blockTree_height_of nFound, blockTree_height_of known, ↓reduceIte] at heights
+    have slotLt := UInt64.lt_iff_toNat_lt.mp after
+    have fits := current.toNat_lt
+    refine isPreviousSlotPayloadDecision_eq_false nFound currentOk ?_ ?_
+    · split at heights <;> omega
+    split at heights
+    · exact .inl ‹_›
+    · exact .inr (by omega)
+  intro p _ c _ d _ fromStart cChild dChild toward other
+  -- Each vote at or below the pending node counts for the child on the path to it.
+  have onPath : stake (balanceAt state) backers ≤
+      weight (voters state) (balanceAt state) (nodeView lower nodes) c.toModel := by
+    refine stake_mono fun i hi => ?_
+    obtain ⟨node, latest, under⟩ := support i hi
+    exact Finset.mem_filter.mpr ⟨active hi, node, latest, toward.trans under⟩
+  -- Every vote for a sibling is below the base and conflicts with the pending node.
+  have offPath : weight (voters state) (balanceAt state) (nodeView lower nodes) d.toModel ≤
+      store.stakeAgainstNodeBelow lower state base root := by
+    refine stake_mono fun i hi => ?_
+    obtain ⟨member, m, latest, below⟩ := Finset.mem_filter.mp hi
+    exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨member, m, latest,
+      fun up => dChild.disjoint cChild other (below.trans up) toward,
+      fun down => dChild.disjoint cChild other below (toward.trans down)⟩, m, latest,
+      ((fromBase.trans fromStart).trans dChild.ancestor).trans below⟩
+  -- The sibling can gain at most the boost.
+  rw [weight_withBoost, weight_withBoost]
+  constructor <;> split_ifs <;> omega
+
 /-- The head descends from a viable block whose votes outweigh all conflicts and the boost. -/
 theorem isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas
     -- The viable nodes, the head, the block at `root` and the current slot.
@@ -225,54 +344,13 @@ theorem isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas
     (headOk : store.getHead config = .ok head) :
     -- The walk reaches the pending node before it decides on the payload.
     store.isAncestor head { root } = .ok true := by
-  classical
-  -- The path from the justified node to any viable node of the block includes its pending node.
-  have closed := filterNodeTree_closed (T := nodeTree lower) (·.toModel) tree
-    fun _ _ _ ok _ mem => isChild_of_mem_getNodeChildren gloas ok mem
-  obtain ⟨below, between⟩ := closed _ viable
-  have rootBelow := BlockTree.payloadTree_ancestor_fst below
-  obtain ⟨m, pendingIn, same⟩ := between (some root, none)
-    (BlockTree.payloadTree_ancestor_none_of rootBelow)
-    (BlockTree.payloadTree_ancestor_none_of (.refl _))
-  have pending : m = { root } := ForkChoiceNode.toModel_injective same.symm
-  subst m
-  have notEmpty : ¬ (.glamsterdam ≤ fork ∧ nodes.isEmpty = true) :=
-    fun ⟨_, empty⟩ => List.ne_nil_of_mem viable (List.isEmpty_iff.mp empty)
-  simp only [getHead, tree, notEmpty, ↓reduceIte, bind, Except.bind] at headOk
-  refine isAncestor_getHeadFrom_of_sibling_bound
-    (start := ⟨store.justifiedCheckpoint.root, .pending⟩) lower gloas tree stateOk pendingIn
-    (.refl _) (closed _ pendingIn).1 ?_ ?_ headOk
-  · -- A full or empty node on the path to the pending node is from a strictly earlier slot.
-    intro n nIn _ above
-    obtain ⟨-, ⟨nBlock, nFound⟩, -⟩ := filterNodeTree_mem tree n nIn
-    have heights := above.height_le
-    rw [nodeTree_height, nodeTree_height] at heights
-    simp only [blockTree_height_of nFound, blockTree_height_of known, ↓reduceIte] at heights
-    have slotLt := UInt64.lt_iff_toNat_lt.mp after
-    have fits := current.toNat_lt
-    refine isPreviousSlotPayloadDecision_eq_false nFound currentOk ?_ ?_
-    · split at heights <;> omega
-    split at heights
-    · exact .inl ‹_›
-    · exact .inr (by omega)
-  intro p _ c _ d _ _ cChild dChild toward other
-  -- Each vote at or below the pending node counts for the child on the path to it.
-  have onPath : stake (balanceAt state) backers ≤
-      weight (voters state) (balanceAt state) (nodeView lower nodes) c.toModel := by
-    refine stake_mono fun i hi => ?_
-    obtain ⟨node, latest, under⟩ := support i hi
-    exact Finset.mem_filter.mpr ⟨active hi, node, latest, toward.trans under⟩
-  -- Every vote for a sibling conflicts with the pending node.
-  have offPath : weight (voters state) (balanceAt state) (nodeView lower nodes) d.toModel ≤
-      store.stakeAgainstNode lower state root := by
-    refine stake_mono fun i hi => ?_
-    obtain ⟨member, m, latest, below⟩ := Finset.mem_filter.mp hi
-    exact Finset.mem_filter.mpr ⟨member, m, latest,
-      fun up => dChild.disjoint cChild other (below.trans up) toward,
-      fun down => dChild.disjoint cChild other below (toward.trans down)⟩
-  -- The sibling can gain at most the boost.
-  rw [weight_withBoost, weight_withBoost]
-  constructor <;> split_ifs <;> omega
+  -- The base is the justified block, where every head walk starts.
+  exact isAncestor_getHead_of_stakeAgainstNodeBelow_add_lt_of_gloas lower gloas stateOk tree viable
+    known
+    (BlockTree.payloadTree_ancestor_none_of (filterNodeTree_root_ancestor lower tree _ viable))
+    currentOk after active support
+    ((Nat.add_le_add_right stakeAgainstNodeBelow_le _).trans_lt margin) headOk
+    (isAncestor_getHead headOk)
 
 /-- A payload decision of the previous slot is a node of a held block of the slot before the clock.
 
