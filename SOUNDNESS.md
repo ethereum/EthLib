@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1506 | 102 |
-| altair | 1526 | 104 |
-| bellatrix | 1535 | 104 |
-| shapella | 1546 | 104 |
-| dencun | 1558 | 104 |
-| pectra | 1585 | 104 |
-| fusaka | 1594 | 104 |
-| glamsterdam | 1705 | 113 |
+| phase0 | 1509 | 102 |
+| altair | 1529 | 104 |
+| bellatrix | 1538 | 104 |
+| shapella | 1549 | 104 |
+| dencun | 1561 | 104 |
+| pectra | 1588 | 104 |
+| fusaka | 1597 | 104 |
+| glamsterdam | 1708 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -12781,11 +12781,13 @@ The subscription then gives the subnets that gossip computes at that slot, as th
 No theorem covers a sync subscription read against another state, or at a slot outside that period.
 `mem_aggregatingDuties_iff` (same file) shows that a duty aggregates exactly when the first selection for its validator and slot exists and passes the aggregator test for its committee size.
 `aggregationSubnets_eq` (same file) shows that a failure to compute any subnet gives code 400, even for a validator that does not aggregate.
+That rejection of the whole request is EthLib's choice, since the source gives no rule for it.
 Otherwise the answer lists the subnet and slot of each aggregator in subscription order.
+`computeSubnetForAttestation_of_lt_committeeCountOf` (same file) shows that, with a nonzero subnet count, a committee index below a committee count gives the subnet formula without overflow.
 `aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
-If the duty and head states descend from a state that fixes validator activity for the duty epoch, the answer follows the gossip computations at the head.
-It keeps repeated pairs and fails if any duty has no subnet.
-No theorem covers the choice of sync committee aggregators.
+It assumes that the duty and head states descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
+The answer then lists the gossip subnet at the head and the slot of each selected duty, in duty order, with repeated pairs kept.
+`syncAggregatingSelections` has no theorem.
 No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.

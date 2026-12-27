@@ -276,7 +276,7 @@ theorem mem_aggregatingDuties_iff {duties : List AttesterDuty}
     rw [found]
     exact pass
 
-/-- Every subscription needs a subnet, including those of validators that do not aggregate. -/
+/-- Code 400 if any subscription has no subnet, else the subnet and slot of each aggregator. -/
 theorem aggregationSubnets_eq (preset : Preset) (config : Config)
     (subscriptions : List BeaconCommitteeSubscription) :
     -- The node checks every subnet before it selects the aggregators.
@@ -286,7 +286,7 @@ theorem aggregationSubnets_eq (preset : Preset) (config : Config)
         .ok ((subscriptions.filter (·.isAggregator)).filterMap fun s =>
           (s.subnet preset config).toOption.map fun net => (net, s.slot))
       else
-        -- A single failed computation rejects the entire list.
+        -- EthLib's choice: a single failed computation rejects the entire list.
         .error { code := 400,
                  message := "the subnet of a subscription cannot be computed",
                  stacktraces := none } := by
@@ -315,6 +315,61 @@ theorem aggregationSubnets_eq (preset : Preset) (config : Config)
           Except.isOk] at ih ⊢ <;> split at ih <;>
         simp_all [Except.toBool, Except.toOption]
 
+/-- With a nonzero subnet count, an index below a committee count never overflows its subnet. -/
+theorem computeSubnetForAttestation_of_lt_committeeCountOf {preset : Preset} {config : Config}
+    {active : UInt64} {slot : Slot} {committeeIndex : CommitteeIndex}
+    -- The configuration has at least one attestation subnet.
+    (nonzero : config.ATTESTATION_SUBNET_COUNT ≠ 0)
+    -- The committee index is below the committee count of `active` validators.
+    (inRange : committeeIndex < committeeCountOf preset active) :
+    -- No overflow occurs, so the subnet is the formula of the source.
+    computeSubnetForAttestation preset config (committeeCountOf preset active) slot
+        committeeIndex =
+      .ok ((committeeCountOf preset active * (slot % preset.SLOTS_PER_EPOCH) + committeeIndex) %
+        config.ATTESTATION_SUBNET_COUNT) := by
+  -- The count is one, or at most the active count over the slots of an epoch and the target size.
+  have count : (committeeCountOf preset active).toNat = 1 ∨
+      (committeeCountOf preset active).toNat ≤
+        active.toNat / preset.SLOTS_PER_EPOCH.toNat / preset.TARGET_COMMITTEE_SIZE.toNat := by
+    simp only [committeeCountOf, max, min]
+    repeat' split
+    all_goals simp_all [UInt64.le_iff_toNat_le, UInt64.toNat_div]
+  -- The committee position `k * (slot mod SLOTS_PER_EPOCH) + c` stays below `2^64`.
+  have fits : (committeeCountOf preset active).toNat * (slot % preset.SLOTS_PER_EPOCH).toNat +
+      committeeIndex.toNat < 2 ^ 64 := by
+    have index := UInt64.lt_iff_toNat_lt.mp inRange
+    have activeBound := active.toNat_lt
+    rw [UInt64.toNat_mod]
+    rcases count with one | bounded
+    · rw [one] at index ⊢
+      have := (slot % preset.SLOTS_PER_EPOCH).toNat_lt
+      rw [UInt64.toNat_mod] at this
+      omega
+    · -- Here the slots of an epoch are nonzero, so the offset of the slot is below them.
+      have slots : 0 < preset.SLOTS_PER_EPOCH.toNat := by
+        rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | pos
+        · rw [zero, Nat.div_zero, Nat.zero_div] at bounded; omega
+        · exact pos
+      have offset := Nat.mod_lt slot.toNat slots
+      have below : (committeeCountOf preset active).toNat * preset.SLOTS_PER_EPOCH.toNat ≤
+          active.toNat :=
+        calc _ ≤ active.toNat / preset.SLOTS_PER_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat :=
+              Nat.mul_le_mul_right _ (le_trans bounded (Nat.div_le_self _ _))
+          _ ≤ active.toNat := Nat.div_mul_le_self _ _
+      have step : (committeeCountOf preset active).toNat *
+            (slot.toNat % preset.SLOTS_PER_EPOCH.toNat + 1) ≤
+          (committeeCountOf preset active).toNat * preset.SLOTS_PER_EPOCH.toNat :=
+        Nat.mul_le_mul_left _ offset
+      rw [Nat.mul_succ] at step
+      omega
+  have product : (committeeCountOf preset active).toNat * (slot % preset.SLOTS_PER_EPOCH).toNat
+      < 2 ^ 64 := by omega
+  have sum : (committeeCountOf preset active * (slot % preset.SLOTS_PER_EPOCH)).toNat +
+      committeeIndex.toNat < 2 ^ 64 := by
+    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt product]; exact fits
+  simp [computeSubnetForAttestation, nonzero, Uint64.mulChecked_of_lt product,
+    Uint64.addChecked_of_lt sum, bind, Except.bind, Except.mapError, pure, Except.pure]
+
 /-- Subscriptions from attester duties give the gossip subnets of exactly the selected duties. -/
 theorem aggregationSubnets_of_attesterDuties
     {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
@@ -329,6 +384,8 @@ theorem aggregationSubnets_of_attesterDuties
     (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
     -- Activity for this epoch was already fixed at that ancestor.
     (fixed : epoch ≤ activityFixedEpoch shared.state)
+    -- The configuration has at least one attestation subnet.
+    (nonzero : config.ATTESTATION_SUBNET_COUNT ≠ 0)
     -- The client receives these combined selection proofs.
     (selections : List BeaconCommitteeSelection) :
     -- Mark the duties chosen by those proofs.
@@ -337,45 +394,42 @@ theorem aggregationSubnets_of_attesterDuties
       { validatorIndex := d.validatorIndex, committeeIndex := d.committeeIndex,
         committeesAtSlot := d.committeesAtSlot, slot := d.slot,
         isAggregator := decide (d ∈ selected) : BeaconCommitteeSubscription }
-    -- Gossip reads the committee count on the head state.
-    let gossip := fun d : AttesterDuty => computeSubnetForAttestation preset config
-      (getCommitteeCountPerSlot headState (computeEpochAtSlot preset d.slot))
-      d.slot d.committeeIndex
-    -- Subscribe once per duty, even when two duties share a subnet.
+    -- Gossip reads the committee count of the slot epoch on the head state.
+    let committeesPerSlot := fun d : AttesterDuty =>
+      getCommitteeCountPerSlot headState (computeEpochAtSlot preset d.slot)
+    -- One subscription per duty: no subnet fails, and each selected duty gives its gossip subnet.
     aggregationSubnets preset config (duties.map subscribe) =
-      if duties.all (fun d => (gossip d).isOk) then
-        -- The result follows duty order and retains repeated pairs.
-        .ok (selected.filterMap fun d => (gossip d).toOption.map fun net => (net, d.slot))
-      else
-        -- A failure for any duty gives code 400.
-        .error { code := 400,
-                 message := "the subnet of a subscription cannot be computed",
-                 stacktraces := none } := by
-  intro selected subscribe gossip
-  have same : ∀ d ∈ duties, (subscribe d).subnet preset config = gossip d := by
+      .ok (selected.map fun d =>
+        ((committeesPerSlot d * (d.slot % preset.SLOTS_PER_EPOCH) + d.committeeIndex) %
+          config.ATTESTATION_SUBNET_COUNT, d.slot)) := by
+  intro selected subscribe committeesPerSlot
+  have same : ∀ d ∈ duties, (subscribe d).subnet preset config =
+      .ok ((committeesPerSlot d * (d.slot % preset.SLOTS_PER_EPOCH) + d.committeeIndex) %
+        config.ATTESTATION_SUBNET_COUNT) := by
     intro d member
-    exact (BeaconCommitteeSubscription.subnet_of_attesterDuties
-      dutyRead member toDuty toHead fixed).2
+    obtain ⟨inRange, subnet⟩ :=
+      BeaconCommitteeSubscription.subnet_of_attesterDuties (isAggregator := decide (d ∈ selected))
+        dutyRead member toDuty toHead fixed
+    rw [subnet]
+    exact computeSubnetForAttestation_of_lt_committeeCountOf nonzero inRange
   have flags : duties.filter (fun d => (subscribe d).isAggregator) = selected := by
     unfold selected aggregatingDuties
     apply List.filter_congr
     intro d member
     simp [subscribe, selected, aggregatingDuties, member]
-  rw [aggregationSubnets_eq, List.filter_map, List.all_map]
-  simp only [Function.comp_def]
-  have checked : duties.all (fun d => ((subscribe d).subnet preset config).isOk) =
-      duties.all (fun d => (gossip d).isOk) := by
-    rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-    exact forall_congr' fun d => forall_congr' fun member => by rw [same d member]
-  rw [checked, flags, List.filterMap_map]
-  split
-  · congr 1
-    apply List.filterMap_congr rfl
+  have checked : duties.all (fun d => ((subscribe d).subnet preset config).isOk) = true := by
+    rw [List.all_eq_true]
     intro d member
-    have listed : d ∈ duties := (mem_aggregatingDuties_iff.mp member).1
-    simp only [Function.comp_apply, same d listed]
+    rw [same d member]
     rfl
-  · rfl
+  rw [aggregationSubnets_eq, List.all_map, Function.comp_def, checked, ite_eq_left rfl,
+    List.filter_map, Function.comp_def, flags, List.filterMap_map, ← List.filterMap_eq_map]
+  congr 1
+  apply List.filterMap_congr rfl
+  intro d member
+  -- A selected duty is one of the duties, so its subnet is the one gossip computes.
+  simp only [Function.comp_apply, same d (List.mem_of_mem_filter member)]
+  rfl
 
 /-- The custody requirement applies the validator rule to the subscribers, each once. -/
 theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconState preset fork)

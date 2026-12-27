@@ -231,10 +231,11 @@ Not yet released.
   `OptimisticStore.Interleaved.root` (new, same file) shows that each block of the fork choice store sits at its own root.
 
 - In Lean, callers can trace the subnets for attestation aggregation back to the duties of the selected validators ([#7444](https://github.com/ethereum/EthLib/pull/7444)).
-  `mem_aggregatingDuties_iff` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) identifies the first selection that matches a duty by validator and slot.
-  `aggregationSubnets_eq` (new, same file) requires a subnet for every subscription, even those of validators that do not aggregate.
-  `aggregationSubnets_of_attesterDuties` (new, same file) gives the subnet and slot of each selected duty in order when all computations succeed.
-  The duty and head states must descend from a state that fixes validator activity for the duty epoch.
+  `mem_aggregatingDuties_iff` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) shows that a duty aggregates exactly when the first selection for its validator and slot passes the aggregator test for its committee size.
+  `aggregationSubnets_eq` (new, same file) gives the subnet and slot of each aggregator in order, and code 400 when any subscription has no subnet, even one that does not aggregate; that rejection is EthLib's choice.
+  `computeSubnetForAttestation_of_lt_committeeCountOf` (new, same file) shows that, with a nonzero subnet count, a committee index below a committee count gives the subnet formula without overflow.
+  `aggregationSubnets_of_attesterDuties` (new, same file) gives, for one subscription per returned duty, the gossip subnet and slot of each selected duty in order, and no failure.
+  For that last theorem, the configuration must have an attestation subnet, and the duty and head states must descend from a state that fixes validator activity for the duty epoch.
 
 - In Lean, callers can apply the RPC theorems for valid views to the chain view of a reachable Engine node (`Node.valid_of_chainView`, new, `Engine/Proofs/Node/ValidView.lean`) ([#7379](https://github.com/ethereum/EthLib/pull/7379)).
   The starting block must have its active fork, and its state must match the state root in its header.
