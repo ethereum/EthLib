@@ -399,6 +399,457 @@ theorem ReachableWithInvalidPayloads.blockState_latestBid
   subst keptStored
   exact bid other gloas
 
+/-! ## The links of the blocks, with removals -/
+
+/-- A block at or before the slot of every known block. -/
+private def LowBlock (store : Store preset fork) (block : BeaconBlock preset fork) : Prop :=
+  ∀ (root : Root) (other : BeaconBlock preset fork), store.blocks[root]? = some other →
+    block.slot ≤ other.slot
+
+/-- The links of the blocks, where the orphan parent root may name a known block.
+
+A child of that root may then sit lowest instead of above its parent. -/
+private structure LowLinked (store : Store preset fork) (orphanParent : Root) : Prop where
+  /-- Each state belongs to a known block, at or after the slot of that block. -/
+  stateAfter : ∀ (root : Root) (state : BeaconState preset fork),
+    store.blockStates[root]? = some state →
+      ∃ block, store.blocks[root]? = some block ∧ block.slot ≤ state.slot
+  /-- A known block with an unknown parent names the orphan parent root and sits lowest. -/
+  orphan : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+    store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent ∧ LowBlock store block
+  /-- A known parent sits below its child, or the child names the orphan parent and sits lowest. -/
+  parentsBelow : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
+      parent.slot < block.slot ∨ (block.parentRoot = orphanParent ∧ LowBlock store block)
+
+/-- A store with the same blocks and states keeps the links. -/
+private theorem LowLinked.of_maps {orphanParent : Root} (linked : LowLinked store orphanParent)
+    (blocks : after.blocks = store.blocks) (states : after.blockStates = store.blockStates) :
+    LowLinked after orphanParent := by
+  obtain ⟨stateAfter, orphan, parentsBelow⟩ := linked
+  refine ⟨?_, ?_, ?_⟩ <;> unfold LowBlock at * <;> rw [blocks] <;> try rw [states]
+  all_goals assumption
+
+/-- The store built from the anchor is linked under the parent root of the anchor. -/
+private theorem lowLinked_getForkchoiceStore
+    (made : getForkchoiceStore config anchorState anchorBlock = .ok store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
+    LowLinked store anchorBlock.parentRoot := by
+  obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+  -- The only known block is the anchor block.
+  have only : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
+      b = anchorBlock := by
+    intro r b found
+    rw [blocks, getElem?_insert_root] at found
+    by_cases same : anchorRoot = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      exact found.symm
+    · simp [same] at found
+  have low : LowBlock store anchorBlock := fun r o found => by
+    rw [only r o found]
+    exact UInt64.le_refl _
+  refine ⟨fun r s found => ?_, fun r b found _ => ?_, fun r b _ found _ => ?_⟩
+  · rw [states, getElem?_insert_root] at found
+    by_cases same : anchorRoot = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      refine ⟨anchorBlock, ?_, found ▸ anchorSlot⟩
+      rw [blocks, getElem?_insert_root]
+      simp [same]
+    · simp [same] at found
+  · rw [only r b found]
+    exact ⟨rfl, low⟩
+  · rw [only r b found]
+    exact .inr ⟨rfl, low⟩
+
+/-- A new block with its state, on a known state at an earlier slot, keeps the links. -/
+private theorem LowLinked.insert {orphanParent : Root} {root : Root}
+    {block : BeaconBlock preset fork} {pre state : BeaconState preset fork}
+    -- The store before is linked.
+    (linked : LowLinked store orphanParent)
+    -- The store knows no block at the new root.
+    (new : store.blocks[root]? = none)
+    -- The store holds the state `pre` at the parent root of the new block.
+    (parentState : store.blockStates[block.parentRoot]? = some pre)
+    -- That state sits at an earlier slot than the new block.
+    (earlier : pre.slot < block.slot)
+    -- The new state sits at the slot of the new block.
+    (atSlot : state.slot = block.slot)
+    -- The store after adds the new block at the new root.
+    (blocks : after.blocks = store.blocks.insert root block)
+    -- It adds the new state at the same root.
+    (states : after.blockStates = store.blockStates.insert root state) :
+    -- Then the store after is linked.
+    LowLinked after orphanParent := by
+  obtain ⟨parent, parentFound, parentLe⟩ := linked.stateAfter _ _ parentState
+  have parentNe : block.parentRoot ≠ root := fun same => by
+    rw [same, new] at parentFound
+    cases parentFound
+  have parentBelow := UInt64.lt_of_le_of_lt parentLe earlier
+  -- A lowest block stays lowest, since the new block sits above a known parent.
+  have stays : ∀ b, LowBlock store b → LowBlock after b := by
+    intro b low r o found
+    rw [blocks, getElem?_insert_root] at found
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      exact UInt64.le_of_lt (UInt64.lt_of_le_of_lt (low _ _ parentFound) parentBelow)
+    · simp only [same, ↓reduceIte] at found
+      exact low r o found
+  refine ⟨fun r s found => ?_, fun r b found unknown => ?_, fun r b p found parentOf => ?_⟩
+  · rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+      exact ⟨block, rfl, found ▸ atSlot ▸ UInt64.le_refl _⟩
+    · simp only [same, ↓reduceIte] at found ⊢
+      exact linked.stateAfter r s found
+  · rw [blocks, getElem?_insert_root] at found unknown
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      simp only [Ne.symm parentNe, ↓reduceIte, parentFound] at unknown
+      cases unknown
+    · simp only [same, ↓reduceIte] at found
+      by_cases hits : root = b.parentRoot
+      · simp [hits] at unknown
+      · simp only [hits, ↓reduceIte] at unknown
+        exact (linked.orphan r b found unknown).imp_right (stays b)
+  · rw [blocks, getElem?_insert_root] at found parentOf
+    by_cases same : root = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found
+      subst found
+      simp only [Ne.symm parentNe, ↓reduceIte, parentFound, Option.some.injEq] at parentOf
+      subst parentOf
+      exact .inl parentBelow
+    · simp only [same, ↓reduceIte] at found
+      by_cases hits : root = b.parentRoot
+      · obtain ⟨orphaned, low⟩ := linked.orphan r b found (hits ▸ new)
+        exact .inr ⟨orphaned, stays b low⟩
+      · simp only [hits, ↓reduceIte] at parentOf
+        exact (linked.parentsBelow r b p found parentOf).imp_right (·.imp_right (stays b))
+
+/-- A removal of an invalid payload keeps the links. -/
+private theorem LowLinked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock preset fork}
+    {latestValidHash : Option Hash32} (linked : LowLinked store orphanParent)
+    (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
+    LowLinked after orphanParent := by
+  have each := onInvalidPayload_blocks_blockStates invalidated
+  -- Each kept block was known with the same value.
+  have before : ∀ {r : Root} {b : BeaconBlock preset fork}, after.blocks[r]? = some b →
+      store.blocks[r]? = some b := by
+    intro r b found
+    rcases each r with ⟨kept, -⟩ | ⟨dropped, -⟩
+    · rw [← kept]
+      exact found
+    · rw [dropped] at found
+      cases found
+  have stays : ∀ b, LowBlock store b → LowBlock after b :=
+    fun b low r o found => low r o (before found)
+  refine ⟨fun r s found => ?_, fun r b found unknown => ?_, fun r b p found parentOf => ?_⟩
+  · rcases each r with ⟨keptBlocks, keptStates⟩ | ⟨-, droppedStates⟩
+    · rw [keptStates] at found
+      rw [keptBlocks]
+      exact linked.stateAfter r s found
+    · rw [droppedStates] at found
+      cases found
+  · rcases parentBefore : store.blocks[b.parentRoot]? with _ | p
+    · exact (linked.orphan r b (before found) parentBefore).imp_right (stays b)
+    · rcases linked.parentsBelow r b p (before found) parentBefore with lower | orphaned
+      · rw [parent_of_onInvalidPayload invalidated found parentBefore lower] at unknown
+        cases unknown
+      · exact orphaned.imp_right (stays b)
+  · exact (linked.parentsBelow r b p (before found) (before parentOf)).imp_right
+      (·.imp_right (stays b))
+
+/-- A store reached with removals is linked under the parent root of the anchor.
+
+A removal may drop a block at that root, so the links keep the lowest blocks in both cases. -/
+private theorem ReachableWithInvalidPayloads.lowLinked
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
+    LowLinked store anchorBlock.parentRoot := by
+  induction reachable with
+  | anchor made => exact lowLinked_getForkchoiceStore made anchorSlot
+  | tick _ ticked ih =>
+    exact ih.of_maps (QuietStep.of_onTick ticked).blocks (QuietStep.of_onTick ticked).blockStates
+  | block _ added ih =>
+    rcases onBlock_same_or_insert added with same | ⟨_, -, new, blocks, inserted⟩
+    · exact same ▸ ih
+    obtain ⟨pre, state, parentState, transition, states⟩ := inserted
+    obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
+    exact ih.insert new parentState earlier atSlot blocks states
+  | attestation _ attested ih =>
+    exact ih.of_maps (QuietStep.of_onAttestation attested).blocks
+      (QuietStep.of_onAttestation attested).blockStates
+  | attesterSlashing _ slashed ih =>
+    exact ih.of_maps (QuietStep.of_onAttesterSlashing slashed).blocks
+      (QuietStep.of_onAttesterSlashing slashed).blockStates
+  | payloadAttestation _ voted ih =>
+    exact ih.of_maps (QuietStep.of_onPayloadAttestationMessage voted).blocks
+      (QuietStep.of_onPayloadAttestationMessage voted).blockStates
+  | envelope _ accepted ih =>
+    exact ih.of_maps (QuietStep.of_onExecutionPayloadEnvelope accepted).blocks
+      (QuietStep.of_onExecutionPayloadEnvelope accepted).blockStates
+  | invalidPayload _ invalidated ih => exact ih.onInvalidPayload invalidated
+
+/-- With removals, each known parent sits at an earlier slot than its child. -/
+theorem ReachableWithInvalidPayloads.parentsBelow
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent root of the anchor names no known block.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none) :
+    -- Then each known parent sits at a lower slot than its child.
+    store.ParentsBelow := by
+  intro r b p found parentOf
+  rcases (reachable.lowLinked anchorSlot).parentsBelow r b p found parentOf with
+    lower | orphaned
+  · exact lower
+  · rw [orphaned.1, unknown] at parentOf
+    cases parentOf
+
+/-- With removals, a known block whose parent is unknown sits at or below every known block. -/
+theorem ReachableWithInvalidPayloads.orphans_le
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {root other : Root}
+    {block otherBlock : BeaconBlock preset fork}
+    -- The store knows `block` at `root`.
+    (found : store.blocks[root]? = some block)
+    -- The store knows no block at the parent root of `block`.
+    (orphan : store.blocks[block.parentRoot]? = none)
+    -- The store knows `otherBlock` at `other`.
+    (otherFound : store.blocks[other]? = some otherBlock) :
+    -- Then `block` sits at or before the slot of `otherBlock`.
+    block.slot ≤ otherBlock.slot :=
+  ((reachable.lowLinked anchorSlot).orphan root block found orphan).2 other otherBlock otherFound
+
+/-- With removals, the store is linked under the anchor's parent root if it knows no block there. -/
+theorem ReachableWithInvalidPayloads.linked_of_unknown
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent root of the anchor names no known block.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none) :
+    -- Then the store is linked under that root.
+    store.Linked anchorBlock.parentRoot :=
+  ⟨(reachable.lowLinked anchorSlot).stateAfter,
+    fun r b found orphan => ((reachable.lowLinked anchorSlot).orphan r b found orphan).1,
+    reachable.parentsBelow anchorSlot unknown⟩
+
+/-- With removals, the store is linked under the anchor's parent root, unless it knows that root. -/
+theorem ReachableWithInvalidPayloads.linked
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
+    -- Then the store is linked under the parent root of the anchor, or knows a block there.
+    store.Linked anchorBlock.parentRoot ∨ store.blocks.contains anchorBlock.parentRoot := by
+  rcases known : store.blocks[anchorBlock.parentRoot]? with _ | b
+  · exact .inl (reachable.linked_of_unknown anchorSlot known)
+  · exact .inr (by simp [Std.TreeMap.contains_eq_isSome_getElem?, known])
+
+/-! ## The hashes of the bids, with removals -/
+
+/-- A removal of an invalid payload keeps the hashes of the bids of the states. -/
+theorem StatesKeepBidHashes.onInvalidPayload {block : BeaconBlock preset fork}
+    {latestValidHash : Option Hash32}
+    -- Each state of the store names hashes of the bid of its block.
+    (hashes : store.StatesKeepBidHashes)
+    -- The removal takes `store` to `after`.
+    (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
+    -- Then each state of `after` does too.
+    after.StatesKeepBidHashes := by
+  intro r s found
+  rcases onInvalidPayload_blocks_blockStates invalidated r with
+    ⟨keptBlocks, keptStates⟩ | ⟨-, droppedStates⟩
+  · rw [keptStates] at found
+    rw [keptBlocks]
+    exact hashes found
+  · rw [droppedStates] at found
+    cases found
+
+/-- With removals, each state names hashes of the bid of the block at its root. -/
+theorem ReachableWithInvalidPayloads.statesKeepBidHashes
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor state must name hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      -- From Gloas its latest block hash is the block hash or the parent hash of the anchor bid.
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      -- The latest bid's block hash is also the block hash or the parent hash of the anchor bid.
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)) :
+    -- Then each kept state names hashes of the bid of the block at its root in the same way.
+    store.StatesKeepBidHashes := by
+  induction reachable with
+  | anchor made =>
+    intro r s found
+    obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+    rw [states, getElem?_insert_root] at found
+    rw [blocks, getElem?_insert_root]
+    by_cases same : anchorRoot = r
+    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+      exact ⟨anchorBlock, rfl, found ▸ anchorHashes⟩
+    · simp [same] at found
+  | tick _ ticked ih =>
+    exact ih.of_maps (QuietStep.of_onTick ticked).blocks (QuietStep.of_onTick ticked).blockStates
+  | block _ added ih => exact ih.onBlock added
+  | attestation _ attested ih =>
+    exact ih.of_maps (QuietStep.of_onAttestation attested).blocks
+      (QuietStep.of_onAttestation attested).blockStates
+  | attesterSlashing _ slashed ih =>
+    exact ih.of_maps (QuietStep.of_onAttesterSlashing slashed).blocks
+      (QuietStep.of_onAttesterSlashing slashed).blockStates
+  | payloadAttestation _ voted ih =>
+    exact ih.of_maps (QuietStep.of_onPayloadAttestationMessage voted).blocks
+      (QuietStep.of_onPayloadAttestationMessage voted).blockStates
+  | envelope _ accepted ih =>
+    exact ih.of_maps (QuietStep.of_onExecutionPayloadEnvelope accepted).blocks
+      (QuietStep.of_onExecutionPayloadEnvelope accepted).blockStates
+  | invalidPayload _ invalidated ih => exact ih.onInvalidPayload invalidated
+
+/-- The links of the bids, for the blocks that do not name the orphan parent root. -/
+private def LinkedBidsOff (store : Store preset fork) (orphanParent : Root) : Prop :=
+  ∀ (root : Root) (block parent : BeaconBlock preset fork), store.blocks[root]? = some block →
+    store.blocks[block.parentRoot]? = some parent → block.parentRoot ≠ orphanParent →
+      ∀ gloas : .glamsterdam ≤ fork,
+        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+            (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+          (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+            (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+
+/-- A store whose known blocks all appear, unchanged, in a linked store is linked too. -/
+private theorem LinkedBidsOff.mono {orphanParent : Root}
+    (linked : LinkedBidsOff store orphanParent)
+    (kept : ∀ (root : Root) (block : BeaconBlock preset fork), after.blocks[root]? = some block →
+      store.blocks[root]? = some block) : LinkedBidsOff after orphanParent :=
+  fun root block parent found parentFound =>
+    linked root block parent (kept _ _ found) (kept _ _ parentFound)
+
+/-- A block keeps the links, when each orphan names the orphan parent root.
+
+The store after the block may know that root. -/
+private theorem LinkedBidsOff.onBlock {orphanParent : Root} {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    (linked : LinkedBidsOff store orphanParent) (hashes : store.StatesKeepBidHashes)
+    (orphan : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      store.blocks[block.parentRoot]? = none → block.parentRoot = orphanParent)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    LinkedBidsOff after orphanParent := by
+  rcases onBlock_same_or_insert added with
+    same | ⟨blockRoot, -, new, blocks, pre, state, parentState, transition, -⟩
+  · exact same ▸ linked
+  intro r b p found parentFound notOrphan gloas
+  rw [blocks, getElem?_insert_root] at found parentFound
+  by_cases isNew : blockRoot = r
+  · simp only [isNew, ↓reduceIte, Option.some.injEq] at found
+    subst found
+    by_cases selfParent : blockRoot = signed.message.parentRoot
+    · simp only [selfParent, ↓reduceIte, Option.some.injEq] at parentFound
+      subst parentFound
+      exact .inr rfl
+    · simp only [selfParent, ↓reduceIte] at parentFound
+      obtain ⟨parent, parentKnown, parentHashes⟩ := hashes parentState
+      rw [parentKnown, Option.some.injEq] at parentFound
+      subst parentFound
+      exact bidParentHash_of_stateTransition gloas (parentHashes gloas) transition
+  · simp only [isNew, ↓reduceIte] at found
+    by_cases newParent : blockRoot = b.parentRoot
+    · -- An old block whose parent is new had an unknown parent, so it names the orphan parent.
+      exact absurd (orphan r b found (by rw [← newParent]; exact new)) notOrphan
+    · simp only [newParent, ↓reduceIte] at parentFound
+      exact linked r b p found parentFound notOrphan gloas
+
+/-- With removals, the bids are linked off the parent root of the anchor. -/
+private theorem ReachableWithInvalidPayloads.linkedBidsOff
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state names hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      -- From Gloas its latest block hash is the block hash or the parent hash of the anchor bid.
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      -- The latest bid's block hash is also the block hash or the parent hash of the anchor bid.
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)) :
+    -- Then the bids are linked for each block that does not name the anchor's parent root.
+    LinkedBidsOff store anchorBlock.parentRoot := by
+  induction reachable with
+  | @anchor anchored made =>
+    obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
+    intro r b p found parentFound _ _
+    -- The only known block is the anchor block.
+    have only : ∀ {r : Root} {b : BeaconBlock preset fork}, anchored.blocks[r]? = some b →
+        b = anchorBlock := by
+      intro r b found
+      rw [blocks, getElem?_insert_root] at found
+      by_cases same : anchorRoot = r
+      · simp only [same, ↓reduceIte, Option.some.injEq] at found
+        exact found.symm
+      · simp [same] at found
+    rw [only found, only parentFound]
+    exact .inr rfl
+  | tick _ ticked ih => exact ih.mono fun _ _ f => (QuietStep.of_onTick ticked).blocks ▸ f
+  | block prev added ih =>
+    exact ih.onBlock (prev.statesKeepBidHashes anchorHashes)
+      (fun r b f u => ((prev.lowLinked anchorSlot).orphan r b f u).1) added
+  | attestation _ attested ih =>
+    exact ih.mono fun _ _ f => (QuietStep.of_onAttestation attested).blocks ▸ f
+  | attesterSlashing _ slashed ih =>
+    exact ih.mono fun _ _ f => (QuietStep.of_onAttesterSlashing slashed).blocks ▸ f
+  | payloadAttestation _ voted ih =>
+    exact ih.mono fun _ _ f => (QuietStep.of_onPayloadAttestationMessage voted).blocks ▸ f
+  | envelope _ accepted ih =>
+    exact ih.mono fun _ _ f => (QuietStep.of_onExecutionPayloadEnvelope accepted).blocks ▸ f
+  | invalidPayload _ invalidated ih =>
+    refine ih.mono fun r b found => ?_
+    rcases onInvalidPayload_blocks_blockStates invalidated r with ⟨kept, -⟩ | ⟨dropped, -⟩
+    · rw [← kept]
+      exact found
+    · rw [dropped] at found
+      cases found
+
+/-- From Gloas, with removals, a block with a known parent builds on a hash of the parent's bid. -/
+theorem ReachableWithInvalidPayloads.linkedBids
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state must name hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      -- From Gloas its latest block hash is the block hash or the parent hash of the anchor bid.
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      -- The latest bid's block hash is also the block hash or the parent hash of the anchor bid.
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
+    -- The parent root of the anchor names no known block.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none) :
+    -- Then from Gloas each known block with a known parent builds on a hash of the parent's bid.
+    store.LinkedBids := fun r b p found parentFound =>
+  reachable.linkedBidsOff anchorSlot anchorHashes r b p found parentFound fun same => by
+    rw [same, unknown] at parentFound
+    cases parentFound
+
 end Store
 
 end EthLib.Consensus
