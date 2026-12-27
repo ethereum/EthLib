@@ -1,6 +1,8 @@
 """The methods of ethereum/execution-apis that read a pool, built by hand or from fixtures."""
 
 import json
+from dataclasses import replace
+from functools import cache
 from typing import Any, Final
 
 from hypothesis import given, settings, strategies as st
@@ -11,7 +13,18 @@ from ethlib.execution import rpc
 from ethlib.serialization import rlp
 from raising import raises
 
-from .chain import FIXTURES, POOL_KEY, block_hash, pool_transfer, read_fixture, replay_chain, scalar
+from .chain import (
+    FIXTURES,
+    POOL_KEY,
+    ReplayChain,
+    block_hash,
+    genesis_state,
+    pool_transfer,
+    read_fixture,
+    replay_chain,
+    scalar,
+    synthetic_genesis,
+)
 
 # The fixture of txpool_content: five transactions of three senders, all listed as pending.
 CONTENT: Final = read_fixture(FIXTURES / "txpool_content" / "get-content.io")
@@ -44,20 +57,32 @@ def _pool_objects() -> list[dict[str, Any]]:
     ]
 
 
-def _serve(
-    pool: list[dict[str, Any]], requests: list[str], *, genesis: bool = False
-) -> list[dict[str, Any]]:
-    """The responses of the test chain with a pool to requests."""
+def _genesis_chain(state: bytes) -> ReplayChain:
+    """The configuration of the test chain with a synthetic genesis block of a state alone."""
     chain = replay_chain()
-    blocks, forkchoice = chain.blocks, chain.forkchoice
-    if genesis:
-        blocks = blocks[:1]
-        forkchoice = (block_hash(blocks[0]), bytes(32), bytes(32))
+    fork = chain.blocks[0][0]
+    genesis = (fork, synthetic_genesis(fork, state))
+    head = block_hash(genesis)
+    return replace(chain, state=state, blocks=(genesis,), forkchoice=(head, head, head))
+
+
+@cache
+def _empty_genesis() -> ReplayChain:
+    """The test chain cut to a genesis block with no account."""
+    return _genesis_chain(genesis_state({}))
+
+
+def _serve(
+    pool: list[dict[str, Any]], requests: list[str], chain: ReplayChain | None = None
+) -> list[dict[str, Any]]:
+    """The responses of a chain, the whole test chain by default, with a pool to requests."""
+    if chain is None:
+        chain = replay_chain()
     texts = rpc.serve_pool(
         chain.config,
         chain.state,
-        blocks,
-        forkchoice,
+        chain.blocks,
+        chain.forkchoice,
         chain.network_id,
         [json.dumps(tx) for tx in pool],
         requests,
@@ -115,8 +140,9 @@ def test_pending_nonces_run_from_the_account_nonce(nonces: list[int]) -> None:
     """The pending nonces run from 0 without a gap in the pool, and the other nonces queue."""
     sender = "0x" + secp256k1.address(POOL_KEY).hex()
     pool = [pool_transfer(nonce, value=index)[0] for index, nonce in enumerate(nonces)]
-    # This sender starts at nonce zero, so no later block is needed for each generated pool.
-    (got,) = _serve(pool, [_request("txpool_contentFrom", [sender])], genesis=True)
+    # POOL_KEY has nonce 0 at every block of the chain, so a genesis block spares a replay per pool.
+    # The split ignores the fork, and Homestead and Glamsterdam both accept a legacy transfer.
+    (got,) = _serve(pool, [_request("txpool_contentFrom", [sender])], _empty_genesis())
     run = 0
     while run in nonces:
         run += 1
@@ -149,11 +175,26 @@ def test_a_gap_queues_the_nonces_after_it() -> None:
 
 
 def test_nonce_gap_at_genesis_and_at_the_head() -> None:
-    """The same gap and duplicate give the same pending and queued transactions at both heads."""
+    """A gap and a duplicate give the same split at a genesis block and at the head of the chain."""
     sender = "0x" + secp256k1.address(POOL_KEY).hex()
-    pool = [pool_transfer(n, value=i)[0] for i, n in enumerate((1, 0, 1, 4))]
+    pool = [pool_transfer(nonce, value=index)[0] for index, nonce in enumerate((1, 0, 1, 4))]
     requests = [_request("txpool_contentFrom", [sender])]
-    assert _serve(pool, requests, genesis=True) == _serve(pool, requests)
+    (got,) = _serve(pool, requests)
+    # Nonces 0 and 1 run from the account nonce 0, the first transaction of nonce 1 has value 0.
+    assert sorted(got["result"]["pending"], key=int) == ["0", "1"]
+    assert got["result"]["pending"]["1"]["value"] == "0x0"
+    assert list(got["result"]["queued"]) == ["4"]
+    assert _serve(pool, requests, _empty_genesis()) == [got]
+
+
+def test_pending_nonces_run_from_a_nonce_of_the_state() -> None:
+    """With the account at nonce 3, nonces 3 and 4 are pending, 6 is queued and 2 is not listed."""
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
+    chain = _genesis_chain(genesis_state({sender: {"nonce": 3}}))
+    pool = [pool_transfer(nonce)[0] for nonce in (2, 3, 4, 6)]
+    (got,) = _serve(pool, [_request("txpool_contentFrom", [sender])], chain)
+    assert sorted(got["result"]["pending"], key=int) == ["3", "4"]
+    assert list(got["result"]["queued"]) == ["6"]
 
 
 def test_a_lookup_by_hash_finds_a_pool_transaction() -> None:
