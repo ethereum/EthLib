@@ -649,7 +649,7 @@ private theorem mem_window_of_mem_supporters {since last n : Nat} {u : Validator
 
 open Models.ForkChoice in
 /-- From Gloas, a supporter of a strict descendant of the parent's pending node is in the window. -/
-private theorem mem_window_of_mem_nodeSupporters {since last n : Nat} {u : ValidatorIndex}
+public theorem mem_window_of_mem_nodeSupporters {since last n : Nat} {u : ValidatorIndex}
     {parentRoot : Root}
     -- From `since` to `last`, each voter below the parent is in each honest head's window.
     (membership : VotersInHeadWindow (e := e) parentRoot since last)

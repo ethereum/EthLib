@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a timely payload survives a dishonest or missing next proposal when the committees hold little dishonest stake ([#MMMM](https://github.com/ethereum/EthLib/pull/MMMM), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `ProposalAt.payload_included_of_committees` (new, `Consensus/Proofs/ForkChoice/HonestShare.lean`) has the conclusion of `ProposalAt.payload_included_of_votes`.
+  Its premises count the stake of the committees after the base, not the dishonest votes against the block: each dishonest member counts as an opponent, whatever it votes.
+  The honest voters must outweigh those members, the honest members in a named set, and the proposer boost (`HonestVotersLead` and `HonestVotersCarry`, new, same file).
+  Honest heads through the base, the block or an ancestor of it, are still assumed.
+  `isAncestor_honest_head_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) is the step of `isAncestor_on_honest_heads_of_votes` for one store at one event.
+  `latestNode_of_later_slot` (same file) and `mem_window_of_mem_nodeSupporters` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalTransport.lean`) are now public.
+  No existing statement changes.
+
 - In Lean, from Gloas, honest votes for a block keep it on later honest heads that already keep the block or an ancestor of it ([#7471](https://github.com/ethereum/EthLib/pull/7471), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `honestHeadsCover_of_votes` (new, `Consensus/Proofs/ForkChoice/HeadsFromVotes.lean`) assumes honest heads through a base, the block or an ancestor of it.
   Honest votes for the block must outweigh the conflicts below that base, plus the proposer boost, in each up-to-date honest store through a time limit.
