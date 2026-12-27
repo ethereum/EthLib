@@ -403,7 +403,7 @@ def test_delegation_to_precompile(
     ] == data
 
 
-# The blocks after the override, before and in the one that makes the calls.
+# The blocks between the override block and the call block, and the fields of the call block.
 # An empty block and the gap blocks in front of a later number must keep the precompile running.
 AFTER_DELEGATION = [
     pytest.param([], {}, id="next-block"),
@@ -412,9 +412,9 @@ AFTER_DELEGATION = [
 ]
 
 
-@pytest.mark.parametrize(("between", "last"), AFTER_DELEGATION)
+@pytest.mark.parametrize(("between", "call_block"), AFTER_DELEGATION)
 def test_precompile_runs_again_after_delegation(
-    between: list[dict[str, Any]], last: dict[str, Any]
+    between: list[dict[str, Any]], call_block: dict[str, Any]
 ) -> None:
     """A later block runs the precompile again, though its address still holds a delegation."""
     overrides = {
@@ -423,7 +423,7 @@ def test_precompile_runs_again_after_delegation(
         PROXY: {"code": CALL_DELEGATOR.replace(DELEGATOR[2:], SHA256[2:])},
     }
     calls = [{"from": CALLER, "to": to, "input": "0x" + "22" * 32} for to in (SHA256, PROXY)]
-    blocks = [{"stateOverrides": overrides}, *between, {**last, "calls": calls}]
+    blocks = [{"stateOverrides": overrides}, *between, {**call_block, "calls": calls}]
     request = _request({"blockStateCalls": blocks})
     # Gap blocks count in the result, so the calls are in its last block.
     results = as_list(as_list(answers_of([request])[request], "result")[-1], "calls")
