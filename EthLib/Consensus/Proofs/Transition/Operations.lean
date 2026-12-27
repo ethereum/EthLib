@@ -798,6 +798,13 @@ theorem getBeaconProposerIndex_setEpochParticipation (current : Bool)
       getBeaconProposerIndex state := by
   cases current <;> rfl
 
+/-- Writing the flags of an epoch keeps each beacon committee, which reads no flag. -/
+theorem getBeaconCommittee_setEpochParticipation (current : Bool)
+    (participation : EpochParticipation preset fork) (slot : Slot) (index : CommitteeIndex) :
+    getBeaconCommittee (setEpochParticipation state current participation) slot index =
+      getBeaconCommittee state slot index := by
+  cases current <;> rfl
+
 /-- From Altair, the attestation step is the one of Altair and later forks. -/
 theorem processAttestation_of_altair {state : BeaconState preset fork} {config : Config}
     {checks : SignatureChecks} {attestation : Attestation preset fork} {parentSlot : Slot}

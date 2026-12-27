@@ -49,6 +49,38 @@ theorem sameSizes_putValidator (state : BeaconState preset fork) {index : Nat}
     SameSizes state (state.putValidator index inside validator) := by
   simp [SameSizes, BeaconState.putValidator]
 
+/-- Writing back the validator at a position of the registry keeps the state. -/
+theorem putValidator_getElem_self (state : BeaconState preset fork) {index : Nat}
+    (inside : index < state.validators.data.size) :
+    state.putValidator index inside state.validators.data[index] = state := by
+  unfold BeaconState.putValidator
+  have same : state.validators.set index state.validators.data[index] inside = state.validators :=
+    RootedForkList.ext (by simp [RootedForkList.set])
+  rw [same]
+
+/-- Writes of validators at two different positions of the registry commute. -/
+theorem putValidator_comm (state : BeaconState preset fork) {first second : Nat}
+    -- The two positions differ.
+    (distinct : first ≠ second)
+    -- The first is a position of the registry.
+    (firstInside : first < state.validators.data.size)
+    -- The second is one too.
+    (secondInside : second < state.validators.data.size)
+    -- The validators written at the first and at the second position.
+    (firstValidator secondValidator : Validator) :
+    -- The order of the two writes does not matter.
+    (state.putValidator first firstInside firstValidator).putValidator second
+        ((sameSizes_putValidator state firstInside firstValidator).1 ▸ secondInside)
+        secondValidator =
+      (state.putValidator second secondInside secondValidator).putValidator first
+        ((sameSizes_putValidator state secondInside secondValidator).1 ▸ firstInside)
+        firstValidator := by
+  unfold BeaconState.putValidator
+  congr 1
+  apply RootedForkList.ext
+  simp only [RootedForkList.set]
+  exact Array.set_comm _ _ distinct
+
 /-- A balance that is set is set in the balances. -/
 theorem setBalance_ok {state after : BeaconState preset fork} {index : ValidatorIndex}
     {balance : Gwei} (set : state.setBalance index balance = .ok after) :
