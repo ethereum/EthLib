@@ -170,7 +170,10 @@ theorem getSyncSubcommitteePubkeys_eq {committee : SyncCommittee preset}
 
 /-- A subcommittee slice has one key for each of its seats. -/
 theorem syncSubcommitteePubkeys_length {committee : SyncCommittee preset}
-    {subcommitteeIndex : UInt64} (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT) :
+    {subcommitteeIndex : UInt64}
+    -- The subcommittee index is below the number of subnets.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT) :
+    -- The slice has one key for each seat of a subcommittee.
     (syncSubcommitteePubkeys committee subcommitteeIndex.toNat).length =
       syncSubcommitteeSize preset := by
   have below : subcommitteeIndex.toNat < Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT := by

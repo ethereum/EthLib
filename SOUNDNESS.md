@@ -8652,12 +8652,13 @@ From Altair, two theorems take two runs of slots and blocks from one state, to t
 There the selection of the aggregator, the aggregator seen before and the bits of the contributions seen before stay conditions.
 It keeps the premises of `validateContributionAndProof_eq_accept_of_getContributionAndProof` on the sum of the secret keys.
 Only a message at the slot of the duty and on the block root, from a validator that the state of the duty holds, must be signed under that state.
-The theorem derives the signing root.
+The contribution theorem derives the signing root from that signature.
 The subnets are those that the member or the aggregator computes under the state of the duty.
 The common state must hold the committee that signs in the slot, so it is in the sync committee period of the next slot or in the period before.
 The common state must also hold the validator in its registry, and the head state must be at most one slot after the duty.
 The three states of these two theorems are at one fork.
 No theorem covers a head state and a state of the duty on two sides of an upgrade, for example when the first block of a fork is missed.
+The common state must also be after the upgrade, so two branches that split before it are not covered either.
 No theorem shows that the head state of a store is reached by such a run.
 No theorem derives from the network model that two honest nodes have such a common state.
 
@@ -12798,8 +12799,9 @@ The subscription then gives the subnets that gossip computes at that slot, as th
 `Run.computeSubnetsForSyncCommittee_eq` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that a run keeps those subnets, also across upgrades.
 Its first state must hold the validator and the committee that signs in the slot.
 Its last state must be at most one slot after the slot.
-No theorem covers a sync subscription at a slot outside that period.
-`mem_aggregatingDuties_iff` (same file) shows that a duty aggregates exactly when the first selection for its validator and slot exists and passes the aggregator test for its committee size.
+The gossip theorem on sync committee messages that uses it stays within one fork.
+No theorem covers a sync subscription read against a state that no such run reaches, or at a slot outside that period.
+`mem_aggregatingDuties_iff` (`Consensus/Proofs/BeaconApi/Preparation.lean`) shows that a duty aggregates exactly when the first selection for its validator and slot exists and passes the aggregator test for its committee size.
 `aggregationSubnets_eq` (same file) shows that a failure to compute any subnet gives code 400, even for a validator that does not aggregate.
 That rejection of the whole request is EthLib's choice, since the source gives no rule for it.
 Otherwise the answer lists the subnet and slot of each aggregator in subscription order.

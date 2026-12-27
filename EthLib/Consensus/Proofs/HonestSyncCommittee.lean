@@ -13,7 +13,9 @@ import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 A member signs under its state at its slot; gossip reads the state after its head block.
 
-Within one fork, runs from a state with the committee of the slot keep it and the domain.
+Runs from a state with the committee of the slot, ending at most one slot after, keep its keys.
+
+Within one fork, they also keep the signing domain.
 
 So gossip checks an honest message only for novelty and time.
 -/
@@ -26,7 +28,7 @@ open Base Uint64 Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- A run up to the slot after a slot keeps the keys of the sync committee that signs in it. -/
+/-- A run that ends at most one slot after a slot keeps the keys of the committee of the slot. -/
 theorem Run.syncCommitteeAtSlot_map_pubkeys {common later : ForkedBeaconState preset}
     -- A run from `common` to `later`.
     (run : Run config checks common later)
@@ -95,7 +97,7 @@ theorem Run.syncCommitteeAtSlot_map_pubkeys {common later : ForkedBeaconState pr
           exact ⟨_, ite_eq_left (by omega), Vector.toList_inj.mp (rotated (by omega))⟩
       · simp [ahead] at held
 
-/-- A run up to the slot after a slot keeps the sync committee subnets of a validator for it. -/
+/-- A run that ends at most one slot after a slot keeps the sync subnets of a validator in it. -/
 theorem Run.computeSubnetsForSyncCommittee_eq {common later : ForkedBeaconState preset}
     -- A run from `common` to `later`.
     (run : Run config checks common later)
