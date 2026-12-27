@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the gas limit at position `i` of a run of blocks exceeds `(1023 / 1024)^(i + 1)` times the one before the run, even across London ([#7434](https://github.com/ethereum/EthLib/pull/7434)).
+  `ChainRun.lt_gasLimit` (new, `Execution/Proofs/Blocks/GasLimitChain.lean`) states it.
+  On either side, a gas limit before London counts double, as in the upper bound of `ChainRun.gasLimit_lt`.
+  `lt_mul_london_of_checkGasLimitAcross` (new, `Execution/Proofs/Fees/GasLimit.lean`) gives the bound for one block, beside its upper twin `mul_lt_london_of_checkGasLimitAcross`.
+  No public statement changes.
+
 - In Lean, at one fork before Gloas, a proposer that re-orgs the head by `Store.getProposerHead` has its own timely block as the head of its store ([#7439](https://github.com/ethereum/EthLib/pull/7439)).
   `Store.ForwardReachableWith.getHead_eq_of_getProposerHead` (new, `Consensus/Proofs/ForkChoice/ProposerHeadReorg.lean`) proves it for a store that the handlers build, when no block holds the boost.
   It covers both cases of the rule, a late head and a head whose proposer equivocated.
@@ -119,11 +125,6 @@ Not yet released.
   `slotsUpToBytes_zero` (new, same file) shows that a zero limit keeps just the first slot if any.
   `slotsUpToBytes_eq_self_of_sum_lt` (new, same file) shows that a cut below the limit keeps every slot.
   No existing statement changes.
-
-- In Lean, the gas limit of each block in a run stays above a lower bound even across London ([#7434](https://github.com/ethereum/EthLib/pull/7434)).
-  `ChainRun.lt_gasLimit` (new, `Execution/Proofs/Blocks/GasLimitChain.lean`) multiplies the starting limit by `1023 / 1024` for each step.
-  Both limits count double before London, as in the upper bound of `ChainRun.gasLimit_lt`.
-  No public statement changes.
 
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client's step on the server's first message holds the cipher suite, group and ECDHE secret that the server negotiated ([#7407](https://github.com/ethereum/EthLib/pull/7407)).
   `negotiated_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) states it for the steps `clientStart`, `serverStart`, `serverStep` and `clientStep`, up to the first ServerHello.

@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Fees.GasLimit
 
 Read as the gas limit rule reads it at a London block, a gas limit before London counts double.
 
-In that reading each block raises the gas limit by less than a 1024th, the first London block too.
+In that reading each block changes the gas limit by less than a 1024th, the first London block too.
 
 So at position `i` of a run it is below `(1025 / 1024)^(i + 1)` times the one before the run.
 
@@ -17,7 +17,9 @@ Its parent's is below `2^63` while `(1025 / 1024)^i` times the one before the ru
 
 Before Glamsterdam the block then records its gas in 64 bits.
 
-The bound grows with the length of the run, so it is no cap on the gas limit.
+The upper bound grows with the length of the run, so it is no cap on the gas limit.
+
+In the same reading the gas limit stays above `(1023 / 1024)^(i + 1)` times the one before the run.
 -/
 
 @[expose] public section
@@ -28,25 +30,6 @@ open EthLib.Base (Fork)
 open EthLib.Execution.State (State)
 open EthLib.Execution.Transactions (Transaction)
 open EthLib.Execution.Fees.GasLimit (parentGasLimitForCheck)
-
-/-- Read at London, each block retains more than 1023 parts in 1024 of the parent's gas limit. -/
-private theorem lt_mul_london_of_checkGasLimitAcross {parentFork fork : Fork}
-    {gasLimit parentGasLimit : Nat} (ordered : parentFork ≤ fork)
-    (passed : Fees.GasLimit.checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) :
-    1023 * parentGasLimitForCheck parentFork .london parentGasLimit <
-      1024 * parentGasLimitForCheck fork .london gasLimit := by
-  have step := Fees.GasLimit.lt_mul_of_checkGasLimit passed
-  -- Both sides of the check scale by the same factor, even at the first London block.
-  rw [Fees.GasLimit.parentGasLimitForCheck_london_eq ordered,
-    Fees.GasLimit.parentGasLimitForCheck_london_eq (show fork ≤ fork from Nat.le_refl _)]
-  have same : parentGasLimitForCheck fork fork gasLimit = gasLimit := by
-    unfold parentGasLimitForCheck
-    split
-    · rename_i both
-      exact absurd both.1 (Nat.not_lt.mpr both.2)
-    · rfl
-  rw [same, Nat.mul_left_comm 1023, Nat.mul_left_comm 1024]
-  exact Nat.mul_lt_mul_of_pos_left step (by split <;> decide)
 
 /-- The gas limit of the block at position `i` of a run, against that of `first`. -/
 private theorem ChainRun.gasLimit_at {chain : BlockChain}
@@ -61,7 +44,7 @@ private theorem ChainRun.gasLimit_at {chain : BlockChain}
       -- `last` is within `(1025 / 1024)^k` of `first`, each gas limit read as at a London block.
       1024 ^ k * parentGasLimitForCheck last.fork .london last.header.gasLimit ≤
         1025 ^ k * parentGasLimitForCheck first.fork .london first.header.gasLimit →
-      -- The lower bound uses the same reading of both limits.
+      -- `last` is at least `(1023 / 1024)^k` times `first`, in the same reading.
       1023 ^ k * parentGasLimitForCheck first.fork .london first.header.gasLimit ≤
         1024 ^ k * parentGasLimitForCheck last.fork .london last.header.gasLimit →
       -- Take the block at position `i` of the run, at its fork.
@@ -70,7 +53,7 @@ private theorem ChainRun.gasLimit_at {chain : BlockChain}
         -- That block is at position `k + i + 1`, within `(1025 / 1024)^(k + i + 1)` of `first`.
         1024 ^ (k + i + 1) * parentGasLimitForCheck fork .london block.header.gasLimit <
           1025 ^ (k + i + 1) * parentGasLimitForCheck first.fork .london first.header.gasLimit ∧
-        -- At the same position the limit also exceeds the lower bound.
+        -- It is also above `(1023 / 1024)^(k + i + 1)` times the gas limit of `first`.
         1023 ^ (k + i + 1) * parentGasLimitForCheck first.fork .london first.header.gasLimit <
           1024 ^ (k + i + 1) * parentGasLimitForCheck fork .london block.header.gasLimit := by
   induction run with
@@ -84,7 +67,7 @@ private theorem ChainRun.gasLimit_at {chain : BlockChain}
     have hNext := Fees.GasLimit.pow_succ_mul_lt_of_mul_lt hLe
       (Fees.GasLimit.mul_lt_london_of_checkGasLimitAcross hFork₀ hLimit)
     have hLower := Fees.GasLimit.lt_pow_succ_mul_of_lt_mul hFloor
-      (lt_mul_london_of_checkGasLimitAcross hFork₀ hLimit)
+      (Fees.GasLimit.lt_mul_london_of_checkGasLimitAcross hFork₀ hLimit)
     cases i with
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq, Sigma.mk.injEq] at hAt
@@ -112,7 +95,10 @@ theorem ChainRun.gasLimit_lt {chain : BlockChain}
   simpa only [Nat.zero_add] using
     (run.gasLimit_at (first := first) (k := 0) hFirst (by simp) (by simp) hAt).1
 
-/-- Along a run the gas limit stays above the compounded lower bound, even across London. -/
+/-- At position `i` of a run the gas limit is above `(1023 / 1024)^(i + 1)` times the one before.
+
+Both are read as the rule reads them at a London block, so a gas limit before London counts double.
+-/
 theorem ChainRun.lt_gasLimit {chain : BlockChain}
     {blocks : List ((fork : Fork) × Block fork Transaction)}
     -- Each block passes its transition after the preceding blocks.
@@ -121,7 +107,7 @@ theorem ChainRun.lt_gasLimit {chain : BlockChain}
     (hFirst : chain.recent.getLast? = some first) {i : Nat} {fork : Fork}
     -- The block at position `i` is the result of `i + 1` steps.
     {block : Block fork Transaction} (hAt : blocks[i]? = some ⟨fork, block⟩) :
-    -- Count a gas limit before London twice on either side.
+    -- Above `(1023 / 1024)^(i + 1)` times the gas limit before the run, both read as at London.
     1023 ^ (i + 1) * parentGasLimitForCheck first.fork .london first.header.gasLimit <
       1024 ^ (i + 1) * parentGasLimitForCheck fork .london block.header.gasLimit := by
   simpa only [Nat.zero_add] using

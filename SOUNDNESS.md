@@ -3701,7 +3701,9 @@ The block at position `i` has a gas limit below `(1025 / 1024)^(i + 1)` times th
 Both are read as the rule reads them at a London block, so a gas limit before London counts double.
 With the same reading, `ChainRun.lt_gasLimit` (same file) gives the lower bound.
 At position `i` the gas limit exceeds `(1023 / 1024)^(i + 1)` times the limit before the run.
-The two bounds apply to the same run, including the step whose parent is before London and whose block is at or after London.
+The two bounds apply to the same run, including the first London block.
+From a London block with a gas limit of 30,000,000, the lower bound drops below 5000 from position 8,903 on.
+From there it says no more than the 5000 floor that every block meets.
 `ChainRun.gasLimitsFit` proves `GasLimitsFit` for the run: each block passes its transition on the chain that the run reaches after the blocks before it.
 At the block at position `i`, when `1025^i` times the gas limit before the run is below `2^63 · 1024^i`, the block reads its parent's gas limit below `2^63`.
 That premise reads the gas limit before the run as the block at position `i` reads its parent's, so when the block at position `i` is before London it is not doubled.

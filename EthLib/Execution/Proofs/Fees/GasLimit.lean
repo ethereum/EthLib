@@ -262,6 +262,22 @@ theorem mul_lt_london_of_checkGasLimitAcross {gasLimit parentGasLimit : Nat}
     rw [hBlock]
     omega
 
+/-- One block multiplies the gas limit read at a London block by more than `1023 / 1024`.
+
+The fork of the parent is at most that of the block. -/
+theorem lt_mul_london_of_checkGasLimitAcross {gasLimit parentGasLimit : Nat}
+    (hFork : parentFork ≤ fork)
+    (h : checkGasLimitAcross parentFork fork gasLimit parentGasLimit = true) :
+    1023 * parentGasLimitForCheck parentFork .london parentGasLimit <
+      1024 * parentGasLimitForCheck fork .london gasLimit := by
+  have step := lt_mul_of_checkGasLimit h
+  -- Both sides of the check scale by the same factor, even at the first London block.
+  rw [parentGasLimitForCheck_london_eq hFork, parentGasLimitForCheck_london_eq (Nat.le_refl _),
+    parentGasLimitForCheck_of_not_first_london
+      (fun both => absurd both.2 (Nat.not_le_of_lt both.1)),
+    Nat.mul_left_comm 1023, Nat.mul_left_comm 1024]
+  exact Nat.mul_lt_mul_of_pos_left step (by split <;> decide)
+
 /-! ## The gas limit toward a target -/
 
 /-- From a parent's limit of at least 4997, one step toward a target of 5000 or more passes. -/
