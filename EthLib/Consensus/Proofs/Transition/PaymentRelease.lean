@@ -478,7 +478,7 @@ theorem settleParentPayment_release
         rw [atParent] at found
         cases found
 
-/-- The epoch step appends the withdrawals that reach quorum in increasing order of slot. -/
+/-- The epoch step queues the withdrawals of payments that reach quorum in increasing slot order. -/
 theorem processBuilderPendingPayments_release_ordered
     -- Assume the preset has a payment quorum of at least one gwei, as both presets do.
     (positive : preset.PaymentQuorumPositive)
@@ -498,9 +498,9 @@ theorem processBuilderPendingPayments_release_ordered
     (first : next % preset.SLOTS_PER_EPOCH = 0) :
     -- The quorum that the step computes on the state before it is some `quorum`.
     ∃ quorum, ∃ released : List Slot, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
-      -- The slots strictly increase, even when the withdrawals of two payments agree.
+      -- The slots strictly increase.
       released.Pairwise (· < ·) ∧
-      -- Read at the next slot, the step releases the payments of `released`, with no slot twice.
+      -- Read at the next slot, the step queues the withdrawals of `released` in that order.
       PaymentRelease state { after with slot := next } gloas released ∧
       -- Each payment it pays is closed after it.
       (∀ slot ∈ released, ¬ PaymentOpen { after with slot := next } gloas slot) ∧

@@ -56,7 +56,7 @@ theorem advanceSlot_release_ordered
     (genesis : GenesisFirstHalfEmpty state gloas)
     -- The slot step succeeds with the state `after`.
     (computed : advanceSlot config checks state = .ok after) :
-    -- The slot releases the payments of some list `released`, with no slot twice.
+    -- The slot releases the payments of some list `released`, in increasing order of slot.
     ∃ released : List Slot, released.Pairwise (· < ·) ∧
       -- Their withdrawals join the queue in that order.
       PaymentRelease state after gloas released ∧
