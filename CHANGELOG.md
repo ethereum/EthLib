@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after fresh starts and accepted steps that pass unchanged bytes, `handshake_agree_of_start` proves agreement through the first ServerHello ([#????](https://github.com/ethereum/EthLib/pull/????)).
+  Both endpoints save the same suite, group, ECDHE secret, hello transcript and three handshake secret fields.
+  Its retry branch keeps both negotiated states empty, and it covers no second ClientHello or later completion.
+  It does not equate whole `secrets` values because the server has passed `serverBoundary` and stores a longer transcript.
+  `negotiated_agree_of_start` keeps its statement and is now a corollary of this stronger theorem.
 - In Lean, the signing root that a remote signer computes for a voluntary exit is the root that the chain checks, also on another branch or at another compatible fork ([#7417](https://github.com/ethereum/EthLib/pull/7417)).
   Runs from the state after the upgrades due at one genesis of deposits must reach both states, and the forks must start in order.
   The states are at one fork, or both from Deneb on, or both from Capella on for an exit epoch from Capella on.
