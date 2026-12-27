@@ -7504,10 +7504,10 @@ Not yet released.
   Otherwise an answer passes exactly when it starts the wanted nodes and holds one if any is wanted (`servesTrieNodes_of_some`, `servesTrieNodes_wanted` and `servesTrieNodes_nil_of_some`, new, same file).
   The wanted nodes are one per requested path (`length_trieNodesWanted` and `eq_nil_of_trieNodesWanted`, new, same file), so every such answer passes the requester's count check (`trieNodesAnswer_of_servesTrieNodes`, new, same file).
 
-- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay.
 - In C and Python, `check_cells` (new, `ethlib.execution.network`) checks a Cells response against its GetCells request on eth/72 ([#7392](https://github.com/ethereum/EthLib/pull/7392)).
   The caller supplies one blob count per returned transaction and uses `verify_cells` separately to check cell proofs.
 
+- In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay ([#7387](https://github.com/ethereum/EthLib/pull/7387)).
   Each count must exceed the previous one and be at most the number of steps.
 
 - In Lean, `servesCodes` (new, `Execution/Network/Snap.lean`) checks a GetByteCodes answer against the codes that the node holds ([#7386](https://github.com/ethereum/EthLib/pull/7386)).
