@@ -109,7 +109,7 @@ Not yet released.
   Existing theorem statements stay the same.
   Proofs that unfold `CallGood`, `CreateGood`, `FramesKeepCode` or `BodyApart` may also need to unfold `CallGoodOn`, `CreateGoodOn`, `FramesKeepCodeOn` or `BodyChecks`, respectively.
 
-- In Lean, the untraced answer of a simulation follows from the traced call logs even across Glamsterdam.
+- In Lean, the untraced answer of a simulation follows from the traced call logs even across Glamsterdam ([#7443](https://github.com/ethereum/EthLib/pull/7443)).
   `simulate_dropTransferLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) removes logs from `0xee…ee` only before Glamsterdam, then numbers the remaining logs again.
   Before that fork no receipt log may come from that address.
   `simulateBlock_filter_logs_iff` (new, same file) shows that this condition is necessary and sufficient for the filter to recover a block's receipt logs.
