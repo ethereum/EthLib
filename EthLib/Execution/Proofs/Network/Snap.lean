@@ -1177,4 +1177,58 @@ theorem accessListsAnswer_of_servesAccessLists {stored : Hash32 → Option Encod
     have hashed := right i _ list hi (List.getElem?_eq_getElem asked) found
     exact .inr (List.getElem?_eq_some_iff.mp hashed).2.symm
 
+/-- A zero byte limit gives an empty BlockAccessLists reply. -/
+theorem accessListsUpToBytes_zero (stored : Hash32 → Option Encoded) (hashes : List Hash32) :
+    accessListsUpToBytes stored 0 hashes = [] := by
+  cases hashes <;> simp [accessListsUpToBytes]
+
+/-- A cut at the byte limit keeps the requested positions, including unavailable lists. -/
+theorem servesAccessLists_accessListsUpToBytes (stored : Hash32 → Option Encoded)
+    (limit : Nat) (hashes : List Hash32) :
+    servesAccessLists stored hashes (accessListsUpToBytes stored limit hashes) = true := by
+  rw [servesAccessLists, List.isPrefixOf_iff_prefix]
+  induction hashes generalizing limit with
+  | nil => exact List.nil_prefix
+  | cons hash rest ih =>
+    rw [accessListsUpToBytes]
+    split
+    · exact List.nil_prefix
+    · exact (List.prefix_cons_inj _).mpr (ih _)
+
+/-- A reply below the limit includes every requested position. -/
+theorem accessListsUpToBytes_eq_wanted_of_sum_lt {stored : Hash32 → Option Encoded}
+    {limit : Nat} {hashes : List Hash32}
+    (small : ((accessListsUpToBytes stored limit hashes).map (·.bytes.size)).sum < limit) :
+    accessListsUpToBytes stored limit hashes = accessListsWanted stored hashes := by
+  induction hashes generalizing limit with
+  | nil => rfl
+  | cons hash rest ih =>
+    have room : limit ≠ 0 := by omega
+    simp only [accessListsUpToBytes, room, ↓reduceIte, List.map_cons, List.sum_cons] at small ⊢
+    -- The tail is below the budget left after the first encoding.
+    exact congrArg (accessListEntry stored hash :: ·)
+      (ih (limit := limit - (accessListEntry stored hash).bytes.size) (by omega))
+
+/-- Only the last entry can bring the total to a positive limit. -/
+theorem accessListsUpToBytes_dropLast_sum_lt {stored : Hash32 → Option Encoded}
+    {limit : Nat} {hashes : List Hash32} (positive : 0 < limit) :
+    ((accessListsUpToBytes stored limit hashes).dropLast.map (·.bytes.size)).sum < limit := by
+  induction hashes generalizing limit with
+  | nil => simpa [accessListsUpToBytes] using positive
+  | cons hash rest ih =>
+    let entry := accessListEntry stored hash
+    rw [accessListsUpToBytes, ite_eq_right (Nat.ne_of_gt positive)]
+    change (((entry :: accessListsUpToBytes stored (limit - entry.bytes.size) rest).dropLast).map
+      (·.bytes.size)).sum < limit
+    by_cases full : limit ≤ entry.bytes.size
+    · -- The first entry alone reaches the limit.
+      simpa [Nat.sub_eq_zero_of_le full, accessListsUpToBytes_zero] using positive
+    have small := ih (limit := limit - entry.bytes.size) (by omega)
+    cases sent : accessListsUpToBytes stored (limit - entry.bytes.size) rest with
+    | nil => simpa using positive
+    | cons first more =>
+      rw [sent] at small
+      simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at small ⊢
+      omega
+
 end EthLib.Execution.Network

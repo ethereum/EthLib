@@ -746,6 +746,17 @@ def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
 
 /-! ## The block access lists that a node sends -/
 
+/-- The entry of one block in a BlockAccessLists reply, even if the list is unavailable. -/
+def accessListEntry (stored : Hash32 → Option Encoded) (hash : Hash32) : Encoded :=
+  match stored hash with
+  | some list => list
+  -- The RLP empty string, `0x80`, stands at the position of an unavailable list.
+  --
+  -- Both versions count a list before EIP-7928 or beyond its retention period as unavailable.
+  --
+  -- The entry is not collapsed, while ByteCodes skips the position of an unavailable code.
+  | none => { item := .bytes .empty, bytes := ⟨#[0x80]⟩ }
+
 /--
 The entries that a GetBlockAccessLists request asks for, one for each block hash, in order.
 
@@ -755,15 +766,26 @@ def accessListsWanted (stored : Hash32 → Option Encoded) (hashes : List Hash32
   -- Each entry corresponds to the hash at its position, on eth/71 and on snap/2.
   --
   -- No source forbids a request that names one block twice, and each position gets its own entry.
-  hashes.map fun hash =>
-    match stored hash with
-    | some list => list
-    -- The RLP empty string, `0x80`, stands at the position of an unavailable list.
-    --
-    -- Both versions count a list before EIP-7928 or beyond its retention period as unavailable.
-    --
-    -- The entry is not collapsed, while ByteCodes skips the position of an unavailable code.
-    | none => { item := .bytes .empty, bytes := ⟨#[0x80]⟩ }
+  hashes.map (accessListEntry stored)
+
+/-- A reply to GetBlockAccessLists on snap/2, up to a soft limit on the encoded entries.
+
+See [GetBlockAccessLists (0x08)][get] and [BlockAccessLists (0x09)][lists].
+
+[get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
+[lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
+-/
+def accessListsUpToBytes (stored : Hash32 → Option Encoded) (limit : Nat) :
+    List Hash32 → List Encoded
+  | [] => []
+  | hash :: rest =>
+    -- A cut at the tail can leave no entries, so a zero budget reads no block.
+    if limit = 0 then [] else
+      let entry := accessListEntry stored hash
+      -- EthLib counts each encoding, including the one byte of a missing list.
+      --
+      -- Keep the entry that reaches or passes the limit, so the remaining budget falls to zero.
+      entry :: accessListsUpToBytes stored (limit - entry.bytes.size) rest
 
 /--
 Whether the entries of a BlockAccessLists answer follow the rule for its request.

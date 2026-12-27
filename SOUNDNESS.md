@@ -5672,6 +5672,14 @@ EthLib reads eth/71 the same way, though its soft limit only stops additional it
 Both EIPs say that a server should respect a limit on the size ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#amplification), [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#blockaccesslists-0x09)).
 That limit is soft, so the rule leaves it out.
 
+For snap/2, `accessListsUpToBytes` (`Execution/Network/Snap.lean`) builds one such reply.
+EthLib counts the encoded entries alone, including one byte for each unavailable list.
+A zero limit gives an empty reply (`accessListsUpToBytes_zero`, `Execution/Proofs/Network/Snap.lean`).
+With a positive limit, the node keeps the entry that reaches or passes the limit.
+Only the last entry can do so (`accessListsUpToBytes_dropLast_sum_lt`, same file).
+A reply below the limit holds every requested entry (`accessListsUpToBytes_eq_wanted_of_sum_lt`, same file).
+The reply follows the serving rule (`servesAccessLists_accessListsUpToBytes`, same file).
+
 `servesAccessLists_eq_true_iff` (`Execution/Proofs/Network/Snap.lean`) states the rule position by position.
 The wanted entries themselves follow the rule (`servesAccessLists_accessListsWanted`, same file).
 In an answer by the rule, an entry is the RLP empty string exactly when no list of its block is available (`item_eq_empty_iff_of_servesAccessLists`, same file).
