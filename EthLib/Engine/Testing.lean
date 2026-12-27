@@ -170,8 +170,12 @@ def buildBlockOn (setup : Cryptography.Kzg.TrustedSetup) (chain : BlockChain)
   -- The checks of the attributes against the parent are those of the forkchoice update.
   --
   -- They read only the number and the time of the parent, and fix the fork of the block.
-  let head : KnownPayload := ⟨parent.block.header.parentHash, true, parent.block.header.number,
-    parent.block.header.timestamp.toNat, none⟩
+  let head : KnownPayload := {
+    parentHash := parent.block.header.parentHash
+    valid := true
+    number := parent.block.header.number
+    timestamp := parent.block.header.timestamp.toNat
+    powTotalDifficulty := none }
   let checked ← (checkAttributes chain.config p.version head p.attributes).mapError
     (BuildError.toRpcError ∘ .attributes)
   -- An empty array builds an empty block, and a non-empty array exactly its transactions, in order.
