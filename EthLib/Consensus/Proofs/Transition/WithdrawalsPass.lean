@@ -640,10 +640,7 @@ private theorem getExpectedWithdrawals_ok (fits : preset.WithdrawalsFit)
   obtain ⟨⟨builders, index1, count1⟩, buildersOk, run1⟩ :=
     getBuilderWithdrawals_ok (state := state) (gloas := gloas) payloadRoom indexRoom
   dsimp only at run1
-  have flagged1 : AllBuilders builders := fun withdrawal member => by
-    obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
-    rw [named]
-    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  have flagged1 : AllBuilders builders := allBuilders_of_getBuilderWithdrawals buildersOk
   have covered1 : ValidatorsCovered state builders := fun index balance found => by
     have := (Array.getElem?_eq_some_iff.mp found).1
     rw [withdrawnFrom_of_allBuilders flagged1 (isBuilderIndex_eq_false_of_lt (by omega))]
@@ -694,11 +691,8 @@ private theorem getExpectedWithdrawals_ok (fits : preset.WithdrawalsFit)
       (by have := run2.2.2; have := run1.2.2; simp only [Array.size_append]; omega)
       buildersCovered
   dsimp only at run3
-  have flagged3 : AllBuilders buildersSweep := fun withdrawal member => by
-    obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
-    obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
-    rw [named]
-    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  have flagged3 : AllBuilders buildersSweep :=
+    allBuilders_of_getBuildersSweepWithdrawals buildersSweepOk
   have covered3 : ValidatorsCovered state (builders ++ partials ++ buildersSweep) :=
     fun index balance found => by
       have := (Array.getElem?_eq_some_iff.mp found).1

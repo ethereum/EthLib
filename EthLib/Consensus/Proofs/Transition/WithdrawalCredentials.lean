@@ -684,9 +684,8 @@ theorem getExpectedWithdrawals_address
   have fromBuilders : ∀ x ∈ builders, PaysCredentialAddress s x := by
     by_cases gloas : .glamsterdam ≤ fork
     · intro x member
-      obtain ⟨_, -, named, -⟩ :=
-        getBuilderWithdrawals_pays (buildersOk gloas) x (Array.mem_toList_iff.mpr member)
-      exact .inl ⟨gloas, by rw [named]; exact isBuilderIndex_convertBuilderIndexToValidatorIndex _⟩
+      exact .inl ⟨gloas, allBuilders_of_getBuilderWithdrawals (buildersOk gloas) x
+        (Array.mem_toList_iff.mpr member)⟩
     · rw [(buildersEmpty (Nat.lt_of_not_le gloas)).1]
       simp
   have fromPartials : ∀ x ∈ partials, PaysCredentialAddress s x := by
@@ -701,10 +700,8 @@ theorem getExpectedWithdrawals_address
   have fromBuildersSweep : ∀ x ∈ buildersSweep, PaysCredentialAddress s x := by
     by_cases gloas : .glamsterdam ≤ fork
     · intro x member
-      obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem member
-      obtain ⟨_, _, _, named, -⟩ :=
-        getBuildersSweepWithdrawals_pays (buildersSweepOk gloas) k inside
-      exact .inl ⟨gloas, by rw [named]; exact isBuilderIndex_convertBuilderIndexToValidatorIndex _⟩
+      exact .inl ⟨gloas, allBuilders_of_getBuildersSweepWithdrawals (buildersSweepOk gloas) x
+        (Array.mem_toList_iff.mpr member)⟩
     · rw [(buildersSweepEmpty (Nat.lt_of_not_le gloas)).1]
       simp
   have fromSweep : ∀ x ∈ sweep, PaysCredentialAddress s x := by
