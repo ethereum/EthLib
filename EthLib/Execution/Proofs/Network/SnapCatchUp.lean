@@ -442,4 +442,47 @@ theorem length_listsBeforeGap_pos_of_servesAccessLists
     (by simpa [available] using present)).not.mpr (by simp [available])
   simp [listsBeforeGap, nonempty]
 
+/-- The first unavailable block in the request and the end of the reply bound the count exactly. -/
+theorem catchUp_count_of_servesAccessLists
+    -- The peer looks up a list by block hash.
+    {stored : Hash32 → Option Encoded} {hashes : List Hash32} {next : State} {count : Nat}
+    -- Each available list of a requested block differs from the marker for a missing list.
+    (present : ∀ hash ∈ hashes, ∀ entry, stored hash = some entry → entry.item ≠ .bytes .empty)
+    -- The peer keeps request order and the positions of missing lists.
+    (served : servesAccessLists stored hashes lists = true)
+    -- The requester checks the reply and applies the lists before the first gap.
+    (accepted : catchUp state expected lists = .ok (next, count)) :
+    -- With no missing list, the search gives the length of the request.
+    count = min lists.length (hashes.findIdx fun hash => (stored hash).isNone) := by
+  -- The returned count is the number of entries decoded before the gap.
+  simp only [catchUp, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq,
+    Prod.mk.injEq, exists_and_left, exists_const] at accepted
+  obtain ⟨_, bals, decoded, _, rfl⟩ := accepted
+  rw [mapM_ok_length decoded]
+  -- An answer by the rule is the first entries of the full reply.
+  have initial : lists <+: accessListsWanted stored hashes :=
+    List.isPrefixOf_iff_prefix.mp served
+  obtain ⟨tail, eq⟩ := initial
+  have cut : (accessListsWanted stored hashes).take lists.length = lists := by
+    rw [← eq]
+    simp
+  -- Stopping at a missing list commutes with cutting at the reply length.
+  have front : listsBeforeGap lists =
+      (listsBeforeGap (accessListsWanted stored hashes)).take lists.length := by
+    rw [listsBeforeGap, listsBeforeGap, List.take_takeWhile, cut]
+  rw [front, List.length_take]
+  congr 1
+  clear eq cut front served
+  induction hashes with
+  | nil => rfl
+  | cons hash rest ih =>
+    cases found : stored hash with
+    | none =>
+      simp [accessListsWanted, accessListEntry, listsBeforeGap, List.findIdx_cons, found]
+    | some entry =>
+      have valid := present hash List.mem_cons_self entry found
+      have later := ih (fun h mem => present h (List.mem_cons_of_mem _ mem))
+      simp only [accessListsWanted, listsBeforeGap] at later ⊢
+      simpa [accessListEntry, found, valid, List.findIdx_cons] using later
+
 end EthLib.Execution.Network

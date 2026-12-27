@@ -5741,6 +5741,12 @@ Each available list has that hash, and each one before the first absent list enc
 There is at least one when the answer has an entry and the first requested list is available (`length_listsBeforeGap_pos_of_servesAccessLists`, same file).
 That list must not be the empty string itself.
 These two theorems need no valid block, and they have no collision case.
+
+`catchUp_count_of_servesAccessLists` (same file) gives the count for any accepted reply by the serving rule.
+Number the requested blocks from zero.
+Take the position of the first list the peer lacks, or the request length if it has every list.
+The count is the smaller of that number and the reply length.
+This assumes that no available list of a requested block is itself the RLP empty string.
 No theorem says that some peer has that list, or how many answers a whole catch-up takes.
 Nor does one cover the choice of the next peer.
 Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
