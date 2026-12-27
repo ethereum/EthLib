@@ -334,7 +334,7 @@ theorem accountRangeOfState_ok (state : State)
     simp only [accountRangeOfState, hheld, ok_bind, ne_eq, other, not_false_eq_true, ↓reduceIte]
     exact ⟨_, rfl⟩
 
-/-- The proof of an AccountRange reply contains exactly the nodes of the required paths. -/
+/-- The exact proof of an AccountRange reply from a node with the state. -/
 theorem accountRangeOfState_proof {state : State} {root start limit : Hash32}
     {stored sent : List (RangeEntry Item)} {responseBytes : Nat} {proof : List ByteArray}
     -- The node holds the state of the requested root.
@@ -343,11 +343,11 @@ theorem accountRangeOfState_proof {state : State} {root start limit : Hash32}
     (hstored : accountsByHash state = .ok stored)
     -- The reply gives the accounts and the proof.
     (hanswer : accountRangeOfState state root start limit responseBytes = .ok (sent, proof)) :
-    -- The whole nonempty state from the zero hash needs no proof.
+    -- A reply with the whole nonempty state from the zero hash carries no proof.
     if start = Vector.replicate 32 0 ∧ sent = stored ∧ sent ≠ [] then proof = [] else
-      -- Otherwise prove the start and, when present, the last account sent.
+      -- Otherwise the proof covers the starting hash and, if any, the last account sent.
       let ends := start :: (sent.getLast?.map (·.hash)).toList
-      -- The paths use the full accounts of the state trie.
+      -- Each path is read from the trie of full account bodies keyed by account hash.
       ∃ paths, (ends.mapM fun hash => getProof keccak256
           { secured := false, data := stored.filterMap fun entry =>
               (fullAccount entry.data).map fun value => (⟨entry.hash.toArray⟩, value) }
