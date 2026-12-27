@@ -82,10 +82,11 @@ Not yet released.
   `accountEntryBytes` (new, `Execution/Network/SnapServing.lean`) gives the size that the cut counts for each account.
   No existing public statement changes.
 
-- In Lean, the position of a checked backfilled envelope in a range determines whether the answer includes its fields ([#7431](https://github.com/ethereum/EthLib/pull/7431)).
-  Its slot must lie in range and the number of earlier payloads in range must fall below both limits.
-  `mem_serveEnvelopesByRange_iff_of_backfill` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) requires increasing slots and adjacent entries for the envelope and the next block.
-  It covers answers that return a list of envelopes.
+- In Lean, `mem_serveEnvelopesByRange_iff` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states exactly which payloads a range answer of envelopes holds ([#7431](https://github.com/ethereum/EthLib/pull/7431)).
+  The chain must keep the payload, and its slot must lie in range.
+  The earlier payloads of the chain in range must number fewer than both limits.
+  It requires a chain whose slots increase.
+  With the theorems on backfill, a backfilled envelope whose entry comes right before that of the next block meets the first condition.
   No existing statement changes.
 
 - In Lean, `accountRangeOfState_proof` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the exact proof sent with an AccountRange reply for a state the node holds ([#7412](https://github.com/ethereum/EthLib/pull/7412)).

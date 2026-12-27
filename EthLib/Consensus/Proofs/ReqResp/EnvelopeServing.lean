@@ -209,6 +209,71 @@ theorem serveEnvelopesByRange_eq_filter {config : Config} {fork : Base.Fork}
     Serving.itemsInRange_eq_filter_take_limit
       (ascending.sublist (chainPayloads_sublist history.headStatus history.committed))]
 
+/-- In slot order, the number of earlier entries gives the position of a payload. -/
+private theorem mem_take_iff_of_slots {xs : List ResponseEnvelope} {payload : ResponseEnvelope}
+    (ordered : xs.Pairwise fun a b => a.slot < b.slot) (mem : payload ∈ xs) (limit : Nat) :
+    payload ∈ xs.take limit ↔
+      (xs.filter fun p => decide (p.slot < payload.slot)).length < limit := by
+  induction xs generalizing limit with
+  | nil => contradiction
+  | cons first rest ih =>
+    obtain ⟨before, sorted⟩ := List.pairwise_cons.mp ordered
+    cases limit with
+    | zero => simp
+    | succ limit =>
+      rcases List.mem_cons.mp mem with same | later
+      · subst first
+        have none : (rest.filter fun p => decide (p.slot < payload.slot)) = [] := by
+          apply List.filter_eq_nil_iff.mpr
+          intro p member
+          exact fun h => (UInt64.not_lt.mpr (UInt64.le_of_lt (before p member)))
+            (of_decide_eq_true h)
+        simp [none]
+      · have earlier := before payload later
+        have different : payload ≠ first := by
+          intro same
+          subst first
+          exact (UInt64.lt_irrefl _) earlier
+        simp [different, earlier, ih sorted later limit]
+
+/-- A node serves a chain payload in range exactly when earlier ones leave room under the limits. -/
+theorem mem_serveEnvelopesByRange_iff {config : Config} {fork : Base.Fork}
+    {history : EnvelopeHistory} {request : ExecutionPayloadEnvelopesByRangeRequest}
+    {answer : List ResponseEnvelope} {payload : ResponseEnvelope}
+    -- The slots increase along the blocks of the chain.
+    (ascending : history.committed.Pairwise fun a b => a.slot < b.slot)
+    -- At the fork, the node serves these envelopes for the request.
+    (served : serveEnvelopesByRange config fork history request = .envelopes answer) :
+    -- The payloads of the chain in the requested slots.
+    let requested := (chainPayloads history.headStatus history.committed).filter fun p =>
+      decide (InCountRange request.startSlot request.count p.slot)
+    -- A node may send fewer; this answer sends as many as both limits allow.
+    payload ∈ answer ↔
+      -- The chain keeps the payload: the next block builds on it, or it is that of a full head.
+      payload ∈ chainPayloads history.headStatus history.committed ∧
+      -- Its slot is in the requested range.
+      InCountRange request.startSlot request.count payload.slot ∧
+      -- The payloads of the range before it leave room under both limits.
+      (requested.filter fun p => decide (p.slot < payload.slot)).length <
+        min (config.maxRequestBlocks fork).toNat config.MAX_REQUEST_PAYLOADS.toNat := by
+  intro requested
+  have available : history.earliestAvailableSlot ≤ request.startSlot := by
+    apply UInt64.not_lt.mp
+    intro below
+    rw [serveEnvelopesByRange_eq_resourceUnavailable_iff.mpr below] at served
+    contradiction
+  rw [serveEnvelopesByRange_eq_filter ascending available,
+    EnvelopesByRangeAnswer.envelopes.injEq] at served
+  subst answer
+  have sorted : requested.Pairwise fun a b => a.slot < b.slot :=
+    (ascending.sublist (chainPayloads_sublist history.headStatus history.committed)).filter _
+  by_cases mem : payload ∈ requested
+  · obtain ⟨part, inside⟩ := List.mem_filter.mp mem
+    exact (mem_take_iff_of_slots sorted mem _).trans
+      ⟨fun room => ⟨part, of_decide_eq_true inside, room⟩, fun held => held.2.2⟩
+  · refine iff_of_false (fun taken => mem (List.mem_of_mem_take taken)) ?_
+    exact fun ⟨part, inside, _⟩ => mem (List.mem_filter.mpr ⟨part, decide_eq_true inside⟩)
+
 /-- **The envelopes that a node serves to a request by range are a valid response.**
 
 The slots of its chain must increase, and its bids must link, as the two hypotheses say. -/
@@ -363,81 +428,6 @@ theorem mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope
   obtain ⟨link, -⟩ := verifyBackfilledExecutionPayloadEnvelope_ok_iff.mp accepted
   obtain ⟨_, _, rfl⟩ := ResponseEnvelope.ofBlock_eq_ok_iff.mp second
   exact mem_chainPayloads_iff.mpr (.inl ⟨_, adjacent, link⟩)
-
-/-- In slot order, the number of earlier entries gives the position of a payload. -/
-private theorem mem_take_iff_of_slots {xs : List ResponseEnvelope} {payload : ResponseEnvelope}
-    (ordered : xs.Pairwise fun a b => a.slot < b.slot) (mem : payload ∈ xs) (limit : Nat) :
-    payload ∈ xs.take limit ↔
-      (xs.filter fun p => decide (p.slot < payload.slot)).length < limit := by
-  induction xs generalizing limit with
-  | nil => contradiction
-  | cons first rest ih =>
-    obtain ⟨before, sorted⟩ := List.pairwise_cons.mp ordered
-    cases limit with
-    | zero => simp
-    | succ limit =>
-      rcases List.mem_cons.mp mem with same | later
-      · subst first
-        have none : (rest.filter fun p => decide (p.slot < payload.slot)) = [] := by
-          apply List.filter_eq_nil_iff.mpr
-          intro p member
-          exact fun h => (UInt64.not_lt.mpr (UInt64.le_of_lt (before p member)))
-            (of_decide_eq_true h)
-        simp [none]
-      · have earlier := before payload later
-        have different : payload ≠ first := by
-          intro same
-          subst first
-          exact (UInt64.lt_irrefl _) earlier
-        simp [different, earlier, ih sorted later limit]
-
-/-- A range answer contains a checked backfilled payload exactly when the range and limits allow. -/
-theorem mem_serveEnvelopesByRange_iff_of_backfill {history : EnvelopeHistory}
-    {request : ExecutionPayloadEnvelopesByRangeRequest} {answer : List ResponseEnvelope}
-    {next : ResponseEnvelope}
-    -- Backfill accepts the envelope against its block and the next block.
-    (accepted :
-      verifyBackfilledExecutionPayloadEnvelope engine gloas block nextBlock signed.message =
-        .ok ())
-    -- The next entry has the fields of the next block.
-    (second : ResponseEnvelope.ofBlock gloas nextBlock = .ok next)
-    -- The two entries occur together in this history.
-    (adjacent : [ResponseEnvelope.ofSigned gloas signed, next] <:+: history.committed)
-    -- The slots of the blocks increase.
-    (ascending : history.committed.Pairwise fun a b => a.slot < b.slot)
-    -- The node serves envelopes for this request.
-    (served : serveEnvelopesByRange config fork history request = .envelopes answer) :
-    -- Read the fields of the signed envelope that a response carries.
-    let payload := ResponseEnvelope.ofSigned gloas signed
-    -- Count only payloads on this chain in the requested slots.
-    let requested := (chainPayloads history.headStatus history.committed).filter fun p =>
-      decide (InCountRange request.startSlot request.count p.slot)
-    -- The answer contains those fields exactly under the following conditions.
-    payload ∈ answer ↔
-      -- The slot is in range.
-      InCountRange request.startSlot request.count payload.slot ∧
-      -- Earlier payloads in range leave room under both limits.
-      (requested.filter fun p => decide (p.slot < payload.slot)).length <
-        min (config.maxRequestBlocks fork).toNat config.MAX_REQUEST_PAYLOADS.toNat := by
-  intro payload requested
-  have available : history.earliestAvailableSlot ≤ request.startSlot := by
-    apply UInt64.not_lt.mp
-    intro below
-    rw [serveEnvelopesByRange_eq_resourceUnavailable_iff.mpr below] at served
-    contradiction
-  rw [serveEnvelopesByRange_eq_filter ascending available,
-    EnvelopesByRangeAnswer.envelopes.injEq] at served
-  subst answer
-  -- The next bid puts the payload on the chain regardless of the status of the head.
-  have part : payload ∈ chainPayloads history.headStatus history.committed :=
-    mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope accepted second adjacent
-  have sorted := ascending.sublist (chainPayloads_sublist history.headStatus history.committed)
-  by_cases inside : InCountRange request.startSlot request.count payload.slot
-  · have mem : payload ∈ requested := List.mem_filter.mpr ⟨part, decide_eq_true inside⟩
-    rw [and_iff_right inside]
-    exact mem_take_iff_of_slots (sorted.filter _) mem _
-  · refine iff_of_false (fun mem => inside ?_) (fun h => inside h.1)
-    exact of_decide_eq_true (List.mem_filter.mp (List.mem_of_mem_take mem)).2
 
 /-- A backfilled signature must verify for a self-build or an identifiable original builder. -/
 theorem verifyBackfilledExecutionPayloadEnvelopeSignature_ok_iff :
