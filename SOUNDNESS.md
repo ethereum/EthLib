@@ -6205,6 +6205,11 @@ This check does not execute the payload.
 `verifyBackfilledExecutionPayloadEnvelope_ok_iff` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states these conditions.
 A passing envelope then gives the response fields that its block fixes (`ofBlock_eq_ok_ofSigned_of_verifyBackfilledExecutionPayloadEnvelope`, same file).
 When the entries of the two blocks are adjacent in a chain, its payloads include those fields (`mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope`, same file).
+For such a chain with increasing slots, suppose the node answers a range request with a list of envelopes.
+`mem_serveEnvelopesByRange_iff_of_backfill` (same file) states exactly when that list contains the fields of the checked envelope.
+Its slot must lie in the requested range.
+The number of earlier payloads of the chain in that range must be below both the block limit of the fork and `MAX_REQUEST_PAYLOADS`.
+A skipped payload takes no place in that count.
 The check cannot establish that the caller chose the canonical chain.
 No theorem connects storage of the signed envelope to a later range answer.
 
