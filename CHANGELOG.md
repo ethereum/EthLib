@@ -16,6 +16,8 @@ Not yet released.
   `.parentsBelow`, `.linked_of_unknown` and `.linkedBids` also need the parent root of the anchor to name no known block.
   `Store.parent_of_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that a removal keeps the known parent of a kept block when that parent sits at an earlier slot.
   `Store.StatesKeepBidHashes.onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) shows that a removal keeps the hashes of the bids of the states.
+  No existing statement changes.
+
 - In Lean, the registry updates of an epoch keep the total active balance, at every fork, and each churn limit of Electra and later reads the state only through that balance.
   `getTotalActiveBalance_processRegistryUpdates` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states the first fact.
   `exitChurnLimitAtFork_congr`, `depositChurnLimitAtFork_congr` and `getConsolidationChurnLimit_congr` (new, `Consensus/Proofs/Churn.lean`) state the second fact for the exit, deposit and consolidation churns.
