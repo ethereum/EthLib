@@ -62,4 +62,25 @@ def decode_era(name: str, data: bytes, config: dict[str, Any] | None = None) -> 
     )
 
 
-__all__ = ["EraBlock", "EraError", "EraFile", "EraGroup", "decode_era"]
+def check_era_boundary(
+    name: str,
+    previous: bytes,
+    current: bytes,
+    config: dict[str, Any] | None = None,
+    *,
+    previous_index: int = 0,
+    current_index: int = 0,
+) -> bool:
+    """
+    Check the first slot of an era against the preceding era of the same chain.
+
+    Select each group by its zero-based index in its file.
+    Pass the same file twice for two groups in one file.
+    The caller must know that both groups belong to the same chain.
+    """
+    return _native.era_check_boundary(
+        name, config, previous, current, previous_index, current_index
+    )
+
+
+__all__ = ["EraBlock", "EraError", "EraFile", "EraGroup", "check_era_boundary", "decode_era"]

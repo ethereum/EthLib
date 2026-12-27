@@ -2411,6 +2411,10 @@ def bindings : List Binding := [
       "tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, " ++
       "list[tuple[int, bytes]]]]]",
     [`EthLib.Consensus.History.EraError], some "EraError"⟩,
+  ⟨"era_check_boundary", `EthLib.Consensus.History.Exports.checkEraBoundaryOf,
+    "(name: str, config: dict[str, Any] | None, previous: bytes, current: bytes, " ++
+      "previous_index: int, current_index: int) -> bool",
+    [`EthLib.Consensus.History.EraError], some "EraError"⟩,
   ⟨"snappy_decompress", `EthLib.Networking.Snappy.decompress,
     "(block: bytes) -> bytes",
     [`EthLib.Networking.Snappy.SnappyError], some "SnappyError"⟩,

@@ -1167,6 +1167,7 @@ static PyMethodDef methods[] = {
   {"ere_encode", py_ere_encode, METH_VARARGS, DOC_ere_encode},
   {"ere_accumulator_root", py_ere_accumulator_root, METH_VARARGS, DOC_ere_accumulator_root},
   {"era_decode", py_era_decode, METH_VARARGS, DOC_era_decode},
+  {"era_check_boundary", py_era_check_boundary, METH_VARARGS, DOC_era_check_boundary},
   {"snappy_decompress", py_snappy_decompress, METH_VARARGS, DOC_snappy_decompress},
   {"snappy_compress", py_snappy_compress, METH_VARARGS, DOC_snappy_compress},
   {"snappy_decode_frames", py_snappy_decode_frames, METH_VARARGS, DOC_snappy_decode_frames},

@@ -16063,6 +16063,38 @@
    "docstring":
    "The name of the file and its groups, as plain values.\n\nA file whose name cannot be computed has none, as when the state of its highest era has no root.\n\nA value that does not encode again has code 0."},
   {"summary":
+   "Whether two groups of the same chain pass the check at the first slot of the later era.",
+   "signature":
+   "(name: str, config: dict[str, Any] | None, previous: bytes, current: bytes, previous_index: int, current_index: int) -> bool",
+   "sequence_reader": null,
+   "operation": "EthLib.Consensus.History.Exports.checkEraBoundaryOf",
+   "method": "era_check_boundary",
+   "errors":
+   [{"type": "EthLib.Consensus.History.EraError",
+     "codes":
+     [{"constructor": "e2store", "code": 1},
+      {"constructor": "noState", "code": 2},
+      {"constructor": "noStateIndex", "code": 3},
+      {"constructor": "misplacedRecord", "code": 4},
+      {"constructor": "stateIndex", "code": 5},
+      {"constructor": "frame", "code": 6},
+      {"constructor": "ssz", "code": 7},
+      {"constructor": "stateSlot", "code": 8},
+      {"constructor": "forkVersion", "code": 9},
+      {"constructor": "genesisBlocks", "code": 10},
+      {"constructor": "noBlockIndex", "code": 11},
+      {"constructor": "blockIndexRange", "code": 12},
+      {"constructor": "blockOffset", "code": 13},
+      {"constructor": "unindexedBlock", "code": 14},
+      {"constructor": "blockSlot", "code": 15},
+      {"constructor": "blockRoot", "code": 16},
+      {"constructor": "emptySlot", "code": 17},
+      {"constructor": "accessor", "code": 18},
+      {"constructor": "eraRoot", "code": 19}]}],
+   "error_class": "EraError",
+   "docstring":
+   "Whether two groups of the same chain pass the check at the first slot of the later era."},
+  {"summary":
    "The bytes a Snappy block decompresses to, or why it is not a valid block.",
    "signature": "(block: bytes) -> bytes",
    "sequence_reader": null,

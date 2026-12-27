@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import yaml_values
-from ethlib.consensus.history import EraError, EraFile, decode_era
+from ethlib.consensus.history import EraError, EraFile, check_era_boundary, decode_era
 from ethlib.networking import snappy
 from json_values import as_str
 from raising import raises
@@ -328,6 +328,42 @@ def test_state_without_root_for_its_era_leaves_no_name() -> None:
 def test_era_of_empty_slots_only() -> None:
     (group,) = _decode(_file(Group(1))[0]).groups
     assert group.blocks == ()
+
+
+@pytest.mark.parametrize("empty_at", [None, 0])
+def test_empty_first_slot_repeats_the_last_root_of_the_previous_era(empty_at: int | None) -> None:
+    # In the minimal preset the first slot of era 2 is 64.
+    # With no blocks, slots 63 and 64 both hold the repeated root of 32 bytes of 0xaa.
+    previous, _ = _file(Group(1))
+    current, _ = _file(Group(2, empty_at=empty_at))
+    assert check_era_boundary("minimal", previous, current, CONFIG)
+    # A different repeated root still passes the checks within the file.
+    other, _ = _file(Group(2, empty_at=empty_at, roots=[bytes(32)] * SLOTS_PER_ERA))
+    assert _decode(other).groups[0].era == 2
+    assert not check_era_boundary("minimal", previous, other, CONFIG)
+
+
+def test_boundary_uses_the_groups_at_the_given_positions() -> None:
+    # File order need not be era order. The block at slot 64 has its own root.
+    data, _ = _file(Group(2, [_block(64)]), Group(0), Group(1))
+    # Slot zero has no preceding root to compare.
+    assert check_era_boundary("minimal", data, data, CONFIG, previous_index=1, current_index=2)
+    assert check_era_boundary("minimal", data, data, CONFIG, previous_index=2, current_index=0)
+    assert not check_era_boundary("minimal", data, data, CONFIG, previous_index=1, current_index=0)
+    assert not check_era_boundary("minimal", data, data, CONFIG, previous_index=2, current_index=1)
+
+
+def test_boundary_rejects_an_absent_group_or_a_bad_file() -> None:
+    data, _ = _file(Group(1))
+    with raises(EraError, "previous group index out of range"):
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=1)
+    with raises(EraError, "current group index out of range"):
+        check_era_boundary("minimal", data, data, CONFIG, current_index=1)
+    fault = _error("e2store (EthLib.Serialization.E2store.E2storeError.noVersion none)")
+    with raises(EraError, fault):
+        check_era_boundary("minimal", b"", data, CONFIG)
+    with raises(EraError, fault):
+        check_era_boundary("minimal", data, b"", CONFIG)
 
 
 def test_other_records_are_kept() -> None:
