@@ -821,7 +821,7 @@ def Run.fullParentCount {first last : ForkedBeaconState preset} :
 
 /-- The entries that a step appends to the queue of builder withdrawals, from Gloas on.
 
-The theorems read it for a step within one fork. -/
+The theorems read it for a step within one fork, Gloas or later. -/
 def Step.queuedBuilderWithdrawals {x y : ForkedBeaconState preset} :
     Step config checks x y → List BuilderPendingWithdrawal
   -- A slot appends what follows the queue before it.
@@ -1106,11 +1106,18 @@ theorem Step.chargedWithdrawals_of_drop
     -- The step stays inside that fork.
     {before after : BeaconState preset fork}
     (step : Step config checks { fork, state := before } { fork, state := after }) :
-    -- Its charges start with one withdrawal for each entry that it drops, in order.
-    ∃ paid, paid <+: step.chargedWithdrawals ∧ List.Forall₂ PaysBuilderPendingWithdrawal paid
+    -- Its first charges, one for each entry that it drops, pay these entries in order.
+    List.Forall₂ PaysBuilderPendingWithdrawal
+      (step.chargedWithdrawals.take
+        (((before.builderPendingWithdrawals gloas).data.toList ++
+          step.queuedBuilderWithdrawals).take
+            ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat)).length)
       (((before.builderPendingWithdrawals gloas).data.toList ++ step.queuedBuilderWithdrawals).take
-        ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat)) :=
-  (step.queueMoves (gloas := gloas)).2
+        ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat)) := by
+  obtain ⟨paid, front, pays⟩ := (step.queueMoves (gloas := gloas)).2
+  -- A prefix is fixed by its length, and the pairing fixes that length.
+  rw [← pays.length_eq, ← List.prefix_iff_eq_take.mp front]
+  exact pays
 
 /-- Along a run within one fork, Gloas or later, the queue keeps its order and loses only its front.
 
@@ -1232,7 +1239,7 @@ theorem Run.builderPendingWithdrawals_eq_drop
 
 /-- Along a run within one fork, Gloas or later, the blocks on a full parent fill their places.
 
-So the entries that left are as many as these places, or the whole first queue and more. -/
+So at least as many entries left as these places, or at least the whole first queue. -/
 theorem Run.min_le_takenBuilderWithdrawals
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}

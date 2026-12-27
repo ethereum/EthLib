@@ -7890,7 +7890,7 @@ Not yet released.
   `Run.builderPendingWithdrawals_eq_drop` (new) gives the last queue as the first queue and all appended entries, without that many.
   `Run.min_le_takenBuilderWithdrawals` and `Run.takenBuilderWithdrawals_le` (new) bound the count by the places of the blocks on a full parent.
   `Run.chargedWithdrawals_of_taken` (new) gives one charged withdrawal for each entry that left.
-  With `left`, `least` and `most` for the first three, this proves the earlier conclusion:
+  With `left`, `least` and `most` for the conclusions of `Run.builderPendingWithdrawals_eq_drop`, `Run.min_le_takenBuilderWithdrawals` and `Run.takenBuilderWithdrawals_le`, this proves the earlier conclusion:
   `⟨_, left.trans (List.drop_append.trans (congrArg (· ++ _) (List.drop_eq_drop_iff.mpr (by simp only [Array.length_toList]; omega))))⟩`.
   `Step.builderPendingWithdrawals_eq_drop` and `Step.chargedWithdrawals_of_drop` (new, same file) state what one step does to the queue, so they cover a block that appends an entry and charges it at once.
   `Step.queuedBuilderWithdrawals` (new, same file) lists the entries that a step appends.
