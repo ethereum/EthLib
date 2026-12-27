@@ -537,7 +537,7 @@ private theorem tipAt_le_iff (p : Percentile) (total bound : Nat) :
       xs.Pairwise (fun a b => a.1 ≤ b.1) →
       -- Keep the entries at or below the bound.
       let low := xs.filter fun x => decide (x.1 ≤ bound)
-      -- Either every entry fits, or those kept reach the threshold.
+      -- Every entry fits, or some fit and their gas, plus the gas before, reaches the threshold.
       tipAt p total before xs ≤ bound ↔
         (∀ x ∈ xs, x.1 ≤ bound) ∨
           (low ≠ [] ∧ p.gasThreshold total ≤ before + (low.map Prod.snd).sum)
@@ -577,11 +577,11 @@ private theorem tipAt_le_iff (p : Percentile) (total bound : Nat) :
       rw [none, ← eq]
       simp [high x mem, fits]
 
-/-- The gas of the tips at or below a bound decides whether a reward exceeds it, without sorting. -/
+/-- Whether a reward is at most a bound follows from the tips in transaction order, unsorted. -/
 theorem getElem_rewards_le_iff {r : BlockRecord} {ps : List Percentile} {k : Nat}
     -- The request includes the percentile at position `k`.
     (hk : k < ps.length) (bound : Nat) :
-    -- Read the pairs of tip and gas in transaction order.
+    -- Keep the pairs of tip and gas, in transaction order, whose tip is at most the bound.
     let low := r.tips.filter fun x => decide (x.1 ≤ bound)
     -- The reward is at most the bound exactly in these two cases.
     (r.rewards ps)[k]'(by simpa [rewards] using hk) ≤ bound ↔
