@@ -352,15 +352,16 @@ Each step builds its chain view, and gives the arrivals and the texts of its req
 def serveFiltersOf (steps : List (ViewInputs × List Hash32 × List String)) :
     Result (List (List (Option String))) := do
   -- The filters start empty, and each request reads those that the one before it left.
-  let (_, out) ← steps.foldlM (init := (({} : FilterTable), ([] : List (List (Option String)))))
+  let init : FilterTable × Array (List (Option String)) := ({}, #[])
+  let (_, out) ← steps.foldlM (init := init)
     fun (table, out) (inputs, arrivals, texts) => do
       let view ← viewOf inputs
-      let (table, answers) := texts.foldl (init := (table, ([] : List (Option String))))
+      let (table, answers) := texts.foldl (init := (table, (#[] : Array (Option String))))
         fun (table, answers) text =>
           let (response, table) := table.serve view arrivals (Base.Json.ofText text)
-          (table, answers ++ [response.map Base.Json.toText])
-      return (table, out ++ [answers])
-  return out
+          (table, answers.push (response.map Base.Json.toText))
+      return (table, out.push answers.toList)
+  return out.toList
 
 /-- Answer requests from a node that keeps filters, over a sequence of chains.
 
@@ -392,7 +393,7 @@ def serveSubscriptionsOf (steps : List (ViewInputs × List String × List String
   -- The table starts empty, and the first step has no view before it, so it notifies nothing.
   let init : SubscriptionTable ×
       Option (ChainView × List PoolTransaction × List String) ×
-      List (List String × List (Option String)) := ({}, none, [])
+      Array (List String × List (Option String)) := ({}, none, #[])
   let (_, _, out) ← steps.foldlM (init := init)
     fun (table, before, out) (inputs, arrivals, texts) => do
       let view ← viewOf inputs
@@ -411,12 +412,13 @@ def serveSubscriptionsOf (steps : List (ViewInputs × List String × List String
       let notes ← toResult (some "notifications")
         (table.notifications oldView view oldArrivals arrivals)
       -- Then the requests run in order, each on the table that the one before it left.
-      let (table, answers) := texts.foldl (init := (table, ([] : List (Option String))))
+      let (table, answers) := texts.foldl (init := (table, (#[] : Array (Option String))))
         fun (table, answers) text =>
           let (response, table) := table.serve view (Base.Json.ofText text)
-          (table, answers ++ [response.map Base.Json.toText])
-      return (table, some (view, arrivals, texts'), out ++ [(notes.map Base.Json.toText, answers)])
-  return out
+          (table, answers.push (response.map Base.Json.toText))
+      let step := (notes.map Base.Json.toText, answers.toList)
+      return (table, some (view, arrivals, texts'), out.push step)
+  return out.toList
 
 /-- Answer requests from a node with subscriptions, over a sequence of chains and pool arrivals.
 
