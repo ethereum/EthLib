@@ -45,7 +45,7 @@ Not yet released.
   `processEpoch_executionPayloadAvailability_update` (new, same file) shows that the epoch transition neither reads nor writes these bits, and `processEpoch_slot` (new, same file) that it keeps the slot.
   No existing statement changes.
 
-- In Lean, two answers by head give one walk exactly when the second is empty or starts below the last slot of the first.
+- In Lean, two answers by head give one walk exactly when the second is empty or starts below the last slot of the first ([#7430](https://github.com/ethereum/EthLib/pull/7430)).
   `serveBlocksByHead_append_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) takes a nonempty first answer and a second request for the parent of its last block.
   Both requests use the same lookup and window.
   The walk adds the two counts after applying the limit to each.
