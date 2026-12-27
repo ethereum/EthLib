@@ -75,7 +75,7 @@ Not yet released.
   `Store.Reachable.checkpoint_held` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) gives the block of each of a store's four checkpoints, and `Store.Reachable.finalized_known` now reads it.
   No existing public statement changes.
 
-- In Lean, at the end of an epoch the node queues the withdrawals of qualifying builder payments in increasing slot order.
+- In Lean, at the end of an epoch the node queues the withdrawals of qualifying builder payments in increasing slot order ([#7435](https://github.com/ethereum/EthLib/pull/7435)).
   `processBuilderPendingPayments_release_ordered` (new, `Consensus/Proofs/Transition/PaymentRelease.lean`) gives this order for the payments of the previous epoch that reach quorum.
   `advanceSlot_release_ordered` (new, `Consensus/Proofs/Transition/PaymentReleaseChain.lean`) gives it for the whole slot step, which releases nothing inside an epoch.
   Both take the same hypotheses as the release theorems without the order, which now follow from them.
