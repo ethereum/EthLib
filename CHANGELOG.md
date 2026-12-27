@@ -8107,7 +8107,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, theorems on beacon committees drop the hypothesis that the registry stays within its limit.
+- In Lean, theorems on beacon committees drop the hypothesis that the registry stays within its limit ([#7460](https://github.com/ethereum/EthLib/pull/7460)).
   A committee with a value already comes from the checked read of the active validators, so these proofs do not need the limit.
   Delete the `within` argument of `getBeaconCommittees_nodup` (`Consensus/Proofs/Accessors.lean`) and `getCommitteeAssignment_unique` (`Consensus/Proofs/HonestValidator.lean`).
   Delete it from `Store.not_mem_getCommitteesBetweenSlots_of_mem` (`Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
