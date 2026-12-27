@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
+  `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which is now its corollary.
+  It models each side reading the other's bytes unchanged, and does not cover the application secrets, the second ClientHello or a completion.
+  The transcript lemmas for a sent or received message other than a retry are now public (`Networking/Proofs/Quic/Tls/Handshake.lean`).
 - In Lean, after fresh starts and accepted steps that pass unchanged bytes, `handshake_agree_of_start` proves agreement through the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   Both endpoints save the same suite, group, ECDHE secret, hello transcript and three handshake secret fields.
   Its retry branch keeps both negotiated states empty, and it covers no second ClientHello or later completion.

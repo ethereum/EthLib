@@ -12,7 +12,7 @@ Unless the server asks for a retry, both hold the same cipher suite, group and E
 
 The proof uses the X25519 and P-256 computations and assumes no agreement of the secrets.
 
-It covers the hello transcripts and handshake traffic secret fields at this boundary.
+Both also hold the same transcript through ServerHello and the same handshake traffic secrets.
 
 It does not cover a completed handshake.
 -/
@@ -182,68 +182,22 @@ private theorem appendReceived_eq {state after : State} {input : FlightMessage}
   obtain ⟨transcript, _, same⟩ := appended
   exact ⟨transcript, same.symm⟩
 
-private theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Message}
-    {output : FlightMessage} (not_retry : message.isRetry = false)
-    (emitted : emit state level message = .ok (after, output)) :
-    after = { state with transcript :=
-      { bytes := state.transcript.bytes ++ output.data,
-        retried := state.transcript.retried } } := by
-  simp only [emit, bind_ok_iff, liftWireError, mapError_ok_iff, encode] at emitted
-  obtain ⟨data, encoded, transcript, appended, same⟩ := emitted
-  cases written : encodeList 32 message with
-  | error e => simp [written, Except.map] at encoded
-  | ok list =>
-    simp only [written, Except.map, Except.ok.injEq] at encoded
-    subst encoded
-    have decoded : Wire.exact (decodeList 32) list.toByteArray.data.toList = .ok message := by
-      have whole := decodeList_encodeList written []
-      rw [List.append_nil] at whole
-      simp [Wire.exact, whole, bind, Except.bind, pure, Except.pure]
-    rw [append_eq_ok_of_not_retry _ _ _ decoded not_retry] at appended
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at same appended
-    obtain ⟨rfl, rfl⟩ := same
-    rw [appended]
-
-private theorem appendReceived_eq_of_read {state after : State} {level : Level}
-    {input : FlightMessage} {message : Message}
-    (read : readMessage level input = .ok message) (not_retry : message.isRetry = false)
-    (appended : appendReceived state input = .ok after) :
-    after = { state with transcript :=
-      { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried } } := by
-  simp only [readMessage, bind_ok_iff, liftWireError, mapError_ok_iff] at read
-  obtain ⟨_, _, decoded⟩ := read
-  simp only [appendReceived, liftWireError,
-    append_eq_ok_of_not_retry _ _ _ decoded not_retry,
-    Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at appended
-  exact appended.symm
-
 private theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
     {offered : List Wire.CodePoint} {state after : State} {output : FlightMessage}
     (sent : sendCertificateVerify config server offered state = .ok (after, output)) :
     after.negotiated = state.negotiated := by
   simp only [sendCertificateVerify, bind_ok_iff] at sent
   obtain ⟨_, _, _, _, emitted⟩ := sent
-  rw [emit_eq_of_not_retry (by simp [Message.isRetry]) emitted]
+  obtain ⟨_, rfl⟩ := emit_eq emitted
+  rfl
 
 private theorem sendFinished_negotiated {server : Bool} {state after : State}
     {output : FlightMessage} (sent : sendFinished server state = .ok (after, output)) :
     after.negotiated = state.negotiated := by
   simp only [sendFinished, bind_ok_iff] at sent
   obtain ⟨_, _, _, _, emitted⟩ := sent
-  rw [emit_eq_of_not_retry (by simp [Message.isRetry]) emitted]
-
-private theorem serverBoundary_negotiated {state after : State}
-    (bounded : serverBoundary state = .ok after) :
-    after.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) =
-      state.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) := by
-  simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at bounded
-  obtain ⟨negotiated, saved, _, _, rfl⟩ := bounded
-  cases hstate : state.negotiated with
-  | none => simp [hstate, Handshake.saved] at saved
-  | some value =>
-    simp only [hstate, Handshake.saved, Except.ok.injEq] at saved
-    subst saved
-    rfl
+  obtain ⟨_, rfl⟩ := emit_eq emitted
+  rfl
 
 /-- The handshake secret fields do not depend on the server transcript suffix. -/
 private theorem keySchedule_handshake_fields_eq
@@ -276,9 +230,9 @@ private theorem negotiate_fields {state after : State} {suite group : Wire.CodeP
   obtain ⟨secrets, hsecrets, rfl⟩ := accepted
   exact ⟨secrets, mapError_ok_iff.mp hsecrets, rfl⟩
 
-/-- An accepted server flight exposes its saved transcript and handshake key fields.
+/-- An accepted server flight saves its hello transcript and handshake traffic secrets.
 
-The saved `secrets` also contain application fields from the server boundary. -/
+The saved secrets also hold the application secrets, derived from the whole server flight. -/
 private theorem serverFlight_handshake_fields
     {config : Config} {state : State} {hello : ClientHello}
     {suite group : Wire.CodePoint} {share : KeyShareEntry} {step : Step}
@@ -420,21 +374,15 @@ private theorem clientServerHello_retry_negotiated {config : Config} {state : St
   split at rest
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨_, _, received, hreceived, emitted, hemitted, rfl⟩ := rest
-    simp only [appendReceived, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hreceived
-    obtain ⟨_, _, hreceived⟩ := hreceived
-    have hreceivedNegotiated : received.negotiated = state.negotiated := by
-      have h := congrArg (fun value : State => value.negotiated) hreceived
-      simpa using h.symm
-    rw [emit_eq_of_not_retry (by simp [Message.isRetry]) hemitted, hreceivedNegotiated]
+    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    rw [hemittedState]
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, received, hreceived, emitted, hemitted, rfl⟩ :=
       rest
-    simp only [appendReceived, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hreceived
-    obtain ⟨_, _, hreceived⟩ := hreceived
-    have hreceivedNegotiated : received.negotiated = state.negotiated := by
-      have h := congrArg (fun value : State => value.negotiated) hreceived
-      simpa using h.symm
-    rw [emit_eq_of_not_retry (by simp [Message.isRetry]) hemitted, hreceivedNegotiated]
+    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    rw [hemittedState]
 
 /-- A first ClientHello gets the server flight of an offered share, or a HelloRetryRequest. -/
 private theorem serverClientHello_cases {config : Config} {state : State} {hello : ClientHello}
@@ -475,13 +423,13 @@ private theorem serverClientHello_cases {config : Config} {state : State} {hello
     obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
     rw [hemittedState]
 
-/-- After fresh starts, both saved negotiated states agree through handshake traffic secrets.
+/-- After fresh starts, both sides save the same hello transcript and handshake traffic secrets.
 
-The suite, group and ECDHE secret agree as in `negotiated_agree_of_start`.
+They also hold the same suite, group and ECDHE secret, unless the server asked for a retry.
 
-Their hello transcripts and three handshake secret fields agree.
+The application secrets may differ: the server has already derived them from its whole flight.
 
-The whole `secrets` values do not, because the server has passed `serverBoundary`. -/
+After a HelloRetryRequest, neither side has negotiated yet. -/
 theorem handshake_agree_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer clientAnswer : Step} {serverState : State}
@@ -499,15 +447,21 @@ theorem handshake_agree_of_start
     -- The client accepts `serverHello` in the state that its start left.
     (clientAccepted :
       clientStep clientConfig expected clientStarted.state serverHello = .ok clientAnswer) :
-    -- Either both saved negotiated states agree on their negotiated values and handshake fields,
+    -- Either the client saved `clientNegotiated` and the server saved `serverNegotiated`,
     (∃ clientNegotiated serverNegotiated,
       clientAnswer.state.negotiated = some clientNegotiated ∧
       serverAnswer.state.negotiated = some serverNegotiated ∧
+      -- with the same cipher suite,
       clientNegotiated.suite = serverNegotiated.suite ∧
+      -- the same group,
       clientNegotiated.group = serverNegotiated.group ∧
+      -- the same ECDHE secret,
       clientNegotiated.sharedSecret = serverNegotiated.sharedSecret ∧
+      -- the same transcript from ClientHello through ServerHello,
       clientNegotiated.helloTranscript = serverNegotiated.helloTranscript ∧
+      -- the same handshake secret,
       clientNegotiated.secrets.handshake = serverNegotiated.secrets.handshake ∧
+      -- and the same client and server handshake traffic secrets,
       clientNegotiated.secrets.clientHandshake = serverNegotiated.secrets.clientHandshake ∧
       clientNegotiated.secrets.serverHandshake = serverNegotiated.secrets.serverHandshake) ∨
     -- or the server sent a HelloRetryRequest, and neither side has negotiated.

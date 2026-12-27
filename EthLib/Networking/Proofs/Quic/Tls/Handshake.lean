@@ -636,12 +636,12 @@ inductive Reachable (config : Config) : Option ByteArray → State → Prop wher
     Reachable config none step.state
 
 /-- Receiving a message other than a retry extends the transcript and keeps the other fields. -/
-private theorem appendReceived_eq_of_read {state after : State} {level : Level}
+theorem appendReceived_eq_of_read {state after : State} {level : Level}
     {input : FlightMessage} {message : Message}
     (read : readMessage level input = .ok message) (not_retry : message.isRetry = false)
     (appended : appendReceived state input = .ok after) :
-    after = { state with transcript := ⟨state.transcript.bytes ++ input.data,
-      state.transcript.retried⟩ } := by
+    after = { state with transcript :=
+      { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried } } := by
   simp only [readMessage, bind_ok_iff, liftWireError, mapError_ok_iff] at read
   obtain ⟨_, _, decoded⟩ := read
   simp only [appendReceived, liftWireError,
@@ -650,11 +650,12 @@ private theorem appendReceived_eq_of_read {state after : State} {level : Level}
   exact appended.symm
 
 /-- Sending a message other than a retry extends the transcript and keeps the other fields. -/
-private theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Message}
+theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Message}
     {output : FlightMessage} (not_retry : message.isRetry = false)
     (emitted : emit state level message = .ok (after, output)) :
-    after = { state with transcript := ⟨state.transcript.bytes ++ output.data,
-      state.transcript.retried⟩ } := by
+    after = { state with transcript :=
+      { bytes := state.transcript.bytes ++ output.data,
+        retried := state.transcript.retried } } := by
   simp only [emit, bind_ok_iff, liftWireError, mapError_ok_iff, encode] at emitted
   obtain ⟨data, encoded, transcript, appended, same⟩ := emitted
   cases written : encodeList 32 message with
