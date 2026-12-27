@@ -787,6 +787,123 @@ theorem storageRangesOfState_flatten {state : State} {root start : Hash32}
           List.flatten_nil, List.append_nil]
         exact splitStorageRanges_flatten cut
 
+/-- The split reaches the final account exactly when the earlier ranges leave room. -/
+private theorem splitStorageRanges_length_iff (bytes : Nat) (range : Slots) (rest : List Slots) :
+    -- All earlier ranges go out whole.
+    (splitStorageRanges bytes range rest).1.length = rest.length ↔
+      -- Empty ranges never consume the last byte, even at zero.
+      let front := (range :: rest).dropLast.flatten
+      front = [] ∨ (front.map fun e => 32 + e.data.size).sum < bytes := by
+  induction rest generalizing bytes range with
+  | nil => simp [splitStorageRanges]
+  | cons next more ih =>
+    simp only [splitStorageRanges, List.dropLast_cons_cons, List.flatten_cons, List.map_append,
+      List.sum_append, List.append_eq_nil_iff, List.length_cons]
+    cases range with
+    | nil => simpa using ih bytes next
+    | cons slot slots =>
+      -- A nonempty first range must leave a positive budget for the others.
+      simp only [List.isEmpty_cons, Bool.false_or, decide_eq_true_eq, reduceCtorEq, false_and,
+        false_or]
+      split
+      · simp only [List.length_cons, Nat.succ.injEq, ih]
+        rename_i room
+        constructor
+        · rintro (empty | small)
+          · rw [empty]
+            simpa using room
+          · omega
+        · exact fun _ => .inr (by omega)
+      · simp only [List.length_nil]
+        omega
+
+/-- Exactly when a StorageRanges reply reaches the last requested account. -/
+theorem storageRangesOfState_length_eq_iff {state : State} {root start : Hash32}
+    {accounts : List Hash32} {bytes : Nat} {wanted sent : List (List (RangeEntry ByteArray))}
+    {proof : List ByteArray}
+    -- The node holds the requested state.
+    (hheld : stateRoot keccak256 state = .ok root)
+    -- Every requested account is present.
+    (hwanted : storageRangesWanted (fun _ => some (slotsByHash state)) root accounts start =
+      some wanted)
+    -- The node sends these ranges.
+    (answer : storageRangesOfState state root accounts start bytes = .ok (sent, proof)) :
+    -- The last range can be partial.
+    sent.length = wanted.length ↔
+      -- All ranges before the last are empty.
+      wanted.dropLast.flatten = [] ∨
+      -- Or the slots in those ranges leave room for another account.
+      (wanted.dropLast.flatten.map fun e => 32 + e.data.size).sum < bytes := by
+  cases stored : accounts.mapM (slotsByHash state) with
+  | none => simp [storageRangesWanted, stored] at hwanted
+  | some ranges =>
+    have hlen : ranges.length = accounts.length := mapM_some_length stored
+    simp only [storageRangesOfState, hheld, ok_bind, ne_eq, not_true_eq_false,
+      ↓reduceIte, stored] at answer
+    cases ranges with
+    | nil =>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj answer)
+      have : accounts.length = 0 := hlen.symm
+      simp [storageRangesWanted, stored, this] at hwanted
+      subst wanted
+      simp
+    | cons range rest =>
+      obtain ⟨whole, last, left, _, cut, _, _⟩ := splitStorageRanges_spec bytes range rest
+      simp only [cut] at answer
+      obtain ⟨_, _, ha⟩ := bind_ok_iff.mp answer
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj ha)
+      by_cases one : accounts.length = 1
+      · -- A starting hash can shorten a single range but cannot remove it.
+        have tail : rest = [] := by simpa [one] using hlen
+        subst rest
+        simp [splitStorageRanges] at cut
+        obtain ⟨rfl, rfl, rfl⟩ := cut
+        simp [storageRangesWanted, stored, one] at hwanted
+        subst wanted
+        simp
+      · simp [storageRangesWanted, stored, one] at hwanted
+        subst wanted
+        simpa only [cut, List.length_append, List.length_cons, List.length_nil,
+          Nat.succ.injEq] using splitStorageRanges_length_iff bytes range rest
+
+/-- A complete StorageRanges reply must reach every account and keep every wanted slot. -/
+theorem storageRangesOfState_eq_wanted_iff {state : State} {root start : Hash32}
+    {accounts : List Hash32} {bytes : Nat} {wanted sent : List (List (RangeEntry ByteArray))}
+    {proof : List ByteArray}
+    -- The node holds the requested state.
+    (hheld : stateRoot keccak256 state = .ok root)
+    -- Every requested account is present.
+    (hwanted : storageRangesWanted (fun _ => some (slotsByHash state)) root accounts start =
+      some wanted)
+    -- The node sends these ranges.
+    (answer : storageRangesOfState state root accounts start bytes = .ok (sent, proof)) :
+    -- The reply holds the wanted ranges, including any empty ones.
+    sent = wanted ↔
+      -- Earlier ranges leave room for the final account, even if that account has no slots.
+      (wanted.dropLast.flatten = [] ∨
+        (wanted.dropLast.flatten.map fun e => 32 + e.data.size).sum < bytes) ∧
+      -- The cut through all wanted slots keeps them all.
+      slotsUpToBytes bytes wanted.flatten = wanted.flatten := by
+  rw [← storageRangesOfState_length_eq_iff hheld hwanted answer,
+    ← storageRangesOfState_flatten hheld hwanted answer]
+  refine ⟨fun same => by simp [same], ?_⟩
+  rintro ⟨length, flat⟩
+  have rule := servesStorageRanges_storageRangesOfState hheld answer
+  have present : storageRangesWanted
+      (fun asked => if asked = root then some (slotsByHash state) else none)
+      root accounts start = some wanted := by
+    simpa [storageRangesWanted] using hwanted
+  -- Only the last range of a reply by the rule can be partial.
+  rcases ((servesStorageRanges_of_some present).mp rule).1 with
+    empty | ⟨before, last, rest, rfl, initial⟩
+  · rw [empty] at length ⊢
+    exact (List.length_eq_zero_iff.mp length.symm).symm
+  · have all := initial.eq_of_length (by simpa using length)
+    rw [← all] at flat ⊢
+    -- With all accounts present, equality of the slot lists leaves no omitted suffix.
+    simp at flat
+    simp [flat]
+
 /-! ## A node whose state has a root can always answer -/
 
 /-- The encoding of each stored word has between 1 and 33 bytes. -/
