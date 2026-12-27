@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, the withdrawals that a payload pays to builders each name a builder.
+- In Lean, from Gloas, the withdrawals that a payload pays to builders each name a builder ([#7450](https://github.com/ethereum/EthLib/pull/7450)).
   `allBuilders_of_getBuilderWithdrawals` states this for the queued withdrawals of builders, and `allBuilders_of_getBuildersSweepWithdrawals` for the sweep of builders (new, `Consensus/Proofs/Transition/Withdrawals.lean`).
   7 proofs read them in place of a repeated block.
   `getExpectedWithdrawals_sweep_floor_gloas` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) now follows from `getExpectedWithdrawals_sweep_floor_builders`.
