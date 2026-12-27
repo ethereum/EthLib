@@ -11950,6 +11950,7 @@ The list is not iterated to a fixed point, so a call whose accesses change with 
 `eth_simulateV1` of [`execute.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml) runs calls in a sequence of blocks on top of a base block (`Execution/Rpc/Simulate.lean`).
 EthLib specifies its request, the checks before the execution, and the simulated blocks.
 The reader rejects a key outside the schema of block or account overrides (`blockOverrides_unknown_key`, `accountOverride_unknown_key`, `Proofs/Rpc/Simulate.lean`).
+It rejects a block override of more than 16 withdrawals, the most that the [schema `Withdrawals`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml#L24-L29) allows.
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
 A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`, `Proofs/Rpc/Methods.lean`).
 It rejects a request without blocks, as the [schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L29-L33) requires from commit `51b7d24`, so an accepted request has at least one block (`simulatePayload_blockStateCalls_ne_nil`).

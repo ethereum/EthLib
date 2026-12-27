@@ -122,7 +122,13 @@ def blockOverrides (j : Json) : Read BlockOverrides := do
     gasLimit := ← opt "gasLimit" fun what => quantity what 64
     feeRecipient := ← opt "feeRecipient" address
     baseFeePerGas := ← opt "baseFeePerGas" uint256
-    withdrawals := ← opt "withdrawals" fun what => array what withdrawal
+    withdrawals := ← opt "withdrawals" fun what j => do
+      let withdrawals ← array what withdrawal j
+      -- The schema `Withdrawals` allows at most 16 withdrawals:
+      --
+      -- https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml#L26
+      if 16 < withdrawals.length then reject s!"{what}: more than 16 withdrawals"
+      return withdrawals
     blobBaseFee := ← opt "blobBaseFee" fun what => quantity what 64 }
 
 /-- The slots of a storage override: each 32-byte key with its word, and no key twice. -/
