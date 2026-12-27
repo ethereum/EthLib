@@ -12084,7 +12084,7 @@ Then the untraced answer of the block is its traced answer after the logs from `
 `simulate_dropTransferLogs` (same file) gives the untraced answer of the whole simulation, including gap blocks.
 Start with the blocks of the traced simulation.
 Only before Glamsterdam, drop the logs from `0xee…ee` and assume no receipt log comes from that address.
-From Glamsterdam keep all logs, including any that code at that address emits.
+From Glamsterdam keep all logs, including any that code at that address emits, since there the flag [has no effect](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L211-L212).
 Render the calls with tracing on, so the numbers use the remaining logs of each block.
 This gives the same JSON or the same error as the simulation with tracing off.
 
