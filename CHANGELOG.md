@@ -21,6 +21,7 @@ Not yet released.
   The number is the smaller of the answer length and the number of requested blocks before the first unavailable list.
   Both theorems assume that no available list of a requested block is the empty string itself.
   No existing statement changes.
+
 - In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
   Take a matching root and every account present.
   The reply reaches it exactly when the earlier ranges are all empty or their slots spend fewer bytes than the limit.
