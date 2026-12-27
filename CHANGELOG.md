@@ -17,7 +17,8 @@ Not yet released.
   No existing statement changes.
 
 - In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
-  With a matching root and every account present, it does so exactly when the earlier ranges are all empty or their slots spend fewer bytes than the limit.
+  Take a matching root and every account present.
+  The reply reaches it exactly when the earlier ranges are all empty or their slots spend fewer bytes than the limit.
   The reply equals the wanted ranges exactly when, in addition, the byte cut keeps every wanted slot (`storageRangesOfState_eq_wanted_iff`, new, same file).
 
 - In Lean, `accountRangeOfState_accounts` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit of an AccountRange reply when the node has the state ([#7413](https://github.com/ethereum/EthLib/pull/7413)).

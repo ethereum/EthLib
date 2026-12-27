@@ -844,11 +844,11 @@ theorem storageRangesOfState_flatten {state : State} {root start : Hash32}
           List.flatten_nil, List.append_nil]
         exact splitStorageRanges_flatten cut
 
-/-- The split reaches the final account exactly when the earlier ranges leave room. -/
+/-- The split reaches the final range exactly when the earlier ranges leave room. -/
 private theorem splitStorageRanges_length_iff (bytes : Nat) (range : Slots) (rest : List Slots) :
     -- The split reaches the final range.
     (splitStorageRanges bytes range rest).1.length = rest.length ↔
-      -- At a zero limit, only empty earlier ranges let the split continue.
+      -- The earlier ranges hold no slot, or their slots cost fewer bytes than the limit.
       let front := (range :: rest).dropLast.flatten
       front = [] ∨ (front.map fun e => 32 + e.data.size).sum < bytes := by
   induction rest generalizing bytes range with
