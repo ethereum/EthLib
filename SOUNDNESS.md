@@ -15094,8 +15094,12 @@ A withdrawal of the sweep of builders that names the same values can stand for a
 Equal entries are told apart by their order.
 The theorem does not name the block or the withdrawal index that answers for an entry, or the slot that an entry comes from.
 `Run.chargedWithdrawal_of_queue_position`, below, names the block and the index.
-`Run.builderPendingWithdrawals_drop_fullParentCount` (same file) shows that these entries leave the queue.
-The final queue is the original queue less its first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries for each such block, or less all of them, followed by later entries.
+`Run.builderPendingWithdrawals_drop_fullParentCount` (same file) says which entries are left.
+Take the queue at the start of the run, followed by all entries that its steps append (`Step.queuedBuilderWithdrawals`, same file).
+The final queue is this list without its first entries, and the run charged one withdrawal for each entry that is gone.
+Their number is at most the number of places of such blocks.
+It is at least that number too, or else the whole queue at the start is gone.
+The lengths of the queues and of the appended list fix the number exactly.
 
 `Run.chargedWithdrawal_of_queue_position` (same file) locates the block that charges a given entry of the initial queue.
 Count positions from zero and let `c = MAX_WITHDRAWALS_PER_PAYLOAD - 1`.
@@ -15111,8 +15115,14 @@ By `Run.nextWithdrawalIndex_eq` (same file) on the prefix, it is also the next w
 The run stays within one fork, Gloas or later, so the theorems give no bound across a fork upgrade.
 They assume nothing on the votes or on dishonest validators, but they take the number of such blocks as given.
 They do not show that the balance of the builder covers the amount, that the next payload is delivered, or that the execution layer credits the recipient.
-For a payment released during the run, split the run at the release with `Run.append`.
+A run can also charge an entry that one of its own steps appends.
+`Step.builderPendingWithdrawals_eq_drop` (same file) gives the queue after one step from the entries it appends, and a charged withdrawal for each entry that it drops.
+A block that releases the payment of its parent appends the entry first, and then charges the front of the queue.
+So it charges that entry at once when fewer than `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries are ahead of it.
+Otherwise, and for a release at an epoch end, the entry is in the queue after the step, and the theorems above apply to the rest of the run.
 The number of blocks needed then depends on how many entries precede the payment, and no theorem here bounds that number.
+In `Run.builderPendingWithdrawals_drop_fullParentCount` the matching withdrawals form a sublist of the run's charges, so another charge can have the same values.
+For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position` fixes the block, the offset and the withdrawal index instead.
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
 
