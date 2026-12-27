@@ -146,6 +146,30 @@ def test_simulate_withdrawals_override(
         assert as_str(block, "calls", 0, "returnData") == f"0x{balance:064x}"
 
 
+def _withdrawals(count: int) -> list[dict[str, str]]:
+    """Withdrawals of 1 Gwei each to the moved address, with distinct indices."""
+    return [
+        {"index": hex(i), "validatorIndex": hex(i), "address": MOVED, "amount": "0x1"}
+        for i in range(count)
+    ]
+
+
+def test_simulate_withdrawals_at_most_sixteen() -> None:
+    """A block override of 16 withdrawals is read, and one of 17 is an invalid parameter."""
+    # The schema `Withdrawals` allows at most 16 withdrawals.
+    # https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml#L24-L29
+    sixteen = _request({"blockStateCalls": [{"blockOverrides": {"withdrawals": _withdrawals(16)}}]})
+    seventeen = _request(
+        {"blockStateCalls": [{"blockOverrides": {"withdrawals": _withdrawals(17)}}]}
+    )
+    answers = answers_of([sixteen, seventeen])
+    assert as_list(answers[sixteen], "result", 0, "withdrawals") == _withdrawals(16)
+    assert answers[seventeen]["error"] == {
+        "code": -32602,
+        "message": "Invalid params: withdrawals: more than 16 withdrawals",
+    }
+
+
 @pytest.mark.parametrize("validation", [None, False, True])
 def test_simulate_reports_blob_base_fee(validation: bool | None) -> None:
     """BLOBBASEFEE reads the computed blob price even if validation is absent or off."""

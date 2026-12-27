@@ -8086,6 +8086,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, the reader of block overrides (`blockOverrides`, `Execution/Rpc/Simulate.lean`) rejects more than 16 withdrawals with `-32602`.
+  The [schema `Withdrawals`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml#L24-L29) allows at most 16.
+  Before, `eth_simulateV1` took a longer list.
+
 - In Lean and in the Python bindings, `eth_createAccessList` keeps the beneficiary of the block in its access list when the call accesses it, also from Shapella.
   The [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L129-L132) leaves out only the sender, the recipient or created contract, and the precompiles.
   Before, EthLib also left out the beneficiary without a storage key from Shapella, where EIP-3651 makes it warm.
