@@ -22,6 +22,7 @@ Not yet released.
   `allBuilders_of_getBuilderWithdrawals` states this for the queued withdrawals of builders, and `allBuilders_of_getBuildersSweepWithdrawals` for the sweep of builders (new, `Consensus/Proofs/Transition/Withdrawals.lean`).
   7 proofs read them in place of a repeated block.
   `getExpectedWithdrawals_sweep_floor_gloas` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) now follows from `getExpectedWithdrawals_sweep_floor_builders`.
+  No existing statement changes.
 
 - In Lean, the first pending deposit with builder credentials and an accepted signature fixes a key's payout address at the Gloas upgrade ([#7436](https://github.com/ethereum/EthLib/pull/7436)).
   `upgradeToGloas_builder_registration` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) assumes a successful upgrade and at least two slots per epoch.
