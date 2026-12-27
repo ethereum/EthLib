@@ -45,8 +45,9 @@ Not yet released.
   `processEpoch_executionPayloadAvailability_update` (new, same file) shows that the epoch transition neither reads nor writes these bits, and `processEpoch_slot` (new, same file) that it keeps the slot.
   No existing statement changes.
 
-- In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a node with the requested state sends the first account past the limit hash, at or above the starting hash ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
-  That account follows every account between the two hashes exactly when those have fewer bytes than the byte limit or there are none.
+- In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when the reply of a node with the requested state is every eligible account up to the limit hash, then the first eligible one past it ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
+  An eligible account is one at or above the starting hash.
+  This holds exactly when there are no eligible accounts up to the limit hash, or they have fewer bytes than the byte limit.
   `accountsUpToBytes_eq_self_iff` (new, same file) states when the cut at the byte limit keeps every account.
   `accountRangeWanted_of_some` (`Execution/Proofs/Network/Snap.lean`) is now public.
   No existing statement changes.

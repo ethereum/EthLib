@@ -237,7 +237,7 @@ theorem accountsUpToBytes_zero (accounts : List (RangeEntry Item)) :
     accountsUpToBytes 0 accounts = accounts.take 1 := by
   cases accounts <;> simp [accountsUpToBytes]
 
-/-- The cut keeps all accounts exactly when there is at most one or all but the last leave room. -/
+/-- The cut keeps all accounts exactly when at most one exists or all but the last fit the limit. -/
 theorem accountsUpToBytes_eq_self_iff {accounts : List (RangeEntry Item)} {limit : Nat} :
     accountsUpToBytes limit accounts = accounts ↔
       -- There is at most one account, which even a zero limit keeps.
@@ -310,9 +310,9 @@ theorem servesAccountRange_accountRangeOfState {state : State} {held root start 
     exact (servesAccountRange_of_none (accountRangeWanted_eq_none_iff.mpr
       (ite_eq_right other))).mpr ⟨rfl, rfl⟩
 
-/-- A node with the state can send the first account past the limit hash after those inside.
+/-- A node with the state sends the accounts inside, then the first one past the limit hash.
 
-It does so exactly when they leave room or there are none. -/
+It does so exactly when there are none inside or they have fewer bytes than the byte limit. -/
 theorem accountRangeOfState_eq_append_iff {state : State} {root start limit : Hash32}
     {stored sent : List (RangeEntry Item)} {bytes : Nat} {proof : List ByteArray}
     -- The node holds the requested state.
@@ -329,9 +329,9 @@ theorem accountRangeOfState_eq_append_iff {state : State} {root start limit : Ha
     ∀ next, (eligible.filter fun e => decide (limit.toList < e.hash.toList)).head? = some next →
       -- The reply holds the accounts inside, then that account, exactly in two cases.
       (sent = inside ++ [next] ↔
-        -- With no account inside, even a zero budget keeps the first one past the limit.
+        -- With no account inside, even a zero byte limit keeps the first one past the limit hash.
         inside = [] ∨
-        -- With some, the accounts inside have fewer bytes than the budget.
+        -- With some, the accounts inside have fewer bytes than the byte limit.
         (inside.map accountEntryBytes).sum < bytes) := by
   intro eligible inside next first
   -- The wanted list adds just the head of the accounts beyond the limit.

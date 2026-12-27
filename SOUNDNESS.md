@@ -4076,7 +4076,7 @@ For a node with the state, the serving rule alone checks neither the byte count 
 For instance, it would allow the node to stop after the first wanted account for every budget.
 The theorems above on the cut and on the proof fix both for this function.
 Suppose the node holds the state and there is an eligible account past the limit hash.
-The reply holds the eligible accounts up to the limit hash and then the first one past it in two cases (`accountRangeOfState_eq_append_iff`, `Execution/Proofs/Network/SnapServing.lean`).
+The reply holds the eligible accounts up to the limit hash and then the first one past it exactly in two cases (`accountRangeOfState_eq_append_iff`, `Execution/Proofs/Network/SnapServing.lean`).
 Either there are no eligible accounts up to the limit hash, or they have fewer bytes than the byte limit.
 An eligible account has a hash at or above the starting hash, even when the start lies past the limit hash.
 
