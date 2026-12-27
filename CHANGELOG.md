@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, after a fast confirmation call stores a block of an epoch before its own, a justified checkpoint of the call's epoch descends from that block (part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+- In Lean, after a fast confirmation call stores a block of an epoch before its own, a justified checkpoint of the call's epoch descends from that block ([#7405](https://github.com/ethereum/EthLib/pull/7405), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `Execution.justified_descends_of_run` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states it for consecutive calls of one honest validator within one fork.
   It covers each up-to-date honest store by the limit, up to the alternatives of the call invariant, and assumes no coverage of honest heads.
   It takes the other premises of `Execution.callInvariant_of_run`, except the positive slot duration.
