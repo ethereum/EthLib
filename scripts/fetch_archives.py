@@ -125,7 +125,7 @@ def _receive_with_retry(archive: Archive, part: Path) -> tuple[int, str]:
         try:
             return _receive(archive, part)
         except urllib.error.HTTPError as error:
-            # Leave a delay set by the host to the caller, so we never retry too soon.
+            # A 503 that names its own delay fails at once, never retrying sooner than asked.
             if error.code != 503 or error.headers.get("Retry-After") is not None:
                 raise
             error.close()

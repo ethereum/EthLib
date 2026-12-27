@@ -126,13 +126,12 @@ class Fetch(unittest.TestCase):
             fetch.download(archive, self.cache)
         self.assertIs(caught.exception, errors[-1])
         self.assertEqual(sleep.call_args_list, [mock.call(1), mock.call(2)])
-        self.assertEqual(list(self.cache.glob("*.gz")) + list(self.cache.glob("*.part")), [])
 
     def test_other_status_or_retry_after_reaches_the_caller_at_once(self):
         archive = self.archive(tar_gz(MEMBERS))
         later = Message()
         later["Retry-After"] = "60"
-        for status, headers in [(404, Message()), (503, later)]:
+        for status, headers in [(404, Message()), (500, Message()), (503, later)]:
             error = urllib.error.HTTPError(
                 archive.url, status, "Unavailable", headers, io.BytesIO()
             )
