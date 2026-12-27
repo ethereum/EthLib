@@ -5,32 +5,24 @@ public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 public import EthLib.Engine.PreparePayload
 public import EthLib.Engine.Proofs.ConsensusRoute
 public import EthLib.Engine.Proofs.Node
-import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 import EthLib.Consensus.Proofs.ForkChoice.Ghost
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ReqResp.EnvelopeServingReachable
 import EthLib.Consensus.Proofs.ReqResp.ResponseReads
-import EthLib.Consensus.Proofs.Transition.BlockRoots
-import EthLib.Consensus.Proofs.Transition.Payload
-import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Engine.Proofs.ForkchoiceUpdated
 import EthLib.Engine.Proofs.PreparePayload
 
 /-!
 # Proofs: from Gloas, the forkchoice update of a proposer passes the state checks
 
-A proposer names a head, a safe block and a finalized block, all from its own fork choice store.
+A proposer takes the safe and the finalized hash of its update from its own fork choice store.
 
-The execution layer checks that the last two are on the chain of the head.
+Step 5 of [`engine_forkchoiceUpdatedV1`][fcu] requires both on the chain of the head.
 
-Take a run of the execution layer, and the payloads that the store verified.
+They are, when the execution layer holds the head and each verified payload of its branch.
 
-Each of them admits a compatible step of the run, which runs the payload and answers `VALID`.
-
-- The last node of the run then holds each of those payloads and its parent.
-- The bids on the path from the head block to the safe or the finalized block link their payloads.
-- So both hashes are on the chain of the head, when the execution layer holds the head.
+[fcu]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1
 -/
 
 @[expose] public section
@@ -41,50 +33,38 @@ open EthLib.Base
 
 variable {preset : Consensus.Preset} {fork : Fork}
 
-/-- One of the first `last` steps of a run can be a request with the payload, answered `VALID`.
+/-- A node is reached after a request with the payload, answered `VALID`.
 
-The run lists the nodes only, so the step is one that the two nodes around it allow.
+The node before the step did not know the payload as valid or invalid, so the step ran it.
 
-The node then did not know the payload as valid or invalid, so the step ran it.
-
-An answer from the record of an earlier step does not count.
-
-Neither does a forkchoice update that ran the payload. -/
-def AnsweredValid (run : ℕ → Node) (last : ℕ) (payload : Consensus.ExecutionPayload preset fork) :
-    Prop :=
-  ∃ i < last, ∃ (request : Consensus.NewPayloadRequest preset fork) (params : Lean.Json)
+An answer from an earlier record, or from a forkchoice update that ran the payload, does not count.
+-/
+def AnsweredValid (node : Node) (payload : Consensus.ExecutionPayload preset fork) : Prop :=
+  ∃ (before after : Node) (request : Consensus.NewPayloadRequest preset fork) (params : Lean.Json)
     (answer : NewPayloadAnswer),
     -- The request carries the payload, in the version of the fork.
     request.executionPayload = payload ∧ newPayloadRequestJson request = some params ∧
-    -- The node may know the payload as accepted, which it has not run.
-    (∀ b, (run i).blocks[payload.blockHash]? = some b → b.validity.isAccepted = true) ∧
-    -- The step answers `VALID`, and the run goes on from the node after it.
-    (run i).newPayloadStep (newPayloadVersion fork) params = (.ok answer, run (i + 1)) ∧
-    answer.payloadStatus.status = .valid
+    -- The node before the step may know the payload as accepted, which it has not run.
+    (∀ b, before.blocks[payload.blockHash]? = some b → b.validity.isAccepted = true) ∧
+    -- The step answers `VALID`.
+    before.newPayloadStep (newPayloadVersion fork) params = (.ok answer, after) ∧
+    answer.payloadStatus.status = .valid ∧
+    -- The node is reached from the node after the step.
+    Reachable after node
 
-/-- A node holds each payload with a `VALID` answer in its run, on the parent that it names. -/
-theorem AnsweredValid.held (bellatrix : .bellatrix ≤ fork) {run : ℕ → Node} {last : ℕ}
-    -- The node goes from each step of the run to the next.
-    (steps : ∀ i < last, Reachable (run i) (run (i + 1)))
+/-- A node holds each payload with a `VALID` answer before it, on the parent that it names. -/
+theorem AnsweredValid.holds_payload_and_parent (bellatrix : .bellatrix ≤ fork) {node : Node}
     {payload : Consensus.ExecutionPayload preset fork}
-    -- One of the steps can be a `VALID` answer to the payload.
-    (answered : AnsweredValid run last payload) :
-    -- The last node holds the payload, with its parent hash, and holds its parent.
-    ∃ known parent, (run last).payloadTree[payload.blockHash]? = some known ∧
-      known.parentHash = payload.parentHash ∧
-      (run last).payloadTree[payload.parentHash]? = some parent := by
-  obtain ⟨i, inside, request, params, answer, rfl, json, new, stepped, valid⟩ := answered
-  have reached : Reachable (run (i + 1)) (run last) := by
-    have from_ : ∀ j, i + 1 ≤ j → j ≤ last → Reachable (run (i + 1)) (run j) := by
-      intro j le
-      induction j, le using Nat.le_induction with
-      | base => exact fun _ => .refl
-      | succ j _ ih => exact fun high => (ih (by omega)).trans (steps j (by omega))
-    exact from_ last inside le_rfl
-  generalize run last = node at reached ⊢
-  generalize run i = earlier at new stepped
+    -- The node comes after a `VALID` answer to the payload.
+    (answered : AnsweredValid node payload) :
+    -- The node holds the payload, with its parent hash.
+    (node.payloadTree[payload.blockHash]?).map (·.parentHash) = some payload.parentHash ∧
+      -- It holds the parent too.
+      (node.payloadTree[payload.parentHash]?).isSome := by
+  obtain ⟨earlier, later, request, params, answer, rfl, json, new, stepped, valid, reached⟩ :=
+    answered
   have step := congrArg Prod.fst stepped
-  have after : (earlier.newPayloadStep (newPayloadVersion fork) params).2 = run (i + 1) :=
+  have after : (earlier.newPayloadStep (newPayloadVersion fork) params).2 = later :=
     congrArg Prod.snd stepped
   rw [← after] at reached
   replace step : (earlier.newPayloadStep (newPayloadVersion fork) params).1 = .ok answer := step
@@ -149,9 +129,9 @@ theorem AnsweredValid.held (bellatrix : .bellatrix ≤ fork) {run : ℕ → Node
   obtain ⟨p, parentFound, settled, names⟩ := recorded
   have parentLater := newPayloadStep_lookup (version := newPayloadVersion fork) (params := params)
     parentFound settled
-  refine ⟨b.toKnownPayload, p.toKnownPayload, ?_, names.trans parentEq, ?_⟩
+  refine ⟨?_, ?_⟩
   · rw [payloadTree_lookup, reached.lookup found (by simp [validity, Validity.isAccepted])]
-    rfl
+    exact congrArg some (names.trans parentEq)
   · rw [payloadTree_lookup, ← parentEq, reached.lookup parentLater settled]
     rfl
 
@@ -162,82 +142,9 @@ namespace EthLib.Engine
 open EthLib.Base
 open EthLib.Consensus
 
-/-- A walk that meets a hash meets it within the size of the tree. -/
-private theorem mem_chainOf_of_mem_ancestors {tree : PayloadTree} {fuel : Nat} {start hash : Hash32}
-    (met : hash ∈ ancestors tree fuel start) : hash ∈ chainOf tree start := by
-  classical
-  have first : ∃ i, (ancestors tree fuel start)[i]? = some hash := List.getElem?_of_mem met
-  obtain ⟨atPlace, earlier⟩ := And.intro (Nat.find_spec first) (@Nat.find_min _ _ first)
-  generalize Nat.find first = place at atPlace earlier
-  -- Two equal entries before the hash would repeat it before its first place.
-  have shift : ∀ t a b, a < b → b + t ≤ place →
-      (ancestors tree fuel start)[a]? = (ancestors tree fuel start)[b]? →
-      (ancestors tree fuel start)[a + t]? = (ancestors tree fuel start)[b + t]? := by
-    intro t
-    induction t with
-    | zero => exact fun _ _ _ _ same => same
-    | succ t ih =>
-      intro a b lt le same
-      have prev := ih a b lt (by omega) same
-      have inside : place < (ancestors tree fuel start).length :=
-        (List.getElem?_eq_some_iff.mp atPlace).1
-      obtain ⟨x, xAt⟩ : ∃ x, (ancestors tree fuel start)[a + t + 1]? = some x :=
-        ⟨_, List.getElem?_eq_getElem (by omega)⟩
-      obtain ⟨y, yAt⟩ : ∃ y, (ancestors tree fuel start)[b + t + 1]? = some y :=
-        ⟨_, List.getElem?_eq_getElem (by omega)⟩
-      obtain ⟨u, p, uAt, pFound, rfl⟩ := getElem?_succ_ancestors xAt
-      obtain ⟨v, q, vAt, qFound, rfl⟩ := getElem?_succ_ancestors yAt
-      rw [uAt, vAt, Option.some.injEq] at prev
-      subst prev
-      rw [pFound, Option.some.injEq] at qFound
-      subst qFound
-      exact xAt.trans yAt.symm
-  have distinct : ((ancestors tree fuel start).take (place + 1)).Nodup := by
-    rw [List.nodup_iff_getElem?_ne_getElem?]
-    intro a b lt inside same
-    rw [List.length_take] at inside
-    rw [List.getElem?_take_of_lt (by omega), List.getElem?_take_of_lt (by omega)] at same
-    have moved := shift (place - b) a b lt (by omega) same
-    rw [show b + (place - b) = place by omega, atPlace] at moved
-    exact earlier (by omega) moved
-  -- So the walk to the hash has at most as many blocks as the tree.
-  have short : place + 1 ≤ tree.size := by
-    have inside := (List.getElem?_eq_some_iff.mp atPlace).1
-    have := ByHash.length_le_size (m := tree) distinct fun h mem => by
-      obtain ⟨p, found⟩ := lookup_of_mem_ancestors (List.mem_of_mem_take mem)
-      exact Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found])
-    rw [List.length_take] at this
-    omega
-  unfold chainOf
-  rcases Nat.le_total fuel tree.size with le | le
-  · exact (ancestors_prefix_of_le tree start le).subset met
-  · obtain ⟨rest, whole⟩ := ancestors_prefix_of_le tree start le
-    rw [← whole] at atPlace
-    by_cases inside : place < (ancestors tree tree.size start).length
-    · rw [List.getElem?_append_left inside] at atPlace
-      exact List.mem_of_getElem? atPlace
-    · -- A walk that ends before its fuel is whole.
-      have same := ancestors_eq_of_length_lt (tree := tree) (fuel := tree.size) (fuel' := fuel)
-        (start := start) (by omega) (by omega)
-      rw [same] at met
-      exact met
-
-/-- The chain of the parent of a held block is on the chain of that block. -/
-private theorem mem_chainOf_of_parent {tree : PayloadTree} {top hash : Hash32} {p : KnownPayload}
-    (held : tree[top]? = some p) (onParent : hash ∈ chainOf tree p.parentHash) :
-    hash ∈ chainOf tree top := by
-  refine mem_chainOf_of_mem_ancestors (fuel := tree.size + 1) ?_
-  rw [ancestors, held]
-  exact List.mem_cons_of_mem _ onParent
-
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
-
-/-- A block that the tree holds is on its own chain. -/
-private theorem mem_chainOf_self {tree : PayloadTree} {hash : Hash32} {known : KnownPayload}
-    (held : tree[hash]? = some known) : hash ∈ chainOf tree hash :=
-  List.mem_of_mem_head? (chainOf_head held)
 
 /-- From Gloas, a verified payload has the two hashes of the bid of its block. -/
 private theorem hashes_of_verified (gloas : .glamsterdam ≤ fork)
@@ -270,30 +177,19 @@ private theorem ne_anchor_of_parent (anchorSlot : anchorBlock.slot ≤ anchorSta
   rintro rfl
   exact UInt64.not_le.mpr low (reachable.anchorSlot_le anchorSlot found)
 
-/-- From Gloas, the state of a block after the anchor block names the two hashes of its bid. -/
-private theorem hashes_of_blockState (gloas : .glamsterdam ≤ fork)
+/-- A held block at or above a block other than the anchor block is not the anchor block. -/
+private theorem ne_anchor_of_isAncestor (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The handlers build the store from the anchor block and the anchor state.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    -- The store holds the block.
-    (found : store.blocks[root]? = some block)
-    -- It holds the state of the block.
-    (stored : store.blockStates[root]? = some state)
-    -- The block is not the anchor block.
-    (other : block ≠ anchorBlock) :
-    -- The latest bid of the state has the block hash of the bid of the block.
-    (state.latestExecutionPayloadBid gloas).blockHash =
-        (block.body.signedExecutionPayloadBid gloas).message.blockHash ∧
-      -- The latest block hash of the state is the parent hash of that bid.
-      state.latestBlockHash gloas =
-        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
-  have bid := reachable.blockState_latestBid found stored other gloas
-  obtain ⟨post, postOk, -, produced⟩ := reachable.blockStatesFromParents found
-  rw [stored, Option.some.injEq] at postOk
-  subst post
-  obtain ⟨parent, checks, engine, signed, -, message, -, transitioned⟩ := produced other
-  obtain ⟨run, rfl⟩ := stateTransition_steps transitioned
-  exact ⟨by rw [bid], by rw [latestBlockHash_processBlock gloas run.block.processedOk, bid]⟩
+    (reachable : Store.Reachable config anchorState anchorBlock store) {top root : Root}
+    {topBlock block : BeaconBlock preset fork} (topFound : store.blocks[top]? = some topBlock)
+    (found : store.blocks[root]? = some block) (other : block ≠ anchorBlock)
+    (descends : store.isAncestor { root := top } { root } = .ok true) : topBlock ≠ anchorBlock := by
+  rintro rfl
+  by_cases same : top = root
+  · rw [same, found, Option.some.injEq] at topFound
+    exact other topFound
+  · obtain ⟨_, held, lowest, -⟩ := Store.isAncestor_parentRoot_of_ne topFound descends same
+    exact ne_anchor_of_parent anchorSlot reachable held lowest rfl
 
 /-- From Gloas, the payload that a block builds on is on the chain of what a descendant builds on.
 
@@ -302,26 +198,26 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {tree : PayloadTree}
-    -- The tree holds each verified payload on its parent.
-    (held : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
-      (store.payloads gloas)[root]? = some envelope →
-        ∃ known parent, tree[envelope.payload.blockHash]? = some known ∧
-          known.parentHash = envelope.payload.parentHash ∧
-          tree[envelope.payload.parentHash]? = some parent)
-    {root : Root} {block : BeaconBlock preset fork}
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    {tree : PayloadTree} {root : Root} {block : BeaconBlock preset fork}
     -- The store holds the block at `root`.
     (found : store.blocks[root]? = some block)
     -- It is not the anchor block.
     (other : block ≠ anchorBlock) {top : Root} {topBlock : BeaconBlock preset fork}
     -- The store holds the block at `top`.
     (topFound : store.blocks[top]? = some topBlock)
-    -- That block is the first one or descends from it.
-    (descends : store.isAncestor { root := top } { root } = .ok true) :
+    -- That block is the block at `root` or descends from it.
+    (descends : store.isAncestor { root := top } { root } = .ok true)
+    -- The tree holds each verified payload of that block or its ancestors, on its parent.
+    (held : ∀ (ancestor : Root) (envelope : ExecutionPayloadEnvelope preset fork),
+      store.isAncestor { root := top } { root := ancestor } = .ok true →
+      (store.payloads gloas)[ancestor]? = some envelope →
+        (tree[envelope.payload.blockHash]?).map (·.parentHash) = some envelope.payload.parentHash ∧
+          (tree[envelope.payload.parentHash]?).isSome) :
     -- Both blocks build on one payload.
     (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (topBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∨
-      -- Or the payload of the first is on the chain of that of the second.
+      -- Or what the block at `root` builds on is on the chain of what the block at `top` builds on.
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∈
         chainOf tree (topBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
   induction rank : topBlock.slot.toNat using Nat.strong_induction_on generalizing top topBlock with
@@ -334,19 +230,21 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
     Store.isAncestor_parentRoot_of_ne topFound descends same
   -- The anchor block has no held parent, so neither block is the anchor block.
   have topOther := ne_anchor_of_parent anchorSlot reachable parentFound low
-  have parentOther : parent ≠ anchorBlock := by
-    rintro rfl
-    by_cases atRoot : topBlock.parentRoot = root
-    · rw [atRoot, found, Option.some.injEq] at parentFound
-      exact other parentFound
-    · obtain ⟨_, held, lowest, -⟩ := Store.isAncestor_parentRoot_of_ne parentFound below atRoot
-      exact ne_anchor_of_parent anchorSlot reachable held lowest rfl
-  have lower := ih parent.slot.toNat (rank ▸ UInt64.lt_iff_toNat_lt.mp low) parentFound below rfl
+  have parentOther := ne_anchor_of_isAncestor anchorSlot reachable parentFound found other below
+  -- The ancestors of the parent are ancestors of the block.
+  have up {ancestor : Root} (lowerDescends : store.isAncestor { root := topBlock.parentRoot }
+      { root := ancestor } = .ok true) : store.isAncestor { root := top } { root := ancestor } =
+      .ok true :=
+    Store.isAncestor_of_parent topFound parentFound low lowerDescends
+  have lower := ih parent.slot.toNat (rank ▸ UInt64.lt_iff_toNat_lt.mp low) parentFound below
+    (fun ancestor envelope d => held ancestor envelope (up d)) rfl
   -- The bid builds on one of the two hashes of the bid of the parent.
   obtain ⟨_, -, -, produced⟩ := reachable.blockStatesFromParents topFound
   obtain ⟨pre, _, _, _, -, message, preFound, transitioned⟩ := produced topOther
-  have hashes := hashes_of_blockState gloas reachable parentFound preFound parentOther
-  have builds := Store.bidParentHash_of_stateTransition gloas ⟨.inr hashes.2, .inl hashes.1⟩
+  have builds := Store.bidParentHash_of_stateTransition gloas
+    ⟨.inr (reachable.blockState_latestBlockHash parentFound preFound parentOther gloas),
+      .inl (congrArg (·.blockHash) (reachable.blockState_latestBid parentFound preFound parentOther
+        gloas))⟩
     transitioned
   rw [message] at builds
   rcases builds with full | empty
@@ -362,7 +260,10 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
     obtain ⟨envelope, envelopeFound⟩ := verified
     obtain ⟨hash, parentHash⟩ := hashes_of_verified gloas reachable parentFound parentOther
       envelopeFound
-    obtain ⟨known, base, knownFound, names, baseFound⟩ := held _ _ envelopeFound
+    obtain ⟨names, baseFound⟩ :=
+      held _ _ (up (Store.isAncestor_self (node := { root := _ }) parentFound)) envelopeFound
+    obtain ⟨known, knownFound, names⟩ := Option.map_eq_some_iff.mp names
+    obtain ⟨base, baseFound⟩ := Option.isSome_iff_exists.mp baseFound
     rw [hash] at knownFound
     rw [parentHash] at names baseFound
     refine .inr ?_
@@ -376,11 +277,9 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
   · rw [empty]
     exact lower
 
-/-- From Gloas, the state checks of a forkchoice update never reject the update of a proposer.
+/-- From Gloas, the state checks of a forkchoice update give no error to the update of a proposer.
 
-The proposer prepares it from its own store.
-
-Each payload that the store verified admits a step of the run that answers `VALID` to it.
+The execution layer holds each payload that the store verified on the branch of the head.
 
 The checks can still answer `SYNCING` or `INVALID`, and a request can fail before them. -/
 theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
@@ -390,14 +289,18 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {run : ℕ → Node} {last : ℕ}
-    -- The nodes of the run of the execution layer reach each other in order.
-    (steps : ∀ i < last, (run i).Reachable (run (i + 1)))
-    -- For each payload that the store verified, a step of that run can be its `VALID` answer.
-    (answered : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
-      (store.payloads gloas)[root]? = some envelope →
-        Node.AnsweredValid run last envelope.payload)
     {head : ForkChoiceNode} {post state : BeaconState preset fork} {slot : Slot}
+    {tree : PayloadTree}
+    -- The execution layer holds each verified payload of the head block or its ancestors.
+    --
+    -- It also holds the parent of each, which a `VALID` answer to the payload gives.
+    (held : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
+      store.isAncestor { root := head.root } { root } = .ok true →
+      (store.payloads gloas)[root]? = some envelope →
+        (tree[envelope.payload.blockHash]?).map (·.parentHash) = some envelope.payload.parentHash ∧
+          (tree[envelope.payload.parentHash]?).isSome)
+    -- The execution layer holds no block at the zero hash, a Keccak-256 preimage of zero.
+    (zeroFree : tree[ZERO_HASH]? = none)
     -- The store holds the state of the head block.
     (stored : store.blockStates[head.root]? = some post)
     -- The state of the proposer is that state after the empty slots up to its slot.
@@ -418,19 +321,13 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
     -- The proposer prepares `update`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe final
       feeRecipient targetGasLimit = .ok (update, attributes))
-    {transition : TransitionConfiguration} {finalized : Option Hash32}
-    -- If the known finalized block is a payload, neither hash of the update is zero.
-    (nonzero : zeroAfterTransition (run last).payloadTree finalized update = false)
-    (error : EngineError) :
+    {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
     -- The checks of the update give no error.
-    forkchoiceUpdated transition (run last).payloadTree finalized update ≠ .error error := by
-  have held := fun root envelope found =>
-    (answered root envelope found).held (Nat.le_trans (by decide) gloas) steps
-  generalize (run last).payloadTree = tree at held nonzero ⊢
+    forkchoiceUpdated transition tree finalized update ≠ .error error := by
   obtain ⟨headBlock, headFound⟩ := reachable.known_of_blockState stored
-  -- Take the safe or the finalized block: its hash is on the chain of the head of the update.
   obtain ⟨base, withdrawals, parented, rfl, rfl, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
   have kept := processSlots_latestBid advanced
+  -- A block below the head, other than the anchor block, builds on the chain of the head.
   have onChain {root : Root} {block : BeaconBlock preset fork}
       (descends : store.isAncestor { root := head.root } { root } = .ok true)
       (found : store.blocks[root]? = some block) (other : block ≠ anchorBlock) :
@@ -439,16 +336,10 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
           chainOf tree update.headBlockHash := by
     intro headHeld
     -- A held anchor block has no held parent, so the head block is another block.
-    have headOther : headBlock ≠ anchorBlock := by
-      rintro rfl
-      by_cases same : head.root = root
-      · rw [same, found, Option.some.injEq] at headFound
-        exact other headFound
-      · obtain ⟨_, held, lowest, -⟩ := Store.isAncestor_parentRoot_of_ne headFound descends same
-        exact ne_anchor_of_parent anchorSlot reachable held lowest rfl
+    have headOther := ne_anchor_of_isAncestor anchorSlot reachable headFound found other descends
     have bid := reachable.blockState_latestBid headFound stored headOther gloas
-    have chain := parentBlockHash_mem_chainOf gloas reachable anchorSlot held found other headFound
-      descends
+    have chain := parentBlockHash_mem_chainOf gloas reachable anchorSlot found other headFound
+      descends held
     have whole {hash : Hash32} (heldHash : (tree[hash]?).isSome)
         (is : hash = (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :
         (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∈
@@ -463,38 +354,49 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
       ⟨-, headIs, envelope, envelopeFound, -⟩ | ⟨-, headIs, -⟩
     · obtain ⟨hash, parentHash⟩ := hashes_of_verified gloas reachable headFound headOther
         envelopeFound
-      obtain ⟨known, parent, knownFound, names, parentFound⟩ := held _ _ envelopeFound
+      obtain ⟨names, parentFound⟩ :=
+        held _ _ (Store.isAncestor_self (node := { root := head.root }) headFound) envelopeFound
+      obtain ⟨known, knownFound, names⟩ := Option.map_eq_some_iff.mp names
       rw [headIs, kept.2, bid, ← hash]
       refine mem_chainOf_of_parent knownFound ?_
       rw [names]
-      exact whole (by simp [parentFound]) parentHash
+      exact whole parentFound parentHash
     · refine whole headHeld ?_
       rw [headIs, kept.2, bid]
   have both : (tree[update.headBlockHash]?).isSome →
-      zeroOrOnChainOf tree update.headBlockHash update.safeBlockHash = true ∧
-        zeroOrOnChainOf tree update.headBlockHash update.finalizedBlockHash = true := by
+      update.safeBlockHash ∈ chainOf tree update.headBlockHash ∧
+        update.finalizedBlockHash ∈ chainOf tree update.headBlockHash := by
     intro headHeld
     have one {root : Root} {hash : Hash32}
         (among : root ∈ [safeRoot, store.finalizedCheckpoint.root])
         (read : store.executionBlockHashAt root (Nat.le_trans (by decide) gloas) = .ok hash) :
-        zeroOrOnChainOf tree update.headBlockHash hash = true := by
+        hash ∈ chainOf tree update.headBlockHash := by
       obtain ⟨block, found⟩ := Store.held_of_isAncestor (below root among)
       simp only [Store.executionBlockHashAt, Store.block_ok_iff.mpr found, gloas, bind, Except.bind,
         pure, Except.pure, ↓reduceDIte, Except.ok.injEq] at read
       subst read
-      have mem := onChain (below root among) found
+      exact onChain (below root among) found
         (fun same => pastAnchor root among (same ▸ found)) headHeld
-      simp [zeroOrOnChainOf, onChainOf_eq, mem]
     exact ⟨one (by simp) safeRead, one (by simp) finalRead⟩
   intro failed
   obtain ⟨-, _, known, -, -, -, zero | off⟩ := forkchoiceUpdated_eq_error_iff.mp failed
-  · rw [nonzero] at zero
-    cases zero
-  · exact off (both (by simp [known]))
+  all_goals obtain ⟨safeOn, finalOn⟩ := both (by simp [known])
+  · -- A zero hash on the chain of the head would be a block that the tree holds.
+    have heldAt {hash : Hash32} (on : hash ∈ chainOf tree update.headBlockHash) :
+        hash ≠ ZERO_HASH := by
+      rintro rfl
+      obtain ⟨_, found⟩ := lookup_of_mem_ancestors on
+      rw [zeroFree] at found
+      cases found
+    simp [zeroAfterTransition, heldAt safeOn, heldAt finalOn] at zero
+  · exact off ⟨by simp [zeroOrOnChainOf, onChainOf_eq, safeOn],
+      by simp [zeroOrOnChainOf, onChainOf_eq, finalOn]⟩
 
-/-- From Gloas, the state checks never reject the update of a proposer on the head that it selects.
+/-- From Gloas, the state checks give no error to the update of a proposer on the head it selects.
 
-The fork choice then gives the ancestry of the finalized block. -/
+The fork choice then gives the ancestry of the finalized block.
+
+The other assumptions are those of the theorem above. -/
 theorem forkchoiceUpdated_ne_error_of_getHead
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
@@ -502,14 +404,18 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {run : ℕ → Node} {last : ℕ}
-    -- The nodes of the run of the execution layer reach each other in order.
-    (steps : ∀ i < last, (run i).Reachable (run (i + 1)))
-    -- For each payload that the store verified, a step of that run can be its `VALID` answer.
-    (answered : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
-      (store.payloads gloas)[root]? = some envelope →
-        Node.AnsweredValid run last envelope.payload)
     {head : ForkChoiceNode} {post state : BeaconState preset fork} {slot : Slot}
+    {tree : PayloadTree}
+    -- The execution layer holds each verified payload of the head block or its ancestors.
+    --
+    -- It also holds the parent of each, which a `VALID` answer to the payload gives.
+    (held : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
+      store.isAncestor { root := head.root } { root } = .ok true →
+      (store.payloads gloas)[root]? = some envelope →
+        (tree[envelope.payload.blockHash]?).map (·.parentHash) = some envelope.payload.parentHash ∧
+          (tree[envelope.payload.parentHash]?).isSome)
+    -- The execution layer holds no block at the zero hash, a Keccak-256 preimage of zero.
+    (zeroFree : tree[ZERO_HASH]? = none)
     -- The store holds the state of the head block.
     (stored : store.blockStates[head.root]? = some post)
     -- The state of the proposer is that state after the empty slots up to its slot.
@@ -533,15 +439,11 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     -- The proposer prepares `update`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe final
       feeRecipient targetGasLimit = .ok (update, attributes))
-    {transition : TransitionConfiguration} {finalized : Option Hash32}
-    -- If the known finalized block is a payload, neither hash of the update is zero.
-    (nonzero : zeroAfterTransition (run last).payloadTree finalized update = false)
-    (error : EngineError) :
+    {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
     -- The checks of the update give no error.
-    forkchoiceUpdated transition (run last).payloadTree finalized update ≠ .error error := by
-  refine forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas reachable anchorSlot steps
-    answered stored advanced (fun root among => ?_) pastAnchor safeRead finalRead prepared
-    nonzero error
+    forkchoiceUpdated transition tree finalized update ≠ .error error := by
+  refine forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas reachable anchorSlot held
+    zeroFree stored advanced (fun root among => ?_) pastAnchor safeRead finalRead prepared error
   rcases List.mem_pair.mp among with rfl | rfl
   · exact safeBelow
   refine Store.isAncestor_finalized_of_getHead selected viable fun genesis => ?_
