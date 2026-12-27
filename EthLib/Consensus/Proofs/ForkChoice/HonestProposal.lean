@@ -26,6 +26,17 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 
+/-- An entry under a new root keeps every entry that the map holds. -/
+theorem getElem?_insert_root_of_fresh {α : Type} {m : Std.TreeMap Root α} {new root : Root}
+    {added held : α} (fresh : m[new]? = none) (found : m[root]? = some held) :
+    (m.insert new added)[root]? = some held := by
+  rw [getElem?_insert_root]
+  split
+  · rename_i same
+    rw [← same, fresh] at found
+    cases found
+  · exact found
+
 namespace Store
 
 variable {store : Store preset fork}
@@ -73,33 +84,31 @@ theorem exists_computeShufflingDependentSlot (slot : Slot) :
       preset.MIN_SEED_LOOKAHEAD).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
     have le : (Uint64.saturatingSub (computeEpochAtSlot preset slot)
         preset.MIN_SEED_LOOKAHEAD).toNat ≤ slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
-      unfold Uint64.saturatingSub computeEpochAtSlot
-      split
-      · rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt ‹_›), UInt64.toNat_div]
-        exact Nat.sub_le _ _
-      · simp
+      rw [Uint64.toNat_saturatingSub, computeEpochAtSlot, UInt64.toNat_div]
+      exact Nat.sub_le _ _
     exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.mul_le_mul_right _ le) (Nat.div_mul_le_self _ _))
       slot.toNat_lt
   have start : computeShufflingLookaheadStartSlot preset (computeEpochAtSlot preset slot) = .ok _ :=
     computeStartSlotAtEpoch_ok_iff.mpr ⟨fits, (UInt64.toNat_mul _ _).trans (Nat.mod_eq_of_lt fits)⟩
   exact ⟨_, by simp only [computeShufflingDependentSlot, start]; rfl⟩
 
-/-- The dependent slot of the epoch of a slot is before that slot, when the slot is not 0. -/
-private theorem dependentSlot_lt {slot dependent : Slot} (positive : 0 < slot)
+/-- The dependent slot of an epoch is before each nonzero slot from the lookahead epoch on. -/
+theorem dependentSlot_lt {later slot dependent : Slot}
+    -- The slot `later` is not 0.
+    (positive : 0 < later)
+    -- The epoch of `later` is at or after the epoch where the lookahead of `slot` starts.
+    (lookahead : (Uint64.saturatingSub (computeEpochAtSlot preset slot)
+      preset.MIN_SEED_LOOKAHEAD).toNat ≤ (computeEpochAtSlot preset later).toNat)
+    -- The dependent slot of the epoch of `slot` is `dependent`.
     (computed : computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) =
-      .ok dependent) : dependent < slot := by
+      .ok dependent) :
+    -- That dependent slot is before `later`.
+    dependent < later := by
   simp only [computeShufflingDependentSlot, bind_ok_iff, pure, Except.pure,
     Except.ok.injEq] at computed
   obtain ⟨start, startOk, rfl⟩ := computed
   -- The lookahead starts at the first slot of an epoch no later than that of the slot.
-  have le : start ≤ slot := by
-    refine computeStartSlotAtEpoch_le_of_epoch_le startOk ?_
-    simp only [Uint64.saturatingSub]
-    split
-    · rename_i lt
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt lt)]
-      omega
-    · simp
+  have le : start ≤ later := computeStartSlotAtEpoch_le_of_epoch_le startOk lookahead
   have le := UInt64.le_iff_toNat_le.mp le
   have positive := UInt64.lt_iff_toNat_lt.mp positive
   simp only [Uint64.saturatingSub]
@@ -217,13 +226,8 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
   have keeps : ∀ {root : Root} {block : BeaconBlock preset fork},
       store.blocks[root]? = some block → recorded.blocks[root]? = some block := by
     intro root block held
-    rw [blocks, getElem?_insert_root]
-    split
-    · rename_i same
-      subst same
-      rw [fresh] at held
-      cases held
-    · exact held
+    rw [blocks]
+    exact getElem?_insert_root_of_fresh fresh held
   -- So the walks of the head and of the parent give the same root there.
   unfold getShufflingDependentRoot at headDependent parentDependent headRootOk blockDependentOk
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at headDependent parentDependent
@@ -242,7 +246,8 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
   subst headWalk'
   have parentWalk' := getAncestor_of_blocks keeps parentWalk
   have before := dependentSlot_lt
-    (UInt64.lt_of_le_of_lt (UInt64.zero_le (a := parent.slot)) lower) (mapError_ok_iff.mp slotOk)
+    (UInt64.lt_of_le_of_lt (UInt64.zero_le (a := parent.slot)) lower)
+    (Uint64.toNat_saturatingSub _ _ ▸ Nat.sub_le _ _) (mapError_ok_iff.mp slotOk)
   -- The block is above the dependent slot, so its walk is that of its parent.
   have same : blockNode.root = headNode.root := by
     by_cases loop : blockRoot = signed.message.parentRoot
@@ -371,7 +376,7 @@ theorem Handles.proposerBoostRoot_of_ne_zero
     rfl
 
 /-- A move of the store keeps its blocks, or is a block that the block handler accepts. -/
-private theorem Handles.blocks_or_onBlock
+theorem Handles.blocks_or_onBlock
     (handles : Handles config checks sources time view store after) :
     after.blocks = store.blocks ∨
       ∃ signed, store.onBlock config checks sources signed = .ok after := by
