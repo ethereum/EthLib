@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.Simulate
 import EthLib.Base.Proofs.ExtTreeMap
+import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Execution.Proofs.State.Tracker
 import EthLib.Serialization.Proofs.JsonRpc
 
@@ -48,6 +49,60 @@ theorem accountOverride_unknown_key {kvs : Std.TreeMap.Raw String Json compare} 
   obtain ⟨e, he⟩ := onlyKeys_rejects "account override" hmem hk
   intro hb
   simp [accountOverride, he, bind, Except.bind] at hb
+
+/-- Keys outside `genericCallTransactionKeys` change nothing in the call that is read. -/
+theorem genericCallTransaction_unknown_key {kvs kvs' : Std.TreeMap.Raw String Json compare}
+    -- The two objects hold the same keys of the list, with the same values, in the same order.
+    (h : kvs.toList.filter (genericCallTransactionKeys.contains ·.1) =
+      kvs'.toList.filter (genericCallTransactionKeys.contains ·.1)) :
+    -- They read as the same call, or the same error.
+    genericCallTransaction (.obj kvs) = genericCallTransaction (.obj kvs') := by
+  have hf : ∀ l : List (String × Json),
+      (l.filter fun (_, v) => !v.isNull).filter (genericCallTransactionKeys.contains ·.1) =
+        (l.filter (genericCallTransactionKeys.contains ·.1)).filter fun (_, v) => !v.isNull := by
+    intro l
+    simp only [List.filter_filter, Bool.and_comm]
+  simp only [genericCallTransaction, fields, pure, Except.pure, bind, Except.bind, hf, h]
+
+/-- The value of a key in a list, kept by a filter that keeps that key and its value. -/
+private theorem lookup_filter {l : List (String × Json)} {k : String} {x : Json}
+    {p : String × Json → Bool} (hl : l.lookup k = some x) (hp : p (k, x) = true) :
+    (l.filter p).lookup k = some x := by
+  induction l with
+  | nil => simp at hl
+  | cons a t ih =>
+    obtain ⟨a, b⟩ := a
+    by_cases hk : k = a
+    · subst hk
+      simp only [List.lookup_cons_self, Option.some.injEq] at hl
+      subst hl
+      simp [hp]
+    · have hne : (k == a) = false := by simpa using hk
+      simp only [List.lookup, hne] at hl
+      by_cases hpa : p (a, b) = true
+      · simp [hpa, List.lookup, hne, ih hl]
+      · simp [hpa, ih hl]
+
+/-- A call with a nonce of `2^64` or more fails, as the schema types the nonce `uint64`. -/
+theorem genericCallTransaction_nonce_ge {kvs : Std.TreeMap.Raw String Json compare} {n : Nat}
+    -- The object gives the nonce `n`.
+    (hNonce : kvs.toList.lookup "nonce" = some (quantityJson n))
+    -- The nonce is `2^64` or more.
+    (hn : 2 ^ 64 ≤ n) :
+    -- Reading the call fails.
+    ∃ e, genericCallTransaction (.obj kvs) = .error e := by
+  have hLookup : (kvs.toList.filter fun a =>
+      decide (a.1 ∈ genericCallTransactionKeys) && !a.2.isNull).lookup "nonce" =
+        some (quantityJson n) :=
+    lookup_filter hNonce (by simp [genericCallTransactionKeys, quantityJson])
+  obtain ⟨e, hq⟩ : ∃ e, quantity "nonce" 64 (quantityJson n) = .error e := by
+    rw [quantity_eq, uint_quantityJson]
+    simp only [bind, Except.bind, Nat.not_lt.mpr hn, ite_false, reject_eq]
+    exact ⟨_, rfl⟩
+  simp only [genericCallTransaction, fields, pure, Except.pure, bind, Except.bind]
+  cases genericTransaction _ with
+  | error e => exact ⟨e, rfl⟩
+  | ok tx => exact ⟨e, by simp [hLookup, hq, Functor.map, Except.map]⟩
 
 /-- An account override that gives both `state` and `stateDiff` is rejected, even as `null`. -/
 theorem accountOverride_state_and_stateDiff {kvs : Std.TreeMap.Raw String Json compare}

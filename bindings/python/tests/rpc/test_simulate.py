@@ -696,13 +696,13 @@ def test_gap_time_at_uint64_bound() -> None:
 
 
 # A call of each kind with a large nonce, and the error that the request gets.
-# A set-code call holds its nonce in 64 bits, so its conversion refuses a nonce of 2^64.
-# Every other nonce reaches the rule of EIP-2681, which simulation answers as an internal error.
+# The schema of a call types the nonce `uint64`, so a nonce of 2^64 is an invalid parameter.
+# A nonce of 2^64 - 1 reaches the rule of EIP-2681, which simulation answers as an internal error.
 LARGE_NONCES = [
     pytest.param(
         4,
         2**64,
-        {"code": -32602, "message": "Invalid params: transaction: nonce: too large"},
+        {"code": -32602, "message": "Invalid params: nonce: above 2^64"},
         id="set-code-2^64",
     ),
     pytest.param(
@@ -717,10 +717,7 @@ LARGE_NONCES = [
     pytest.param(
         2,
         2**64,
-        {
-            "code": -32603,
-            "message": "Internal error: the nonce 18446744073709551616 is at least 2^64 - 1",
-        },
+        {"code": -32602, "message": "Invalid params: nonce: above 2^64"},
         id="fee-market-2^64",
     ),
 ]
@@ -728,13 +725,49 @@ LARGE_NONCES = [
 
 @pytest.mark.parametrize(("kind", "nonce", "error"), LARGE_NONCES)
 def test_large_call_nonce(kind: int, nonce: int, error: dict[str, Any]) -> None:
-    """A call that gives a nonce of 2^64 - 1 or more fails, by the width of its kind."""
+    """A call that gives a nonce of 2^64 - 1 or more fails, as its schema or EIP-2681 asks."""
     call: dict[str, Any] = {"type": hex(kind), "to": ADDRESS, "nonce": hex(nonce)}
     if kind == 4:
         call["authorizationList"] = []
     (text,) = replay_chain().serve([_request({"blockStateCalls": [{"calls": [call]}]})])
     assert text is not None
     assert json.loads(text)["error"] == error
+
+
+# Each number of a call with the bound of its type in the schema `GenericCallTransaction`.
+# https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L242-L318
+CALL_NUMBER_BOUNDS = [
+    ("gas", 64),
+    ("value", 256),
+    ("gasPrice", 256),
+    ("maxPriorityFeePerGas", 256),
+    ("maxFeePerGas", 256),
+    ("maxFeePerBlobGas", 256),
+]
+
+
+@pytest.mark.parametrize(("field", "bits"), CALL_NUMBER_BOUNDS)
+def test_call_number_above_its_type(field: str, bits: int) -> None:
+    """A number of a call at the bound of its type in the schema is an invalid parameter."""
+    call = {"to": ADDRESS, field: hex(2**bits)}
+    (text,) = replay_chain().serve([_request({"blockStateCalls": [{"calls": [call]}]})])
+    assert text is not None
+    assert json.loads(text)["error"] == {
+        "code": -32602,
+        "message": f"Invalid params: {field}: above 2^{bits}",
+    }
+
+
+# Keys that `GenericCallTransaction` does not name: `data`, an alias of the input elsewhere, is one.
+@pytest.mark.parametrize("key", ["unknownField", "data", "chainId", "blobs"])
+def test_call_ignores_a_field_outside_the_schema(key: str) -> None:
+    """The schema of a call allows other fields, so a call with one gets the answer without it."""
+    call = {"to": ADDRESS}
+    plain = _request({"blockStateCalls": [{"calls": [call]}]})
+    extra = _request({"blockStateCalls": [{"calls": [{**call, key: "0x1234"}]}]})
+    answers = answers_of([plain, extra])
+    assert "result" in answers[plain]
+    assert answers[extra] == answers[plain]
 
 
 @pytest.mark.parametrize(
