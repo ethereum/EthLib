@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1503 | 102 |
-| altair | 1523 | 104 |
-| bellatrix | 1532 | 104 |
-| shapella | 1543 | 104 |
-| dencun | 1555 | 104 |
-| pectra | 1582 | 104 |
-| fusaka | 1589 | 104 |
-| glamsterdam | 1703 | 113 |
+| phase0 | 1504 | 102 |
+| altair | 1524 | 104 |
+| bellatrix | 1533 | 104 |
+| shapella | 1544 | 104 |
+| dencun | 1556 | 104 |
+| pectra | 1583 | 104 |
+| fusaka | 1590 | 104 |
+| glamsterdam | 1704 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -6474,6 +6474,13 @@ Neither is the type of a block record, so the choice reads no block that is not 
 `decodeEra_versionAt` and `decodeEra_groupRecords` (`Consensus/Proofs/History/Era.lean`) state that the position a group records is that of the Version record right before its indices.
 `decodeEra_entry` states that every entry that marks no empty slot has its block.
 `decodeEra_emptySlot` states that every empty slot but the first slot of the era repeats the block root of the slot before it.
+
+When the preceding era is available, [Verifying era files](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md#verifying-era-files) also asks to check the first slot if empty.
+Call `checkEraBoundary` (`Consensus/History/Era.lean`) with two decoded groups from the same chain, even from separate files.
+It requires consecutive era numbers, a nonzero starting slot at the earlier state and a first entry in the later block index.
+If that entry marks an empty slot, both roots must read and agree (`checkEraBoundary_empty_iff`, `Consensus/Proofs/History/Era.lean`).
+After this check, every empty slot in the later group repeats the preceding root (`decodeEra_emptySlot_of_boundary`, same file).
+The check does not establish that the groups belong to the same chain.
 
 The [era document](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L52) says that each group is a full, independent era file, so groups can be split and combined.
 `decodeEra_append` and `decodeEra_concat_of_mapM` (`Consensus/Proofs/History/EraSplice.lean`) state that joining accepted files decodes to their groups, with the positions of each file moved by the byte sizes of the files before it.
