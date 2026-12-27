@@ -4056,7 +4056,10 @@ If no account lies between the two hashes of the request, the node must still se
 EthLib's reading is that a node may send that account after others too, since no MUST of the section forbids it.
 The function does so when the bytes allow it.
 [AccountRange (0x01)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#accountrange-0x01) says that the entire state, from the zero hash on, should go without a proof.
-So it does here, unless the state is empty.
+The proof is empty in that case when the state is nonempty (`accountRangeOfState_proof`, `Execution/Proofs/Network/SnapServing.lean`).
+In every other reply from a node with the requested state, the proof gives the path to the starting hash.
+If the node sends accounts, the proof also gives the path to the last one.
+Each node of those paths occurs once, and no other node occurs.
 EthLib chooses to keep the proof for an empty state: it is the root node of the empty trie.
 Without it, the answer would be the empty reply, which says that the node lacks the state.
 The function reads a whole state and builds its trie for each answer.

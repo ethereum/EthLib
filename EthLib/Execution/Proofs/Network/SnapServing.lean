@@ -334,6 +334,40 @@ theorem accountRangeOfState_ok (state : State)
     simp only [accountRangeOfState, hheld, ok_bind, ne_eq, other, not_false_eq_true, ↓reduceIte]
     exact ⟨_, rfl⟩
 
+/-- The proof of an AccountRange reply contains exactly the nodes of the required paths. -/
+theorem accountRangeOfState_proof {state : State} {root start limit : Hash32}
+    {stored sent : List (RangeEntry Item)} {responseBytes : Nat} {proof : List ByteArray}
+    -- The node holds the state of the requested root.
+    (hheld : stateRoot keccak256 state = .ok root)
+    -- These are all the accounts in hash order.
+    (hstored : accountsByHash state = .ok stored)
+    -- The reply gives the accounts and the proof.
+    (hanswer : accountRangeOfState state root start limit responseBytes = .ok (sent, proof)) :
+    -- The whole nonempty state from the zero hash needs no proof.
+    if start = Vector.replicate 32 0 ∧ sent = stored ∧ sent ≠ [] then proof = [] else
+      -- Otherwise prove the start and, when present, the last account sent.
+      let ends := start :: (sent.getLast?.map (·.hash)).toList
+      -- The paths use the full accounts of the state trie.
+      ∃ paths, (ends.mapM fun hash => getProof keccak256
+          { secured := false, data := stored.filterMap fun entry =>
+              (fullAccount entry.data).map fun value => (⟨entry.hash.toArray⟩, value) }
+          ⟨hash.toArray⟩) = .ok paths ∧
+        -- Each node on those paths occurs once.
+        proof = paths.flatten.eraseDups := by
+  simp only [accountRangeOfState, hheld, hstored, ok_bind, ne_eq, not_true_eq_false,
+    ↓reduceIte] at hanswer
+  split at hanswer
+  · rename_i full
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj hanswer)
+    rw [ite_eq_left full]
+  · rename_i part
+    obtain ⟨_, prepared, built⟩ := bind_ok_iff.mp hanswer
+    obtain ⟨paths, hp, built⟩ := bind_ok_iff.mp built
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj built)
+    rw [ite_eq_right part]
+    -- Reading each path from the prepared trie gives the same nodes as a fresh lookup.
+    exact ⟨paths, (mapM_congr fun _ _ => getProof_of_prepareProof prepared _).trans hp, rfl⟩
+
 /-! ## The requester -/
 
 /-- The requester accepts the answer of a node that has the state of the root.
