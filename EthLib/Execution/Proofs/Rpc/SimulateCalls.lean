@@ -291,7 +291,9 @@ theorem simulate_traceTransfers_of_first_calls {v : ChainView} {payload : Simula
 
 Suppose that no receipt log comes from `0xee…ee`.
 
-Then a block's traced answer less those logs, with the rest numbered again, is its untraced one. -/
+Then a block's traced answer less those logs, with the rest numbered again, is its untraced one.
+
+A whole simulation needs this only for its blocks before Glamsterdam. -/
 
 /-- The block with the logs from `0xee…ee` dropped from the simulated logs of each result. -/
 def SimulatedBlock.dropTransferLogs (b : SimulatedBlock) : SimulatedBlock :=
@@ -311,14 +313,14 @@ theorem callsJson_false_dropTransferLogs (b : SimulatedBlock) :
   simp [SimulatedBlock.dropTransferLogs, List.zip_map_right, List.zipIdx_map, Function.comp_def,
     callLogs, callResultJson]
 
-/-- Removing every log from `0xee…ee` recovers the receipts exactly when none use that address. -/
+/-- Filtering out `0xee…ee` yields the receipt logs of each call exactly when none is from it. -/
 theorem simulateBlock_filter_logs_iff {chain chain' : BlockChain} {base : RecentBlock}
     {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation : Bool}
     {budget budget' : Nat} {b : SimulatedBlock}
     -- The block simulates to `b`.
     (h : simulateBlock chain base fork number time request validation budget =
       .ok (chain', budget', b)) :
-    -- Filter the traced logs of each call separately, keeping the order of the calls.
+    -- Filtering the traced logs of each call gives its receipt logs, in the order of the calls.
     b.results.map (fun result => result.simulatedLogs.filter fun log =>
         log.address != Evm.SIMULATED_TRANSFER_ADDRESS) = b.record.receipts.map (·.2.logs) ↔
       -- No receipt contains a log from the address that tracing uses.
@@ -368,7 +370,9 @@ theorem simulateBlock_json_dropTransferLogs {chain chain' : BlockChain} {base : 
   rw [traced, callsJson_false_dropTransferLogs]
   rfl
 
-/-- A simulation without tracing agrees with a traced one filtered only before Glamsterdam. -/
+/-- A simulation without tracing agrees with a traced one filtered only before Glamsterdam.
+
+It assumes that no receipt log of a block before Glamsterdam comes from `0xee…ee`. -/
 theorem simulate_dropTransferLogs {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
     {choices : SimulateChoices}
     -- For each block returned by the simulation, including any gap block.

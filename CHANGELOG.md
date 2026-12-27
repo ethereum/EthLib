@@ -208,10 +208,10 @@ Not yet released.
   Existing theorem statements stay the same.
   Proofs that unfold `CallGood`, `CreateGood`, `FramesKeepCode` or `BodyApart` may also need to unfold `CallGoodOn`, `CreateGoodOn`, `FramesKeepCodeOn` or `BodyChecks`, respectively.
 
-- In Lean, the untraced answer of a simulation follows from the traced call logs even across Glamsterdam ([#7443](https://github.com/ethereum/EthLib/pull/7443)).
+- In Lean, the untraced answer of a whole simulation is its traced answer with the logs from `0xee…ee` dropped before Glamsterdam ([#7443](https://github.com/ethereum/EthLib/pull/7443)).
   `simulate_dropTransferLogs` (new, `Execution/Proofs/Rpc/SimulateCalls.lean`) removes logs from `0xee…ee` only before Glamsterdam, then numbers the remaining logs again.
-  Before that fork no receipt log may come from that address.
-  `simulateBlock_filter_logs_iff` (new, same file) shows that this condition is necessary and sufficient for the filter to recover a block's receipt logs.
+  It assumes that, before that fork, no receipt log comes from that address.
+  `simulateBlock_filter_logs_iff` (new, same file) shows that, at any fork, the filter recovers each call's receipt logs exactly when no receipt log comes from that address.
   No public statement changes.
 
 - In Lean, callers can derive both Gloas removals from the latest valid hash of an invalid reply, without supplying the first invalid root ([#7380](https://github.com/ethereum/EthLib/pull/7380)).
