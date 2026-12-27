@@ -75,6 +75,11 @@ Not yet released.
   `Store.Reachable.checkpoint_held` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) gives the block of each of a store's four checkpoints, and `Store.Reachable.finalized_known` now reads it.
   No existing public statement changes.
 
+- In Lean, at the end of an epoch the node queues the withdrawals of qualifying builder payments in increasing slot order.
+  `processBuilderPendingPayments_release_ordered` (new, `Consensus/Proofs/Transition/PaymentRelease.lean`) gives this order for the payments of the previous epoch that reach quorum.
+  `advanceSlot_release_ordered` (new, `Consensus/Proofs/Transition/PaymentReleaseChain.lean`) gives it for the whole slot step, which releases nothing inside an epoch.
+  Both take the same hypotheses as the release theorems without the order, which now follow from them.
+
 - In Lean, the anchored condition for a whole epoch needs an assumption on honest heads only until a call of the fast confirmation rule confirms a block of that epoch ([#7404](https://github.com/ethereum/EthLib/pull/7404), for [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   The confirmed block must be the block at the first slot of the epoch, or descend from it.
   From the call, or an earlier event, through the limit of its invariant, every up-to-date honest head then descends from that first block (`ConfirmedCalls.CallInvariant.covers_boundary`, new, `Consensus/Proofs/ForkChoice/AnchoredCall.lean`).
