@@ -11931,13 +11931,14 @@ Even without the hypothesis, the call does not complete with one gas less, unles
 A call completes with a gas limit exactly when `eth_call` answers data at that limit (`completes_iff`).
 
 EthLib lists each address and storage key that the call read or wrote, as the state tracker records them, a revert included.
-It leaves out an address without a storage key that the transaction accesses from the start.
-These addresses are the sender, the recipient or the created contract, the precompiles and, from Shapella, the beneficiary.
-The list keeps the authorities and the delegate of EIP-7702, and the contracts that the code of the call creates.
+It leaves out the sender, the recipient or the created contract, and the precompiles, when the call accesses no storage key of theirs.
+An address that the call accessed is in the list exactly when it has a storage key or is none of these (`mem_accessedList_iff`, `Proofs/Rpc/Estimate.lean`).
+The [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L129-L132) leaves out only these addresses, and forbids removing any other address that the transaction accesses because the transaction uses less gas without it.
+So the list keeps the beneficiary, which EIP-3651 makes warm from Shapella, although its entry only costs gas.
+It also keeps the authorities and the delegate of EIP-7702, and the contracts that the code of the call creates.
 EIP-2929 and EIP-7702 make these addresses warm, but they stay in the list.
-The [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L129-L149) leaves out only the sender, the recipient or the created contract, and the precompiles, and keeps every other address that the transaction accesses.
-Read literally, it keeps the beneficiary, which EIP-3651 makes warm from Shapella, so that its entry only costs gas.
-EthLib leaves it out until the source says which reading holds ([ethereum/execution-apis#1005](https://github.com/ethereum/execution-apis/issues/1005)).
+[ethereum/execution-apis#1005](https://github.com/ethereum/execution-apis/issues/1005) asks whether the text should also leave out the beneficiary and the authorities.
+Until the text changes, EthLib follows it as written.
 
 Before Berlin no transaction has an access list, so the source rejects the request; EthLib does so with code `-32000` once the call has run (`createAccessList_before_berlin`).
 A request that the call itself rejects keeps the error of the call.

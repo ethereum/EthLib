@@ -363,4 +363,28 @@ theorem callErrorMessage_eq_none {o : Transactions.CallOutput} :
   unfold callErrorMessage callAnswer
   rcases o.error with _ | (_ | _) <;> simp
 
+/-- An address is in the result of `eth_createAccessList` exactly when the method keeps it. -/
+theorem mem_accessedList_iff {s : CallSetup} {o : Transactions.CallOutput} {a : Base.Address} :
+    a ∈ (accessedList s o).map (·.account) ↔
+      -- The call read or wrote the address or its storage.
+      a ∈ accessedAddresses o ∧
+      -- It has a storage key, or it is none of the addresses left out without one.
+      ((accessedKeys o).getD a ∅ ≠ ∅ ∨ leftOutUnlessKeyed s a = false) := by
+  simp only [accessedList, List.mem_map, List.mem_filterMap, Std.ExtTreeSet.mem_toList]
+  constructor
+  · rintro ⟨x, ⟨b, hb, hx⟩, rfl⟩
+    split at hx
+    · cases hx
+    · cases hx
+      rename_i hKeep
+      refine ⟨hb, ?_⟩
+      by_cases hk : (accessedKeys o).getD b ∅ = ∅
+      · exact .inr (by simpa [Std.ExtTreeSet.isEmpty_toList, hk] using hKeep)
+      · exact .inl hk
+  · rintro ⟨ha, hKeep⟩
+    refine ⟨{ account := a, slots := ((accessedKeys o).getD a ∅).toList }, ⟨a, ha, ?_⟩, rfl⟩
+    rcases hKeep with hk | hk
+    · simp [Std.ExtTreeSet.isEmpty_toList, hk]
+    · simp [hk]
+
 end EthLib.Execution.Rpc

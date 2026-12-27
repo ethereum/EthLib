@@ -1941,6 +1941,26 @@ def test_type_zero_with_fee_fields() -> None:
     assert _call("eth_call", [{**request, "type": "0x0"}, "latest"]) == expected
 
 
+# Init code that reads the balance of the beneficiary, then stops: COINBASE BALANCE POP STOP.
+_READ_BENEFICIARY: Final = "0x41315000"
+
+
+def test_access_list_keeps_beneficiary() -> None:
+    """The access list keeps the beneficiary that the call reads, though EIP-3651 makes it warm."""
+    (block, result) = _results(
+        [
+            request_text("eth_getBlockByNumber", ["latest", False]),
+            request_text(
+                "eth_createAccessList", [{"from": _FROM, "input": _READ_BENEFICIARY}, "latest"]
+            ),
+        ]
+    )
+    beneficiary = as_object(block)["miner"]
+    # The head has withdrawals, so it is from Shanghai, where EIP-3651 warms the beneficiary.
+    assert "withdrawalsRoot" in as_object(block)
+    assert as_object(result)["accessList"] == [{"address": beneficiary, "storageKeys": []}]
+
+
 # A transaction of block 58 whose trace has an SLOAD or SSTORE step that fails.
 _FAILED_STORAGE_STEP: Final = "0x9117624aeba24b35fec724154870d2ebf04b6a06ce0cf1f8905875039a2b69d8"
 
