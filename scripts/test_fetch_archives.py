@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import urllib.error
 import zipfile
+from email.message import Message
 from pathlib import Path
 from typing import IO
 from unittest import mock
@@ -95,6 +96,67 @@ class Fetch(unittest.TestCase):
         data = tar_gz(MEMBERS)
         path = fetch.download(self.archive(data), self.cache)
         self.assertEqual(path.read_bytes(), data)
+
+    def test_busy_host_recovers_and_the_cache_keeps_the_file(self):
+        data = tar_gz(MEMBERS)
+        archive = self.archive(data)
+        busy = urllib.error.HTTPError(archive.url, 503, "Busy", Message(), io.BytesIO())
+        with (
+            mock.patch.object(
+                fetch.urllib.request, "urlopen", side_effect=[busy, io.BytesIO(data)]
+            ),
+            mock.patch.object(fetch.time, "sleep") as sleep,
+        ):
+            self.assertEqual(fetch.download(archive, self.cache).read_bytes(), data)
+            self.assertEqual(fetch.download(archive, self.cache).read_bytes(), data)
+        sleep.assert_called_once_with(1)
+        self.assertTrue(busy.closed)
+
+    def test_busy_host_exhausts_the_retries(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        errors = [
+            urllib.error.HTTPError(archive.url, 503, "Busy", Message(), io.BytesIO())
+            for _ in range(3)
+        ]
+        with (
+            mock.patch.object(fetch.urllib.request, "urlopen", side_effect=errors),
+            mock.patch.object(fetch.time, "sleep") as sleep,
+            self.assertRaises(urllib.error.HTTPError) as caught,
+        ):
+            fetch.download(archive, self.cache)
+        self.assertIs(caught.exception, errors[-1])
+        self.assertEqual(sleep.call_args_list, [mock.call(1), mock.call(2)])
+        self.assertEqual(list(self.cache.glob("*.gz")) + list(self.cache.glob("*.part")), [])
+
+    def test_other_status_or_retry_after_reaches_the_caller_at_once(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        later = Message()
+        later["Retry-After"] = "60"
+        for status, headers in [(404, Message()), (503, later)]:
+            error = urllib.error.HTTPError(
+                archive.url, status, "Unavailable", headers, io.BytesIO()
+            )
+            with (
+                mock.patch.object(fetch.urllib.request, "urlopen", side_effect=[error]),
+                mock.patch.object(fetch.time, "sleep") as sleep,
+                self.assertRaises(urllib.error.HTTPError) as caught,
+            ):
+                fetch.download(archive, self.cache)
+            self.assertIs(caught.exception, error)
+            sleep.assert_not_called()
+
+    def test_a_retry_still_checks_the_digest(self):
+        archive = self.archive(b"right")
+        busy = urllib.error.HTTPError(archive.url, 503, "Busy", Message(), io.BytesIO())
+        with (
+            mock.patch.object(
+                fetch.urllib.request, "urlopen", side_effect=[busy, io.BytesIO(b"wrong")]
+            ),
+            mock.patch.object(fetch.time, "sleep"),
+            self.assertRaises(fetch.ArchiveError),
+        ):
+            fetch.download(archive, self.cache)
+        self.assertEqual(list(self.cache.glob("*.gz")) + list(self.cache.glob("*.part")), [])
 
     def test_a_stalled_connection_fails_with_a_message(self):
         archive = self.archive(tar_gz(MEMBERS))
