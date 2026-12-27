@@ -679,6 +679,89 @@ theorem trieNodesAnswer_of_servesTrieNodes {held : Option TrieNodeSource}
     rw [← length_trieNodesWanted found]
     exact ((servesTrieNodes_of_some found nodes).mp served).1.length_le
 
+/-- Even a zero byte limit keeps the first node if there is one. -/
+theorem nodesUpToBytes_zero (nodes : List ByteArray) : nodesUpToBytes 0 nodes = nodes.take 1 := by
+  cases nodes <;> simp [nodesUpToBytes]
+
+/-- The cut keeps a prefix, with at least one node when any are wanted. -/
+private theorem nodesUpToBytes_prefix (limit : Nat) (nodes : List ByteArray) :
+    nodesUpToBytes limit nodes <+: nodes ∧ (nodes ≠ [] → nodesUpToBytes limit nodes ≠ []) := by
+  induction nodes generalizing limit with
+  | nil => exact ⟨List.prefix_refl _, id⟩
+  | cons node rest ih =>
+    rw [nodesUpToBytes]
+    refine ⟨(List.prefix_cons_inj node).mpr ?_, fun _ => List.cons_ne_nil _ _⟩
+    split
+    · exact List.nil_prefix
+    · exact (ih _).1
+
+/-- The reply follows the serving rule, even when a path past the byte limit is missing. -/
+theorem servesTrieNodes_trieNodesReply (held : Option TrieNodeSource) (groups : List PathGroup)
+    (limit : Nat) :
+    servesTrieNodes held groups (trieNodesReply held groups limit) = true := by
+  cases wanted? : held.bind (trieNodesWanted · groups) with
+  | none => simp [trieNodesReply, servesTrieNodes, wanted?]
+  | some wanted =>
+    obtain ⟨source, rfl, found⟩ := Option.bind_eq_some_iff.mp wanted?
+    apply (servesTrieNodes_of_some found _).mpr
+    simpa only [trieNodesReply, Option.bind_some, found] using nodesUpToBytes_prefix limit wanted
+
+/-- Exactly when a peer with every requested node sends them all. -/
+theorem trieNodesReply_eq_wanted_iff {source : TrieNodeSource} {groups : List PathGroup}
+    {wanted : List ByteArray} (limit : Nat)
+    -- Every requested path supplies its node.
+    (found : trieNodesWanted source groups = some wanted) :
+    -- The reply holds every node in request order.
+    trieNodesReply (some source) groups limit = wanted ↔
+      -- A single node always goes out.
+      wanted.length ≤ 1 ∨
+      -- With more nodes, all but the last must leave room for the last one.
+      (wanted.dropLast.map ByteArray.size).sum < limit := by
+  simp only [trieNodesReply, Option.bind_some, found]
+  clear found
+  induction wanted generalizing limit with
+  | nil => simp [nodesUpToBytes]
+  | cons node rest ih =>
+    cases rest with
+    | nil =>
+      simp only [nodesUpToBytes]
+      split <;> simp
+    | cons next more =>
+      rw [nodesUpToBytes]
+      simp only [List.length_cons, List.dropLast_cons_cons, List.map_cons, List.sum_cons,
+        List.cons.injEq, true_and]
+      split
+      · simp only [reduceCtorEq, false_iff]
+        omega
+      · rw [ih]
+        cases more with
+        | nil => simp; omega
+        | cons => simp only [List.length_cons]; omega
+
+/-- Only the last node of the reply can bring the total to a positive limit. -/
+theorem trieNodesReply_dropLast_sum_lt (held : Option TrieNodeSource) (groups : List PathGroup)
+    {limit : Nat} (positive : 0 < limit) :
+    ((trieNodesReply held groups limit).dropLast.map ByteArray.size).sum < limit := by
+  unfold trieNodesReply
+  split
+  · simpa using positive
+  · rename_i wanted found
+    clear found
+    induction wanted generalizing limit with
+    | nil => simpa [nodesUpToBytes] using positive
+    | cons node rest ih =>
+      rw [nodesUpToBytes]
+      split
+      · simpa using positive
+      · rename_i room
+        have below := ih (limit := limit - node.size) (by omega)
+        cases sent : nodesUpToBytes (limit - node.size) rest with
+        | nil => simpa using positive
+        | cons first more =>
+          rw [sent] at below
+          simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at below ⊢
+          omega
+
 /-! ## The storage ranges that a node sends -/
 
 /-- Ranges follow wanted ones exactly when they are empty, or a prefix of them.
