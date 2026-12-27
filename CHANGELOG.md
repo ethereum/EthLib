@@ -7883,7 +7883,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the call invariant of fast confirmation assumes less about justified checkpoints of the call's epoch (part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+- In Lean, the call invariant of fast confirmation assumes less about justified checkpoints of the call's epoch ([#7408](https://github.com/ethereum/EthLib/pull/7408), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `EarlyJustifiedReadsSource` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) now covers only justified epochs before the target's, and drops the clause that the checkpoint is not the target.
   `MemberObligations` includes it, so each theorem that takes the obligations of a call assumes less.
   To supply it from the old form, pass the epoch bound as `UInt64.le_of_lt` and derive the dropped clause from the strict bound.
