@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, after fresh starts and accepted steps that pass unchanged bytes, `handshake_agree_of_start` proves agreement through the first ServerHello ([#????](https://github.com/ethereum/EthLib/pull/????)).
+- In Lean, after fresh starts and accepted steps that pass unchanged bytes, `handshake_agree_of_start` proves agreement through the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   Both endpoints save the same suite, group, ECDHE secret, hello transcript and three handshake secret fields.
   Its retry branch keeps both negotiated states empty, and it covers no second ClientHello or later completion.
   It does not equate whole `secrets` values because the server has passed `serverBoundary` and stores a longer transcript.
