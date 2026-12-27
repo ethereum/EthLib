@@ -86,22 +86,26 @@ A file that is not a valid era file has the code of its fault. -/
 def decodeEraExport (args : PyValue) : Result PyValue :=
   pyExport decodeEraOf args
 
-/-- Whether two groups of the same chain pass the check at the first slot of the later era. -/
+/-- Whether two groups of the same chain pass the check at the first slot of the later era.
+
+An absent group has code 0. -/
 def checkEraBoundaryOf (args : String × Option PyValue × ByteArray × ByteArray × Nat × Nat) :
     Result Bool := do
-  let (name, replacements, previous, current, i, j) := args
+  let (name, replacements, previous, current, previousIndex, currentIndex) := args
   let preset ← presetOf name
   let config ← configWithValue name replacements
   -- A file can hold several groups in any order.
-  let before ← toResult "era file rejected" (decodeEra preset config previous)
-  let some earlier := before[i]? | rejectArgument none "previous group index out of range"
-  let after ← toResult "era file rejected" (decodeEra preset config current)
-  let some later := after[j]? | rejectArgument none "current group index out of range"
+  let previousGroups ← toResult "era file rejected" (decodeEra preset config previous)
+  let some earlier := previousGroups[previousIndex]?
+    | rejectArgument none "previous group index out of range"
+  let currentGroups ← toResult "era file rejected" (decodeEra preset config current)
+  let some later := currentGroups[currentIndex]?
+    | rejectArgument none "current group index out of range"
   return checkEraBoundary earlier later
 
 /-- Check two groups by their zero-based positions in their files.
 
-An absent group has code 0.
+An argument of the wrong shape, an unknown name, or an absent group has code 0.
 
 A rejected file has the code of its fault. -/
 @[export eth_era_check_boundary]

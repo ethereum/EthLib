@@ -16093,7 +16093,7 @@
       {"constructor": "eraRoot", "code": 19}]}],
    "error_class": "EraError",
    "docstring":
-   "Whether two groups of the same chain pass the check at the first slot of the later era."},
+   "Whether two groups of the same chain pass the check at the first slot of the later era.\n\nAn absent group has code 0."},
   {"summary":
    "The bytes a Snappy block decompresses to, or why it is not a valid block.",
    "signature": "(block: bytes) -> bytes",
