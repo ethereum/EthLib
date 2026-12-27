@@ -50,16 +50,19 @@ Not yet released.
   Both requests use the same lookup and current epoch.
   The walk adds the two counts after applying the limit to each.
   No existing statement changes.
+
 - In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when the reply of a node with the requested state is every eligible account up to the limit hash, then the first eligible one past it ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
   An eligible account is one at or above the starting hash.
   This holds exactly when there are no eligible accounts up to the limit hash, or they have fewer bytes than the byte limit.
   `accountsUpToBytes_eq_self_iff` (new, same file) states when the cut at the byte limit keeps every account.
   `accountRangeWanted_of_some` (`Execution/Proofs/Network/Snap.lean`) is now public.
+  No existing statement changes.
 
 - In Lean, an answer by the rule of GetBlockAccessLists keeps its entries up to its end or the first absent list ([#7427](https://github.com/ethereum/EthLib/pull/7427)).
   `length_listsBeforeGap_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) counts them, and `catchUp` moves over that many blocks (`catchUp_count_of_servesAccessLists`, new, same file).
   The number is the smaller of the answer length and the number of requested blocks before the first unavailable list.
   Both theorems assume that no available list of a requested block is the empty string itself.
+  No existing statement changes.
 
 - In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
   Take a matching root and every account present.
