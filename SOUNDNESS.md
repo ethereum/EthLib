@@ -1526,7 +1526,13 @@ Against replay, it also assumes that the random of the verifying endpoint is fre
 These are computational assumptions, and no theorem here states them.
 No theorem proves handshake unforgeability or secrecy: that both endpoints saw one transcript, or that the traffic secrets stay secret.
 `completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal key schedule secrets.
-That is only the fact that the key schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
+That is only the fact that the key schedule is a function of those inputs.
+`negotiated_agree_of_start` (`Networking/Proofs/Quic/Tls/Agreement.lean`) proves that, unless the server answers with a HelloRetryRequest, the ECDHE secrets agree right after the first ServerHello.
+After fresh starts, the client's step on the server's first message holds the suite, group and ECDHE secret that the server negotiated.
+The proof rests on the X25519 and P-256 computations (`sharedSecret_agree_of_localShares`, same file), with no assumption that the secrets agree.
+After a HelloRetryRequest neither side has negotiated yet, and no theorem covers the second ClientHello.
+The theorem models each side reading the other's bytes unchanged; it says nothing about an active attacker.
+No theorem carries this agreement to a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
