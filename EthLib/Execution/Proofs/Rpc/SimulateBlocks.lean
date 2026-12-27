@@ -326,7 +326,8 @@ private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {vali
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
       simulateBlock t.chain base fork n time {} validation t.precompileCode t.budget =
         .ok (chain, budget, blk) →
-      Q ⟨chain, budget, n, time, t.blocks ++ [blk], t.precompileCode⟩)
+      Q { chain, budget, number := n, time, blocks := t.blocks ++ [blk],
+          precompileCode := t.precompileCode })
     -- Take the number before the gap, and the time of each gap block.
     (N : Nat) (T : Nat → Nat) :
     -- Take `g` gap blocks and a step `s` that has `Q` and the number `N`.
@@ -375,14 +376,15 @@ private theorem simulateNextBlock_invariant {config : ChainConfig} {base : Recen
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
       simulateBlock t.chain base fork n time {} validation t.precompileCode t.budget =
         .ok (chain, budget, blk) →
-      Q ⟨chain, budget, n, time, t.blocks ++ [blk], t.precompileCode⟩)
+      Q { chain, budget, number := n, time, blocks := t.blocks ++ [blk],
+          precompileCode := t.precompileCode })
     -- The planned block keeps `Q` after a step with `Q` at the number of `s` plus the gap.
     (plannedStep : ∀ (t : SimulateStep) chain budget blk, Q t → t.number = s.number + b.gap →
       simulateBlock t.chain base fork b.number b.time b.request validation t.precompileCode
         t.budget =
         .ok (chain, budget, blk) →
-      Q ⟨chain, budget, b.number, b.time, t.blocks ++ [blk],
-        t.precompileCode || setsPrecompileCode b.request.stateOverrides⟩)
+      Q { chain, budget, number := b.number, time := b.time, blocks := t.blocks ++ [blk],
+          precompileCode := t.precompileCode || setsPrecompileCode b.request.stateOverrides })
     -- The step `s` has `Q`.
     (hs : Q s)
     -- The next step from `s` with the planned block `b` at `fork` gives `s'`.
@@ -439,7 +441,8 @@ private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : R
     (hBlk : simulateBlock t.chain base fork n time request validation precompileCode t.budget =
       .ok (chain, budget, blk)) :
     -- The step `u` adds `blk` to the blocks of `t`.
-    let u : SimulateStep := ⟨chain, budget, n, time, t.blocks ++ [blk], code⟩
+    let u : SimulateStep :=
+      { chain, budget, number := n, time, blocks := t.blocks ++ [blk], precompileCode := code }
     -- The number of `u` is `N0` plus the count of its blocks.
     u.number = N0 + u.blocks.length ∧
       -- The block at index `i`, from 0, has the number `N0 + i + 1`.
