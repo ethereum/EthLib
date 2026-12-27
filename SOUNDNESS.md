@@ -8508,8 +8508,9 @@ No theorem derives from the network model that the slot is inside the lookahead 
 Within one store at one fork, equal dependent roots stand in for that common state.
 The shuffling dependent root of an epoch is the root of the last block at or before one slot.
 That slot, the dependent slot, is the one before the lookahead of the epoch starts, or slot 0 when the lookahead starts at slot 0.
+The fork choice specification defines both in [`get_shuffling_dependent_root`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#L899-L921), which [Gloas](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/fork-choice.md#L1030-L1041) starts from the pending node of the block.
 `MIN_SEED_LOOKAHEAD` is one epoch in the [mainnet](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/mainnet/phase0.yaml#L36) and [minimal](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/minimal/phase0.yaml#L36) presets.
-With that lookahead, the Beacon API gives the same root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L19-L27) defines it.
+With that lookahead, the Beacon API gives the same root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L10-L27) defines it.
 A validator client compares it to tell whether those duties still hold after another block.
 This match is by inspection: the answer of the API (`dutiesResponse_ptc_root`, `Consensus/Proofs/BeaconApi/Duties.lean`) reads a state, and no theorem equates it with the root that a store finds.
 Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
@@ -8521,7 +8522,7 @@ The message is for the current slot, and the state of its block is at that slot.
 That state holds the public key of the signer as the key of the validator.
 The call of the handler then succeeds and records the votes.
 From Gloas a store that the handlers build holds votes for each of its blocks (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
-A store finds no such root when the dependent slot is before the slot of the anchor block.
+By inspection, a store finds no such root when the dependent slot is before the slot of the anchor block.
 `Execution.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes the two blocks from the stores of two honest nodes with one anchor.
 Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
 The slot must be in the lookahead of the second state, and not before its previous epoch.

@@ -12,13 +12,13 @@ import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 /-!
 # Proofs: one shuffling dependent root fixes the payload committees of an epoch
 
-The dependent root of an epoch is the root of the last block before its lookahead starts.
-
-When the lookahead starts at slot 0, it is the root of the block at slot 0.
+The dependent root of an epoch is the root of its last block before its lookahead, or at slot 0.
 
 Two blocks of one store with that root run on from one state, at or after that start.
 
-So the states after them give a slot of the epoch the same payload timeliness committee.
+From Gloas, the states after them give a slot of the epoch the same payload timeliness committee.
+
+The slot must be in the lookahead of the second state, and not before its previous epoch.
 
 The two blocks can also be in the stores of two honest nodes, unless those stores collide on a hash.
 -/

@@ -20,7 +20,7 @@ Not yet released.
   `Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment_of_dependentRoot` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that the handler accepts a member's message for a block of another branch.
   The member signs under the state of its duty, and the state of the block holds its public key.
   The call then succeeds and records the votes at the positions of the member.
-  `Store.ForwardReachableWith.relation_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) gives the state that a held block runs on from, for any relation that slots and blocks keep: the state of the dependent block, advanced to the start of the lookahead if it is earlier.
+  At every fork, `Store.ForwardReachableWith.relation_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) gives the state that a held block runs on from, for any relation that slots and blocks keep: the state of the dependent block, advanced to the start of the lookahead if it is earlier.
   Two blocks with one dependent root share that state.
   No existing statement changes.
 
