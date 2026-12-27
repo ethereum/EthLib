@@ -707,7 +707,7 @@ private theorem blocksByHeadFrom_add (lookup : Root → Option ResponseBlock) (s
 theorem serveBlocksByHead_append_iff {config : Config} {lookup : Root → Option ResponseBlock}
     {currentEpoch : Epoch} {request next : BeaconBlocksByHeadRequest} {start : Slot}
     {first second : List ResponseBlock} {last : ResponseBlock}
-    -- Both requests use the same window of slots.
+    -- The epochs of block requests start at this slot.
     (window : blockRequestWindowStart (preset := preset) config fork currentEpoch = .ok start)
     -- The node serves the first request.
     (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
@@ -716,7 +716,7 @@ theorem serveBlocksByHead_append_iff {config : Config} {lookup : Root → Option
     (ends : first.getLast? = some last)
     -- The second request starts at its parent root.
     (resume : next.beaconRoot = last.parentRoot)
-    -- The node serves the second request from the same blocks.
+    -- The node serves the second request from the same blocks, in the same epoch.
     (continued : serveBlocksByHead (preset := preset) config fork lookup currentEpoch next =
       .ok second) :
     -- A single walk with the sum of the two capped counts gives exactly the two answers.

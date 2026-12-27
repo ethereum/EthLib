@@ -6111,9 +6111,10 @@ The lookup stands for the blocks that the node would serve, so the rule that cli
 
 A client can ask next for the parent of the last block it received.
 A fresh request gives no child slot, so EthLib omits that comparison for the first block.
-`serveBlocksByHead_append_iff` compares the two answers with one walk from the original root, for the same lookup and window.
+`serveBlocksByHead_append_iff` compares the two answers with one walk from the original root, for the same lookup and current epoch.
 The walk uses the sum of the two counts after the node caps each one.
 It gives the two answers in order exactly when the second is empty or its first slot is below the last slot of the first.
+The condition always holds when every held parent lies below its child, as for blocks that pass the state transition.
 The sum can exceed the limit of one request.
 
 ### Serving payload envelopes by range
