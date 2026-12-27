@@ -66,8 +66,7 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
     -- The frame runs the code of the recipient, or of the delegate that this code names.
     refine run.result_of (fun _ => run.codeOk) fun delegate _ hdel => ?_
     -- Before Pectra, no code names a delegate.
-    have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
-    simp only [hnot, ↓reduceIte, reduceCtorEq] at hdel
+    exact absurd (delegateOf_eq_some hdel).1 (Nat.not_le.mpr hp)
 
 /-- A message call, failed or not, keeps or raises a nonce above 0 and never marks that account. -/
 theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]

@@ -129,7 +129,9 @@ theorem accessDelegation_of_routes_meter {Meter : Type} [GasMeter Meter]
     -- The account at the address holds the code `calleeCode`.
     (hcode : evm.state.getCode (evm.state.getAccount address).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
-    (hroute : Routes fork evm.state calleeCode route) :
+    (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome → precompileOverDelegation evm.message.txEnv address = false) :
     -- The access fails from Glamsterdam when the gas is short, and otherwise follows the route.
     accessDelegation evm address known =
       -- From Glamsterdam, a delegate fails it when the gas cannot cover the known and route prices.
@@ -145,9 +147,10 @@ theorem accessDelegation_of_routes_meter {Meter : Type} [GasMeter Meter]
           { evm with
             state := routeState evm.state route, substate := routeSub evm.substate route }) := by
   rcases route with _ | ⟨d, dCode⟩
-  · have hdel : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+  · have hdel : delegateOf evm.message.txEnv address calleeCode = none := by
+      unfold delegateOf
       split
-      · exact hroute ‹_›
+      · exact hroute (by simp_all)
       · rfl
     simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel,
       Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
@@ -155,7 +158,8 @@ theorem accessDelegation_of_routes_meter {Meter : Type} [GasMeter Meter]
   · obtain ⟨hpec, hdel, hdcode⟩ := hroute
     -- A delegation exists only from Pectra, so the access of EIP-2929 is priced.
     have hfork : Fork.berlin ≤ fork := Nat.le_trans (by decide) hpec
-    have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = some d := by
+    have hdel' : delegateOf evm.message.txEnv address calleeCode = some d := by
+      rw [delegateOf_of_not_precompileOverDelegation (follow rfl)]
       simp [hpec, hdel]
     simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel',
       Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
@@ -176,7 +180,9 @@ theorem accessDelegation_of_routes
     -- The account at the address holds the code `calleeCode`.
     (hcode : evm.state.getCode (evm.state.getAccount address).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
-    (hroute : Routes fork evm.state calleeCode route) :
+    (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome → precompileOverDelegation evm.message.txEnv address = false) :
     -- The access fails from Glamsterdam when the gas is short, and otherwise follows the route.
     accessDelegation evm address known =
       -- From Glamsterdam, a delegate fails it when the gas cannot cover the known and route prices.
@@ -192,7 +198,7 @@ theorem accessDelegation_of_routes
           { evm with
             state := routeState evm.state route, substate := routeSub evm.substate route }) :=
   -- The gas left of one counter is the counter itself.
-  accessDelegation_of_routes_meter hcode hroute
+  accessDelegation_of_routes_meter hcode hroute follow
 
 /-! ## The step of a call along a route -/
 
@@ -210,6 +216,9 @@ theorem callStep_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The call pays `cb` for the access to the address.
     (hcb : callBaseCost fork
       (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) = cb)
@@ -260,7 +269,8 @@ theorem callStep_of_routes
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   have hacc : ∀ e : Evm fork Nat, e.state = evm.state.recordAccountRead (toAddressMasked a) →
       e.substate.accessedAddresses = evm.substate.accessedAddresses.insert (toAddressMasked a) →
-      e.gas = evm.gas → ¬ (fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost) →
+      e.gas = evm.gas → e.message = evm.message →
+      ¬ (fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost) →
       accessDelegation e (toAddressMasked a) (cb + growth.cost) =
         if fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost + dc then .error .outOfGas
         else .ok
@@ -268,9 +278,9 @@ theorem callStep_of_routes
             { e with
               state := routeState e.state route
               substate := routeSub e.substate route }) := by
-    intro e hs hsub hg hk1
+    intro e hs hsub hg hm hk1
     rw [accessDelegation_of_routes (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead), hsub, hdc, hg]
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow), hsub, hdc, hg]
     rcases route with _ | ⟨d, dCode⟩
     · simp only [routeCost] at hdc
       subst hdc
@@ -325,8 +335,9 @@ theorem callStep_of_routes
   · simp only [hk1]
     rfl
   simp only [hk1, ↓reduceIte, pure, Except.pure]
-  rw [hacc _ ?_ ?_ ?_ hk1]
+  rw [hacc _ ?_ ?_ ?_ ?_ hk1]
   rotate_left
+  · rfl
   · rfl
   · rfl
   · rfl
@@ -410,6 +421,9 @@ theorem callStep_child_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The depth of the message, one more than that of the frame, is at most `STACK_DEPTH_LIMIT`.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to the address, the route and the growth of memory.
@@ -451,7 +465,7 @@ theorem callStep_child_of_routes
           0 caller)
         -- The caller resumes when the message ends, with `o` and `osz` as its output range.
         (resumeCall fork caller 0 o osz)) := by
-  obtain ⟨stack, hstack, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
+  obtain ⟨stack, hstack, h⟩ := callStep_of_routes hfork hst hcode hroute follow rfl rfl rfl
   refine ⟨stack, hstack, ?_⟩
   simp only at h ⊢
   generalize callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) =
@@ -538,6 +552,9 @@ theorem callKindRoute
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route leads from that code to the code that runs, and covers calls with no delegation.
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at `to`.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked to) = false)
     -- The depth of the message, one more than that of the frame, is at most `STACK_DEPTH_LIMIT`.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to `to`, the price of the route, and the growth of memory.
@@ -586,7 +603,8 @@ theorem callKindRoute
   apply HoareOn.of_child
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, -⟩
   subst hm hg hs hss hmem
-  obtain ⟨stack, hstack, hstep⟩ := callStep_child_of_routes hfork hst hcode hroute hdepth hgas
+  obtain ⟨stack, hstack, hstep⟩ :=
+    callStep_child_of_routes hfork hst hcode hroute follow hdepth hgas
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
     (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun, hstep]
   refine ⟨hrun', _, _, _, rfl, by unfold CallSends; and_intros <;> rfl, ?_⟩

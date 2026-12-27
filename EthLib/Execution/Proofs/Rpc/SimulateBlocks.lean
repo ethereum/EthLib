@@ -60,10 +60,10 @@ theorem simulatedHash_of_hash {fork : Fork} {slot : Bool} {header : Header fork}
 /-- A simulated block unfolded into its parent, its header, its hash and the chain after it. -/
 private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
     -- Take the number, the time, the gas budgets, the request, the mode and the block.
-    {number time budget budget' : Nat} {request : BlockStateCall} {validation : Bool}
+    {number time budget budget' : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
     {b : SimulatedBlock}
     -- Simulating the block on `chain` succeeds with the chain `chain'`, the budget left and `b`.
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b)) :
     -- The chain ends with a block `parent`.
     ∃ parent parentHash, chain.recent.getLast? = some parent ∧
@@ -104,8 +104,8 @@ private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlo
 /-- A simulated block has an excess blob gas below `2^64`, which its parent gives it. -/
 private theorem simulateBlock_excess_lt {chain chain' : BlockChain} {base parent : RecentBlock}
     {fork : Fork} {number time budget budget' : Nat} {request : BlockStateCall}
-    {validation : Bool} {b : SimulatedBlock}
-    (h : simulateBlock chain base fork number time request validation budget =
+    {validation precompileCode : Bool} {b : SimulatedBlock}
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b))
     (hParent : chain.recent.getLast? = some parent) :
     childExcessBlobGas chain.config fork parent.header number time < 2 ^ 64 := by
@@ -117,20 +117,21 @@ private theorem simulateBlock_excess_lt {chain chain' : BlockChain} {base parent
 
 No header holds such an excess. -/
 theorem simulateBlock_eq_error_of_excess {chain : BlockChain} {base parent : RecentBlock}
-    {fork : Fork} {number time budget : Nat} {request : BlockStateCall} {validation : Bool}
+    {fork : Fork} {number time budget : Nat} {request : BlockStateCall}
+    {validation precompileCode : Bool}
     (hParent : chain.recent.getLast? = some parent)
     (big : 2 ^ 64 ≤ childExcessBlobGas chain.config fork parent.header number time) :
-    simulateBlock chain base fork number time request validation budget =
+    simulateBlock chain base fork number time request validation precompileCode budget =
       .error (callInternalError "the excess blob gas is 2^64 or more") := by
   simp [simulateBlock, hParent, ensure, Nat.not_lt.mpr big, bind, Except.bind]
 
 /-- A simulated block follows the last block of its chain, at the number that it is given. -/
 theorem simulateBlock_links {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
     -- Take the number, the time, the gas budgets, the request, the mode and the block.
-    {number time budget budget' : Nat} {request : BlockStateCall} {validation : Bool}
+    {number time budget budget' : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
     {b : SimulatedBlock}
     -- Simulating the block on `chain` succeeds with the chain `chain'`, the budget left and `b`.
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b)) :
     -- The chain ends with a block `parent`.
     (∃ parent, chain.recent.getLast? = some parent ∧
@@ -154,9 +155,9 @@ theorem simulateBlock_links {chain chain' : BlockChain} {base : RecentBlock} {fo
 theorem simulateBlock_slotNumber_of_not_slot {chain chain' : BlockChain} {base : RecentBlock}
     -- Take the fork, the number, the time, the gas budgets, the request, the mode and the block.
     {fork : Fork} {number time budget budget' : Nat} {request : BlockStateCall}
-    {validation : Bool} {b : SimulatedBlock}
+    {validation precompileCode : Bool} {b : SimulatedBlock}
     -- Simulating the block on `chain` succeeds with the chain `chain'`, the budget left and `b`.
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b))
     -- The block has no slot.
     (hSlot : b.slot = false) :
@@ -170,8 +171,9 @@ theorem simulateBlock_slotNumber_of_not_slot {chain chain' : BlockChain} {base :
 
 /-- Without validation, a simulated block whose base fee is not overridden has a base fee of 0. -/
 theorem simulateBlock_baseFee {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
-    {number time budget budget' : Nat} {request : BlockStateCall} {b : SimulatedBlock}
-    (h : simulateBlock chain base fork number time request false budget =
+    {number time budget budget' : Nat} {request : BlockStateCall} {precompileCode : Bool}
+    {b : SimulatedBlock}
+    (h : simulateBlock chain base fork number time request false precompileCode budget =
       .ok (chain', budget', b))
     (hNone : request.blockOverrides.baseFeePerGas = none) (hLondon : .london ≤ b.record.fork) :
     b.record.block.header.baseFeePerGas hLondon = 0 := by
@@ -183,9 +185,9 @@ theorem simulateBlock_baseFee {chain chain' : BlockChain} {base : RecentBlock} {
 theorem simulateBlock_environment_baseFee {chain chain' : BlockChain} {base : RecentBlock}
     -- Take the fork, the number, the time, the gas budgets, the request and the block.
     {fork : Fork} {number time budget budget' : Nat} {request : BlockStateCall}
-    {b : SimulatedBlock}
+    {precompileCode : Bool} {b : SimulatedBlock}
     -- Simulating the block without validation succeeds with the chain `chain'` and `b`.
-    (h : simulateBlock chain base fork number time request false budget =
+    (h : simulateBlock chain base fork number time request false precompileCode budget =
       .ok (chain', budget', b))
     -- The request does not override the base fee.
     (hNone : request.blockOverrides.baseFeePerGas = none)
@@ -201,9 +203,9 @@ theorem simulateBlock_environment_baseFee {chain chain' : BlockChain} {base : Re
 
 /-- A block simulated without calls has no transactions. -/
 theorem simulateBlock_transactions {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
-    {number time budget budget' : Nat} {request : BlockStateCall} {validation : Bool}
+    {number time budget budget' : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
     {b : SimulatedBlock}
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b))
     (hCalls : request.calls = []) : b.record.block.transactions = [] := by
   simp only [simulateBlock] at h
@@ -322,8 +324,10 @@ private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {vali
     (Q : SimulateStep → Prop)
     -- An empty block simulated at the next number after a step with `Q` keeps `Q`.
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
-      simulateBlock t.chain base fork n time {} validation t.budget = .ok (chain, budget, blk) →
-      Q ⟨chain, budget, n, time, t.blocks ++ [blk]⟩)
+      simulateBlock t.chain base fork n time {} validation t.precompileCode t.budget =
+        .ok (chain, budget, blk) →
+      Q { chain, budget, number := n, time, blocks := t.blocks ++ [blk],
+          precompileCode := t.precompileCode })
     -- Take the number before the gap, and the time of each gap block.
     (N : Nat) (T : Nat → Nat) :
     -- Take `g` gap blocks and a step `s` that has `Q` and the number `N`.
@@ -334,8 +338,8 @@ private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {vali
           let some fork := config.activeFork number time
             | throw (callInternalError "no fork for the block")
           let (chain, budget, block) ←
-            simulateBlock s.chain base fork number time {} validation s.budget
-          return ({ chain, budget, number, time, blocks := s.blocks ++ [block] } :
+            simulateBlock s.chain base fork number time {} validation s.precompileCode s.budget
+          return ({ s with chain, budget, number, time, blocks := s.blocks ++ [block] } :
             SimulateStep)) = .ok s' →
       -- The step `s'` has `Q`.
       Q s' ∧
@@ -370,13 +374,17 @@ private theorem simulateNextBlock_invariant {config : ChainConfig} {base : Recen
     {b : PlannedBlock} {fork : Fork}
     -- An empty block simulated at the next number after a step with `Q` keeps `Q`.
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
-      simulateBlock t.chain base fork n time {} validation t.budget = .ok (chain, budget, blk) →
-      Q ⟨chain, budget, n, time, t.blocks ++ [blk]⟩)
+      simulateBlock t.chain base fork n time {} validation t.precompileCode t.budget =
+        .ok (chain, budget, blk) →
+      Q { chain, budget, number := n, time, blocks := t.blocks ++ [blk],
+          precompileCode := t.precompileCode })
     -- The planned block keeps `Q` after a step with `Q` at the number of `s` plus the gap.
     (plannedStep : ∀ (t : SimulateStep) chain budget blk, Q t → t.number = s.number + b.gap →
-      simulateBlock t.chain base fork b.number b.time b.request validation t.budget =
+      simulateBlock t.chain base fork b.number b.time b.request validation t.precompileCode
+        t.budget =
         .ok (chain, budget, blk) →
-      Q ⟨chain, budget, b.number, b.time, t.blocks ++ [blk]⟩)
+      Q { chain, budget, number := b.number, time := b.time, blocks := t.blocks ++ [blk],
+          precompileCode := t.precompileCode || setsPrecompileCode b.request.stateOverrides })
     -- The step `s` has `Q`.
     (hs : Q s)
     -- The next step from `s` with the planned block `b` at `fork` gives `s'`.
@@ -406,8 +414,8 @@ private theorem simulateNextBlock_number {config : ChainConfig} {base : RecentBl
 /-- The links of the blocks so far after a base block, kept when one more block is simulated. -/
 private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : RecentBlock}
     -- The fork, number, time and request of the new block, the mode, and what it gives.
-    {fork : Fork} {n time : Nat} {request : BlockStateCall} {validation : Bool}
-    {chain : BlockChain} {budget : Nat} {blk : SimulatedBlock}
+    {fork : Fork} {n time : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
+    {chain : BlockChain} {budget : Nat} {blk : SimulatedBlock} {code : Bool}
     -- The step `t` holds the links of its blocks after a base block of number `N0` and hash `H0`.
     (hQ :
       -- The number of `t` is `N0` plus the count of its blocks.
@@ -430,10 +438,11 @@ private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : R
     -- The new block has the number after that of `t`.
     (hn : n = t.number + 1)
     -- Simulating it on the chain of `t` succeeds with `chain`, `budget` and the block `blk`.
-    (hBlk : simulateBlock t.chain base fork n time request validation t.budget =
+    (hBlk : simulateBlock t.chain base fork n time request validation precompileCode t.budget =
       .ok (chain, budget, blk)) :
     -- The step `u` adds `blk` to the blocks of `t`.
-    let u : SimulateStep := ⟨chain, budget, n, time, t.blocks ++ [blk]⟩
+    let u : SimulateStep :=
+      { chain, budget, number := n, time, blocks := t.blocks ++ [blk], precompileCode := code }
     -- The number of `u` is `N0` plus the count of its blocks.
     u.number = N0 + u.blocks.length ∧
       -- The block at index `i`, from 0, has the number `N0 + i + 1`.
@@ -571,7 +580,7 @@ theorem simulateBlocks_links {v : ChainView}
         have := (List.findFinIdx?_eq_some_iff.mp hi).1
         simpa using this
       have hStart : Q ⟨v.chainAt i i.2, choices.gasCap, plan.base.block.header.number,
-          plan.base.block.header.timestamp.toNat, []⟩ := by
+          plan.base.block.header.timestamp.toNat, [], false⟩ := by
         refine ⟨rfl, fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ hb => by simp at hb,
           fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ hb => absurd hb List.not_mem_nil,
           ⟨v.canonical[i].recent, ?_, ?_⟩, fun _ hb => absurd hb List.not_mem_nil⟩
@@ -635,12 +644,12 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
     (h : v.simulateBlocks payload p choices = .ok blocks)
     -- Each block simulated from any base block with an empty request, as a gap block is, has it.
     (gap : ∀ plan, v.planSimulate payload p choices = .ok plan →
-      ∀ base chain fork number time budget chain' budget' b, simulateBlock chain base fork
-        number time {} payload.validation budget = .ok (chain', budget', b) → P b)
+      ∀ base chain fork number time code budget chain' budget' b, simulateBlock chain base fork
+        number time {} payload.validation code budget = .ok (chain', budget', b) → P b)
     -- Each block of the plan, simulated from any base block at its fork with its request, has it.
     (planned : ∀ plan, v.planSimulate payload p choices = .ok plan → ∀ x ∈ plan.blocks,
-      ∀ base chain budget chain' budget' b, simulateBlock chain base x.2 x.1.number
-        x.1.time x.1.request payload.validation budget = .ok (chain', budget', b) → P b) :
+      ∀ base chain code budget chain' budget' b, simulateBlock chain base x.2 x.1.number
+        x.1.time x.1.request payload.validation code budget = .ok (chain', budget', b) → P b) :
     -- Each block of `blocks` has the property.
     ∀ b ∈ blocks, P b := by
   simp only [ChainView.simulateBlocks] at h
@@ -674,13 +683,13 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
         · exact hu c hc
         · rw [List.mem_singleton] at hc
           subst hc
-          exact gap plan hPlan _ _ _ _ _ _ _ _ _ hBlk
+          exact gap plan hPlan _ _ _ _ _ _ _ _ _ _ hBlk
       · intro u chain budget blk hu _ hBlk c hc
         rcases List.mem_append.mp hc with hc | hc
         · exact hu c hc
         · rw [List.mem_singleton] at hc
           subst hc
-          exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ _ hBlk
+          exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ _ _ hBlk
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- With validation off, every block whose base fee is not overridden has a base fee of 0. -/
@@ -702,10 +711,10 @@ theorem simulateBlocks_baseFee {v : ChainView} {payload : SimulatePayload} {p : 
       ∀ hLondon : .london ≤ b.record.fork, b.record.block.header.baseFeePerGas hLondon = 0 := by
   -- A caller shows the hypothesis for a gap block: no planned block has its number.
   refine simulateBlocks_forall _ h ?_ ?_
-  · intro _ _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
+  · intro _ _ _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
     rw [hOff] at hBlk
     exact simulateBlock_baseFee hBlk rfl hLondon
-  · intro plan' hPlan' x hx _ _ _ _ _ _ hBlk hNone hLondon
+  · intro plan' hPlan' x hx _ _ _ _ _ _ _ hBlk hNone hLondon
     rw [hPlan, Except.ok.injEq] at hPlan'
     subst hPlan'
     have hNum := (simulateBlock_links hBlk).2.2.1
@@ -718,21 +727,21 @@ Each block runs on some chain, with the validation of the payload. -/
 theorem simulateBlocks_mem_exists {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
     {choices : SimulateChoices} {blocks : List SimulatedBlock}
     (h : v.simulateBlocks payload p choices = .ok blocks) :
-    ∀ b ∈ blocks, ∃ chain base number time request budget chain' budget',
-      simulateBlock chain base b.record.fork number time request payload.validation budget =
+    ∀ b ∈ blocks, ∃ chain base number time request code budget chain' budget',
+      simulateBlock chain base b.record.fork number time request payload.validation code budget =
         .ok (chain', budget', b) := by
-  have step : ∀ chain base fork number time request budget chain' budget' b,
-      simulateBlock chain base fork number time request payload.validation budget =
+  have step : ∀ chain base fork number time request code budget chain' budget' b,
+      simulateBlock chain base fork number time request payload.validation code budget =
         .ok (chain', budget', b) →
-      ∃ chain base number time request budget chain' budget',
-        simulateBlock chain base b.record.fork number time request payload.validation budget =
-          .ok (chain', budget', b) := by
-    intro _ _ _ _ _ _ _ _ _ _ hBlk
+      ∃ chain base number time request code budget chain' budget',
+        simulateBlock chain base b.record.fork number time request payload.validation code
+          budget = .ok (chain', budget', b) := by
+    intro _ _ _ _ _ _ _ _ _ _ _ hBlk
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, -⟩ := simulateBlock_spec hBlk
-    exact ⟨_, _, _, _, _, _, _, _, hBlk⟩
+    exact ⟨_, _, _, _, _, _, _, _, _, hBlk⟩
   exact simulateBlocks_forall _ h
-    (fun _ _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ hBlk)
-    fun _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ hBlk
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ _ hBlk)
+    fun _ _ _ _ _ _ _ _ _ _ _ hBlk => step _ _ _ _ _ _ _ _ _ _ _ hBlk
 
 /-- Each block of a simulation, gap blocks included, is from Glamsterdam or has no transactions.
 
@@ -744,9 +753,9 @@ theorem simulateBlocks_glamsterdam_le_or_nil {v : ChainView} {payload : Simulate
     ∀ blocks, v.simulateBlocks payload p choices = .ok blocks →
       ∀ b ∈ blocks, .glamsterdam ≤ b.record.fork ∨ b.record.block.transactions = [] := by
   intro blocks h
-  refine simulateBlocks_forall _ h (fun _ _ _ _ _ _ _ _ _ _ _ hBlk =>
+  refine simulateBlocks_forall _ h (fun _ _ _ _ _ _ _ _ _ _ _ _ hBlk =>
     .inr (simulateBlock_transactions hBlk rfl)) ?_
-  intro plan hPlan x hx _ _ _ _ _ _ hBlk
+  intro plan hPlan x hx _ _ _ _ _ _ _ hBlk
   rcases hCalls plan hPlan x hx with hFork | hNil
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, -⟩ := simulateBlock_spec hBlk
     exact .inl hFork
@@ -1057,17 +1066,36 @@ private theorem checkInclusion_some_ok {fork : Fork} {chainId : UInt64}
     rw [validateTransaction_sender_of_lt_glamsterdam (Nat.lt_of_not_le hg) _ default]
     exact mapError_ok_iff.mp hv
 
+/-- The flag of precompiles over delegations leaves the check of inclusion unchanged. -/
+private theorem checkInclusion_precompilesOverDelegations {fork : Fork} {chainId : UInt64}
+    {env : Evm.BlockEnvironment fork} {used : BlockGas} {state : State.TransactionState}
+    {tx : Transaction} {known : Option Address} (overDelegations : Bool) :
+    checkInclusion chainId env used state tx known
+        { totalGasCap := true, precompilesOverDelegations := overDelegations } =
+      checkInclusion chainId env used state tx known { totalGasCap := true } :=
+  rfl
+
+/-- Lifting the cap at `2^32 - 1` leaves a run with precompiles over delegations unchanged. -/
+private theorem processTransaction_totalGasCap_overDelegations {fork : Fork}
+    {env : Evm.BlockEnvironment fork} {block : State.BlockState} {included : Included}
+    {tx : Transaction} {precompiles : Address → Option Address} (overDelegations : Bool) :
+    processTransaction env block included tx precompiles
+        { totalGasCap := true, precompilesOverDelegations := overDelegations } =
+      processTransaction env block included tx precompiles
+        { precompilesOverDelegations := overDelegations } :=
+  rfl
+
 /-- A step of a simulated body keeps its execution gas and its state gas within the gas limit. -/
 private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnvironment fork}
     -- Take the index, the outputs before and after, the transaction, its sender and the overrides.
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction} {sender : Address}
-    {overrides : BodyOverrides}
+    {overrides : BodyOverrides} {overDelegations : Bool}
     -- The step has the sender `sender` given.
     (hs : overrides.senders index = some sender)
     -- It keeps each precompile.
     (hp : overrides.precompiles = some)
-    -- It lifts only the cap on the gas limit of a transaction.
-    (hl : overrides.lifted = { totalGasCap := true })
+    -- It lifts only the gas limit cap of a transaction, and may run precompiles over delegations.
+    (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := overDelegations })
     -- The gas limit of its transaction is at most `2^32 - 1`.
     (hGas : tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
     -- The execution gas before the step is at most the gas limit of the block.
@@ -1083,10 +1111,11 @@ private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnv
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   have hIncluded := txRun.includedOk
   -- The simulation gives the sender, and lifts only the cap on gas, which the transaction meets.
-  rw [hs, hl, checkInclusion_totalGasCap hGas] at hIncluded
+  rw [hs, hl, checkInclusion_precompilesOverDelegations, checkInclusion_totalGasCap hGas]
+    at hIncluded
   have hRun := txRun.outOk
   -- The simulation lifts only the cap on gas, and keeps each precompile.
-  rw [hl, hp, processTransaction_totalGasCap] at hRun
+  rw [hl, hp, processTransaction_totalGasCap_overDelegations] at hRun
   obtain ⟨hValid, hBlock⟩ := checkInclusion_some_ok hIncluded
   obtain ⟨hFits, hStateFits, -⟩ := checkBlockGas_ok_iff.mp hBlock
   -- The gas counts after the run are those before it, with those of the run added.
@@ -1112,10 +1141,18 @@ Each transaction has its sender given, and has a gas limit of at most `2^32 - 1`
 The body keeps each precompile and lifts only the cap on gas. -/
 private theorem applyTransactions_simulated_gas {fork : Fork} {env : Evm.BlockEnvironment fork}
     {body : BodyState} {txs : List Transaction} {overrides : BodyOverrides}
-    {out : BodyOutput fork} (hs : ∀ i < txs.length, ∃ sender, overrides.senders i = some sender)
-    (hp : overrides.precompiles = some) (hl : overrides.lifted = { totalGasCap := true })
+    {out : BodyOutput fork} {overDelegations : Bool}
+    -- Each transaction has its sender given.
+    (hs : ∀ i < txs.length, ∃ sender, overrides.senders i = some sender)
+    -- The body keeps each precompile.
+    (hp : overrides.precompiles = some)
+    -- It lifts only the cap on gas, and may run precompiles over delegations.
+    (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := overDelegations })
+    -- Each gas limit is at most `2^32 - 1`.
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
+    -- The transactions run in the body to `out`.
     (h : applyTransactions env body txs overrides = .ok out) :
+    -- The execution gas and the state gas of `out` are within the gas limit.
     out.gas.execution ≤ env.gasLimit ∧ out.gas.state ≤ env.gasLimit := by
   rw [applyTransactions_unfold] at h
   refine foldlM_ok_invariant_of_mem (fun before : BodyOutput fork =>
@@ -1133,9 +1170,9 @@ private theorem applyTransactions_simulated_gas {fork : Fork} {env : Evm.BlockEn
 private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : RecentBlock}
     -- Take the fork, the number, the time, the gas budgets, the calls and the block.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
-    {b : SimulatedBlock}
+    {precompileCode : Bool} {b : SimulatedBlock}
     -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
-    (h : simulateBlock chain base fork number time { calls } true budget =
+    (h : simulateBlock chain base fork number time { calls } true precompileCode budget =
       .ok (chain', budget', b)) :
     -- There are a parent, its hash, the filled calls with their senders, a result and a hash.
     ∃ (parent : RecentBlock) (parentHash : Hash32) (filled : List (Transaction × Address))
@@ -1147,10 +1184,12 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
       -- With the senders, all precompiles and only the gas cap lifted, the body gives `result`.
       --
       -- BLOCKHASH reads `parentHash` for the parent where it differs from the hash of its header.
+      --
+      -- After a block set code at a precompile address, a precompile runs over a delegation.
       runBody chain ⟨simulatedHeader chain.config fork base parent parentHash number time {} true,
           filled.map (·.1), [], fun _ => []⟩
         { senders := ((filled.map (·.2))[·]?), precompiles := some,
-          lifted := { totalGasCap := true }
+          lifted := { totalGasCap := true, precompilesOverDelegations := precompileCode }
           parentHash := if decide (.glamsterdam ≤ base.fork) = true ∨ parent.fork < .glamsterdam
             then none else some parentHash } = .ok result ∧
       -- The block `b` holds the filled header, the calls, `hash`, the result and the senders.
@@ -1210,9 +1249,9 @@ Its calls must then be signed. -/
 theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : RecentBlock}
     -- Take the fork, number, time, gas budgets, calls, the block and its signed form.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
-    {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
+    {precompileCode : Bool} {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
     -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
-    (h : simulateBlock chain base fork number time { calls } true budget =
+    (h : simulateBlock chain base fork number time { calls } true precompileCode budget =
       .ok (chain', budget', b))
     -- The parent must be the last block of the chain.
     (hParent : chain.recent.getLast? = some parent)
@@ -1317,7 +1356,9 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
     -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
-    (h : simulateBlock chain base fork number time { calls } true budget =
+    --
+    -- No earlier block of the request set code at a precompile address.
+    (h : simulateBlock chain base fork number time { calls } true false budget =
       .ok (chain', budget', b))
     -- The fork must be the active fork at the number and time of the block.
     (hFork : chain.config.activeFork b.record.block.header.number
@@ -1436,10 +1477,14 @@ This holds only after a parent with the hash of a real header.
 theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : RecentBlock}
     -- Take the fork, number, time, gas budgets, calls, the block and its signed form.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
-    {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
+    {precompileCode : Bool} {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
     -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
-    (h : simulateBlock chain base fork number time { calls } true budget =
+    (h : simulateBlock chain base fork number time { calls } true precompileCode budget =
       .ok (chain', budget', b))
+    -- No earlier block of the request set code at a precompile address.
+    --
+    -- After one did, a precompile runs over a delegation there, which a block never does.
+    (hNoPrecompileCode : precompileCode = false)
     -- The fork must be the active fork at the number and time of the block.
     (hFork : chain.config.activeFork b.record.block.header.number
       b.record.block.header.timestamp.toNat = some b.record.fork)
@@ -1483,6 +1528,7 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
         -- The transition fails there as `s` has code, by EIP-3607, which the simulation skips.
         stateTransition chain (b.withTransactions txs root) false =
           .error (.invalidTransaction i (.senderNotEoa s)) := by
+  subst hNoPrecompileCode
   have hCheck := checkBlock_simulateBlock h hParent hSlot hLondon hParentFork hParis hNumber hTime
     hTimeBits hGasLimit hUnsigned hGas hSize
   -- The block with those transactions has the gas used, roots and logs Bloom of the simulated one.
@@ -1638,19 +1684,20 @@ section Replay
 /-- One accepted call of a block appends the transaction it ran, and charges the gas it used.
 
 The call runs from the sender that it names, or from the zero address. -/
-private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {validation : Bool}
+private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork}
+    {validation precompileCode : Bool}
     {precompiles : Address → Option Address} {before after : BodyOutput fork}
     {filled out : List (Transaction × Address)} {budget remaining : Nat}
     {call : GenericTransaction} {index : Nat}
     -- The call fills, runs and is charged, with the output, the pairs and the budget after it.
-    (ok : fillCall env validation precompiles (before, filled, budget) (call, index) =
-      .ok (after, out, remaining)) :
+    (ok : fillCall env validation precompileCode precompiles (before, filled, budget)
+      (call, index) = .ok (after, out, remaining)) :
     -- One pair of a transaction and the sender of the call is appended.
     ∃ tx, out = filled ++ [(tx, call.sender.getD (Vector.replicate 20 0))] ∧
       -- That transaction, from that sender, runs under the hash guard to the output after.
       applyTransactionWith hashGuardedBody env index before tx
         { senders := fun _ => some (call.sender.getD (Vector.replicate 20 0)), precompiles
-          lifted := simulateLifted validation } = .ok after ∧
+          lifted := simulateLifted validation precompileCode } = .ok after ∧
       -- The budget falls by exactly the gas that the receipts gain.
       remaining + after.cumulativeGasUsed = budget + before.cumulativeGasUsed := by
   unfold fillCall at ok
@@ -1661,7 +1708,7 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
         let tx ← tx?
         let ran ← (applyTransactionWith hashGuardedBody env index before tx
           { senders := fun _ => some sender, precompiles
-            lifted := simulateLifted validation }).mapError simulateBlockError
+            lifted := simulateLifted validation precompileCode }).mapError simulateBlockError
         ensure (ran.cumulativeGasUsed - before.cumulativeGasUsed ≤ budget)
           (clientLimitExceeded.toRpcError (some "gas budget exceeded"))
         return (ran, filled ++ [(tx, sender)],
@@ -1669,7 +1716,8 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
         .ok (after, out, remaining) →
       ∃ tx, out = filled ++ [(tx, sender)] ∧
         applyTransactionWith hashGuardedBody env index before tx
-          { senders := fun _ => some sender, precompiles, lifted := simulateLifted validation } =
+          { senders := fun _ => some sender, precompiles,
+            lifted := simulateLifted validation precompileCode } =
           .ok after ∧
         remaining + after.cumulativeGasUsed = budget + before.cumulativeGasUsed := by
     intro tx? sender h
@@ -1690,26 +1738,29 @@ private theorem fillCall_step {fork : Fork} {env : Evm.BlockEnvironment fork} {v
 
 Then all the pairs replay, and the budget plus the gas of the receipts keeps its value. -/
 private theorem fillCall_foldlM_replay {fork : Fork} {env : Evm.BlockEnvironment fork}
-    {validation : Bool} {precompiles : Address → Option Address} {initial : BodyOutput fork}
+    {validation precompileCode : Bool} {precompiles : Address → Option Address}
+    {initial : BodyOutput fork}
     {total : Nat} (calls : List GenericTransaction) (index : Nat) (before : BodyOutput fork)
     (front : List (Transaction × Address)) (budget : Nat)
     (final : BodyOutput fork × List (Transaction × Address) × Nat)
     -- The earlier pairs replay from `initial` to the output `before`.
     (replayed : front.zipIdx.foldlM (fun before entry =>
         applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
-          { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
+          { senders := fun _ => some entry.1.2, precompiles,
+            lifted := simulateLifted validation precompileCode })
         initial = .ok before)
     -- The next call is at the position after the earlier pairs.
     (frontLength : front.length = index)
     -- The budget plus the gas of the receipts is `total`.
     (balance : budget + before.cumulativeGasUsed = total)
     -- Filling the calls from there succeeds with `final`.
-    (ran : (calls.zipIdx index).foldlM (fillCall env validation precompiles)
+    (ran : (calls.zipIdx index).foldlM (fillCall env validation precompileCode precompiles)
       (before, front, budget) = .ok final) :
     -- All the pairs replay from `initial` to the final output.
     final.2.1.zipIdx.foldlM (fun before entry =>
         applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
-          { senders := fun _ => some entry.1.2, precompiles, lifted := simulateLifted validation })
+          { senders := fun _ => some entry.1.2, precompiles,
+            lifted := simulateLifted validation precompileCode })
         initial = .ok final.1 ∧
       -- The budget left plus the final gas of the receipts is still `total`.
       final.2.2 + final.1.cumulativeGasUsed = total := by
@@ -1726,7 +1777,7 @@ private theorem fillCall_foldlM_replay {fork : Fork} {env : Evm.BlockEnvironment
         (front ++ [(tx, call.sender.getD (Vector.replicate 20 0))]).zipIdx.foldlM
           (fun before entry => applyTransactionWith hashGuardedBody env entry.2 before entry.1.1
             { senders := fun _ => some entry.1.2, precompiles
-              lifted := simulateLifted validation })
+              lifted := simulateLifted validation precompileCode })
           initial = .ok after := by
       simp only [List.zipIdx_append, List.foldlM_append, replayed, Nat.zero_add, frontLength,
         List.zipIdx_cons, List.zipIdx_nil, List.foldlM_cons, List.foldlM_nil, bind, Except.bind,
@@ -1754,17 +1805,20 @@ private theorem applyTransactionWith_congr_overrides {fork : Fork}
 /-- The calls of a block, once filled, run as a body under the hash guard.
 
 The budget falls by exactly the gas of the receipts of that run. -/
-theorem fillCalls_replay {fork : Fork} {env : Evm.BlockEnvironment fork} {validation : Bool}
+theorem fillCalls_replay {fork : Fork} {env : Evm.BlockEnvironment fork}
+    {validation precompileCode : Bool}
     {precompiles : Address → Option Address} {body : BodyState} {budget remaining : Nat}
     {calls : List GenericTransaction} {filled : List (Transaction × Address)}
     -- Filling the calls succeeds with the pairs `filled` and the budget left `remaining`.
-    (ok : fillCalls env validation precompiles body budget calls = .ok (filled, remaining)) :
+    (ok : fillCalls env validation precompileCode precompiles body budget calls =
+      .ok (filled, remaining)) :
     -- Some output ends the run of the filled transactions.
     ∃ out : BodyOutput fork,
       -- They run from `body`, each from its filled sender, with the overrides of the block run.
       applyTransactionsWith hashGuardedBody env body (filled.map (·.1))
-        { senders := ((filled.map (·.2))[·]?), precompiles, lifted := simulateLifted validation
-          enforceItemCap := validation } = .ok out ∧
+        { senders := ((filled.map (·.2))[·]?), precompiles,
+          lifted := simulateLifted validation precompileCode, enforceItemCap := validation } =
+          .ok out ∧
       -- The budget left plus the gas of the receipts of `out` is the budget before the calls.
       remaining + out.cumulativeGasUsed = budget := by
   unfold fillCalls at ok
@@ -1797,7 +1851,7 @@ By EIP-2681, the notes of the method ("Nonce limit") end the simulation on such 
 A call that names no sender runs from the zero address. -/
 theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment fork}
     -- Take the validation choice and the moves of precompiles.
-    {validation : Bool} {precompiles : Address → Option Address}
+    {validation precompileCode : Bool} {precompiles : Address → Option Address}
     -- Take the output of the block so far, the filled pairs and the gas budget left.
     {before : BodyOutput fork} {filled : List (Transaction × Address)} {budget : Nat}
     -- Take the call, its index and a result.
@@ -1807,7 +1861,8 @@ theorem fillCall_ne_ok_of_nonce_eq_max {fork : Fork} {env : Evm.BlockEnvironment
     (hnonce : ((State.TransactionState.ofBlock before.block).getAccount
         (call.sender.getD (Vector.replicate 20 0))).nonce = State.MAX_NONCE) :
     -- The call gives no result.
-    fillCall env validation precompiles (before, filled, budget) (call, index) ≠ .ok result := by
+    fillCall env validation precompileCode precompiles (before, filled, budget) (call, index) ≠
+      .ok result := by
   obtain ⟨after, out, remaining⟩ := result
   intro ok
   -- The call ran as a transaction from that sender, so it passed the check of inclusion.
@@ -1850,8 +1905,10 @@ def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p :
     let some fork := v.config.activeFork number time
       | throw (callInternalError "no fork for the block")
     let (chain, budget, block) ←
-      simulateBlock s.chain v.canonical[k].recent fork number time {} payload.validation s.budget
-    return ({ chain, budget, number, time, blocks := s.blocks ++ [block] } : SimulateStep)).toOption
+      simulateBlock s.chain v.canonical[k].recent fork number time {} payload.validation
+        s.precompileCode s.budget
+    return ({ s with chain, budget, number, time, blocks := s.blocks ++ [block] } :
+      SimulateStep)).toOption
   -- Prepare the block on the resulting chain, including overrides and system calls.
   let chain := t.chain
   let parent ← chain.recent.getLast?
@@ -1875,7 +1932,7 @@ def ChainView.simulateCallState (v : ChainView) (payload : SimulatePayload) (p :
   --
   -- It need not succeed.
   let before ← ((b.request.calls.zipIdx.take j).foldlM
-    (fillCall env payload.validation (simulatedPrecompiles overrides))
+    (fillCall env payload.validation t.precompileCode (simulatedPrecompiles overrides))
     ({ body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
        transactionResults := [] }, [], t.budget)).toOption
   return State.TransactionState.ofBlock before.1.block

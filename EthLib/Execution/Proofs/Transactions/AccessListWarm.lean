@@ -96,7 +96,7 @@ theorem mem_accessedAddresses_and_warm_of_warmAtFirstFrame
     -- The frame can be a nested call or a caller that resumes after a revert.
     (reach : RunReaches fork Meter start reached)
     -- The address starts warm or joins during preparation.
-    {address : Address} (mem : WarmAtFirstFrame fork chainId message.target state
+    {address : Address} (mem : WarmAtFirstFrame fork chainId message.txEnv message.target state
       substate.accessedAddresses (GasMeter.start message.gas message.reservoir : Meter)
       paid auths address) :
     -- The frame still holds the address and prices its access as warm.
@@ -410,7 +410,10 @@ theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
       -- The authorizations start from the state after the purchase.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok bought →
       -- Every starting address, recovered authority and resolved delegate stays warm.
-      (∀ a, WarmAtFirstFrame fork env.chainId.toNat tx.to bought
+      (∀ a, WarmAtFirstFrame fork env.chainId.toNat
+        { origin := included.sender, gasPrice := included.gasPrice,
+          blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+          precompilesOverDelegations := lifted.precompilesOverDelegations } tx.to bought
         (startAccessedAddresses fork env.coinbase included.sender target tx)
         (GasMeter.start (allocateGas fork tx included.intrinsicGas lifted).execution
           (allocateGas fork tx included.intrinsicGas lifted).reservoir : Meter)
@@ -443,7 +446,8 @@ theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
     intro Meter _ _ s r start run
     refine runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles
       lifted authorize authorizes ?_ start run
-    intro message state target first ht bought recipient _ gas reservoir prepared s r initial runs
+    intro message state target first ht bought recipient _ gas reservoir txEnv prepared s r initial
+      runs
     -- Every step is reached from the first frame, even after a nested call reverts.
     have step : ∀ (evm : Evm fork Meter) result s (entry : BurnStart fork Meter),
         (entry = .call first.message first.state first.substate first.meter ∨
@@ -451,7 +455,7 @@ theorem processTransactionWith_inv_of_warmAtFirstFrame (inv : σ → Prop)
         RunReaches fork Meter entry evm → inv s → inv (f (.step evm result) s) := by
       intro evm result s entry starts reach
       refine keeps evm result s target state ht bought fun a mem => ?_
-      rw [← recipient, ← gas, ← reservoir] at mem
+      rw [← recipient, ← gas, ← reservoir, ← txEnv] at mem
       exact mem_accessedAddresses_and_warm_of_warmAtFirstFrame prepared starts reach mem
     exact runs.elim
       (processMessageWith_inv_of_reaches inv f (fun _ _ _ => step _ _ _ _ (.inl rfl))

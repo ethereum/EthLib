@@ -78,7 +78,8 @@ theorem callStep_child
           ⟨toAddressMasked a, calleeCode, false, 0⟩ callGas.subCall 0 caller)
         -- The caller resumes with the output range, and refills no state gas.
         (resumeCall fork caller 0 o osz)) := by
-  obtain ⟨stack, hstack, h⟩ := callStep_child_of_routes (route := none) hfork hst hcode hdel hdepth
+  obtain ⟨stack, hstack, h⟩ :=
+    callStep_child_of_routes (route := none) hfork hst hcode hdel nofun hdepth
     (by simpa only [routeCost, Nat.add_zero] using hgas)
   exact ⟨stack, hstack, h⟩
 
@@ -218,6 +219,9 @@ theorem callStep_value_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access, the route, any new account, the price of the value and memory.
@@ -263,12 +267,12 @@ theorem callStep_value_of_routes
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hroute hgas hdepth hstatic hbal ⊢
+  simp only at hcode hroute follow hgas hdepth hstatic hbal ⊢
   -- The call reads the address, then follows the route to the code that it runs.
   have hacc := fun known (e : Evm fork Nat)
-      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) (hm : e.message = message) =>
     accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead)
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow)
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hv' : ¬v = 0#256 := hv
   have hbal' : ¬(state.getAccount message.currentTarget).balance < v := by
@@ -397,7 +401,7 @@ theorem callStep_value
         -- The caller resumes with the output range, and refills no state gas.
         (resumeCall fork caller 0 o osz)) := by
   obtain ⟨stack, hstack, h⟩ := callStep_value_of_routes (route := none) hfork hst hv hstatic hbal
-    hcode hdel hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
+    hcode hdel nofun hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
   exact ⟨stack, hstack, h⟩
 
 /-- From Berlin, CALL with a value along a route that the balance or depth limit stops pushes 0. -/
@@ -420,6 +424,9 @@ theorem callStep_value_skip_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The gas covers the access, the route, any new account, the price of the value and memory.
     (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
@@ -464,12 +471,12 @@ theorem callStep_value_skip_of_routes
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hroute hgas hstatic hskip ⊢
+  simp only at hcode hroute follow hgas hstatic hskip ⊢
   -- The call reads the address, then follows the route to the code that it runs.
   have hacc := fun known (e : Evm fork Nat)
-      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) (hm : e.message = message) =>
     accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead)
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow)
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hv' : ¬v = 0#256 := hv
   have hlen : rest.length ≠ STACK_LIMIT := by simp at hl; omega
@@ -605,7 +612,7 @@ theorem callStep_value_skip
       after.substate = { evm.substate with
         accessedAddresses := evm.substate.accessedAddresses.insert (toAddressMasked a) } := by
   simpa only [routeCost, routeState, routeSub, Nat.add_zero] using
-    callStep_value_skip_of_routes (route := none) hfork hst hv hstatic hskip hcode hdel
+    callStep_value_skip_of_routes (route := none) hfork hst hv hstatic hskip hcode hdel nofun
       (by simpa only [routeCost, Nat.add_zero] using hgas)
 
 /-- The step of CALLCODE with any value, 0 included, sends a message along a route. -/
@@ -623,6 +630,9 @@ theorem callStep_callcode_value_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access, the route, the price of the value and memory, but no new account.
@@ -668,12 +678,12 @@ theorem callStep_callcode_value_of_routes
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hroute hgas hdepth hbal ⊢
+  simp only at hcode hroute follow hgas hdepth hbal ⊢
   -- The call reads the address, then follows the route to the code that it runs.
   have hacc := fun known (e : Evm fork Nat)
-      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) (hm : e.message = message) =>
     accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead)
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow)
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hbal' : ¬(state.getAccount message.currentTarget).balance < v := by
     simpa [BitVec.lt_def, BitVec.le_def] using hbal
@@ -749,7 +759,7 @@ theorem callStep_callcode_value
         -- The caller resumes with the output range, and refills no state gas.
         (resumeCall fork caller 0 o osz)) := by
   obtain ⟨stack, hstack, h⟩ := callStep_callcode_value_of_routes (route := none) hfork hst hbal
-    hcode hdel hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
+    hcode hdel nofun hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
   exact ⟨stack, hstack, h⟩
 
 /-- From Berlin, CALLCODE along a route that the balance or the depth limit stops pushes 0. -/
@@ -768,6 +778,9 @@ theorem callStep_callcode_value_skip_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The gas covers the access, the route, the price of the value and the growth of memory.
     (hgas : (callBaseCost fork (AccessKind.of (toAddressMasked a) evm.substate.accessedAddresses) +
           routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
@@ -811,12 +824,12 @@ theorem callStep_callcode_value_skip_of_routes
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hroute hgas hskip ⊢
+  simp only at hcode hroute follow hgas hskip ⊢
   -- The call reads the address, then follows the route to the code that it runs.
   have hacc := fun known (e : Evm fork Nat)
-      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) (hm : e.message = message) =>
     accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead)
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow)
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hlen : rest.length ≠ STACK_LIMIT := by simp at hl; omega
   -- CALLCODE pays in one charge at every fork, and refills no state gas, since it pays none.
@@ -897,7 +910,7 @@ theorem callStep_callcode_value_skip
       after.substate = { evm.substate with
         accessedAddresses := evm.substate.accessedAddresses.insert (toAddressMasked a) } := by
   simpa only [routeCost, routeState, routeSub, Nat.add_zero] using
-    callStep_callcode_value_skip_of_routes (route := none) hfork hst hskip hcode hdel
+    callStep_callcode_value_skip_of_routes (route := none) hfork hst hskip hcode hdel nofun
       (by simpa only [routeCost, Nat.add_zero] using hgas)
 
 /-- From Berlin, CALL with any value along a route fails below its price before the message. -/
@@ -913,6 +926,9 @@ theorem callStep_value_fails_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The gas is below the price of the call before the gas it passes on.
     (hgas : evm.gas <
       -- That price is the access to the address.
@@ -929,12 +945,12 @@ theorem callStep_value_fails_of_routes
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hroute hgas ⊢
+  simp only at hcode hroute follow hgas ⊢
   -- The call reads the address, then follows the route to the code that it runs.
   have hacc := fun known (e : Evm fork Nat)
-      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) (hm : e.message = message) =>
     accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead)
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow)
   generalize hD : routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route =
     D at hgas
   by_cases hng : fork ≥ .glamsterdam
@@ -1032,7 +1048,7 @@ theorem callStep_value_fails
     -- The step fails, or halts the frame with an error.
     StepFails (callStep .call evm) := by
   simpa only [routeCost, Nat.add_zero] using
-    callStep_value_fails_of_routes (route := none) hfork hst hcode hdel
+    callStep_value_fails_of_routes (route := none) hfork hst hcode hdel nofun
       (by simpa only [routeCost, Nat.add_zero] using hgas)
 
 /-- From Berlin, CALLCODE with any value along a route fails below its price before the message. -/
@@ -1048,6 +1064,9 @@ theorem callStep_callcode_value_fails_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false)
     -- The gas is below the price of the call before the gas it passes on.
     (hgas : evm.gas <
       -- That price is the access to the address.
@@ -1063,12 +1082,12 @@ theorem callStep_callcode_value_fails_of_routes
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hroute hgas ⊢
+  simp only at hcode hroute follow hgas ⊢
   -- The call reads the address, then follows the route to the code that it runs.
   have hacc := fun known (e : Evm fork Nat)
-      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) (hm : e.message = message) =>
     accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
-      (by rw [hs]; exact hroute.recordAccountRead)
+      (by rw [hs]; exact hroute.recordAccountRead) (by rw [hm]; exact follow)
   generalize hD : routeCost fork (substate.accessedAddresses.insert (toAddressMasked a)) route =
     D at hgas
   -- From Glamsterdam, the check before the read of the callee fails, or the check of the delegate.
@@ -1135,7 +1154,7 @@ theorem callStep_callcode_value_fails
     -- The step fails, or halts the frame with an error.
     StepFails (callStep .callcode evm) := by
   simpa only [routeCost, Nat.add_zero] using
-    callStep_callcode_value_fails_of_routes (route := none) hfork hst hcode hdel
+    callStep_callcode_value_fails_of_routes (route := none) hfork hst hcode hdel nofun
       (by simpa only [routeCost, Nat.add_zero] using hgas)
 
 /-- From Berlin to before Glamsterdam, a call pays 2600 for a cold address, 100 for a warm one. -/
@@ -1256,7 +1275,7 @@ theorem callKindWith
           -- Its return data is the output of the callee.
           child.output after := by
   subst haccess
-  refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel hdepth
+  refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel nofun hdepth
     (by simpa only [routeCost, Nat.add_zero] using hgas)).toUnder.consequence
     (fun _ h => h) ?_
   rintro after ⟨caller, msg, child,
@@ -1371,6 +1390,9 @@ theorem callRoute
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked to) = false)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to `to`, the price of the route, and the growth of memory.
@@ -1417,7 +1439,7 @@ theorem callRoute
           child.output after :=
   callKindRoute (kind := .call) hfork hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
-    messageInstruction_call hcode hroute hdepth hgas
+    messageInstruction_call hcode hroute follow hdepth hgas
 
 /-- CALL with no value and empty ranges of input and output, to the address `to`. -/
 theorem call
@@ -1910,6 +1932,9 @@ theorem callcodeValueRoute
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked to) = false)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
@@ -1991,7 +2016,7 @@ theorem callcodeValueRoute
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
   subst hm hg hs hss haccess hdc hmem
   obtain ⟨stack, hstack, hstep⟩ :=
-    callStep_callcode_value_of_routes hfork hst hbal hcode hroute hdepth hgas
+    callStep_callcode_value_of_routes hfork hst hbal hcode hroute follow hdepth hgas
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
     (by
       simp only [hc, hpc, hbyte]
@@ -2105,7 +2130,7 @@ theorem callcodeValue
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
-  (callcodeValueRoute (route := none) hfork hlt hbyte hbal hcode hdel hdepth haccess rfl
+  (callcodeValueRoute (route := none) hfork hlt hbyte hbal hcode hdel nofun hdepth haccess rfl
     hgas).consequence (fun _ h => h) fun _ h => h
 
 /-- From Berlin, CALL with a value `v`, which is not 0, to `to` along a route. -/
@@ -2134,6 +2159,9 @@ theorem callValueRoute
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked to) = false)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
@@ -2218,7 +2246,7 @@ theorem callValueRoute
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
   subst hm hg hs hss haccess hdc hmem
   obtain ⟨stack, hstack, hstep⟩ :=
-    callStep_value_of_routes hfork hst hv hstatic hbal hcode hroute hdepth hgas
+    callStep_value_of_routes hfork hst hv hstatic hbal hcode hroute follow hdepth hgas
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
     (by simp only [hc, hpc, hbyte]; exact ofByte_of_decode (op := .call) rfl (Fork.frontier_le _))
     instruction_call messageInstruction_call, hstep]
@@ -2337,8 +2365,8 @@ theorem callValue
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
-  (callValueRoute (route := none) hfork hlt hbyte hv hstatic hbal hcode hdel hdepth haccess rfl
-    hgas).consequence (fun _ h => h) fun _ h => h
+  (callValueRoute (route := none) hfork hlt hbyte hv hstatic hbal hcode hdel nofun hdepth haccess
+    rfl hgas).consequence (fun _ h => h) fun _ h => h
 
 /-- From Berlin, CALL with a value along a route that the balance or depth limit stops pushes 0. -/
 theorem callValueSkipRoute
@@ -2365,6 +2393,9 @@ theorem callValueSkipRoute
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked to) = false)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
@@ -2408,7 +2439,7 @@ theorem callValueSkipRoute
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
   subst hm hg hs hss haccess hdc hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
-    callStep_value_skip_of_routes hfork hst hv hstatic hskip hcode hroute hgas
+    callStep_value_skip_of_routes hfork hst hv hstatic hskip hcode hroute follow hgas
   refine ⟨after, .next hrun ?_, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5, a6, a7,
     by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, ar⟩
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
@@ -2476,7 +2507,7 @@ theorem callValueSkip
         -- The return data of the frame is empty.
         .empty) := by
   simpa only [routeCost, routeState, routeSub, Nat.add_zero] using
-    callValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hv hstatic hskip hcode hdel
+    callValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hv hstatic hskip hcode hdel nofun
       haccess rfl (by simpa only [Nat.add_zero] using hgas)
 
 /-- From Berlin, CALLCODE along a route that a low balance or the depth limit stops pushes 0. -/
@@ -2500,6 +2531,9 @@ theorem callcodeValueSkipRoute
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- The route goes from it to the code that runs, through an EIP-7702 delegation if any.
     (hroute : Routes fork state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation message.txEnv (toAddressMasked to) = false)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (haccess : AccessKind.of (toAddressMasked to) substate.accessedAddresses = access)
     -- The route costs `dc` once `to` is accessed: 0, or the access to the delegate.
@@ -2540,7 +2574,7 @@ theorem callcodeValueSkipRoute
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
   subst hm hg hs hss haccess hdc hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
-    callStep_callcode_value_skip_of_routes hfork hst hskip hcode hroute hgas
+    callStep_callcode_value_skip_of_routes hfork hst hskip hcode hroute follow hgas
   refine ⟨after, .next hrun ?_, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5, a6, a7,
     by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, ar⟩
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
@@ -2603,8 +2637,8 @@ theorem callcodeValueSkip
         -- The return data of the frame is empty.
         .empty) := by
   simpa only [routeCost, routeState, routeSub, Nat.add_zero] using
-    callcodeValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hskip hcode hdel haccess rfl
-      (by simpa only [Nat.add_zero] using hgas)
+    callcodeValueSkipRoute (route := none) (dc := 0) hfork hlt hbyte hskip hcode hdel nofun haccess
+      rfl (by simpa only [Nat.add_zero] using hgas)
 
 /-- The assumption that a call to no code and no precompile ends with no error and no output. -/
 def NoCodeSucceeds {Meter : Type} [GasMeter Meter] (_caller : Evm fork Meter)
@@ -2737,7 +2771,7 @@ theorem staticcall_noCode
     hfork hlt hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode
-    (fun _ => rfl) hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
+    (fun _ => rfl) nofun hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
   refine h.toUnder.consequence (fun _ h => h) ?_
   rintro after ⟨caller, msg, child,
     ⟨-, -, -, -, -, -, mt, mca, mc, -, -, -, -, -, -, -, mtx⟩, hcallee, -, hat⟩

@@ -436,7 +436,7 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
     · cases h
   | ok bytes =>
     simp only [bind, Except.bind]
-    cases (if fork ≥ .pectra then delegatedAddress bytes else none) with
+    cases delegateOf g1.message.txEnv address bytes with
     | none =>
       dsimp only [pure, Except.pure]
       constructor

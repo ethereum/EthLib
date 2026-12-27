@@ -82,7 +82,8 @@ theorem runTransaction_unfold
       -- It builds the message of the transaction, with its execution gas.
       let txEnv : TransactionEnvironment fork :=
         { origin := sender, gasPrice := included.gasPrice,
-          blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
+          blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+          precompilesOverDelegations := lifted.precompilesOverDelegations }
       let gas := allocateGas fork tx included.intrinsicGas lifted
       let message ← transactionMessage env txEnv sender target gas.execution tx
       -- It runs the message, with the reservoir of state gas.

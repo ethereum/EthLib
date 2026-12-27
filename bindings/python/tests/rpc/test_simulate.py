@@ -403,6 +403,37 @@ def test_delegation_to_precompile(
     ] == data
 
 
+def test_precompile_runs_again_after_delegation() -> None:
+    """A later block runs the precompile again, though its address still holds a delegation."""
+    overrides = {
+        SHA256: {"code": "0xef0100" + "11" * 20},
+        # The proxy calls SHA-256 with no input.
+        PROXY: {"code": CALL_DELEGATOR.replace(DELEGATOR[2:], SHA256[2:])},
+    }
+    calls = [{"from": CALLER, "to": to, "input": "0x" + "22" * 32} for to in (SHA256, PROXY)]
+    request = _request({"blockStateCalls": [{"stateOverrides": overrides}, {"calls": calls}]})
+    results = as_list(answers_of([request])[request], "result", 1, "calls")
+    data = [as_str(call, "returnData") for call in results]
+    assert data == [f"0x{hashlib.sha256(i).hexdigest()}" for i in (b"\x22" * 32, b"")]
+
+
+def test_moved_precompile_follows_delegation() -> None:
+    """A move's destination follows its delegation, though an earlier block set precompile code."""
+    target, delegate = f"0x{0xC5:040x}", f"0x{0xC6:040x}"
+    earlier = {
+        f"0x{5:040x}": {"code": RETURN_42},
+        target: {"code": "0xef0100" + delegate[2:]},
+        delegate: {"code": RETURN_42},
+    }
+    later = {
+        "stateOverrides": {SHA256: {"movePrecompileToAddress": target}},
+        "calls": [{"from": CALLER, "to": target, "input": "0x1234"}],
+    }
+    request = _request({"blockStateCalls": [{"stateOverrides": earlier}, later]})
+    results = as_list(answers_of([request])[request], "result", 1, "calls")
+    assert [as_str(call, "returnData") for call in results] == [WORD_42]
+
+
 # Requests that pass every check before the execution, and requests that fail one.
 CHECKS = [
     pytest.param({"blockStateCalls": [{}]}, RESULT, id="one-empty-block"),

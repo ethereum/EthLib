@@ -2594,6 +2594,7 @@ A creation pops three or four words and pushes one, so it cannot overflow the st
 
 From Berlin to before Glamsterdam, with the one-counter meter, `Logic.price_short_of_callStep_of_routes` (`Proofs/Evm/Logic/FaultTables.lean`) covers CALL and CALLCODE with value zero, DELEGATECALL and STATICCALL.
 The state must hold the code of the target and, from Pectra, of any delegate it names.
+As for every route rule, a route through a delegate needs `follow`: no precompile runs over the delegation at the target, which holds in every block.
 Before passing on gas the call must cover the target access (EIP-2929 §Specification) and any delegate access (EIP-7702 §Gas Costs).
 The price also includes memory growth for both ranges.
 Each cold access costs 2600 (`COLD_ACCOUNT_ACCESS_COST`) and each warm access costs 100 (`WARM_STORAGE_READ_COST`), by EIP-2929 §Parameters.
@@ -3142,6 +3143,8 @@ A delegation to a precompile address runs no code, by [EIP-7702](https://eips.et
 A message to a precompile address with precompiles off ends with no error, no output and the gas meter it starts with, whatever its code.
 `processMessage_callMessage_of_delegatedPrecompile` (`Proofs/Evm/Call/Instructions.lean`) proves it for the message of a call that follows a delegation.
 `processMessageCall_of_delegatedPrecompile` (`Proofs/Transactions/PrecompileDelegation.lean`) proves it, from Pectra, for a call transaction whose recipient delegates: it ends with no error and no output.
+Its premise that `precompileOverDelegation` is false at the recipient holds in every block.
+Only in a simulation, after an override set code at a precompile address, does a precompile run where the code delegates.
 The precompile is the one that the transaction maps the address to.
 In a simulated block, a delegation to an address that a move or a code override takes out of the map runs the code at that address, as any delegation does.
 While the transaction maps the address to a precompile, the code that the state holds there never runs through a delegation, even when it is not empty.
@@ -3606,6 +3609,7 @@ This initial set alone does not account for addresses that join during preparati
 `WarmAtFirstFrame` describes that set, which for a creation is the starting set.
 A call also warms the authorities recovered from tuples in scope.
 From Pectra, it then reads the recipient's code and warms the delegate that code names, if any.
+In a simulation that runs a precompile over a delegation at the recipient, no delegate joins (`delegateOf`).
 If two accepted tuples change the recipient's delegation, only the target named by the final code joins by this rule.
 The earlier target can still be warm for another reason.
 
@@ -12032,6 +12036,9 @@ A simulated block differs from a real one in these places:
 - without validation, a call pays nothing for its gas when its fee cap is 0, and nothing for its blob gas when its blob fee cap is 0 or omitted, even below a price that the request sets;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml) says;
+- in a later block, a call to such an address runs the precompile again, as the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L99) say, even when that code is a delegation of EIP-7702: after an earlier block of the request set code at a precompile address (`setsPrecompileCode`), `delegateOf` follows no delegation where `precompileOverDelegation` holds, and `test_precompile_runs_again_after_delegation` checks it ([#7291](https://github.com/ethereum/EthLib/issues/7291));
+- `precompileOverDelegation` holds only at an address that keeps its own precompile, so a call to the address that a move takes a precompile to follows a delegation there; earlier blocks do not change this (`precompileOverDelegation_of_moved`, `test_moved_precompile_follows_delegation`); it is EthLib's choice, since the notes make a moved precompile active at its destination but say nothing of a delegation there;
+- otherwise, while no earlier block of the request set code at a precompile address, the simulation follows a delegation at a precompile address, as block execution does in [execution-specs](https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/prague/vm/interpreter.py#L126-L134); apart from a genesis allocation, only an authorization signed with the key of a precompile address puts one there, which needs a private key for that address, infeasible to find;
 - the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends;
 - the notes fix no answer for a call that names more gas than the budget left, so EthLib chooses one;
 - without validation, such a call runs with the budget left as its gas limit, and the block holds it with that gas limit;
@@ -12055,6 +12062,7 @@ Each runs from its filled sender, with the overrides of the block, under the sam
 The gas budget of the simulation then falls by exactly the cumulative gas used of the receipts of that run.
 That run is the pass that fills the calls, not the run of the block body that gives the header and the results.
 With validation and no overrides, a simulated block agrees with the state transition (`stateTransition_of_simulateBlock`).
+No earlier block of the request may have set code at a precompile address, since a later block then runs a precompile over a delegation there, which a block never does.
 The fork must be active at the block.
 Its calls must be signed transactions whose signatures give their senders and name the chain.
 Each gas limit must be at most `2^32 - 1` at every fork, and their blob gas must fit 64 bits.
@@ -12064,7 +12072,7 @@ The block must be from Paris on, one number above its parent, later in time, and
 The parent's gas limit must be at least 5,000, and its excess blob gas and blob gas used must add up to less than `2^64`.
 The block with those transactions and their root must fit the size limit, which depends on the signatures.
 When the state holds the code of each account, its transition gives the state after the simulated block, or fails at a sender with code by EIP-3607, which the simulation skips.
-The parent, fork, number, time, gas limit, blob gas and size hypotheses alone make the block with those transactions pass the checks of a block (`checkBlock_simulateBlock`).
+The parent, fork, number, time, gas limit, blob gas and size hypotheses alone make the block with those transactions pass the checks of a block (`checkBlock_simulateBlock`), whatever the earlier blocks set.
 Before Paris, the simulated difficulty is that of the base block, which the difficulty rule need not accept, so both theorems start at Paris.
 
 Where the source is silent or conflicts with itself for the blocks, EthLib follows the fixtures, else decides:

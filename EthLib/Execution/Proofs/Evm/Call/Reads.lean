@@ -37,9 +37,9 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
     -- The state of `after` is the following one.
     after.state =
       -- From Pectra, the delegate is the address that a delegation indicator at `address` names.
-      match (generalizing := false) (if fork ≥ .pectra then
+      match (generalizing := false)
         ((evm.state.getAccountCode address).mapError EvmError.state).toOption.bind
-          delegatedAddress else none) with
+          (delegateOf evm.message.txEnv address) with
       -- Only the delegate is recorded, once its gas check passes.
       | some delegate => evm.state.recordAccountRead delegate
       -- With no delegate, it keeps the transaction state.
@@ -48,7 +48,7 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
   obtain ⟨code, hcode, h⟩ := Base.bind_ok_iff.mp h
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
-  cases hd : (if fork ≥ .pectra then delegatedAddress code else none) with
+  cases hd : delegateOf evm.message.txEnv address code with
   | none =>
     simp only [hd] at h ⊢
     cases h
@@ -75,10 +75,8 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
     -- The fork is Glamsterdam or later, and the frame ran out of gas.
     fork ≥ .glamsterdam ∧ e = .outOfGas ∧
       -- The code of the address names a delegate.
-      ∃ delegate, (if fork ≥ .pectra then
-          ((evm.state.getAccountCode address).mapError EvmError.state).toOption.bind
-            delegatedAddress
-        else none) = some delegate ∧
+      ∃ delegate, ((evm.state.getAccountCode address).mapError EvmError.state).toOption.bind
+          (delegateOf evm.message.txEnv address) = some delegate ∧
         -- The gas left is below the known price plus the access to the delegate.
         GasMeter.gasLeft (accessAddress evm delegate).2.gas <
           known + accountAccessCost fork (accessAddress evm delegate).1 := by
@@ -88,7 +86,7 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
     cases keep
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
-  cases hd : (if fork ≥ .pectra then delegatedAddress code else none) with
+  cases hd : delegateOf evm.message.txEnv address code with
   | none =>
     simp only [hd] at h
     cases h
@@ -119,7 +117,9 @@ private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {addre
     -- The account at `address` holds the code `code`.
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
     -- That code is a delegation indicator that names `delegate`.
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress code = some delegate)
+    -- No precompile runs over the delegation at `address`.
+    (follow : precompileOverDelegation evm.message.txEnv address = false) :
     -- The delegate holds a code `delegateCode`.
     ∃ delegateCode, (evm.state.getAccountCode delegate).mapError EvmError.state = .ok delegateCode ∧
       -- The callee runs that code at the delegate, as delegated, at the price of its access.
@@ -135,7 +135,7 @@ private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {addre
     exact (Except.ok.inj hread).symm
   subst hsame
   dsimp only at h
-  simp only [pectra, ite_true, hd] at h
+  simp only [delegateOf, pectra, follow, hd, Bool.not_false, and_self, ite_true] at h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨delegateCode, hdc, h⟩ := Base.bind_ok_iff.mp h
   cases h
@@ -150,9 +150,10 @@ theorem accessDelegation_codeAddress_of_delegate {evm after : Evm fork Meter}
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress code = some delegate)
+    (follow : precompileOverDelegation evm.message.txEnv address = false) :
     callee.codeAddress = delegate := by
-  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd follow
   rfl
 
 /-- From Pectra, a call to an account whose code delegates is marked delegated.
@@ -162,22 +163,32 @@ theorem accessDelegation_delegated_of_delegate {evm after : Evm fork Meter}
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress code = some delegate)
+    (follow : precompileOverDelegation evm.message.txEnv address = false) :
     callee.delegated = true := by
-  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd follow
   rfl
 
 /-- From Pectra, a call to an account whose code delegates runs the code that the delegate holds.
 
 That code is read one level deep: when it is a delegation indicator too, it is not followed. -/
 theorem accessDelegation_code_of_delegate {evm after : Evm fork Meter}
+    -- The address, the price known before the state is read, and the resolved callee.
     {address : Address} {known : Nat} {callee : Callee}
+    -- Resolving the delegation of `address` succeeds from Pectra.
     (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    -- The account at `address` holds the code `code`.
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) {delegateCode : ByteArray}
+    -- That code names the delegate `delegate`.
+    {delegate : Address} (hd : delegatedAddress code = some delegate)
+    -- No precompile runs over the delegation at `address`.
+    (follow : precompileOverDelegation evm.message.txEnv address = false)
+    -- The delegate holds the code `delegateCode`.
+    {delegateCode : ByteArray}
     (hdc : evm.state.getCode (evm.state.getAccount delegate).codeHash = .ok delegateCode) :
+    -- The callee runs that code.
     callee.code = delegateCode := by
-  obtain ⟨read, hread, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  obtain ⟨read, hread, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd follow
   unfold TransactionState.getAccountCode at hread
   rw [hdc] at hread
   exact (Except.ok.inj hread).symm
@@ -186,13 +197,20 @@ theorem accessDelegation_code_of_delegate {evm after : Evm fork Meter}
 
 It is the warm price when the delegate is in the accessed addresses, else the cold price. -/
 theorem accessDelegation_accessCost_of_delegate {evm after : Evm fork Meter}
+    -- The address, the price known before the state is read, and the resolved callee.
     {address : Address} {known : Nat} {callee : Callee}
+    -- Resolving the delegation of `address` succeeds from Pectra.
     (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    -- The account at `address` holds the code `code`.
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    -- That code names the delegate `delegate`.
+    {delegate : Address} (hd : delegatedAddress code = some delegate)
+    -- No precompile runs over the delegation at `address`.
+    (follow : precompileOverDelegation evm.message.txEnv address = false) :
+    -- The callee pays the access to the delegate.
     callee.accessCost =
       accountAccessCost fork (AccessKind.of delegate evm.substate.accessedAddresses) := by
-  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
+  obtain ⟨_, -, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd follow
   rw [← accessAddress_fst (Nat.le_trans (by decide) pectra)]
 
 /-- From Pectra, a call to an account whose code delegates adds the delegate to the accessed set.
@@ -201,9 +219,10 @@ theorem mem_accessedAddresses_accessDelegation_of_delegate {evm after : Evm fork
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
-    {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    {delegate : Address} (hd : delegatedAddress code = some delegate)
+    (follow : precompileOverDelegation evm.message.txEnv address = false) :
     delegate ∈ after.substate.accessedAddresses := by
-  obtain ⟨_, -, -, rfl⟩ := accessDelegation_of_delegate h pectra hc hd
+  obtain ⟨_, -, -, rfl⟩ := accessDelegation_of_delegate h pectra hc hd follow
   exact mem_accessAddress (Nat.le_trans (by decide) pectra) evm delegate
 
 /-- Paying for a call keeps the whole transaction state, including every read. -/
@@ -258,9 +277,9 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
     -- The call step succeeds with `result`.
     (h : callStep kind evm = .ok result) :
     -- From Pectra, the delegate named by the code at the target, if any.
-    let resolved := if fork ≥ .pectra then
+    let resolved :=
       ((evm.state.getAccountCode call.address).mapError EvmError.state).toOption.bind
-        delegatedAddress else none
+        (delegateOf evm.message.txEnv call.address)
     -- A call records its target, once its gas check passes, before resolving a delegation.
     let target := evm.state.recordAccountRead call.address
     -- The state with the target read and the read of any resolved delegate.
@@ -312,7 +331,7 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
   · obtain ⟨⟨callee, resolved⟩, hd, h⟩ := Base.bind_ok_iff.mp h
     have resolvedState := state_accessDelegation hd
     change resolved.state = _ at resolvedState
-    rw [readCode, readState] at resolvedState
+    rw [readCode, readState, readMessage] at resolvedState
     have resolvedMessage : resolved.message = evm.message :=
       (accessDelegation_message hd).trans readMessage
     dsimp only at h
@@ -329,7 +348,7 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
   · rcases Base.bind_eq_error (α := Callee × Evm fork Meter) (β := StepResult fork Meter) he with
       he | ⟨⟨_, _⟩, -, he⟩
     · obtain ⟨glamsterdam, outOfGas, delegate, hd, -⟩ := accessDelegation_halt he keep
-      rw [readCode] at hd
+      rw [readCode, readMessage] at hd
       subst outOfGas
       exact .inl ⟨glamsterdam, ⟨delegate, hd⟩, readState, rfl⟩
     · dsimp only at he

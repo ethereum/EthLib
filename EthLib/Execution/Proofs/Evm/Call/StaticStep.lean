@@ -99,7 +99,7 @@ theorem accessDelegation_codeHash_ne {evm after : Evm fork Meter} {address : Add
   dsimp only at h
   split at h
   · rename_i d hd
-    simp [delegatedAddress_empty] at hd
+    exact absurd (delegateOf_eq_some hd).2 (by simp [delegatedAddress_empty])
   · cases h
     exact nonempty rfl
 

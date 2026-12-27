@@ -433,7 +433,7 @@ theorem staticcall_returnsWord
     (returnData := returnData) hfork (by omega) hbyte
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hcode
-    hdel hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
+    hdel nofun hdepth (by simpa only [routeCost, Nat.add_zero] using hgas)
   -- Memory holds the word in the output range, which memory grows to hold.
   have fit : outputStart.toNat + (wordBytes word).size ≤ memory.size +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy := by

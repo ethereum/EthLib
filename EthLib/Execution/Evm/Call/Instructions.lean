@@ -4,6 +4,7 @@ public import EthLib.Execution.Evm.Gas.CallGas
 public import EthLib.Execution.Evm.Call.Child
 public import EthLib.Execution.Evm.Delegation
 public import EthLib.Execution.Evm.Measure
+public import EthLib.Execution.Evm.Precompiles.Table
 
 /-!
 # `Evm.Call.Instructions`
@@ -66,6 +67,28 @@ structure Callee where
   /-- The price of the access to the delegate (EIP-7702, Gas Costs), or 0 with no delegate. -/
   accessCost : Nat
 
+/-- Whether a call to `address` runs its precompile, though the code at `address` delegates.
+
+Only a simulation turns it on, after an earlier block set code at a precompile address.
+
+It holds only at an address that keeps its own precompile of the fork, so a move leaves it false.
+
+A block always follows the delegation.
+-/
+def precompileOverDelegation (txEnv : TransactionEnvironment fork) (address : Address) : Bool :=
+  txEnv.precompilesOverDelegations && txEnv.precompiles address == some address &&
+    Precompiles.isPrecompile fork address.toU256.toNat
+
+/-- The delegate that a message follows at `address`, whose code is `code`, if any.
+
+From Pectra, a code `0xef0100 ++ d` names the delegate `d` (EIP-7702, Delegation indicator).
+
+Where a precompile runs over the delegation, the message follows no delegate. -/
+def delegateOf (txEnv : TransactionEnvironment fork) (address : Address) (code : ByteArray) :
+    Option Address :=
+  if fork ≥ .pectra ∧ !precompileOverDelegation txEnv address then delegatedAddress code
+  else none
+
 /-- Pass to `next` the callee at `address` after delegation (EIP-7702), its frame and access. -/
 @[inline] def bindDelegation {α : Type}
     (next : Callee → Evm fork Meter → AccessKind → Except EvmError α)
@@ -73,7 +96,9 @@ structure Callee where
   -- The code of the account at the address `t`.
   let code ← (evm.state.getAccountCode address).mapError .state
   -- From Pectra, a code `0xef0100 ++ d` names the delegate `d` (EIP-7702, Delegation indicator).
-  let delegate := if fork ≥ .pectra then delegatedAddress code else none
+  --
+  -- Where a precompile runs over the delegation, the call follows no delegate.
+  let delegate := delegateOf evm.message.txEnv address code
   -- The callee depends on whether the code names a delegate.
   match delegate with
   -- With a delegate `d`, the call accesses `d`, then runs its code (EIP-7702).

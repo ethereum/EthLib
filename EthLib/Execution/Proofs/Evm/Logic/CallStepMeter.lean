@@ -280,7 +280,10 @@ theorem callStep_cases_of_routes
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash =
       .ok calleeCode)
     -- The call to an account with that code follows `route`.
-    (hroute : Routes fork evm.state calleeCode route) :
+    (hroute : Routes fork evm.state calleeCode route)
+    -- A route through a delegate runs no precompile over the delegation at the address.
+    (follow : route.isSome →
+      precompileOverDelegation evm.message.txEnv (toAddressMasked a) = false) :
     -- The step fails, or halts the frame with an error.
     StepFails (callStep kind evm) ∨
       -- Or one more frame would pass the depth limit, and the frame goes on with no message.
@@ -324,7 +327,7 @@ theorem callStep_cases_of_routes
       stack, state := evm.state.recordAccountRead (toAddressMasked a)
       substate := { evm.substate with
         accessedAddresses := evm.substate.accessedAddresses.insert (toAddressMasked a) } })
-    (by simpa using hcode) hroute.recordAccountRead] at hR
+    (by simpa using hcode) hroute.recordAccountRead follow] at hR
   split at hR
   -- From Glamsterdam, gas short of the route halts the frame with its reads.
   · subst hR

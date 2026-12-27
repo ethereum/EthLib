@@ -343,7 +343,8 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
     · -- The code of the recipient names the delegate, so it is not empty.
       have hcode_ne : run.code ≠ .empty := by
         intro hempty
-        rw [hempty, delegatedAddress_empty, ite_self] at hdel
+        rw [hempty] at hdel
+        rw [delegateOf_eq_none delegatedAddress_empty] at hdel
         cases hdel
       have v3 :
           RebuildState block ((run.read.recordAccountRead target).recordAccountRead delegate) :=

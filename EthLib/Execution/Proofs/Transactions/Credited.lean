@@ -74,7 +74,8 @@ private theorem prepareFirstFrame_codeless {chainId : Nat} {message : Message fo
     rw [empty]
     rfl
   -- Empty code names no delegate.
-  · rw [empty, delegatedAddress_empty, ite_self] at named
+  · have named := (delegateOf_eq_some named).2
+    rw [empty, delegatedAddress_empty] at named
     cases named
 
 /-- A message call only credits an account with a nonce of at least 1 and no code.

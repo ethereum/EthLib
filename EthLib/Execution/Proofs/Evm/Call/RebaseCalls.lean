@@ -259,7 +259,7 @@ theorem accessDelegation_rebaseTop (e : Evm fork StateGasMeter) (address : Addre
     accessDelegation (e.rebaseTop first gas) address known =
       (fun p => (p.1, p.2.rebaseTop first gas)) <$> accessDelegation e address known := by
   unfold accessDelegation bindDelegation
-  simp only [Evm.state_rebaseTop]
+  simp only [Evm.state_rebaseTop, Evm.message_rebaseTop]
   cases (e.state.getAccountCode address).mapError EvmError.state with
   | error => rfl
   | ok code =>

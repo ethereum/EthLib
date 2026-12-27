@@ -396,7 +396,7 @@ private def callRest (message : Message fork) (target : Address) (substate : Sub
   let substate := { substate with accessedAddresses := accessed }
   let state := state.recordAccountRead target
   let code ← (state.getAccountCode target).mapError (.state ·, state)
-  match if fork ≥ .pectra then delegatedAddress code else none with
+  match delegateOf message.txEnv target code with
   | some delegate =>
     let meter ← if fork ≥ .glamsterdam then
         (GasMeter.charge meter (accountAccessCost fork (.of delegate accessed))).mapError
@@ -446,7 +446,7 @@ private theorem readsLe_callRest {message : Message fork} {target : Address}
   | error e => exact .refl _
   | ok cd =>
     simp only
-    cases (if fork ≥ .pectra then delegatedAddress cd else none) with
+    cases delegateOf message.txEnv target cd with
     | none => exact .refl _
     | some dg =>
       simp only
@@ -501,7 +501,7 @@ private theorem callRest_framesAgree {block : BlockState}
   | ok cd =>
     rw [hc] at hreads
     simp only at hreads ⊢
-    cases hd : (if fork ≥ .pectra then delegatedAddress cd else none) with
+    cases hd : delegateOf message.txEnv target cd with
     | none => exact ⟨rfl, hrecord⟩
     | some dg =>
       rw [hd] at hreads

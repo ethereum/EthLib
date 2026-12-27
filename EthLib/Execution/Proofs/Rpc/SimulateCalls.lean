@@ -99,9 +99,10 @@ theorem callsJson_trace {b : SimulatedBlock}
 
 /-- A simulated block from Glamsterdam is the same with transfers traced or not. -/
 theorem simulateBlock_json_trace {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
-    {number time : Nat} {request : BlockStateCall} {validation : Bool} {budget budget' : Nat}
+    {number time : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
+    {budget budget' : Nat}
     {b : SimulatedBlock} (hfork : fork ≥ .glamsterdam)
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b)) (full validated : Bool) :
     b.json full validated true = b.json full validated false := by
   simp only [simulateBlock] at h
@@ -120,10 +121,11 @@ theorem simulateBlock_json_trace {chain chain' : BlockChain} {base : RecentBlock
 
 Tracing inserts only transfer logs from `0xee…ee`, and only before Glamsterdam. -/
 theorem simulateBlock_callLogs {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
-    {number time : Nat} {request : BlockStateCall} {validation : Bool} {budget budget' : Nat}
+    {number time : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
+    {budget budget' : Nat}
     {b : SimulatedBlock}
     -- The block simulates to `b`.
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b)) :
     -- Each result's logs with traced transfers extend those without, at the same position.
     List.Forall₂ (fun (result : TransactionResult) (receipt : _ × Receipt b.record.fork) =>
@@ -173,7 +175,7 @@ theorem simulate_traceTransfers_of_glamsterdam_le_or_nil {v : ChainView}
       cases t
       · rfl
       · rcases hfork blocks h b hb with hFork | hNil
-        · obtain ⟨_, _, _, _, _, _, _, _, hBlk⟩ := simulateBlocks_mem_exists h b hb
+        · obtain ⟨_, _, _, _, _, _, _, _, _, hBlk⟩ := simulateBlocks_mem_exists h b hb
           exact simulateBlock_json_trace hFork hBlk _ _
         · exact json_trace_of_nil hNil _ _
     have agree := EthLib.Base.mapM_congr (xs := blocks)
@@ -315,10 +317,10 @@ theorem callsJson_false_dropTransferLogs (b : SimulatedBlock) :
 
 /-- Filtering out `0xee…ee` yields the receipt logs of each call exactly when none is from it. -/
 theorem simulateBlock_filter_logs_iff {chain chain' : BlockChain} {base : RecentBlock}
-    {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation : Bool}
+    {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
     {budget budget' : Nat} {b : SimulatedBlock}
     -- The block simulates to `b`.
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b)) :
     -- Filtering the traced logs of each call gives its receipt logs, in the order of the calls.
     b.results.map (fun result => result.simulatedLogs.filter fun log =>
@@ -348,10 +350,10 @@ It assumes that no receipt log of the block comes from `0xee…ee`.
 
 Code at that address, from the chain or from a state override, can emit such a log. -/
 theorem simulateBlock_json_dropTransferLogs {chain chain' : BlockChain} {base : RecentBlock}
-    {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation : Bool}
+    {fork : Fork} {number time : Nat} {request : BlockStateCall} {validation precompileCode : Bool}
     {budget budget' : Nat} {b : SimulatedBlock}
     -- The block simulates to `b`.
-    (h : simulateBlock chain base fork number time request validation budget =
+    (h : simulateBlock chain base fork number time request validation precompileCode budget =
       .ok (chain', budget', b))
     -- No log of a receipt of `b` comes from `0xee…ee`.
     (noSimulatedAddress : ∀ receipt ∈ b.record.receipts, ∀ log ∈ receipt.2.logs,
@@ -399,7 +401,7 @@ theorem simulate_dropTransferLogs {v : ChainView} {payload : SimulatePayload} {p
       (g := fun b =>
         (if b.record.fork < .glamsterdam then b.dropTransferLogs else b).json
           payload.returnFullTransactions payload.validation true) fun b member => by
-      obtain ⟨_, _, _, _, _, _, _, _, step⟩ := simulateBlocks_mem_exists ran b member
+      obtain ⟨_, _, _, _, _, _, _, _, _, step⟩ := simulateBlocks_mem_exists ran b member
       split
       · rename_i before
         exact simulateBlock_json_dropTransferLogs step (clean blocks ran b member before) _ _

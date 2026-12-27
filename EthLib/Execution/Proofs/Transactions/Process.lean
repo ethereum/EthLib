@@ -184,10 +184,10 @@ A delegate joins by [its rule for transaction origination][origination].
 
 [behavior]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 [origination]: https://eips.ethereum.org/EIPS/eip-7702#transaction-origination -/
-def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (recipient : Option Address)
-    (state : State.TransactionState) (accessed : Std.ExtTreeSet Address)
-    (meter : Meter) (paid : Std.ExtTreeSet Address) (auths : List Authorization)
-    (address : Address) : Prop :=
+def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (txEnv : TransactionEnvironment fork)
+    (recipient : Option Address) (state : State.TransactionState)
+    (accessed : Std.ExtTreeSet Address) (meter : Meter) (paid : Std.ExtTreeSet Address)
+    (auths : List Authorization) (address : Address) : Prop :=
   -- Every starting address stays; a creation adds nothing else.
   address ∈ accessed ∨ ∃ target, recipient = some target ∧
     -- A call counts only when the fold of its tuples ends without error.
@@ -197,9 +197,9 @@ def WarmAtFirstFrame (fork : Fork) (chainId : Nat) (recipient : Option Address)
           recoverAuthority auth = some address) ∨
         -- Only the code of the recipient after all tuples decides which delegate joins.
         --
-        -- A code names a delegate only from Pectra.
+        -- A code names a delegate only from Pectra, and a simulation may run a precompile instead.
         ∃ code, done.state.getAccountCode target = .ok code ∧
-          (if fork ≥ .pectra then delegatedAddress code else none) = some address)
+          delegateOf txEnv target code = some address)
 
 omit [LawfulGasMeter Meter] in
 /-- The first frame holds exactly the addresses warm on entry. -/
@@ -209,7 +209,7 @@ theorem mem_accessedAddresses_prepareFirstFrame_iff {first : FirstFrame fork Met
       .ok first) {address : Address} :
     -- Membership means the starting set, a recovered authority in scope or the resolved delegate.
     address ∈ first.substate.accessedAddresses ↔
-      WarmAtFirstFrame fork chainId message.target state substate.accessedAddresses
+      WarmAtFirstFrame fork chainId message.txEnv message.target state substate.accessedAddresses
         (GasMeter.start message.gas message.reservoir : Meter) paid auths address := by
   cases target : message.target with
   | none =>
@@ -381,9 +381,11 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
         (GasMeter.commit done.meter)) := by
   have hcode' : (done.state.recordAccountRead target).getCode
       ((done.state.recordAccountRead target).getAccount target).codeHash = .ok c := hcode
-  have hnone : (if fork ≥ .pectra then delegatedAddress c else none) = none := by
+  have hnone : delegateOf message.txEnv target c = none := by
+    unfold delegateOf
     split
-    · exact hdelegate ‹_›
+    · rename_i h
+      exact hdelegate h.1
     · rfl
   -- A call that moves no ether keeps the state of `done`, pays no state gas and names no delegate.
   --
@@ -758,6 +760,17 @@ theorem gas_transactionMessage {env : BlockEnvironment fork} {txEnv : Transactio
   cases transactionMessage_eq.symm.trans h
   rfl
 
+/-- The message of a transaction carries the transaction environment it is given. -/
+theorem txEnv_transactionMessage {env : BlockEnvironment fork}
+    {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
+    {tx : Transaction} {message : Message fork}
+    -- The transaction gives the message `message`.
+    (h : transactionMessage env txEnv sender target gas tx = .ok message) :
+    -- Its transaction environment is `txEnv`.
+    message.txEnv = txEnv := by
+  cases transactionMessage_eq.symm.trans h
+  rfl
+
 /-- The message of a transaction keeps its recipient, and runs at the address it is given. -/
 theorem target_transactionMessage {env : BlockEnvironment fork}
     {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
@@ -834,7 +847,9 @@ def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
         .ok target ∧
     -- The sender buys the gas, which gives the state `bought`.
     buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-    transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+    transactionMessage env
+        { origin := included.sender, gasPrice := included.gasPrice,
+          blobVersionedHashes := fun _ => tx.blobHashes, precompilesOverDelegations := false }
         included.sender target gas.execution tx = .ok message ∧
     -- The message call gives `output`.
     processMessageCall (Meter := Meter) env.chainId.toNat
@@ -875,7 +890,8 @@ theorem runTransaction_eq_ok_iff {env : BlockEnvironment fork} {block : State.Bl
         -- The message of the transaction gets the execution gas of the allocation.
         transactionMessage env
             { origin := included.sender, gasPrice := included.gasPrice,
-              blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
+              blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+              precompilesOverDelegations := lifted.precompilesOverDelegations }
             included.sender target (allocateGas fork tx included.intrinsicGas lifted).execution tx =
           .ok message ∧
         -- The message call, with the reservoir of the allocation, gives `output`.
@@ -981,10 +997,12 @@ theorem TransactionRun.unique {env : BlockEnvironment fork} {block : State.Block
 /-- Up to BPO5, a transaction that runs takes each step of the run, in order. -/
 private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
+    {overDelegations : Bool}
     -- The fork is before Glamsterdam.
     (hlt : fork < .glamsterdam)
     -- The transaction runs to the output `out`.
-    (h : processTransaction env block included tx = .ok out) :
+    (h : processTransaction env block included tx some
+      { precompilesOverDelegations := overDelegations } = .ok out) :
     -- There are a target, a state `bought`, a message, a call output and a state `settled`.
     ∃ target bought message output settled,
       -- The message goes to the recipient, or to the address that the creation makes.
@@ -994,7 +1012,10 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- The message gets the gas limit minus the intrinsic gas.
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          { origin := included.sender, gasPrice := included.gasPrice,
+            blobVersionedHashes := fun _ => tx.blobHashes,
+            precompilesOverDelegations := overDelegations }
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- The message call, with no reservoir and on the state `bought`, gives `output`.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -1010,13 +1031,20 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
       -- Then the accounts to delete and the empty touched accounts are deleted.
       deleteAccounts fork settled output = .ok out.state := by
   rw [processTransaction_of_lt_glamsterdam hlt] at h
-  obtain ⟨target, bought, message, output, settled, hTarget, hBought, hMessage, hOutput, hBlock,
-      hSettle, hDeleted⟩ := runTransaction_eq_ok h
+  obtain ⟨target, bought, message, output, settled, used, final, hTarget, hBought, hMessage,
+      hOutput, hSettle, hDeleted, rfl⟩ := runTransaction_eq_ok_iff.mp h
+  -- The flag reaches the message alone; the gas rules are those of no lifted rule.
+  have hA :
+      allocateGas fork tx included.intrinsicGas { precompilesOverDelegations := overDelegations } =
+      allocateGas fork tx included.intrinsicGas := rfl
+  rw [hA] at hMessage hOutput
   simp only [allocateGas_of_lt hlt] at hMessage hOutput
   have hRes := processMessageCall_reservoir hOutput
-  rw [hRes, Nat.add_zero] at hBlock hSettle
-  exact ⟨target, bought, message, output, settled, hTarget, hBought, hMessage, hOutput, hBlock,
+  rw [hRes, Nat.add_zero] at hSettle
+  refine ⟨target, bought, message, output, settled, hTarget, hBought, hMessage, hOutput, ?_,
     hSettle, hDeleted⟩
+  dsimp only
+  rw [hRes, Nat.add_zero]
 
 /-- Before London, the gas used of a transaction that runs follows from its message. -/
 theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
@@ -1034,7 +1062,9 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- The message gets the gas limit minus the intrinsic gas.
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          { origin := included.sender, gasPrice := included.gasPrice,
+            blobVersionedHashes := fun _ => tx.blobHashes, precompilesOverDelegations := false }
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- The message call runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -1078,7 +1108,9 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- The message gets the gas limit minus the intrinsic gas.
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          { origin := included.sender, gasPrice := included.gasPrice,
+            blobVersionedHashes := fun _ => tx.blobHashes, precompilesOverDelegations := false }
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- The message call runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -1120,7 +1152,9 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- The message gets the gas limit minus the intrinsic gas.
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          { origin := included.sender, gasPrice := included.gasPrice,
+            blobVersionedHashes := fun _ => tx.blobHashes, precompilesOverDelegations := false }
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
       -- The message call runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
@@ -1148,10 +1182,12 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
 /-- At Glamsterdam, the gas used and the block gas of a run follow from its message. -/
 theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
+    {overDelegations : Bool}
     -- The fork is Glamsterdam or later.
     (hGlam : .glamsterdam ≤ fork)
     -- The transaction runs to the output `out`.
-    (h : processTransaction env block included tx = .ok out) :
+    (h : processTransaction env block included tx some
+      { precompilesOverDelegations := overDelegations } = .ok out) :
     -- By EIP-8037 (reservoir model), gas past the intrinsic gas goes to execution and reservoir.
     let gas := allocateGas fork tx included.intrinsicGas
     -- There are a target, a state `bought`, a message and a call output.
@@ -1163,7 +1199,10 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- The message gets the execution gas.
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          { origin := included.sender, gasPrice := included.gasPrice,
+            blobVersionedHashes := fun _ => tx.blobHashes,
+            precompilesOverDelegations := overDelegations }
           included.sender target gas.execution tx = .ok message ∧
       -- The message call runs with the reservoir, on the state after the sender buys the gas.
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
@@ -1188,15 +1227,15 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
           output.stateGasUsed.toNat,
           -- The block also counts the blob gas of the transaction.
           calculateTotalBlobGas tx⟩ := by
-  obtain ⟨target, bought, message, output, _, hTarget, hBought, hMessage, hOutput, hBlock,
-      hSettle, -⟩ :=
-    runTransaction_eq_ok (by rwa [processTransaction_of_glamsterdam hGlam] at h)
+  obtain ⟨target, bought, message, output, _, _, _, hTarget, hBought, hMessage, hOutput,
+      hSettle, -, rfl⟩ :=
+    runTransaction_eq_ok_iff.mp (by rwa [processTransaction_of_glamsterdam hGlam] at h)
   have hLondon : fork ≥ .london := Nat.le_trans (by decide) hGlam
   have hPectra : fork ≥ .pectra := Nat.le_trans (by decide) hGlam
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
   · simp only [settleGas_gasUsed hSettle, gasUsed, gasRefund_eq_min,
       maxRefundQuotient, hLondon, hPectra, ↓reduceIte, GE.ge]
-  · simp only [hBlock, transactionBlockGas, hGlam, ↓reduceIte, GE.ge]
+  · simp only [transactionBlockGas, hGlam, ↓reduceIte, GE.ge]
 
 /-! ## The counts of the block -/
 
@@ -1222,8 +1261,10 @@ theorem processTransaction_blockGas_blob {env : BlockEnvironment fork}
 The gas limit is assumed to cover the least gas, as the validity check ensures. -/
 theorem processTransaction_blockGas_execution_le_of_lt {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
+    {overDelegations : Bool}
     (hlt : fork < .glamsterdam) (hMin : minimumGas fork included.sender tx ≤ tx.gas.toNat)
-    (h : processTransaction env block included tx = .ok out) :
+    (h : processTransaction env block included tx some
+      { precompilesOverDelegations := overDelegations } = .ok out) :
     out.blockGas.execution ≤ tx.gas.toNat := by
   obtain ⟨_, _, _, output, _, -, -, -, -, hBlock, -, -⟩ := processTransaction_eq_ok_of_lt hlt h
   rw [hBlock, transactionBlockGas_of_lt hlt]
@@ -1241,7 +1282,9 @@ theorem processTransaction_blockGas_execution_of_lt {env : BlockEnvironment fork
 /-- Up to BPO5, a transaction that runs adds no state gas to its block. -/
 theorem processTransaction_blockGas_state_of_lt {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    (hlt : fork < .glamsterdam) (h : processTransaction env block included tx = .ok out) :
+    {overDelegations : Bool}
+    (hlt : fork < .glamsterdam) (h : processTransaction env block included tx some
+      { precompilesOverDelegations := overDelegations } = .ok out) :
     out.blockGas.state = 0 := by
   obtain ⟨_, _, _, output, _, -, -, -, -, hBlock, -, -⟩ := processTransaction_eq_ok_of_lt hlt h
   rw [hBlock, transactionBlockGas_of_lt hlt]
@@ -1353,7 +1396,8 @@ theorem runTransaction_state_error_cases {env : BlockEnvironment fork}
       -- The message, built with the execution gas of the allocation, is `message`.
       transactionMessage env
         { origin := included.sender, gasPrice := included.gasPrice,
-          blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
+          blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+          precompilesOverDelegations := lifted.precompilesOverDelegations }
         included.sender target (allocateGas fork tx included.intrinsicGas lifted).execution tx =
           .ok message ∧
       -- Either the call, with the reservoir that the allocation gives, fails with `.state e`.
@@ -1558,6 +1602,11 @@ theorem runTransactionWith_inv_of_firstFrameInputs
       message.gas = (allocateGas fork tx included.intrinsicGas lifted).execution →
       -- It holds the reservoir of state gas of the transaction, 0 before Glamsterdam.
       message.reservoir = (allocateGas fork tx included.intrinsicGas lifted).reservoir →
+      -- It carries the transaction environment of the run.
+      message.txEnv =
+        { origin := included.sender, gasPrice := included.gasPrice,
+          blobVersionedHashes := fun _ => tx.blobHashes, precompiles
+          precompilesOverDelegations := lifted.precompilesOverDelegations } →
       -- The first frame comes from the starting substate and the authorizations of the transaction.
       prepareFirstFrame (Meter := Meter) env.chainId.toNat message state
         (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
@@ -1581,7 +1630,8 @@ theorem runTransactionWith_inv_of_firstFrameInputs
     (runs _ state target · ht (Base.mapError_ok_iff.mp bought)
       (by simp only [(target_transactionMessage hm).1])
       (by simp only [depth_transactionMessage hm])
-      (by simp only [gas_transactionMessage hm]) rfl) start hcall
+      (by simp only [gas_transactionMessage hm]) rfl
+      (by simp only [txEnv_transactionMessage hm])) start hcall
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   obtain ⟨_, -, run⟩ := liftExcept_bind_eq_ok run
   cases run
@@ -1623,7 +1673,7 @@ theorem runTransactionWith_inv_of_firstFrameRuns
     -- The state after the run satisfies the invariant.
     inv r.2 :=
   runTransactionWith_inv_of_firstFrameInputs inv f env block included tx precompiles lifted
-    authorize authorizes (fun message state target first ht _ _ depth gas _ =>
+    authorize authorizes (fun message state target first ht _ _ depth gas _ _ =>
       runs message state target first ht depth gas) start run
 
 /-- An observed run at every meter keeps an invariant that each run of its first frame keeps. -/
