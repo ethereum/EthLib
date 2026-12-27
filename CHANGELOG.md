@@ -20,6 +20,8 @@ Not yet released.
   A reply that sends the whole nonempty state from the zero hash goes without a proof.
   Otherwise the proof gives the path to the starting hash and, if the node sends accounts, the path to the last one.
   Each node of those paths occurs once, and no other node occurs.
+  No existing statement changes.
+
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript, handshake secret, main secret and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which follows from it.
   It models each side reading the other's bytes unchanged, and does not cover the application traffic secrets, the second ClientHello or a completion.
