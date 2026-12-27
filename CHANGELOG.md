@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, honest votes for a block keep it on later honest heads that already keep an earlier block ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, from Gloas, honest votes for a block keep it on later honest heads that already keep an earlier block ([#7471](https://github.com/ethereum/EthLib/pull/7471), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `honestHeadsCover_of_votes` (new, `Consensus/Proofs/ForkChoice/HeadsFromVotes.lean`) assumes honest heads through a base, which the block descends from.
   Honest votes for the block must outweigh the conflicts below that base, plus the proposer boost, in each up-to-date honest store through a time limit.
   Votes on forks older than the base do not count against the block (`Store.stakeAgainstNodeBelow`, new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
