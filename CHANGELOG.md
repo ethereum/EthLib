@@ -7883,7 +7883,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the exact-once release of a funded slot payment now pairs the slot with its own queued withdrawal ([#7409](https://github.com/ethereum/EthLib/pull/7409), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, where a funded slot payment is released once, two theorems now pair the slot with its own queued withdrawal ([#7409](https://github.com/ethereum/EthLib/pull/7409), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   The conclusions of `Run.slotPaymentReleasedOnce_or_cancelled_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) and `Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) change, and their premises stay.
   Where the payment is released, they gave `openWithdrawal first gloas slot ∈ queued ++ more.map (openWithdrawal middle gloas)`.
   They now give `(slot, openWithdrawal first gloas slot) ∈ (released ++ more).zip (queued ++ more.map (openWithdrawal middle gloas))`.

@@ -534,11 +534,13 @@ private theorem PaymentOwed.advanceSlot {state after : BeaconState preset fork}
   rw [shift, source]
   exact read
 
-/-- One step lists each payment that it releases at the same place as its withdrawal. -/
+/-- A slot that a step releases stands at the same place as its withdrawal in the lists. -/
 private theorem mem_zip_append_map {released more : List Slot}
     {queued : List BuilderPendingWithdrawal} {pays : Slot → BuilderPendingWithdrawal}
     -- The lists before the step have the same length.
-    (same : released.length = queued.length) (now : slot ∈ more) :
+    (same : released.length = queued.length)
+    -- The step releases the slot.
+    (now : slot ∈ more) :
     (slot, pays slot) ∈ (released ++ more).zip (queued ++ more.map pays) := by
   rw [List.zip_append same]
   refine List.mem_append_right _ ?_
