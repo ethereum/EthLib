@@ -11953,6 +11953,13 @@ The reader rejects a key outside the schema of block or account overrides (`bloc
 It rejects a block override of more than 16 withdrawals, the most that the [schema `Withdrawals`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml#L24-L29) allows.
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
 A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`, `Proofs/Rpc/Methods.lean`).
+A call follows the [schema `GenericCallTransaction`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L242-L318), which allows keys that it does not name.
+So the reader of a call ignores every key that the schema does not name, but one (`genericCallTransaction_unknown_key`).
+That one is the authorization list, which the [fixtures](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/tests/eth_simulateV1/ethSimulate-missing-authority-not-created-by-later-call.io) send in a call.
+It reads the keys left as `eth_call` does.
+A `data` key is one that it ignores, so such a call runs with empty input, as the schema allows.
+It bounds the nonce and the gas below `2^64`, and the value and the fees below `2^256`, as the schema types them.
+A larger number gets code `-32602`; for the nonce, the reader fails (`genericCallTransaction_nonce_ge`).
 It rejects a request without blocks, as the [schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L29-L33) requires from commit `51b7d24`, so an accepted request has at least one block (`simulatePayload_blockStateCalls_ne_nil`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
 Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).

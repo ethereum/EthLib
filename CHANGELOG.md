@@ -8086,6 +8086,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, `eth_simulateV1` reads each call by the [schema `GenericCallTransaction`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L242-L318), with `genericCallTransaction` (new, `Execution/Rpc/Simulate.lean`).
+  It reads the keys of that schema and `authorizationList` (`genericCallTransactionKeys`, new), and ignores any other key.
+  Before, a key outside the fields of a call request failed with `-32602`, and `blobs`, `commitments`, `proofs` and `chainId` were read.
+  `genericCallTransaction_unknown_key` and `genericCallTransaction_nonce_ge` (new, `Execution/Proofs/Rpc/Simulate.lean`) state the two rules.
+  A nonce or a gas of `2^64` or more now fails with `-32602` when the request is read, and so does a value or a fee of `2^256` or more.
+  Before, a nonce of `2^64` reached the nonce rule of EIP-2681 and failed with `-32603`.
 - In Lean and in the Python bindings, the reader of block overrides (`blockOverrides`, `Execution/Rpc/Simulate.lean`) rejects more than 16 withdrawals with `-32602`.
   The [schema `Withdrawals`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/withdrawal.yaml#L24-L29) allows at most 16.
   Before, `eth_simulateV1` took a longer list.
