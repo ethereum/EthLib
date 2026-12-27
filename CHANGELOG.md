@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Electra, FFG accountable safety applies to two validated branches of one run without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), Part 1 of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, from Electra, FFG accountable safety applies to two branches of one run from genesis without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`, and that each finalize past that split.
   It gives the bound of `accountable_safety_slack_of_forked_runs_slashingCount` in the order of the root links that the two runs record.
   The alternative is a SHA-256 collision or a zero root among the objects that the runs hash.

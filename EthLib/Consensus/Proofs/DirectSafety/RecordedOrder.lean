@@ -16,7 +16,7 @@ Past a slot where the runs cache different headers, their roots conflict in that
 
 Otherwise the objects that the runs hash hold a SHA-256 collision or a zero root.
 
-In that order, two branches that finalize past their split bound the slashable stake.
+In that order, two branches that finalize past their split bound the stake by slashable stake.
 -/
 
 @[expose] public section
@@ -580,9 +580,9 @@ theorem exists_forkedSets_of_split
     (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late)))
 
 open scoped Classical in
-/-- **Branches split at the slot of `x` bound the stake of `x` in the recorded root order.**
+/-- **Branches split at the slot of `x` bound its stake in the recorded order, or hashes fail.**
 
-It is the form with slashing counts.
+It is the bound with slashing counts, in that order.
 
 The order, the conflict, the sets and the start of the window are derived. -/
 theorem accountable_safety_slack_of_forked_runs_recorded
@@ -688,7 +688,9 @@ theorem accountable_safety_slack_of_forked_runs_recorded
                 v} ∩ unslashedSetAt x.state) +
           -- The error is the drift, the slashed charge, and twice the queue terms.
           2 * (Apriori.forkDrift (config := config) x high +
+            -- The slashed charge counts three times the slashings of the branch with more of them.
             (3 * max toLeft.slashingCount toRight.slashingCount +
+              -- It adds the keys slashed and active at `x`, each at the largest effective balance.
               (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
                 preset.largestEffectiveBalance +
             2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
