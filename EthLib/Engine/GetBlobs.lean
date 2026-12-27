@@ -173,11 +173,17 @@ def selectedCells (bits : CellBitarray) : List (Fin CELLS_PER_EXT_BLOB) :=
   -- EIP-8070 gives it no byte order either.
   --
   -- EthLib takes the order of an SSZ bitvector: cell `i` is bit `i mod 8` of byte `i / 8`.
-  let set := Serialization.Ssz.unpackBits ⟨bits.toArray⟩ CELLS_PER_EXT_BLOB
+  --
   -- Version 4, step 1: the indices that the bitarray sets.
   --
   -- The source gives the cells no order, and EthLib takes increasing index.
-  (List.finRange CELLS_PER_EXT_BLOB).filter fun i => set[i.val]?.getD false
+  (List.finRange CELLS_PER_EXT_BLOB).filter fun i =>
+    -- A cell index is below 128, so its byte index is below 16.
+    have byteInBounds : i.val / 8 < CELL_BITARRAY_BYTES := by
+      have : i.val < 128 := i.isLt
+      change i.val / 8 < 16
+      omega
+    (bits[i.val / 8]'byteInBounds >>> UInt8.ofNat (i.val % 8)) &&& 1 == 1
 
 /-- The number of parameters of a version: the hashes, and from version 4 the bitarray. -/
 def getBlobsParamCount (version : Nat) : Nat :=
