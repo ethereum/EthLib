@@ -250,6 +250,11 @@ Not yet released.
   `length_serveColumnsByRoot_eq_iff` (new, same file) shows that the answer reaches the requested count exactly when the node holds every requested pair.
   No existing statement changes.
 
+- In Lean, `serverFlight_accepted_of_start` is new in `Networking/Proofs/Quic/Tls/ServerFlight.lean` ([#????](https://github.com/ethereum/EthLib/pull/????)).
+  Under the 64 KiB input bound and authenticated-chain hypothesis, it proves that a fresh client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify.
+  It also proves that the server's Finished value passes the client's check.
+  It does not cover the client's full step on Finished or the client's return flight; certificate authentication remains a hypothesis.
+
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript, handshake secret, main secret and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which follows from it.
   It models each side reading the other's bytes unchanged, and does not cover the application traffic secrets, the second ClientHello or a completion.

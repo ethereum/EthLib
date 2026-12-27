@@ -1537,6 +1537,11 @@ After a HelloRetryRequest neither side has negotiated yet, and no theorem covers
 Both theorems model each side reading the other's bytes unchanged; they say nothing about an active attacker.
 No theorem carries this agreement to a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
 
+`serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
+It assumes exactly those six emitted messages, a 64 KiB input bound for each, and successful certificate authentication as a named peer.
+It proves the four client steps, the `serverFinished` state, the concrete transcript, and that the Finished value passes the client's check.
+It stops before the client's Certificate, CertificateVerify and Finished flight, and certificate authentication remains a hypothesis.
+
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
 It succeeds exactly when three conditions hold.

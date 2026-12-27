@@ -1136,6 +1136,30 @@ theorem readMessage_emit {state after : State} {level : Level} {message decoded 
     simp only [List.append_nil] at encodedRead
     simpa using (congrArg Prod.fst (Except.ok.inj (encodedRead.symm.trans readPair))).symm
 
+/-- The bytes emitted for a message decode to that message when they fit the input bound. -/
+theorem readMessage_emit_of_small {state after : State} {level : Level} {message : Message}
+    {output : FlightMessage} (emitted : emit state level message = .ok (after, output))
+    (small : output.data.size ≤ maxMessageSize) :
+    readMessage level output = .ok message := by
+  simp only [emit, bind_ok_iff, liftWireError, mapError_ok_iff, encode] at emitted
+  obtain ⟨encoded, hencoded, transcript, htrans, same⟩ := emitted
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at same
+  obtain ⟨sameAfter, sameOutput⟩ := same
+  cases sameOutput
+  cases written : encodeList 32 message with
+  | error error => simp [written, Except.map] at hencoded
+  | ok bytes =>
+    simp only [written, Except.map, Except.ok.injEq] at hencoded
+    have decoded := decodeList_encodeList written []
+    simp only [List.append_nil] at decoded
+    have exactRead : Wire.exact (decodeList 32) encoded.data.toList = .ok message := by
+      simp only [Wire.exact]
+      have bytesEq : bytes.toByteArray.data.toList = bytes := by simp
+      rw [← hencoded, bytesEq, decoded]
+      rfl
+    simp only [readMessage, checkInput, checkLevel]
+    simp [small, exactRead, liftWireError, Except.mapError, bind, Except.bind, ensure]
+
 /-- The extensions that the server flight encodes for ServerHello carry its own key share. -/
 private theorem encoded_server_share_payload (ownShare : KeyShareEntry)
     (extensions : List Extension)
