@@ -713,7 +713,7 @@ theorem trieNodesReply_eq_wanted_iff {source : TrieNodeSource} {groups : List Pa
     (found : trieNodesWanted source groups = some wanted) :
     -- The reply holds every node in request order.
     trieNodesReply (some source) groups limit = wanted ↔
-      -- A single node always goes out.
+      -- A request for at most one node is always served whole.
       wanted.length ≤ 1 ∨
       -- With more nodes, all but the last must leave room for the last one.
       (wanted.dropLast.map ByteArray.size).sum < limit := by
@@ -740,7 +740,10 @@ theorem trieNodesReply_eq_wanted_iff {source : TrieNodeSource} {groups : List Pa
 
 /-- Only the last node of the reply can bring the total to a positive limit. -/
 theorem trieNodesReply_dropLast_sum_lt (held : Option TrieNodeSource) (groups : List PathGroup)
-    {limit : Nat} (positive : 0 < limit) :
+    {limit : Nat}
+    -- The limit is not zero, since at zero the reply still holds one node.
+    (positive : 0 < limit) :
+    -- The nodes before the last one have fewer bytes than the limit.
     ((trieNodesReply held groups limit).dropLast.map ByteArray.size).sum < limit := by
   unfold trieNodesReply
   split

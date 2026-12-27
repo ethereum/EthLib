@@ -744,17 +744,21 @@ def servesTrieNodes (held : Option TrieNodeSource) (groups : List PathGroup)
       -- The node must return at least one node; only an empty request wants none.
       (wanted.isEmpty || !nodes.isEmpty)
 
-/-- Keep the nodes through the first one that reaches the soft byte limit. -/
+/-- Keep the nodes through the first one that reaches the soft byte limit.
+
+EthLib chooses to keep the node that reaches the limit. -/
 def nodesUpToBytes (limit : Nat) : List ByteArray → List ByteArray
   | [] => []
   | node :: rest =>
-    -- EthLib counts the node bytes alone and keeps the first node even at a limit of zero.
+    -- GetTrieNodes: the node must return at least one trie node, even at a limit of zero.
+    --
+    -- EthLib chooses to count the node bytes alone.
     node :: if limit ≤ node.size then [] else nodesUpToBytes (limit - node.size) rest
 
 /-- The TrieNodes reply to a snap/1 GetTrieNodes request, given the source at the root. -/
 def trieNodesReply (held : Option TrieNodeSource) (groups : List PathGroup) (limit : Nat) :
     List ByteArray :=
-  -- Check every path before the cut, since even a missing account past the cut matters.
+  -- EthLib's reading: a missing account path or storage node, even past the cut, empties the reply.
   match held.bind (trieNodesWanted · groups) with
   | none => []
   | some wanted => nodesUpToBytes limit wanted
