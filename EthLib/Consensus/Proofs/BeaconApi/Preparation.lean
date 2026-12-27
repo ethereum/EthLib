@@ -234,6 +234,149 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
   rw [← AttesterDuty.committeesAtSlot_eq_of_chainSteps dutyRead listed toDuty toHead fixed]
   exact ⟨(attesterDuties_epoch dutyRead listed).2.2, rfl⟩
 
+/-! ## Selecting attestation aggregators -/
+
+/-- A duty aggregates exactly when the first selection for its validator and slot says so. -/
+theorem mem_aggregatingDuties_iff {duties : List AttesterDuty}
+    {selections : List BeaconCommitteeSelection} {duty : AttesterDuty} :
+    -- The duty survives the selection.
+    duty ∈ aggregatingDuties duties selections ↔
+      -- The client has the duty.
+      duty ∈ duties ∧
+      -- Split the answer around the selection that decides this duty.
+      ∃ earlier selection later, selections = earlier ++ selection :: later ∧
+        -- No earlier selection matches both fields.
+        (∀ s ∈ earlier, s.validatorIndex = duty.validatorIndex → s.slot ≠ duty.slot) ∧
+        -- This one matches the validator.
+        selection.validatorIndex = duty.validatorIndex ∧
+        -- It also matches the slot.
+        selection.slot = duty.slot ∧
+        -- Its proof selects an aggregator for the size of this committee.
+        isAggregator duty.committeeLength.toNat selection.selectionProof = true := by
+  rw [aggregatingDuties, List.mem_filter]
+  apply and_congr_right
+  intro _
+  constructor
+  · intro pass
+    split at pass
+    · contradiction
+    · rename_i s found
+      obtain ⟨matched, earlier, later, splitAt, first⟩ :=
+        List.find?_eq_some_iff_append.mp found
+      simp only [decide_eq_true_eq] at matched
+      exact ⟨earlier, s, later, splitAt, by
+        simpa only [Bool.not_eq_true', decide_eq_false_iff_not, not_and] using first,
+        matched.1, matched.2, pass⟩
+  · rintro ⟨earlier, s, later, splitAt, first, validator, slot, pass⟩
+    have found : (selections.find? fun x =>
+        x.validatorIndex = duty.validatorIndex ∧ x.slot = duty.slot) = some s :=
+      List.find?_eq_some_iff_append.mpr
+        ⟨by simp [validator, slot], earlier, later, splitAt, by
+          simpa only [Bool.not_eq_true', decide_eq_false_iff_not, not_and] using first⟩
+    rw [found]
+    exact pass
+
+/-- Every subscription needs a subnet, including those of validators that do not aggregate. -/
+theorem aggregationSubnets_eq (preset : Preset) (config : Config)
+    (subscriptions : List BeaconCommitteeSubscription) :
+    -- The node checks every subnet before it selects the aggregators.
+    aggregationSubnets preset config subscriptions =
+      if subscriptions.all (fun s => (s.subnet preset config).isOk) then
+        -- Keep the subnet and slot of each aggregator in order.
+        .ok ((subscriptions.filter (·.isAggregator)).filterMap fun s =>
+          (s.subnet preset config).toOption.map fun net => (net, s.slot))
+      else
+        -- A single failed computation rejects the entire list.
+        .error { code := 400,
+                 message := "the subnet of a subscription cannot be computed",
+                 stacktraces := none } := by
+  let read := fun s : BeaconCommitteeSubscription =>
+    match s.subnet preset config with
+    | .ok net => (Except.ok (net, s) : Except ErrorMessage _)
+    | .error _ =>
+      .error { code := 400,
+               message := "the subnet of a subscription cannot be computed",
+               stacktraces := none }
+  change (subscriptions.mapM read >>= fun xs =>
+    Except.ok ((xs.filter (·.2.isAggregator)).map fun (n, s) => (n, s.slot))) = _
+  induction subscriptions with
+  | nil => rfl
+  | cons s rest ih =>
+    cases subnet : s.subnet preset config with
+    | error e =>
+      simp [read, List.mapM_cons, subnet, bind, Except.bind,
+        Except.isOk, Except.toBool]
+    | ok net =>
+      have head : read s = .ok (net, s) := by simp [read, subnet]
+      rw [List.mapM_cons, head]
+      cases others : rest.mapM read <;> rw [others] at ih <;>
+        cases selected : s.isAggregator <;>
+        simp [subnet, selected, bind, Except.bind, pure, Except.pure,
+          Except.isOk] at ih ⊢ <;> split at ih <;>
+        simp_all [Except.toBool, Except.toOption]
+
+/-- Subscriptions from attester duties give the gossip subnets of exactly the selected duties. -/
+theorem aggregationSubnets_of_attesterDuties
+    {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
+    {dutyFork headFork : Fork} {dutyState : BeaconState preset dutyFork}
+    {headState : BeaconState preset headFork}
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    -- The node returns these duties at the requested epoch.
+    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
+    -- The duty state descends from a shared ancestor.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) shared ⟨dutyFork, dutyState⟩)
+    -- The state used for gossip descends from the same ancestor.
+    (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
+    -- Activity for this epoch was already fixed at that ancestor.
+    (fixed : epoch ≤ activityFixedEpoch shared.state)
+    -- The client receives these combined selection proofs.
+    (selections : List BeaconCommitteeSelection) :
+    -- Mark the duties chosen by those proofs.
+    let selected := aggregatingDuties duties selections
+    let subscribe := fun d : AttesterDuty =>
+      { validatorIndex := d.validatorIndex, committeeIndex := d.committeeIndex,
+        committeesAtSlot := d.committeesAtSlot, slot := d.slot,
+        isAggregator := decide (d ∈ selected) : BeaconCommitteeSubscription }
+    -- Gossip reads the committee count on the head state.
+    let gossip := fun d : AttesterDuty => computeSubnetForAttestation preset config
+      (getCommitteeCountPerSlot headState (computeEpochAtSlot preset d.slot))
+      d.slot d.committeeIndex
+    -- Subscribe once per duty, even when two duties share a subnet.
+    aggregationSubnets preset config (duties.map subscribe) =
+      if duties.all (fun d => (gossip d).isOk) then
+        -- The result follows duty order and retains repeated pairs.
+        .ok (selected.filterMap fun d => (gossip d).toOption.map fun net => (net, d.slot))
+      else
+        -- A failure for any duty gives code 400.
+        .error { code := 400,
+                 message := "the subnet of a subscription cannot be computed",
+                 stacktraces := none } := by
+  intro selected subscribe gossip
+  have same : ∀ d ∈ duties, (subscribe d).subnet preset config = gossip d := by
+    intro d member
+    exact (BeaconCommitteeSubscription.subnet_of_attesterDuties
+      dutyRead member toDuty toHead fixed).2
+  have flags : duties.filter (fun d => (subscribe d).isAggregator) = selected := by
+    unfold selected aggregatingDuties
+    apply List.filter_congr
+    intro d member
+    simp [subscribe, selected, aggregatingDuties, member]
+  rw [aggregationSubnets_eq, List.filter_map, List.all_map]
+  simp only [Function.comp_def]
+  have checked : duties.all (fun d => ((subscribe d).subnet preset config).isOk) =
+      duties.all (fun d => (gossip d).isOk) := by
+    rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+    exact forall_congr' fun d => forall_congr' fun member => by rw [same d member]
+  rw [checked, flags, List.filterMap_map]
+  split
+  · congr 1
+    apply List.filterMap_congr rfl
+    intro d member
+    have listed : d ∈ duties := (mem_aggregatingDuties_iff.mp member).1
+    simp only [Function.comp_apply, same d listed]
+    rfl
+  · rfl
+
 /-- The custody requirement applies the validator rule to the subscribers, each once. -/
 theorem subscriptionsCustodyRequirement_eq (config : Config) (state : BeaconState preset fork)
     -- The subscriptions and a list of validator indices.
