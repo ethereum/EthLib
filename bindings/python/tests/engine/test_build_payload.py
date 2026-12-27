@@ -346,3 +346,53 @@ def test_node_build_is_valid_from_amsterdam() -> None:
             "validationError": None,
         }
     }
+
+
+def test_testing_build_on_a_block_off_the_canonical_chain() -> None:
+    """At Cancun, testing_buildBlockV1 builds on a valid sibling of the head that the node holds."""
+    chain_config, state, recent = _chain("Cancun")
+    genesis = as_list(rlp.decode(recent[0][1]))
+    zero = _data(bytes(32))
+    head = _data(keccak256(recent[0][1]))
+    time = as_int(genesis[TIMESTAMP])
+
+    def attributes(timestamp: int, recipient: int) -> dict[str, object]:
+        # Attributes of version 3 that differ only by the fee recipient, so builds differ.
+        return {
+            "timestamp": hex(timestamp),
+            "prevRandao": zero,
+            "suggestedFeeRecipient": _data(recipient.to_bytes(20, "big")),
+            "withdrawals": [],
+            "parentBeaconBlockRoot": zero,
+        }
+
+    def update(block: str, payload_attributes: dict[str, object] | None) -> dict[str, object]:
+        state_of_head = {"headBlockHash": block, "safeBlockHash": zero, "finalizedBlockHash": zero}
+        return _request(METHODS["Cancun"], [state_of_head, payload_attributes])
+
+    # Two builds on the genesis block give two sibling blocks, one for each fee recipient.
+    builds = [update(head, attributes(time + 12, recipient)) for recipient in (1, 2)]
+    started = engine.run_node(chain_config, state, recent[0], builds)
+    ids = [step["response"]["result"]["payloadId"] for step in started]
+    gets = [_request("engine_getPayloadV3", [payload_id]) for payload_id in ids]
+    got = engine.run_node(chain_config, state, recent[0], builds + gets)[2:]
+    canonical, sibling = (g["response"]["result"]["executionPayload"] for g in got)
+    imports = [_request("engine_newPayloadV3", [p, [], zero]) for p in (canonical, sibling)]
+    # The head moves to the first block, so its sibling stays valid but off the canonical chain.
+    move = update(canonical["blockHash"], None)
+    later = attributes(time + 24, 3)
+    build = _request("testing_buildBlockV1", [sibling["blockHash"], later, [], None])
+    unknown = _request("testing_buildBlockV1", ["0x" + "11" * 32, later, [], None])
+    script = builds + gets + imports + [move, build, unknown]
+    *_, moved, built, missing = engine.run_node(chain_config, state, recent[0], script)
+    assert moved["forkchoice"]["headBlockHash"] == canonical["blockHash"]
+    payload = built["response"]["result"]["executionPayload"]
+    # The block follows the sibling, with the time and the fee recipient of the request.
+    assert payload["parentHash"] == sibling["blockHash"]
+    assert payload["blockNumber"] == "0x2"
+    assert payload["timestamp"] == hex(time + 24)
+    assert payload["feeRecipient"] == later["suggestedFeeRecipient"]
+    # The build leaves the head where it was.
+    assert built["forkchoice"]["headBlockHash"] == canonical["blockHash"]
+    # A parent hash that names no block of the node is an invalid parameter.
+    assert str(missing["response"]["error"]["code"]) == "-32602"

@@ -3,6 +3,7 @@ module
 public import EthLib.Engine.Exports.ForkchoiceUpdated
 public import EthLib.Engine.Exports.GetPayload
 public import EthLib.Engine.Node.View
+public import EthLib.Engine.Testing
 public import EthLib.Execution.Rpc.Methods
 
 /-!
@@ -52,6 +53,8 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
     | rejectArgument none "request: no method"
   let params := request.getObjValD "params"
   -- The methods are `engine_newPayload`, `engine_forkchoiceUpdated` and `engine_getPayload`.
+  --
+  -- Then come the methods of the JSON-RPC API and `testing_buildBlockV1`.
   if let some version := newPayloadVersion method then
     let (answer, next) := node.newPayloadStep version params
     let answer := answer.map fun result => statusJson result.payloadStatus result.reason
@@ -83,6 +86,15 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
     --
     -- An unknown method of the JSON-RPC API gets the error object of that API.
     let some response := view.serve (.ok request)
+      | rejectArgument none "request: a notification"
+    return (response, node)
+  -- A build of the testing methods goes to the chain view too, and leaves the node as it is.
+  --
+  -- A commit does not, since the node keeps its blocks apart from the view.
+  if method == "testing_buildBlockV1" then
+    let some view := node.chainView node.config.chainId.toNat setup
+      | rejectArgument none "the node gives no chain view"
+    let some response := (serveTesting view (.ok request)).1
       | rejectArgument none "request: a notification"
     return (response, node)
   rejectArgument none s!"no method {method}"
