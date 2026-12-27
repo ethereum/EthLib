@@ -6314,9 +6314,11 @@ The response follows request order, and a repeated pair can produce a repeated s
 `exists_mem_serveColumnsByRoot_of_held` shows the converse: for each requested pair that the node holds, it serves a sidecar with that root and index.
 `map_serveColumnsByRoot` gives the whole list of pairs in the answer.
 Read the identifiers in order and the indices of each identifier in order, then remove all occurrences of each missing pair.
-The requested count is the sum of the lengths of the index lists.
+The requested count is the sum of the lengths of the index lists, `requested_columns_count` in the source.
 `length_serveColumnsByRoot_eq_iff` shows that the answer reaches that count exactly when the node holds a sidecar for each requested pair.
 This counts an index again even when the request repeats an entire identifier.
+The source fixes no order by root, says nothing on repeated pairs, and lets a node send fewer sidecars.
+So these two theorems describe the choices of EthLib.
 `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` proves that the response passes the existing check, and `serveColumnsByRoot_ne_nil_iff` that it is nonempty exactly when the node holds a requested sidecar.
 
 `Store.ReachableWithSources` (`Consensus/Proofs/ForkChoice/ReachableRules.lean`) is a fork choice store that the handlers build from an anchor, with allowed sources for each data check.
