@@ -593,15 +593,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (by rw [frame12, frame11, summaries10]; exact summariesRoom)
   obtain ⟨slot13, validators13⟩ : rooted.slot = state.slot ∧
       rooted.validators = updated.validators := by
-    obtain ⟨-, -, kept⟩ := processHistoricalSummariesUpdate_eq rootedOk
-    split at kept
-    · obtain ⟨_, _, _, _, _, rest⟩ := kept
-      have slot : rooted.slot = mixed.slot := by rw [← rest]
-      have validators : rooted.validators = mixed.validators := by rw [← rest]
-      rw [slot, validators, frame12, frame11, slot10]
-      exact ⟨rfl, rfl⟩
-    · rw [kept, frame12, frame11, slot10]
-      exact ⟨rfl, rfl⟩
+    rw [processHistoricalSummariesUpdate_frame rootedOk, frame12, frame11, slot10]
+    exact ⟨rfl, rfl⟩
   -- The rotation of the flags keeps the slot, which the draws then read.
   let flagged := processParticipationFlagUpdates rooted altair
   have currentEpochFlagged : getCurrentEpoch flagged = getCurrentEpoch state := by

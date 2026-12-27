@@ -2805,28 +2805,14 @@ theorem processPendingConsolidations {electra : .pectra ≤ fork}
 theorem processHistoricalSummariesUpdate {capella : .shapella ≤ fork}
     (computed : Consensus.processHistoricalSummariesUpdate state capella = .ok after) :
     R state after := by
-  obtain ⟨-, -, summaries⟩ := processHistoricalSummariesUpdate_eq computed
-  split at summaries
-  · obtain ⟨-, -, -, -, -, kept⟩ := summaries
-    rw [← kept]
-    exact laws.historicalSummaries _ after.historicalSummaries
-  · subst summaries
-    exact laws.refl _
+  rw [processHistoricalSummariesUpdate_frame computed]
+  exact laws.historicalSummaries _ _
 
 theorem processHistoricalRootsUpdate {before : fork < .shapella}
     (computed : Consensus.processHistoricalRootsUpdate state before = .ok after) :
     R state after := by
-  unfold Consensus.processHistoricalRootsUpdate at computed
-  simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · cases computed
-  split at computed
-  · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, rfl⟩ := computed
-    exact (laws.historicalRoots _ _)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ laws.refl _
+  rw [processHistoricalRootsUpdate_frame computed]
+  exact laws.historicalRoots _ _
 
 theorem processParticipationRecordUpdates {before : fork < .altair}
     (computed : Consensus.processParticipationRecordUpdates state before = .ok after) :
@@ -2837,12 +2823,8 @@ theorem processParticipationRecordUpdates {before : fork < .altair}
 theorem processSyncCommitteeUpdates {altair : .altair ≤ fork}
     (computed : Consensus.processSyncCommitteeUpdates state altair = .ok after) :
     R state after := by
-  unfold Consensus.processSyncCommitteeUpdates at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' (split at computed <;> try cases computed)
-  all_goals first
-    | exact laws.refl _
-    | exact (laws.syncCommittees _ _ _)
+  rw [processSyncCommitteeUpdates_frame computed]
+  exact laws.syncCommittees _ _ _
 
 theorem processPtcWindow {gloas : .glamsterdam ≤ fork}
     (computed : Consensus.processPtcWindow state gloas = .ok after) : R state after := by
@@ -2867,10 +2849,8 @@ theorem processRandaoMixesReset (computed : Consensus.processRandaoMixesReset st
 
 theorem processProposerLookahead {fulu : .fusaka ≤ fork}
     (computed : Consensus.processProposerLookahead state fulu = .ok after) : R state after := by
-  simp only [Consensus.processProposerLookahead, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, rfl⟩ := computed
-  exact (laws.proposerLookahead _ _)
+  rw [processProposerLookahead_frame computed]
+  exact laws.proposerLookahead _ _
 
 /-- One stage that is neither justification, the payments, the flag rotation nor the deposits.
 

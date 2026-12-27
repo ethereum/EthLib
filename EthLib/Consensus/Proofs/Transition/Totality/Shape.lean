@@ -233,14 +233,10 @@ private theorem Sized.of_action {stage : EpochStage} {s t : BeaconState preset f
     exact shaped.of_eq
   case history =>
     split at edge
-    · unfold processHistoricalSummariesUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact shaped.of_eq
-    · unfold processHistoricalRootsUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact shaped.of_eq
+    · rw [processHistoricalSummariesUpdate_frame edge]
+      exact shaped.of_eq
+    · rw [processHistoricalRootsUpdate_frame edge]
+      exact shaped.of_eq
   -- The rotation of the flags writes a fresh list of the registry size.
   case participation =>
     split at edge
@@ -260,24 +256,19 @@ private theorem Sized.of_action {stage : EpochStage} {s t : BeaconState preset f
         (congrArg (·.pendingConsolidations) restored)
   case syncCommittees =>
     split at edge
-    · unfold processSyncCommitteeUpdates at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact shaped.of_eq
+    · rw [processSyncCommitteeUpdates_frame edge]
+      exact shaped.of_eq
     · subst edge
       exact shaped
   case proposerLookahead =>
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processProposerLookahead_frame edge]
       exact shaped.of_eq
     · subst edge
       exact shaped
   case ptcWindow =>
     split at edge
-    · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processPtcWindow_frame edge]
       exact shaped.of_eq
     · subst edge
       exact shaped

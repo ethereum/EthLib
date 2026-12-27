@@ -4427,9 +4427,7 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
     simp only [EpochStage.Edge] at edge
     split at edge
     · have assigned := fun held => AssignedProposers.refresh held edge
-      simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+      rw [processProposerLookahead_frame edge] at assigned ⊢
       exact ⟨{ CapStepR.data (s := a) (t := a) with
         proposers := assigned }, fun _ => id⟩
     · exact edge ▸ ⟨CapStepR.refl _, fun _ => id⟩
@@ -4462,20 +4460,8 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
     | (obtain ⟨_, _, _, _, rfl⟩ := processSlashingsReset_eq edge; rfl)
     | (obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge; rfl)
     | (split at edge
-       · unfold processHistoricalSummariesUpdate at edge
-         simp only [bind, Except.bind, pure, Except.pure] at edge
-         repeat' (split at edge <;> try cases edge)
-         all_goals rfl
-       · unfold processHistoricalRootsUpdate at edge
-         simp only [bind_ok_iff, liftAccessor_ok] at edge
-         obtain ⟨_, _, edge⟩ := edge
-         split at edge
-         · cases edge
-         split at edge
-         · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at edge
-           obtain ⟨_, _, _, _, rfl⟩ := edge
-           rfl
-         · cases edge; rfl)
+       · rw [processHistoricalSummariesUpdate_frame edge]
+       · rw [processHistoricalRootsUpdate_frame edge])
     | (split at edge
        · subst edge; rfl
        · obtain ⟨u, computed, _, _, restored⟩ :=
@@ -4485,14 +4471,10 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
          | exact congrArg (·.proposerLookahead) restored
          | exact congrArg (·.pendingPartialWithdrawals) restored)
     | (split at edge
-       · unfold processSyncCommitteeUpdates at edge
-         simp only [bind, Except.bind, pure, Except.pure] at edge
-         repeat' (split at edge <;> try cases edge)
-         all_goals rfl
+       · rw [processSyncCommitteeUpdates_frame edge]
        · exact edge ▸ rfl)
     | (split at edge
-       · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-         obtain ⟨_, _, _, _, rfl⟩ := edge; rfl
+       · rw [processPtcWindow_frame edge]
        · exact edge ▸ rfl)
 
 private theorem CapStep.epoch_of

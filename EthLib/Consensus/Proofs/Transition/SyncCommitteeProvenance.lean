@@ -683,9 +683,7 @@ private theorem stage_keeps (altair : .altair ≤ fork) {k : EpochStage}
   · subst look
     simp only [EpochStage.Edge] at edge
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processProposerLookahead_frame edge]
       exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
@@ -725,10 +723,7 @@ private theorem stage_ptcWindow_kept (altair : .altair ≤ fork) {k : EpochStage
   · subst look
     simp only [EpochStage.Edge] at edge
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
-      rfl
+    · rw [processProposerLookahead_frame edge]
     · subst edge
       rfl
   · exact (stage_same altair sync look ptc edge).2.2.2
@@ -845,19 +840,14 @@ private theorem processEpochStep (drawn : DrawGives P)
         exact ⟨rfl, rfl⟩⟩
   case proposerLookahead =>
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
-      exact ⟨fun held => held.transfer ⟨rfl, rfl⟩ (List.prefix_refl _) life, slot,
-        fun _ => keeps nofun⟩
+    · exact ⟨fun held => held.transfer (keeps nofun)
+        (frame_processProposerLookahead edge).pubkeysPrefix life, slot, fun _ => keeps nofun⟩
     · subst edge
       exact CommitteeStep.refl _
   case ptcWindow =>
     split at edge
-    · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
-      exact ⟨fun held => held.transfer ⟨rfl, rfl⟩ (List.prefix_refl _) life, slot,
-        fun _ => keeps nofun⟩
+    · exact ⟨fun held => held.transfer (keeps nofun)
+        (frame_processPtcWindow edge).pubkeysPrefix life, slot, fun _ => keeps nofun⟩
     · subst edge
       exact CommitteeStep.refl _
 
@@ -1236,10 +1226,7 @@ theorem processEpoch_lookahead_cut (fulu : .fusaka ≤ fork)
   have slot := last.1.trans (drawEdge.slot_eq.trans kept.1)
   simp only [EpochStage.Edge, fulu, ↓reduceDIte] at drawEdge
   refine ⟨m, _, kept.1, kept.2, drawEdge, ?_⟩
-  have shape := drawEdge
-  simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at shape
-  obtain ⟨_, _, _, _, rfl⟩ := shape
-  exact ⟨by rw [registry], last.2, slot⟩
+  exact ⟨by rw [registry, processProposerLookahead_frame drawEdge], last.2, slot⟩
 
 /-- A run of epoch stages without the window update keeps the slot and the window. -/
 private theorem stages_ptcWindow (altair : .altair ≤ fork) {stages : List EpochStage}

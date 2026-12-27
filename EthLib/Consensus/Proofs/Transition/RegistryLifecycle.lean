@@ -232,20 +232,10 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case history =>
     split at edge
-    · unfold processHistoricalSummariesUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · unfold processHistoricalRootsUpdate at edge
-      simp only [bind_ok_iff, liftAccessor_ok] at edge
-      obtain ⟨_, _, edge⟩ := edge
-      split at edge
-      · cases edge
-      split at edge
-      · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at edge
-        obtain ⟨_, _, _, _, rfl⟩ := edge
-        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · cases edge; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · rw [processHistoricalSummariesUpdate_frame edge]
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · rw [processHistoricalRootsUpdate_frame edge]
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case participation =>
     split at edge
     · subst edge
@@ -259,22 +249,17 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
         congrArg (·.depositBalanceToConsume) restored, congrArg (·.slot) restored⟩
   case syncCommittees =>
     split at edge
-    · unfold processSyncCommitteeUpdates at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · rw [processSyncCommitteeUpdates_frame edge]
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
   case proposerLookahead =>
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processProposerLookahead_frame edge]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
   case ptcWindow =>
     split at edge
-    · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processPtcWindow_frame edge]
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
   all_goals simp at other
@@ -390,26 +375,14 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       exact ⟨rfl, rfl⟩
   case history =>
     split at edge
-    · unfold processHistoricalSummariesUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact ⟨rfl, rfl⟩
-    · unfold processHistoricalRootsUpdate at edge
-      simp only [bind_ok_iff, liftAccessor_ok] at edge
-      obtain ⟨_, _, edge⟩ := edge
-      split at edge
-      · cases edge
-      split at edge
-      · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at edge
-        obtain ⟨_, _, _, _, rfl⟩ := edge
-        exact ⟨rfl, rfl⟩
-      · cases edge; exact ⟨rfl, rfl⟩
+    · rw [processHistoricalSummariesUpdate_frame edge]
+      exact ⟨rfl, rfl⟩
+    · rw [processHistoricalRootsUpdate_frame edge]
+      exact ⟨rfl, rfl⟩
   case syncCommittees =>
     split at edge
-    · unfold processSyncCommitteeUpdates at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact ⟨rfl, rfl⟩
+    · rw [processSyncCommitteeUpdates_frame edge]
+      exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
   case eth1Reset =>
