@@ -8101,6 +8101,7 @@ Not yet released.
   Then the commitments of the bundle hash, in order, to the versioned hashes of the block.
   `payloadForm_of_plain`, `payloadForm_of_not_network`, `payloadForm_of_network` and `payloadForms_of_not_network` (new, same file) give the payload forms.
   Migration: match the pair `(⟨fork, built⟩, bundle)`, and use `buildBlock_transactions_of_plain` where the old transactions claim is needed.
+
 - `eth_simulateV1` omits `slotNumber` from a block from Glamsterdam after a base block without a slot, as the [result schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L143-L146) says.
   It wrote `"slotNumber":"0x0"`, and counted that slot in the hash of the block.
   The hash, the size, the parent hash of the next block and BLOCKHASH now leave the slot out of its header (`simulatedHash`, new, `Execution/Rpc/Simulate/Blocks.lean`).
