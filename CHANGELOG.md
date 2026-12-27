@@ -14,6 +14,8 @@ Not yet released.
   From the call, or an earlier event, through the limit of its invariant, every up-to-date honest head then descends from that first block (`ConfirmedCalls.CallInvariant.covers_boundary`, new, `Consensus/Proofs/ForkChoice/AnchoredCall.lean`).
   `AnchoredEpoch.of_callInvariant` (new, same file) builds `AnchoredEpoch`, which the inclusion and finality theorems of `VoteCoverage` read, when that limit reaches the end of the epoch.
   Neither theorem shows that a run has such a call.
+  No existing statement changes.
+
 - In Lean, from Electra, FFG accountable safety applies to two branches of one run from genesis without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`, and that each finalize past that split.
   It gives the bound of `accountable_safety_slack_of_forked_runs_slashingCount` in the order of the root links that the two runs record.
