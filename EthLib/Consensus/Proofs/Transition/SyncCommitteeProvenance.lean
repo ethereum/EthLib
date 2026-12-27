@@ -1708,6 +1708,20 @@ theorem Run.currentSyncCommittee_eq_of_same_period {x y : ForkedBeaconState pres
       (x.state.currentSyncCommittee altair').value.pubkeys.toList :=
   ((tail.committees_of_periods altair altair').1 same).1
 
+/-- Inside one period of sync committees, from Altair, the keys of the next committee stay. -/
+theorem Run.nextSyncCommittee_eq_of_same_period {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The two states are in one sync committee period.
+    (same : (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
+      (getCurrentEpoch x.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
+    -- Both states are at Altair or later.
+    (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) :
+    -- The next committee of `y` has the keys of the next committee of `x`.
+    (y.state.nextSyncCommittee altair).value.pubkeys.toList =
+      (x.state.nextSyncCommittee altair').value.pubkeys.toList :=
+  ((tail.committees_of_periods altair altair').1 same).2
+
 /-- Across one sync-period boundary, the current sync committee is the next one of the start. -/
 theorem Run.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
     -- A run from `x` to `y`.

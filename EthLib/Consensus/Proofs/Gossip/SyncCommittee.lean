@@ -168,6 +168,54 @@ theorem getSyncSubcommitteePubkeys_eq {committee : SyncCommittee preset}
   simp [getSyncSubcommitteePubkeys, mulChecked_of_lt product, bind, Except.bind, pure,
     Except.pure]
 
+/-- A subcommittee slice has one key for each of its seats. -/
+theorem syncSubcommitteePubkeys_length {committee : SyncCommittee preset}
+    {subcommitteeIndex : UInt64}
+    -- The subcommittee index is below the number of subnets.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT) :
+    -- The slice has one key for each seat of a subcommittee.
+    (syncSubcommitteePubkeys committee subcommitteeIndex.toNat).length =
+      syncSubcommitteeSize preset := by
+  have below : subcommitteeIndex.toNat < Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT := by
+    simpa [SYNC_COMMITTEE_SUBNET_COUNT, Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT,
+      UInt64.lt_iff_toNat_lt] using inRange
+  have room : (subcommitteeIndex.toNat + 1) * syncSubcommitteeSize preset ≤
+      preset.SYNC_COMMITTEE_SIZE.toNat :=
+    calc (subcommitteeIndex.toNat + 1) * syncSubcommitteeSize preset
+        ≤ Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT * syncSubcommitteeSize preset :=
+          Nat.mul_le_mul_right _ below
+      _ ≤ preset.SYNC_COMMITTEE_SIZE.toNat := Nat.mul_div_le _ _
+  rw [Nat.succ_mul] at room
+  simp only [syncSubcommitteePubkeys, List.length_take, List.length_drop, Vector.length_toList]
+  omega
+
+/-- A key with a seat on the subnet of a subcommittee is a key of that subcommittee. -/
+theorem mem_syncSubcommitteePubkeys_of_subnet {committee : SyncCommittee preset}
+    {subcommitteeIndex : UInt64} {pubkey : BLSPubkey}
+    -- The subcommittee index is below the number of subnets.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- The subcommittee has a seat; a preset with fewer seats than subnets has none.
+    (nonempty : syncSubcommitteePubkeys committee subcommitteeIndex.toNat ≠ [])
+    -- The subnets of the key hold the index.
+    (onSubnet : subcommitteeIndex ∈ syncSubnetsOfPubkey committee pubkey) :
+    -- The key holds a seat of the slice of the subcommittee.
+    pubkey ∈ syncSubcommitteePubkeys committee subcommitteeIndex.toNat := by
+  obtain ⟨position, seat, subnet⟩ := mem_syncSubnetsOfPubkey.mp onSubnet
+  have positive : 0 < syncSubcommitteeSize preset := by
+    rw [← syncSubcommitteePubkeys_length (committee := committee) inRange]
+    exact List.length_pos_iff.mpr nonempty
+  have inside : position < preset.SYNC_COMMITTEE_SIZE.toNat := by
+    simpa using (List.getElem?_eq_some_iff.mp seat).1
+  have index : position / syncSubcommitteeSize preset = subcommitteeIndex.toNat := by
+    have := preset.SYNC_COMMITTEE_SIZE.toNat_lt
+    have := Nat.div_le_self position (syncSubcommitteeSize preset)
+    rw [← subnet, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+  -- The seat is at the position of its remainder in the slice.
+  refine List.mem_iff_getElem?.mpr ⟨position % syncSubcommitteeSize preset, ?_⟩
+  rw [syncSubcommitteePubkeys, List.getElem?_take_of_lt (Nat.mod_lt _ positive),
+    List.getElem?_drop, ← index, Nat.mul_comm, Nat.div_add_mod]
+  exact seat
+
 /-! ## Sync committee messages -/
 
 section Message
