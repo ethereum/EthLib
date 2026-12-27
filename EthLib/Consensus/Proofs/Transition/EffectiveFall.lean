@@ -554,18 +554,9 @@ private theorem builders_unflagged_zero {f : Fork} {s : BeaconState preset f}
     -- The index `v` names no builder.
     {v : ValidatorIndex} (unflagged : isBuilderIndex v = false) :
     -- Neither list pays `v` anything.
-    withdrawnFrom builders v = 0 ∧ withdrawnFrom swept v = 0 := by
-  refine ⟨withdrawnFrom_eq_zero fun w member same => ?_,
-    withdrawnFrom_eq_zero fun w member same => ?_⟩
-  · obtain ⟨pending, -, named, -, -⟩ := getBuilderWithdrawals_pays buildersOk w member
-    have flag := isBuilderIndex_convertBuilderIndexToValidatorIndex pending.builderIndex
-    rw [← named, same, unflagged] at flag
-    exact Bool.false_ne_true flag
-  · obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
-    obtain ⟨index, -, -, named, -⟩ := getBuildersSweepWithdrawals_pays sweptOk k inside
-    have flag := isBuilderIndex_convertBuilderIndexToValidatorIndex index
-    rw [← named, same, unflagged] at flag
-    exact Bool.false_ne_true flag
+    withdrawnFrom builders v = 0 ∧ withdrawnFrom swept v = 0 :=
+  ⟨withdrawnFrom_of_allBuilders (allBuilders_of_getBuilderWithdrawals buildersOk) unflagged,
+    withdrawnFrom_of_allBuilders (allBuilders_of_getBuildersSweepWithdrawals sweptOk) unflagged⟩
 
 /-- The withdrawals of a payload leave a validator that cannot withdraw in full above a floor. -/
 private theorem withdrawals_floor {f : Fork} {s t : BeaconState preset f}

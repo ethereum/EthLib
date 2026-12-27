@@ -368,15 +368,9 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
     have notBuilder : isBuilderIndex index = false :=
       named.resolve_left (Nat.not_lt_of_le gloas)
     simp only [gloas, ↓reduceDIte] at buildersOk buildersSweepOk
-    have one : AllBuilders builders := fun withdrawal member => by
-      obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
-      rw [named]
-      exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
-    have three : AllBuilders buildersSweep := fun withdrawal member => by
-      obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
-      obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
-      rw [named]
-      exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+    have one : AllBuilders builders := allBuilders_of_getBuilderWithdrawals buildersOk
+    have three : AllBuilders buildersSweep :=
+      allBuilders_of_getBuildersSweepWithdrawals buildersSweepOk
     have two := quiet (withdrawnFrom_of_allBuilders one notBuilder) partialsOk
     exact sweepFrom (by
       rw [withdrawnFrom_append, two, withdrawnFrom_of_allBuilders three notBuilder]) sweepOk
@@ -673,92 +667,6 @@ private theorem getPendingPartialWithdrawals_loop_mirror {state : BeaconState pr
         rest _ _ _ _ _ _ later same sized offset covered computed
 
 /-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
-theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset fork}
-    -- The fork is Capella or later.
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The state expects the withdrawals `expected`.
-    (computed : getExpectedWithdrawals state capella = .ok expected)
-    -- The balances and the registry have one length.
-    (matched : state.balances.data.size = state.validators.data.size)
-    -- Each queued partial withdrawal names a validator of the registry.
-    (inside : ∀ electra : .pectra ≤ fork, ∀ entry ∈ (state.pendingPartialWithdrawals electra).data,
-      entry.validatorIndex.toNat < state.validators.data.size)
-    -- The registry holds at most `2^40` entries.
-    (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
-    -- The validator at `index` is `validator`.
-    {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
-    -- It is not yet withdrawable.
-    (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
-    -- Its balance is `balance`.
-    (held : state.balances.data[index.toNat]? = some balance) :
-    -- The queued partial withdrawals, read with no prior withdrawals, pay `partials`.
-    ∃ partials next count,
-      getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas)
-          (state.nextWithdrawalIndex capella) #[] =
-            .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count } ∧
-      -- The floor is the lesser of its balance less what `partials` pays it, and its cap.
-      min (balance.toNat - withdrawnFrom partials index)
-          (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
-        -- The floor is at most its balance less what all expected withdrawals pay it.
-        balance.toNat - withdrawnFrom expected.withdrawals index := by
-  -- No builder withdrawal names a validator of a registry of at most `2^40` entries.
-  have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
-    have := (Array.getElem?_eq_some_iff.mp found).1
-    omega)
-  have total := getExpectedWithdrawals_withdrawnFrom (.inr notBuilder) computed held
-  have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  unfold getExpectedWithdrawals at computed
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨⟨builders, index1, _⟩, buildersOk, ⟨partials, index2, _⟩, partialsOk,
-    ⟨buildersSweep, index3, _⟩, buildersSweepOk, ⟨sweep, index4, _⟩, sweepOk,
-    _, _, _, _, _, _, _, _, rfl⟩ := computed
-  simp only [gloas, electra, ↓reduceDIte] at buildersOk partialsOk buildersSweepOk
-  -- The withdrawals of builders name no validator.
-  have one : AllBuilders builders := fun withdrawal member => by
-    obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
-    rw [named]
-    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
-  have three : AllBuilders buildersSweep := fun withdrawal member => by
-    obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
-    obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
-    rw [named]
-    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
-  -- The queue after the builders starts as many indices later as there are builder withdrawals.
-  have offset := (getBuilderWithdrawals_run buildersOk).2.2
-  unfold getPendingPartialWithdrawals at partialsOk
-  simp only [bind_ok_iff, ensure_ok_iff] at partialsOk
-  obtain ⟨room, roomOk, _, _, loopOk⟩ := partialsOk
-  -- The builder withdrawals only leave less room to the queue, so it pays the validator no more.
-  --
-  -- The queue read with no prior withdrawals passes, and pays the validator no less.
-  obtain ⟨resultB, okB, le⟩ := getPendingPartialWithdrawals_loop_mirror (target := index)
-    (limitB := min preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat room.toNat)
-    (processedB := 0) (nextB := state.nextWithdrawalIndex capella) (withdrawalsB := #[])
-    matched small one rfl rfl _ _ _ _
-    (fun pending member => inside electra pending (Array.mem_toList_iff.mp member))
-    (fun _ => rfl) rfl offset (fun _ _ _ => by simp [withdrawnFrom]) loopOk
-  refine ⟨resultB.withdrawals, resultB.withdrawalIndex, resultB.processedCount, ?_, ?_⟩
-  · unfold getPendingPartialWithdrawals
-    rw [roomOk, ok_bind]
-    simp only [Array.size_empty, Nat.zero_add, bind_ok_iff, ensure_ok_iff]
-    exact ⟨(), Nat.zero_le _, okB⟩
-  · unfold getValidatorsSweepWithdrawals at sweepOk
-    simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
-    obtain ⟨_, _, sweepLoopOk⟩ := sweepOk
-    have floor := getValidatorsSweepWithdrawals_loop_floor found held alive
-      (floor := min (balance.toNat - withdrawnFrom partials index) _) (Nat.min_le_right _ _)
-      _ _ _ _ _ ?_ sweepLoopOk
-    · simp only [withdrawnFrom_append, withdrawnFrom_of_allBuilders one notBuilder,
-        withdrawnFrom_of_allBuilders three notBuilder] at total floor le ⊢
-      omega
-    · simp only [Array.append_empty, withdrawnFrom_append,
-        withdrawnFrom_of_allBuilders one notBuilder,
-        withdrawnFrom_of_allBuilders three notBuilder] at total ⊢
-      omega
-
-/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset fork}
     -- The fork is Capella or later.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
@@ -799,15 +707,9 @@ theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset 
     _, _, _, _, _, _, _, _, rfl⟩ := computed
   simp only [gloas, electra, ↓reduceDIte] at buildersOk partialsOk buildersSweepOk
   -- The withdrawals of builders name no validator.
-  have one : AllBuilders builders := fun withdrawal member => by
-    obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
-    rw [named]
-    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
-  have three : AllBuilders buildersSweep := fun withdrawal member => by
-    obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
-    obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
-    rw [named]
-    exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+  have one : AllBuilders builders := allBuilders_of_getBuilderWithdrawals buildersOk
+  have three : AllBuilders buildersSweep :=
+    allBuilders_of_getBuildersSweepWithdrawals buildersSweepOk
   refine ⟨builders, index1, _, partials, index2, _, buildersOk, partialsOk, ?_⟩
   unfold getValidatorsSweepWithdrawals at sweepOk
   simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
@@ -821,6 +723,62 @@ theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset 
   · simp only [Array.append_empty, withdrawnFrom_append,
       withdrawnFrom_of_allBuilders one notBuilder,
       withdrawnFrom_of_allBuilders three notBuilder] at total ⊢
+    omega
+
+/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
+theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The state expects the withdrawals `expected`.
+    (computed : getExpectedWithdrawals state capella = .ok expected)
+    -- The balances and the registry have one length.
+    (matched : state.balances.data.size = state.validators.data.size)
+    -- Each queued partial withdrawal names a validator of the registry.
+    (inside : ∀ electra : .pectra ≤ fork, ∀ entry ∈ (state.pendingPartialWithdrawals electra).data,
+      entry.validatorIndex.toNat < state.validators.data.size)
+    -- The registry holds at most `2^40` entries.
+    (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
+    -- The validator at `index` is `validator`.
+    {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- It is not yet withdrawable.
+    (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    -- Its balance is `balance`.
+    (held : state.balances.data[index.toNat]? = some balance) :
+    -- The queued partial withdrawals, read with no prior withdrawals, pay `partials`.
+    ∃ partials next count,
+      getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas)
+          (state.nextWithdrawalIndex capella) #[] =
+            .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count } ∧
+      -- The floor is the lesser of its balance less what `partials` pays it, and its cap.
+      min (balance.toNat - withdrawnFrom partials index)
+          (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
+        -- The floor is at most its balance less what all expected withdrawals pay it.
+        balance.toNat - withdrawnFrom expected.withdrawals index := by
+  -- The floor holds with the queue read after the withdrawals of builders.
+  obtain ⟨builders, next, count, partials, next', count', buildersOk, partialsOk, floor⟩ :=
+    getExpectedWithdrawals_sweep_floor_builders gloas computed small found alive held
+  -- The queue after the builders starts as many indices later as there are builder withdrawals.
+  have offset := (getBuilderWithdrawals_run buildersOk).2.2
+  unfold getPendingPartialWithdrawals at partialsOk
+  simp only [bind_ok_iff, ensure_ok_iff] at partialsOk
+  obtain ⟨room, roomOk, _, _, loopOk⟩ := partialsOk
+  -- The builder withdrawals only leave less room to the queue, so it pays the validator no more.
+  --
+  -- The queue read with no prior withdrawals passes, and pays the validator no less.
+  obtain ⟨resultB, okB, le⟩ := getPendingPartialWithdrawals_loop_mirror (target := index)
+    (limitB := min preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat room.toNat)
+    (processedB := 0) (nextB := state.nextWithdrawalIndex capella) (withdrawalsB := #[])
+    matched small (allBuilders_of_getBuilderWithdrawals buildersOk) rfl rfl _ _ _ _
+    (fun pending member => inside _ pending (Array.mem_toList_iff.mp member))
+    (fun _ => rfl) rfl offset (fun _ _ _ => by simp [withdrawnFrom]) loopOk
+  refine ⟨resultB.withdrawals, resultB.withdrawalIndex, resultB.processedCount, ?_, ?_⟩
+  · unfold getPendingPartialWithdrawals
+    rw [roomOk, ok_bind]
+    simp only [Array.size_empty, Nat.zero_add, bind_ok_iff, ensure_ok_iff]
+    exact ⟨(), Nat.zero_le _, okB⟩
+  · dsimp only at le
     omega
 
 end EthLib.Consensus

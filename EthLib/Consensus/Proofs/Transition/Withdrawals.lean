@@ -1576,6 +1576,27 @@ theorem withdrawnFrom_of_allBuilders {withdrawals : Array Withdrawal}
   rw [same, notBuilder] at this
   cases this
 
+/-- From Gloas, the queued withdrawals of builders each name a builder. -/
+theorem allBuilders_of_getBuilderWithdrawals {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {start : WithdrawalIndex} {prior : Array Withdrawal}
+    {part : WithdrawalsPart}
+    (computed : getBuilderWithdrawals state gloas start prior = .ok part) :
+    AllBuilders part.withdrawals := fun withdrawal member => by
+  obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays computed withdrawal member
+  rw [named]
+  exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+
+/-- From Gloas, the withdrawals of the sweep of builders each name a builder. -/
+theorem allBuilders_of_getBuildersSweepWithdrawals {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {start : WithdrawalIndex} {prior : Array Withdrawal}
+    {part : WithdrawalsPart}
+    (computed : getBuildersSweepWithdrawals state gloas start prior = .ok part) :
+    AllBuilders part.withdrawals := fun withdrawal member => by
+  obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
+  obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays computed k inside
+  rw [named]
+  exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+
 /-- The total of a validator over two lists of withdrawals is the sum of the two totals. -/
 theorem withdrawnFrom_append (first second : Array Withdrawal) (index : ValidatorIndex) :
     withdrawnFrom (first ++ second) index =
@@ -1602,10 +1623,7 @@ theorem getExpectedWithdrawals_withdrawnFrom {state : BeaconState preset fork}
     _, _, _, _, _, _, _, _, rfl⟩ := computed
     -- The queued builder withdrawals take nothing from the validator.
     simp only [gloas, ↓reduceDIte] at buildersOk buildersSweepOk
-    have one : AllBuilders builders := fun withdrawal member => by
-      obtain ⟨_, -, named, -⟩ := getBuilderWithdrawals_pays buildersOk withdrawal member
-      rw [named]
-      exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+    have one : AllBuilders builders := allBuilders_of_getBuilderWithdrawals buildersOk
     have two : withdrawnFrom (builders ++ partials) index ≤ balance.toNat := by
       split at partialsOk
       · unfold getPendingPartialWithdrawals at partialsOk
@@ -1617,11 +1635,8 @@ theorem getExpectedWithdrawals_withdrawnFrom {state : BeaconState preset fork}
         obtain ⟨rfl, -, -⟩ := partialsOk
         simp [withdrawnFrom_of_allBuilders one notBuilder]
     -- The sweep of builders takes nothing from the validator either.
-    have three : AllBuilders buildersSweep := fun withdrawal member => by
-      obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
-      obtain ⟨_, _, _, named, -⟩ := getBuildersSweepWithdrawals_pays buildersSweepOk k inside
-      rw [named]
-      exact isBuilderIndex_convertBuilderIndexToValidatorIndex _
+    have three : AllBuilders buildersSweep :=
+      allBuilders_of_getBuildersSweepWithdrawals buildersSweepOk
     unfold getValidatorsSweepWithdrawals at sweepOk
     simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
     obtain ⟨_, _, loopOk⟩ := sweepOk
