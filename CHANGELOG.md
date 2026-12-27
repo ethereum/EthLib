@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the registry updates of an epoch keep the total active balance, at every fork, and each churn limit of Electra and later reads the state only through that balance.
+  `getTotalActiveBalance_processRegistryUpdates` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states the first fact.
+  `exitChurnLimitAtFork_congr`, `depositChurnLimitAtFork_congr` and `getConsolidationChurnLimit_congr` (new, `Consensus/Proofs/Churn.lean`) state the second fact for the exit, deposit and consolidation churns.
+  So the churn limits after the registry updates are those before them.
+  `processRegistryUpdates_writes` (new, `Consensus/Proofs/Transition/BalanceNotRaised.lean`) shows that the registry updates change only the registry and the exit churn.
+  `processRegistryUpdates_findIdx?_pubkey` (new, same file) shows that they keep the first position of each key in the registry.
+  No existing statement changes.
+
 - In Lean, two writes of validators at different positions of the registry commute, and a write of the validator that a position already holds keeps the state.
   `putValidator_comm` and `putValidator_getElem_self` (new, `Consensus/Proofs/Mutators.lean`) state these laws.
   `getBeaconCommittee_setEpochParticipation` (new, `Consensus/Proofs/Transition/Operations.lean`) shows that writing the participation flags of an epoch keeps each beacon committee.

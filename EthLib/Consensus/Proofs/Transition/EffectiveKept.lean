@@ -546,6 +546,16 @@ theorem effectiveKept_registry {f : Fork} {s t : BeaconState preset f}
     (processRegistryUpdates_kept ok).1 i _ (Array.getElem?_eq_getElem inside)
   simp [effectiveAt, found, same, Array.getElem?_eq_getElem inside]
 
+/-- The registry updates keep the total active balance, at every fork.
+
+They keep the slot, the active set of the current epoch, and each effective balance. -/
+theorem getTotalActiveBalance_processRegistryUpdates {f : Fork} {s t : BeaconState preset f}
+    (ok : processRegistryUpdates config s = .ok t) :
+    getTotalActiveBalance t = getTotalActiveBalance s := by
+  have keeps := stepKeeps_processRegistryUpdates ok
+  exact DirectSafety.total_active_congr (keeps.2.2.mono (getCurrentEpoch_le_activityFixedEpoch _))
+    (by simp only [getCurrentEpoch, keeps.2.1]) (effectiveKept_registry ok)
+
 private theorem effectiveKept_excess {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {index : ValidatorIndex}
     (ok : queueExcessActiveBalance s electra index = .ok t) : EffectiveKept s t := by

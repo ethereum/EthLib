@@ -1309,6 +1309,26 @@ theorem toNat_roundToIncrement {amount value : Gwei}
     value.toNat = amount.toNat - amount.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
   rw [← (roundToIncrement_ok_iff.mp rounded).2, Base.Uint64.toNat_sub_mod]
 
+/-- The exit churn reads the state only through its total active balance. -/
+theorem exitChurnLimitAtFork_congr {config : Config} {state other : BeaconState preset fork}
+    (total : getTotalActiveBalance other = getTotalActiveBalance state) :
+    exitChurnLimitAtFork config other = exitChurnLimitAtFork config state := by
+  simp only [exitChurnLimitAtFork, getExitChurnLimit, getActivationExitChurnLimit,
+    getBalanceChurnLimit, total]
+
+/-- The deposit churn reads the state only through its total active balance. -/
+theorem depositChurnLimitAtFork_congr {config : Config} {state other : BeaconState preset fork}
+    (total : getTotalActiveBalance other = getTotalActiveBalance state) :
+    depositChurnLimitAtFork config other = depositChurnLimitAtFork config state := by
+  simp only [depositChurnLimitAtFork, getActivationChurnLimit, getExitChurnLimit,
+    getActivationExitChurnLimit, getBalanceChurnLimit, total]
+
+/-- The consolidation churn reads the state only through its total active balance. -/
+theorem getConsolidationChurnLimit_congr {config : Config} {state other : BeaconState preset fork}
+    (total : getTotalActiveBalance other = getTotalActiveBalance state) :
+    getConsolidationChurnLimit config other = getConsolidationChurnLimit config state := by
+  simp only [getConsolidationChurnLimit, getActivationExitChurnLimit, getBalanceChurnLimit, total]
+
 /-- From Gloas, a ceiling on the total active balance bounds the exit churn of a state. -/
 theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState preset fork}
     -- The fork is Gloas or later, so exits have their own churn (EIP-8061).

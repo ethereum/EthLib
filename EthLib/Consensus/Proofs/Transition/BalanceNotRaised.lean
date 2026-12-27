@@ -320,6 +320,82 @@ theorem processRegistryUpdates_fields
     kept_processRegistryUpdates computed
   exact ⟨slashings, previous, current, scores, roots, summaries, churn⟩
 
+/-- The registry updates change only the registry and the exit churn, at every fork. -/
+theorem processRegistryUpdates_writes
+    (computed : processRegistryUpdates config state = .ok after) :
+    ∃ validators exitBalanceToConsume earliestExitEpoch,
+      after = { state with validators, exitBalanceToConsume, earliestExitEpoch } := by
+  let Shape : BeaconState preset fork → Prop := fun current =>
+    ∃ validators exitBalanceToConsume earliestExitEpoch,
+      current = { state with validators, exitBalanceToConsume, earliestExitEpoch }
+  -- A write of one validator keeps the shape.
+  have written : ∀ {current next : BeaconState preset fork} {position : Nat}
+      {validator : Validator}, Shape current →
+      current.setValidatorAt position validator = .ok next → Shape next := by
+    rintro _ _ _ _ ⟨validators, left, earliest, rfl⟩ set
+    obtain ⟨_, rfl⟩ := setValidatorAt_ok set
+    exact ⟨_, left, earliest, rfl⟩
+  -- An exit writes one validator and the exit churn.
+  have exited : ∀ {current next : BeaconState preset fork} {index : ValidatorIndex}, Shape current →
+      initiateValidatorExit config current index = .ok next → Shape next := by
+    rintro _ _ _ ⟨validators, left, earliest, rfl⟩ exit
+    obtain ⟨_, -, ⟨-, rfl⟩ | ⟨-, _, _, _, queue, -, set⟩⟩ := initiateValidatorExit_ok exit
+    · exact ⟨validators, left, earliest, rfl⟩
+    · obtain ⟨left', earliest', rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
+      obtain ⟨_, rfl⟩ := setValidator_ok set
+      exact ⟨_, left', earliest', rfl⟩
+  have start : Shape state := ⟨_, _, _, rfl⟩
+  by_cases electra : .pectra ≤ fork
+  · refine processRegistryUpdates_invariant_of_electra electra Shape
+      (fun _ _ _ _ _ holds ok => ?_) start computed
+    obtain ⟨_, -, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exit⟩ | ⟨-, -, -, set⟩ | ⟨-, -, -, rfl⟩⟩ :=
+      updateRegistryEntryElectra_steps ok
+    · exact written holds set
+    · exact exited holds exit
+    · exact written holds set
+    · exact holds
+  obtain ⟨_, _, updatedOk, _, activated⟩ :=
+    processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
+  refine foldlM_ok_invariant Shape (fun _ _ _ holds ok => ?_)
+    (foldlM_ok_invariant Shape (fun _ _ _ holds ok => ?_) start updatedOk) activated
+  · simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at ok
+    obtain ⟨_, -, _, -, set⟩ := ok
+    rw [setValidator_eq_setValidatorAt] at set
+    exact written holds set
+  · simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
+    obtain ⟨_, -, _, -, _, markedOk, ok⟩ := ok
+    have marked := written holds markedOk
+    split at ok
+    · simp only [bind_ok_iff, liftAccessor_ok] at ok
+      obtain ⟨_, _, exit⟩ := ok
+      exact exited marked exit
+    · simp only [pure, Except.pure, Except.ok.injEq] at ok
+      exact ok ▸ marked
+
+/-- The registry updates keep the first position of each key in the registry, at every fork. -/
+theorem processRegistryUpdates_findIdx?_pubkey
+    (computed : processRegistryUpdates config state = .ok after)
+    (pubkey : Cryptography.Bls.BLSPubkey) :
+    after.validators.data.findIdx? (·.pubkey == pubkey) =
+      state.validators.data.findIdx? (·.pubkey == pubkey) := by
+  have size := (sameSizes_processRegistryUpdates computed).1
+  -- The registry keeps each key at its position.
+  have keys : after.validators.data.map (·.pubkey) = state.validators.data.map (·.pubkey) := by
+    refine Array.ext (by simp [size]) fun i insideAfter inside => ?_
+    simp only [Array.size_map] at insideAfter inside
+    obtain ⟨new, found, same, -⟩ :=
+      (processRegistryUpdates_kept computed).1 i _ (Array.getElem?_eq_getElem inside)
+    rw [Array.getElem?_eq_getElem insideAfter] at found
+    simp only [Array.getElem_map]
+    cases found
+    exact same
+  have byKeys : ∀ current : BeaconState preset fork,
+      current.validators.data.findIdx? (·.pubkey == pubkey) =
+        (current.validators.data.map (·.pubkey)).findIdx? (· == pubkey) := fun current => by
+    rw [Array.findIdx?_map]
+    rfl
+  rw [byKeys, byKeys, keys]
+
 /-- A step that keeps each validator, both queues and the scores.
 
 It raises no balance at a position. -/
