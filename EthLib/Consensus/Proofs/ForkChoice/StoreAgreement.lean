@@ -3,11 +3,14 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
 import EthLib.Base.Except
+import EthLib.Consensus.Proofs.Transition.Execution
 import EthLib.Consensus.Proofs.Transition.Slot
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
 # Proofs: two stores from one anchor agree on the states of shared blocks
+
+The stores run one setting of the signature checks.
 
 Or they hold two different blocks at one root.
 
@@ -20,7 +23,7 @@ namespace EthLib.Consensus
 
 open Base
 
-variable {preset : Preset} {fork : Base.Fork} {config : Config}
+variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
 
 /-! ## One block gives one state, whichever engine judged its payload -/
@@ -47,17 +50,12 @@ private theorem agree_processExecutionPayload {engine other : ExecutionEngine pr
     (execution : .bellatrix ≤ fork ∧ fork < .glamsterdam) :
     Agree (processExecutionPayload config engine state body execution)
       (processExecutionPayload config other state body execution) := by
-  unfold processExecutionPayload
-  -- The parent hash, the RANDAO mix, the time and the blob count are checked the same way.
-  refine Agree.bind (.same _) fun _ => Agree.bind (.same _) fun _ => Agree.bind (.same _) fun _ =>
-    Agree.bind (.same _) fun _ => Agree.bind (.same _) fun _ => Agree.bind (.same _) fun _ => ?_
-  -- The engine only says yes or no, and the step stops on no.
+  -- Each step that succeeds writes the header of the payload, which the body fixes.
   intro a b left right
-  obtain ⟨_, -, leftRest⟩ := bind_ok_iff.mp left
-  obtain ⟨_, -, rightRest⟩ := bind_ok_iff.mp right
-  obtain ⟨_, -, leftRest⟩ := bind_ok_iff.mp leftRest
-  obtain ⟨_, -, rightRest⟩ := bind_ok_iff.mp rightRest
-  exact Agree.same _ a b leftRest rightRest
+  obtain ⟨-, header, made, rfl⟩ := processExecutionPayload_ok left
+  obtain ⟨-, header', made', rfl⟩ := processExecutionPayload_ok right
+  rw [made, Except.ok.injEq] at made'
+  rw [made']
 
 /-- Two engines that both accept a block give one state after it. -/
 private theorem agree_processBlock {checks : SignatureChecks}
@@ -92,7 +90,9 @@ private theorem agree_processBlock {checks : SignatureChecks}
 
 /-! ## Two stores from one anchor -/
 
-/-- Two stores from one anchor hold one state at a shared root, or two blocks at one root. -/
+/-- Two stores from one anchor and one setting of the checks agree on the state of a root.
+
+Or they hold two different blocks at one root. -/
 theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : SignatureChecks}
     {first second : Store preset fork}
     -- The handlers build each store from the anchor, with the same signature checks.
@@ -105,7 +105,8 @@ theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : Signatu
     (rightFound : second.blockStates[root]? = some right) :
     -- The states are equal, or the two stores hold different blocks at one root.
     left = right ∨
-      ∃ visited collision, Store.findBlockCollision first second [visited] = some collision := by
+      ∃ ancestor collision,
+        Store.findBlockCollision first second [ancestor] = some collision := by
   -- Strong induction on the slot of the state, down the parents of the block.
   generalize height : left.slot.toNat = slot
   induction slot using Nat.strong_induction_on generalizing root left right with
@@ -125,10 +126,10 @@ theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : Signatu
     subst keptFound
     by_cases anchored : block = anchorBlock
     · exact .inl ((isAnchor anchored).trans (isAnchor' anchored).symm)
-    obtain ⟨parent, checks', engine, signed, rfl, message, parentFound, transition⟩ :=
+    obtain ⟨parent, firstChecks, engine, signed, rfl, message, parentFound, transition⟩ :=
       produced anchored
-    obtain ⟨parent', checks', engine', signed', rfl, message', parentFound', transition'⟩ :=
-      produced' anchored
+    obtain ⟨parent', secondChecks, engine', signed', rfl, message', parentFound',
+      transition'⟩ := produced' anchored
     obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
     have lower : parent.slot.toNat < slot := by
       rw [← height, atSlot]

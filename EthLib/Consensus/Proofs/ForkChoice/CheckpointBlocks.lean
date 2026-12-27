@@ -116,7 +116,7 @@ private theorem Store.ancestorRoots_parentRoot {root : Root}
 /-- In a reachable store, take a block other than the anchor, whose state hashes to the zero root.
 
 Its latest header then has the root of that block. -/
-private theorem Store.Reachable.header_of_zero
+theorem Store.Reachable.header_of_zero
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     (found : store.blocks[root]? = some block) (stateFound : store.blockStates[root]? = some state)

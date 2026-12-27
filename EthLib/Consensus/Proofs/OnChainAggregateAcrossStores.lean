@@ -12,7 +12,8 @@ import EthLib.Networking.Proofs.Gossip.Validation
 
 The gossip stores and the proposer's store are built by the handlers from one anchor.
 
-The step accepts the joined aggregate, or one gossip store and the proposer's store differ.
+The step accepts the joined aggregate, or a gossip store and the proposer's store hold different
+blocks at one root.
 -/
 
 @[expose] public section
@@ -186,12 +187,8 @@ private theorem slot_eq_of_sameSlot {checks : SignatureChecks}
       subst keptFound
       have other : parentBlock ≠ anchorBlock := fun equal =>
         anchorRoot (isAnchor equal ▸ zero)
-      obtain ⟨-, stateRoot, bodyRoot, bodyRooted, latest⟩ :=
-        reachable.blockState_header parentKnown parentHeld other
-      have zeroRoot := Except.ok.inj (stateRoot.symm.trans zero)
-      have own := BeaconBlock.hashTreeRoot_header bodyRooted
-      rw [latest, ← zeroRoot, own] at rooted
-      exact Except.ok.inj (rooted.symm.trans (reachable.root parentKnown))
+      exact Except.ok.inj
+        (rooted.symm.trans (reachable.header_of_zero parentKnown parentHeld other zero))
   have atParent : parent.slot ≤ data.slot := UInt64.not_lt.mp older
   have hereParent := fromParent _ _ hereRead atParent
   have atSlot : parent.slot = data.slot := by
@@ -215,9 +212,10 @@ private theorem slot_eq_of_sameSlot {checks : SignatureChecks}
 
 /-! ## The attestation step -/
 
-/-- **The step accepts an aggregate of votes accepted at other stores, or two stores differ.**
+/-- **The step accepts an aggregate of votes accepted at other stores, or two stores collide.**
 
-It accepts the joined aggregate, or a gossip store and the proposer's store differ at one root.
+It accepts the joined aggregate, or a gossip store and the proposer's store hold different blocks
+at one root.
 
 The gossip store of the signed aggregate `signed` is `gossipStore signed`. -/
 theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
@@ -232,7 +230,7 @@ theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
     {earlier : List (Attestation preset fork)}
     -- The signed aggregates share one data.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
-    -- The handlers build each gossip store from the same anchor, and gossip accepts it there.
+    -- The handlers build each gossip store from the anchor with the BLS checks; gossip accepts there.
     (accepted : ∀ signed ∈ signedAggregates,
       Store.ForwardReachableWith config .bls anchorState anchorBlock (gossipStore signed) ∧
       ∃ (seen : Seen) (statuses : PayloadStatuses) (currentTimeMs : UInt64),
@@ -328,7 +326,7 @@ theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
         ∀ attester ∈ attesters, TargetFlagAt (recentParticipation after
           (Nat.le_trans (by decide) electra) (data.target.epoch == getCurrentEpoch block))
           attester.toNat) ∨
-    -- Or one of those gossip stores and the proposer's store differ at one root.
+    -- Or one of those gossip stores and the proposer's store hold different blocks at one root.
     ∃ signed ∈ signedAggregates, ∃ root collision,
       Store.findBlockCollision (gossipStore signed) store [root] = some collision := by
   -- Either a gossip store holds a second block at some root, or none does.
