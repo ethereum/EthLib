@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Gloas, honest votes for a block keep it on later honest heads that already keep an earlier block ([#7471](https://github.com/ethereum/EthLib/pull/7471), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `honestHeadsCover_of_votes` (new, `Consensus/Proofs/ForkChoice/HeadsFromVotes.lean`) assumes honest heads through a base, which the block descends from.
+  `honestHeadsCover_of_votes` (new, `Consensus/Proofs/ForkChoice/HeadsFromVotes.lean`) assumes honest heads through a base, the block or an ancestor of it.
   Honest votes for the block must outweigh the conflicts below that base, plus the proposer boost, in each up-to-date honest store through a time limit.
   Votes on forks older than the base do not count against the block (`Store.stakeAgainstNodeBelow`, new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`).
-  `ProposalAt.payload_included_of_votes` (new, `HeadsFromVotes.lean`) keeps a timely payload in the chain after a dishonest or missing proposal, and assumes heads only through the base.
+  `ProposalAt.payload_included_of_votes` (new, `HeadsFromVotes.lean`) keeps a timely payload in the chain after a dishonest or missing proposal, and assumes heads only through the base, for every up-to-date honest store.
   `isAncestor_on_honest_heads_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) allows a different base in each store.
   `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` now reads it.
 - In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted, each at its own store, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`) ([#7472](https://github.com/ethereum/EthLib/pull/7472)).
@@ -296,7 +296,7 @@ Not yet released.
 - In Lean, a timely payload stays in the chain of an honest proposal two slots after its block, whatever the proposer of the slot between does ([#7377](https://github.com/ethereum/EthLib/pull/7377), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.payload_included_of_next_slot_votes` (new, `Consensus/Proofs/ForkChoice/BuilderRevealNextSlot.lean`) says that the proposal builds on the block and its payload, or on a block of the slot between that does.
   It assumes that the heads of the honest voters of the slot between, and the head of the proposer, go through the block.
-  `ProposalAt.payload_included_of_votes` derives these heads from heads through an earlier block.
+  `ProposalAt.payload_included_of_votes` replaces these heads with heads through an earlier block, honest votes for the block and their stake lead.
   If the block's empty node is viable, the stake of these voters must cover its weight, including any proposer boost it receives.
   `ProposalAt.latestNode_full_of_next_slot_votes` (new, same file) shows that the proposer counts each of these votes for the full node or for a node below it.
   `ProposalAt.currentSlot`, `VoteAt.latestNode_at_proposal` and `not_epoch_lt_of_lt_next` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) are now public.

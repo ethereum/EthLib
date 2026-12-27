@@ -516,29 +516,29 @@ theorem isAncestor_on_honest_heads_of_votes {anchor : Store preset fork}
     -- At each such event the block has a viable node and its voters lead below a base.
     (lead : ∀ u ∈ J, ∀ k, first.toNat ≤ (e.world k).time → (e.world k).time ≤ limit →
       UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
-      let s := (e.world k).state u
+      let store := (e.world k).state u
       -- The parent root of the anchor names no block there.
-      s.blocks[anchorBlock.parentRoot]? = none ∧
+      store.blocks[anchorBlock.parentRoot]? = none ∧
       -- The head descends from the base, and the block is the base or descends from it.
-      ∃ base, (∀ head, s.getHead config = .ok head →
-          s.isAncestor head { root := base } = .ok true) ∧
-        (∀ lower : s.ParentsBelow,
+      ∃ base, (∀ head, store.getHead config = .ok head →
+          store.isAncestor head { root := base } = .ok true) ∧
+        (∀ lower : store.ParentsBelow,
           (Store.nodeTree lower).Ancestor (some base, none) (some root, none)) ∧
         -- The block can have any payload status.
-        ∃ ns status justified, s.getFilteredNodeTree config = .ok ns ∧
+        ∃ ns status justified, store.getFilteredNodeTree config = .ok ns ∧
           { root, payloadStatus := status } ∈ ns ∧
           -- The receiver reads its justified state.
-          s.checkpointState s.justifiedCheckpoint = .ok justified ∧
+          store.checkpointState store.justifiedCheckpoint = .ok justified ∧
           ∃ supporters : Finset ValidatorIndex,
             -- Each supporter is a voter, or honest with a latest vote after the slot of the block.
             (∀ w ∈ supporters, w ∈ voters ∨
-              w ∈ J ∧ ∃ message, s.latestMessages[w]? = some message ∧
+              w ∈ J ∧ ∃ message, store.latestMessages[w]? = some message ∧
                 block.slot < message.slot gloas) ∧
             -- The supporters are active and unslashed in the justified state.
             supporters.image UInt64.toNat ⊆ Store.voters justified ∧
             -- Their stake exceeds the conflicting stake below the base plus the applicable boost.
-            ∀ lower, s.stakeAgainstNodeBelow lower justified base root +
-              s.boostScoreOfGloas config gloas <
+            ∀ lower, store.stakeAgainstNodeBelow lower justified base root +
+              store.boostScoreOfGloas config gloas <
                 stake (balanceAt justified) (supporters.image UInt64.toNat)) :
     -- Take any head of an up-to-date honest receiver from the next slot through the limit.
     ∀ u ∈ J, ∀ k head, first.toNat ≤ (e.world k).time → (e.world k).time ≤ limit →

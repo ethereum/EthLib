@@ -15591,13 +15591,10 @@ The delivery, agreement and committee conditions are those of the skipped slots 
 
 The theorem also assumes that the proposer's head at slot 102 goes through the block at slot 100.
 The full node must also be viable in the proposer's store.
-`ProposalAt.payload_included_of_votes` below derives these heads of the voters and of the proposer from heads through an earlier block.
-If the empty node is viable, the stake of the voters must cover its weight, including any proposer boost it receives.
-The voters must be active and unslashed in the proposer's justified state, and the proof shows that the proposer reads that state.
-The proposal then builds on the block and its payload, or on a block of slot 101 that does.
+`ProposalAt.payload_included_of_votes` below replaces these heads with heads through an earlier block, honest votes for the block and their stake lead.
 
 `honestHeadsCover_of_votes` (`Consensus/Proofs/ForkChoice/HeadsFromVotes.lean`) derives honest heads through a block from honest votes for it.
-Heads through a base, an earlier block or the block itself, are still a premise.
+Heads through a base, the block itself or an ancestor of it, are still a premise.
 For example, take a block at slot 100 whose base is its parent at slot 99.
 Assume that every up-to-date honest head descends from the base from the start of slot 101 through a time limit.
 Then every such head also descends from the block, over the same time.
@@ -15622,7 +15619,9 @@ Votes on older forks do not count, because the heads already go through the base
 The supporters are those of `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes`: voters for the block, or honest validators with a later latest vote.
 The block must also have a viable node, and the parent root of the anchor must name no block there.
 
-For example, take 36,000,000 ETH of stake, so a committee of a slot holds 1,125,000 ETH, and a boost of 450,000 ETH.
+For example, take 36,000,000 ETH of stake and 32 slots per epoch (`SLOTS_PER_EPOCH` in the mainnet preset of the consensus specs).
+A committee of a slot then holds 1,125,000 ETH.
+The boost is 40% of it, 450,000 ETH (`PROPOSER_SCORE_BOOST` in the phase0 fork choice of the consensus specs).
 With an honest share of 80%, the votes for the block hold 900,000 ETH.
 The conflicts plus the boost hold 675,000 ETH, so the lead holds.
 With an honest share of 67% the votes hold 753,750 ETH against 821,250 ETH, so the lead fails.
@@ -15632,16 +15631,19 @@ It assumes equal committees with the same honest share, that every honest vote c
 If a slot without a block lies between the base and the block, votes of two slots can conflict.
 The share must then exceed 80% with a boost, if the honest votes of that slot do not conflict with the block.
 No theorem states these shares, and the lead is assumed again at each later store.
+There, the caller must also show that the later honest votes do not conflict with the block, which the theorem proves only for earlier times.
 
 `ProposalAt.payload_included_of_votes` (same file) applies this to a dishonest or missing proposal after a timely payload.
-It has the conclusion of `ProposalAt.payload_included_of_next_slot_votes`, but assumes heads through the base and not through the block at slot 100.
+It has the conclusion of `ProposalAt.payload_included_of_next_slot_votes`, and assumes heads through the base and not through the block at slot 100.
+These heads are those of every up-to-date honest store from the start of slot 101 through the proposal, not only those of the voters and of the proposer.
 It adds the honest votes for that block at slot 100 and their stake lead through the time of the proposal.
+So neither theorem's premises imply the other's.
 The other premises are the same, on the votes of slot 101, the payload committee and the weight of the empty node.
 
 No theorem states these remaining cases of reveal safety:
 
 - A dishonest or missing proposal in the next slot without assumed heads through the block or through an earlier one.
-  `isAncestor_on_honest_heads_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives such heads from a stake lead over all conflicts, with the justified block of each store as the base, but no theorem combines it with this case.
+  `isAncestor_on_honest_heads_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs no assumed heads when the base of each store is its justified block, with a stake lead over the conflicts below that block, but no theorem combines it with this case.
 - Several skipped slots after the block when a selected voter has a duty in a later epoch before the proposal.
 - Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.

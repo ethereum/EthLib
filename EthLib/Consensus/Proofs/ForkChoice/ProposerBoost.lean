@@ -200,7 +200,7 @@ open scoped Classical in
 
 A vote counts when it supports the pending node of the base or a node below it.
 
-The other conditions are those of `stakeAgainstNode`. -/
+The other conditions are those of the stake of all conflicting votes. -/
 noncomputable def stakeAgainstNodeBelow (lower : store.ParentsBelow)
     (state : BeaconState preset fork) (base root : Root) : ℕ :=
   stake (balanceAt state)
@@ -346,8 +346,8 @@ theorem isAncestor_getHead_of_stakeAgainstNode_add_lt_of_gloas
     store.isAncestor head { root } = .ok true := by
   -- The base is the justified block, where every head walk starts.
   exact isAncestor_getHead_of_stakeAgainstNodeBelow_add_lt_of_gloas lower gloas stateOk tree viable
-    known
-    (BlockTree.payloadTree_ancestor_none_of (filterNodeTree_root_ancestor lower tree _ viable))
+    known (BlockTree.payloadTree_ancestor_none_of
+      (filterNodeTree_root_ancestor lower tree _ viable))
     currentOk after active support
     ((Nat.add_le_add_right stakeAgainstNodeBelow_le _).trans_lt margin) headOk
     (isAncestor_getHead headOk)

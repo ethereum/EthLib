@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStat
 /-!
 # Honest heads from honest votes
 
-Take a block that descends from a base, an earlier block that honest heads keep.
+Take a block and a base, the block itself or an ancestor of it, that honest heads keep.
 
 Honest votes for the block keep it on later honest heads too, when they lead below the base.
 
@@ -14,7 +14,7 @@ Heads through the base are a premise.
 
 A fast confirmation call or the same theorem one slot earlier can give them.
 
-So the payload of [EIP-7732] survives a dishonest next proposer without assumed heads through it.
+So an [EIP-7732] payload survives a dishonest next proposer with no head assumed through its block.
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 -/
@@ -36,11 +36,13 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 It holds at each event from time `first` through time `last`, where the block must stay viable.
 
-Votes that do not support the base do not count against the block. -/
+Votes that do not support the base do not count against the block.
+
+The parent root of the anchor must also name no block in these stores. -/
 def HonestVotesLeadBelow
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
-      genesisTimeMs) J) (gloas : .glamsterdam ≤ fork) (base root : Root) (slot : Slot)
-    (voters : Finset ValidatorIndex) (first last : ℕ) : Prop :=
+      genesisTimeMs) J) (gloas : .glamsterdam ≤ fork) (base root : Root)
+    (block : BeaconBlock preset fork) (voters : Finset ValidatorIndex) (first last : ℕ) : Prop :=
   ∀ u ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time ≤ last →
     UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
     let s := (e.world k).state u
@@ -56,7 +58,8 @@ def HonestVotesLeadBelow
       ∃ supporters : Finset ValidatorIndex,
         -- Each supporter is a voter, or honest with a latest vote after the slot of the block.
         (∀ w ∈ supporters, w ∈ voters ∨
-          w ∈ J ∧ ∃ message, s.latestMessages[w]? = some message ∧ slot < message.slot gloas) ∧
+          w ∈ J ∧ ∃ message, s.latestMessages[w]? = some message ∧
+            block.slot < message.slot gloas) ∧
         -- The supporters are active and unslashed in the justified state.
         supporters.image UInt64.toNat ⊆ Store.voters justified ∧
         -- Their stake exceeds the conflicting stake below the base plus the applicable boost.
@@ -107,9 +110,9 @@ variable {anchor : Store preset fork}
 
 include anchored start anchorSlot sync fits
 
-/-- Honest votes for a block extend a cover of honest heads from an earlier block to it.
+/-- Honest votes for a block extend a cover of honest heads from a base to it.
 
-The heads through the earlier block are a premise.
+The base is the block or an ancestor of it, and the heads through it are a premise.
 
 The cover of the block starts one slot after it and ends where the earlier cover ends. -/
 theorem honestHeadsCover_of_votes
@@ -130,7 +133,7 @@ theorem honestHeadsCover_of_votes
     {voters : Finset ValidatorIndex}
     (votes : HonestVotesDelivered e root block voters d first.toNat limit)
     -- They lead below the base at each up-to-date honest store.
-    (lead : HonestVotesLeadBelow e gloas base root block.slot voters first.toNat limit)
+    (lead : HonestVotesLeadBelow e gloas base root block voters first.toNat limit)
     -- Assumed: honest heads keep the base from the slot after the block through the limit.
     (baseCovers : HonestHeadsCover (e := e) base first.toNat (limit + 1)) :
     -- Honest heads keep the block over the same time.
@@ -150,9 +153,9 @@ theorem honestHeadsCover_of_votes
   obtain ⟨_, baseFound⟩ := Store.held_of_isAncestor above
   exact (Store.isAncestor_iff_of_gloas (lower := lower) gloas baseFound above).mp rfl
 
-/-- A timely payload survives any next proposer when honest votes keep its block on honest heads.
+/-- A timely payload survives any proposer of the next slot when honest votes keep its block.
 
-No head through the block is assumed, only heads through an earlier block. -/
+No head through the block is assumed, only heads through a base, the block or an ancestor of it. -/
 theorem ProposalAt.payload_included_of_votes
     -- The proposer is honest, and proposes at slot `next`.
     {v : ValidatorIndex} (honest : v ∈ J) {voted next : Slot} {time n : ℕ}
@@ -173,7 +176,7 @@ theorem ProposalAt.payload_included_of_votes
     {own : Finset ValidatorIndex}
     (ownVotes : HonestVotesDelivered e root block own ownDeadline first.toNat time)
     -- They lead below the base at each up-to-date honest store through the proposal time.
-    {base : Root} (lead : HonestVotesLeadBelow e gloas base root block.slot own first.toNat time)
+    {base : Root} (lead : HonestVotesLeadBelow e gloas base root block own first.toNat time)
     -- Assumed: honest heads keep the base over that time.
     (baseCovers : HonestHeadsCover (e := e) base first.toNat (time + 1))
     -- The slot between has this attestation deadline.
