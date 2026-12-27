@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `accountRangeOfState_accounts` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit of an AccountRange reply when the node has the state ([#7413](https://github.com/ethereum/EthLib/pull/7413)).
+  A reply below the limit sends every wanted account (`accountsUpToBytes_eq_self_of_sum_lt`, new, same file).
+  Only the last account can bring it to a positive limit (`accountsUpToBytes_dropLast_sum_lt`, new, same file).
+  At zero it sends the first wanted account if there is one (`accountsUpToBytes_zero`, new, same file).
+  `accountEntryBytes` (new, `Execution/Network/SnapServing.lean`) gives the size that the cut counts for each account.
+  No existing public statement changes.
+
 - In Lean, `accountRangeOfState_proof` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the exact proof sent with an AccountRange reply for a state the node holds ([#7412](https://github.com/ethereum/EthLib/pull/7412)).
   A reply that sends the whole nonempty state from the zero hash goes without a proof.
   Otherwise the proof gives the path to the starting hash and, if the node sends accounts, the path to the last one.
@@ -58,10 +65,6 @@ Not yet released.
   `ConfirmedCalls.anchorStateEpoch_lt_call` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) shows that each call is of an epoch after the anchor state's.
   `Store.Reachable.checkpoint_held` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) gives the block of each of a store's four checkpoints, and `Store.Reachable.finalized_known` now reads it.
   No existing public statement changes.
-
-- In Lean, `accountRangeOfState_accounts` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit of an AccountRange reply when the node has the state.
-  A reply below the limit sends every wanted account, and only the last can bring it to a positive limit.
-  At zero it sends the first wanted account if there is one.
 
 - In Lean, the anchored condition for a whole epoch needs an assumption on honest heads only until a call of the fast confirmation rule confirms a block of that epoch ([#7404](https://github.com/ethereum/EthLib/pull/7404), for [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   The confirmed block must be the block at the first slot of the epoch, or descend from it.

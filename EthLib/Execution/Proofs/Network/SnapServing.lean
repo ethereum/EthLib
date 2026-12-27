@@ -192,48 +192,44 @@ private theorem exists_wanted {stored : List (RangeEntry Item)}
     rw [List.append_eq_nil_iff, List.take_eq_nil_iff] at noneWanted
     rw [joined, noneWanted.1, noneWanted.2.resolve_left Nat.one_ne_zero, List.append_nil]
 
-/-- The bytes of an account hash and the encoding of its slim body. -/
-def accountEntryBytes (entry : RangeEntry Item) : Nat :=
-  32 + (encode entry.data).toOption.elim 0 ByteArray.size
-
 /-- A reply below the byte limit sends every wanted account. -/
 theorem accountsUpToBytes_eq_self_of_sum_lt {xs : List (RangeEntry Item)} {limit : Nat}
-    (h : ((accountsUpToBytes limit xs).map accountEntryBytes).sum < limit) :
+    -- The accounts of the reply have fewer bytes than the limit.
+    (small : ((accountsUpToBytes limit xs).map accountEntryBytes).sum < limit) :
+    -- The reply holds every wanted account.
     accountsUpToBytes limit xs = xs := by
   induction xs generalizing limit with
   | nil => rfl
   | cons e es ih =>
-    rw [accountsUpToBytes] at h ⊢
-    simp only [List.map_cons, List.sum_cons, accountEntryBytes] at h
+    rw [accountsUpToBytes] at small ⊢
+    simp only [List.map_cons, List.sum_cons] at small
     -- Even the whole reply falls short, so the first account leaves room.
-    have lt : ¬limit ≤ 32 + (encode e.data).toOption.elim 0 ByteArray.size := by omega
+    have room : ¬limit ≤ accountEntryBytes e := by omega
     dsimp only
-    rw [ite_eq_right lt] at h ⊢
-    exact congrArg (e :: ·)
-      (ih (limit := limit - (32 + (encode e.data).toOption.elim 0 ByteArray.size)) (by omega))
+    rw [ite_eq_right room] at small ⊢
+    exact congrArg (e :: ·) (ih (limit := limit - accountEntryBytes e) (by omega))
 
 /-- Only the last account can bring the reply to a positive limit. -/
 theorem accountsUpToBytes_dropLast_sum_lt {xs : List (RangeEntry Item)} {limit : Nat}
-    (h : 0 < limit) :
+    -- At zero the reply still holds one account.
+    (positive : 0 < limit) :
+    -- The accounts before the last one have fewer bytes than the limit.
     ((accountsUpToBytes limit xs).dropLast.map accountEntryBytes).sum < limit := by
   induction xs generalizing limit with
-  | nil => simpa [accountsUpToBytes] using h
+  | nil => simpa [accountsUpToBytes] using positive
   | cons e es ih =>
     rw [accountsUpToBytes]
     dsimp only
     split
-    · simpa using h
+    · simpa using positive
     · rename_i room
       -- The tail has the budget left after the first account.
-      have small := ih (limit := limit - (32 + (encode e.data).toOption.elim 0 ByteArray.size))
-        (by omega)
-      cases sent : accountsUpToBytes
-          (limit - (32 + (encode e.data).toOption.elim 0 ByteArray.size)) es with
-      | nil => simpa using h
+      have small := ih (limit := limit - accountEntryBytes e) (by omega)
+      cases sent : accountsUpToBytes (limit - accountEntryBytes e) es with
+      | nil => simpa using positive
       | cons first more =>
         rw [sent] at small
-        simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons,
-          accountEntryBytes] at small ⊢
+        simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at small ⊢
         omega
 
 /-- Even a zero limit keeps the first wanted account, if any. -/
@@ -252,7 +248,7 @@ theorem accountRangeOfState_accounts {state : State} {root start limit : Hash32}
     (hwanted : accountRangeWanted (fun _ => some stored) root start limit = some wanted)
     -- The node replies with accounts and a proof.
     (hanswer : accountRangeOfState state root start limit responseBytes = .ok (accounts, proof)) :
-    -- With and without a proof, the answer sends the same accounts.
+    -- The node sends the wanted accounts, cut at the byte limit.
     accounts = accountsUpToBytes responseBytes wanted := by
   symm
   simp only [accountRangeOfState, hheld, hstored, hwanted, ok_bind, ne_eq, not_true_eq_false,

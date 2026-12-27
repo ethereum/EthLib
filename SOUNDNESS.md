@@ -4054,7 +4054,7 @@ For a node that holds the requested state, `accountRangeOfState_accounts` (`Exec
 A reply below the limit sends every wanted account (`accountsUpToBytes_eq_self_of_sum_lt`, same file).
 Only the last account can bring the total to a positive limit (`accountsUpToBytes_dropLast_sum_lt`, same file).
 At zero the node sends just the first wanted account, if any (`accountsUpToBytes_zero`, same file).
-It calls the limit hash the "Account hash after which to stop serving data".
+The section calls the limit hash the "Account hash after which to stop serving data".
 If no account lies between the two hashes of the request, the node must still send the first one after the limit hash, if any.
 EthLib's reading is that a node may send that account after others too, since no MUST of the section forbids it.
 The function does so when the bytes allow it.
@@ -4071,6 +4071,7 @@ A node reads a store that keeps accounts under their hashes, such as `FlatState`
 No theorem says that such a store gives this answer.
 For a node with the state, the serving rule alone checks neither the byte count nor the proof nodes.
 For instance, it would allow the node to stop after the first wanted account for every budget.
+The theorems above on the cut and on the proof fix both for this function.
 No theorem states that the account past the limit hash goes after others.
 
 A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
