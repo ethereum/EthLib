@@ -243,9 +243,7 @@ Without validation, the nonce check and the caps at `2^24` of EIP-7825 and EIP-8
 
 Without validation, a zero fee cap waives the fee for its gas or blob gas.
 
-`precompileCode` says whether an earlier block of the request set code at a precompile address.
-
-After one did, a call to a precompile address runs the precompile, even over a delegation. -/
+With `precompileCode`, a precompile address runs its precompile even over a delegation. -/
 def simulateLifted (validation precompileCode : Bool) : LiftedRules :=
   { nonce := !validation, gasCap := !validation, totalGasCap := true, zeroFee := !validation
     precompilesOverDelegations := precompileCode }

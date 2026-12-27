@@ -1094,7 +1094,7 @@ private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnv
     (hs : overrides.senders index = some sender)
     -- It keeps each precompile.
     (hp : overrides.precompiles = some)
-    -- It lifts only the cap on the gas limit of a transaction, and may run precompiles first.
+    -- It lifts only the gas limit cap of a transaction, and may run precompiles over delegations.
     (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := overDelegations })
     -- The gas limit of its transaction is at most `2^32 - 1`.
     (hGas : tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)

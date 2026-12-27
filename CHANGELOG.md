@@ -8107,7 +8107,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and in the Python bindings, eth_simulateV1 runs a precompile again in a later block even when an earlier block set a delegation as its code ([#7464](https://github.com/ethereum/EthLib/pull/7464), [#7291](https://github.com/ethereum/EthLib/issues/7291)).
+- In Lean and in the Python bindings, `eth_simulateV1` runs a precompile again in a later block even when an earlier block set a delegation as its code ([#7464](https://github.com/ethereum/EthLib/pull/7464), [#7291](https://github.com/ethereum/EthLib/issues/7291)).
   Block execution is unchanged: it still follows a delegation at the called address, as execution-specs does.
   `setsPrecompileCode` (new, `Execution/Rpc/Simulate/Blocks.lean`) says whether the overrides of a block set code at a precompile address, and `SimulateStep.precompileCode` (new field, same file) whether a block so far did.
   `simulateBlock`, `fillCalls`, `fillCall` and `simulateLifted` (same file) take that flag as `precompileCode`, after `validation`; `simulateLifted` puts it in `LiftedRules.precompilesOverDelegations` (new field, `Execution/Transactions/Validity.lean`), and a run copies it into `TransactionEnvironment.precompilesOverDelegations` (new field, `Execution/Evm/Environment.lean`).

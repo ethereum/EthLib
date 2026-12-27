@@ -418,10 +418,7 @@ def test_precompile_runs_again_after_delegation() -> None:
 
 
 def test_moved_precompile_follows_delegation() -> None:
-    """A call to the address that a move takes a precompile to follows the delegation there.
-
-    An earlier block sets code at another precompile address, which leaves the result unchanged.
-    """
+    """A move's destination follows its delegation, even after code at another precompile address."""
     target, delegate = f"0x{0xC5:040x}", f"0x{0xC6:040x}"
     earlier = {
         f"0x{5:040x}": {"code": RETURN_42},

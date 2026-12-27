@@ -321,7 +321,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     let code ← (state.getAccountCode target).mapError (.state ·, state)
     -- From Pectra, a code that is a delegation indicator names a delegate.
     --
-    -- In a simulation, a precompile address runs its precompile instead.
+    -- Where a precompile runs over the delegation, the message follows no delegate.
     match delegateOf message.txEnv target code with
     | some delegate =>
       -- The access to the delegate costs the price of a warm access if it is accessed, else cold.

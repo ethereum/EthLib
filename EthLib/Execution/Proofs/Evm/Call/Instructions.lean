@@ -29,7 +29,7 @@ variable {fork : Fork} {Meter : Type}
 
 /-! ## The delegate that a message follows -/
 
-/-- A transaction that runs no precompile over a delegation runs none at any address.
+/-- Without the flag of the transaction, no address runs its precompile over a delegation.
 
 A block always does so, and a call that `eth_call` runs too. -/
 theorem precompileOverDelegation_of_flag {txEnv : TransactionEnvironment fork}

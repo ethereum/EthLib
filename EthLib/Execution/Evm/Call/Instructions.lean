@@ -69,7 +69,7 @@ structure Callee where
 
 /-- Whether a call to `address` runs its precompile, though the code at `address` delegates.
 
-Only a simulation asks for it, after an earlier block set code at a precompile address.
+Only a simulation turns it on, after an earlier block set code at a precompile address.
 
 It holds only at an address that keeps its own precompile of the fork, so a move leaves it false.
 
@@ -83,7 +83,7 @@ def precompileOverDelegation (txEnv : TransactionEnvironment fork) (address : Ad
 
 From Pectra, a code `0xef0100 ++ d` names the delegate `d` (EIP-7702, Delegation indicator).
 
-In a simulation, a precompile address runs its precompile and follows no delegate. -/
+Where a precompile runs over the delegation, the message follows no delegate. -/
 def delegateOf (txEnv : TransactionEnvironment fork) (address : Address) (code : ByteArray) :
     Option Address :=
   if fork ≥ .pectra ∧ !precompileOverDelegation txEnv address then delegatedAddress code
@@ -97,7 +97,7 @@ def delegateOf (txEnv : TransactionEnvironment fork) (address : Address) (code :
   let code ← (evm.state.getAccountCode address).mapError .state
   -- From Pectra, a code `0xef0100 ++ d` names the delegate `d` (EIP-7702, Delegation indicator).
   --
-  -- In a simulation, a precompile address runs its precompile instead.
+  -- Where a precompile runs over the delegation, the call follows no delegate.
   let delegate := delegateOf evm.message.txEnv address code
   -- The callee depends on whether the code names a delegate.
   match delegate with

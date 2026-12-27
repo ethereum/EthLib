@@ -199,7 +199,7 @@ structure FirstFrameCallRun (chainId : Nat) (message : Message fork) (state : Tr
   delegate : Option Address
   /-- From Pectra, a code that is a delegation indicator of EIP-7702 names a delegate. -/
   delegateOk :
-    -- Before Pectra no code names one, and in a simulation a precompile address follows none.
+    -- Before Pectra no code names one, nor where a precompile runs over the delegation.
     delegateOf message.txEnv target code = delegate
   /-- The meter after the access to the delegate, unconstrained without a delegate. -/
   charged : Meter
