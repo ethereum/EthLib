@@ -71,13 +71,10 @@ def check_era_boundary(
     previous_index: int = 0,
     current_index: int = 0,
 ) -> bool:
-    """
-    Check the first slot of an era against the preceding era of the same chain.
-
-    Select each group by its zero-based index in its file.
-    Pass the same file twice for two groups in one file.
-    The caller must know that both groups belong to the same chain.
-    """
+    """Whether the selected groups pass the check at the first slot of the era of `current`."""
+    # The check does not establish that the two groups belong to the same chain.
+    # The indices count from zero, and two groups of one file come from the file passed twice.
+    # A negative index raises ValueError.
     return _native.era_check_boundary(
         name, config, previous, current, previous_index, current_index
     )

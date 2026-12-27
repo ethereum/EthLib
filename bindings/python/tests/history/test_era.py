@@ -336,34 +336,61 @@ def test_empty_first_slot_repeats_the_last_root_of_the_previous_era(empty_at: in
     # With no blocks, slots 63 and 64 both hold the repeated root of 32 bytes of 0xaa.
     previous, _ = _file(Group(1))
     current, _ = _file(Group(2, empty_at=empty_at))
-    assert check_era_boundary("minimal", previous, current, CONFIG)
+    assert check_era_boundary("minimal", previous, current, CONFIG) is True
     # A different repeated root still passes the checks within the file.
     other, _ = _file(Group(2, empty_at=empty_at, roots=[bytes(32)] * SLOTS_PER_ERA))
     assert _decode(other).groups[0].era == 2
-    assert not check_era_boundary("minimal", previous, other, CONFIG)
+    assert check_era_boundary("minimal", previous, other, CONFIG) is False
+
+
+def test_empty_first_slot_of_a_later_group_points_at_its_own_version_record() -> None:
+    # The empty entries of era 2 point at its Version record, which does not start the file.
+    data, _ = _file(Group(1), Group(2, empty_at=0))
+    assert check_era_boundary("minimal", data, data, CONFIG, current_index=1) is True
+    other, _ = _file(Group(1), Group(2, empty_at=0, roots=[bytes(32)] * SLOTS_PER_ERA))
+    assert check_era_boundary("minimal", other, other, CONFIG, current_index=1) is False
 
 
 def test_boundary_uses_the_groups_at_the_given_positions() -> None:
     # File order need not be era order. The block at slot 64 has its own root.
     data, _ = _file(Group(2, [_block(64)]), Group(0), Group(1))
     # Slot zero has no preceding root to compare.
-    assert check_era_boundary("minimal", data, data, CONFIG, previous_index=1, current_index=2)
-    assert check_era_boundary("minimal", data, data, CONFIG, previous_index=2, current_index=0)
-    assert not check_era_boundary("minimal", data, data, CONFIG, previous_index=1, current_index=0)
-    assert not check_era_boundary("minimal", data, data, CONFIG, previous_index=2, current_index=1)
+    assert (
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=1, current_index=2) is True
+    )
+    assert (
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=2, current_index=0) is True
+    )
+    assert (
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=1, current_index=0)
+        is False
+    )
+    assert (
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=2, current_index=1)
+        is False
+    )
 
 
 def test_boundary_rejects_an_absent_group_or_a_bad_file() -> None:
     data, _ = _file(Group(1))
-    with raises(EraError, "previous group index out of range"):
+    # An absent group is a bad argument, with code 0.
+    with raises(EraError, "previous group index out of range") as info:
         check_era_boundary("minimal", data, data, CONFIG, previous_index=1)
-    with raises(EraError, "current group index out of range"):
+    assert info.value.code == 0
+    with raises(EraError, "current group index out of range") as info:
         check_era_boundary("minimal", data, data, CONFIG, current_index=1)
+    assert info.value.code == 0
+    # The C converter rejects a negative index before Lean runs.
+    with raises(ValueError, "cannot pass a negative int to Lean"):
+        check_era_boundary("minimal", data, data, CONFIG, previous_index=-1)
+    # A bad file has the code of its fault, 1 for an e2store fault.
     fault = _error("e2store (EthLib.Serialization.E2store.E2storeError.noVersion none)")
-    with raises(EraError, fault):
+    with raises(EraError, fault) as info:
         check_era_boundary("minimal", b"", data, CONFIG)
-    with raises(EraError, fault):
+    assert info.value.code == 1
+    with raises(EraError, fault) as info:
         check_era_boundary("minimal", data, b"", CONFIG)
+    assert info.value.code == 1
 
 
 def test_other_records_are_kept() -> None:

@@ -16063,7 +16063,7 @@
    "docstring":
    "The name of the file and its groups, as plain values.\n\nA file whose name cannot be computed has none, as when the state of its highest era has no root.\n\nA value that does not encode again has code 0."},
   {"summary":
-   "Whether two groups of the same chain pass the check at the first slot of the later era.",
+   "Whether a group of each file, by position, passes the check at the first slot of the later era.",
    "signature":
    "(name: str, config: dict[str, Any] | None, previous: bytes, current: bytes, previous_index: int, current_index: int) -> bool",
    "sequence_reader": null,
@@ -16093,7 +16093,7 @@
       {"constructor": "eraRoot", "code": 19}]}],
    "error_class": "EraError",
    "docstring":
-   "Whether two groups of the same chain pass the check at the first slot of the later era."},
+   "Whether a group of each file, by position, passes the check at the first slot of the later era.\n\nThe check does not establish that the two groups belong to one chain.\n\nAn absent group has code 0."},
   {"summary":
    "The bytes a Snappy block decompresses to, or why it is not a valid block.",
    "signature": "(block: bytes) -> bytes",
