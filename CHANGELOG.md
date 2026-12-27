@@ -28,7 +28,7 @@ Not yet released.
   `keySchedule_handshake_fields_eq` (new, `Networking/Proofs/Quic/Tls.lean`) shows that the handshake, main and handshake traffic secrets do not depend on the transcript through server Finished.
   Four helper lemmas of `Networking/Proofs/Quic/Tls/Handshake.lean` become public: the transcript of a sent or received message other than a retry, a saved value, and a negotiation.
 
-- In Lean, `byteCodesOfState_eq_filterMap_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a ByteCodes reply holds every available code.
+- In Lean, `byteCodesOfState_eq_filterMap_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a ByteCodes reply holds every available code ([#7425](https://github.com/ethereum/EthLib/pull/7425)).
   With two or more available codes, their sizes before the last must sum to less than the byte limit.
   Raising the limit keeps the reply as a prefix (`byteCodesOfState_prefix_of_le`, new, same file).
 
