@@ -585,7 +585,7 @@ theorem getElem_rewards_le_iff {r : BlockRecord} {ps : List Percentile} {k : Nat
     let low := r.tips.filter fun x => decide (x.1 ≤ bound)
     -- The reward is at most the bound exactly in these two cases.
     (r.rewards ps)[k]'(by simpa [rewards] using hk) ≤ bound ↔
-      -- Even the last sorted tip fits, including when rounding puts the threshold above the total.
+      -- Every tip fits; this covers no tips and a rounded threshold above the total.
       (∀ x ∈ r.tips, x.1 ≤ bound) ∨
       -- At least one tip fits and the gas of all such entries reaches the threshold.
       (low ≠ [] ∧ ps[k].gasThreshold (r.tips.map Prod.snd).sum ≤ (low.map Prod.snd).sum) := by
