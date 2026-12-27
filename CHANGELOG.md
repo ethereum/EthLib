@@ -17,6 +17,8 @@ Not yet released.
   `ProposalAt.payload_included_of_votes` (new, `HeadsFromVotes.lean`) keeps a timely payload in the chain after a dishonest or missing proposal, and assumes heads only through the base, for every up-to-date honest store.
   `isAncestor_on_honest_heads_of_votes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) allows a different base in each store.
   `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` now reads it.
+  No existing statement changes.
+
 - In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted, each at its own store, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`) ([#7472](https://github.com/ethereum/EthLib/pull/7472)).
   The handlers build those stores and the proposer's store from one anchor with the BLS checks, and the anchor block is not after the anchor state.
   The proposer's store holds the voted block, and on the chain of the including block's parent the checkpoint block of the target epoch has the target root.
