@@ -27,7 +27,7 @@ namespace EthLib.Networking.Quic.Tls.Handshake
 open EthLib.Base
 
 /-- Reading a saved value succeeds exactly when that value is present. -/
-private theorem saved_eq_ok_iff {α : Type} (value : Option α) (out : α) :
+theorem saved_eq_ok_iff {α : Type} (value : Option α) (out : α) :
     saved value = .ok out ↔ value = some out := by
   cases value <;> simp [saved]
 
@@ -1209,8 +1209,8 @@ theorem serverHello_fields {config : Config} {state : State} {hello : ClientHell
   exact ⟨ownShare, hown, rfl, rfl, rfl,
     encoded_server_share_payload ownShare extensions hextensions⟩
 
-/-- An accepted `negotiate` saves the key schedule of its shared secret and hello transcript. -/
-private theorem negotiate_negotiated {state after : State} {suite group : Wire.CodePoint}
+/-- An accepted negotiation saves the key schedule of its shared secret and hello transcript. -/
+theorem negotiate_negotiated {state after : State} {suite group : Wire.CodePoint}
     {shared : Vector UInt8 32} (accepted : negotiate state suite group shared = .ok after) :
     ∃ secrets,
       keySchedule (bytesOfVector shared) state.transcript.bytes ByteArray.empty = .ok secrets ∧
