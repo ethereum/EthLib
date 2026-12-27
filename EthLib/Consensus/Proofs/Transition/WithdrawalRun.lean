@@ -819,7 +819,9 @@ def Run.fullParentCount {first last : ForkedBeaconState preset} :
   | .nil => 0
   | .snoc pre step => pre.fullParentCount + step.onFullParent.toNat
 
-/-- The entries that a step appends to the queue of builder withdrawals, from Gloas on. -/
+/-- The entries that a step appends to the queue of builder withdrawals, from Gloas on.
+
+The theorems read it for a step within one fork. -/
 def Step.queuedBuilderWithdrawals {x y : ForkedBeaconState preset} :
     Step config checks x y → List BuilderPendingWithdrawal
   -- A slot appends what follows the queue before it.
@@ -836,6 +838,16 @@ def Step.queuedBuilderWithdrawals {x y : ForkedBeaconState preset} :
           (before.builderPendingWithdrawals gloas).data.size
       | .error _ => []
     else []
+
+/-- The number of entries that leave the queue of builder withdrawals along a run within one fork.
+
+It counts the first queue and the entries that the steps append, less the last queue. -/
+def Run.takenBuilderWithdrawals (gloas : .glamsterdam ≤ fork)
+    {first last : BeaconState preset fork}
+    (run : Run config checks { fork, state := first } { fork, state := last }) : Nat :=
+  ((first.builderPendingWithdrawals gloas).data.toList ++
+    run.stepList Step.queuedBuilderWithdrawals).length -
+      (last.builderPendingWithdrawals gloas).data.size
 
 /-- A withdrawal names the builder, the recipient and the amount of a queued builder withdrawal. -/
 def PaysBuilderPendingWithdrawal (withdrawal : Withdrawal) (pending : BuilderPendingWithdrawal) :
@@ -1032,33 +1044,19 @@ private theorem queueMoves_block {gloas : .glamsterdam ≤ fork}
       rw [(payloadInputs_processWithdrawals withdrawnOk).latestBlockHash, known, bid] at builds
       exact absurd builds empty
 
-/-- What one step within a fork, Gloas or later, does to the queue of builder withdrawals.
+/-- One step within a fork, Gloas or later, appends to the queue of builder withdrawals.
 
-It appends entries at the end.
-
-A block on a full parent then drops the front ones, and charges them.
-
-So it can charge an entry that it appends itself.
-
-Charged means listed among the withdrawals that the next payload must carry. -/
-theorem Step.builderPendingWithdrawals_eq_drop
+A block on a full parent then drops and charges the front entries. -/
+private theorem Step.queueMoves
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     -- The step stays inside that fork.
     {before after : BeaconState preset fork}
-    (step : Step config checks ⟨fork, before⟩ ⟨fork, after⟩) :
-    -- A block on a full parent drops the front entries that it has places for, or all if fewer.
-    --
-    -- Any other step drops none.
-    (after.builderPendingWithdrawals gloas).data.toList =
-        ((before.builderPendingWithdrawals gloas).data.toList ++ step.queuedBuilderWithdrawals).drop
-          ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat) ∧
-      -- Its charges start with one withdrawal for each of these entries, in order.
-      ∃ paid, paid <+: step.chargedWithdrawals ∧ List.Forall₂ PaysBuilderPendingWithdrawal paid
-        (((before.builderPendingWithdrawals gloas).data.toList ++
-          step.queuedBuilderWithdrawals).take
-            ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat)) := by
-  change QueueMoves before after gloas _ _ _
+    (step : Step config checks { fork, state := before } { fork, state := after }) :
+    -- A block on a full parent reads up to its places, and any other step reads none.
+    QueueMoves before after gloas
+      ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat)
+      step.queuedBuilderWithdrawals step.chargedWithdrawals := by
   cases step with
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
@@ -1078,16 +1076,52 @@ theorem Step.builderPendingWithdrawals_eq_drop
     · rename_i skips
       simpa [skips] using empty skips
 
+/-- What one step within a fork, Gloas or later, does to the queue of builder withdrawals.
+
+It appends entries at the end, then a block on a full parent drops the front ones.
+
+So it can drop an entry that it appends itself. -/
+theorem Step.builderPendingWithdrawals_eq_drop
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The step stays inside that fork.
+    {before after : BeaconState preset fork}
+    (step : Step config checks { fork, state := before } { fork, state := after }) :
+    -- A block on a full parent drops the front entries that it has places for, or all if fewer.
+    --
+    -- Any other step drops none.
+    (after.builderPendingWithdrawals gloas).data.toList =
+      ((before.builderPendingWithdrawals gloas).data.toList ++ step.queuedBuilderWithdrawals).drop
+        ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat) :=
+  (step.queueMoves (gloas := gloas)).1
+
+/-- One step within a fork, Gloas or later, charges each entry that it drops from the queue.
+
+It can charge an entry that it appends itself.
+
+Charged means listed among the withdrawals that the next payload must carry. -/
+theorem Step.chargedWithdrawals_of_drop
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The step stays inside that fork.
+    {before after : BeaconState preset fork}
+    (step : Step config checks { fork, state := before } { fork, state := after }) :
+    -- Its charges start with one withdrawal for each entry that it drops, in order.
+    ∃ paid, paid <+: step.chargedWithdrawals ∧ List.Forall₂ PaysBuilderPendingWithdrawal paid
+      (((before.builderPendingWithdrawals gloas).data.toList ++ step.queuedBuilderWithdrawals).take
+        ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat)) :=
+  (step.queueMoves (gloas := gloas)).2
+
 /-- Along a run within one fork, Gloas or later, the queue keeps its order and loses only its front.
 
 Every entry that left was charged, also one that a step of the run appended. -/
-theorem Run.builderPendingWithdrawals_drop_fullParentCount
+private theorem Run.queuedTaken
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     -- The first and last states of the run.
     {first last : BeaconState preset fork}
     -- A run of slots and blocks inside that fork.
-    (run : Run config checks ⟨fork, first⟩ ⟨fork, last⟩) :
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
     -- Take the first queue, then all entries that the steps append.
     --
     -- The first `taken` have left.
@@ -1107,7 +1141,7 @@ theorem Run.builderPendingWithdrawals_drop_fullParentCount
         List.Forall₂ PaysBuilderPendingWithdrawal paid
           (((first.builderPendingWithdrawals gloas).data.toList ++
             run.stepList Step.queuedBuilderWithdrawals).take taken) := by
-  generalize same : (⟨fork, last⟩ : ForkedBeaconState preset) = target at run
+  generalize same : ({ fork, state := last } : ForkedBeaconState preset) = target at run
   induction run generalizing last with
   | nil =>
     cases same
@@ -1118,7 +1152,7 @@ theorem Run.builderPendingWithdrawals_drop_fullParentCount
     obtain rfl : middle.fork = fork := Fork.ctorIdx_injective (Nat.le_antisymm
       step.chainStep.fork_le (fork_le_of_chainSteps pre.chainSteps))
     obtain ⟨_, before⟩ := middle
-    obtain ⟨queue, now, within, reads⟩ := step.builderPendingWithdrawals_eq_drop (gloas := gloas)
+    obtain ⟨queue, now, within, reads⟩ := step.queueMoves (gloas := gloas)
     obtain ⟨taken, left, inside, most, places, paid, charged, pays⟩ := ih rfl
     rw [Run.stepList, Run.stepList, Run.fullParentCount, Nat.mul_add, ← List.append_assoc]
     rw [← Array.length_toList] at most ⊢
@@ -1147,6 +1181,105 @@ theorem Run.builderPendingWithdrawals_drop_fullParentCount
       rw [whole]
       exact List.rel_append pays reads
 
+/-- The bundled facts on the queue along a run, with the count of entries that left. -/
+private theorem Run.queuedTaken_count
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
+    -- The last queue is the first one and the appended entries, less those that left.
+    (last.builderPendingWithdrawals gloas).data.toList =
+        ((first.builderPendingWithdrawals gloas).data.toList ++
+          run.stepList Step.queuedBuilderWithdrawals).drop (run.takenBuilderWithdrawals gloas) ∧
+      -- The first queue has left, or as many entries as the blocks on a full parent have places.
+      min ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)
+        (first.builderPendingWithdrawals gloas).data.size ≤ run.takenBuilderWithdrawals gloas ∧
+      -- No more entries have left than these places.
+      run.takenBuilderWithdrawals gloas ≤
+        (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount ∧
+      -- The run charges one withdrawal for each entry that left, in order.
+      ∃ paid, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
+        List.Forall₂ PaysBuilderPendingWithdrawal paid
+          (((first.builderPendingWithdrawals gloas).data.toList ++
+            run.stepList Step.queuedBuilderWithdrawals).take
+              (run.takenBuilderWithdrawals gloas)) := by
+  obtain ⟨taken, left, inside, least, most, charges⟩ := run.queuedTaken (gloas := gloas)
+  -- The bound on `taken` makes the drop injective, so the lengths fix it.
+  obtain rfl : taken = run.takenBuilderWithdrawals gloas := by
+    have lengths := congrArg List.length left
+    rw [List.length_drop, Array.length_toList] at lengths
+    unfold Run.takenBuilderWithdrawals
+    omega
+  exact ⟨left, least, most, charges⟩
+
+/-- Along a run within one fork, Gloas or later, the queue keeps its order and loses only its front.
+
+The last queue is the first one, then all entries that the steps append, less those that left. -/
+theorem Run.builderPendingWithdrawals_eq_drop
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
+    -- The first queue, then the appended entries, without the first entries that left.
+    (last.builderPendingWithdrawals gloas).data.toList =
+      ((first.builderPendingWithdrawals gloas).data.toList ++
+        run.stepList Step.queuedBuilderWithdrawals).drop (run.takenBuilderWithdrawals gloas) :=
+  (run.queuedTaken_count (gloas := gloas)).1
+
+/-- Along a run within one fork, Gloas or later, the blocks on a full parent fill their places.
+
+So the entries that left are as many as these places, or the whole first queue and more. -/
+theorem Run.min_le_takenBuilderWithdrawals
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
+    -- The whole first queue has left, or at least as many entries as these places.
+    min ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)
+      (first.builderPendingWithdrawals gloas).data.size ≤ run.takenBuilderWithdrawals gloas :=
+  (run.queuedTaken_count (gloas := gloas)).2.1
+
+/-- Along a run within one fork, Gloas or later, no more entries leave than the blocks have places.
+
+Each block on a full parent has `MAX_WITHDRAWALS_PER_PAYLOAD - 1` places, and no other step has any.
+-/
+theorem Run.takenBuilderWithdrawals_le
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
+    -- At most as many entries have left as these places.
+    run.takenBuilderWithdrawals gloas ≤
+      (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount :=
+  (run.queuedTaken_count (gloas := gloas)).2.2.1
+
+/-- Along a run within one fork, Gloas or later, each entry that left the queue was charged.
+
+This holds also for an entry that a step of the run appended.
+
+Charged means listed among the withdrawals that the next payload must carry. -/
+theorem Run.chargedWithdrawals_of_taken
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first and last states of the run.
+    {first last : BeaconState preset fork}
+    -- A run of slots and blocks inside that fork.
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
+    -- The run charges one withdrawal for each entry that left, in order.
+    ∃ paid, paid.Sublist (run.stepList Step.chargedWithdrawals) ∧
+      List.Forall₂ PaysBuilderPendingWithdrawal paid
+        (((first.builderPendingWithdrawals gloas).data.toList ++
+          run.stepList Step.queuedBuilderWithdrawals).take (run.takenBuilderWithdrawals gloas)) :=
+  (run.queuedTaken_count (gloas := gloas)).2.2.2
+
 /-- The first queued builder withdrawals are charged once enough blocks build on a full parent.
 
 Each such block charges the first `MAX_WITHDRAWALS_PER_PAYLOAD - 1` queued entries, or all if fewer.
@@ -1171,8 +1304,7 @@ theorem Run.chargedWithdrawals_of_queued
           withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount)
         paid ((first.builderPendingWithdrawals gloas).data.toList.take
           ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)) := by
-  obtain ⟨taken, -, -, most, -, paid, charged, pays⟩ :=
-    run.builderPendingWithdrawals_drop_fullParentCount (gloas := gloas)
+  obtain ⟨-, most, -, paid, charged, pays⟩ := run.queuedTaken_count (gloas := gloas)
   -- The first of the entries that left are those of the first queue.
   have front := List.forall₂_take
     (min ((preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)
@@ -1273,8 +1405,8 @@ theorem Run.chargedWithdrawal_of_queue_position
     obtain ⟨_, -, moves, -⟩ := queueMoves_block (gloas := gloas) blockRun.processedOk
     obtain ⟨-, paid, within, pays⟩ := moves full
     generalize List.drop _ _ = more at pays
-    obtain ⟨taken, left, -, least, most, -⟩ :=
-      pre.builderPendingWithdrawals_drop_fullParentCount (gloas := gloas)
+    obtain ⟨left, least, most, -⟩ := pre.queuedTaken_count (gloas := gloas)
+    generalize pre.takenBuilderWithdrawals gloas = taken at left least most
     rw [count] at least most
     -- The entry is in the first queue, so the earlier blocks took exactly as many as they can.
     have fits : capacity * (i / capacity) ≤ (first.builderPendingWithdrawals gloas).data.size :=

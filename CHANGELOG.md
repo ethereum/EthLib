@@ -7883,13 +7883,16 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the theorem on the queue of builder withdrawals along a run now says exactly which entries are left ([#7410](https://github.com/ethereum/EthLib/pull/7410), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  The conclusion of `Run.builderPendingWithdrawals_drop_fullParentCount` (`Consensus/Proofs/Transition/WithdrawalRun.lean`, added earlier in 0.4.0) changes, and its premises stay.
+- In Lean, the theorem on the queue of builder withdrawals along a run is replaced by theorems that say exactly which entries are left ([#7410](https://github.com/ethereum/EthLib/pull/7410), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Run.builderPendingWithdrawals_drop_fullParentCount` (`Consensus/Proofs/Transition/WithdrawalRun.lean`, added earlier in 0.4.0) is removed.
   It gave the last queue as the rest of the first queue and some list `later`, which could be any list once the blocks have places for the whole first queue.
-  It now gives the last queue as the first queue and all appended entries, without the first `taken` ones, bounds `taken`, and gives one charged withdrawal for each entry that left.
-  With `left`, `most` and `places` for its first, third and fourth part, this proves the earlier conclusion:
+  `Run.takenBuilderWithdrawals` (new, same file) counts the entries that leave the queue along a run.
+  `Run.builderPendingWithdrawals_eq_drop` (new) gives the last queue as the first queue and all appended entries, without that many.
+  `Run.min_le_takenBuilderWithdrawals` and `Run.takenBuilderWithdrawals_le` (new) bound the count by the places of the blocks on a full parent.
+  `Run.chargedWithdrawals_of_taken` (new) gives one charged withdrawal for each entry that left.
+  With `left`, `least` and `most` for the first three, this proves the earlier conclusion:
   `⟨_, left.trans (List.drop_append.trans (congrArg (· ++ _) (List.drop_eq_drop_iff.mpr (by simp only [Array.length_toList]; omega))))⟩`.
-  `Step.builderPendingWithdrawals_eq_drop` (new, same file) states what one step does to the queue, so it covers a block that appends an entry and charges it at once.
+  `Step.builderPendingWithdrawals_eq_drop` and `Step.chargedWithdrawals_of_drop` (new, same file) state what one step does to the queue, so they cover a block that appends an entry and charges it at once.
   `Step.queuedBuilderWithdrawals` (new, same file) lists the entries that a step appends.
 
 - In Lean, where a funded slot payment is released once, two theorems now pair the slot with its own queued withdrawal ([#7409](https://github.com/ethereum/EthLib/pull/7409), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
