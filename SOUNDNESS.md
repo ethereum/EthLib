@@ -9687,7 +9687,7 @@ So neither justified checkpoint is the genesis checkpoint, and each is weighed b
 Besides the conditions on genesis, the preset and the fork of `x`, four conditions stay with the caller:
 
 - the split at the slot of `x`, and a header cached from that slot on by the first slot of each finalized epoch;
-- the field `large` for every step of both runs, back to genesis;
+- the stake floor of every step of both runs (the field `large`), back to genesis;
 - the guard of the window at `x`, and both finalized epochs at or before its end;
 - the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included.
 

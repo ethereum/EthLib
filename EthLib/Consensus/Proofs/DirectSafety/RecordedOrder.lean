@@ -16,7 +16,7 @@ Past a slot where the runs cache different headers, their roots conflict in that
 
 Otherwise the objects that the runs hash hold a SHA-256 collision or a zero root.
 
-In that order, two branches that finalize past their split bound the stake by slashable stake.
+Without that evidence, branches that finalize past their split bound the stake by slashable stake.
 -/
 
 @[expose] public section
@@ -584,7 +584,7 @@ open scoped Classical in
 
 It is the bound with slashing counts, in that order.
 
-The order, the conflict, the sets and the start of the window are derived. -/
+The order, the conflict, the sets, the start of the window and the withdrawal delay are derived. -/
 theorem accountable_safety_slack_of_forked_runs_recorded
     -- A run from genesis reaches a state `x`, and two runs go on from `x`.
     (shared : Run config checks g x) (toLeft : Run config checks x left)
@@ -646,7 +646,7 @@ theorem accountable_safety_slack_of_forked_runs_recorded
     let S := L.states ++ R.states
     -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
     HashEvidence (L.hashObjects ++ R.hashObjects) ∨
-    -- or maps `V` and `U` give each checkpoint a branch weighs the active sets of that branch,
+    -- or maps `V` and `U` give each checkpoint that a branch weighs the active sets of that branch,
     ∃ V U : Models.Ffg.Checkpoint (RecordedRoot S) → Finset ValidatorIndex,
       (∀ c, (L.checkpointWeights (toRecordedRoot S) c).Nonempty →
         V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
