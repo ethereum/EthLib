@@ -3,10 +3,15 @@ module
 public import EthLib.Networking.Proofs.Quic.Tls.Handshake
 
 /-!
-# Proofs: agreement at the ServerHello boundary
+# Proofs: ECDHE agreement of the first flights
 
-These lemmas connect the configured ephemeral keys to the key shares and
-shared-secret calculations used by the two handshake steps.
+After fresh starts, the client's step on the first message of the server agrees with the server.
+
+Unless the server asks for a retry, both hold the same cipher suite, group and ECDHE secret.
+
+The proof uses the X25519 and P-256 computations and assumes no agreement of the secrets.
+
+It does not cover the transcripts or a completed handshake.
 -/
 
 @[expose] public section
@@ -22,23 +27,7 @@ open EthLib.Networking.Quic.Tls.Crypto
 open EthLib.Networking.Quic.Tls.Handshake
 open Wire
 
-private theorem mapM_localShare_mem (config : Config) (group : Wire.CodePoint)
-    (groups : List Wire.CodePoint) (shares : List KeyShareEntry)
-    (accepted : List.mapM (localShare config) groups = .ok shares)
-    (member : group ∈ groups) :
-    ∃ share, share ∈ shares ∧ localShare config group = .ok share := by
-  induction groups generalizing shares with
-  | nil => simp at member
-  | cons head tail ih =>
-    rw [List.mapM_cons] at accepted
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-    obtain ⟨headShare, headAccepted, tailShares, tailAccepted, same⟩ := accepted
-    cases same
-    simp only [List.mem_cons] at member
-    rcases member with rfl | member
-    · exact ⟨headShare, by simp, headAccepted⟩
-    · obtain ⟨share, shareMember, shareAccepted⟩ := ih tailShares tailAccepted member
-      exact ⟨share, by simp [shareMember], shareAccepted⟩
+/-! ## The client's key shares -/
 
 private theorem encodedPayload_kind {payload : Payload} {extension : Extension}
     (accepted : encodedPayload payload = .ok extension) :
@@ -50,15 +39,15 @@ private theorem encodedPayload_kind {payload : Payload} {extension : Extension}
 
 private theorem encodedPayload_decode {payload : Payload} {extension : Extension}
     (accepted : encodedPayload payload = .ok extension) :
-    decodePayload payload.form extension = .ok payload := by
-  exact EthLib.Networking.Quic.Tls.decodePayload_encodePayload (mapError_ok_iff.mp accepted)
+    decodePayload payload.form extension = .ok payload :=
+  EthLib.Networking.Quic.Tls.decodePayload_encodePayload (mapError_ok_iff.mp accepted)
 
-private theorem client_hello_shares {config : Config} {hello : ClientHello}
-    (accepted : makeClientHello config = .ok hello) :
-    ∃ localShares, List.mapM (localShare config) config.initialShares = .ok localShares ∧
-      shares hello.extensions = .ok localShares := by
-  simp only [makeClientHello, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  obtain ⟨localShares, hlocal, extensions, hextensions, rfl⟩ := accepted
+/-- The key shares of a generated ClientHello are the configured shares of its initial groups. -/
+theorem shares_makeClientHello {config : Config} {hello : ClientHello}
+    (made : makeClientHello config = .ok hello) :
+    shares hello.extensions = config.initialShares.mapM (localShare config) := by
+  simp only [makeClientHello, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
+  obtain ⟨localShares, hlocal, extensions, hextensions, rfl⟩ := made
   simp [List.mapM, List.mapM.loop, encodedPayload, bind_ok_iff] at hextensions
   obtain ⟨version, hversion, groups, hgroups, algorithms, halgorithms, keyShares, hkeyShares,
     alpn, halpn, transport, htransport, rfl⟩ := hextensions
@@ -68,29 +57,17 @@ private theorem client_hello_shares {config : Config} {hello : ClientHello}
   have keySharesKind := encodedPayload_kind hkeyShares
   have alpnKind := encodedPayload_kind halpn
   have transportKind := encodedPayload_kind htransport
-  have decodedKeyShares := encodedPayload_decode hkeyShares
-  have decodedKeyShares' : decodePayload PayloadForm.clientKeyShare keyShares =
+  have decodedKeyShares : decodePayload PayloadForm.clientKeyShare keyShares =
       .ok (.clientKeyShare localShares) := by
-    simpa [Payload.form, PayloadForm.type] using decodedKeyShares
-  have decodedPayload : payload .clientKeyShare [version, groups, algorithms, keyShares, alpn, transport] =
-      .ok (.clientKeyShare localShares) := by
+    simpa [Payload.form, PayloadForm.type] using encodedPayload_decode hkeyShares
+  have decodedPayload :
+      payload .clientKeyShare [version, groups, algorithms, keyShares, alpn, transport] =
+        .ok (.clientKeyShare localShares) := by
     simp [payload, extension, Payload.form, PayloadForm.type, versionKind, groupsKind,
-      algorithmsKind, keySharesKind, alpnKind, transportKind, required, liftWireError,
-      decodedKeyShares', bind, Except.bind, pure, Except.pure]
-  refine ⟨localShares, hlocal, ?_⟩
+      algorithmsKind, keySharesKind, required, liftWireError, decodedKeyShares, bind,
+      Except.bind]
+  rw [hlocal]
   simp [shares, decodedPayload, bind, Except.bind, pure, Except.pure]
-
-theorem clientHello_share
-    (config : Config) (hello : ClientHello) (group : Wire.CodePoint)
-    (made : makeClientHello config = .ok hello) (member : group ∈ config.initialShares) :
-    ∃ localShares share,
-      List.mapM (localShare config) config.initialShares = .ok localShares ∧
-      shares hello.extensions = .ok localShares ∧
-      share ∈ localShares ∧ localShare config group = .ok share := by
-  obtain ⟨localShares, hlocal, hshares⟩ := client_hello_shares made
-  obtain ⟨share, shareMember, shareAccepted⟩ := mapM_localShare_mem config group
-    config.initialShares localShares hlocal member
-  exact ⟨localShares, share, hlocal, hshares, shareMember, shareAccepted⟩
 
 private theorem mapM_localShare_source (config : Config) (groups : List Wire.CodePoint)
     (shares : List KeyShareEntry)
@@ -99,9 +76,9 @@ private theorem mapM_localShare_source (config : Config) (groups : List Wire.Cod
     ∃ group, group ∈ groups ∧ localShare config group = .ok share := by
   induction groups generalizing shares with
   | nil =>
-    simp only [List.mapM, pure, Except.pure, Except.ok.injEq] at accepted
+    simp only [List.mapM] at accepted
     cases accepted
-    exact False.elim (by simpa using member)
+    simp at member
   | cons head tail ih =>
     rw [List.mapM_cons] at accepted
     simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
@@ -121,49 +98,7 @@ private theorem localShare_group {config : Config} {group : Wire.CodePoint}
   cases same
   rfl
 
-private theorem selectedServerFlight
-    {config : Config} {state : State} {hello : ClientHello}
-    (input : FlightMessage) (step : Step) (retry_none : state.retry = none)
-    (server : ServerHello) (serverInput : FlightMessage)
-    (read : readMessage .initial serverInput = .ok (.serverHello server))
-    (head : step.output.head? = some serverInput)
-    (not_retry : server.random ≠ retryRandom)
-    (accepted : serverClientHello config state hello input = .ok step) :
-    ∃ offeredGroups keyShares suite group selectedShare received,
-      groups hello.extensions = .ok offeredGroups ∧
-      shares hello.extensions = .ok keyShares ∧
-      select config.policy.cipherSuites hello.cipherSuites = .ok suite ∧
-      select config.policy.groups offeredGroups = .ok group ∧
-      keyShares.find? (fun share => share.group == group) = some selectedShare ∧
-      appendReceived state input = .ok received ∧
-      serverFlight config { received with hello := some hello } hello suite group selectedShare = .ok step := by
-  simp only [serverClientHello, retry_none, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  obtain ⟨protocols, hprotocols, _, _, checkedHello, hcheckedHello, offeredGroups, hofferedGroups,
-    keyShares, hkeyShares, suite, hsuite, _, hsupported, group, hgroup, _, _, received,
-    hreceived, rest⟩ := accepted
-  have rest' := rest
-  clear rest
-  generalize foundValue : keyShares.find? (fun share => share.group == group) = found at rest'
-  cases found with
-  | some selectedShare =>
-    simp only [foundValue, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest'
-    have hflight := rest'
-    exact ⟨offeredGroups, keyShares, suite, group, selectedShare, received,
-      hofferedGroups, hkeyShares, hsuite, hgroup, foundValue, hreceived, hflight⟩
-  | none =>
-    simp only [foundValue, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest'
-    obtain ⟨_, _, extensions, hextensions, emitted, hemitted, hfinal⟩ := rest'
-    have outputs := congrArg (fun value : Step => value.output) hfinal
-    have head' : ([emitted.2] : List FlightMessage).head? = some serverInput := by
-      have head'' := head
-      rw [← outputs] at head''
-      exact head''
-    have inputEq : emitted.2 = serverInput := by simpa using head'
-    have decoded := emit_read_message hemitted (output := emitted.2) (decoded := .serverHello server)
-      (by simpa [inputEq] using read)
-    cases decoded
-    exfalso
-    exact not_retry rfl
+/-! ## ECDHE agreement of two local shares -/
 
 private theorem localShare_keyShare {config : Config} {group : Wire.CodePoint}
     {secret : Vector UInt8 32} {share : KeyShareEntry}
@@ -177,16 +112,28 @@ private theorem localShare_keyShare {config : Config} {group : Wire.CodePoint}
   cases sameShare
   exact mapError_ok_iff.mp keyAccepted
 
+/-- Two local shares of one group give both sides the same accepted ECDHE secret.
+
+It holds for X25519 and P-256, the groups with a backend. -/
 theorem sharedSecret_agree_of_localShares
     {clientConfig serverConfig : Config} {group : Wire.CodePoint}
     {clientSecret serverSecret : Vector UInt8 32}
     {clientShare serverShare : KeyShareEntry} {clientShared serverShared : Vector UInt8 32}
+    -- The client's configured key of `group` is `clientSecret`.
     (clientEphemeral : ephemeral clientConfig group = .ok clientSecret)
+    -- The server's configured key of `group` is `serverSecret`.
     (serverEphemeral : ephemeral serverConfig group = .ok serverSecret)
+    -- The client's key share of `group` is `clientShare`.
     (clientLocal : localShare clientConfig group = .ok clientShare)
+    -- The server's key share of `group` is `serverShare`.
     (serverLocal : localShare serverConfig group = .ok serverShare)
-    (clientComputed : Crypto.sharedSecret group clientSecret serverShare.keyExchange = .ok clientShared)
-    (serverComputed : Crypto.sharedSecret group serverSecret clientShare.keyExchange = .ok serverShared) :
+    -- The client accepts ECDHE of its key and the server share, with the result `clientShared`.
+    (clientComputed :
+      Crypto.sharedSecret group clientSecret serverShare.keyExchange = .ok clientShared)
+    -- The server accepts ECDHE of its key and the client share, with the result `serverShared`.
+    (serverComputed :
+      Crypto.sharedSecret group serverSecret clientShare.keyExchange = .ok serverShared) :
+    -- The two results are equal.
     clientShared = serverShared := by
   have clientKey := localShare_keyShare clientEphemeral clientLocal
   have serverKey := localShare_keyShare serverEphemeral serverLocal
@@ -197,15 +144,14 @@ theorem sharedSecret_agree_of_localShares
     have clientKey' : bytesOfVector (EthLib.Cryptography.X25519.publicKey clientSecret) =
         clientShare.keyExchange := by
       simpa only [Crypto.keyShare, show (0x001d : Wire.CodePoint).val = 0x001d from rfl,
-        show (0x001d : Nat) ≠ 0x0017 from by decide, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] using clientKey
+        ↓reduceIte, pure, Except.pure, Except.ok.injEq] using clientKey
     have serverKey' : bytesOfVector (EthLib.Cryptography.X25519.publicKey serverSecret) =
         serverShare.keyExchange := by
       simpa only [Crypto.keyShare, show (0x001d : Wire.CodePoint).val = 0x001d from rfl,
-        show (0x001d : Nat) ≠ 0x0017 from by decide, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] using serverKey
-    have same : Crypto.sharedSecret (0x001d : Wire.CodePoint) clientSecret serverShare.keyExchange =
-        Crypto.sharedSecret (0x001d : Wire.CodePoint) serverSecret clientShare.keyExchange := by
+        ↓reduceIte, pure, Except.pure, Except.ok.injEq] using serverKey
+    have same :
+        Crypto.sharedSecret (0x001d : Wire.CodePoint) clientSecret serverShare.keyExchange =
+          Crypto.sharedSecret (0x001d : Wire.CodePoint) serverSecret clientShare.keyExchange := by
       simpa only [clientKey', serverKey'] using agree
     exact Except.ok.inj (clientComputed.symm.trans (same.trans serverComputed))
   · by_cases p256 : group.val = 0x0017
@@ -217,102 +163,242 @@ theorem sharedSecret_agree_of_localShares
         (clientComputed.symm.trans (clientResult.trans (serverResult.symm.trans serverComputed)))
     · simp [Crypto.keyShare, x25519, p256] at clientKey
 
-/-- The accepted initial flights use the public shares generated by the configurations. -/
-theorem handshake_sharedSecret_agree
-    {clientConfig serverConfig : Config} {hello : ClientHello}
-    {clientStartStep serverStep clientStep : Step} {serverState clientState : State}
-    {clientInput serverInput : FlightMessage} {server : ServerHello}
-    (clientStarted : clientStart clientConfig = .ok clientStartStep)
-    (serverStarted : serverStart serverConfig = .ok serverState)
-    (made : makeClientHello clientConfig = .ok hello)
-    (clientOutput : clientStartStep.output.head? = some clientInput)
-    (serverClientAccepted :
-      serverClientHello serverConfig serverState hello clientInput = .ok serverStep)
-    (serverRetryNone : serverState.retry = none)
-    (serverRead : readMessage .initial serverInput = .ok (.serverHello server))
-    (serverOutput : serverStep.output.head? = some serverInput)
-    (serverNotRetry : server.random ≠ retryRandom)
-    (clientAccepted :
-      clientServerHello clientConfig clientState server serverInput = .ok clientStep)
-    (clientRetryNone : clientState.retry = none) :
-    ∃ group selectedShare ownShare,
-      ∃ clientShared : Vector UInt8 32,
-        ∃ serverShared : Vector UInt8 32,
-          selectedShare.group = group ∧ ownShare.group = group ∧
-            clientShared = serverShared ∧
-            localShare clientConfig group = .ok selectedShare ∧
-            localShare serverConfig group = .ok ownShare := by
-  have clientStarted' := clientStarted
-  simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientStarted'
-  obtain ⟨_, _, startedHello, startedHelloAccepted, emitted, _, sameStep⟩ := clientStarted'
-  have startedHelloEq : startedHello = hello := Except.ok.inj (startedHelloAccepted.symm.trans made)
-  cases startedHelloEq
-  have startedOutput := congrArg (fun value : Step => value.output) sameStep
-  have emittedInput : emitted.2 = clientInput := by
-    have head : ([emitted.2] : List FlightMessage).head? = some clientInput := by
-      have head' := clientOutput
-      rw [← startedOutput] at head'
-      simpa using head'
-    simpa using head
-  have serverStarted' := serverStarted
-  simp only [serverStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at serverStarted'
-  obtain ⟨_, _, _, _, serverStateEq⟩ := serverStarted'
-  have serverClientAccepted' :
-      serverClientHello serverConfig serverState hello emitted.2 = .ok serverStep := by
-    simpa [emittedInput] using serverClientAccepted
-  obtain ⟨localShares, hlocalShares, hshares⟩ := client_hello_shares made
-  obtain ⟨offeredGroups, keyShares, suite, selectedGroup, selectedShare, received,
-    hgroups, hkeyShares, hsuite, hgroup, hfound, hreceived, hflight⟩ :=
-    selectedServerFlight emitted.2 serverStep serverRetryNone server serverInput serverRead
-      serverOutput serverNotRetry serverClientAccepted'
-  have keySharesEq : keyShares = localShares :=
-    Except.ok.inj (hkeyShares.symm.trans hshares)
-  have selectedMember : selectedShare ∈ localShares := by
-    rw [← keySharesEq]
-    exact List.mem_of_find?_eq_some hfound
-  obtain ⟨sourceGroup, sourceMember, sourceAccepted⟩ :=
-    mapM_localShare_source clientConfig clientConfig.initialShares localShares hlocalShares
-      selectedMember
-  have selectedGroupEq : selectedShare.group = selectedGroup := by
-    have found := (List.find?_eq_some_iff_getElem.mp hfound).1
-    simpa using found
-  have sourceGroupEq : sourceGroup = selectedGroup := by
-    have sourceGroup' := localShare_group sourceAccepted
-    exact sourceGroup'.symm.trans selectedGroupEq
-  have selectedLocal : localShare clientConfig selectedGroup = .ok selectedShare := by
-    cases sourceGroupEq
-    exact sourceAccepted
-  obtain ⟨serverSecret, serverShared, serverEphemeral, serverComputed⟩ :=
-    serverFlight_sharedSecret serverConfig { received with hello := some hello } hello suite
-      selectedGroup selectedShare serverStep hflight
-  obtain ⟨ownShare, extensions, ownLocal, serverRandom, serverSession, serverSuite,
-    serverExtensions, serverPayload⟩ :=
-    serverHello_fields serverConfig { received with hello := some hello } hello suite selectedGroup
-      selectedShare serverStep hflight server serverInput serverRead serverOutput
-  have ownGroup : ownShare.group = selectedGroup := localShare_group ownLocal
-  obtain ⟨receivedShare, clientSecret, clientShared, clientSecrets, clientPayload,
-    clientEphemeral, clientComputed, clientNegotiated⟩ :=
-    clientServerHello_negotiated clientConfig clientState server serverInput clientStep
-      serverNotRetry clientRetryNone serverRead clientAccepted
-  have serverPayload' : payload PayloadForm.serverKeyShare server.extensions =
-      .ok (Payload.serverKeyShare ownShare) := by
-    simpa [serverExtensions] using serverPayload
-  have receivedPayloadEq : Payload.serverKeyShare receivedShare = Payload.serverKeyShare ownShare :=
-    Except.ok.inj (clientPayload.symm.trans serverPayload')
-  have receivedShareEq : receivedShare = ownShare := by
-    cases receivedPayloadEq
+/-! ## The negotiated values of the steps -/
+
+private theorem emit_eq {state after : State} {level : Level} {message : Message}
+    {output : FlightMessage} (emitted : emit state level message = .ok (after, output)) :
+    ∃ transcript, after = { state with transcript } := by
+  simp only [emit, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at emitted
+  obtain ⟨_, _, transcript, _, same, _⟩ := emitted
+  exact ⟨transcript, same.symm⟩
+
+private theorem appendReceived_eq {state after : State} {input : FlightMessage}
+    (appended : appendReceived state input = .ok after) :
+    ∃ transcript, after = { state with transcript } := by
+  simp only [appendReceived, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at appended
+  obtain ⟨transcript, _, same⟩ := appended
+  exact ⟨transcript, same.symm⟩
+
+private theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
+    {offered : List Wire.CodePoint} {state after : State} {output : FlightMessage}
+    (sent : sendCertificateVerify config server offered state = .ok (after, output)) :
+    after.negotiated = state.negotiated := by
+  simp only [sendCertificateVerify, bind_ok_iff] at sent
+  obtain ⟨_, _, _, _, emitted⟩ := sent
+  obtain ⟨_, rfl⟩ := emit_eq emitted
+  rfl
+
+private theorem sendFinished_negotiated {server : Bool} {state after : State}
+    {output : FlightMessage} (sent : sendFinished server state = .ok (after, output)) :
+    after.negotiated = state.negotiated := by
+  simp only [sendFinished, bind_ok_iff] at sent
+  obtain ⟨_, _, _, _, emitted⟩ := sent
+  obtain ⟨_, rfl⟩ := emit_eq emitted
+  rfl
+
+private theorem serverBoundary_negotiated {state after : State}
+    (bounded : serverBoundary state = .ok after) :
+    after.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) =
+      state.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) := by
+  simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at bounded
+  obtain ⟨negotiated, saved, _, _, rfl⟩ := bounded
+  cases hstate : state.negotiated with
+  | none => simp [hstate, Handshake.saved] at saved
+  | some value =>
+    simp only [hstate, Handshake.saved, Except.ok.injEq] at saved
+    subst saved
     rfl
-  have clientComputed' : Crypto.sharedSecret receivedShare.group clientSecret
-      receivedShare.keyExchange = .ok clientShared := mapError_ok_iff.mp clientComputed
-  have serverComputed' : Crypto.sharedSecret selectedGroup serverSecret
-      selectedShare.keyExchange = .ok serverShared := serverComputed
-  have clientEphemeral' := clientEphemeral
-  rw [receivedShareEq, ownGroup] at clientEphemeral'
-  have sharedEq : clientShared = serverShared := by
-    rw [receivedShareEq, ownGroup] at clientComputed'
-    exact sharedSecret_agree_of_localShares clientEphemeral' serverEphemeral selectedLocal ownLocal
-      clientComputed' serverComputed'
-  exact ⟨selectedGroup, selectedShare, ownShare, clientShared, serverShared,
-    selectedGroupEq, ownGroup, sharedEq, selectedLocal, ownLocal⟩
+
+/-- An accepted server flight negotiates its suite, its group, and ECDHE with the client share.
+
+The ECDHE secret takes the server's configured key of that group. -/
+theorem serverFlight_negotiated {config : Config} {state : State} {hello : ClientHello}
+    {suite group : Wire.CodePoint} {share : KeyShareEntry} {step : Step}
+    -- The server flight for the client share `share` answers with `step`.
+    (accepted : serverFlight config state hello suite group share = .ok step) :
+    -- The server's configured key of `group` is `secret`.
+    ∃ secret shared : Vector UInt8 32, ephemeral config group = .ok secret ∧
+      -- ECDHE of `secret` and the client share gives `shared`.
+      Crypto.sharedSecret group secret share.keyExchange = .ok shared ∧
+      -- The new state holds `suite`, `group` and `shared`.
+      step.state.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) =
+        some (suite, group, shared) := by
+  simp only [serverFlight, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  obtain ⟨secret, hsecret, shared, hshared, _, _, _, _, emitted, hemitted,
+    negotiated, hnegotiated, _, _, eeEmitted, heeEmitted, _, _, requestEmitted,
+    hrequestEmitted, certificateEmitted, hcertificateEmitted, _, _,
+    certificateVerifyEmitted, hcertificateVerifyEmitted, finishedEmitted, hfinishedEmitted,
+    boundaryState, hboundary, hfinal⟩ := accepted
+  refine ⟨secret, shared, hsecret, mapError_ok_iff.mp hshared, ?_⟩
+  cases hfinal
+  have negotiatedState : negotiated.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) =
+      some (suite, group, shared) := by
+    simp only [negotiate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hnegotiated
+    obtain ⟨_, _, rfl⟩ := hnegotiated
+    rfl
+  obtain ⟨_, heeState⟩ := emit_eq heeEmitted
+  obtain ⟨_, hrequestState⟩ := emit_eq hrequestEmitted
+  obtain ⟨_, hcertificateState⟩ := emit_eq hcertificateEmitted
+  have hverify := sendCertificateVerify_negotiated hcertificateVerifyEmitted
+  have hfinished := sendFinished_negotiated hfinishedEmitted
+  have hbound := serverBoundary_negotiated hboundary
+  simp only [hbound, hfinished, hverify, hcertificateState, hrequestState, heeState]
+  exact negotiatedState
+
+private theorem clientServerHello_retry_negotiated {config : Config} {state : State}
+    {server : ServerHello} {input : FlightMessage} {step : Step}
+    (retry : server.random = retryRandom)
+    (accepted : clientServerHello config state server input = .ok step) :
+    step.state.negotiated = state.negotiated := by
+  simp only [clientServerHello, retry, ↓reduceIte, bind_ok_iff] at accepted
+  obtain ⟨_, _, hello, _, _, _, _, _, accepted⟩ := accepted
+  simp only [clientRetry, bind_ok_iff] at accepted
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, rest⟩ := accepted
+  split at rest
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    obtain ⟨_, _, received, hreceived, emitted, hemitted, rfl⟩ := rest
+    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    rw [hemittedState]
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, received, hreceived, emitted, hemitted, rfl⟩ :=
+      rest
+    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    rw [hemittedState]
+
+/-- A first ClientHello gets the server flight of an offered share, or a HelloRetryRequest. -/
+private theorem serverClientHello_cases {config : Config} {state : State} {hello : ClientHello}
+    {input : FlightMessage} {step : Step}
+    -- The server sent no HelloRetryRequest before.
+    (retry_none : state.retry = none)
+    -- The server accepts `hello` with the result `step`.
+    (accepted : serverClientHello config state hello input = .ok step) :
+    -- Either the client offered a share `share` of the selected group `group`,
+    (∃ keyShares suite group share received,
+      shares hello.extensions = .ok keyShares ∧
+      keyShares.find? (fun share => share.group == group) = some share ∧
+      -- and the server flight for that share answers.
+      appendReceived state input = .ok received ∧
+      serverFlight config { received with hello := some hello } hello suite group share =
+        .ok step) ∨
+    -- Or the server keeps its negotiated values,
+    (step.state.negotiated = state.negotiated ∧
+      -- and sends only a ServerHello with the random of a retry.
+      ∃ (retry : ServerHello) (prior : State) (sent : FlightMessage),
+        retry.random = retryRandom ∧
+        emit prior .initial (.serverHello retry) = .ok (step.state, sent) ∧
+        step.output = [sent]) := by
+  simp only [serverClientHello, retry_none, bind_ok_iff, pure, Except.pure]
+    at accepted
+  obtain ⟨_, _, _, _, _, _, _, _, keyShares, hkeyShares, suite, _, _, _, group, _, _, _,
+    received, hreceived, rest⟩ := accepted
+  generalize foundValue : keyShares.find? (fun share => share.group == group) = found at rest
+  cases found with
+  | some share =>
+    exact Or.inl ⟨keyShares, suite, group, share, received, hkeyShares, foundValue, hreceived,
+      rest⟩
+  | none =>
+    simp only [bind_ok_iff, Except.ok.injEq] at rest
+    obtain ⟨_, _, _, _, emitted, hemitted, rfl⟩ := rest
+    refine Or.inr ⟨?_, _, _, emitted.2, rfl, hemitted, rfl⟩
+    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    rw [hemittedState]
+
+/-- After fresh starts, the client's step on the server's first message agrees with the server.
+
+Both hold the same suite, group and ECDHE secret, unless the server asked for a retry.
+
+After a HelloRetryRequest, neither side has negotiated yet. -/
+theorem negotiated_agree_of_start
+    {clientConfig serverConfig : Config} {expected : ByteArray}
+    {clientStarted serverAnswer clientAnswer : Step} {serverState : State}
+    {clientHello serverHello : FlightMessage}
+    -- The client starts with the result `clientStarted`.
+    (clientStarted_ok : clientStart clientConfig = .ok clientStarted)
+    -- Its flight begins with `clientHello`.
+    (clientSent : clientStarted.output.head? = some clientHello)
+    -- The server starts in the state `serverState`.
+    (serverStarted : serverStart serverConfig = .ok serverState)
+    -- The server accepts `clientHello` with the result `serverAnswer`.
+    (serverAccepted : serverStep serverConfig serverState clientHello = .ok serverAnswer)
+    -- Its flight begins with `serverHello`.
+    (serverSent : serverAnswer.output.head? = some serverHello)
+    -- The client accepts `serverHello` in the state that its start left.
+    (clientAccepted :
+      clientStep clientConfig expected clientStarted.state serverHello = .ok clientAnswer) :
+    -- Either both hold the same suite, group and ECDHE secret,
+    (∃ suite group shared,
+      clientAnswer.state.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) =
+        some (suite, group, shared) ∧
+      serverAnswer.state.negotiated.map (fun n => (n.suite, n.group, n.sharedSecret)) =
+        some (suite, group, shared)) ∨
+    -- or the server sent a HelloRetryRequest, and neither side has negotiated.
+    (∃ retry, readMessage .initial serverHello = .ok (.serverHello retry) ∧
+      retry.random = retryRandom ∧
+      clientAnswer.state.negotiated = none ∧ serverAnswer.state.negotiated = none) := by
+  -- The client sent its ClientHello `hello` from a fresh state.
+  simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientStarted_ok
+  obtain ⟨_, _, hello, made, emitted, hemitted, rfl⟩ := clientStarted_ok
+  have sentEq : emitted.2 = clientHello := by simpa using clientSent
+  subst sentEq
+  obtain ⟨_, clientStateEq⟩ := emit_eq hemitted
+  -- The server starts fresh, with a random other than that of a retry.
+  simp only [serverStart, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq]
+    at serverStarted
+  obtain ⟨_, _, _, notRetryRandom, rfl⟩ := serverStarted
+  -- The server reads the ClientHello that the client sent.
+  simp only [serverStep, initialState, bind_ok_iff] at serverAccepted
+  obtain ⟨message, hread, serverRest⟩ := serverAccepted
+  cases readMessage_emit hemitted hread
+  -- The client reads the first message of the server.
+  have clientPhase : emitted.1.phase = .serverHello := by rw [clientStateEq]; rfl
+  have clientRetry : emitted.1.retry = none := by rw [clientStateEq]; rfl
+  simp only [clientStep, clientPhase, bind_ok_iff] at clientAccepted
+  obtain ⟨clientMessage, hclientRead, clientRest⟩ := clientAccepted
+  rcases serverClientHello_cases rfl serverRest with
+    ⟨keyShares, suite, group, share, received, hkeyShares, hfound, _, hflight⟩ |
+    ⟨serverNegotiated, retry, prior, sent, hrandom, hemitRetry, houtput⟩
+  · -- The server sent ServerHello with its own share of the group of the client share `share`.
+    cases clientMessage with
+    | serverHello server =>
+      obtain ⟨ownShare, ownLocal, serverRandom, _, serverSuite, serverPayload⟩ :=
+        serverHello_fields hflight serverSent hclientRead
+      have notRetry : server.random ≠ retryRandom := serverRandom ▸ notRetryRandom
+      obtain ⟨receivedShare, clientSecret, clientShared, _, clientPayload, clientEphemeral,
+        clientComputed, _, clientNegotiated⟩ :=
+        clientServerHello_negotiated notRetry clientRetry hclientRead clientRest
+      have receivedEq : receivedShare = ownShare := by
+        have same := clientPayload.symm.trans serverPayload
+        simp only [Except.ok.injEq, Payload.serverKeyShare.injEq] at same
+        exact same
+      subst receivedEq
+      have ownGroup : receivedShare.group = group := localShare_group ownLocal
+      obtain ⟨serverSecret, serverShared, serverEphemeral, serverComputed, serverNegotiated⟩ :=
+        serverFlight_negotiated hflight
+      -- The client share `share` is the configured share of its group.
+      have sharesEq := (shares_makeClientHello made).symm.trans hkeyShares
+      obtain ⟨sourceGroup, _, sourceLocal⟩ := mapM_localShare_source clientConfig
+        clientConfig.initialShares keyShares sharesEq (List.mem_of_find?_eq_some hfound)
+      have shareGroup : share.group = group := by
+        simpa using (List.find?_eq_some_iff_getElem.mp hfound).1
+      have sourceEq : sourceGroup = group := (localShare_group sourceLocal).symm.trans shareGroup
+      subst sourceEq
+      rw [ownGroup] at clientEphemeral clientComputed clientNegotiated
+      have sharedEq := sharedSecret_agree_of_localShares clientEphemeral serverEphemeral
+        sourceLocal ownLocal clientComputed serverComputed
+      refine Or.inl ⟨_, _, _, ?_, serverNegotiated⟩
+      rw [clientNegotiated, serverSuite, sharedEq]
+      rfl
+    | _ => simp at clientRest
+  · -- The server sent a HelloRetryRequest, and neither side negotiated.
+    have sentEq : sent = serverHello := by simpa [houtput] using serverSent
+    subst sentEq
+    cases readMessage_emit hemitRetry hclientRead
+    refine Or.inr ⟨retry, hclientRead, hrandom, ?_, ?_⟩
+    · rw [clientServerHello_retry_negotiated hrandom clientRest, clientStateEq]
+      rfl
+    · rw [serverNegotiated]
 
 end EthLib.Networking.Proofs.Quic.Tls.Agreement
