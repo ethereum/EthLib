@@ -7883,6 +7883,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the call invariant of fast confirmation assumes less about justified checkpoints of the call's epoch (part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+  `EarlyJustifiedReadsSource` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) now covers only justified epochs before the target's, and drops the clause that the checkpoint is not the target.
+  `MemberObligations` includes it, so each theorem that takes the obligations of a call assumes less.
+  To supply it from the old form, pass the epoch bound as `UInt64.le_of_lt` and derive the dropped clause from the strict bound.
+  `CallEpochJustifiedReadsSource` (new, same file) states the read at the target's epoch, for receivers by one time and up to a collision by a later one.
+  The proof of `ConfirmedCalls.walkMembers_cover` now derives it for the call's walk.
+  `ConfirmedCalls.segmentMembers_cover` (`ConfirmedCalls.lean`, same folder) and `Execution.segmentMembers_cover_of_run` (`ConfirmedCallStep.lean`, same folder) take it as `callEpochReads`, after `onChainAll`.
+  There it may use that every member covers honest heads before the time in question.
+  `ConfirmedCalls.justifiedRead_of_call` takes a time `last`, `lastLe` and `callEpochReads` after `early`, and `receiveLast` in place of `receiveBound`.
+  To keep the old use of `justifiedRead_of_call`, pass `(last := limit)` and `le_rfl`, and give `callEpochReads` from the old read at `UInt64.le_of_eq`.
+  `Execution.target_or_later_duty_of_noConflictingCheckpoint` (`CheckpointConsistency.lean`, same folder) and `ConfirmedCalls.signer_of_first_slot` (`ConfirmedCalls.lean`) are now public.
+
 - In Lean, an Engine node stores the builder's blobs, commitments and proofs with the first build under a payload ID ([#7382](https://github.com/ethereum/EthLib/pull/7382)).
   `BuildChoices` (`Engine/BuildPayload.lean`) gains a `bundle` field that defaults to an empty bundle.
   Use named fields or pass a fourth argument to the constructor, and add a fourth field to positional patterns.

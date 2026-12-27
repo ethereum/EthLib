@@ -7888,19 +7888,24 @@ The first form fits a justified epoch after the call's epoch, when the justified
 `ConfirmedCalls.justified_eq_observed` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean` gives the second form for a justified epoch equal to the source's: the receiver's justified checkpoint is then the source checkpoint itself.
 It assumes that honest stores agree on their selected checkpoints of one epoch up to a horizon, the first alternative of `Execution.selectedCheckpointsAgree_or_evidence`.
 `ConfirmedCalls.justifiedRead_of_call` in the same file gives the read for a justified epoch from the source's to the call's target epoch, up to a collision of two honest stores.
-It assumes `SelectedCheckpointsAgree` and `HonestStoreEpochsBounded` up to the limit.
+It assumes `SelectedCheckpointsAgree` and `HonestStoreEpochsBounded` up to the limit, and the two reads `EarlyJustifiedReadsSource` and `CallEpochJustifiedReadsSource` described below.
 At the source's epoch it reads the source checkpoint through `ConfirmedCalls.justified_eq_observed`.
 A receiver justified at the call's current target reads the source through the caller's head chain.
 `Execution.getCheckpointBlock_of_currentTarget` in `Consensus/Proofs/ForkChoice/FastConfirmation/QuorumDrift.lean` proves that read.
-`Execution.justified_eq_currentTarget_of_noConflictingCheckpoint` gives the target as the justified checkpoint of a receiver at the call's epoch.
-It does so when the call passes the no-conflict test, under that theorem's other premises.
-Every other justified checkpoint of those epochs reads the source by an assumption on the run, `EarlyJustifiedReadsSource`.
-That covers a justified epoch strictly between the source's and the call's.
-It also covers a checkpoint of the call's epoch that is not the call's target.
-That includes the calls that skip the no-conflict test: at an epoch's first slot, and when the tested block is of the call's epoch.
-For a call that passes the test, the assumption still covers that case.
-There `Execution.justified_eq_currentTarget_of_noConflictingCheckpoint` would exclude it, but its premises include the coverage of a block of the call's epoch, which the run does not give.
-The assumption can fail without any slashing.
+A justified epoch strictly between the source's and the call's target epoch reads the source by an assumption on the run, `EarlyJustifiedReadsSource`.
+At the target's epoch, `CallEpochJustifiedReadsSource` asks the read of near, up-to-date honest receivers that are not justified at the call's target.
+The proof of `ConfirmedCalls.walkMembers_cover` derives it for the call's walk and receivers by the limit, so the run does not assume it.
+
+- When the start is of an earlier epoch and the call is after the epoch's first slot, the call passed the no-conflict test, or the current-target test, which implies it.
+  Either the checkpoint is the call's target, or an honest validator voted for it at or after the call.
+- At the epoch's first slot, every honest vote for a checkpoint of the epoch is at or after the call, so no test is needed.
+- When the start is of the call's epoch, this call or an earlier one checked the target of a block at or below the start.
+  The checkpoint of each such receiver is then the call's target, so the case is empty.
+
+In the first two cases, the voter's head descends from the member's parent, which the walk covered before the receiver's event.
+So the checkpoint reads the source's block through that head.
+
+`EarlyJustifiedReadsSource` can fail without any slashing.
 Take a justified block that is a strict ancestor of the source's block, so earlier than the source's slot.
 Two thirds of the stake can justify it at a later epoch on a branch with no block after it up to that epoch's start, so without the source's block.
 The receiver's head can still descend from the parent, because the source's block descends from the justified block.
@@ -8154,6 +8159,8 @@ The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/is
 - Each member has its `MemberObligations`, and the call's observed justified checkpoint is on the chain of the member's parent, at most two epochs before the parent's epoch (`SourceOnParentChain`).
 - Each member is viable (`RootViableAt`), and in the filtered-tree case the receiver's justified epoch is at most the call's epoch.
   The viability hypothesis of #2056 gives no such bound, and the step reads it to show that near receivers read the source checkpoint.
+- For each time up to the limit before which every member covers honest heads, each member's parent has `CallEpochJustifiedReadsSource` against the call's current target.
+  The call's walk proves this from the tests that the call passed, but a segment need not have passed them.
 
 No counterexample shows that the form of #2056 fails without these premises.
 The theorem takes the step context (`StepCtx` and `Good`), as `walkMembers_cover` does; the form over the run derives that context from the run's premises, or gives the evidence.
