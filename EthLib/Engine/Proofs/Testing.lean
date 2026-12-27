@@ -5,13 +5,14 @@ public import EthLib.Engine.Proofs.BuildPayload
 public import EthLib.Engine.Proofs.ForkchoiceUpdated
 public import EthLib.Execution.Proofs.Rpc.View
 public import EthLib.Execution.Proofs.Rpc.Methods
+public import EthLib.Execution.Proofs.Transactions.Network
 
 /-!
 # Proofs: the testing methods of the chain view
 
 A build gives a block on the block of the parent hash, on or off the canonical chain.
 
-That block passes the state transition there, with the given contents.
+That block passes the state transition there, with the payload forms of the given transactions.
 
 Off the canonical chain, it runs on the stored state of its parent, which the view does not check.
 
@@ -30,16 +31,153 @@ open EthLib.Execution.Rpc (BlockRecord ChainView)
 open EthLib.Serialization.JsonRpc (RpcError)
 open EthLib.Execution.State (stateRoot)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
+open EthLib.Cryptography.Kzg (kzgCommitmentToVersionedHash)
+open EthLib.Execution.Rpc (decodeRawTransaction)
+open EthLib.Execution.Transactions
 
-/-- A build on a chain that ends at `parent` gives a block on it, with the given contents.
+/-! ## The payload forms of raw transactions -/
+
+/-- A raw form that is not a network form goes to the block as it is, with no sidecar. -/
+theorem payloadForm_of_not_network {setup : Cryptography.Kzg.TrustedSetup} {fork : Fork}
+    {bytes : ByteArray}
+    -- The bytes are not a network form at the fork.
+    (h : ∀ w, decodeRawTransaction fork bytes ≠ .ok (.network w)) :
+    payloadForm setup fork bytes = .ok (bytes, none) := by
+  unfold payloadForm
+  split
+  · rename_i w hw
+    exact absurd hw (h w)
+  · rfl
+
+/-- A raw form whose first byte is not the blob type is not a network form. -/
+theorem not_network_of_plain {fork : Fork} {bytes : ByteArray} (h : bytes.data[0]? ≠ some 3) :
+    ∀ w, decodeRawTransaction fork bytes ≠ .ok (.network w) := by
+  intro w hw
+  cases hd : decodeTransaction fork bytes <;>
+    simp [decodeRawTransaction, h, hd, Functor.map, Except.map, Except.mapError] at hw
+
+/-- A raw form whose first byte is not the blob type goes to the block as it is, with no sidecar. -/
+theorem payloadForm_of_plain (setup : Cryptography.Kzg.TrustedSetup) (fork : Fork)
+    {bytes : ByteArray} (h : bytes.data[0]? ≠ some 3) :
+    payloadForm setup fork bytes = .ok (bytes, none) :=
+  payloadForm_of_not_network (not_network_of_plain h)
+
+/-- A network form whose sidecar passes the checks goes to the block without it, and gives it. -/
+theorem payloadForm_of_network {setup : Cryptography.Kzg.TrustedSetup} {fork : Fork}
+    {bytes payload : ByteArray} {w : NetworkBlobTransaction}
+    -- The bytes are the network form `w` at the fork.
+    (hRaw : decodeRawTransaction fork bytes = .ok (.network w))
+    -- Its sidecar passes the checks against the trusted setup.
+    (hValid : validateNetwork setup fork w = .ok ())
+    -- The transaction without its sidecar encodes to `payload`.
+    (hEncode : encodeTransaction (.blob w.tx) = .ok payload) :
+    -- The payload form is `payload`, with the sidecar of `w`.
+    payloadForm setup fork bytes = .ok (payload, some w) := by
+  simp [payloadForm, hRaw, hValid, hEncode, bind, Except.bind, Except.mapError, pure, Except.pure]
+
+/-- Raw forms none of which is a network form go to the block as they are. -/
+theorem payloadForms_of_not_network (setup : Cryptography.Kzg.TrustedSetup) (fork : Fork) :
+    ∀ {index : Nat} {raw : List ByteArray},
+      (∀ b ∈ raw, ∀ w, decodeRawTransaction fork b ≠ .ok (.network w)) →
+      payloadForms setup fork index raw = .ok (raw, [])
+  | _, [], _ => rfl
+  | index, b :: rest, h => by
+    have hRest := payloadForms_of_not_network setup fork (index := index + 1)
+      (fun c hc => h c (List.mem_cons_of_mem _ hc))
+    simp [payloadForms, payloadForm_of_not_network (setup := setup) (h b List.mem_cons_self),
+      hRest, bind, Except.bind, Except.mapError, pure, Except.pure]
+
+/-- The versioned hashes of a payload form are those of the commitments of its sidecar.
+
+A blob transaction must come in its network form. -/
+theorem payloadForm_blobHashes {setup : Cryptography.Kzg.TrustedSetup} {fork : Fork}
+    {bytes payload : ByteArray} {sidecar : Option NetworkBlobTransaction} {t : Transaction}
+    -- The raw form gives the payload form `payload` and the sidecar `sidecar`.
+    (h : payloadForm setup fork bytes = .ok (payload, sidecar))
+    -- The payload form decodes to `t`.
+    (hDecode : decodeTransaction fork payload = .ok t)
+    -- A raw form whose first byte is the blob type is a network form.
+    (hNetwork : bytes.data[0]? = some 3 → ∃ w, decodeRawTransaction fork bytes = .ok (.network w)) :
+    -- The commitments of the sidecar hash, in order, to the versioned hashes of `t`.
+    (sidecar.toList.flatMap (·.commitments)).map kzgCommitmentToVersionedHash = t.blobHashes := by
+  unfold payloadForm at h
+  split at h
+  · rename_i w hw
+    obtain ⟨_, hValid, h⟩ := bind_ok_iff.mp h
+    obtain ⟨enc, hEnc, h⟩ := bind_ok_iff.mp h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    -- The payload form decodes back to the transaction of the network form.
+    have ht := encodeTransaction_injective (encodeTransaction_of_decodeTransaction hDecode).1
+      (mapError_ok_iff.mp hEnc)
+    subst ht
+    obtain ⟨hCounts, hMatch, -⟩ := (validateNetwork_eq_ok_iff _ _ _).mp hValid
+    obtain ⟨hHashes, hCommitments, -⟩ := (blobCountsMatch_iff _ _ _ _ _).mp hCounts
+    simpa [Transaction.blobHashes] using
+      (hashesMatch_iff_map (hHashes.trans hCommitments.symm)).mp hMatch
+  · rename_i hNot
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    -- A blob transaction in block form starts with its type, so it came as a network form.
+    cases t with
+    | blob tx =>
+      obtain ⟨w, hw⟩ := hNetwork ((type_eq_blob_iff_of_encodeTransaction
+        (encodeTransaction_of_decodeTransaction hDecode).1).mp rfl)
+      exact absurd hw (hNot w)
+    | _ => rfl
+
+/-- The versioned hashes of the payload forms are those of the commitments of their sidecars.
+
+Every blob transaction must come in its network form. -/
+theorem payloadForms_blobHashes {setup : Cryptography.Kzg.TrustedSetup} {fork : Fork} :
+    -- Any indices, raw forms, payload forms, sidecars and transactions.
+    ∀ {index start : Nat} {raw payloads : List ByteArray}
+      {sidecars : List NetworkBlobTransaction} {txs : List Transaction},
+      -- The raw forms give the payload forms `payloads` and the sidecars `sidecars`.
+      payloadForms setup fork index raw = .ok (payloads, sidecars) →
+      -- The payload forms decode to `txs`.
+      decodeTransactions fork start payloads = .ok txs →
+      -- Each raw form whose first byte is the blob type is a network form.
+      (∀ b ∈ raw, b.data[0]? = some 3 → ∃ w, decodeRawTransaction fork b = .ok (.network w)) →
+      -- The commitments of the sidecars hash, in order, to the versioned hashes of `txs`.
+      (sidecars.flatMap (·.commitments)).map kzgCommitmentToVersionedHash =
+        txs.flatMap Transaction.blobHashes
+  | _, _, [], _, _, _, h, hDecode, _ => by
+    simp only [payloadForms, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [decodeTransactions, pure, Except.pure, Except.ok.injEq] at hDecode
+    subst hDecode
+    rfl
+  | _, _, b :: rest, _, _, _, h, hDecode, hNetwork => by
+    simp only [payloadForms] at h
+    obtain ⟨⟨payload, sidecar⟩, hForm, h⟩ := bind_ok_iff.mp h
+    obtain ⟨⟨payloads', sidecars'⟩, hForms, h⟩ := bind_ok_iff.mp h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [decodeTransactions] at hDecode
+    obtain ⟨t, ht, hDecode⟩ := bind_ok_iff.mp hDecode
+    obtain ⟨ts, hts, hDecode⟩ := bind_ok_iff.mp hDecode
+    simp only [pure, Except.pure, Except.ok.injEq] at hDecode
+    subst hDecode
+    have hHead := payloadForm_blobHashes (mapError_ok_iff.mp hForm) (mapError_ok_iff.mp ht)
+      (hNetwork b List.mem_cons_self)
+    have hTail := payloadForms_blobHashes hForms hts
+      (fun c hc => hNetwork c (List.mem_cons_of_mem _ hc))
+    simp only [List.flatMap_append, List.map_append, List.flatMap_cons, hTail]
+    rw [← hHead]
+
+/-- A build on a chain that ends at `parent` gives a block on it, of the given transactions.
+
+The block holds their payload forms, and the bundle holds their sidecars.
 
 Its fork is Paris or later, and it passes the state transition there, without the proof of work. -/
-theorem buildBlockOn_eq_ok {chain : BlockChain} {parent : BlockRecord}
-    {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork}
+theorem buildBlockOn_eq_ok {setup : Cryptography.Kzg.TrustedSetup} {chain : BlockChain}
+    {parent : BlockRecord} {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork}
+    {bundle : BlobsBundle}
     -- The last recent block of the chain is `parent`.
     (hLast : chain.recent.getLast? = some parent.recent)
-    -- The build succeeds with a block of the fork `fork`.
-    (h : buildBlockOn chain parent p = .ok ⟨fork, built⟩) :
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlockOn setup chain parent p = .ok (⟨fork, built⟩, bundle)) :
     -- The fork is Paris or later.
     .paris ≤ fork ∧
       -- The block is numbered one above `parent`.
@@ -48,8 +186,12 @@ theorem buildBlockOn_eq_ok {chain : BlockChain} {parent : BlockRecord}
       parent.block.header.hash = .ok built.block.header.parentHash ∧
       -- The block passes the state transition on the chain, without the proof of work.
       stateTransition chain built.block false = .ok built.postState ∧
-      -- The block holds exactly the given transactions, or none for `null`.
-      decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
+      -- The raw transactions, or none for `null`, have payload forms at the fork.
+      (payloadForms setup fork 0 (p.transactions.getD [])).isOk ∧
+      -- The block holds exactly the transactions of these forms, and the bundle their sidecars.
+      (∀ forms, payloadForms setup fork 0 (p.transactions.getD []) = .ok forms →
+        decodeTransactions fork 0 forms.1 = .ok built.block.transactions ∧
+          bundle = BlobsBundle.ofNetwork forms.2) ∧
       -- The block holds the given extra data, or none.
       built.block.header.extraData = p.extraData.getD .empty ∧
       -- The fee recipient is the one that the attributes suggest.
@@ -66,8 +208,17 @@ theorem buildBlockOn_eq_ok {chain : BlockChain} {parent : BlockRecord}
       -- At the forks that have it, the slot number is that of the attributes.
       sinceValue built.block.header.slotNumber = sinceValue p.attributes.2.slotNumber := by
   unfold buildBlockOn at h
-  obtain ⟨_, attributes, transactions, -, hCheck, hDecode, hBuild⟩ :=
-    buildPayload_of_buildPayloadOnChain (mapError_ok_iff.mp h)
+  dsimp only at h
+  obtain ⟨⟨fork', attributes⟩, hCheck, h⟩ := bind_ok_iff.mp h
+  obtain ⟨forms, hForms, h⟩ := bind_ok_iff.mp h
+  obtain ⟨transactions, hDecode, h⟩ := bind_ok_iff.mp h
+  obtain ⟨b, hBuild, h⟩ := bind_ok_iff.mp h
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨hSigma, rfl⟩ := h
+  cases hSigma
+  replace hCheck := mapError_ok_iff.mp hCheck
+  replace hDecode := mapError_ok_iff.mp hDecode
+  replace hBuild := mapError_ok_iff.mp hBuild
   -- The checked attributes keep the fields of the given ones, at a fork that a version takes.
   obtain ⟨-, hTake, hAt, -⟩ := checkAttributes_eq_ok_iff.mp hCheck
   have hParis := (exists_attributesTakeFork_iff fork).mp ⟨_, hTake⟩
@@ -77,17 +228,22 @@ theorem buildBlockOn_eq_ok {chain : BlockChain} {parent : BlockRecord}
   -- The last block of the chain is `parent`.
   rw [hLast] at hParent'
   cases hParent'
-  exact ⟨hParis, hNumber, hParentHash, stateTransition_of_buildPayload hBuild, hTxs ▸ hDecode,
-    hExtra, hCoinbase, hTs.trans (by rw [hT]), hRa.trans hR, by rw [hW', hW], by rw [hB', hB],
-    by rw [hS', hS]⟩
+  refine ⟨hParis, hNumber, hParentHash, stateTransition_of_buildPayload hBuild,
+    by simp [hForms, Except.isOk, Except.toBool], fun forms' hForms' => ?_, hExtra, hCoinbase,
+    hTs.trans (by rw [hT]), hRa.trans hR, by rw [hW', hW], by rw [hB', hB], by rw [hS', hS]⟩
+  -- The payload forms are a function of the raw transactions.
+  obtain rfl := Except.ok.inj (hForms.symm.trans hForms')
+  exact ⟨hTxs ▸ hDecode, rfl⟩
 
-/-- A build on the canonical block at an index gives a block on it, with the given contents.
+/-- A build on the canonical block at an index gives a block on it, of the given transactions.
+
+The block holds their payload forms, and the bundle holds their sidecars.
 
 Its fork is Paris or later, and it passes the state transition there, without the proof of work. -/
 theorem buildBlockAt_eq_ok {v : ChainView} {i : Fin v.canonical.length}
-    {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork}
-    -- The build succeeds with a block of the fork `fork`.
-    (h : buildBlockAt v i p = .ok ⟨fork, built⟩) :
+    {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlockAt v i p = .ok (⟨fork, built⟩, bundle)) :
     -- The fork is Paris or later.
     .paris ≤ fork ∧
       -- The block is numbered one above the block at `i`.
@@ -96,8 +252,12 @@ theorem buildBlockAt_eq_ok {v : ChainView} {i : Fin v.canonical.length}
       v.canonical[i].block.header.hash = .ok built.block.header.parentHash ∧
       -- The block passes the state transition on the chain up to it, without the proof of work.
       stateTransition (v.chainAt i i.isLt) built.block false = .ok built.postState ∧
-      -- The block holds exactly the given transactions, or none for `null`.
-      decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
+      -- The raw transactions, or none for `null`, have payload forms at the fork.
+      (payloadForms v.kzgSetup fork 0 (p.transactions.getD [])).isOk ∧
+      -- The block holds exactly the transactions of these forms, and the bundle their sidecars.
+      (∀ forms, payloadForms v.kzgSetup fork 0 (p.transactions.getD []) = .ok forms →
+        decodeTransactions fork 0 forms.1 = .ok built.block.transactions ∧
+          bundle = BlobsBundle.ofNetwork forms.2) ∧
       -- The block holds the given extra data, or none.
       built.block.header.extraData = p.extraData.getD .empty ∧
       -- The fee recipient is the one that the attributes suggest.
@@ -156,17 +316,21 @@ theorem BuildParent.hash_mem {v : ChainView} {hash : Hash32} {r : BlockRecord}
 
 /-- What a build that succeeds gives, from the payload builder, on the chain of its parent. -/
 private theorem buildBlock_core {v : ChainView} {p : BuildBlockParams} {fork : Fork}
-    {built : BuiltPayload fork}
-    -- The build succeeds with a block of the fork `fork`.
-    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle)) :
     -- The build finds the parent `r`, with the chain `chain` that ends at it.
     ∃ r chain, BuildParent v p.parentHash r chain ∧
       -- The parent hash of the block is the header hash of `r`.
       r.block.header.hash = .ok built.block.header.parentHash ∧
       -- The block passes the state transition on that chain, without the proof of work.
       stateTransition chain built.block false = .ok built.postState ∧
-      -- The block holds exactly the given transactions, or none for `null`.
-      decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
+      -- The raw transactions, or none for `null`, have payload forms at the fork.
+      (payloadForms v.kzgSetup fork 0 (p.transactions.getD [])).isOk ∧
+      -- The block holds exactly the transactions of these forms, and the bundle their sidecars.
+      (∀ forms, payloadForms v.kzgSetup fork 0 (p.transactions.getD []) = .ok forms →
+        decodeTransactions fork 0 forms.1 = .ok built.block.transactions ∧
+          bundle = BlobsBundle.ofNetwork forms.2) ∧
       -- The block holds the given extra data, or none.
       built.block.header.extraData = p.extraData.getD .empty ∧
       -- The fee recipient is the one that the attributes suggest.
@@ -203,9 +367,9 @@ private theorem buildBlock_core {v : ChainView} {p : BuildBlockParams} {fork : F
 
 Off the canonical chain, it runs on the stored parent state, which the view does not check. -/
 theorem stateTransition_of_buildBlock {v : ChainView} {p : BuildBlockParams} {fork : Fork}
-    {built : BuiltPayload fork}
-    -- The build succeeds with a block of the fork `fork`.
-    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle)) :
     -- The build finds the parent `r` of the parent hash, with the chain `chain` that ends at it.
     --
     -- Off the canonical chain, that chain has the ancestors of `r` that the view holds.
@@ -226,14 +390,14 @@ theorem BuildParent.state_eq {v : ChainView} {hash : Hash32} {r : BlockRecord}
 
 A side block with the parent hash must store the state of its header. -/
 theorem stateRoot_of_buildBlock {v : ChainView} {checkSeal : Bool} {p : BuildBlockParams}
-    {fork : Fork} {built : BuiltPayload fork}
+    {fork : Fork} {built : BuiltPayload fork} {bundle : BlobsBundle}
     -- The view follows the state transition from its lowest block on.
     (hv : v.Valid checkSeal)
     -- A block off the canonical chain with the parent hash stores the state root of its header.
     (hSide : ∀ q ∈ v.side, q.hash = p.parentHash →
       stateRoot keccak256 q.postState = .ok q.block.header.stateRoot)
-    -- The build succeeds with a block of the fork `fork`.
-    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle)) :
     -- The build finds the parent `r`, with the chain `chain` that ends at it.
     ∃ r chain, BuildParent v p.parentHash r chain ∧
       -- The state of the chain has the state root of the header of the parent.
@@ -252,8 +416,8 @@ theorem stateRoot_of_buildBlock {v : ChainView} {checkSeal : Bool} {p : BuildBlo
 
 The view ties the stored hash of each block to the hash of its header. -/
 theorem parentHash_of_buildBlock {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork}
-    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork} {bundle : BlobsBundle}
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle)) :
     built.block.header.parentHash = p.parentHash := by
   obtain ⟨r, _, hParent, hHeader, -⟩ := buildBlock_core h
   obtain ⟨hHash, hMem⟩ := BuildParent.hash_mem hParent
@@ -261,24 +425,68 @@ theorem parentHash_of_buildBlock {v : ChainView} {checkSeal : Bool} (hv : v.Vali
   rw [hv.hash r hMem] at hHeader
   exact (Except.ok.inj hHeader).symm.trans hHash
 
-/-- A block that a build returns holds the given transactions, in order, and the given extra data.
+/-- A block that a build returns holds the payload forms of the given transactions, in order.
 
-Its fee recipient is the one that the attributes suggest.
-
-Without transactions or extra data it holds none. -/
+The bundle joins their sidecars; the block holds the given extra data and fee recipient. -/
 theorem buildBlock_fields {v : ChainView} {p : BuildBlockParams} {fork : Fork}
-    {built : BuiltPayload fork} (h : buildBlock v p = .ok ⟨fork, built⟩) :
-    decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
+    {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle)) :
+    -- The raw transactions, or none for `null`, have payload forms at the fork.
+    (payloadForms v.kzgSetup fork 0 (p.transactions.getD [])).isOk ∧
+      -- The block holds exactly the transactions of these forms, and the bundle their sidecars.
+      (∀ forms, payloadForms v.kzgSetup fork 0 (p.transactions.getD []) = .ok forms →
+        decodeTransactions fork 0 forms.1 = .ok built.block.transactions ∧
+          bundle = BlobsBundle.ofNetwork forms.2) ∧
+      -- The block holds the given extra data, or none.
       built.block.header.extraData = p.extraData.getD .empty ∧
+      -- The fee recipient is the one that the attributes suggest.
       built.block.header.coinbase = p.attributes.2.suggestedFeeRecipient := by
-  obtain ⟨-, -, -, -, -, hTxs, hExtra, hCoinbase, -⟩ := buildBlock_core h
-  exact ⟨hTxs, hExtra, hCoinbase⟩
+  obtain ⟨-, -, -, -, -, hOk, hTxs, hExtra, hCoinbase, -⟩ := buildBlock_core h
+  exact ⟨hOk, hTxs, hExtra, hCoinbase⟩
+
+/-- Without a network form, a build holds exactly the given bytes, and its bundle is empty.
+
+A raw form that does not start with the blob type is not a network form (`not_network_of_plain`).
+-/
+theorem buildBlock_transactions_of_plain {v : ChainView} {p : BuildBlockParams} {fork : Fork}
+    {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle))
+    -- No raw transaction is a blob transaction in its network form.
+    (hPlain : ∀ b ∈ p.transactions.getD [], ∀ w, decodeRawTransaction fork b ≠ .ok (.network w)) :
+    -- The block holds exactly the transactions that the given bytes decode to, in order.
+    decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
+      -- The bundle holds no blob, commitment or proof.
+      bundle = { blobs := [], commitments := [], proofs := [] } := by
+  obtain ⟨-, hTxs, -⟩ := buildBlock_fields h
+  obtain ⟨hDecode, rfl⟩ := hTxs _ (payloadForms_of_not_network v.kzgSetup fork hPlain)
+  exact ⟨hDecode, rfl⟩
+
+/-- The commitments of the bundle of a build hash, in order, to the versioned hashes of its block.
+
+Every blob transaction must come in its network form. -/
+theorem buildBlock_blobVersionedHashes {v : ChainView} {p : BuildBlockParams} {fork : Fork}
+    {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle))
+    -- Each raw transaction that starts with the blob type is a network form at the fork.
+    (hNetwork : ∀ b ∈ p.transactions.getD [], b.data[0]? = some 3 →
+      ∃ w, decodeRawTransaction fork b = .ok (.network w)) :
+    -- The commitments of the bundle hash, in order, to the versioned hashes of the block.
+    bundle.commitments.map kzgCommitmentToVersionedHash = built.block.blobVersionedHashes := by
+  obtain ⟨hOk, hTxs, -⟩ := buildBlock_fields h
+  cases hForms : payloadForms v.kzgSetup fork 0 (p.transactions.getD []) with
+  | error e => simp [hForms, Except.isOk, Except.toBool] at hOk
+  | ok forms =>
+    obtain ⟨hDecode, rfl⟩ := hTxs _ hForms
+    exact payloadForms_blobHashes hForms hDecode hNetwork
 
 /-- A block that a build returns takes the fields of the given attributes. -/
 theorem buildBlock_attributes {v : ChainView} {p : BuildBlockParams} {fork : Fork}
-    {built : BuiltPayload fork}
-    -- The build succeeds with a block of the fork `fork`.
-    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    {built : BuiltPayload fork} {bundle : BlobsBundle}
+    -- The build succeeds with a block of the fork `fork` and the bundle `bundle`.
+    (h : buildBlock v p = .ok (⟨fork, built⟩, bundle)) :
     -- The timestamp is that of the attributes.
     built.block.header.timestamp.toNat = p.attributes.2.timestamp.toNat ∧
       -- The RANDAO mix is that of the attributes.
@@ -290,7 +498,7 @@ theorem buildBlock_attributes {v : ChainView} {p : BuildBlockParams} {fork : For
         sinceValue p.attributes.2.parentBeaconBlockRoot ∧
       -- At the forks that have it, the slot number is that of the attributes.
       sinceValue built.block.header.slotNumber = sinceValue p.attributes.2.slotNumber := by
-  obtain ⟨-, -, -, -, -, -, -, -, hA⟩ := buildBlock_core h
+  obtain ⟨-, -, -, -, -, -, -, -, -, hA⟩ := buildBlock_core h
   exact hA
 
 /-- A build on a parent hash that no block of the view stores fails with invalid parameters.
@@ -326,7 +534,8 @@ theorem commitBlock_eq_ok {v v' : ChainView} {p : BuildBlockParams}
       -- The new view appends it to the canonical chain, drops the pending block, keeps the rest.
       v' = v.pushHead r ∧
       -- Its block and its state are those of the build on the head.
-      (∃ built : BuiltPayload r.fork, buildBlockAt v v.headIndex p = .ok ⟨r.fork, built⟩ ∧
+      (∃ (built : BuiltPayload r.fork) (bundle : BlobsBundle),
+        buildBlockAt v v.headIndex p = .ok (⟨r.fork, built⟩, bundle) ∧
         built.block = r.block ∧ built.postState = r.postState) ∧
       -- Its hash is the hash of its header.
       r.block.header.hash = .ok r.hash ∧
@@ -336,7 +545,7 @@ theorem commitBlock_eq_ok {v v' : ChainView} {p : BuildBlockParams}
   cases hb : buildBlockAt v v.headIndex p with
   | error e => simp [hb, bind, Except.bind] at h
   | ok b =>
-    obtain ⟨fork, built⟩ := b
+    obtain ⟨⟨fork, built⟩, bundle⟩ := b
     cases hh : built.block.header.hash with
     | error e => simp [hb, hh, bind, Except.bind, Except.mapError] at h
     | ok hash =>
@@ -357,7 +566,7 @@ theorem commitBlock_eq_ok {v v' : ChainView} {p : BuildBlockParams}
         | ok result =>
           simp only [hrun, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
           subst hr
-          exact ⟨_, h.symm, ⟨built, rfl, rfl, rfl⟩, hh, hFollows⟩
+          exact ⟨_, h.symm, ⟨built, bundle, rfl, rfl, rfl⟩, hh, hFollows⟩
 
 /-- The parameters that the build reads after the parent hash keep the given parent hash. -/
 theorem buildOnParams_parentHash {hash : Hash32} {a t e : Lean.Json} {p : BuildBlockParams}
@@ -387,7 +596,7 @@ theorem commitBlock_head {v v' : ChainView} {checkSeal : Bool} (hv : v.Valid che
     {p : BuildBlockParams} (h : commitBlock v p = .ok v') :
     v'.head.block.header.parentHash = v.head.hash ∧
       v'.head.block.header.number = v.head.block.header.number + 1 := by
-  obtain ⟨r, rfl, ⟨built, hb, hBlock, -⟩, -, -⟩ := commitBlock_eq_ok h
+  obtain ⟨r, rfl, ⟨built, _, hb, hBlock, -⟩, -, -⟩ := commitBlock_eq_ok h
   obtain ⟨-, hNumber, hParent, -⟩ := buildBlockAt_eq_ok hb
   -- The stored hash of the old head is its header hash.
   have hStored := hv.hash v.head (List.mem_append_left _ (List.getLast_mem _))

@@ -8086,6 +8086,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- `testing_buildBlockV1` and `testing_commitBlockV1` take a blob transaction in its network form, with its blobs, commitments and proofs, as `eth_sendRawTransaction` does.
+  The build checks the sidecar against the trusted setup, and puts the transaction into the block without it.
+  A sidecar that fails the checks gets `-32602`.
+  The result of `testing_buildBlockV1` now returns these sidecars in `blobsBundle`, in transaction order, where it returned an empty bundle before.
+  A blob transaction in block form still enters the block as given, and the bundle then lacks its sidecar.
+  In Lean, `buildBlockOn`, `buildBlockAt` and `buildBlock` (`Engine/Testing.lean`) return the bundle beside the built payload, and `buildBlockResult` takes the pair.
+  `buildBlockOn` takes the trusted setup, and checks the attributes once, before the transactions decode at their fork.
+  `payloadForm` and `payloadForms` (new, same file) give the payload form of each raw transaction and the sidecars of the network forms.
+  `buildBlockOn_eq_ok`, `buildBlockAt_eq_ok`, `buildBlock_fields` and `commitBlock_eq_ok` (`Engine/Proofs/Testing.lean`) state the transactions of the block as those that decode from these payload forms.
+  `buildBlock_transactions_of_plain` (new, same file) gives back the old claim when no raw transaction is a network form, as one without the blob type byte is not (`not_network_of_plain`, new).
+  The block then holds exactly the decoded bytes, and the bundle is empty.
+  `buildBlock_blobVersionedHashes` (new, same file) asks that every blob transaction comes in network form.
+  Then the commitments of the bundle hash, in order, to the versioned hashes of the block.
+  `payloadForm_of_plain`, `payloadForm_of_not_network`, `payloadForm_of_network` and `payloadForms_of_not_network` (new, same file) give the payload forms.
+  Migration: match the pair `(⟨fork, built⟩, bundle)`, and use `buildBlock_transactions_of_plain` where the old transactions claim is needed.
 - `eth_simulateV1` omits `slotNumber` from a block from Glamsterdam after a base block without a slot, as the [result schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L143-L146) says.
   It wrote `"slotNumber":"0x0"`, and counted that slot in the hash of the block.
   The hash, the size, the parent hash of the next block and BLOCKHASH now leave the slot out of its header (`simulatedHash`, new, `Execution/Rpc/Simulate/Blocks.lean`).
