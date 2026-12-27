@@ -2062,17 +2062,13 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
-    -- At each time `T` from the call to the limit, take receivers justified at the call's epoch.
-    (callEpochReads : ∀ T, (e.world n).time ≤ T → T ≤ limit →
-      -- Every member covers honest heads from the call to before time `T`.
-      (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time T) →
-      -- The receivers near a member's parent, not justified at the target, read the source by `T`.
-      ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork) (target : Checkpoint),
-        ((e.world n).state u).block member = .ok block →
-        ((e.world n).state u).block block.parentRoot = .ok parent →
-        ((e.world n).state u).getCurrentTarget config head.root = .ok target →
-        CallEpochJustifiedReadsSource (e := e) block.parentRoot parent n T limit
-          after.currentEpochObservedJustifiedCheckpoint target)
+    -- An assumption on the segment: each member's parent has the call-epoch read.
+    --
+    -- Near receivers justified at the target's epoch but not at the target read the source.
+    --
+    -- Or two honest stores collide by the limit.
+    (callEpochReads : CallEpochReads (e := e) u n head.root members
+      after.currentEpochObservedJustifiedCheckpoint limit)
     -- Take a historical block, two epochs, and the first slot and time of the call's epoch.
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}

@@ -260,7 +260,9 @@ def EarlyJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset f
     ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
       checkpoint.epoch = .ok checkpoint.root ∨ HonestCollision (e := e) last
 
-/-- A near receiver justified at a call's target epoch, but not at the target, reads the source.
+/-- A near receiver justified after a call's source, at its target's epoch, reads the source.
+
+The checkpoint is not the target itself.
 
 It asks it only of the receivers by `last` that the drift bound reads.
 
@@ -277,7 +279,7 @@ def CallEpochJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock pres
     ((e.world k).state w).isAncestor head { root := parentRoot } = .ok true →
     ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
     epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 →
-    -- The justified epoch is after the source's, and it is the target's.
+    -- The justified epoch is after the source's and is the target's, but it is not the target.
     checkpoint.epoch < ((e.world k).state w).justifiedCheckpoint.epoch →
     ((e.world k).state w).justifiedCheckpoint.epoch = target.epoch →
     ((e.world k).state w).justifiedCheckpoint ≠ target →
