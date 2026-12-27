@@ -9679,7 +9679,19 @@ Take two runs from a genesis that cache different headers at a slot, the fork sl
 `toRecordedRoot_conflicting_finalized` (same file) then makes the two finalized roots conflict, unless the runs hold hash evidence.
 It asks that the fork slot is positive, that the buffer of roots covers two epochs, and that each run cached a header from the fork slot on by the first slot of its finalized epoch.
 The last condition makes the two finalized blocks conflict, and it implies the start of the window; the epochs of the window alone do not give it.
-No theorem yet joins these results to the forked form above.
+`accountable_safety_slack_of_forked_runs_recorded` (same file) joins these results to the form with slashing counts, for branches split at the slot of `x`.
+Unless the runs hold hash evidence, it derives the root links of every step and the conflict of the finalized blocks.
+It also derives the two maps of active sets, the start of the window and the positive withdrawal delay, which the guard implies.
+Since `x` is at Electra or later and genesis is at Phase 0, `x` is past epoch 0.
+So neither justified checkpoint is the genesis checkpoint, and each is weighed by at least one branch.
+Besides the conditions on genesis, the preset and the fork of `x`, four conditions stay with the caller:
+
+- the split at the slot of `x`, and a header cached from that slot on by the first slot of each finalized epoch;
+- the stake floor of every step of both runs (the field `large`), back to genesis;
+- the guard of the window at `x`, and both finalized epochs at or before its end;
+- the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included.
+
+The error keeps the slashed charge of the form with slashing counts, and so its looseness.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
