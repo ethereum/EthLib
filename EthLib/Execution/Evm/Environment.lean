@@ -114,7 +114,7 @@ structure TransactionEnvironment (fork : Fork) where
 
   A simulation can move a precompile to another address. -/
   precompiles : Address → Option Address := some
-  /-- Whether a call to a precompile address runs the precompile when the code there delegates.
+  /-- Whether a call to an address that keeps its own precompile runs it over a delegation there.
 
   A block always follows the delegation.
 

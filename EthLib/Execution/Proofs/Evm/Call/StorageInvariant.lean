@@ -57,8 +57,8 @@ def NoCollision (code : ByteArray) (start : BurnStart fork Meter) : Prop :=
 
 /-- The code names no delegate at any fork. -/
 theorem CodeHyp.noDelegateAt {code : ByteArray} (hyp : CodeHyp code)
-    {txEnv : TransactionEnvironment fork} {at_ : Address} :
-    delegateOf txEnv at_ code = none :=
+    {txEnv : TransactionEnvironment fork} {address : Address} :
+    delegateOf txEnv address code = none :=
   delegateOf_eq_none hyp.noDelegate
 
 /-- The code is not empty. -/

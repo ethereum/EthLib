@@ -31,7 +31,7 @@ variable {fork : Fork} {Meter : Type}
 
 /-- Without the flag of the transaction, no address runs its precompile over a delegation.
 
-A block always does so, and a call that `eth_call` runs too. -/
+In a block the flag is false, so the check is false. -/
 theorem precompileOverDelegation_of_flag {txEnv : TransactionEnvironment fork}
     {address : Base.Address}
     -- The transaction runs no precompile over a delegation.
