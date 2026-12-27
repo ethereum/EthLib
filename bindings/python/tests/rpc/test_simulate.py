@@ -1298,7 +1298,7 @@ def _slot_blocks(base: int) -> list[dict[str, Any]]:
     ]
     (text,) = replay_chain().serve([_request({"blockStateCalls": blocks}, hex(base))])
     assert text is not None
-    return as_list(parse(text), "result")
+    return [as_object(block) for block in as_list(parse(text), "result")]
 
 
 def test_no_slot_after_a_base_without_one() -> None:
@@ -1334,10 +1334,10 @@ def test_slotnum_reads_zero_without_a_slot() -> None:
     ]
     (text,) = replay_chain().serve([_request({"blockStateCalls": blocks}, hex(56))])
     assert text is not None
-    _, second, third = as_list(parse(text), "result")
+    _, second, third = (as_object(block) for block in as_list(parse(text), "result"))
     for block in (second, third):
         assert "slotNumber" not in block
-        assert block["calls"][0]["returnData"] == f"0x{0:064x}"
+        assert as_str(block, "calls", 0, "returnData") == f"0x{0:064x}"
 
 
 def test_slot_after_a_base_with_one() -> None:
