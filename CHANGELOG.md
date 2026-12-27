@@ -8115,6 +8115,7 @@ Not yet released.
   Delete it from `nodup_flatten_of_distinct_committees`, `onChainAggregate_checks_of_gossip`, `onChainAggregate_checks_of_gossip_of_runKept` and `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`).
   Delete it from `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` and `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (`Consensus/Proofs/OnChainAggregateStore.lean`).
   `eq_of_mem_getBeaconCommittee` is removed: call `eq_of_mem_beaconCommittees` (`Consensus/Proofs/Accessors.lean`) with the same arguments, without `within`.
+
 - `testing_buildBlockV1` and `testing_commitBlockV1` take a blob transaction in its network form, with its blobs, commitments and proofs, as `eth_sendRawTransaction` does.
   The build checks the sidecar against the trusted setup, and puts the transaction into the block without it.
   A sidecar that fails the checks gets `-32602`.
