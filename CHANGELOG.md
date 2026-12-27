@@ -8086,6 +8086,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, `eth_createAccessList` keeps the beneficiary of the block in its access list when the call accesses it, also from Shapella.
+  The [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L129-L132) leaves out only the sender, the recipient or created contract, and the precompiles.
+  Before, EthLib also left out the beneficiary without a storage key from Shapella, where EIP-3651 makes it warm.
+  `accessedList` (`Execution/Rpc/Estimate.lean`) now reads its parts from `accessedKeys`, `accessedAddresses` and `leftOutUnlessKeyed` (new, same file).
+  `mem_accessedList_iff` (new, `Execution/Proofs/Rpc/Estimate.lean`) says which addresses the list holds.
+
 - In Lean, `accessListsUpToBytes_eq_wanted_of_sum_lt` (`Execution/Proofs/Network/Snap.lean`, added earlier in 0.4.0) is replaced by `accessListsUpToBytes_eq_wanted_iff` (new, same file) ([#7422](https://github.com/ethereum/EthLib/pull/7422)).
   It says exactly when a BlockAccessLists reply cut at a byte limit holds every requested entry.
   That happens when the entries before the last sum to less than the limit.
