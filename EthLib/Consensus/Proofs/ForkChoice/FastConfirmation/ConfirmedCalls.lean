@@ -63,8 +63,7 @@ def CallAt (u : ValidatorIndex) (optimistic : ℕ → OptimisticStore preset for
 
 /-- The inputs of the coverage step for one walked member of one call. -/
 def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) (head : Root)
-    (checkpoint : Checkpoint) (source : BeaconState preset fork) (slot : Slot) (member : Root)
-    (limit : ℕ) : Prop :=
+    (source : BeaconState preset fork) (slot : Slot) (member : Root) (limit : ℕ) : Prop :=
   -- They read the member's block, its parent, the proposer score and the windows of the parent.
   ∀ (block parent : BeaconBlock preset fork) (first last beforeBlock : Slot)
     (boost maximum support discount adversary : Gwei)
@@ -94,11 +93,6 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
       --
       -- A near receiver's justified state is such a run's last state, unless two stores collide.
       RunDriftReserve (config := config) (checks := checks) (J := J) source shift ∧
-      -- An assumption on the run: justified checkpoints before the target's epoch read the source.
-      --
-      -- It buys the read of the source checkpoint that the drift bound asks for.
-      (∀ target, ((e.world n).state u).getCurrentTarget config head = .ok target →
-        EarlyJustifiedReadsSource (e := e) block.parentRoot parent n limit checkpoint target) ∧
       -- Each later window keeps the near exit reserve of the source.
       --
       -- The reserve of each later window is an assumption on the run too.
@@ -162,8 +156,24 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
     AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [after.confirmedRoot]) ∧
     -- They include each member's inputs.
     ∀ member ∈ chain ++ [after.confirmedRoot],
-      MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
-        slot member limit
+      MemberObligations (e := e) u n head.root source slot member limit
+
+/-- An assumption on a segment: up to the limit, each member's parent has the early read.
+
+The read is of the justified checkpoints between the source's epoch and the target's.
+
+Under the call-step premises, a segment that a walk of the rule accepted has it.
+
+That holds up to the existing evidence alternatives, so `walkMembers_cover` does not assume it. -/
+def EarlyEpochReads (u : ValidatorIndex) (n : ℕ) (head : Root) (members : List Root)
+    (checkpoint : Checkpoint) (limit : ℕ) : Prop :=
+  -- Take a member, its block, its parent's block and the call's current target.
+  ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork) (target : Checkpoint),
+    ((e.world n).state u).block member = .ok block →
+    ((e.world n).state u).block block.parentRoot = .ok parent →
+    ((e.world n).state u).getCurrentTarget config head = .ok target →
+    -- Receivers justified strictly between the source's epoch and the target's read the source.
+    EarlyJustifiedReadsSource (e := e) block.parentRoot parent n limit checkpoint target
 
 /-- An assumption on a segment: up to the limit, each member's parent has the call-epoch read.
 
@@ -1045,7 +1055,7 @@ theorem justifiedRead_of_call
     {target : Checkpoint}
     -- The caller's current target for the head is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    -- An assumption on the run: justified checkpoints before the target's epoch read the source.
+    -- Up to the limit, justified checkpoints before the target's epoch read the source.
     (early : EarlyJustifiedReadsSource (e := e) parentRoot parent n limit
       after.currentEpochObservedJustifiedCheckpoint target)
     {last : ℕ}
@@ -1119,7 +1129,7 @@ theorem justifiedRead_of_call
     · -- At the target's epoch, it reads the source or two stores collide by the limit.
       exact callEpochReads w receiver k receiverHead epoch afterCall receiveLast upToDate
         receiverHeadOk receiverParent receiverDescends epochOk near after' ofTarget isTarget
-    -- Before the target's epoch, it reads the source by the assumption.
+    -- Before the target's epoch, the early read gives it.
     have before : ((e.world k).state w).justifiedCheckpoint.epoch < target.epoch :=
       UInt64.lt_of_le_of_ne notLate ofTarget
     exact early w receiver k receiverHead epoch afterCall receiveBound upToDate
@@ -1996,7 +2006,7 @@ theorem walk_holds [DecidablePred (· ∈ J)]
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
       firstOk discountOk
   -- The source window's reserve, at the reference store.
-  obtain ⟨shift, -, -, -, reserveAll, -, -⟩ := members _ rootMem block parent first last
+  obtain ⟨shift, -, -, reserveAll, -, -⟩ := members _ rootMem block parent first last
     beforeBlock boost maximum support discount adversary parentParticipants blockOk parentOk
     boostOk firstOk lastOk beforeOk maximumOk parentParticipantsOk supportOk discountOk
     adversaryOk
@@ -2179,7 +2189,251 @@ private theorem root_descends_of_walk {store : Store preset fork} {head start ro
   · rw [List.mem_singleton.mp isRoot]
     exact Store.isAncestor_self (Store.block_ok_iff.mp rootFound)
 
-/-! ## Justified checkpoints of a call's epoch -/
+/-! ## Checkpoints justified before a call's epoch, or in it
+
+A walk of the rule proves both source reads.
+
+A call whose source is two epochs old walks only from a root that an earlier call checked.
+
+That check was in the epoch between them, so it fixes the justified checkpoint of that epoch.
+-/
+
+/-- With a source two epochs old, a recent start is the root stored by the call before.
+
+It is not the anchor's root. -/
+private theorem start_eq_stored_of_lag
+    {anchor : Store preset fork} {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
+    {limit : ℕ}
+    -- The premises of the run of calls hold.
+    (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    -- Call `i` of the caller is at event `n`.
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    -- The call is by the limit.
+    (bound : (e.world n).time ≤ limit)
+    {head : ForkChoiceNode} {slot : Slot} {start : Root} {startEpoch : Epoch}
+    -- The caller's store computes the head.
+    (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The caller's store reads its current slot.
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- The call selects the start.
+    (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
+      head.root slot start)
+    -- The start is of the epoch `startEpoch`.
+    (startOk : ((e.world n).state u).getBlockEpoch start = .ok startEpoch)
+    -- That is the epoch before the call's or a later one.
+    (recent : (computeEpochAtSlot preset slot).toNat ≤ startEpoch.toNat + 1)
+    -- The observed checkpoint is two epochs before the call's epoch.
+    (lag : after.currentEpochObservedJustifiedCheckpoint.epoch.toNat + 2 =
+      (computeEpochAtSlot preset slot).toNat) :
+    -- The start is the root that the call reads.
+    start = fcr.confirmedRoot ∧
+      -- It is not the anchor's root.
+      start ≠ anchor.finalizedCheckpoint.root := by
+  have forward := ctx.forward n
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+  obtain ⟨-, firstObserved, startRec⟩ := start_recent ctx calls bound
+    (fun j _ m fcr' c b => facts ctx j m fcr' fcr c b)
+  obtain ⟨slotN, slotNOk, slotNNat, -⟩ := call_slot ctx calls.1
+  have sameSlot : slotN = slot := Except.ok.inj (slotNOk.symm.trans slotOk)
+  subst slotN
+  have hE : (computeEpochAtSlot preset slot).toNat =
+      (firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat := by
+    simp [computeEpochAtSlot, UInt64.toNat_div, slotNNat]
+  -- The anchor's root is recent only in the run's first epoch, where the source is not that old.
+  have notAnchor : start ≠ anchor.finalizedCheckpoint.root := by
+    intro isAnchor
+    rw [isAnchor, anchorRun.finalizedCheckpointOk] at startOk
+    have startIs : startEpoch = getCurrentEpoch anchorState :=
+      anchor_epoch forward.reachable ctx.anchorSlot anchorRun.anchorRootOk startOk
+    rw [startIs] at recent
+    have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
+    have hF : (computeEpochAtSlot preset firstSlot).toNat =
+        firstSlot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      simp [computeEpochAtSlot, UInt64.toNat_div]
+    have low : (computeEpochAtSlot preset firstSlot).toNat ≤
+        (computeEpochAtSlot preset slot).toNat := by
+      rw [hE, hF]
+      exact Nat.div_le_div_right (Nat.le_add_right _ _)
+    have observed := firstObserved (by rw [← hE, ← hF]; omega)
+    rw [observed, anchorRun.finalizedCheckpointOk] at lag
+    dsimp only at lag
+    omega
+  rcases selects.eq_or with ⟨kept, -, -⟩ | finalized | ⟨observed, -, -, -⟩
+  · exact ⟨kept, notAnchor⟩
+  · -- Another finalized root is at least two epochs old, so it is not recent.
+    exfalso
+    have epochOk : ((e.world n).state u).getCurrentStoreEpoch config =
+        .ok (computeEpochAtSlot preset slot) := by
+      simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
+    by_cases same : ((e.world n).state u).finalizedCheckpoint = anchor.finalizedCheckpoint
+    · exact notAnchor (by rw [finalized, same])
+    · obtain ⟨rootEpoch, rootOk, below, lagged⟩ := forward.finalized_epoch_add_two_le
+        ctx.anchored ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.slots ctx.positive ctx.window
+        (anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller bound) same epochOk
+      rw [finalized] at startOk
+      have sameEpoch : rootEpoch = startEpoch := Except.ok.inj (rootOk.symm.trans startOk)
+      subst rootEpoch
+      omega
+  · -- The observed block is no later than its checkpoint's epoch, so it is not recent either.
+    exfalso
+    obtain ⟨-, -, read⟩ := startRec head slot start headOk slotOk selects startEpoch startOk
+      (by rw [← hE]; exact recent)
+    obtain ⟨block, held, below, -⟩ := Store.getCheckpointBlock_self ctx.positive read
+    rw [observed] at startOk
+    obtain ⟨startBlock, startHeld, epochIs⟩ := found_of_blockEpoch startOk
+    have sameBlock : startBlock = block := Option.some.inj (startHeld.symm.trans held)
+    subst startBlock
+    rw [epochIs] at below
+    omega
+
+/-- With a source two epochs old, a recent start is above a root checked in the epoch between.
+
+The proof goes back through the calls of the epoch to the last call of the epoch before. -/
+private theorem checkedRoot_of_lag
+    {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
+    {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot) :
+    -- Call `i` of the caller is at event `n`, by the limit.
+    ∀ (i n : ℕ) (fcr after : FastConfirmationStore),
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after →
+      (e.world n).time ≤ limit →
+      -- The root that each earlier call stores satisfies the call invariant at that call.
+      (∀ i' < i, ∀ n' fcr' after',
+        CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
+        CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n'
+          after'.confirmedRoot) →
+      -- The call selects a start of the epoch before its own or of a later one.
+      ∀ (head : ForkChoiceNode) (slot : Slot) (start : Root) (startEpoch : Epoch),
+      ((e.world n).state u).getHead config = .ok head →
+      ((e.world n).state u).getCurrentSlot config = .ok slot →
+      ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot head.root
+        slot start →
+      ((e.world n).state u).getBlockEpoch start = .ok startEpoch →
+      (computeEpochAtSlot preset slot).toNat ≤ startEpoch.toNat + 1 →
+      -- The observed checkpoint is two epochs before the call's epoch.
+      after.currentEpochObservedJustifiedCheckpoint.epoch.toNat + 2 =
+        (computeEpochAtSlot preset slot).toNat →
+      -- Then the start descends from a root of the epoch before the call's.
+      ∃ (epoch : Epoch) (root : Root),
+        epoch.toNat + 1 = (computeEpochAtSlot preset slot).toNat ∧
+        getCurrentEpoch anchorState < epoch ∧
+        -- One of the caller's calls of that epoch checked its target.
+        TargetChecked (e := e) 0 anchor.finalizedCheckpoint.root u n epoch root
+          (limit + 1) ∧
+        ((e.world n).state u).isAncestor { root := start } { root } = .ok true := by
+  intro i
+  induction i with
+  | zero =>
+    -- The first call reads the anchor's root.
+    intro n fcr after calls bound _ head slot start startEpoch headOk slotOk selects startOk recent
+      lag
+    obtain ⟨kept, notAnchor⟩ := start_eq_stored_of_lag ctx.toCallsCtx calls bound headOk slotOk
+      selects startOk recent lag
+    obtain ⟨rfl, -⟩ := call_zero ctx.long calls
+    exact absurd kept notAnchor
+  | succ j ih =>
+    intro n fcr after calls bound earlier head slot start startEpoch headOk slotOk selects startOk
+      recent lag
+    obtain ⟨kept, -⟩ := start_eq_stored_of_lag ctx.toCallsCtx calls bound headOk slotOk selects
+      startOk recent lag
+    subst kept
+    obtain ⟨m, fcr', prevCall, mn, -, slotN, slotNOk, slotNNat, observed⟩ :=
+      call_succ ctx.toCallsCtx calls
+    have sameSlot : slotN = slot := Except.ok.inj (slotNOk.symm.trans slotOk)
+    subst slotN
+    have mBound : (e.world m).time ≤ limit := (e.monotone_time mn.le).trans bound
+    obtain ⟨slotM, slotMOk, slotMNat, -⟩ := call_slot ctx.toCallsCtx prevCall.1
+    have epochMOk : ((e.world m).state u).getCurrentStoreEpoch config =
+        .ok (computeEpochAtSlot preset slotM) := by
+      simp [Store.getCurrentStoreEpoch, slotMOk, bind, Except.bind, pure, Except.pure]
+    -- The stored root has the same epoch in the store of the call before.
+    obtain ⟨rootEpoch, rootOk⟩ := root_known (ctx.forward m).reachable ctx.sound ctx.anchorSlot
+      ctx.positive ctx.window
+      (anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound) prevCall.2.2
+    have sameRoot : rootEpoch = startEpoch :=
+      Except.ok.inj ((e.getBlockEpoch_of_le mn.le rootOk).symm.trans startOk)
+    subst rootEpoch
+    have hN : (computeEpochAtSlot preset slot).toNat =
+        slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      simp [computeEpochAtSlot, UInt64.toNat_div]
+    have hM : (computeEpochAtSlot preset slotM).toNat =
+        slotM.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+      simp [computeEpochAtSlot, UInt64.toNat_div]
+    have nextSlot : slot.toNat = slotM.toNat + 1 := by omega
+    -- What the call before had checked is still checked in the later store.
+    have lift : ∀ epoch root,
+        TargetChecked (e := e) 0 anchor.finalizedCheckpoint.root u m epoch root
+          (limit + 1) →
+        TargetChecked (e := e) 0 anchor.finalizedCheckpoint.root u n epoch root
+          (limit + 1) := by
+      rintro epoch root ⟨k, kLe, origin, rootRead, originRead, below, checked, covers⟩
+      exact ⟨k, kLe.trans mn.le, origin, e.getBlockEpoch_of_le mn.le rootRead,
+        e.getBlockEpoch_of_le mn.le originRead, e.isAncestor_of_le mn.le below, checked, covers⟩
+    rcases observed with ⟨boundary, -⟩ | ⟨inside, observed⟩
+    · -- At the epoch's first slot, the call before is in the epoch between and stored the root.
+      have onBoundary := boundary
+      rw [isStartSlotAtEpoch_eq, Except.ok.injEq, decide_eq_true_eq] at onBoundary
+      have less : slotM.toNat / preset.SLOTS_PER_EPOCH.toNat <
+          slot.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+        rw [Nat.div_lt_iff_lt_mul ctx.positive,
+          Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero onBoundary)]
+        omega
+      obtain ⟨rootBlock, rootFound, rootIs⟩ := found_of_blockEpoch rootOk
+      have stored := (ctx.forward m).block_epoch_le_current ctx.slots
+        (UInt64.le_of_eq ctx.anchorSlot) slotMOk rootFound
+      rw [rootIs] at stored
+      have step : (computeEpochAtSlot preset slotM).toNat + 1 =
+          (computeEpochAtSlot preset slot).toNat := by omega
+      have sameEpoch : startEpoch = computeEpochAtSlot preset slotM :=
+        UInt64.toNat_inj.mp (by omega)
+      have checked := (earlier j (Nat.lt_succ_self j) m fcr' fcr prevCall).2.2 _ epochMOk
+        (by rw [← sameEpoch]; exact rootOk)
+      obtain ⟨_, held, -⟩ := found_of_blockEpoch startOk
+      exact ⟨_, fcr.confirmedRoot, step, anchorStateEpoch_lt_call ctx prevCall.1 slotMOk,
+        lift _ _ checked, Store.isAncestor_self held⟩
+    · -- Inside the epoch, the call before is in it too and had a recent start with that source.
+      have offBoundary := inside
+      rw [isStartSlotAtEpoch_eq, Except.ok.injEq, decide_eq_false_iff_not] at offBoundary
+      have sameEpoch : (computeEpochAtSlot preset slot).toNat =
+          (computeEpochAtSlot preset slotM).toNat := by
+        rw [hN, hM, nextSlot, Nat.succ_div, ite_eq_right, Nat.add_zero]
+        intro divides
+        rw [nextSlot] at offBoundary
+        exact offBoundary (Nat.dvd_iff_mod_eq_zero.mp divides)
+      rw [observed] at lag
+      have earlierM : ∀ i' < j, ∀ n' fcr' after',
+          CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr'
+            after' →
+          CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n'
+            after'.confirmedRoot := fun i' lt => earlier i' (Nat.lt_succ_of_lt lt)
+      obtain ⟨headM, slotM', startM, headMOk, slotMOk', selectsM, result⟩ :=
+        Store.onFastConfirmation_checked prevCall.2.2
+      have sameSlotM : slotM' = slotM := Except.ok.inj (slotMOk'.symm.trans slotMOk)
+      subst slotM'
+      rcases result with same | ⟨-, checked, _, chain, later, -, walked, -⟩
+      · -- Without a walk, it stored its start.
+        obtain ⟨epoch, root, step, afterAnchor, rootChecked, below⟩ := ih m fcr' fcr prevCall
+          mBound earlierM headM slotM startM startEpoch headMOk slotMOk selectsM
+          (by rw [← same]; exact rootOk) (by omega) (by omega)
+        exact ⟨epoch, root, by omega, afterAnchor, lift _ _ rootChecked,
+          by rw [same]; exact e.isAncestor_of_le mn.le below⟩
+      · -- With a walk, its start was recent and the stored root descends from it.
+        obtain ⟨epochM, _, _, startMEpoch, epochMOk', -, -, startMOk, recentM, -⟩ := checked
+        have sameEpochM : epochM = computeEpochAtSlot preset slotM :=
+          Except.ok.inj (epochMOk'.symm.trans epochMOk)
+        subst epochM
+        obtain ⟨epoch, root, step, afterAnchor, rootChecked, below⟩ := ih m fcr' fcr prevCall
+          mBound earlierM headM slotM startM startMEpoch headMOk slotMOk selectsM startMOk recentM
+          (by omega)
+        have above := Store.isAncestor_terminal_of_getAncestorRoots walked
+          (by simp : fcr.confirmedRoot ∈ chain ++ fcr.confirmedRoot :: later)
+        obtain ⟨_, startHeld, -⟩ := found_of_blockEpoch startMOk
+        obtain ⟨_, rootHeld⟩ := Store.held_of_isAncestor below
+        exact ⟨epoch, root, by omega, afterAnchor, lift _ _ rootChecked,
+          e.isAncestor_of_le mn.le (Store.isAncestor_trans startHeld rootHeld above below)⟩
 
 /-- An up-to-date honest receiver's justified checkpoint of a call's epoch has an honest voter.
 
@@ -2233,6 +2487,43 @@ theorem signer_of_first_slot
   obtain ⟨low, high⟩ := duty_window_of_slot_le ctx.start ctx.fits beginOk receiver ready currentOk
     honest duty (boundary_le_of_duty duty (by rw [target, sameEpoch]; exact startOk)) before
   exact ⟨v, honest, j, data, duty, target, atSlot.le.trans low, high⟩
+
+/-- A checkpoint read on a chain that reads the source reads the source too, in each honest store.
+
+The chain is in one honest store, and the other holds the checkpoint's block. -/
+private theorem sourceRead_of_checkpointRead
+    {anchor : Store preset fork} {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
+    {limit : ℕ}
+    -- The premises of the run of calls hold.
+    (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
+    -- The facts that the walk reads hold up to the limit.
+    {horizon : Epoch} (good : Good (e := e) horizon limit)
+    -- Both validators are honest.
+    {a w : ValidatorIndex} (holder : a ∈ J) (receiver : w ∈ J) {j k : ℕ}
+    -- Both events are by the limit.
+    (jBound : (e.world j).time ≤ limit) (kBound : (e.world k).time ≤ limit)
+    {tip justified : Root} {checkpoint : Checkpoint} {epoch : Epoch}
+    -- The source's epoch is before the checkpoint's.
+    (later : checkpoint.epoch < epoch)
+    -- The chain of `tip` has the checkpoint's block at its epoch.
+    (tipRead : ((e.world j).state a).getCheckpointBlock tip epoch = .ok justified)
+    -- It has the source's block at the source's epoch.
+    (sourceRead : ((e.world j).state a).getCheckpointBlock tip checkpoint.epoch =
+      .ok checkpoint.root)
+    {justifiedBlock : BeaconBlock preset fork}
+    -- The receiver holds the checkpoint's block.
+    (held : ((e.world k).state w).blocks[justified]? = some justifiedBlock) :
+    -- The checkpoint's chain reads the source's block at the source's epoch.
+    ((e.world k).state w).getCheckpointBlock justified checkpoint.epoch = .ok checkpoint.root := by
+  have reached := fun i b (hb : b ∈ J) =>
+    e.reachable (fun c hc => (ctx.start c hc) ▸ Store.Reachable.anchor ctx.anchored) i b hb
+  rw [Store.getCheckpointBlock_trans tipRead (UInt64.le_of_lt later)] at sourceRead
+  obtain ⟨boundary, sourceBlock, boundaryOk, sourceHeld, sourceLe, -⟩ :=
+    Store.isAncestor_of_getCheckpointBlock sourceRead
+  exact Store.getCheckpointBlock_of_same_blocks (reached k w receiver)
+    (good.blocks a holder w receiver j k jBound kBound) boundaryOk
+    (UInt64.le_trans ((reached j a holder).anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
+      sourceHeld) sourceLe) ⟨justifiedBlock, held⟩ sourceRead
 
 /-- A justified checkpoint reads the source if an honest vote for it is in the parent's coverage. -/
 private theorem sourceRead_of_signer
@@ -2295,14 +2586,8 @@ private theorem sourceRead_of_signer
     ctx.anchorSlot ctx.positive ctx.caller honest nBound jBound onChain signerParentHeld
     (.inl above)).resolve_right (e.not_honestCollision_of_agree good.blocks)
   rw [target] at signerRead
-  rw [Store.getCheckpointBlock_trans signerRead (UInt64.le_of_lt later)] at sourceRead
-  -- The receiver holds the justified block, so it reads the same.
-  obtain ⟨boundary, sourceBlock, boundaryOk, sourceHeld, sourceLe, -⟩ :=
-    Store.isAncestor_of_getCheckpointBlock sourceRead
-  exact Store.getCheckpointBlock_of_same_blocks (reached k w receiver)
-    (good.blocks v honest w receiver j k jBound kBound) boundaryOk
-    (UInt64.le_trans ((reached j v honest).anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
-      sourceHeld) sourceLe) ⟨justifiedBlock, justifiedKnown⟩ sourceRead
+  exact sourceRead_of_checkpointRead ctx.toCallsCtx good honest receiver jBound kBound later
+    signerRead sourceRead justifiedKnown
 
 /-- The current-target test passes only with a no-conflict test that passes. -/
 private theorem noConflict_of_currentTarget
@@ -2315,8 +2600,14 @@ private theorem noConflict_of_currentTarget
   Store.willNoConflictingCheckpointBeJustified_of_willCurrentTargetBeJustified
     (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) check
 
-/-- With a start checked in the call's epoch, an honest receiver justified then holds the target. -/
-private theorem justified_eq_currentTarget_of_targetChecked
+/-- A root checked in an epoch has each honest justified checkpoint of that epoch on its chain.
+
+The pin of the checking call names an honest signer of that checkpoint.
+
+An honest validator votes for one target in an epoch, so the signer voted for the checked target.
+
+Otherwise it voted after the check, from a head above the checked origin. -/
+private theorem justified_of_targetChecked
     {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
     {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
@@ -2324,20 +2615,15 @@ private theorem justified_eq_currentTarget_of_targetChecked
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
     -- The facts that the walk reads hold up to the limit.
     (good : Good (e := e) horizon limit)
-    {i n : ℕ}
-    -- The call of index `i` is at event `n`.
-    (event : events[i]? = some n)
-    -- That event is by the limit.
+    {n : ℕ}
+    -- The caller's event `n` is by the limit.
     (nBound : (e.world n).time ≤ limit)
-    {epoch : Epoch} {start head : Root} {target : Checkpoint}
-    -- The caller's current epoch is `epoch`.
-    (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
-    -- The start is above an origin of its epoch that a call by `n` checked, covered to the limit.
-    (checked : TargetChecked (e := e) 0 anchor.finalizedCheckpoint.root u n epoch start (limit + 1))
-    -- The head descends from the start.
-    (above : ((e.world n).state u).isAncestor { root := head } { root := start } = .ok true)
-    -- The current target of the head is `target`.
-    (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
+    {epoch : Epoch} {root : Root}
+    -- One of the caller's calls checked the target of the root's epoch, covered to the limit.
+    (checked : TargetChecked (e := e) 0 anchor.finalizedCheckpoint.root u n epoch root
+      (limit + 1))
+    -- That epoch is after the anchor's.
+    (afterAnchor : getCurrentEpoch anchorState < epoch)
     {w : ValidatorIndex}
     -- The receiver `w` is honest.
     (receiver : w ∈ J) {k : ℕ}
@@ -2346,47 +2632,40 @@ private theorem justified_eq_currentTarget_of_targetChecked
     -- The receiver is up to date.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    -- Its justified checkpoint is of the call's epoch.
+    -- Its justified checkpoint is of that epoch.
     (sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch = epoch) :
-    -- The receiver's justified checkpoint is the call's target.
-    ((e.world k).state w).justifiedCheckpoint = target := by
-  obtain ⟨m, mLe, origin, startOk, originOk, below, checkedOrigin, covers⟩ := checked
-  obtain ⟨slot, -, slotOk, -, -, -⟩ := ctx.atSlots i n event
-  obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
-  have anchorBefore := anchorStateEpoch_lt_call ctx event slotOk
+    -- The root's chain has the justified block as its checkpoint block of that epoch.
+    ((e.world n).state u).getCheckpointBlock root epoch =
+      .ok ((e.world k).state w).justifiedCheckpoint.root := by
+  obtain ⟨m, mLe, origin, -, originOk, below, checkedOrigin, covers⟩ := checked
   obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
-  rcases checkedOrigin with rfl | ⟨headM, -, epochOkM, headOkM, checkM, aboveM, reservedM, slotM,
-    beginM, slotOkM, beginOkM, atSlotM⟩
-  · -- The anchor's block is of an epoch before the call's, so it is not the origin.
+  rcases checkedOrigin with rfl | ⟨headM, -, epochOkM, headOkM, checkM, aboveM, reservedM,
+    slotM, beginM, slotOkM, beginOkM, atSlotM⟩
+  · -- The anchor's block is of an epoch before this one, so it is not the origin.
     rw [anchorRun.finalizedCheckpointOk] at originOk
-    have same := anchor_epoch (ctx.forward n).reachable ctx.anchorSlot anchorRun.anchorRootOk
-      originOk
-    rw [same] at anchorBefore
-    exact absurd anchorBefore (UInt64.lt_irrefl _)
+    have same : epoch = getCurrentEpoch anchorState :=
+      anchor_epoch (ctx.forward n).reachable ctx.anchorSlot anchorRun.anchorRootOk originOk
+    rw [same] at afterAnchor
+    exact absurd afterAnchor (UInt64.lt_irrefl _)
   have mBound : (e.world m).time ≤ limit := (e.monotone_time mLe).trans nBound
-  have reached := fun i a (ha : a ∈ J) =>
-    e.reachable (fun b hb => (ctx.start b hb) ▸ Store.Reachable.anchor ctx.anchored) i a ha
-  -- A block above the origin has the origin's checkpoint of the epoch, and so has the call's head.
-  have meets : ∀ a ∈ J, ∀ i, (e.world i).time ≤ limit → ∀ x,
-      ((e.world i).state a).isAncestor { root := x } { root := origin } = .ok true →
-      ((e.world i).state a).getCheckpointBlock x (computeEpochAtSlot preset slot) =
+  have reached := fun l a (ha : a ∈ J) =>
+    e.reachable (fun b hb => (ctx.start b hb) ▸ Store.Reachable.anchor ctx.anchored) l a ha
+  obtain ⟨originBlock, originHeld, originEpoch⟩ := found_of_blockEpoch originOk
+  -- A block above the origin has the origin's checkpoint of the epoch, and so has the root.
+  have meets : ∀ a ∈ J, ∀ l, (e.world l).time ≤ limit → ∀ x,
+      ((e.world l).state a).isAncestor { root := x } { root := origin } = .ok true →
+      ((e.world l).state a).getCheckpointBlock x epoch =
         .ok ((e.world k).state w).justifiedCheckpoint.root →
-      ((e.world k).state w).justifiedCheckpoint = target := by
-    intro a ha i iBound x xAbove xRead
-    obtain ⟨originBlock, originHeld⟩ := Store.held_of_isAncestor xAbove
-    obtain ⟨callerOrigin, callerOriginHeld, originEpoch⟩ := found_of_blockEpoch originOk
-    have same := good.blocks a ha u ctx.caller i n iBound nBound _ _ _ originHeld callerOriginHeld
-    subst same
-    obtain ⟨startBlock, startHeld, -⟩ := found_of_blockEpoch startOk
-    have read := Store.getCheckpointBlock_of_shared_origin (reached i a ha)
-      (reached n u ctx.caller) ctx.anchorSlot (good.blocks a ha u ctx.caller i n iBound nBound)
-      xRead originHeld xAbove originEpoch
-      (Store.isAncestor_trans startHeld callerOriginHeld above below)
-    obtain ⟨epoch', targetRoot, epochOk', targetRead, rfl⟩ :=
-      Store.getCurrentTarget_eq_ok_iff.mp targetOk
-    obtain rfl := Except.ok.inj (epochOk'.symm.trans epochOk)
-    have rootEq := Except.ok.inj (read.symm.trans targetRead)
-    exact congrArg₂ Checkpoint.mk sameEpoch rootEq
+      ((e.world n).state u).getCheckpointBlock root epoch =
+        .ok ((e.world k).state w).justifiedCheckpoint.root := by
+    intro a ha l lBound x xAbove xRead
+    obtain ⟨heldBlock, held⟩ := Store.held_of_isAncestor xAbove
+    have same : heldBlock = originBlock :=
+      good.blocks a ha u ctx.caller l n lBound nBound _ _ _ held originHeld
+    subst heldBlock
+    exact Store.getCheckpointBlock_of_shared_origin (reached l a ha) (reached n u ctx.caller)
+      ctx.anchorSlot (good.blocks a ha u ctx.caller l n lBound nBound) xRead held xAbove
+      originEpoch below
   have check := noConflict_of_currentTarget ctx.incrementPositive checkM
   obtain ⟨targetM, targetOkM, -⟩ := bind_ok_iff.mp check
   have targetEpochM := Store.epoch_eq_of_getCurrentTarget epochOkM targetOkM
@@ -2394,7 +2673,7 @@ private theorem justified_eq_currentTarget_of_targetChecked
       ctx.anchorSlot ctx.sound ctx.fits ctx.windows ctx.parameters ctx.roots ctx.bounded good.blocks
       good.agree (by rw [ctx.anchorEpochOk]; exact ctx.pinned) ctx.caller receiver headOkM check
       targetOkM reservedM
-      (by rw [targetEpochM, anchorRun.justifiedCheckpointOk]; exact anchorBefore) slotOkM beginOkM
+      (by rw [targetEpochM, anchorRun.justifiedCheckpointOk]; exact afterAnchor) slotOkM beginOkM
       atSlotM mBound kBound ready (sameEpoch.trans targetEpochM.symm) with
     eq | ⟨v, honest, j, data, duty, dataTarget, low, high⟩
   · -- That call's target is read from its head, above the origin.
@@ -2415,6 +2694,96 @@ private theorem justified_eq_currentTarget_of_targetChecked
       (by rw [dataTarget]; exact justifiedKnown)
     exact meets v honest j jBound signerHead signerAbove
       (by rw [← sameEpoch, ← dataTarget]; exact signerRead)
+
+/-- In a walk, each justified checkpoint between the source's epoch and the call's reads the source.
+
+There is one such epoch, and only when the source is two epochs before the call. -/
+private theorem earlyEpochReads_of_walk
+    {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
+    {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    -- The facts that the walk reads hold up to the limit.
+    (good : Good (e := e) horizon limit)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    -- Call `i` of the caller is at event `n`.
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    -- The call is at or before the limit.
+    (nBound : (e.world n).time ≤ limit)
+    -- The root that each earlier call stores satisfies the call invariant at that call.
+    (earlier : ∀ i' < i, ∀ n' fcr' after',
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
+      CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n'
+        after'.confirmedRoot)
+    {head : ForkChoiceNode} {slot : Slot} {start : Root} {chain later : List Root}
+    -- The caller's store computes the head.
+    (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The caller's store reads its current slot.
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- The call selects the start.
+    (selects : ((e.world n).state u).SelectsStart config (optimistic n) after fcr.confirmedRoot
+      head.root slot start)
+    -- The stored root passes the checkpoint tests of the walk from the start.
+    (checked : ((e.world n).state u).FastConfirmationChecked config after head.root start
+      after.confirmedRoot)
+    -- The observed checkpoint is on each walked parent's chain, in its epoch or the two before.
+    (onChainAll : ∀ member ∈ chain ++ [after.confirmedRoot],
+      ∀ (block parent : BeaconBlock preset fork),
+      ((e.world n).state u).block member = .ok block →
+      ((e.world n).state u).block block.parentRoot = .ok parent →
+      SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
+        block.parentRoot parent)
+    -- The walk from the start to the head passes `chain`, then the stored root.
+    (walked : ((e.world n).state u).getAncestorRoots head.root start =
+      .ok (chain ++ after.confirmedRoot :: later)) :
+    -- Each walked member's parent has the read for the epochs before the call's.
+    EarlyEpochReads (e := e) u n head.root (chain ++ [after.confirmedRoot])
+      after.currentEpochObservedJustifiedCheckpoint limit := by
+  intro member mem block parent target blockOk parentOk targetOk w receiver k receiverHead _ _
+    kBound ready receiverHeadOk _ _ _ _ afterSource beforeTarget
+  left
+  obtain ⟨callEpoch, _, _, startEpoch, epochOk, -, -, startOk, recent, -⟩ := checked
+  have callEpochIs := Store.getCurrentStoreEpoch_eq slotOk epochOk
+  have targetEpoch := Store.epoch_eq_of_getCurrentTarget epochOk targetOk
+  rw [callEpochIs] at recent targetEpoch
+  -- The source is at most two epochs before the call, so here it is exactly two.
+  obtain ⟨-, -, startRec⟩ := start_recent ctx.toCallsCtx calls nBound
+    (fun j _ m fcr' c b => facts ctx.toCallsCtx j m fcr' fcr c b)
+  obtain ⟨slotN, slotNOk, slotNNat, -⟩ := call_slot ctx.toCallsCtx calls.1
+  have sameSlot : slotN = slot := Except.ok.inj (slotNOk.symm.trans slotOk)
+  subst slotN
+  have hE : (computeEpochAtSlot preset slot).toNat =
+      (firstSlot.toNat + i) / preset.SLOTS_PER_EPOCH.toNat := by
+    simp [computeEpochAtSlot, UInt64.toNat_div, slotNNat]
+  obtain ⟨-, twoBefore, -⟩ := startRec head slot start headOk slotOk selects startEpoch startOk
+    (by rw [← hE]; exact recent)
+  rw [← hE] at twoBefore
+  have low := UInt64.lt_iff_toNat_lt.mp afterSource
+  have high := UInt64.lt_iff_toNat_lt.mp beforeTarget
+  rw [targetEpoch] at high
+  -- So the start is above a root that an earlier call checked in the epoch between.
+  obtain ⟨epoch, root, step, afterAnchor, rootChecked, below⟩ := checkedRoot_of_lag ctx
+    i n fcr after calls nBound earlier head slot start startEpoch headOk slotOk selects startOk
+    recent (by omega)
+  have sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch = epoch :=
+    UInt64.toNat_inj.mp (by omega)
+  obtain ⟨justifiedBlock, justifiedHeld⟩ :=
+    Store.held_of_isAncestor (Store.isAncestor_getHead receiverHeadOk)
+  have rootRead := justified_of_targetChecked ctx good nBound rootChecked afterAnchor
+    receiver kBound ready sameEpoch
+  -- The parent is above the start, so it reads the same checkpoint, and it reads the source.
+  obtain ⟨_, _, _, rootOk, -⟩ := rootChecked
+  obtain ⟨rootBlock, rootHeld, rootEpochIs⟩ := found_of_blockEpoch rootOk
+  obtain ⟨_, startHeld, -⟩ := found_of_blockEpoch startOk
+  have parentAbove := Store.isAncestor_trans startHeld rootHeld
+    (parent_above (members := chain ++ [after.confirmedRoot]) (later := later) startHeld
+      (by simpa using walked) mem blockOk) below
+  have parentRead := Store.getCheckpointBlock_of_ancestor_epoch rootHeld parentAbove
+    (le_of_eq (by rw [rootEpochIs])) rootRead
+  exact sourceRead_of_checkpointRead ctx.toCallsCtx good ctx.caller receiver nBound kBound
+    (by rw [← sameEpoch]; exact afterSource) parentRead
+    (onChainAll member mem block parent blockOk parentOk).2.2 justifiedHeld
 
 /-- In a walk, the other justified checkpoints of the call's epoch read the call's source. -/
 private theorem callEpochReads_of_walk [DecidablePred (· ∈ J)]
@@ -2494,14 +2863,21 @@ private theorem callEpochReads_of_walk [DecidablePred (· ∈ J)]
   obtain rfl := Except.ok.inj (epochOk.symm.trans epochOk')
   by_cases startSame : startEpoch = computeEpochAtSlot preset slot
   · -- A start of the call's epoch was checked at or before this call, which gives the target.
+    have startRead := justified_of_targetChecked ctx good nBound
+      (startInv.2.2 _ epochOk (startSame ▸ startOk)) (epochs _ epochOk).2 receiver kBound ready
+      sameEpoch
     obtain ⟨_, rootHeld, -⟩ := found_of_blockEpoch rootOk
-    obtain ⟨_, startHeld, -⟩ := found_of_blockEpoch startOk
+    obtain ⟨_, startHeld, startIs⟩ := found_of_blockEpoch startOk
     have rootAbove := Store.isAncestor_terminal_of_getAncestorRoots walked
       (by simp : after.confirmedRoot ∈ chain ++ after.confirmedRoot :: later)
-    exact absurd (justified_eq_currentTarget_of_targetChecked ctx good calls.1 nBound epochOk
-      (startInv.2.2 _ epochOk (startSame ▸ startOk))
-      (Store.isAncestor_trans rootHeld startHeld descends rootAbove) targetOk receiver kBound ready
-      sameEpoch) other
+    have headRead := Store.getCheckpointBlock_of_ancestor_epoch startHeld
+      (Store.isAncestor_trans rootHeld startHeld descends rootAbove)
+      (le_of_eq (by rw [startIs, startSame])) startRead
+    obtain ⟨epoch', targetRoot, epochOk', targetRead, rfl⟩ :=
+      Store.getCurrentTarget_eq_ok_iff.mp targetOk
+    obtain rfl := Except.ok.inj (epochOk.symm.trans epochOk')
+    exact absurd
+      (congrArg₂ Checkpoint.mk sameEpoch (Except.ok.inj (headRead.symm.trans targetRead))) other
   -- Otherwise this call passed the no-conflict test, or the current-target test that implies it.
   have check : ((e.world n).state u).willNoConflictingCheckpointBeJustified config head.root =
       .ok true := by
@@ -2558,8 +2934,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
         (((e.world n).state u).tallyVotes source) member = .ok true)
     -- An assumption on the run: the obligations of each member, as for a walked member.
     (obligations : ∀ member ∈ members,
-      MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
-        slot member limit)
+      MemberObligations (e := e) u n head.root source slot member limit)
     -- Take each member whose block and parent block the caller's store holds.
     (onChainAll : ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork),
       ((e.world n).state u).block member = .ok block →
@@ -2567,6 +2942,13 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       -- The observed checkpoint is on the parent's chain, at most two epochs before the parent's.
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
+    -- An assumption on the segment: each member's parent has the early read.
+    --
+    -- Near receivers justified after the source's epoch and before the target's read the source.
+    --
+    -- Or two honest stores collide by the limit.
+    (earlyReads : EarlyEpochReads (e := e) u n head.root members
+      after.currentEpochObservedJustifiedCheckpoint limit)
     -- An assumption on the segment: each member's parent has the call-epoch read.
     --
     -- Near receivers justified at the target's epoch but not at the target read the source.
@@ -2637,7 +3019,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
   obtain ⟨beforeBlock, participants, -, beforeOk, participantsOk, -, -⟩ :=
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk
       firstOk discountOk
-  obtain ⟨shift, margin, runReserve, earlyReads, reserveAll, late, newlyActive⟩ :=
+  obtain ⟨shift, margin, runReserve, reserveAll, late, newlyActive⟩ :=
     obligations m hm block parent first last beforeBlock boost maximum support discount
       adversary participants blockOk parentOk boostOk firstOk lastOk beforeOk maximumOk
       participantsOk supportOk discountOk adversaryOk
@@ -2712,7 +3094,8 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       ctx.fits good.blocks good.finality calls hw low kBound receiverUpToDate
     refine .inl ⟨ordered, ?_⟩
     exact (justifiedRead_of_call ctx.toCallsCtx good.agree ctx.bounded calls nBound onChain
-      parentHeld callerDescends targetOk (earlyReads target targetOk) hT
+      parentHeld callerDescends targetOk
+      (earlyReads m hm block parent target blockOk parentOk targetOk) hT
       (callEpochReads T callerTime hT earlier m hm block parent target blockOk parentOk targetOk)
       hw low high receiverUpToDate receiverHeadOk receiverParent receiverDescends receiverEpochOk
       receiverNear ordered (targetEpoch ▸ boundLe)).resolve_right collision
@@ -2773,6 +3156,10 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)]
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- The call is at or before the limit.
     (nBound : (e.world n).time ≤ limit)
+    -- The root that each earlier call stores satisfies the call invariant at that call.
+    (earlier : ∀ i' < i, ∀ n' fcr' after',
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
+      CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n' after'.confirmedRoot)
     -- The head, the slot, the start, the source of balances, and the roots of the walk.
     {head : ForkChoiceNode} {slot : Slot} {start : Root} {source : BeaconState preset fork}
     {chain later : List Root}
@@ -2847,6 +3234,9 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)]
       headOk inputs walked recent realizedHead startCovers holds T low high covers
       ctx.room).resolve_right
       (not_or.mpr ⟨collision, not_or.mpr ⟨historical, not_or.mpr ⟨heldEvidence, cross⟩⟩⟩)
+  -- Checkpoints justified between the source's epoch and the call's read the source.
+  have earlyReads := earlyEpochReads_of_walk ctx good calls nBound earlier headOk slotOk
+    selects checked onChainAll walked
   -- The start's recent historical root, from the call invariant at the start.
   obtain ⟨epoch, -, -, startEpoch, epochOk, -, -, startEpochOk, recentStart, -⟩ := checked
   obtain ⟨historical, historicalEpoch, epochStart, epochStartTime, startBelow,
@@ -2858,7 +3248,7 @@ theorem walkMembers_cover [DecidablePred (· ∈ J)]
     simpa using walked
   -- The walk is a one-confirmed segment above the start, which covers honest heads from the call.
   refine segmentMembers_cover ctx good forkWindow calls nBound headOk slotOk sourceOk walkedAll
-    confirmedAll memberObligations onChainAll
+    confirmedAll memberObligations onChainAll earlyReads
     (callEpochReads_of_walk ctx good calls nBound headOk slotOk inputs startInv startCovers
       onChainAll walked) startBelow epochOk historicalEpochOk near
     epochStartOk epochStartTimeOk (honestHeadsCover_mono historyCovers le_rfl (by omega))

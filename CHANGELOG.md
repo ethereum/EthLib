@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the call invariant of fast confirmation no longer assumes that early justified checkpoints read a call's balance source (part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+  `MemberObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) drops `EarlyJustifiedReadsSource`, so each theorem that takes `CallObligations` assumes less.
+  A proof of it drops that part, and it no longer takes the argument `checkpoint`.
+  The proof of `ConfirmedCalls.walkMembers_cover` now derives the read from the earlier calls of the caller.
+  So that theorem takes `earlier` after `nBound`: the call invariant at each earlier call.
+  `ConfirmedCalls.segmentMembers_cover` (same file) and `Execution.segmentMembers_cover_of_run` (`ConfirmedCallStep.lean`, same folder) take `earlyReads` after `onChainAll`, since a segment need not come from a walk.
+  `EarlyEpochReads` (new, `ConfirmedCalls.lean`) states it: each member's parent has `EarlyJustifiedReadsSource` against the call's current target.
+  To keep an old use, derive `earlyReads` from the old obligations: `confirmedAll` gives the amounts that each member's obligations range over.
+
 - In Lean, from Gloas, a timely payload survives a dishonest or missing next proposal when the committees after a base hold little dishonest stake in the stores that count it ([#7476](https://github.com/ethereum/EthLib/pull/7476), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.payload_included_of_committees` (new, `Consensus/Proofs/ForkChoice/HonestShare.lean`) has the conclusion of `ProposalAt.payload_included_of_votes`.
   Its premises count the stake of the committee members after the base, not the votes that conflict with the block: each dishonest member counts as an opponent, whatever it votes.

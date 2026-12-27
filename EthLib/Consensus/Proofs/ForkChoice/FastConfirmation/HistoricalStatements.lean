@@ -235,7 +235,7 @@ theorem WindowMarginDriftNear.of_le {parentRoot : Root} {parent : BeaconBlock pr
     high => drift w hw k head state score sourceScore current epoch first finish maximum
     sourceMaximum low (high.trans le)
 
-/-- An assumption on the run: a near receiver justified after a call's source reads the source.
+/-- A near receiver justified after a call's source reads the source.
 
 The justified epoch is before the call's target epoch.
 
@@ -246,6 +246,9 @@ The read is the source's block at the source's epoch, on the justified block's o
 Two honest stores may collide instead. -/
 def EarlyJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fork)
     (call last : Nat) (checkpoint target : Checkpoint) : Prop :=
+  -- Under the call-step premises, a walk of the rule proves this, up to the evidence alternatives.
+  --
+  -- Another segment of a call's head chain assumes it.
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) epoch,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
