@@ -174,6 +174,7 @@ public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree
 public import EthLib.Consensus.Proofs.DepositTreeParts
 public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
+public import EthLib.Consensus.Proofs.ForkChoice.AnchoredCall
 public import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
