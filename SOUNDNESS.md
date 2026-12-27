@@ -5808,10 +5808,11 @@ The wanted nodes are one per requested path, so only an empty request wants none
 Each such answer passes the count check (`trieNodesAnswer_of_servesTrieNodes`, same file).
 
 `trieNodesReply` (`Execution/Network/Snap.lean`) checks every lookup before it cuts the reply at the soft byte limit.
-It follows the rule even when the last lookup fails (`servesTrieNodes_trieNodesReply`, `Execution/Proofs/Network/Snap.lean`).
-EthLib counts the bytes of the nodes alone.
-With all nodes present, a zero limit keeps the first one, if any (`nodesUpToBytes_zero`, same file).
+It follows the rule for every request and source, even when a lookup past the byte limit fails (`servesTrieNodes_trieNodesReply`, `Execution/Proofs/Network/Snap.lean`).
+EthLib chooses to count the bytes of the nodes alone, and to keep the node that reaches the limit.
+The cut keeps the first node, if any, even at a zero limit (`nodesUpToBytes_zero`, same file).
 Only the last node sent can bring the sum to a positive limit (`trieNodesReply_dropLast_sum_lt`, same file).
+With all nodes present, a reply that leaves one out has reached the limit (`trieNodesReply_eq_wanted_or_le_sum`, same file).
 Consider a request for at least two nodes, all present.
 The reply is complete exactly when the sizes before the last sum to less than the limit (`trieNodesReply_eq_wanted_iff`, same file).
 
