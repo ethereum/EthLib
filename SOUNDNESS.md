@@ -4047,6 +4047,10 @@ EthLib chooses to count the accounts alone, and not the proof.
 Each account counts 32 bytes for its hash, and the encoding of its slim body.
 EthLib chooses to send the account that reaches the limit, so an answer can pass the limit with its last account.
 The section requires at least one account, if the state has one from the starting hash on, and a byte limit of 0 gives one.
+For a node that holds the requested state, `accountRangeOfState_accounts` (`Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit.
+A reply below the limit sends every wanted account (`accountsUpToBytes_eq_self_of_sum_lt`, same file).
+Only the last account can bring the total to a positive limit (`accountsUpToBytes_dropLast_sum_lt`, same file).
+At zero the node sends just the first wanted account, if any (`accountsUpToBytes_zero`, same file).
 It calls the limit hash the "Account hash after which to stop serving data".
 If no account lies between the two hashes of the request, the node must still send the first one after the limit hash, if any.
 EthLib's reading is that a node may send that account after others too, since no MUST of the section forbids it.
@@ -4058,9 +4062,9 @@ Without it, the answer would be the empty reply, which says that the node lacks 
 The function reads a whole state and builds its trie for each answer.
 A node reads a store that keeps accounts under their hashes, such as `FlatState` (`Execution/Network/SnapFlatState.lean`).
 No theorem says that such a store gives this answer.
-No theorem covers the byte limit: an answer that always stops after one account would follow the rule too.
-No theorem states that the account past the limit hash goes after others, or that the entire state goes without a proof.
-No theorem states that an AccountRange proof has no other node.
+For a node with the state, the serving rule alone checks neither the byte count nor the proof nodes.
+For instance, it would allow the node to stop after the first wanted account for every budget.
+No theorem states that the account past the limit hash goes after others.
 
 A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
 It counts only the code bytes and includes the first code that reaches or exceeds the soft limit, even at a limit of zero.

@@ -192,6 +192,77 @@ private theorem exists_wanted {stored : List (RangeEntry Item)}
     rw [List.append_eq_nil_iff, List.take_eq_nil_iff] at noneWanted
     rw [joined, noneWanted.1, noneWanted.2.resolve_left Nat.one_ne_zero, List.append_nil]
 
+/-- The bytes of an account hash and the encoding of its slim body. -/
+def accountEntryBytes (entry : RangeEntry Item) : Nat :=
+  32 + (encode entry.data).toOption.elim 0 ByteArray.size
+
+/-- A reply below the byte limit sends every wanted account. -/
+theorem accountsUpToBytes_eq_self_of_sum_lt {xs : List (RangeEntry Item)} {limit : Nat}
+    (h : ((accountsUpToBytes limit xs).map accountEntryBytes).sum < limit) :
+    accountsUpToBytes limit xs = xs := by
+  induction xs generalizing limit with
+  | nil => rfl
+  | cons e es ih =>
+    rw [accountsUpToBytes] at h ⊢
+    simp only [List.map_cons, List.sum_cons, accountEntryBytes] at h
+    -- Even the whole reply falls short, so the first account leaves room.
+    have lt : ¬limit ≤ 32 + (encode e.data).toOption.elim 0 ByteArray.size := by omega
+    dsimp only
+    rw [ite_eq_right lt] at h ⊢
+    exact congrArg (e :: ·)
+      (ih (limit := limit - (32 + (encode e.data).toOption.elim 0 ByteArray.size)) (by omega))
+
+/-- Only the last account can bring the reply to a positive limit. -/
+theorem accountsUpToBytes_dropLast_sum_lt {xs : List (RangeEntry Item)} {limit : Nat}
+    (h : 0 < limit) :
+    ((accountsUpToBytes limit xs).dropLast.map accountEntryBytes).sum < limit := by
+  induction xs generalizing limit with
+  | nil => simpa [accountsUpToBytes] using h
+  | cons e es ih =>
+    rw [accountsUpToBytes]
+    dsimp only
+    split
+    · simpa using h
+    · rename_i room
+      -- The tail has the budget left after the first account.
+      have small := ih (limit := limit - (32 + (encode e.data).toOption.elim 0 ByteArray.size))
+        (by omega)
+      cases sent : accountsUpToBytes
+          (limit - (32 + (encode e.data).toOption.elim 0 ByteArray.size)) es with
+      | nil => simpa using h
+      | cons first more =>
+        rw [sent] at small
+        simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons,
+          accountEntryBytes] at small ⊢
+        omega
+
+/-- Even a zero limit keeps the first wanted account, if any. -/
+theorem accountsUpToBytes_zero (xs : List (RangeEntry Item)) :
+    accountsUpToBytes 0 xs = xs.take 1 := by
+  cases xs <;> simp [accountsUpToBytes]
+
+/-- A node with the requested state cuts the wanted accounts at the byte limit. -/
+theorem accountRangeOfState_accounts {state : State} {root start limit : Hash32}
+    {stored wanted accounts : List (RangeEntry Item)} {responseBytes : Nat} {proof : List ByteArray}
+    -- The root matches the request.
+    (hheld : stateRoot keccak256 state = .ok root)
+    -- The node reads the accounts in hash order.
+    (hstored : accountsByHash state = .ok stored)
+    -- The two hashes select the accounts before the cut.
+    (hwanted : accountRangeWanted (fun _ => some stored) root start limit = some wanted)
+    -- The node replies with accounts and a proof.
+    (hanswer : accountRangeOfState state root start limit responseBytes = .ok (accounts, proof)) :
+    -- With and without a proof, the answer sends the same accounts.
+    accounts = accountsUpToBytes responseBytes wanted := by
+  symm
+  simp only [accountRangeOfState, hheld, hstored, hwanted, ok_bind, ne_eq, not_true_eq_false,
+    ↓reduceIte, Option.getD_some] at hanswer
+  split at hanswer
+  · exact congrArg Prod.fst (Except.ok.inj hanswer)
+  · obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
+    obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
+    exact congrArg Prod.fst (Except.ok.inj hanswer)
+
 /-- The answer that a node builds from a state with a root follows the rule for its request. -/
 theorem servesAccountRange_accountRangeOfState {state : State} {held root start limit : Hash32}
     {stored accounts : List (RangeEntry Item)} {responseBytes : Nat} {proof : List ByteArray}
@@ -212,15 +283,7 @@ theorem servesAccountRange_accountRangeOfState {state : State} {held root start 
         root start limit = some wanted := by
       rw [← hwanted]
       simp [accountRangeWanted]
-    -- With and without a proof, the answer sends the same accounts.
-    obtain rfl : accountsUpToBytes responseBytes wanted = accounts := by
-      simp only [accountRangeOfState, hheld, hstored, hwanted, ok_bind, ne_eq, not_true_eq_false,
-        ↓reduceIte, Option.getD_some] at hanswer
-      split at hanswer
-      · exact congrArg Prod.fst (Except.ok.inj hanswer)
-      · obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
-        obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
-        exact congrArg Prod.fst (Except.ok.inj hanswer)
+    rw [accountRangeOfState_accounts hheld hstored hwanted hanswer]
     exact (servesAccountRange_of_some hwanted').mpr (accountsUpToBytes_prefix _ _)
   · -- Without the state of the root, the answer is the empty reply.
     simp only [accountRangeOfState, hheld, ok_bind, ne_eq, Ne.symm other, not_false_eq_true,
