@@ -15140,7 +15140,11 @@ With the quorum premises of the theorem above, exactly one of two outcomes then 
   The slot and this withdrawal stand at the same place of the list of released slots and the list of appended withdrawals.
   The release relation fixes the list of withdrawals that a step appends, not the order of its slots.
   So two slots that the end of that epoch releases with equal withdrawals can stand in either order of the list of slots.
-  No theorem here states that the end of an epoch appends its withdrawals in ascending slot order.
+  For a single slot step, `advanceSlot_release_ordered` (`Consensus/Proofs/Transition/PaymentReleaseChain.lean`) gives a list in strictly increasing slot order.
+  At an epoch boundary this list contains exactly the slots of the previous epoch whose payments reach quorum.
+  The queue gains their withdrawals in that order, even when two withdrawals agree.
+  The order follows from `processBuilderPendingPayments_release_ordered` (`Consensus/Proofs/Transition/PaymentRelease.lean`) for the payment step inside the epoch transition.
+  The relation for the whole run still allows other lists for equal withdrawals.
 - No step releases the payment, and its proposer is slashed at the last state before that end.
   A proposer slashing or an attester slashing in a block of the run names the proposer.
   Slashing a validator cancels each pending payment that names it, as [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments) specifies.

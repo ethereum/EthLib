@@ -478,8 +478,8 @@ theorem settleParentPayment_release
         rw [atParent] at found
         cases found
 
-/-- With a positive quorum, the epoch step of the payments queues withdrawals of open payments. -/
-theorem processBuilderPendingPayments_release
+/-- The epoch step appends the withdrawals that reach quorum in increasing order of slot. -/
+theorem processBuilderPendingPayments_release_ordered
     -- Assume the preset has a payment quorum of at least one gwei, as both presets do.
     (positive : preset.PaymentQuorumPositive)
     -- The fork is Gloas or later.
@@ -498,6 +498,8 @@ theorem processBuilderPendingPayments_release
     (first : next % preset.SLOTS_PER_EPOCH = 0) :
     -- The quorum that the step computes on the state before it is some `quorum`.
     ∃ quorum, ∃ released : List Slot, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      -- The slots strictly increase, even when the withdrawals of two payments agree.
+      released.Pairwise (· < ·) ∧
       -- Read at the next slot, the step releases the payments of `released`, with no slot twice.
       PaymentRelease state { after with slot := next } gloas released ∧
       -- Each payment it pays is closed after it.
@@ -582,14 +584,14 @@ theorem processBuilderPendingPayments_release
         preset.SLOTS_PER_EPOCH.toNat = i := by
     intro i inside
     rw [slotNat i inside, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt inside]
-  obtain ⟨chosen, chosenIff, chosenNodup, chosenEq⟩ : ∃ chosen : List Nat,
+  obtain ⟨chosen, chosenIff, chosenOrder, chosenEq⟩ : ∃ chosen : List Nat,
       (∀ i, i ∈ chosen ↔
         i < preset.SLOTS_PER_EPOCH.toNat ∧ quorum ≤ (paymentAt state gloas i).weight) ∧
-      chosen.Nodup ∧
+      chosen.Pairwise (· < ·) ∧
       releasedPayments (state.builderPendingPayments gloas).elements.toList
           preset.SLOTS_PER_EPOCH.toNat quorum =
         chosen.map fun i => (paymentAt state gloas i).withdrawal := by
-    exact ⟨_, fun i => by simp, List.nodup_range.filter _,
+    exact ⟨_, fun i => by simp, List.pairwise_lt_range.filter _,
       releasedPayments_eq_map state gloas quorum⟩
   -- A chosen position is that of a slot of the previous epoch, which leaves the window.
   have chosenPosition : ∀ i ∈ chosen, ∃ p, slotPaymentPosition state
@@ -656,13 +658,16 @@ theorem processBuilderPendingPayments_release
         rw [shifted]
         exact early _ (by rw [offset]; exact Nat.mod_lt _ one)
       · cases onNat
-  refine ⟨quorum, chosen.map fun i => UInt64.ofNat (i + (epoch - 1) * preset.SLOTS_PER_EPOCH.toNat),
-    found, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
-  · rw [List.Nodup, List.pairwise_map]
-    refine chosenNodup.imp_of_mem fun {a b} memA memB differ same => differ ?_
-    have := congrArg UInt64.toNat same
-    rw [slotNat a ((chosenIff a).mp memA).1, slotNat b ((chosenIff b).mp memB).1] at this
-    omega
+  -- Adding the first slot of the previous epoch preserves order because neither sum wraps.
+  have ordered : (chosen.map fun i =>
+      UInt64.ofNat (i + (epoch - 1) * preset.SLOTS_PER_EPOCH.toNat)).Pairwise (· < ·) := by
+    rw [List.pairwise_map]
+    refine chosenOrder.imp_of_mem fun {a b} memA memB lt => ?_
+    rw [UInt64.lt_iff_toNat_lt, slotNat a ((chosenIff a).mp memA).1,
+      slotNat b ((chosenIff b).mp memB).1]
+    exact Nat.add_lt_add_right lt _
+  refine ⟨quorum, _, found, ordered, ⟨ordered.imp (fun lt => UInt64.ne_of_lt lt),
+    ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · rw [movedQueue, chosenEq, List.map_map]
     congr 1
     apply List.map_congr_left
@@ -733,6 +738,42 @@ theorem processBuilderPendingPayments_release
     obtain ⟨p, located, atIndex⟩ := chosenPosition i picked
     obtain ⟨inside, reached⟩ := (chosenIff i).mp picked
     exact ⟨p, located, atIndex ▸ inside, atIndex ▸ reached⟩
+
+/-- With a positive quorum, the epoch step of the payments queues withdrawals of open payments. -/
+theorem processBuilderPendingPayments_release
+    -- Assume the preset has a payment quorum of at least one gwei, as both presets do.
+    (positive : preset.PaymentQuorumPositive)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Assume the parent payment is fresh, as the builder debt invariant gives.
+    (fresh : ParentPaymentFresh state gloas)
+    -- Assume a payment with a positive weight has a positive amount, as on a chain from Gloas.
+    (paid : WeightedPaymentsFunded state gloas)
+    -- Assume the window's first half is empty in the genesis epoch, as on a chain from Gloas.
+    (genesis : GenesisFirstHalfEmpty state gloas)
+    -- The epoch step of the payments succeeds with the state `after`.
+    (computed : processBuilderPendingPayments state gloas = .ok after) {next : Slot}
+    -- The state after the step is read at the next slot, one after the slot of the state.
+    (advance : next.toNat = state.slot.toNat + 1)
+    -- That next slot is the first of an epoch.
+    (first : next % preset.SLOTS_PER_EPOCH = 0) :
+    -- The quorum that the step computes on the state before it is some `quorum`.
+    ∃ quorum, ∃ released : List Slot, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      -- Read at the next slot, the step releases the payments of `released`, with no slot twice.
+      PaymentRelease state { after with slot := next } gloas released ∧
+      -- Each payment it pays is closed after it.
+      (∀ slot ∈ released, ¬ PaymentOpen { after with slot := next } gloas slot) ∧
+      -- It pays each payment of the previous epoch whose weight is at least the quorum it computes.
+      (∀ slot position, slotPaymentPosition state slot = some position →
+        position.toNat < preset.SLOTS_PER_EPOCH.toNat →
+        quorum ≤ (paymentAt state gloas position.toNat).weight → slot ∈ released) ∧
+      -- It pays no other payment.
+      (∀ slot ∈ released, ∃ position, slotPaymentPosition state slot = some position ∧
+        position.toNat < preset.SLOTS_PER_EPOCH.toNat ∧
+        quorum ≤ (paymentAt state gloas position.toNat).weight) := by
+  obtain ⟨quorum, released, found, _, rest⟩ :=
+    processBuilderPendingPayments_release_ordered positive fresh paid genesis computed advance first
+  exact ⟨quorum, released, found, rest⟩
 
 /-- After the header of a block, a payment is open only in the window or at the slot of the state.
 
