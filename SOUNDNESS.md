@@ -4072,7 +4072,9 @@ No theorem says that such a store gives this answer.
 For a node with the state, the serving rule alone checks neither the byte count nor the proof nodes.
 For instance, it would allow the node to stop after the first wanted account for every budget.
 The theorems above on the cut and on the proof fix both for this function.
-No theorem states that the account past the limit hash goes after others.
+Suppose the node holds the state and there is an eligible account past the limit hash.
+The first such account follows all those inside exactly when they use fewer bytes than the limit or there are none (`accountRangeOfState_eq_append_iff`, `Execution/Proofs/Network/SnapServing.lean`).
+An eligible account has a hash at or above the starting hash, even when the start lies past the limit hash.
 
 A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
 It counts only the code bytes and includes the first code that reaches or exceeds the soft limit, even at a limit of zero.

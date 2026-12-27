@@ -288,6 +288,63 @@ theorem servesAccountRange_accountRangeOfState {state : State} {held root start 
     exact (servesAccountRange_of_none (accountRangeWanted_eq_none_iff.mpr
       (ite_eq_right other))).mpr ⟨rfl, rfl⟩
 
+/-- The cut includes one more account exactly when the earlier ones leave room or there are none. -/
+private theorem accountsUpToBytes_append_one_iff (inside : List (RangeEntry Item))
+    (next : RangeEntry Item) (bytes : Nat) :
+    accountsUpToBytes bytes (inside ++ [next]) = inside ++ [next] ↔
+      inside = [] ∨ (inside.map accountEntryBytes).sum < bytes := by
+  induction inside generalizing bytes with
+  | nil =>
+    simp only [List.nil_append, accountsUpToBytes]
+    split <;> simp
+  | cons entry rest ih =>
+    rw [List.cons_append, accountsUpToBytes]
+    -- The first account spends its hash and the encoding of its slim body.
+    change (entry :: if bytes ≤ accountEntryBytes entry then []
+      else accountsUpToBytes (bytes - accountEntryBytes entry) (rest ++ [next])) = _ ↔ _
+    simp only [List.cons.injEq, true_and, List.map_cons, List.sum_cons, reduceCtorEq, false_or]
+    split
+    · have more : [] ≠ rest ++ [next] := by simp
+      exact iff_of_false more (by omega)
+    · rw [ih]
+      constructor
+      · rintro (rfl | small)
+        · simp; omega
+        · omega
+      · exact fun _ => .inr (by omega)
+
+/-- Exactly when a peer sends the first account past the limit hash with all the accounts inside. -/
+theorem accountRangeOfState_eq_append_iff {state : State} {root start limit : Hash32}
+    {stored sent : List (RangeEntry Item)} {bytes : Nat} {proof : List ByteArray}
+    -- The node holds the requested state.
+    (hheld : stateRoot keccak256 state = .ok root)
+    -- These are the accounts in hash order.
+    (hstored : accountsByHash state = .ok stored)
+    -- The node answers the request.
+    (answer : accountRangeOfState state root start limit bytes = .ok (sent, proof)) :
+    -- Only accounts at or above the starting hash are eligible.
+    let eligible := stored.filter fun e => !decide (e.hash.toList < start.toList)
+    -- Accounts exactly at the limit hash still lie inside.
+    let inside := eligible.filter fun e => !decide (limit.toList < e.hash.toList)
+    -- Suppose there is a first eligible account strictly past the limit hash.
+    ∀ next, (eligible.filter fun e => decide (limit.toList < e.hash.toList)).head? = some next →
+      -- The reply contains the accounts inside followed by that account exactly in two cases.
+      (sent = inside ++ [next] ↔
+        -- With no account inside, even a zero budget keeps the first one past the limit.
+        inside = [] ∨
+        -- Otherwise the accounts inside must leave a positive byte budget.
+        (inside.map accountEntryBytes).sum < bytes) := by
+  intro eligible inside next first
+  have wanted : accountRangeWanted (fun _ => some stored) root start limit =
+      some (inside ++ [next]) := by
+    -- The wanted list adds just the head of the accounts beyond the limit.
+    change some (inside ++
+      (eligible.filter fun e => decide (limit.toList < e.hash.toList)).take 1) = _
+    rw [List.take_one, first]
+    rfl
+  rw [accountRangeOfState_accounts hheld hstored wanted answer]
+  exact accountsUpToBytes_append_one_iff inside next bytes
+
 /-- The value of an account in the state trie is short. -/
 private theorem encodeAccount_size_lt {account : Account} {storageRoot : Hash32} {full : ByteArray}
     -- The bytes are the encoding of the account with a storage root.
