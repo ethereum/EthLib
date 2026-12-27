@@ -4111,6 +4111,14 @@ If the slots sent total fewer bytes than the limit, the reply holds every wanted
 Only the last slot can bring the total to a positive limit (`slotsUpToBytes_dropLast_sum_lt`).
 At zero the reply holds just the first wanted slot, if any (`slotsUpToBytes_zero`).
 
+A reply can hold every slot and still omit a range.
+Suppose the first account has one slot of 33 bytes and the second has none.
+A limit of 33 gives only the first range, while 34 also gives the empty one.
+Suppose the node holds the requested state and every requested account.
+It reaches the final account exactly when all earlier ranges are empty or their slots spend fewer bytes than the limit.
+`storageRangesOfState_length_eq_iff` (`Execution/Proofs/Network/SnapServing.lean`) states this condition.
+The reply equals the wanted ranges exactly when it reaches every account and the byte cut keeps every wanted slot (`storageRangesOfState_eq_wanted_iff`, same file).
+
 `storageRangesOfState_proof` (`Execution/Proofs/Network/SnapServing.lean`) gives the exact proof of every answer that has a range.
 If the last range is the whole trie, the proof is empty.
 Otherwise it contains the nodes of the path to the start and, when a slot was sent, the path to the last slot, with duplicates removed.
