@@ -6224,7 +6224,7 @@ A passing envelope then gives the response fields that its block fixes (`ofBlock
 When the entries of the two blocks are adjacent in a chain, its payloads include those fields (`mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope`, same file).
 If the slots of that chain increase, `mem_serveEnvelopesByRange_iff` then says when a range answer carries those fields.
 The check cannot establish that the caller chose the canonical chain.
-No theorem shows that storing the signed envelope puts its entry in the history.
+The model has no storage step: the caller must supply a history that holds the entry of the stored envelope.
 
 A later state can have a different builder at the same index.
 `verifyBackfilledExecutionPayloadEnvelopeSignature` checks the signature separately using a state at or after the block.

@@ -83,9 +83,10 @@ Not yet released.
   No existing public statement changes.
 
 - In Lean, `mem_serveEnvelopesByRange_iff` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states exactly which payloads a range answer of envelopes holds ([#7431](https://github.com/ethereum/EthLib/pull/7431)).
-  The chain must keep the payload, its slot must lie in range, and the earlier payloads of the chain in range must number fewer than both limits.
+  The chain must keep the payload, and its slot must lie in range.
+  The earlier payloads of the chain in range must number fewer than both limits.
   It requires a chain whose slots increase.
-  With the theorems on backfill, it applies to a backfilled envelope whose block and next block are adjacent in the history.
+  With the theorems on backfill, a backfilled envelope whose entry comes right before that of the next block meets the first condition.
   No existing statement changes.
 
 - In Lean, `accountRangeOfState_proof` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the exact proof sent with an AccountRange reply for a state the node holds ([#7412](https://github.com/ethereum/EthLib/pull/7412)).
