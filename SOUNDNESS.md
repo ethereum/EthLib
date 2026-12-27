@@ -15028,15 +15028,17 @@ It also keeps its key, its version and its deposit epoch: only its balance and i
 So no top-up in a block changes the address that a builder is paid at, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups) promises.
 The theorem assumes only that the chain starts at Gloas or later.
 
-For the upgrade itself, `upgradeToGloas_builder_registration` (same file) reads the pending deposits in queue order.
+For the upgrade itself, `upgradeToGloas_builder_registration` (same file) reads the pending deposits in queue order, as [the fork of the consensus specs](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/gloas/fork.md#new-onboard_builders_from_pending_deposits) does.
 Assume the upgrade succeeds and there are at least two slots per epoch.
 For a given key, take the first deposit with that key, builder credentials and a signature that the deposit check accepts.
 Without such a deposit the upgraded registry has no builder with the key.
 Otherwise it has exactly one.
 The credentials of that deposit supply the payout address, and its slot gives the deposit epoch.
 The builder has the payload builder version and a withdrawable epoch of `FAR_FUTURE_EPOCH`.
-Even a builder with zero balance cannot give up its position during the upgrade.
 Later deposits with the same key and builder credentials can change only the balance.
+A deposit for the key of an existing or pending validator counts too, since EthLib follows the consensus specs there.
+Under the text of [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-transition), such a key gets no builder.
+The proof uses that no builder added during the upgrade loses its position, even with balance zero: its withdrawable epoch stays above the current epoch.
 
 `BuilderReplaced` (same file) states what holds when one step of the chain gives the position to a new builder.
 Just before that step, the old builder has a balance of 0.

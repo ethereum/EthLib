@@ -768,10 +768,10 @@ private theorem FirstRegistrations.fold {deposits seen : List PendingDeposit}
     obtain ⟨⟨middle, saved⟩, step, restOk⟩ := bind_ok_iff.mp folded
     simpa using ih (held.step two step) restOk
 
-/-- The first qualifying pending deposit for a key fixes its builder's address at Gloas. -/
+/-- At the Gloas fork, the first qualifying pending deposit fixes all but a builder's balance. -/
 theorem upgradeToGloas_builder_registration {pre : BeaconState preset .fusaka}
     {after : BeaconState preset .glamsterdam}
-    -- Each epoch has at least two slots, so a new position cannot be reused at the fork.
+    -- Each epoch has at least two slots, so no builder added at the fork loses its position.
     (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The upgrade succeeds.
     (computed : upgradeToGloas config checks pre = .ok after)
