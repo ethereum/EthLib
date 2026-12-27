@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted at other nodes' stores, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`).
+- In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted at other nodes' stores, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`) ([#7472](https://github.com/ethereum/EthLib/pull/7472)).
   The handlers build those stores and the proposer's store from one anchor, and the proposer's store holds the voted block.
   A caller names each aggregate's gossip store, and no longer shows that every gossip store read one vote state, that the proposer's store finds the target of the voted block, or that a same-slot vote has index 0.
   From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
