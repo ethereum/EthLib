@@ -648,7 +648,6 @@ Not yet released.
 
 - In Lean, `eq_of_mem_beaconCommittees` (new, `Consensus/Proofs/Accessors.lean`) states that no validator is in two beacon committees of one epoch, without the registry limit ([#7299](https://github.com/ethereum/EthLib/pull/7299)).
   It still needs the active count times the committee count of the epoch to fit in 64 bits.
-  `eq_of_mem_getBeaconCommittee` now follows from it and keeps its statement.
 
 - In Lean, from Gloas, a payment whose votes reach the quorum is released once, or a slashing of its proposer cancels it ([#7297](https://github.com/ethereum/EthLib/pull/7297), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   Take a run that starts after the slot of the block, with the payment funded at its start.
@@ -8108,6 +8107,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, theorems on beacon committees drop the hypothesis that the registry stays within its limit.
+  A committee with a value already comes from the checked read of the active validators, so these proofs do not need the limit.
+  Delete the `within` argument of `getBeaconCommittees_nodup` (`Consensus/Proofs/Accessors.lean`) and `getCommitteeAssignment_unique` (`Consensus/Proofs/HonestValidator.lean`).
+  Delete it from `Store.not_mem_getCommitteesBetweenSlots_of_mem` (`Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
+  Delete it from `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active`, `Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp` and `Store.remaining_stake_bound_iff_committees_to_come` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCount.lean`).
+  Delete it from `nodup_flatten_of_distinct_committees`, `onChainAggregate_checks_of_gossip`, `onChainAggregate_checks_of_gossip_of_runKept` and `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`).
+  Delete it from `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` and `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (`Consensus/Proofs/OnChainAggregateStore.lean`).
+  `eq_of_mem_getBeaconCommittee` is removed: call `eq_of_mem_beaconCommittees` (`Consensus/Proofs/Accessors.lean`) with the same arguments, without `within`.
 - `testing_buildBlockV1` and `testing_commitBlockV1` take a blob transaction in its network form, with its blobs, commitments and proofs, as `eth_sendRawTransaction` does.
   The build checks the sidecar against the trusted setup, and puts the transaction into the block without it.
   A sidecar that fails the checks gets `-32602`.

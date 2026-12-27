@@ -113,8 +113,6 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor
         .ok .accept ∧
       gossipStore.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch =
         .ok state)
-    -- Assume that from Gloas the registry of `state` is in its limit; before, its type bounds it.
-    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- Assume that the preset allows under `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- The preset shuffles with at least one round, as mainnet and minimal do.
@@ -195,7 +193,7 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor
   -- Gossip checked that the target epoch is the epoch of the slot.
   have slotEpoch := slotEpoch_of_joined electra sameData accepted joined
   rw [slotEpoch] at final voteInRing blockInRing
-  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted within small shuffles
+  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 final lookahead voteInRing blockInRing
 
 /-- **From Electra, if two blocks share a target checkpoint, the aggregate passes two checks.** -/
@@ -218,8 +216,6 @@ theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
         .ok .accept ∧
       gossipStore.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch =
         .ok state)
-    -- Assume that from Gloas the registry of `state` is in its limit; before, its type bounds it.
-    (within : .glamsterdam ≤ fork → state.RegistryWithinLimit)
     -- Assume that the preset allows under `2^24` committees in an epoch, as mainnet and minimal do.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- The preset shuffles with at least one round, as mainnet and minimal do.
@@ -344,7 +340,7 @@ theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
       rw [slotEpoch, computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero]
       exact Nat.zero_le _
   rw [slotEpoch] at final voteInRing blockInRing
-  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted within small shuffles
+  exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 (by omega) lookahead voteInRing
     blockInRing
 

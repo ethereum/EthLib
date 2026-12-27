@@ -7270,7 +7270,7 @@ It reads the committees from the head state, and the range and those slots must 
 Only a last slot at the end of that epoch gives the slots still to come; a later one adds committees of the next epoch.
 Each validator active in the source of balances must also be active in the head state in that epoch.
 Each active validator outside the committees so far is then in one of those committees, since the committees of the epoch hold all its active validators (`Store.mem_getCommitteesBetweenSlots_of_not_mem`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
-No validator is in both the committees so far and those still to come, when the head state gives both, its registry stays within its limit, and its validators times a bound on the committees of an epoch fit in 64 bits (`Store.not_mem_getCommitteesBetweenSlots_of_mem`, same file).
+No validator is in both the committees so far and those still to come, when the head state gives both and its validators times a bound on the committees of an epoch fit in 64 bits (`Store.not_mem_getCommitteesBetweenSlots_of_mem`, same file).
 For the target of the current epoch the rule reads the balances from the pulled-up state of the head.
 That is the head state unless the head state is from an earlier epoch than the store.
 In a forward-reachable store no block state is after the current slot (`Store.ForwardReachable.slot_le_of_blockState_of_getCurrentSlot`, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
@@ -7701,7 +7701,7 @@ The rule reads only the committees so far, and computes the weight still to vote
 The paper reads the committees still to come instead.
 The theorem takes both reads, on the same head, and they must split the current epoch at the current slot.
 The read of the slot before the current one must succeed, as in the rule, so the current slot is not 0.
-The size `N` of the head state's registry must stay within its limit and satisfy `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64`.
+The size `N` of the head state's registry must satisfy `N * (MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH < 2^64`.
 Each validator active for that epoch in the head state then belongs to exactly one of the two reads (`Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_active`).
 The pulled-up state's epoch must be the store's, at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
 Each validator active in the pulled-up state is then active in the head state, so it too belongs to exactly one read (`Store.not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp`).
@@ -8474,7 +8474,7 @@ Its selection proof passes that check for the slot and subcommittee of the contr
 
 `getCommitteeAssignment_sound` shows that an assignment is a committee of the epoch that holds the validator.
 `getCommitteeAssignment_unique` shows that no other committee of the epoch holds it.
-It assumes that the registry stays within its limit, and that the active validators times the committees of the epoch fit in 64 bits.
+It assumes that the active validators times the committees of the epoch fit in 64 bits.
 `getCommitteeAssignment_ne_none` shows that an active validator never gets the answer that it has no committee, under the hypotheses of `exists_mem_getBeaconCommittee`.
 The search can still fail, for an epoch after the next one or a committee without a value.
 It also fails for the epoch whose first slot plus the length of an epoch reaches 2^64.
@@ -8740,8 +8740,7 @@ From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggr
 Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
-From Gloas, the theorem also takes the registry bound of `nodup_flatten_of_distinct_committees` at that state, which gossip does not check; before Gloas the type of the state gives it.
-It takes the 64-bit bound of that theorem from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
+It takes the 64-bit bound of `nodup_flatten_of_distinct_committees` from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
 From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to a later state, when that state and the vote state follow one common state by runs.
 Each run is a `RunKept`, which keeps the committees of nearby epochs, and a `SigningContextKept` (`Consensus/Proofs/Transition/SigningContextKept.lean`), which keeps the registry keys as a prefix, the fork versions and the genesis validators root.
 Slots and whole blocks are such runs, and so is the part of a block up to the state at which it runs an attestation (`runKept_attestationsPrefix`, same file): the block runs both checks at that state.
@@ -8770,15 +8769,15 @@ There the common state is the state of the target checkpoint: the target block's
 That state is at or after the target epoch, which gives the epoch bound, but neither mix-ring bound.
 It assumes that the including block is after the start of the target epoch, and it does not need the including block in the store.
 It reads the including block's side from `Store.ForwardReachableWith.target_run_of_parent` (`Consensus/Proofs/ForkChoice/JustifiedVotes.lean`), and the vote side from `Store.ForwardReachableWith.relation_of_checkpointPrefix` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
-The two store theorems keep the gossip, registry, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`, and assume that the anchor block is not after the anchor state.
+The two store theorems keep the gossip, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`, and assume that the anchor block is not after the anchor state.
 `onChainAggregate_checks_of_gossip_of_runKept` and its two store forms take the states at one fork, so they say nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade: an upgrade changes the fork versions that the domain reads.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
 Each attester is a member of its committee, so committees that do not overlap give the condition that no validator attests in two of them.
 `nodup_flatten_of_distinct_committees` gives that condition from Electra: network aggregates that share one data, pass the committee check and name distinct committees share no attester.
-It reads the committees through `eq_of_mem_getBeaconCommittee`: two committees of one epoch that share a member have the same slot and the same index.
-It takes the bounds of that theorem: the registry is within its limit, and the count of active validators of the epoch times its committees fits 64 bits.
+It reads the committees through `eq_of_mem_beaconCommittees`: two committees of one epoch that share a member have the same slot and the same index.
+It takes the bound of that theorem: the count of active validators of the epoch times its committees fits 64 bits.
 It also takes that the target epoch of the data is the epoch of its slot, which the attestation step checks.
 `checkAttestationCommittees_of_computeOnChainAggregate` shows that, from Electra, the aggregate passes `checkAttestationCommittees` at a state.
 Its network aggregates share one data, each names one committee and passes that check at the state, and their committees differ.

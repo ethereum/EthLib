@@ -206,7 +206,7 @@ section
 
 variable {head : Root} {headState : BeaconState preset fork}
   {slot epochStart lastSlot epochEnd : Slot} {earlier later : Std.TreeSet ValidatorIndex}
-  (headStateOk : store.blockState head = .ok headState) (within : headState.RegistryWithinLimit)
+  (headStateOk : store.blockState head = .ok headState)
   (committeeRoom : headState.validators.data.size *
     (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
   -- The second read may start at the first slot of its epoch, leaving the first read empty.
@@ -215,13 +215,13 @@ variable {head : Root} {headState : BeaconState preset fork}
   (endNat : epochEnd.toNat + 1 = epochStart.toNat + preset.SLOTS_PER_EPOCH.toNat)
   (earlierOk : store.getCommitteesBetweenSlots head epochStart lastSlot = .ok earlier)
   (laterOk : store.getCommitteesBetweenSlots head slot epochEnd = .ok later)
-include headStateOk within committeeRoom startOk lastOk endNat earlierOk laterOk
+include headStateOk committeeRoom startOk lastOk endNat earlierOk laterOk
 
 /-- Each active validator belongs to exactly one of two adjacent reads of an entire epoch.
 
 Both reads and the activity test use the head state.
 
-The registry must stay within its limit and the committee products must fit in 64 bits. -/
+The committee products must fit in 64 bits. -/
 theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_active {v : ValidatorIndex}
     (active : v ∈ getActiveValidatorIndices headState (computeEpochAtSlot preset slot)) :
     v ∉ earlier ↔ v ∈ later := by
@@ -238,7 +238,7 @@ theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_active {v : ValidatorIndex}
     have endEpoch := computeEpochAtSlot_of_add_one_eq startOk endNat
     have firstEpoch := computeEpochAtSlot_computeStartSlotAtEpoch
       (UInt64.lt_iff_toNat_lt.mpr positive) startOk
-    exact not_mem_getCommitteesBetweenSlots_of_mem headStateOk within committeeRoom earlierOk
+    exact not_mem_getCommitteesBetweenSlots_of_mem headStateOk committeeRoom earlierOk
       laterOk (UInt64.lt_iff_toNat_lt.mpr (by omega)) (endEpoch.trans firstEpoch.symm)
       inEarlier inLater
 
@@ -264,7 +264,7 @@ theorem not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp {v : ValidatorInde
   have headActive :=
     mem_getActiveValidatorIndices_of_getPulledUpHeadState stateOk headStateOk epochOk near active
   rw [stateEpoch] at headActive
-  exact not_mem_iff_mem_getCommitteesBetweenSlots_of_active headStateOk within
+  exact not_mem_iff_mem_getCommitteesBetweenSlots_of_active headStateOk
     committeeRoom startOk lastOk endNat earlierOk laterOk headActive
 
 variable {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
@@ -298,7 +298,7 @@ theorem remaining_stake_bound_iff_committees_to_come
         300 * stake weight {v ∈ unslashed | v ∈ later ∧ v ∈ J} := by
   have same : ∀ v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset,
       v ∉ earlier ↔ v ∈ later := fun v member =>
-    not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp headStateOk within committeeRoom
+    not_mem_iff_mem_getCommitteesBetweenSlots_of_pulledUp headStateOk committeeRoom
       startOk lastOk endNat earlierOk laterOk stateOk slotOk stateEpoch near
       (List.mem_toFinset.mp member)
   -- Each unslashed active index is active, so the honest filters agree too.
@@ -580,7 +580,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     (first := slot) (last := epochEnd) fit headStateOk within slotOk (by omega) (by rw [endEpoch])
   -- The bound on the later committees is the bound outside the earlier ones for these reads.
   exact (Store.remaining_stake_bound_iff_committees_to_come (J := J) headStateOk
-    within committeeRoom startOk lastOk endNat participantsOk laterOk stateOk slotOk stateEpoch
+    committeeRoom startOk lastOk endNat participantsOk laterOk stateOk slotOk stateEpoch
     (near headState _ headStateOk epochOk) total margin).mpr
       (toCome state total slot epochStart epochEnd later stateOk totalOk slotOk startOk endNat
         laterOk)
