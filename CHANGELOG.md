@@ -8096,6 +8096,7 @@ Not yet released.
   `simulateBlocks_forall` asks its two hypotheses for any base block.
   A block without a slot holds the slot 0, which SLOTNUM reads (`simulateBlock_slotNumber_of_not_slot`, new); before, the slots after the first counted up from 0.
   `withoutSlot_toItem` (new) says that `withoutSlot` drops exactly the slot of a header.
+
 - `testing_buildBlockV1` builds on a block that the view holds off the canonical chain, as the source asks of any parent hash it names.
   It answered `-32602` for such a parent before; a hash that names no block of the view still gets `-32602`, now with the message "unknown parent block".
   The chain of such a parent is its state and the ancestors that the view holds, on or off the canonical chain (`sideChain` and `recentTo`, new, `Engine/Testing.lean`).
