@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two writes of validators at different positions of the registry commute, and a write of the validator that a position already holds keeps the state.
+  `putValidator_comm` and `putValidator_getElem_self` (new, `Consensus/Proofs/Mutators.lean`) state these laws.
+  `getBeaconCommittee_setEpochParticipation` (new, `Consensus/Proofs/Transition/Operations.lean`) shows that writing the participation flags of an epoch keeps each beacon committee.
+  No existing statement changes.
+
 - In Lean, from Altair and within one fork, an honest sync committee message passes the committee, subnet and signature checks of gossip at a node whose head state need not be the state that the member signed under ([#7458](https://github.com/ethereum/EthLib/pull/7458)).
   The head state can be behind after a missed slot, or on another branch.
   Runs lead to both states from one state that holds the committee of the slot and the validator, and the head state is at most one slot after the message.
