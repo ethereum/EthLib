@@ -8812,7 +8812,7 @@ The target must still be in the current or previous epoch.
 Its premises are a sufficient condition for the one step, not an equivalence.
 Among them, the shared data must meet the source check and the other data checks of the state that includes the aggregate.
 From Gloas it keeps the premise that a vote for the block of its own slot has index 0, though gossip rejects such a vote with another index.
-Gossip reads the slot of the voted block in the store, and the step reads the roots of the block state; `Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` links the two for stores built from one anchor, under its premises on that anchor.
+Gossip reads the slot of the voted block in the store, and the step reads the roots of the block state; `Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` links the two for stores built from one anchor, under its premises on that anchor, unless two of those stores hold different blocks at one root.
 Its premise that the join succeeds excludes an aggregate signature at the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
 Each attester then holds the timely target flag in the epoch of the target, when the target root matches, as `processAttestation_exists_ok` gives.
 A vote and an inclusion on two sides of an upgrade stay open, as above.

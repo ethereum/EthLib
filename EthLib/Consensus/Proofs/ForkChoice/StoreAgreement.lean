@@ -105,8 +105,8 @@ theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : Signatu
     (rightFound : second.blockStates[root]? = some right) :
     -- The states are equal, or the two stores hold different blocks at one root.
     left = right ∨
-      ∃ ancestor collision,
-        Store.findBlockCollision first second [ancestor] = some collision := by
+      ∃ collisionRoot collision,
+        Store.findBlockCollision first second [collisionRoot] = some collision := by
   -- Strong induction on the slot of the state, down the parents of the block.
   generalize height : left.slot.toNat = slot
   induction slot using Nat.strong_induction_on generalizing root left right with
