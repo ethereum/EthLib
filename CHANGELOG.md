@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the epoch transition and clearing the availability bit of the next slot's payload commute, with the same errors in both orders ([#7429](https://github.com/ethereum/EthLib/pull/7429)).
+  The spec clears before the epoch transition, when it caches the slot; some clients clear after it.
+  `processEpoch_bind_processNextPayloadAvailability` (new, `Consensus/Proofs/Transition/EpochPayloadAvailability.lean`) states it when the clearing succeeds, which it always does inside a slot step.
+  `processEpochIfLastSlot_bind_processNextPayloadAvailability` (new, same file) gives the same with the epoch transition run only at the last slot of an epoch.
+  `processEpoch_executionPayloadAvailability_update` (new, same file) shows that the epoch transition neither reads nor writes these bits, and `processEpoch_slot` (new, same file) that it keeps the slot.
+  No existing statement changes.
+
 - In Lean, `accountRangeOfState_accounts` (new, `Execution/Proofs/Network/SnapServing.lean`) gives the cut at the byte limit of an AccountRange reply when the node has the state ([#7413](https://github.com/ethereum/EthLib/pull/7413)).
   A reply below the limit sends every wanted account (`accountsUpToBytes_eq_self_of_sum_lt`, new, same file).
   Only the last account can bring it to a positive limit (`accountsUpToBytes_dropLast_sum_lt`, new, same file).
