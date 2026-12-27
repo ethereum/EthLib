@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1504 | 102 |
-| altair | 1524 | 104 |
-| bellatrix | 1533 | 104 |
-| shapella | 1544 | 104 |
-| dencun | 1556 | 104 |
-| pectra | 1583 | 104 |
-| fusaka | 1590 | 104 |
-| glamsterdam | 1704 | 113 |
+| phase0 | 1505 | 102 |
+| altair | 1525 | 104 |
+| bellatrix | 1534 | 104 |
+| shapella | 1545 | 104 |
+| dencun | 1557 | 104 |
+| pectra | 1584 | 104 |
+| fusaka | 1591 | 104 |
+| glamsterdam | 1705 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -6077,6 +6077,13 @@ The lookup stands for the blocks that the node would serve, so the rule that cli
 `lookup_eq_some_of_mem_serveBlocksByHead` shows that each served block is held under its root, and `windowStart_le_slot_of_mem_serveBlocksByHead` that it lies in the epochs of block requests.
 `head?_serveBlocksByHead_eq_some_of_lookup` draws the rule that clients MUST answer with at least one block when they hold the block at the requested root: that block comes first when it lies in the epochs and the count is positive.
 `slot_lt_windowStart_of_length_serveBlocksByHead_lt` shows that an answer shorter than its budget, whose last block has a held parent below it, stopped because that parent lies below the epochs.
+
+A client can ask next for the parent of the last block it received.
+A fresh request gives no child slot, so EthLib omits that comparison for the first block.
+`serveBlocksByHead_append_iff` compares the two answers with one walk from the original root, for the same lookup and window.
+The walk uses the sum of the two counts after the node caps each one.
+It gives the two answers in order exactly when the second is empty or its first slot is below the last slot of the first.
+The sum can exceed the limit of one request.
 
 ### Serving payload envelopes by range
 

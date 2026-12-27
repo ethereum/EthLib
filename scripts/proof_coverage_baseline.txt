@@ -8145,6 +8145,14 @@ touched dencun EthLib.Consensus.blockToLightClientHeader
 touched pectra EthLib.Consensus.blockToLightClientHeader
 touched fusaka EthLib.Consensus.blockToLightClientHeader
 touched glamsterdam EthLib.Consensus.blockToLightClientHeader
+touched phase0 EthLib.Consensus.blocksByHeadFrom
+touched altair EthLib.Consensus.blocksByHeadFrom
+touched bellatrix EthLib.Consensus.blocksByHeadFrom
+touched shapella EthLib.Consensus.blocksByHeadFrom
+touched dencun EthLib.Consensus.blocksByHeadFrom
+touched pectra EthLib.Consensus.blocksByHeadFrom
+touched fusaka EthLib.Consensus.blocksByHeadFrom
+touched glamsterdam EthLib.Consensus.blocksByHeadFrom
 touched phase0 EthLib.Consensus.blsAggregateSignatures
 touched altair EthLib.Consensus.blsAggregateSignatures
 touched bellatrix EthLib.Consensus.blsAggregateSignatures
