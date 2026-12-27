@@ -14,6 +14,7 @@ Not yet released.
   On either side, a gas limit before London counts double, as in the upper bound of `ChainRun.gasLimit_lt`.
   `lt_mul_london_of_checkGasLimitAcross` (new, `Execution/Proofs/Fees/GasLimit.lean`) gives the bound for one block, beside its upper twin `mul_lt_london_of_checkGasLimitAcross`.
   No public statement changes.
+
 - In Lean, at one fork before Gloas, a proposer that re-orgs the head by `Store.getProposerHead` has its own timely block as the head of its store ([#7439](https://github.com/ethereum/EthLib/pull/7439)).
   `Store.ForwardReachableWith.getHead_eq_of_getProposerHead` (new, `Consensus/Proofs/ForkChoice/ProposerHeadReorg.lean`) proves it for a store that the handlers build, when no block holds the boost.
   It covers both cases of the rule, a late head and a head whose proposer equivocated.
