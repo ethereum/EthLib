@@ -193,12 +193,12 @@ private theorem exists_wanted {stored : List (RangeEntry Item)}
     rw [joined, noneWanted.1, noneWanted.2.resolve_left Nat.one_ne_zero, List.append_nil]
 
 /-- A reply below the byte limit sends every wanted account. -/
-theorem accountsUpToBytes_eq_self_of_sum_lt {xs : List (RangeEntry Item)} {limit : Nat}
+theorem accountsUpToBytes_eq_self_of_sum_lt {accounts : List (RangeEntry Item)} {limit : Nat}
     -- The accounts of the reply have fewer bytes than the limit.
-    (small : ((accountsUpToBytes limit xs).map accountEntryBytes).sum < limit) :
+    (small : ((accountsUpToBytes limit accounts).map accountEntryBytes).sum < limit) :
     -- The reply holds every wanted account.
-    accountsUpToBytes limit xs = xs := by
-  induction xs generalizing limit with
+    accountsUpToBytes limit accounts = accounts := by
+  induction accounts generalizing limit with
   | nil => rfl
   | cons e es ih =>
     rw [accountsUpToBytes] at small ⊢
@@ -210,12 +210,12 @@ theorem accountsUpToBytes_eq_self_of_sum_lt {xs : List (RangeEntry Item)} {limit
     exact congrArg (e :: ·) (ih (limit := limit - accountEntryBytes e) (by omega))
 
 /-- Only the last account can bring the reply to a positive limit. -/
-theorem accountsUpToBytes_dropLast_sum_lt {xs : List (RangeEntry Item)} {limit : Nat}
-    -- At zero the reply still holds one account.
+theorem accountsUpToBytes_dropLast_sum_lt {accounts : List (RangeEntry Item)} {limit : Nat}
+    -- The limit is not zero, since at zero the reply still holds one account.
     (positive : 0 < limit) :
     -- The accounts before the last one have fewer bytes than the limit.
-    ((accountsUpToBytes limit xs).dropLast.map accountEntryBytes).sum < limit := by
-  induction xs generalizing limit with
+    ((accountsUpToBytes limit accounts).dropLast.map accountEntryBytes).sum < limit := by
+  induction accounts generalizing limit with
   | nil => simpa [accountsUpToBytes] using positive
   | cons e es ih =>
     rw [accountsUpToBytes]
@@ -233,9 +233,9 @@ theorem accountsUpToBytes_dropLast_sum_lt {xs : List (RangeEntry Item)} {limit :
         omega
 
 /-- Even a zero limit keeps the first wanted account, if any. -/
-theorem accountsUpToBytes_zero (xs : List (RangeEntry Item)) :
-    accountsUpToBytes 0 xs = xs.take 1 := by
-  cases xs <;> simp [accountsUpToBytes]
+theorem accountsUpToBytes_zero (accounts : List (RangeEntry Item)) :
+    accountsUpToBytes 0 accounts = accounts.take 1 := by
+  cases accounts <;> simp [accountsUpToBytes]
 
 /-- A node with the requested state cuts the wanted accounts at the byte limit. -/
 theorem accountRangeOfState_accounts {state : State} {root start limit : Hash32}
