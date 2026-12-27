@@ -194,7 +194,7 @@ Not yet released.
 
 - In Lean, a bound on a fee history reward can be checked in transaction order ([#7442](https://github.com/ethereum/EthLib/pull/7442)).
   `BlockRecord.getElem_rewards_le_iff` (new, `Execution/Proofs/Rpc/Fees.lean`) uses the gas of transactions whose tips are at most the bound.
-  It requires at least one transaction paired with a receipt and covers thresholds of zero or above the total gas.
+  It also covers a block without transactions, a threshold of zero and a threshold above the total gas.
   No public statement changes.
 
 - In Lean, a top-level EIP-2935 read without authorizations, from the state before a transaction of an accepted block, agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
