@@ -62,6 +62,10 @@ Not yet released.
   `shares_makeClientHello` and `serverFlight_negotiated` (new, same file) and `readMessage_emit`, `serverHello_fields` and `clientServerHello_negotiated` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) give the facts of each step.
   No existing statement changes.
 
+- In Lean, `catchUp_count_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) gives the number of blocks applied from an accepted reply by the serving rule ([#7427](https://github.com/ethereum/EthLib/pull/7427)).
+  It is the smaller of the reply length and the position of the first unavailable list in the request.
+  An available list must differ from the marker for a missing list.
+
 - In Lean, five steps of the epoch transition change only their own fields of the state, and a frame lemma now states this for each ([#7406](https://github.com/ethereum/EthLib/pull/7406)).
   They are `processHistoricalRootsUpdate_frame` before Capella, `processHistoricalSummariesUpdate_frame` from Capella, `processSyncCommitteeUpdates_frame` from Altair, `processProposerLookahead_frame` from Fulu and `processPtcWindow_frame` from Gloas (new, `Consensus/Proofs/Transition/EpochUpdates.lean`).
   21 proofs rewrite with them in place of unfolding the steps or splitting their cases, and 5 more with frame lemmas that existed.
