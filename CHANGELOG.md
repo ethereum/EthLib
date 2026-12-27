@@ -7527,6 +7527,9 @@ Not yet released.
   `verifyBackfilledExecutionPayloadEnvelopeSignature` (new, `Consensus/ReqResp/EnvelopeServing.lean`) checks the signature separately for a self-build or a builder whose deposit predates the block epoch (`verifyBackfilledExecutionPayloadEnvelopeSignature_ok_iff`, new, same proof file).
   A passing envelope gives the response fields that its block fixes, and its payload belongs to a chain that holds the block and the next block (`ofBlock_eq_ok_ofSigned_of_verifyBackfilledExecutionPayloadEnvelope` and `mem_chainPayloads_of_verifyBackfilledExecutionPayloadEnvelope`, new, same proof file).
 
+- In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes reply against the nodes a peer can read.
+  Every such answer passes the requester's count check (`trieNodesAnswer_of_servesTrieNodes`, new, `Execution/Proofs/Network/Snap.lean`).
+
 - In Lean, `accountRangeOfState` (new, `Execution/Network/SnapServing.lean`) builds the answer of a node to GetAccountRange (0x00) of snap.md from a state: the accounts and the proof ([#7336](https://github.com/ethereum/EthLib/pull/7336)).
   At every fork, for a state with a root, the answer follows the rule `servesAccountRange` (`servesAccountRange_accountRangeOfState`, new, `Execution/Proofs/Network/SnapServing.lean`).
   The function answers every request from such a state (`accountRangeOfState_ok`, new, same file).

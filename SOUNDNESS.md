@@ -5728,6 +5728,14 @@ The source leaves these points open, and the check takes one reading of each.
   The check takes the account hash, plain 32 bytes, since a storage trie is found by the hash of its account, and rejects any other length.
 - An empty path is an error, since it is no compact encoding; the root of a trie has the compact path `0x00`.
 
+On the serving side, `servesTrieNodes` (`Execution/Network/Snap.lean`) uses the peer's lookups at the requested state root.
+As [GetTrieNodes](https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06) expects, the caller requests existing nodes.
+For an available account the caller supplies a lookup of its storage nodes at those paths.
+Without the state or any one requested account path, only an empty answer passes (`servesTrieNodes_none`, `servesTrieNodes_missing`, `Execution/Proofs/Network/Snap.lean`).
+Otherwise the peer returns a prefix in request order, with at least one node if any were requested.
+Each such answer passes the count check (`trieNodesAnswer_of_servesTrieNodes`, same file).
+This does not check the bytes of the nodes against the root.
+
 `checkCellsResponse_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`) states that a Cells answer of eth/72 passes exactly when it repeats the request ID and its cells pass `checkCells` (`Execution/Network/Cells.lean`).
 That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15).
 `checkCells_eq_ok_iff` (`Execution/Proofs/Network/Cells.lean`) states the rules of those cells.
