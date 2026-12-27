@@ -9,12 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, after a fast confirmation call stores a block of an epoch before its own, a justified checkpoint of the call's epoch descends from that block ([#7405](https://github.com/ethereum/EthLib/pull/7405), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+- In Lean, after a fast confirmation call stores a block of an epoch before its own, the justified checkpoint of the call's epoch in each up-to-date honest store descends from that block ([#7405](https://github.com/ethereum/EthLib/pull/7405), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `Execution.justified_descends_of_run` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states it for consecutive calls of one honest validator within one fork.
-  It covers each up-to-date honest store by the limit, up to the alternatives of the call invariant, and assumes no coverage of honest heads.
+  It covers each up-to-date honest store by the limit, unless two honest stores collide or one of the four kinds of evidence of the call invariant holds.
+  It assumes no coverage of honest heads.
   It takes the other premises of `Execution.callInvariant_of_run`, except the positive slot duration.
   `Execution.justified_descends_of_noConflictingCheckpoint` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointConsistency.lean`) gives the step for one call that passes the no-conflict test.
-  It takes any root on the caller's head chain, at or before the target epoch's first slot, that up-to-date honest heads descend from until the receiver's event.
+  It takes any root on the caller's head chain at or before the target epoch's first slot.
+  Up-to-date honest heads must descend from that root from the call until just before the receiver's event.
   `Store.Reachable.checkpoint_held` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) gives the block of each of a store's four checkpoints, and `Store.Reachable.finalized_known` now reads it.
   No existing public statement changes.
 

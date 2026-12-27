@@ -356,7 +356,7 @@ private def JustifiedAbove (limit : ℕ) (u : ValidatorIndex) (n : ℕ) (root : 
       ((e.world k).state w).isAncestor
         { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true
 
-/-- A root that is some finalized root of the caller is below each justified checkpoint. -/
+/-- A finalized root of the caller, of an epoch at most the call's, is below its justified ones. -/
 private theorem justifiedAbove_of_finalized {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
     -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -381,7 +381,7 @@ private theorem justifiedAbove_of_finalized {Δ : ℕ} {anchor : Store preset fo
   obtain ⟨-, -, -, -, -, above⟩ := Store.isAncestor_of_getCheckpointBlock read
   exact above
 
-/-- At an epoch's first slot, a root covered from the call is below each justified checkpoint. -/
+/-- At an epoch's first slot, a root covered from the call is below the epoch's justified ones. -/
 private theorem justifiedAbove_of_first_slot {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
     -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -439,7 +439,9 @@ private theorem justifiedAbove_of_first_slot {Δ : ℕ} {anchor : Store preset f
     receiver rfl justifiedKnown rootLe honest duty target (by omega) high).resolve_right
     (e.not_honestCollision_of_agree good.blocks)
 
-/-- A root that a call walked to is below each justified checkpoint of the call's epoch. -/
+/-- A root that a call walked to is below each justified checkpoint of the call's epoch.
+
+Otherwise two honest stores give cross-store justified evidence. -/
 private theorem walk_justifiedAbove {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
     -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -1512,7 +1514,7 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
       delay forkWindow bounded maxLookahead band withdrawDelay caps activation
   exact .inl ⟨ctx, agree, finality, blocks, quorum⟩
 
-/-- By induction, each call keeps both facts of `callInvariant_step`, or evidence holds. -/
+/-- By induction, each call keeps the call invariant and the justified bound, or evidence holds. -/
 private theorem Execution.callFacts_of_ctx [DecidablePred (· ∈ J)] {Δ : ℕ}
     -- The anchor store, the limit, the horizon, the anchor epoch, `pre`, the caller and its events.
     {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}

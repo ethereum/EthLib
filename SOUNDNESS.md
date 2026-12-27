@@ -7781,10 +7781,12 @@ The maximum seed lookahead is at least three epochs, an epoch has more than one 
 `Execution.justified_descends_of_noConflictingCheckpoint` in `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointConsistency.lean` proves ancestry rather than target equality, under a different coverage premise.
 It takes a root on the caller's head chain, at or before the first slot of the target epoch.
 Up-to-date honest heads must descend from that root from the call until just before the receiver's event.
+When the receiver's event is after the start of the next epoch, this coverage is longer than Lemma 42 of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4) needs.
 If both events are by the limit, an up-to-date honest receiver's justified checkpoint of the target epoch descends from the root.
-The alternatives are the same two.
-It takes the other premises of the equality theorem, except that the slot duration is positive, which the call's slot read implies.
-This is the counting step of Lemma 42 of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4).
+Otherwise two honest stores collide on a block or give cross-store justified evidence, as for the equality theorem.
+In place of the origin, the next epoch's first slot and their coverage, it takes the root and its coverage.
+It keeps the other premises of the equality theorem except the positive slot duration, which the call's slot read implies.
+This is the counting step of that lemma.
 
 `Execution.justified_descends_of_run` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` assumes no coverage of honest heads.
 It takes the premises of `Execution.callInvariant_of_run`, except the positive slot duration, for consecutive calls of the rule by one honest validator.

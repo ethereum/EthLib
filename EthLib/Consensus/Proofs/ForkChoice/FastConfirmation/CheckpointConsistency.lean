@@ -1273,7 +1273,7 @@ theorem Execution.justified_descends_of_noConflictingCheckpoint
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     -- Through the limit, held block states are before the next scheduled fork.
     (early : HeldStatesBeforeUpgrade (e := e) time)
-    -- An honest set of a call's voters pins the justified checkpoints of its epoch.
+    -- Through the limit, honest voters of a call pin the justified checkpoints of its epoch.
     (pins : JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch margin 0 time)
     {u w : ValidatorIndex}
     -- The caller `u`, at event `n`, is honest.
