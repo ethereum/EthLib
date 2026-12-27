@@ -16,6 +16,12 @@ Not yet released.
   `processEpoch_executionPayloadAvailability_update` (new, same file) shows that the epoch transition neither reads nor writes these bits, and `processEpoch_slot` (new, same file) that it keeps the slot.
   No existing statement changes.
 
+- In Lean, an answer by the rule of GetBlockAccessLists keeps its entries up to its end or the first absent list ([#7427](https://github.com/ethereum/EthLib/pull/7427)).
+  `length_listsBeforeGap_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) counts them, and `catchUp` moves over that many blocks (`catchUp_count_of_servesAccessLists`, new, same file).
+  The number is the smaller of the answer length and the number of requested blocks before the first unavailable list.
+  Both theorems assume that no available list of a requested block is the empty string itself.
+  No existing statement changes.
+
 - In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
   Take a matching root and every account present.
   The reply reaches it exactly when the earlier ranges are all empty or their slots spend fewer bytes than the limit.
@@ -66,10 +72,6 @@ Not yet released.
   It rests on `sharedSecret_agree_of_localShares` (new, same file): the configured shares of one group give both sides the same accepted X25519 or P-256 secret, with no assumption that the secrets agree.
   `shares_makeClientHello` and `serverFlight_negotiated` (new, same file) and `readMessage_emit`, `serverHello_fields` and `clientServerHello_negotiated` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) give the facts of each step.
   No existing statement changes.
-
-- In Lean, `catchUp_count_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) gives the number of blocks applied from an accepted reply by the serving rule ([#7427](https://github.com/ethereum/EthLib/pull/7427)).
-  It is the smaller of the reply length and the position of the first unavailable list in the request.
-  An available list must differ from the marker for a missing list.
 
 - In Lean, five steps of the epoch transition change only their own fields of the state, and a frame lemma now states this for each ([#7406](https://github.com/ethereum/EthLib/pull/7406)).
   They are `processHistoricalRootsUpdate_frame` before Capella, `processHistoricalSummariesUpdate_frame` from Capella, `processSyncCommitteeUpdates_frame` from Altair, `processProposerLookahead_frame` from Fulu and `processPtcWindow_frame` from Gloas (new, `Consensus/Proofs/Transition/EpochUpdates.lean`).
