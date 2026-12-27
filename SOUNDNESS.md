@@ -8650,9 +8650,9 @@ From Altair, two theorems take two runs of slots and blocks from one state, to t
 `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts a message on a subnet of its member exactly when no valid one of the member was seen before for the slot and the subnet, and the clock is in the slot.
 `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs` (`Consensus/Proofs/HonestContributionSignatures.lean`) shows the same for a contribution and proof.
 There the selection of the aggregator, the aggregator seen before and the bits of the contributions seen before stay conditions.
-It keeps the premises of `validateContributionAndProof_eq_accept_of_getContributionAndProof` on the sum of the secret keys.
+It keeps the premise of `validateContributionAndProof_eq_accept_of_getContributionAndProof` on the sum of the secret keys.
 Only a message at the slot of the duty and on the block root, from a validator that the state of the duty holds, must be signed under that state.
-The contribution theorem derives the signing root from that signature.
+The contribution theorem does not assume that the domain and the signing root compute, since they always have a value.
 The subnets are those that the member or the aggregator computes under the state of the duty.
 The common state must hold the committee that signs in the slot, so it is in the sync committee period of the next slot or in the period before.
 The common state must also hold the validator in its registry, and the head state must be at most one slot after the duty.

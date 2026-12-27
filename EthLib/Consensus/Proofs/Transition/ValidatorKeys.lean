@@ -255,17 +255,17 @@ theorem validatorKeys_prefix_and_distinct_of_chainSteps {first last : ForkedBeac
     exact ⟨more.1.trans kept, distinct ∘ more.2⟩
 
 /-- Along a chain, a registered validator keeps its public key at its index. -/
-theorem exists_getValidator_of_chainSteps {first last : ForkedBeaconState preset}
+theorem getValidator_pubkey_of_chainSteps {first last : ForkedBeaconState preset}
     -- A chain of steps from `first` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
     {index : ValidatorIndex} {validator : Validator}
     -- The validator is in the registry of `first`.
     (found : getValidator first.state index = .ok validator) :
     -- The registry of `last` holds a validator with the same key at the index.
-    ∃ kept, getValidator last.state index = .ok kept ∧ kept.pubkey = validator.pubkey := by
+    (·.pubkey) <$> getValidator last.state index = .ok validator.pubkey := by
   obtain ⟨kept, keptFound, same⟩ := validators_getElem?_of_validatorKeys_prefix
     (validatorKeys_prefix_and_distinct_of_chainSteps steps).1 (getValidator_eq_ok_iff.mp found)
-  exact ⟨kept, getValidator_eq_ok_iff.mpr keptFound, same⟩
+  rw [getValidator_eq_ok_iff.mpr keptFound, map_ok, same]
 
 /-- Along a chain from genesis, the keys of the validators stay a prefix and stay distinct. -/
 theorem validatorKeys_prefix_and_distinct_of_genesis_chainSteps

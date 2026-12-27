@@ -116,7 +116,8 @@ theorem Run.computeSubnetsForSyncCommittee_eq {common later : ForkedBeaconState 
   obtain ⟨committee, held⟩ := Option.isSome_iff_exists.mp known
   obtain ⟨kept, keptHeld, same⟩ := Option.map_eq_some_iff.mp
     (run.syncCommitteeAtSlot_map_pubkeys (altair := altair) held atMostOneSlotAfter)
-  obtain ⟨after, afterFound, key⟩ := exists_getValidator_of_chainSteps run.chainSteps found
+  obtain ⟨after, afterFound, key⟩ :=
+    map_ok_iff.mp (getValidator_pubkey_of_chainSteps run.chainSteps found)
   rw [computeSubnetsForSyncCommittee_of_seat held found,
     computeSubnetsForSyncCommittee_of_seat keptHeld afterFound]
   simp only [syncSubnetsOfPubkey, same, key]
@@ -182,7 +183,7 @@ theorem validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_run
     (toHead.syncCommitteeAtSlot_map_pubkeys (commonAltair := altair) (altair := altair) held
       atMostOneSlotAfter)
   obtain ⟨member, memberFound, memberKey⟩ :=
-    exists_getValidator_of_chainSteps toHead.chainSteps found
+    map_ok_iff.mp (getValidator_pubkey_of_chainSteps toHead.chainSteps found)
   have seated : subnetId ∈ syncSubnetsOfPubkey kept member.pubkey := by
     simpa only [syncSubnetsOfPubkey, sameKeys, memberKey] using onSubnet
   -- The message names the slot, the root and the validator, and its signature holds under `head`.

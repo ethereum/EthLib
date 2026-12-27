@@ -16,9 +16,9 @@ Not yet released.
   `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs` (new, `Consensus/Proofs/HonestContributionSignatures.lean`) states the same for a contribution and proof, where the selection, the aggregator seen before and the bits seen before stay conditions.
   It keeps the premise that the secret keys of the set seats do not sum to zero.
   `Run.syncCommitteeAtSlot_map_pubkeys` and `Run.computeSubnetsForSyncCommittee_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) show that a run keeps the committee keys and the subnets of a validator for a slot, also across upgrades.
-  The run starts from a state that holds the committee of the slot and the validator, and ends at most one slot after the slot.
+  The run starts from a state that holds the committee of the slot (and, for the subnets, the validator), and ends at most one slot after the slot.
   `mem_syncSubcommitteePubkeys_of_subnet` and `syncSubcommitteePubkeys_length` (new, `Consensus/Proofs/Gossip/SyncCommittee.lean`) show that a key with a seat on the subnet of a subcommittee is a key of that subcommittee, and that a slice has one key per seat.
-  The proofs also use `exists_getValidator_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`), `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`), `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) and `SigningContextKept.signAtEpoch_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`).
+  The proofs also use `getValidator_pubkey_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`), `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`), `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) and `SigningContextKept.signAtEpoch_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`).
   No existing statement changes.
 
 - In Lean, from Gloas, the state checks of a forkchoice update give no error to the update that a proposer prepares from its own store ([#7454](https://github.com/ethereum/EthLib/pull/7454)).

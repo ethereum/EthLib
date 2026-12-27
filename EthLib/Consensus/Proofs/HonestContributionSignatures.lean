@@ -502,13 +502,13 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     rw [sameIndex, getSyncSubcommitteePubkeys_eq inRange, slice]
   -- The subcommittee is a subnet of a seat of the key of the aggregator in the committee.
   obtain ⟨dutyMember, dutyFound, dutyKey⟩ :=
-    exists_getValidator_of_chainSteps toDuty.chainSteps found
+    map_ok_iff.mp (getValidator_pubkey_of_chainSteps toDuty.chainSteps found)
   rw [computeSubnetsForSyncCommittee_of_seat seats dutyFound, Except.ok.injEq, dutyKey]
     at subnetsRead
   rw [← subnetsRead, List.mem_mergeSort] at onSubnet
   -- The head state holds the key of the aggregator, which has a seat of the slice.
   obtain ⟨member, memberFound, memberKey⟩ :=
-    exists_getValidator_of_chainSteps toHead.chainSteps found
+    map_ok_iff.mp (getValidator_pubkey_of_chainSteps toHead.chainSteps found)
   have seated : member.pubkey ∈ syncSubcommitteePubkeys committee subcommitteeIndex.toNat := by
     rw [memberKey]
     exact mem_syncSubcommitteePubkeys_of_subnet inRange (fun empty => nonzero (by simp [empty]))
