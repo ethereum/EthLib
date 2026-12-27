@@ -56,6 +56,7 @@ Not yet released.
   `length_listsBeforeGap_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) counts them, and `catchUp` moves over that many blocks (`catchUp_count_of_servesAccessLists`, new, same file).
   The number is the smaller of the answer length and the number of requested blocks before the first unavailable list.
   Both theorems assume that no available list of a requested block is the empty string itself.
+  No existing statement changes.
 
 - In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
   Take a matching root and every account present.
