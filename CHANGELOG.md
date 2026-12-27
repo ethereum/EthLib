@@ -14,12 +14,7 @@ Not yet released.
   It models each side reading the other's bytes unchanged, and does not cover the application traffic secrets, the second ClientHello or a completion.
   `keySchedule_handshake_fields_eq` (new, `Networking/Proofs/Quic/Tls.lean`) shows that the handshake, main and handshake traffic secrets do not depend on the transcript through server Finished.
   Four helper lemmas of `Networking/Proofs/Quic/Tls/Handshake.lean` become public: the transcript of a sent or received message other than a retry, a saved value, and a negotiation.
-  The transcript lemmas for a sent or received message other than a retry are now public (`Networking/Proofs/Quic/Tls/Handshake.lean`).
-- In Lean, after fresh starts and accepted steps that pass unchanged bytes, `handshake_agree_of_start` proves agreement through the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
-  Both endpoints save the same suite, group, ECDHE secret, hello transcript and three handshake secret fields.
-  Its retry branch keeps both negotiated states empty, and it covers no second ClientHello or later completion.
-  It does not equate whole `secrets` values because the server has passed `serverBoundary` and stores a longer transcript.
-  `negotiated_agree_of_start` keeps its statement and is now a corollary of this stronger theorem.
+
 - In Lean, the signing root that a remote signer computes for a voluntary exit is the root that the chain checks, also on another branch or at another compatible fork ([#7417](https://github.com/ethereum/EthLib/pull/7417)).
   Runs from the state after the upgrades due at one genesis of deposits must reach both states, and the forks must start in order.
   The states are at one fork, or both from Deneb on, or both from Capella on for an exit epoch from Capella on.
