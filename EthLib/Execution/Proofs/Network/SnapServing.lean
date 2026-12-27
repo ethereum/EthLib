@@ -844,11 +844,11 @@ theorem storageRangesOfState_flatten {state : State} {root start : Hash32}
           List.flatten_nil, List.append_nil]
         exact splitStorageRanges_flatten cut
 
-/-- The split reaches the final account exactly when the earlier ranges leave room. -/
+/-- The split reaches the final range exactly when the earlier ranges leave room. -/
 private theorem splitStorageRanges_length_iff (bytes : Nat) (range : Slots) (rest : List Slots) :
-    -- All earlier ranges go out whole.
+    -- The split reaches the final range.
     (splitStorageRanges bytes range rest).1.length = rest.length ↔
-      -- Empty ranges never consume the last byte, even at zero.
+      -- The earlier ranges hold no slot, or their slots cost fewer bytes than the limit.
       let front := (range :: rest).dropLast.flatten
       front = [] ∨ (front.map fun e => 32 + e.data.size).sum < bytes := by
   induction rest generalizing bytes range with
@@ -885,7 +885,7 @@ theorem storageRangesOfState_length_eq_iff {state : State} {root start : Hash32}
       some wanted)
     -- The node sends these ranges.
     (answer : storageRangesOfState state root accounts start bytes = .ok (sent, proof)) :
-    -- The last range can be partial.
+    -- The reply has a range for every requested account, the last possibly partial.
     sent.length = wanted.length ↔
       -- All ranges before the last are empty.
       wanted.dropLast.flatten = [] ∨
@@ -923,7 +923,7 @@ theorem storageRangesOfState_length_eq_iff {state : State} {root start : Hash32}
         simpa only [cut, List.length_append, List.length_cons, List.length_nil,
           Nat.succ.injEq] using splitStorageRanges_length_iff bytes range rest
 
-/-- A complete StorageRanges reply must reach every account and keep every wanted slot. -/
+/-- Exactly when a StorageRanges reply holds every wanted range, empty ones included. -/
 theorem storageRangesOfState_eq_wanted_iff {state : State} {root start : Hash32}
     {accounts : List Hash32} {bytes : Nat} {wanted sent : List (List (RangeEntry ByteArray))}
     {proof : List ByteArray}
