@@ -869,20 +869,14 @@ theorem observed_epoch_le_justified
   have read := reads older
   have reachedM := (ctx.forward m).reachable
   have nBound : (e.world n).time ≤ limit := by omega
-  have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound
   obtain ⟨boundary, finalBlock, boundaryOk, finalFound, finalLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock read
   have aboveAnchor : anchorBlock.slot ≤ boundary :=
     UInt64.le_trans ((ctx.forward n).reachable.anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
       finalFound) finalLe
-  have known : ∃ block, ((e.world m).state u).blocks[
-      ((e.world m).state u).unrealizedJustifiedCheckpoint.root]? = some block := by
-    rcases reachedM.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
-        ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
-        (by simp) with ⟨-, -, held⟩ | ⟨-, held⟩ | zero
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact absurd zero notZero
+  have known := reachedM.checkpoint_held ctx.sound (UInt64.le_of_eq ctx.anchorSlot) ctx.positive
+    ctx.window (Execution.anchor_stateRoot_nonzero ctx.anchored ctx.start ctx.roots ctx.caller
+      mBound) (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint) (by simp)
   exact Store.getCheckpointBlock_of_same_blocks reachedM
     (fun r left right one two => agree u ctx.caller u ctx.caller n m nBound mBound r left right
       one two) boundaryOk aboveAnchor known read
@@ -948,20 +942,15 @@ theorem observed_epoch_le_justified_of_finality
   have read := finality w receiver u ctx.caller k m bounded mBound _ (.inr rfl)
     (UInt64.le_of_lt older)
   -- The call's store holds the earlier store's blocks, so it reads the same.
-  have notZero := anchorState_hash_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound
   obtain ⟨boundary, finalBlock, boundaryOk, finalFound, finalLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock read
   have aboveAnchor : anchorBlock.slot ≤ boundary :=
     UInt64.le_trans ((ctx.forward m).reachable.anchorSlot_le (UInt64.le_of_eq ctx.anchorSlot)
       finalFound) finalLe
-  obtain ⟨block, held⟩ : ∃ block, ((e.world m).state u).blocks[
-      ((e.world m).state u).unrealizedJustifiedCheckpoint.root]? = some block := by
-    rcases (ctx.forward m).reachable.checkpoints_known ctx.sound (UInt64.le_of_eq ctx.anchorSlot)
-        ctx.positive ctx.window (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint)
-        (by simp) with ⟨-, -, held⟩ | ⟨-, held⟩ | zero
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact Option.isSome_iff_exists.mp (by rwa [← Std.TreeMap.contains_eq_isSome_getElem?])
-    · exact absurd zero notZero
+  obtain ⟨block, held⟩ := (ctx.forward m).reachable.checkpoint_held ctx.sound
+    (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.window
+    (Execution.anchor_stateRoot_nonzero ctx.anchored ctx.start ctx.roots ctx.caller mBound)
+    (checkpoint := ((e.world m).state u).unrealizedJustifiedCheckpoint) (by simp)
   exact Store.getCheckpointBlock_of_same_blocks (ctx.forward n).reachable
     (fun r left right one two => agree u ctx.caller u ctx.caller m n mBound nBound r left right
       one two) boundaryOk aboveAnchor ⟨block, e.blocks_of_le before.le held⟩ read
@@ -1641,6 +1630,29 @@ private theorem source_within
 
 /-! ## The walk of a call -/
 
+/-- Each call is of an epoch after the anchor's. -/
+theorem anchorStateEpoch_lt_call {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
+    {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
+    {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    {i n : ℕ} {slot : Slot}
+    -- The call of index `i` is at event `n`.
+    (event : events[i]? = some n)
+    -- The caller reads the current slot `slot` there.
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) :
+    -- The anchor state's epoch is before the epoch of that slot.
+    getCurrentEpoch anchorState < computeEpochAtSlot preset slot := by
+  obtain ⟨slot', -, slotOk', index, -, -⟩ := ctx.atSlots i n event
+  obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
+  have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
+  simp only [computeEpochAtSlot, UInt64.toNat_div] at before
+  apply UInt64.lt_iff_toNat_lt.mpr
+  simp only [computeEpochAtSlot, UInt64.toNat_div]
+  exact before.trans_le (Nat.div_le_div_right (by omega))
+
 /-- The checkpoint inputs of a call that confirms a walked root. -/
 theorem walk_inputs [DecidablePred (· ∈ J)]
     -- The delay, the anchor's store, the limit, the horizon and the anchor's justified epoch.
@@ -1739,8 +1751,7 @@ theorem walk_inputs [DecidablePred (· ∈ J)]
       simp only [computeEpochAtSlot, UInt64.toNat_div]
       exact Nat.div_le_div_right (by omega)
     have two := UInt64.le_iff_toNat_le.mp ctx.confirmationEpoch
-    have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
-    refine ⟨UInt64.lt_iff_toNat_lt.mpr ?_, UInt64.lt_iff_toNat_lt.mpr (by omega)⟩
+    refine ⟨UInt64.lt_iff_toNat_lt.mpr ?_, anchorStateEpoch_lt_call ctx calls.1 slotOk⟩
     simp only [GENESIS_EPOCH, UInt64.toNat_add, UInt64.toNat_zero, UInt64.toNat_one] at two ⊢
     simp only [UInt64.toNat_ofNat] at two
     omega

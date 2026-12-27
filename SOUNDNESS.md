@@ -7778,8 +7778,28 @@ The pin guard holds and the horizon precedes the next scheduled fork.
 The balance increment is positive and within the upward band, and the balance caps are ordered and increment-aligned.
 The maximum seed lookahead is at least three epochs, an epoch has more than one slot, and the preset meets the pin's drift bounds.
 
+`Execution.justified_descends_of_noConflictingCheckpoint` in `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointConsistency.lean` proves ancestry rather than target equality, under a different coverage premise.
+It takes a root on the caller's head chain, at or before the first slot of the target epoch.
+Up-to-date honest heads must descend from that root from the call until just before the receiver's event.
+When the receiver's event is after the start of the next epoch, this coverage is longer than Lemma 42 of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4) needs.
+If both events are by the limit, an up-to-date honest receiver's justified checkpoint of the target epoch descends from the root.
+Otherwise two honest stores collide on a block or give cross-store justified evidence, as for the equality theorem.
+In place of the origin, the next epoch's first slot and their coverage, it takes the root and its coverage.
+It keeps the other premises of the equality theorem except the positive slot duration, which the call's slot read implies.
+This is the counting step of that lemma.
+
+`Execution.justified_descends_of_run` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` assumes no coverage of honest heads.
+It takes the premises of `Execution.callInvariant_of_run`, except the positive slot duration, for consecutive calls of the rule by one honest validator.
+The calls and the receivers are in one fork; the run from genesis to the anchor can cross forks.
+Take a call by the limit that stores a block of an epoch before its own.
+Then the justified block of every up-to-date honest store by the limit, justified at the call's epoch, is that block or a descendant.
+Otherwise two honest stores collide, or one of the four kinds of evidence of the call invariant holds.
+The store can be read before or after the call.
+The induction on the calls that proves the call invariant also proves this.
+
 No theorem yet discharges origin coverage where the rule runs the no-conflict test.
-There the confirmed block is of an earlier epoch than the target, so Theorem 1 stays open.
+There the confirmed block is of an earlier epoch than the target.
+So the form of Theorem 1 of [#2058](https://github.com/ethereum/EthLib/issues/2058) about the caller's target still assumes that coverage.
 The confirmed-root coverage theorem does not supply this origin coverage, even from Electra.
 Its confirmed root may predate the target epoch.
 Its coverage starts at the following slot, not at the call.

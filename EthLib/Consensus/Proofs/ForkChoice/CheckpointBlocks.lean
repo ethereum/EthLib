@@ -801,6 +801,38 @@ theorem Store.Reachable.checkpoints_known
   · exact .inr (.inl ⟨later, known⟩)
   · exact .inr (.inr zero)
 
+/-- A reachable store holds the block of each of its four checkpoints.
+
+The anchor block must have a nonzero state root, so that the anchor state's root is not zero. -/
+theorem Store.Reachable.checkpoint_held
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
+    -- The anchor block must not be after the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- An epoch must have at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block has a nonzero state root.
+    (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0) {checkpoint : Checkpoint}
+    -- The checkpoint is one of the four of the store: justified or finalized, realized or not.
+    (member : checkpoint ∈ [store.justifiedCheckpoint, store.finalizedCheckpoint,
+      store.unrealizedJustifiedCheckpoint, store.unrealizedFinalizedCheckpoint]) :
+    -- The store holds a block at the checkpoint's root.
+    ∃ block, store.blocks[checkpoint.root]? = some block := by
+  have held (contains : store.blocks.contains checkpoint.root) :
+      ∃ block, store.blocks[checkpoint.root]? = some block := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?] at contains
+    exact Option.isSome_iff_exists.mp contains
+  rcases reachable.checkpoints_known anchor anchorSlot positive window member with
+    ⟨-, -, contains⟩ | ⟨-, contains⟩ | zero
+  · exact held contains
+  · exact held contains
+  · rw [reachable.anchorState_root, Except.ok.injEq] at zero
+    exact absurd zero nonzero
+
 /-! ## The field that gives each checkpoint of a store -/
 
 /-- A reachable store holds the block of its finalized checkpoint.
@@ -812,18 +844,9 @@ theorem Store.Reachable.finalized_known (anchor : Invariant anchorState)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0) :
-    ∃ finalizedBlock, store.blocks[store.finalizedCheckpoint.root]? = some finalizedBlock := by
-  have held (contains : store.blocks.contains store.finalizedCheckpoint.root) :
-      ∃ block, store.blocks[store.finalizedCheckpoint.root]? = some block := by
-    rw [Std.TreeMap.contains_eq_isSome_getElem?] at contains
-    exact Option.isSome_iff_exists.mp contains
-  rcases reachable.checkpoints_known anchor anchorSlot positive window
-      (checkpoint := store.finalizedCheckpoint) (by simp) with
-    ⟨-, -, contains⟩ | ⟨-, contains⟩ | zero
-  · exact held contains
-  · exact held contains
-  · rw [reachable.anchorState_root, Except.ok.injEq] at zero
-    exact absurd zero nonzero
+    ∃ finalizedBlock, store.blocks[store.finalizedCheckpoint.root]? = some finalizedBlock :=
+  reachable.checkpoint_held anchor anchorSlot positive window nonzero
+    (checkpoint := store.finalizedCheckpoint) (by simp)
 
 /-- A traced checkpoint is the anchor one, or the field of a block state or of its pull-up. -/
 private theorem Store.Traced.origin

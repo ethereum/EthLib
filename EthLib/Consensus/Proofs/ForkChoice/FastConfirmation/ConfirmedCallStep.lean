@@ -341,6 +341,175 @@ private theorem anchor_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
     exact ⟨n, le_rfl, anchor.finalizedCheckpoint.root, rootOk, rootOk,
       isAncestor_self_of_blockEpoch rootOk, Or.inl rfl, from_ _⟩
 
+/-! ## Justified checkpoints above the root of a call -/
+
+/-- A call's root of an earlier epoch is below each justified checkpoint of the call's epoch. -/
+private def JustifiedAbove (limit : ℕ) (u : ValidatorIndex) (n : ℕ) (root : Root) : Prop :=
+  -- The root is of an epoch before the call's.
+  ∀ epoch rootEpoch, ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
+    ((e.world n).state u).getBlockEpoch root = .ok rootEpoch → rootEpoch < epoch →
+    -- Take an up-to-date honest store by the limit, justified at the call's epoch.
+    ∀ w ∈ J, ∀ k, (e.world k).time ≤ limit →
+      UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
+      ((e.world k).state w).justifiedCheckpoint.epoch = epoch →
+      -- Its justified block descends from the root.
+      ((e.world k).state w).isAncestor
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true
+
+/-- A finalized root of the caller, of an epoch at most the call's, is below its justified ones. -/
+private theorem justifiedAbove_of_finalized {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
+    {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
+    {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    -- The facts that the walk reads hold up to the limit.
+    (good : Good (e := e) horizon limit)
+    {i n : ℕ}
+    -- The event `i` is by the limit.
+    (iBound : (e.world i).time ≤ limit)
+    -- The epoch finalized at `i` is at most the caller's epoch at `n`.
+    (old : ∀ epoch, ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch →
+      ((e.world i).state u).finalizedCheckpoint.epoch ≤ epoch) :
+    -- The root finalized at `i` is below each justified checkpoint of the epoch at `n`.
+    JustifiedAbove (e := e) limit u n ((e.world i).state u).finalizedCheckpoint.root := by
+  intro epoch rootEpoch epochOk _ _ w receiver k kBound _ sameEpoch
+  -- The justified block's chain reads the finalized block at the finalized epoch.
+  have read := good.finality u ctx.caller w receiver i k iBound kBound _ (.inl rfl)
+    (by rw [sameEpoch]; exact old epoch epochOk)
+  obtain ⟨-, -, -, -, -, above⟩ := Store.isAncestor_of_getCheckpointBlock read
+  exact above
+
+/-- At an epoch's first slot, a root covered from the call is below the epoch's justified ones. -/
+private theorem justifiedAbove_of_first_slot {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
+    {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
+    {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    -- The facts that the walk reads hold up to the limit.
+    (good : Good (e := e) horizon limit)
+    {i n : ℕ} {slot : Slot} {root : Root}
+    -- The call of index `i` is at event `n`.
+    (event : events[i]? = some n)
+    -- That event is by the limit.
+    (nBound : (e.world n).time ≤ limit)
+    -- The caller reads the current slot `slot` there.
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- That slot starts an epoch.
+    (boundary : isStartSlotAtEpoch preset slot = .ok true)
+    -- Every up-to-date honest head descends from the root, from the call through the limit.
+    (covers : HonestHeadsCover (e := e) root (e.world n).time (limit + 1)) :
+    -- The root is below each justified checkpoint of the call's epoch.
+    JustifiedAbove (e := e) limit u n root := by
+  intro epoch rootEpoch epochOk rootOk older w receiver k kBound ready sameEpoch
+  obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
+  obtain ⟨slot', begin, slotOk', -, beginOk, atSlot⟩ := ctx.atSlots i n event
+  obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
+  have startOk := computeStartSlotAtEpoch_of_isStartSlotAtEpoch ctx.positive boundary
+  obtain ⟨current, currentOk, -, -⟩ := (e.forwardReachable
+    (fun a ha => (ctx.start a ha) ▸ Store.ForwardReachable.anchor ctx.anchored) k w
+    receiver).slots_le_current ctx.slots (UInt64.le_of_eq ctx.anchorSlot)
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+  -- An honest validator signed the checkpoint, in its epoch, so at or after the call.
+  obtain ⟨v, honest, _, -, _, sent, data, signed, target, before⟩ := ctx.signedAll w receiver k
+    current (Nat.zero_le _) kBound ready currentOk (by
+      rw [sameEpoch, ← ctx.anchorEpochOk, anchorRun.justifiedCheckpointOk]
+      exact anchorStateEpoch_lt_call ctx event slotOk)
+  obtain ⟨j, -, duty⟩ := e.exists_maySign_of_signed sent signed honest
+  obtain ⟨low, high⟩ := duty_window_of_slot_le ctx.start ctx.fits beginOk receiver ready currentOk
+    honest duty (boundary_le_of_duty duty (by rw [target, sameEpoch]; exact startOk)) before
+  -- The root is of an earlier epoch, so before the first slot.
+  obtain ⟨rootBlock, rootHeld, rootEq⟩ := found_of_blockEpoch rootOk
+  have rootLe : rootBlock.slot.toNat ≤ ((e.world k).state w).justifiedCheckpoint.epoch.toNat *
+      preset.SLOTS_PER_EPOCH.toNat := by
+    rw [sameEpoch]
+    exact slot_le_of_epoch_lt ctx.positive (by rw [rootEq]; exact older)
+  -- The receiver holds its justified block.
+  have justifiedKnown := (e.reachable (fun a ha => (ctx.start a ha) ▸
+    Store.Reachable.anchor ctx.anchored) k w receiver).checkpoint_held ctx.sound
+    (UInt64.le_of_eq ctx.anchorSlot) ctx.positive ctx.window
+    (Execution.anchor_stateRoot_nonzero ctx.anchored ctx.start ctx.roots receiver kBound)
+    (checkpoint := ((e.world k).state w).justifiedCheckpoint) (by simp)
+  -- The signer's head descends from the root, and so does its target.
+  exact (justified_descends_of_duty ctx.anchored ctx.start ctx.anchorSlot ctx.anchorBoundary
+    ctx.roots ctx.caller rootHeld nBound (honestHeadsCover_mono covers le_rfl (by omega)) kBound
+    receiver rfl justifiedKnown rootLe honest duty target (by omega) high).resolve_right
+    (e.not_honestCollision_of_agree good.blocks)
+
+/-- A root that a call walked to is below each justified checkpoint of the call's epoch.
+
+Otherwise two honest stores give cross-store justified evidence. -/
+private theorem walk_justifiedAbove {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
+    {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
+    {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    -- The facts that the walk reads hold up to the limit.
+    (good : Good (e := e) horizon limit)
+    {i n : ℕ} {slot : Slot} {fcr : FastConfirmationStore} {head : ForkChoiceNode}
+    {start root : Root}
+    -- The call of index `i` is at event `n`.
+    (event : events[i]? = some n)
+    -- That event is by the limit.
+    (nBound : (e.world n).time ≤ limit)
+    -- The caller reads the head `head`.
+    (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The caller reads the current slot `slot`.
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- The call has the checkpoint inputs for the root from the selected start.
+    (inputs : CallCheckpointInputs (e := e) 0 anchor.finalizedCheckpoint.root u n fcr head start
+      root)
+    -- Every up-to-date honest head descends from the root, from the call through the limit.
+    (covers : HonestHeadsCover (e := e) root (e.world n).time (limit + 1)) :
+    -- Either the root is below each justified checkpoint of the call's epoch.
+    JustifiedAbove (e := e) limit u n root ∨
+      -- Or two honest stores hold different (unrealized) justified checkpoints of one epoch.
+      CrossStoreJustifiedEvidence (e := e) pre limit := by
+  by_cases cross : CrossStoreJustifiedEvidence (e := e) pre limit
+  · exact .inr cross
+  left
+  by_cases boundary : isStartSlotAtEpoch preset slot = .ok true
+  · exact justifiedAbove_of_first_slot ctx good event nBound slotOk boundary covers
+  have offStart : isStartSlotAtEpoch preset slot = .ok false := by
+    rw [isStartSlotAtEpoch_eq] at boundary ⊢
+    simpa using boundary
+  intro epoch rootEpoch epochOk rootOk older w receiver k kBound ready sameEpoch
+  obtain ⟨checked, descends, reserved, -, -, epochs⟩ := inputs
+  -- Inside the epoch, a root of an earlier epoch passed the no-conflict test.
+  have check : ((e.world n).state u).willNoConflictingCheckpointBeJustified config head.root =
+      .ok true := by
+    obtain ⟨epoch', slot', rootEpoch', _, epochOk', slotOk', rootOk', -, -, tests⟩ := checked
+    obtain rfl : epoch = epoch' := Except.ok.inj (epochOk.symm.trans epochOk')
+    obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
+    obtain rfl : rootEpoch = rootEpoch' := Except.ok.inj (rootOk.symm.trans rootOk')
+    rcases tests with old | current
+    · exact (old.2.2.2 offStart).1
+    · exact (current.2.2 (UInt64.ne_of_lt older)).2 offStart
+  obtain ⟨target, targetOk, -⟩ := bind_ok_iff.mp check
+  have targetEpoch : target.epoch = epoch := Store.epoch_eq_of_getCurrentTarget epochOk targetOk
+  obtain ⟨slot', begin, slotOk', -, beginOk, atSlot⟩ := ctx.atSlots i n event
+  obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
+  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+  obtain ⟨rootBlock, rootHeld, rootEq⟩ := found_of_blockEpoch rootOk
+  have rootLe : rootBlock.slot.toNat ≤ target.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [targetEpoch]
+    exact slot_le_of_epoch_lt ctx.positive (by rw [rootEq]; exact older)
+  exact (Execution.justified_descends_of_noConflictingCheckpoint ctx.anchored ctx.start
+    ctx.anchorSlot ctx.anchorBoundary ctx.fits ctx.windows ctx.parameters ctx.roots
+    ctx.absent ctx.genesis pre ctx.bounded ctx.enough ctx.terminal ctx.heldEarly
+    (by rw [ctx.anchorEpochOk]; exact ctx.pinned) ctx.caller receiver headOk check targetOk
+    (reserved slot slotOk offStart)
+    (by rw [targetEpoch, anchorRun.justifiedCheckpointOk]; exact (epochs epoch epochOk).2)
+    slotOk beginOk atSlot rootHeld descends rootLe
+    (honestHeadsCover_mono covers le_rfl (by omega)) nBound kBound ready
+    (sameEpoch.trans targetEpoch.symm)).resolve_right
+    (not_or.mpr ⟨e.not_honestCollision_of_agree good.blocks, cross⟩)
+
 /-- The root that a call reads satisfies the call invariant at the call. -/
 private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
     -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
@@ -349,24 +518,46 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
     {firstSlot : Slot}
     -- The premises of the call step that do not depend on the call hold.
     (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    -- The facts that the walk reads hold up to the limit.
+    (good : Good (e := e) horizon limit)
     {i n : ℕ} {fcr after : FastConfirmationStore}
     -- The call of index `i` at event `n` takes the rule's store from `fcr` to `after`.
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- That event is by the limit.
     (nBound : (e.world n).time ≤ limit)
     -- The root that each earlier call stores satisfies the call invariant at that call.
+    --
+    -- It is also below each justified checkpoint of that call's epoch.
     (earlier : ∀ i' < i, ∀ n' fcr' after',
       CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
-      CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n' after'.confirmedRoot) :
+      CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n' after'.confirmedRoot ∧
+        JustifiedAbove (e := e) limit u n' after'.confirmedRoot) :
     -- The root that the call reads satisfies the call invariant at the call.
-    CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n fcr.confirmedRoot ∧
+    (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n fcr.confirmedRoot ∧
+      -- It is also below each justified checkpoint of the call's epoch.
+      JustifiedAbove (e := e) limit u n fcr.confirmedRoot) ∧
       -- Every up-to-date honest head descends from it, from the call through the limit.
       HonestHeadsCover (e := e) fcr.confirmedRoot (e.world n).time (limit + 1) := by
   cases i with
   | zero =>
     -- The first call reads the anchor's finalized root.
     obtain ⟨rfl, -⟩ := call_zero ctx.long calls
-    exact anchor_facts ctx n (List.mem_of_getElem? calls.1) nBound
+    have facts := anchor_facts ctx n (List.mem_of_getElem? calls.1) nBound
+    -- The caller's first store is the anchor's, with that finalized root.
+    have first : ((e.world 0).state u).finalizedCheckpoint = anchor.finalizedCheckpoint := by
+      change (e.start u).finalizedCheckpoint = _
+      rw [ctx.start u ctx.caller]
+    refine ⟨⟨facts.1, ?_⟩, facts.2⟩
+    have above := justifiedAbove_of_finalized ctx good (i := 0) (n := n)
+      ((e.monotone_time (Nat.zero_le n)).trans nBound) (by
+        intro epoch epochOk
+        obtain ⟨slot, -, slotOk, -, -, -⟩ := ctx.atSlots 0 n calls.1
+        obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
+        obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
+        rw [first, anchorRun.finalizedCheckpointOk]
+        exact UInt64.le_of_lt (anchorStateEpoch_lt_call ctx calls.1 slotOk))
+    rw [first] at above
+    exact above
   | succ j =>
     -- A later call reads the root of the call before it, whose invariant carries over.
     obtain ⟨m, before, previous⟩ := callAt_previous calls
@@ -377,7 +568,7 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
       have := slot.toNat_lt
       simp only [UInt64.toNat_one]
       omega, by simp only [UInt64.toNat_one]; omega⟩
-    have inv := earlier j (Nat.lt_succ_self j) m before fcr previous
+    obtain ⟨inv, above⟩ := earlier j (Nat.lt_succ_self j) m before fcr previous
     have cover : HonestHeadsCover (e := e) fcr.confirmedRoot (e.world n).time (limit + 1) := by
       rw [atSlot]
       exact inv.1 oldSlot slot begin oldSlotOk nextOk beginOk
@@ -403,9 +594,10 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
         ((e.world m).state u).getBlockEpoch fcr.confirmedRoot = .ok epoch := by
       obtain rfl : rootEpoch = epoch := Except.ok.inj (nowRootOk.symm.trans read)
       exact oldRootOk
-    refine ⟨⟨first, ?_⟩, cover⟩
     by_cases boundary : isStartSlotAtEpoch preset slot = .ok true
-    · -- At an epoch start, the kept root is its own historical root, of an earlier epoch.
+    · refine ⟨⟨⟨first, ?_⟩,
+        justifiedAbove_of_first_slot ctx good calls.1 nBound slotOk boundary cover⟩, cover⟩
+      -- At an epoch start, the kept root is its own historical root, of an earlier epoch.
       have boundaryOk := computeStartSlotAtEpoch_of_isStartSlotAtEpoch ctx.positive boundary
       have old : rootEpoch ≠ computeEpochAtSlot preset slot := by
         intro same
@@ -449,6 +641,9 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
         have epochEq := Store.getCurrentStoreEpoch_eq slotOk epochOk
         simp [Store.getCurrentStoreEpoch, oldSlotOk, epochEq, sameEpoch, bind, Except.bind,
           pure, Except.pure]
+      -- The justified checkpoints of the same epoch are above the same root, as at that call.
+      refine ⟨⟨⟨first, ?_⟩, fun epoch rootEpoch' epochOk rootOk =>
+        above epoch rootEpoch' (epochBefore epochOk) (readBefore rootOk)⟩, cover⟩
       constructor
       · intro epoch rootEpoch' epochOk rootOk recent
         obtain ⟨historical, historicalEpoch, epochStart, time, below, historicalOk,
@@ -967,12 +1162,16 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     -- The call meets the obligations that the rule does not check.
     (obligations : CallObligations (e := e) 0 limit u optimistic n fcr after)
     -- The root that each earlier call stores satisfies the call invariant at that call.
+    --
+    -- It is also below each justified checkpoint of that call's epoch.
     (earlier : ∀ i' < i, ∀ n' fcr' after',
       CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i' n' fcr' after' →
       CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n'
-        after'.confirmedRoot) :
+        after'.confirmedRoot ∧ JustifiedAbove (e := e) limit u n' after'.confirmedRoot) :
     -- Either the root that the call stores satisfies the call invariant at the call.
-    CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n after.confirmedRoot ∨
+    (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n after.confirmedRoot ∧
+      -- It is then below each justified checkpoint of the call's epoch.
+      JustifiedAbove (e := e) limit u n after.confirmedRoot) ∨
       -- Or an honest-store collision or one of four kinds of accountable-safety evidence holds.
       Bad (e := e) pre limit := by
   have anchorFacts := anchor_facts ctx
@@ -984,24 +1183,36 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
   -- Each start keeps the invariant, and the walk from the head to the start then keeps it too.
   --
   -- The selected start keeps the invariant and, for a walk, covers from the call on.
-  have startFacts : (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start0 ∧
+  --
+  -- It is also below each justified checkpoint of the call's epoch.
+  have startFacts : ((CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start0 ∧
+      JustifiedAbove (e := e) limit u n start0) ∧
       HonestHeadsCover (e := e) start0 (e.world n).time (limit + 1)) ∨
       Bad (e := e) pre limit ∨
       (start0 = ((e.world n).state u).finalizedCheckpoint.root ∧
-        CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start0 ∧
+        (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n start0 ∧
+          JustifiedAbove (e := e) limit u n start0) ∧
         (((e.world n).state u).finalizedCheckpoint = anchor.finalizedCheckpoint →
           HonestHeadsCover (e := e) start0 (e.world n).time (limit + 1))) := by
     obtain ⟨base, baseCase, startCase⟩ := selects
     rcases startCase with ⟨rfl, _⟩ | ⟨rfl, replaces⟩
     · rcases baseCase with ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · exact .inl (carried_facts ctx calls nBound earlier)
-      · refine .inr (.inr ⟨rfl, finalized_invariant ctx good anchorFacts member nBound,
+      · exact .inl (carried_facts ctx good calls nBound earlier)
+      · -- The finalized epoch is at most the call's.
+        have forward := ctx.forward n
+        have above := justifiedAbove_of_finalized ctx good (n := n) nBound fun epoch epochOk =>
+          UInt64.le_trans (forward.reachable.finalized_le_justified ctx.sound)
+            (forward.justified_epoch_le_current ctx.sound ctx.slots
+              (UInt64.le_of_eq ctx.anchorSlot) epochOk).1
+        refine .inr (.inr ⟨rfl, ⟨finalized_invariant ctx good anchorFacts member nBound, above⟩,
           fun same => ?_⟩)
         rw [same]
         exact (anchorFacts n member nBound).2
     · rcases observed_facts ctx good (fun n member bound => (anchorFacts n member bound).1) calls
           nBound slotOk replaces with facts | bad
-      · exact .inl facts
+      · -- The observed start is only at an epoch's first slot, covered from the call.
+        exact .inl ⟨⟨facts.1, justifiedAbove_of_first_slot ctx good calls.1 nBound slotOk
+          replaces.1 facts.2⟩, facts.2⟩
       · exact .inr (.inl bad)
   -- The call's stored root is its start, or a root on the walk from its head to that start.
   rcases result with same | ⟨-, checked, source, chain, later, sourceOk, walked,
@@ -1017,9 +1228,9 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
       HonestHeadsCover (e := e) start0 (e.world n).time (limit + 1)) ∨
       Bad (e := e) pre limit := by
     rcases startFacts with facts | bad | ⟨rfl, inv, covers⟩
-    · exact .inl facts
+    · exact .inl ⟨facts.1.1, facts.2⟩
     · exact .inr bad
-    · exact .inl ⟨inv, covers (finalized_start_anchor ctx nBound checked)⟩
+    · exact .inl ⟨inv.1, covers (finalized_start_anchor ctx nBound checked)⟩
   rcases startBoth with ⟨startInv, startCovers⟩ | bad
   swap
   · exact .inr bad
@@ -1037,8 +1248,13 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
       walked confirmedAll obligations startInv startCovers inputs holds onChainAll with covers | bad
   swap
   · exact .inr bad
-  exact .inl (walk_invariant ctx calls headOk slotOk checked walked confirmedAll startInv inputs
-    (covers after.confirmedRoot (by simp)))
+  have rootCovers := covers after.confirmedRoot (by simp)
+  -- The walked root is below the epoch's justified checkpoints, also for a first call.
+  rcases walk_justifiedAbove ctx good calls.1 nBound headOk slotOk inputs rootCovers with
+    above | cross
+  · exact .inl ⟨walk_invariant ctx calls headOk slotOk checked walked confirmedAll startInv inputs
+      rootCovers, above⟩
+  · exact .inr (.inr (.inr (.inr (.inl cross))))
 
 /-- Every event of a run of calls starts no later than the slot after the last event. -/
 private theorem time_le_following {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
@@ -1298,6 +1514,47 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
       delay forkWindow bounded maxLookahead band withdrawDelay caps activation
   exact .inl ⟨ctx, agree, finality, blocks, quorum⟩
 
+/-- By induction, each call keeps the call invariant and the justified bound, or evidence holds. -/
+private theorem Execution.callFacts_of_ctx [DecidablePred (· ∈ J)] {Δ : ℕ}
+    -- The anchor store, the limit, the horizon, the anchor epoch, `pre`, the caller and its events.
+    {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
+    {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
+    {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    -- The facts that the walk reads hold up to the limit.
+    (good : Good (e := e) horizon limit)
+    -- The horizon is before the first epoch of the next consensus fork, if there is one.
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
+    -- Each call meets its obligations.
+    (obligations : ∀ i n fcr after,
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after →
+      CallObligations (e := e) 0 limit u optimistic n fcr after)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    -- The call of index `i` at event `n` takes the rule's store from `fcr` to `after`.
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    -- That event is by the limit.
+    (bound : (e.world n).time ≤ limit) :
+    -- Either the root that the call stores satisfies the call invariant at the call.
+    (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n after.confirmedRoot ∧
+      -- It is then below each justified checkpoint of the call's epoch.
+      JustifiedAbove (e := e) limit u n after.confirmedRoot) ∨
+      -- Or an honest-store collision or one of four kinds of accountable-safety evidence holds.
+      Bad (e := e) pre limit := by
+  by_cases bad : Bad (e := e) pre limit
+  · exact .inr bad
+  refine .inl ?_
+  -- The call invariant holds at every call by the limit, by strong induction on the index.
+  induction i using Nat.strong_induction_on generalizing n fcr after with
+  | _ i earlier =>
+    rcases e.callInvariant_step ctx good forkWindow calls bound (obligations i n fcr after calls)
+      -- The run's calls are ordered in time, so an earlier call is also by the limit.
+      (fun i' lt n' fcr' after' prev => earlier i' lt prev
+        (Nat.le_trans (Nat.le_of_lt (call_order ctx.toCallsCtx prev.1 calls.1 lt).2) bound)) with
+      holds | evidence
+    · exact holds
+    · exact absurd evidence bad
+
 /-- Each call of an honest validator by the limit keeps the call invariant, or evidence holds. -/
 theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -1457,19 +1714,196 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     ⟨ctx, good⟩ | bad
   swap
   · exact .inr bad
-  by_cases bad : Bad (e := e) pre limit
+  exact (e.callFacts_of_ctx ctx good forkWindow obligations calls bound).imp_left And.left
+
+/-- A justified checkpoint of a call's epoch descends from the call's root of an earlier epoch.
+
+The root is the block that the call stores, in a run of consecutive calls by one honest validator.
+
+The receiver is honest and up to date by the limit, before or after the call.
+
+Otherwise two honest stores collide, or accountable-safety evidence holds. -/
+theorem Execution.justified_descends_of_run [DecidablePred (· ∈ J)] {Δ : ℕ}
+    {anchor : Store preset fork}
+    {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    -- A run `pre` leads from `g` to the anchor state.
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- The execution verifies signatures with BLS, as the pulled-up head state of the rule does.
+    (bls : checks = .bls)
+    -- The genesis time of the anchor state, in milliseconds, is `genesisTimeMs`.
+    (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- `MIN_SEED_LOOKAHEAD` is at least one epoch.
+    (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- `MAX_SEED_LOOKAHEAD` is at least three epochs.
+    (exitWindow : preset.SeedLookaheadAtLeastThree)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
+    (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- From Gloas only, an assumption on the anchor: its registry leaves room for the deposits.
+    (room : .glamsterdam ≤ fork → anchorState.validators.data.size +
+        -- The room covers a full deposit pass in each epoch through the one after the horizon.
+        preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
+          (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
+        preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- From Gloas the head weights of the configuration fit, a configuration fact.
+    (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
+    -- From Gloas, honest justified states by the limit bound each weak-head weight by 2·10^17 Gwei.
+    (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) limit)
+    -- Up to the limit, validated delayed blocks pass the receiver's remaining block checks.
+    (admitted : BlocksAdmitted e 0 Δ limit)
+    -- Twice `CONFIRMATION_BYZANTINE_THRESHOLD` is at most 100 percent.
+    (half : 2 * config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat ≤ 100)
+    -- An epoch has more than one slot.
+    (long : 1 < preset.SLOTS_PER_EPOCH)
+    -- The maximum effective balances of the preset are aligned, as they are on mainnet and minimal.
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    -- Honest duties due by the limit produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) limit)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Up to the limit, honest stores are up to date at each slot start and just before it.
+    (prompt : Prompt e limit)
+    -- Up to the limit, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) limit)
+    -- The parameters let every committee window read from a held head state.
+    (fit : config.CommitteeWindowsFit preset)
+    -- The store `anchor` is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The slot of the anchor block starts an epoch.
+    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- Each honest store starts from that store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
+    (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- `EFFECTIVE_BALANCE_INCREMENT` is a multiple of 100 Gwei.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
+    -- Up to the limit, honest stores read current epochs at most `horizon`.
+    (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
+    -- Up to the limit, honest stores hold only blocks with nonzero state roots.
+    (roots : HeldBlockStateRootsNonzero (e := e) limit)
+    -- Up to the limit, no honest validator is slashed in a state that an honest store counts.
+    (unslashed : HonestCountedStatesUnslashed (e := e) limit)
+    -- Up to the limit, each honest checkpoint state has active stake at most 2·10^17 Gwei.
+    (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) limit)
+    -- The proposer score fits in 64 bits for every active stake up to 2·10^17 Gwei.
+    (scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17))
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : DirectSafety.Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- Up to the limit, each run to a held state meets direct safety's stake floor at `horizon`.
+    (enough : HeldRunStakeFloor (e := e) pre horizon limit)
+    -- Up to the limit, eligible held terminal states have stake above three halves of an increment.
+    (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
+    -- Up to the limit, no honest store holds the anchor's parent.
+    (absent : AnchorParentAbsent (e := e) limit)
+    -- An assumption on the run before Altair: each call's justification is pinned.
+    (pinned : ¬ .altair ≤ fork →
+      JustifiedPinned (e := e) anchorEpoch 0 0 limit)
+    -- An assumption on the run from Altair: the pin, or the guard and preset facts.
+    (pinOrGuard : .altair ≤ fork →
+      -- Each call's justification is pinned.
+      JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
+        -- Or the guard holds, which gives the pin with the preset facts and the other premises.
+        (PinGuarded (e := e) limit ∧
+          -- And the preset facts hold, as they do on mainnet and minimal.
+          PinPresetFacts preset))
+    -- An assumption the anchor store does not check: the latest header has the block's slot.
+    (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
+      -- The header also has the anchor block's proposer, parent root and body root.
+      anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
+      anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
+      SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- Another assumption the anchor store does not check: the header's state root is zero.
+    (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
+    -- The inclusion delay is positive on mainnet and minimal.
+    (delay : preset.InclusionDelayPositive)
+    -- Up to the limit, Byzantine stake is under two thirds in counted states after `anchorEpoch`.
+    (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
+    -- The increment is positive and at most the upward band of the hysteresis.
+    (band : preset.IncrementWithinUpwardBand)
+    -- `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is at least one epoch.
+    (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE`.
+    (activation : ActivationWithinMaxEffective preset)
+    -- The horizon is before the first epoch of the next consensus fork, if there is one.
+    (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
+    -- Up to the limit, a call's target with an honest quorum is included by the epoch after next.
+    (included : TargetIncluded (e := e) limit)
+    -- Up to the limit, for a head with an old block, the rule's committees hold each target voter.
+    (stale : StaleHeadVotersInWindow (e := e) limit)
+    -- An honest store is up to date at or after the limit, and its slot has a checked predecessor.
+    (reference : ∃ x ∈ J, ∃ m, ∃ referenceSlot finish : Slot, limit ≤ (e.world m).time ∧
+      UpToDate config checks sources (e.world m).time ((e.world m).view x)
+        ((e.world m).state x) ∧
+      ((e.world m).state x).getCurrentSlot config = .ok referenceSlot ∧
+      subChecked referenceSlot 1 = .ok finish)
+    -- The caller `u` is honest, with its call events and the slot of its first call.
+    {u : ValidatorIndex} (caller : u ∈ J) {events : List ℕ} {firstSlot : Slot}
+    -- An assumption on the run: the first slot's epoch is at least two.
+    (confirmationEpoch : 2 ≤ computeEpochAtSlot preset firstSlot)
+    -- The first slot's epoch is also after the epoch of the anchor state.
+    (anchorEpochBefore : getCurrentEpoch anchorState < computeEpochAtSlot preset firstSlot)
+    -- At each call event, the caller's store is up to date.
+    (upToDate : ∀ n ∈ events, UpToDate config checks sources (e.world n).time
+      ((e.world n).view u) ((e.world n).state u))
+    -- The calls are at consecutive slots from the first slot.
+    (atSlots : ∀ i n, events[i]? = some n → ∃ slot begin,
+      ((e.world n).state u).getCurrentSlot config = .ok slot ∧
+      slot.toNat = firstSlot.toNat + i ∧
+      computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
+      (e.world n).time = begin.toNat)
+    -- Each call meets its obligations; only calls up to this one are read, so the run may end here.
+    (obligations : ∀ i n fcr after,
+      CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after →
+      CallObligations (e := e) 0 limit u optimistic n fcr after)
+    {i n : ℕ} {fcr after : FastConfirmationStore}
+    -- The call of index `i` at event `n` takes the rule's store from `fcr` to `after`.
+    (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
+    -- That event is by the limit.
+    (bound : (e.world n).time ≤ limit)
+    {epoch rootEpoch : Epoch}
+    -- The caller's current epoch at the call is `epoch`.
+    (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
+    -- The root that the call stores is of the epoch `rootEpoch`.
+    (rootEpochOk : ((e.world n).state u).getBlockEpoch after.confirmedRoot = .ok rootEpoch)
+    -- That epoch is before the call's.
+    (older : rootEpoch < epoch)
+    {w : ValidatorIndex}
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ}
+    -- Its event `k` is by the limit.
+    (byTime : (e.world k).time ≤ limit)
+    -- The receiver is up to date.
+    (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    -- Its justified checkpoint is of the call's epoch.
+    (sameEpoch : ((e.world k).state w).justifiedCheckpoint.epoch = epoch) :
+    -- In the receiver's store, its justified block descends from the call's root.
+    ((e.world k).state w).isAncestor
+        { root := ((e.world k).state w).justifiedCheckpoint.root }
+        { root := after.confirmedRoot } = .ok true ∨
+      -- Or an honest-store collision or one of four kinds of accountable-safety evidence holds.
+      Bad (e := e) pre limit := by
+  -- The call reads a slot, so the slot duration is positive.
+  obtain ⟨_, _, slotOk, -⟩ := atSlots i n calls.1
+  have slots := Store.slotDuration_pos slotOk
+  rcases e.stepCtx_good_of_run pre bls anchorGenesis sync slots minLookahead exitWindow ring
+      room weights supply admitted half long maxAligned votes fits prompt windows fit anchored
+      anchorSlot anchorBoundary start anchorEpochOk increment bounded roots unslashed ceiling
+      scoreFits parameters genesis enough terminal absent pinned pinOrGuard anchorHeader
+      anchorZero delay byzantine band withdrawDelay caps activation forkWindow
+      included stale reference caller confirmationEpoch anchorEpochBefore upToDate atSlots with
+    ⟨ctx, good⟩ | bad
+  swap
   · exact .inr bad
-  refine .inl ?_
-  -- The call invariant holds at every call by the limit, by strong induction on the index.
-  induction i using Nat.strong_induction_on generalizing n fcr after with
-  | _ i earlier =>
-    rcases e.callInvariant_step ctx good forkWindow calls bound (obligations i n fcr after calls)
-      -- The run's calls are ordered in time, so an earlier call is also by the limit.
-      (fun i' lt n' fcr' after' prev => earlier i' lt prev
-        (Nat.le_trans (Nat.le_of_lt (call_order ctx.toCallsCtx prev.1 calls.1 lt).2) bound)) with
-      holds | evidence
-    · exact holds
-    · exact absurd evidence bad
+  exact (e.callFacts_of_ctx ctx good forkWindow obligations calls bound).imp_left fun facts =>
+    facts.2 epoch rootEpoch epochOk rootEpochOk older w receiver k byTime ready sameEpoch
 
 /-- Each member of a one-confirmed segment of a call's head chain is covered, or evidence holds. -/
 theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : ℕ}
