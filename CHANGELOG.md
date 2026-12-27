@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the state checks of a forkchoice update give no error to the update that a proposer prepares from its own store ([#7454](https://github.com/ethereum/EthLib/pull/7454)).
+  `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) assumes that the execution layer holds each payload that the store verified on the branch of the head, with its parent, and holds no block at the zero hash.
+  The safe and the finalized block must be the head block or ancestors of it, other than the anchor block.
+  `Node.AnsweredValid.holds_payload_and_parent` (new, same file) shows that a node holds a payload and its parent once it is reached after a step that answers `VALID` to the payload (`Node.AnsweredValid`, new, same file).
+  `forkchoiceUpdated_ne_error_of_getHead` (new, same file) derives the ancestry of the finalized block for the head that the fork choice selects, when some leaf is viable.
+  Neither the safe nor the finalized block may be the anchor block there either.
+  It reads `Store.isAncestor_finalized_of_getHead` (new, `Consensus/Proofs/ForkChoice/Ghost.lean`), which needs some viable leaf and a finalized epoch other than the genesis epoch.
+  `Store.Reachable.blockState_latestBlockHash` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) gives the latest block hash of the state of a block other than the anchor block: the parent hash of its bid.
+  `mem_chainOf_of_mem_ancestors`, `mem_chainOf_of_parent` and `mem_chainOf_self` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) place a hash on the chain of a block of the payload tree.
+  No existing statement changes.
+
 - In Lean, a voluntary exit that a client signs through the Keymanager API from Deneb on passes the checks of a later block of the chain, also after fork upgrades ([#7453](https://github.com/ethereum/EthLib/pull/7453)).
   When the exit is processed, the validator must have no exit and, from Electra, no pending partial withdrawal.
   The shard committee period must have passed since the activation epoch of the validator.

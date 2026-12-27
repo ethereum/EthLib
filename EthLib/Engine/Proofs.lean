@@ -7,6 +7,7 @@ public import EthLib.Engine.Proofs.Capabilities
 public import EthLib.Engine.Proofs.ConsensusRoute
 public import EthLib.Engine.Proofs.DepositContract
 public import EthLib.Engine.Proofs.ExecutionEngine
+public import EthLib.Engine.Proofs.ForkchoiceConsistent
 public import EthLib.Engine.Proofs.ForkchoiceUpdated
 public import EthLib.Engine.Proofs.GetBlobs
 public import EthLib.Engine.Proofs.GetPayload

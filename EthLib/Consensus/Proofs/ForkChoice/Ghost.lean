@@ -1387,6 +1387,23 @@ theorem getHead_finalized {head : ForkChoiceNode} (found : store.getHead config 
         .ok store.finalizedCheckpoint.root :=
   isViableLeaf_finalized ((getHead_viable found).resolve_right fun ⟨noLeaf, _⟩ => someViable noLeaf)
 
+/-- The head block is the finalized block or a descendant, unless the finalized epoch is genesis.
+
+Some leaf must be viable. -/
+theorem isAncestor_finalized_of_getHead {head : ForkChoiceNode}
+    -- The fork choice selects the head.
+    (found : store.getHead config = .ok head)
+    -- Some leaf is viable.
+    (someViable : store.getFilteredNodeTree config ≠ .ok [])
+    -- The finalized epoch is not the genesis epoch.
+    (later : store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH) :
+    -- The head block is the finalized block or descends from it.
+    store.isAncestor { root := head.root } { root := store.finalizedCheckpoint.root } =
+      .ok true := by
+  obtain ⟨_, _, -, -, -, descends⟩ :=
+    isAncestor_of_getCheckpointBlock ((getHead_finalized found someViable).resolve_left later)
+  exact descends
+
 variable (lower) in
 /-- Before Gloas, with no boost and parents at earlier slots, the head is the LMD-GHOST head. -/
 theorem getHead_eq_ghost {nodes : List ForkChoiceNode} {head : ForkChoiceNode}

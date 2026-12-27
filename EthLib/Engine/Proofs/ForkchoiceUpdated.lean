@@ -287,6 +287,86 @@ theorem getElem?_succ_chainOf {h b : Hash32} {i : Nat} (hb : (chainOf tree h)[i 
     ∃ a p, (chainOf tree h)[i]? = some a ∧ tree[a]? = some p ∧ b = p.parentHash :=
   getElem?_succ_ancestors hb
 
+/-- A walk that meets a hash meets it within the size of the tree. -/
+theorem mem_chainOf_of_mem_ancestors {fuel : Nat} {start hash : Hash32}
+    (met : hash ∈ ancestors tree fuel start) : hash ∈ chainOf tree start := by
+  -- Take the first place of the hash in the walk.
+  have found : (ancestors tree fuel start).idxOf hash < (ancestors tree fuel start).length :=
+    List.idxOf_lt_length_iff.mpr met
+  have atPlace :
+      (ancestors tree fuel start)[(ancestors tree fuel start).idxOf hash]? = some hash := by
+    rw [List.getElem?_eq_getElem found, List.getElem_idxOf found]
+  have earlier {j : Nat} (before : j < (ancestors tree fuel start).idxOf hash) :
+      (ancestors tree fuel start)[j]? ≠ some hash := by
+    intro atJ
+    have differs := List.not_of_lt_findIdx before
+    obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp atJ
+    simp at differs
+  generalize (ancestors tree fuel start).idxOf hash = place at atPlace earlier
+  -- Two equal entries before the hash would repeat it before its first place.
+  have shift : ∀ t a b, a < b → b + t ≤ place →
+      (ancestors tree fuel start)[a]? = (ancestors tree fuel start)[b]? →
+      (ancestors tree fuel start)[a + t]? = (ancestors tree fuel start)[b + t]? := by
+    intro t
+    induction t with
+    | zero => exact fun _ _ _ _ same => same
+    | succ t ih =>
+      intro a b lt le same
+      have prev := ih a b lt (by omega) same
+      have inside : place < (ancestors tree fuel start).length :=
+        (List.getElem?_eq_some_iff.mp atPlace).1
+      obtain ⟨x, xAt⟩ : ∃ x, (ancestors tree fuel start)[a + t + 1]? = some x :=
+        ⟨_, List.getElem?_eq_getElem (by omega)⟩
+      obtain ⟨y, yAt⟩ : ∃ y, (ancestors tree fuel start)[b + t + 1]? = some y :=
+        ⟨_, List.getElem?_eq_getElem (by omega)⟩
+      obtain ⟨u, p, uAt, pFound, rfl⟩ := getElem?_succ_ancestors xAt
+      obtain ⟨v, q, vAt, qFound, rfl⟩ := getElem?_succ_ancestors yAt
+      rw [uAt, vAt, Option.some.injEq] at prev
+      subst prev
+      rw [pFound, Option.some.injEq] at qFound
+      subst qFound
+      exact xAt.trans yAt.symm
+  have distinct : ((ancestors tree fuel start).take (place + 1)).Nodup := by
+    refine (List.pairwise_iff_getElem.mpr fun a b aInside inside lt equal => ?_ :
+      List.Pairwise (· ≠ ·) _)
+    have same : ((ancestors tree fuel start).take (place + 1))[a]? =
+        ((ancestors tree fuel start).take (place + 1))[b]? := by
+      rw [List.getElem?_eq_getElem aInside, List.getElem?_eq_getElem inside, equal]
+    rw [List.length_take] at inside
+    rw [List.getElem?_take_of_lt (by omega), List.getElem?_take_of_lt (by omega)] at same
+    have moved := shift (place - b) a b lt (by omega) same
+    rw [show b + (place - b) = place by omega, atPlace] at moved
+    exact earlier (by omega) moved
+  -- So the walk to the hash has at most as many blocks as the tree.
+  have short : place + 1 ≤ tree.size := by
+    have inside := (List.getElem?_eq_some_iff.mp atPlace).1
+    have := ByHash.length_le_size (m := tree) distinct fun h mem => by
+      obtain ⟨p, found⟩ := lookup_of_mem_ancestors (List.mem_of_mem_take mem)
+      exact Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found])
+    rw [List.length_take] at this
+    omega
+  have atMost := length_ancestors_le tree fuel start
+  have inside := (List.getElem?_eq_some_iff.mp atPlace).1
+  rw [ancestors_eq_take_of_le tree start (Nat.le_max_left fuel tree.size),
+    List.getElem?_take_of_lt (by omega)] at atPlace
+  rw [chainOf, ancestors_eq_take_of_le tree start (Nat.le_max_right fuel tree.size)]
+  refine List.mem_of_getElem? (i := place) ?_
+  rw [List.getElem?_take_of_lt (by omega)]
+  exact atPlace
+
+/-- The chain of the parent of a held block is on the chain of that block. -/
+theorem mem_chainOf_of_parent {top hash : Hash32} {p : KnownPayload}
+    (held : tree[top]? = some p) (onParent : hash ∈ chainOf tree p.parentHash) :
+    hash ∈ chainOf tree top := by
+  refine mem_chainOf_of_mem_ancestors (fuel := tree.size + 1) ?_
+  rw [ancestors, held]
+  exact List.mem_cons_of_mem _ onParent
+
+/-- A block that the tree holds is on its own chain. -/
+theorem mem_chainOf_self {hash : Hash32} {known : KnownPayload}
+    (held : tree[hash]? = some known) : hash ∈ chainOf tree hash :=
+  List.mem_of_mem_head? (chainOf_head held)
+
 /-- The latest valid hash of a block is zero, or a valid payload of its chain.
 
 So it is never the hash of a held block of proof of work, unless that hash is zero. -/

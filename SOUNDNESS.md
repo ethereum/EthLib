@@ -8875,7 +8875,8 @@ So, under its hypotheses, `validateMergeBlock_of_payloadHeadBlockHash_of_difficu
 On every network that EthLib configures, the check accepts and refuses the same blocks as before.
 Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
 The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
-No theorem covers the payload that the execution layer builds, or the safe and finalized blocks, which come from the fork choice.
+No theorem covers the payload that the execution layer builds.
+The safe and finalized blocks come from the fork choice: from Gloas, the theorems below cover them under their hypotheses, and before Gloas no theorem covers them.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.
 It also checks a terminal block whose parent hash is zero, below, at and above the terminal total difficulty (`test_merge_block_on_genesis`).
@@ -8901,6 +8902,36 @@ It rests on `applyParentExecutionPayload_latestExecutionPayloadBid`, which shows
 It shows that the bid passes the checks of its parent hash, its parent root and its mix in the bid step.
 It makes the assumptions of `latestBlockHash_of_prepareExecutionPayloadGloas`.
 It also assumes that the state of the proposer records the root of its latest block header as the root of the slot before.
+
+When the execution layer holds a valid head, it can check the safe and the finalized hash of an update.
+If it reaches these checks, it answers `-38002` when a nonzero hash is off the chain of that head, as [step 5 of `engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) requires.
+It gives the same error, for a state that is not valid, when a hash is zero and the finalized block that it knows is a payload.
+The [note of `ForkchoiceStateV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#forkchoicestatev1) allows a zero hash only until the transition block is finalized.
+From Gloas, `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` (`Engine/Proofs/ForkchoiceConsistent.lean`) shows that these checks give no error to the update that a proposer prepares from its own store.
+The store names both hashes: that of the finalized block, and that of a safe block that the caller chooses.
+Each is the parent hash of the bid of its block (`Store.executionBlockHashAt`), as in the [Gloas fork choice](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/fork-choice.md#modified-notify_forkchoice_updated) and its [safe block hash](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/fast-confirmation.md#modified-get_safe_execution_block_hash).
+The theorem assumes that the execution layer holds each payload that the store verified for the head block or an ancestor of it, and the parent of that payload.
+`Node.AnsweredValid.holds_payload_and_parent` (same file) gives both in a node of the execution layer that is reached after a step that answers `VALID` to the payload (`Node.AnsweredValid`).
+Such an answer is for a step that runs the payload, on a node that did not know it as valid or invalid.
+An answer from the record of an earlier step does not count, and neither does a forkchoice update that ran the payload.
+The bids on the path from the head block to the safe or the finalized block link their payloads.
+So when the execution layer holds the head, both hashes are on its chain.
+The theorem keeps these hypotheses:
+
+- the handlers build the store from an anchor, and the anchor block is not after its state;
+- the state of the proposer is that of the head block after the empty slots up to the slot of the proposal;
+- the safe and the finalized block are the head block or ancestors of it, and neither is the anchor block;
+- the execution layer holds no block at the zero hash, which would be a Keccak-256 preimage of zero.
+
+With the last hypothesis, both hashes are nonzero whenever the checks read them, so the test of zero hashes passes too.
+By the third hypothesis, the theorem does not cover a store whose finalized block is its anchor block, as after a checkpoint sync until the next finalization.
+
+`forkchoiceUpdated_ne_error_of_getHead` (same file) derives the ancestry of the finalized block for the head that the fork choice selects, with some viable leaf, and assumes only that of the safe block.
+It reads `Store.isAncestor_finalized_of_getHead` (`Consensus/Proofs/ForkChoice/Ghost.lean`).
+The checks can still answer `SYNCING`, when the execution layer does not hold the head, or `INVALID`.
+They also answer `VALID` without applying the update when the head is a strict ancestor of the finalized block that the execution layer knows.
+The two theorems cover only these checks: a request can also fail on its format, its fork or its attributes.
+They do not show that the safe block is the one that the fast confirmation rule gives.
 
 The Python suite builds the store of a fork choice case and checks the update on the full and the empty parent at Gloas.
 
