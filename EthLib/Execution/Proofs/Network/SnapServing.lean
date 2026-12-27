@@ -12,15 +12,13 @@ import EthLib.Serialization.Proofs.Rlp.Scalar
 /-!
 # Proofs: serving account ranges, storage ranges and bytecodes from a state
 
-The account and storage ranges from a state follow the rules for their requests.
+The answer from a state follows the rule for its request.
 
 A node answers every request, from every state.
 
 The requester accepts ranges for the state and accounts that the node holds.
 
 The only other cases are Keccak-256 collisions of addresses, slot keys or proof nodes.
-
-The bytecodes form a prefix of the available codes, in request order.
 
 For accounts see [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
 
@@ -1035,9 +1033,19 @@ theorem byteCodesOfState_nil_iff (state : State) (limit : Nat) (hashes : List Ha
   | cons hash rest ih =>
     cases found : state.getCode hash <;> simp [byteCodesOfState, ih, found, Except.toOption]
 
+/-- The reply follows the serving rule of GetByteCodes, for the codes that the state holds. -/
+theorem servesCodes_byteCodesOfState (state : State) (limit : Nat) (hashes : List Hash32) :
+    servesCodes (fun hash => (state.getCode hash).toOption) hashes
+      (byteCodesOfState state limit hashes) = true :=
+  servesCodes_eq_true_iff.mpr ⟨byteCodesOfState_prefix state limit hashes, fun available empty =>
+    available (List.filterMap_eq_nil_iff.mpr ((byteCodesOfState_nil_iff ..).mp empty))⟩
+
 /-- If the reply falls short of the byte limit, the peer sent every available code. -/
-theorem byteCodesOfState_of_lt {state : State} {limit : Nat} {hashes : List Hash32}
+theorem byteCodesOfState_eq_filterMap_of_sum_lt {state : State} {limit : Nat}
+    {hashes : List Hash32}
+    -- The codes of the reply have fewer bytes than the limit.
     (small : ((byteCodesOfState state limit hashes).map ByteArray.size).sum < limit) :
+    -- The reply holds every available code, in request order.
     byteCodesOfState state limit hashes =
       hashes.filterMap fun hash => (state.getCode hash).toOption := by
   induction hashes generalizing limit with
@@ -1054,5 +1062,39 @@ theorem byteCodesOfState_of_lt {state : State} {limit : Nat} {hashes : List Hash
       rw [ite_eq_right room] at small ⊢
       rw [ih (limit := limit - code.size) (by omega)]
       rfl
+
+/-- At a byte limit of zero, the reply holds the first available code alone. -/
+theorem byteCodesOfState_zero (state : State) (hashes : List Hash32) :
+    byteCodesOfState state 0 hashes =
+      (hashes.filterMap fun hash => (state.getCode hash).toOption).take 1 := by
+  induction hashes with
+  | nil => rfl
+  | cons hash rest ih =>
+    cases found : state.getCode hash <;>
+      simp [byteCodesOfState, found, List.filterMap, Except.toOption, ih]
+
+/-- The codes before the last stay below a nonzero limit, so the last is the first to reach it. -/
+theorem byteCodesOfState_dropLast_sum_lt {state : State} {limit : Nat} {hashes : List Hash32}
+    -- The limit is not zero, since at zero the reply still holds one code.
+    (positive : 0 < limit) :
+    -- The codes before the last one have fewer bytes than the limit.
+    ((byteCodesOfState state limit hashes).dropLast.map ByteArray.size).sum < limit := by
+  induction hashes generalizing limit with
+  | nil => simpa [byteCodesOfState] using positive
+  | cons hash rest ih =>
+    cases found : state.getCode hash with
+    | error => simpa [byteCodesOfState, found] using ih positive
+    | ok code =>
+      simp only [byteCodesOfState, found]
+      split
+      · simpa using positive
+      · rename_i room
+        have below := ih (limit := limit - code.size) (by omega)
+        cases sent : byteCodesOfState state (limit - code.size) rest with
+        | nil => simpa using positive
+        | cons first more =>
+          rw [sent] at below
+          simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at below ⊢
+          omega
 
 end EthLib.Execution.Network
