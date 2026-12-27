@@ -12,7 +12,7 @@ A validator client signs a voluntary exit once, and a block may include it much 
 
 From Deneb its signature stays valid.
 
-Before initiation, the checks also read the pending withdrawals from Electra.
+From Electra, the checks also require no pending partial withdrawal.
 -/
 
 @[expose] public section
@@ -61,13 +61,10 @@ private theorem currentEpoch_lt_of_initiateValidatorExit {state after : BeaconSt
 
 /-- A voluntary exit whose signature verifies succeeds exactly when starting the exit does.
 
-The validator must have no exit and no pending partial withdrawal.
-
-Its shard committee period must have passed, and the epoch of the exit must have come.
-
 Activity is not a premise: an exit that starts puts the current epoch below the far future. -/
 theorem processVoluntaryExit_ok_iff_of_checks {checks : SignatureChecks}
     {state : BeaconState preset fork} {signed : SignedVoluntaryExit} {current : Validator}
+    {domain : Domain} {root : Root}
     -- The validator of the exit is `current`.
     (read : getValidator state signed.message.validatorIndex = .ok current)
     -- The shard committee period has passed since its activation epoch.
@@ -80,10 +77,9 @@ theorem processVoluntaryExit_ok_iff_of_checks {checks : SignatureChecks}
     -- It has no pending partial withdrawal, which only Electra and later forks have.
     (idle : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok 0)
     -- The domain of a voluntary exit at the epoch of the exit is `domain`.
-    {domain : Domain}
     (domainOk : voluntaryExitDomain config state signed.message.epoch = .ok domain)
     -- The signing root of the exit under that domain is `root`.
-    {root : Root} (rootOk : computeSigningRoot signed.message domain = .ok root)
+    (rootOk : computeSigningRoot signed.message domain = .ok root)
     -- The signature verifies against that root under the key of the validator.
     (verified : checks.verify current.pubkey (bytesOfVector root) signed.signature = true)
     (after : BeaconState preset fork) :
@@ -111,17 +107,11 @@ theorem processVoluntaryExit_ok_iff_of_checks {checks : SignatureChecks}
   exact ⟨current, read, (), active, (), unexited, (), come, _, Uint64.addChecked_of_lt fits, (),
     eligible, (), ⟨0, idle, rfl⟩, domain, domainOk, root, rootOk, (), verified, exited⟩
 
-/-- An exit signed at a state from Deneb passes its checks in a later block, if it can start there.
+/-- An exit signed at a state from Deneb passes the checks of a later block, if it can start there.
 
-It is applied after the first `j` entries of the exit list of the block body.
+It is applied after the first `j` exits of the block, or all if fewer.
 
-With fewer entries, it is applied after all of them.
-
-The validator must have no exit and no pending partial withdrawal at that state.
-
-Its shard committee period must have passed, and any epoch that the client names must have come.
-
-The theorem reads neither the deposit count check of the block nor the rest of its exit list. -/
+The theorem does not say that the block includes the exit. -/
 theorem processVoluntaryExit_ok_iff_of_signVoluntaryExit
     {signer : ForkedBeaconState preset} {advanced : BeaconState preset fork}
     {keys : KeyState} {pubkey : BLSPubkey} {epoch : Option Epoch} {signed : SignedVoluntaryExit}
