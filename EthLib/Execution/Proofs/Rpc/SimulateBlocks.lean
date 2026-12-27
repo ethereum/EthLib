@@ -683,13 +683,13 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
         · exact hu c hc
         · rw [List.mem_singleton] at hc
           subst hc
-          exact gap plan hPlan _ _ _ _ _ _ _ _ _ hBlk
+          exact gap plan hPlan _ _ _ _ _ _ _ _ _ _ hBlk
       · intro u chain budget blk hu _ hBlk c hc
         rcases List.mem_append.mp hc with hc | hc
         · exact hu c hc
         · rw [List.mem_singleton] at hc
           subst hc
-          exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ _ hBlk
+          exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ _ _ hBlk
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- With validation off, every block whose base fee is not overridden has a base fee of 0. -/
@@ -711,10 +711,10 @@ theorem simulateBlocks_baseFee {v : ChainView} {payload : SimulatePayload} {p : 
       ∀ hLondon : .london ≤ b.record.fork, b.record.block.header.baseFeePerGas hLondon = 0 := by
   -- A caller shows the hypothesis for a gap block: no planned block has its number.
   refine simulateBlocks_forall _ h ?_ ?_
-  · intro _ _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
+  · intro _ _ _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
     rw [hOff] at hBlk
     exact simulateBlock_baseFee hBlk rfl hLondon
-  · intro plan' hPlan' x hx _ _ _ _ _ _ hBlk hNone hLondon
+  · intro plan' hPlan' x hx _ _ _ _ _ _ _ hBlk hNone hLondon
     rw [hPlan, Except.ok.injEq] at hPlan'
     subst hPlan'
     have hNum := (simulateBlock_links hBlk).2.2.1
@@ -753,9 +753,9 @@ theorem simulateBlocks_glamsterdam_le_or_nil {v : ChainView} {payload : Simulate
     ∀ blocks, v.simulateBlocks payload p choices = .ok blocks →
       ∀ b ∈ blocks, .glamsterdam ≤ b.record.fork ∨ b.record.block.transactions = [] := by
   intro blocks h
-  refine simulateBlocks_forall _ h (fun _ _ _ _ _ _ _ _ _ _ _ hBlk =>
+  refine simulateBlocks_forall _ h (fun _ _ _ _ _ _ _ _ _ _ _ _ hBlk =>
     .inr (simulateBlock_transactions hBlk rfl)) ?_
-  intro plan hPlan x hx _ _ _ _ _ _ hBlk
+  intro plan hPlan x hx _ _ _ _ _ _ _ hBlk
   rcases hCalls plan hPlan x hx with hFork | hNil
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, -⟩ := simulateBlock_spec hBlk
     exact .inl hFork
