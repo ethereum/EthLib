@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, the gas limit at position `i` of a run of blocks exceeds `(1023 / 1024)^(i + 1)` times the one before the run, even across London ([#7434](https://github.com/ethereum/EthLib/pull/7434)).
   `ChainRun.lt_gasLimit` (new, `Execution/Proofs/Blocks/GasLimitChain.lean`) states it.
-  A gas limit before London counts double on both sides, as in the upper bound of `ChainRun.gasLimit_lt`.
+  On either side, a gas limit before London counts double, as in the upper bound of `ChainRun.gasLimit_lt`.
   `lt_mul_london_of_checkGasLimitAcross` (new, `Execution/Proofs/Fees/GasLimit.lean`) gives the bound for one block, beside its upper twin `mul_lt_london_of_checkGasLimitAcross`.
   No public statement changes.
 - In Lean, at one fork before Gloas, a proposer that re-orgs the head by `Store.getProposerHead` has its own timely block as the head of its store ([#7439](https://github.com/ethereum/EthLib/pull/7439)).

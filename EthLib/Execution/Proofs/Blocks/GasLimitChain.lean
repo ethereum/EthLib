@@ -13,13 +13,13 @@ In that reading each block changes the gas limit by less than a 1024th, the firs
 
 So at position `i` of a run it is below `(1025 / 1024)^(i + 1)` times the one before the run.
 
-It is also above `(1023 / 1024)^(i + 1)` times the one before the run.
-
 Its parent's is below `2^63` while `(1025 / 1024)^i` times the one before the run is.
 
 Before Glamsterdam the block then records its gas in 64 bits.
 
 The upper bound grows with the length of the run, so it is no cap on the gas limit.
+
+In the same reading the gas limit stays above `(1023 / 1024)^(i + 1)` times the one before the run.
 -/
 
 @[expose] public section
@@ -95,7 +95,10 @@ theorem ChainRun.gasLimit_lt {chain : BlockChain}
   simpa only [Nat.zero_add] using
     (run.gasLimit_at (first := first) (k := 0) hFirst (by simp) (by simp) hAt).1
 
-/-- At position `i` of a run the gas limit is above `(1023 / 1024)^(i + 1)` times the one before. -/
+/-- At position `i` of a run the gas limit is above `(1023 / 1024)^(i + 1)` times the one before.
+
+Both are read as the rule reads them at a London block, so a gas limit before London counts double.
+-/
 theorem ChainRun.lt_gasLimit {chain : BlockChain}
     {blocks : List ((fork : Fork) × Block fork Transaction)}
     -- Each block passes its transition after the preceding blocks.
