@@ -48,6 +48,10 @@ Not yet released.
   The caller still gives the stake floor of each epoch end, the guard of the window, both finalized epochs at or before its end, and the queue bounds of each branch.
   No existing statement changes.
 
+- In Lean, `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows that all accounts of a StorageRanges reply share one byte limit.
+  With a matching root and all accounts present, removing the range boundaries gives one cut through the requested slots.
+  Only the last slot can reach a positive limit, and a zero limit keeps just the first slot if any.
+
 - In Lean, a top-level EIP-2935 read without authorizations, from the state before a transaction of an accepted block, agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
   `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra and before Glamsterdam.
   It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` (assumed: no frame or authorization outputs other code with the hash of the history code) and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.

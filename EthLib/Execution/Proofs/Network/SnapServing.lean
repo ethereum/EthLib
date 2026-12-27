@@ -543,6 +543,153 @@ theorem servesStorageRanges_storageRangesOfState {state : State} {held root star
         change (whole ++ eligible :: rest).flatten = []
         simp [noSlots, noMore, noneSent.1]
 
+/-! ## The byte limit over all requested accounts -/
+
+/-- A whole range leaves room exactly when it is empty or below the budget. -/
+private theorem slotsUpToBytes_append (bytes : Nat) (xs ys : Slots) :
+    slotsUpToBytes bytes (xs ++ ys) =
+      if xs.isEmpty || (xs.map fun e => 32 + e.data.size).sum < bytes then
+        xs ++ slotsUpToBytes (bytes - (xs.map fun e => 32 + e.data.size).sum) ys
+      else slotsUpToBytes bytes xs := by
+  induction xs generalizing bytes with
+  | nil => simp
+  | cons e es ih =>
+    simp only [List.cons_append, slotsUpToBytes, List.isEmpty_cons, Bool.false_or,
+      decide_eq_true_eq, List.map_cons, List.sum_cons]
+    -- The first slot alone can use up the budget.
+    by_cases full : bytes ≤ 32 + e.data.size
+    · rw [ite_eq_left full, ite_eq_left full, ite_eq_right (by omega)]
+    -- The remaining slots have a positive budget, even when there are none.
+    rw [ite_eq_right full, ite_eq_right full, ih]
+    have room : (es.isEmpty || decide ((es.map fun e => 32 + e.data.size).sum <
+        bytes - (32 + e.data.size))) = true ↔
+        32 + e.data.size + (es.map fun e => 32 + e.data.size).sum < bytes := by
+      simp only [Bool.or_eq_true, List.isEmpty_iff, decide_eq_true_eq]
+      constructor
+      · rintro (rfl | h)
+        · simp; omega
+        · omega
+      · exact fun _ => .inr (by omega)
+    simp only [room, Nat.sub_sub]
+    split <;> rfl
+
+/-- Splitting at account boundaries spends the same budget as a single cut through all slots. -/
+private theorem splitStorageRanges_flatten {bytes : Nat} {range last : Slots}
+    {ranges whole : List Slots} {left : Nat}
+    (cut : splitStorageRanges bytes range ranges = (whole, last, left)) :
+    whole.flatten ++ slotsUpToBytes left last =
+      slotsUpToBytes bytes (range :: ranges).flatten := by
+  induction ranges generalizing bytes range whole with
+  | nil =>
+    obtain ⟨rfl, h⟩ := Prod.mk.inj cut
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+    simp
+  | cons next rest ih =>
+    rw [List.flatten_cons, slotsUpToBytes_append]
+    simp only [splitStorageRanges] at cut
+    split
+    · rename_i room
+      rw [ite_eq_left room] at cut
+      obtain ⟨front, final, budget, _, subcut, _, _⟩ :=
+        splitStorageRanges_spec (bytes - (range.map fun e => 32 + e.data.size).sum) next rest
+      rw [subcut] at cut
+      obtain ⟨rfl, h⟩ := Prod.mk.inj cut
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      rw [List.flatten_cons, List.append_assoc, ih subcut]
+    · rename_i full
+      rw [ite_eq_right full] at cut
+      obtain ⟨rfl, h⟩ := Prod.mk.inj cut
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      rfl
+
+/-- A zero limit keeps just the first slot, if any. -/
+theorem slotsUpToBytes_zero (xs : List (RangeEntry ByteArray)) :
+    slotsUpToBytes 0 xs = xs.take 1 := by
+  cases xs <;> simp [slotsUpToBytes]
+
+/-- A cut below the limit retains all slots. -/
+theorem slotsUpToBytes_eq_self_of_sum_lt {xs : List (RangeEntry ByteArray)} {limit : Nat}
+    (h : ((slotsUpToBytes limit xs).map fun e => 32 + e.data.size).sum < limit) :
+    slotsUpToBytes limit xs = xs := by
+  induction xs generalizing limit with
+  | nil => rfl
+  | cons e es ih =>
+    rw [slotsUpToBytes] at h ⊢
+    simp only [List.map_cons, List.sum_cons] at h
+    -- The first slot leaves room because even the full reply falls short.
+    have lt : ¬limit ≤ 32 + e.data.size := by omega
+    dsimp only
+    rw [ite_eq_right lt] at h ⊢
+    exact congrArg (e :: ·) (ih (limit := limit - (32 + e.data.size)) (by omega))
+
+/-- Only the last slot can bring a reply to a positive limit. -/
+theorem slotsUpToBytes_dropLast_sum_lt {xs : List (RangeEntry ByteArray)} {limit : Nat}
+    (h : 0 < limit) :
+    ((slotsUpToBytes limit xs).dropLast.map fun e => 32 + e.data.size).sum < limit := by
+  induction xs generalizing limit with
+  | nil => simpa [slotsUpToBytes] using h
+  | cons e es ih =>
+    rw [slotsUpToBytes]
+    dsimp only
+    split
+    · simpa using h
+    · rename_i room
+      -- Apply the bound to the slots sent with the remaining bytes.
+      have small := ih (limit := limit - (32 + e.data.size)) (by omega)
+      cases sent : slotsUpToBytes (limit - (32 + e.data.size)) es with
+      | nil => simpa using h
+      | cons first more =>
+        rw [sent] at small
+        simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at small ⊢
+        omega
+
+/-- The reply spends a single byte budget across all the wanted slots in request order. -/
+theorem storageRangesOfState_flatten {state : State} {root start : Hash32}
+    {accounts : List Hash32} {bytes : Nat} {wanted sent : List (List (RangeEntry ByteArray))}
+    {proof : List ByteArray}
+    -- The root matches the request.
+    (hheld : stateRoot keccak256 state = .ok root)
+    -- All accounts are present, with the starting hash applied to a single account only.
+    (hwanted : storageRangesWanted (fun _ => some (slotsByHash state)) root accounts start =
+      some wanted)
+    -- The node sends the ranges and their proof.
+    (answer : storageRangesOfState state root accounts start bytes = .ok (sent, proof)) :
+    -- Removing the account boundaries leaves exactly one cut at the byte limit.
+    sent.flatten = slotsUpToBytes bytes wanted.flatten := by
+  cases stored : accounts.mapM (slotsByHash state) with
+  | none => simp [storageRangesWanted, stored] at hwanted
+  | some ranges =>
+    have hlen : ranges.length = accounts.length := mapM_some_length stored
+    simp only [storageRangesOfState, hheld, ok_bind, ne_eq, not_true_eq_false,
+      ↓reduceIte, stored] at answer
+    cases ranges with
+    | nil =>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj answer)
+      have : accounts.length = 0 := hlen.symm
+      simp [storageRangesWanted, stored, this] at hwanted
+      subst wanted
+      rfl
+    | cons range ranges =>
+      obtain ⟨whole, last, left, rest, cut, eq, _⟩ := splitStorageRanges_spec bytes range ranges
+      simp only [cut] at answer
+      obtain ⟨_, _, ha⟩ := bind_ok_iff.mp answer
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj ha)
+      by_cases one : accounts.length = 1
+      · -- One account has no earlier ranges to charge.
+        have tail : ranges = [] := by simpa [one] using hlen
+        subst ranges
+        simp [splitStorageRanges] at cut
+        obtain ⟨rfl, rfl, rfl⟩ := cut
+        simp [storageRangesWanted, stored, one] at hwanted
+        subst wanted
+        simp [one]
+      · -- Several accounts start at zero, so no range loses a prefix.
+        simp [storageRangesWanted, stored, one] at hwanted
+        subst wanted
+        simp only [one, ↓reduceIte, filter_zero_slots, List.flatten_append, List.flatten_cons,
+          List.flatten_nil, List.append_nil]
+        exact splitStorageRanges_flatten cut
+
 /-! ## A node whose state has a root can always answer -/
 
 /-- The encoding of each stored word has between 1 and 33 bytes. -/
