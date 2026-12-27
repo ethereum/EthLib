@@ -1436,7 +1436,9 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
   · exact .inr (.inr evidence)
   left
   obtain ⟨sound, -, -⟩ := DirectSafety.run_justified_separated pre genesis
-  have sr := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) n u caller
+  have reached := fun i a (ha : a ∈ J) =>
+    e.reachable (fun b hb => (start b hb) ▸ Store.Reachable.anchor anchored) i a ha
+  have sr := reached n u caller
   -- The checkpoint is the target, or an honest duty after the call votes for it.
   rcases target_or_later_duty_of_noConflictingCheckpoint anchored start anchorSlot sound fits
       windows params roots storeBound agree selected pins caller receiver headOk check targetOk
@@ -1466,8 +1468,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
   have covered : (e.world j).time + Δ ≤ begin.toNat :=
     fits.deadline_add_le deadline (computeSlotAtTimeMs_computeTimeAtSlotMs slots beginOk) slotLt
   -- The receiver holds its justified block.
-  obtain ⟨justifiedBlock, justifiedKnown⟩ := (e.reachable (fun a ha => (start a ha) ▸
-    Store.Reachable.anchor anchored) k w receiver).checkpoint_held sound
+  obtain ⟨justifiedBlock, justifiedKnown⟩ := (reached k w receiver).checkpoint_held sound
     (UInt64.le_of_eq anchorSlot) params.slots (by have := params.roots; omega)
     (Execution.anchor_stateRoot_nonzero anchored start roots receiver byTime)
     (checkpoint := ((e.world k).state w).justifiedCheckpoint) (by simp)
@@ -1478,7 +1479,7 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
   obtain ⟨signerHead, supports, signerRead⟩ := signerHead_of_duty anchored start anchorSlot
     anchorBoundary roots covers honest receiver duty (by omega) (by omega) jBound checkpointKnown
   -- The caller's target read carries to that head at the target epoch.
-  have sv := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) j v honest
+  have sv := reached j v honest
   obtain ⟨originBlock, originHeld⟩ := Store.held_of_isAncestor descends
   have originEpoch : computeEpochAtSlot preset originBlock.slot = target.epoch := by
     simpa [Store.getBlockEpoch, Store.block_ok_iff.mpr originHeld, bind, Except.bind, pure,

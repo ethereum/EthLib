@@ -1630,6 +1630,29 @@ private theorem source_within
 
 /-! ## The walk of a call -/
 
+/-- Each call is of an epoch after the anchor's. -/
+theorem anchorStateEpoch_lt_call {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
+    {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
+    {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
+    {firstSlot : Slot}
+    -- The premises of the call step that do not depend on the call hold.
+    (ctx : StepCtx (e := e) pre Δ anchor limit horizon anchorEpoch u events firstSlot)
+    {i n : ℕ} {slot : Slot}
+    -- The call of index `i` is at event `n`.
+    (event : events[i]? = some n)
+    -- The caller reads the current slot `slot` there.
+    (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) :
+    -- The anchor state's epoch is before the epoch of that slot.
+    getCurrentEpoch anchorState < computeEpochAtSlot preset slot := by
+  obtain ⟨slot', -, slotOk', index, -, -⟩ := ctx.atSlots i n event
+  obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
+  have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
+  simp only [computeEpochAtSlot, UInt64.toNat_div] at before
+  apply UInt64.lt_iff_toNat_lt.mpr
+  simp only [computeEpochAtSlot, UInt64.toNat_div]
+  exact before.trans_le (Nat.div_le_div_right (by omega))
+
 /-- The checkpoint inputs of a call that confirms a walked root. -/
 theorem walk_inputs [DecidablePred (· ∈ J)]
     -- The delay, the anchor's store, the limit, the horizon and the anchor's justified epoch.
@@ -1728,8 +1751,7 @@ theorem walk_inputs [DecidablePred (· ∈ J)]
       simp only [computeEpochAtSlot, UInt64.toNat_div]
       exact Nat.div_le_div_right (by omega)
     have two := UInt64.le_iff_toNat_le.mp ctx.confirmationEpoch
-    have before := UInt64.lt_iff_toNat_lt.mp ctx.anchorEpochBefore
-    refine ⟨UInt64.lt_iff_toNat_lt.mpr ?_, UInt64.lt_iff_toNat_lt.mpr (by omega)⟩
+    refine ⟨UInt64.lt_iff_toNat_lt.mpr ?_, anchorStateEpoch_lt_call ctx calls.1 slotOk⟩
     simp only [GENESIS_EPOCH, UInt64.toNat_add, UInt64.toNat_zero, UInt64.toNat_one] at two ⊢
     simp only [UInt64.toNat_ofNat] at two
     omega
