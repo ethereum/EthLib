@@ -26,7 +26,7 @@ namespace EthLib.Engine
 open Lean (Json)
 open EthLib.Base
 open EthLib.Execution.Rpc
-open EthLib.Execution.Blocks (BlockError MAX_EXTRA_DATA_BYTES)
+open EthLib.Execution.Blocks (BlockChain BlockError MAX_EXTRA_DATA_BYTES RecentBlock)
 open EthLib.Serialization.JsonRpc
 
 /-- The parameters of a build, read from the JSON parameters of a method.
@@ -114,8 +114,8 @@ def BuildError.toRpcError : BuildError → RpcError
     invalidInput.toRpcError (some s!"transaction {index}: {inclusionErrorText e}")
   | .block _ => invalidInput.toRpcError (some "the block cannot be built")
 
-/-- The payload that the method builds on the canonical block at an index, with its fork. -/
-def buildBlockAt (v : ChainView) (i : Fin v.canonical.length) (p : BuildBlockParams) :
+/-- The payload that the method builds on a chain whose last block is `parent`, with its fork. -/
+def buildBlockOn (chain : BlockChain) (parent : BlockRecord) (p : BuildBlockParams) :
     Except RpcError (Σ fork, BuiltPayload fork) :=
   let choices : BuildChoices := {
     -- The fee recipient is the one that the attributes suggest.
@@ -129,26 +129,66 @@ def buildBlockAt (v : ChainView) (i : Fin v.canonical.length) (p : BuildBlockPar
     -- The conversion takes the gas limit modulo 2^64, so it keeps every gas limit below that.
     --
     -- From Glamsterdam the target of the attributes replaces this one.
-    targetGasLimit := UInt64.ofNat v.canonical[i].block.header.gasLimit }
+    targetGasLimit := UInt64.ofNat parent.block.header.gasLimit }
   -- An empty array builds an empty block, and a non-empty array exactly its transactions, in order.
   --
   -- With `null` the client MAY build from its pool; the view holds none, so the block is empty.
   let transactions := p.transactions.getD []
   -- The checks of the attributes against the parent are those of the forkchoice update.
-  (buildPayloadOnChain (v.chainAt i i.isLt) p.version p.attributes choices transactions).mapError
+  (buildPayloadOnChain chain p.version p.attributes choices transactions).mapError
     BuildError.toRpcError
 
-/-- The payload that the method builds on the canonical block of a hash, with its fork.
+/-- The payload that the method builds on the canonical block at an index, with its fork. -/
+def buildBlockAt (v : ChainView) (i : Fin v.canonical.length) (p : BuildBlockParams) :
+    Except RpcError (Σ fork, BuiltPayload fork) :=
+  buildBlockOn (v.chainAt i i.isLt) v.canonical[i] p
 
-It fails when the view holds no canonical block of that hash. -/
+/-- The recent blocks of the chain that ends at the block `r` of the view, oldest first.
+
+They are its ancestors that the view holds, on or off the canonical chain, then `r` itself.
+
+The walk follows at most `n` blocks off the canonical chain. -/
+-- The walk of a call gives only hashes; the chain needs recent blocks, found as `buildBlock` does.
+def recentTo (v : ChainView) : Nat → BlockRecord → List RecentBlock
+  | 0, r => [r.recent]
+  | n + 1, r =>
+    let parent := r.block.header.parentHash
+    match v.canonical.findFinIdx? (·.hash == parent) with
+    -- A canonical parent: the chain after it, then the block.
+    | some i => (v.chainAt i i.isLt).recent ++ [r.recent]
+    | none =>
+      match v.side.find? (·.hash == parent) with
+      -- A parent off the canonical chain: its own chain, then the block.
+      | some q => recentTo v n q ++ [r.recent]
+      -- A parent that the view does not hold: the chain starts at the block, as for a call.
+      | none => [r.recent]
+
+/-- The chain after a block `r` that the view holds off the canonical chain.
+
+Its state is the state after `r`.
+
+Its recent blocks are the ancestors of `r` that the view holds, then `r`.
+-/
+def sideChain (v : ChainView) (r : BlockRecord) : BlockChain where
+  config := v.config
+  state := r.postState
+  -- A walk through distinct blocks off the canonical chain takes at most one step per such block.
+  recent := recentTo v v.side.length r
+
+/-- The payload that the method builds on the block of a hash, with its fork.
+
+It fails when the view holds no block of that hash, on or off the canonical chain. -/
 def buildBlock (v : ChainView) (p : BuildBlockParams) :
     Except RpcError (Σ fork, BuiltPayload fork) :=
   -- The client MUST build a new execution payload with the block of the parent hash as its parent.
   --
-  -- EthLib builds on a canonical block, the only kind whose chain the view holds.
+  -- The source sets no condition that this block be canonical.
   match v.canonical.findFinIdx? (·.hash == p.parentHash) with
   | some i => buildBlockAt v i p
-  | none => .error (RpcError.invalidParams "unknown or non-canonical parent block")
+  | none =>
+    match v.side.find? (·.hash == p.parentHash) with
+    | some r => buildBlockOn (sideChain v r) r p
+    | none => .error (RpcError.invalidParams "unknown parent block")
 
 /-- The result object of the method for a built payload, as `engine_getPayload` writes it.
 

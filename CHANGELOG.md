@@ -8086,6 +8086,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- `testing_buildBlockV1` builds on a block that the view holds off the canonical chain, as the source asks of any parent hash it names.
+  It answered `-32602` for such a parent before; a hash that names no block of the view still gets `-32602`, now with the message "unknown parent block".
+  The chain of such a parent is its state and the ancestors that the view holds, on or off the canonical chain (`sideChain` and `recentTo`, new, `Engine/Testing.lean`).
+  The builder of a build is `buildBlockOn` (new, same file), and `buildBlockAt` is that builder on a canonical block.
+  The node export answers `testing_buildBlockV1` on its chain view, so a build can name a valid sibling of the head.
+  In Lean, `buildBlock_eq_error_of_not_canonical` (`Engine/Proofs/Testing.lean`) is replaced by `buildBlock_eq_error_of_unknown` (new, same file), which also asks that no block off the canonical chain has the hash.
+  `stateTransition_of_buildBlock` now gives the parent through `BuildParent` (new, same file).
+  That parent is the first canonical block of the hash, with the chain up to it.
+  Else it is the first block off the canonical chain, with `sideChain`.
+  Off the canonical chain, the build runs on the stored state of the parent, which `ChainView.Valid` does not check.
+  `stateRoot_of_buildBlock` (new, same file) adds a hypothesis: the side block with the parent hash stores the state of its header.
+  Then, on a valid view, the build runs on a state with the state root of the parent header.
+  `buildBlockOn_eq_ok` (new, same file) gives the contents of a block built on any chain that ends at its parent.
+  Migration: add the hypothesis on the blocks off the canonical chain, and take the canonical case of `BuildParent` apart where the old index is needed.
 - In Lean and in the Python bindings, `eth_simulateV1` reads each call by the [schema `GenericCallTransaction`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L242-L318), with `genericCallTransaction` (new, `Execution/Rpc/Simulate.lean`).
   It reads the keys of that schema and `authorizationList` (`genericCallTransactionKeys`, new), and ignores any other key.
   Before, a key outside the fields of a call request failed with `-32602`, and `blobs`, `commitments`, `proofs` and `chainId` were read.

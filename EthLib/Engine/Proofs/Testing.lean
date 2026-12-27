@@ -9,15 +9,15 @@ public import EthLib.Execution.Proofs.Rpc.Methods
 /-!
 # Proofs: the testing methods of the chain view
 
-A build gives a block on the canonical block of the parent hash, with the given contents.
+A build gives a block on the block of the parent hash, on or off the canonical chain.
 
-That block passes the state transition there.
+That block passes the state transition there, with the given contents.
 
-A parent hash that names no canonical block gives invalid parameters.
+Off the canonical chain, it runs on the stored state of its parent, which the view does not check.
 
-A commit appends the block of a build on the head, and keeps a valid view valid.
+A parent hash that names no block of the view gives invalid parameters.
 
-A commit that fails changes nothing.
+A commit appends a built block on the head and keeps a valid view valid; a failure changes nothing.
 -/
 
 public section
@@ -28,6 +28,58 @@ open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.Rpc (BlockRecord ChainView)
 open EthLib.Serialization.JsonRpc (RpcError)
+open EthLib.Execution.State (stateRoot)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
+
+/-- A build on a chain that ends at `parent` gives a block on it, with the given contents.
+
+Its fork is Paris or later, and it passes the state transition there, without the proof of work. -/
+theorem buildBlockOn_eq_ok {chain : BlockChain} {parent : BlockRecord}
+    {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork}
+    -- The last recent block of the chain is `parent`.
+    (hLast : chain.recent.getLast? = some parent.recent)
+    -- The build succeeds with a block of the fork `fork`.
+    (h : buildBlockOn chain parent p = .ok ⟨fork, built⟩) :
+    -- The fork is Paris or later.
+    .paris ≤ fork ∧
+      -- The block is numbered one above `parent`.
+      built.block.header.number = parent.block.header.number + 1 ∧
+      -- The parent hash of the block is the header hash of `parent`.
+      parent.block.header.hash = .ok built.block.header.parentHash ∧
+      -- The block passes the state transition on the chain, without the proof of work.
+      stateTransition chain built.block false = .ok built.postState ∧
+      -- The block holds exactly the given transactions, or none for `null`.
+      decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
+      -- The block holds the given extra data, or none.
+      built.block.header.extraData = p.extraData.getD .empty ∧
+      -- The fee recipient is the one that the attributes suggest.
+      built.block.header.coinbase = p.attributes.2.suggestedFeeRecipient ∧
+      -- The timestamp is that of the attributes.
+      built.block.header.timestamp.toNat = p.attributes.2.timestamp.toNat ∧
+      -- The RANDAO mix is that of the attributes.
+      built.block.header.prevRandao = p.attributes.2.prevRandao ∧
+      -- At the forks that have them, the withdrawals are those of the attributes.
+      sinceValue built.block.withdrawals = sinceValue p.attributes.2.withdrawals ∧
+      -- At the forks that have it, the beacon root is that of the attributes.
+      sinceValue built.block.header.parentBeaconBlockRoot =
+        sinceValue p.attributes.2.parentBeaconBlockRoot ∧
+      -- At the forks that have it, the slot number is that of the attributes.
+      sinceValue built.block.header.slotNumber = sinceValue p.attributes.2.slotNumber := by
+  unfold buildBlockOn at h
+  obtain ⟨_, attributes, transactions, -, hCheck, hDecode, hBuild⟩ :=
+    buildPayload_of_buildPayloadOnChain (mapError_ok_iff.mp h)
+  -- The checked attributes keep the fields of the given ones, at a fork that a version takes.
+  obtain ⟨-, hTake, hAt, -⟩ := checkAttributes_eq_ok_iff.mp hCheck
+  have hParis := (exists_attributesTakeFork_iff fork).mp ⟨_, hTake⟩
+  obtain ⟨hT, hR, -, hW, hB, hS, -⟩ := PayloadAttributes.atFork_fields hAt
+  obtain ⟨hTs, hRa, hW', hB', hS', hCoinbase, hExtra, hTxs, parent', hParent', hParentHash,
+    hNumber, -⟩ := buildPayload_fields hBuild
+  -- The last block of the chain is `parent`.
+  rw [hLast] at hParent'
+  cases hParent'
+  exact ⟨hParis, hNumber, hParentHash, stateTransition_of_buildPayload hBuild, hTxs ▸ hDecode,
+    hExtra, hCoinbase, hTs.trans (by rw [hT]), hRa.trans hR, by rw [hW', hW], by rw [hB', hB],
+    by rw [hS', hS]⟩
 
 /-- A build on the canonical block at an index gives a block on it, with the given contents.
 
@@ -60,34 +112,59 @@ theorem buildBlockAt_eq_ok {v : ChainView} {i : Fin v.canonical.length}
       sinceValue built.block.header.parentBeaconBlockRoot =
         sinceValue p.attributes.2.parentBeaconBlockRoot ∧
       -- At the forks that have it, the slot number is that of the attributes.
-      sinceValue built.block.header.slotNumber = sinceValue p.attributes.2.slotNumber := by
-  unfold buildBlockAt at h
-  obtain ⟨parent, attributes, transactions, -, hCheck, hDecode, hBuild⟩ :=
-    buildPayload_of_buildPayloadOnChain (mapError_ok_iff.mp h)
-  -- The checked attributes keep the fields of the given ones, at a fork that a version takes.
-  obtain ⟨-, hTake, hAt, -⟩ := checkAttributes_eq_ok_iff.mp hCheck
-  have hParis := (exists_attributesTakeFork_iff fork).mp ⟨_, hTake⟩
-  obtain ⟨hT, hR, -, hW, hB, hS, -⟩ := PayloadAttributes.atFork_fields hAt
-  obtain ⟨hTs, hRa, hW', hB', hS', hCoinbase, hExtra, hTxs, parent', hParent', hParentHash,
-    hNumber, -⟩ := buildPayload_fields hBuild
+      sinceValue built.block.header.slotNumber = sinceValue p.attributes.2.slotNumber :=
   -- The last block of the chain up to `i` is the canonical block at `i`.
-  rw [ChainView.chainAt_getLast] at hParent'
-  cases hParent'
-  exact ⟨hParis, hNumber, hParentHash, stateTransition_of_buildPayload hBuild, hTxs ▸ hDecode,
-    hExtra, hCoinbase, hTs.trans (by rw [hT]), hRa.trans hR, by rw [hW', hW], by rw [hB', hB],
-    by rw [hS', hS]⟩
+  buildBlockOn_eq_ok (ChainView.chainAt_getLast i i.isLt) h
 
-/-- What a build that succeeds gives, from the payload builder, at the index of its parent. -/
+/-- The last recent block of a chain that ends at a block of the view is that block. -/
+theorem recentTo_getLast? (v : ChainView) (n : Nat) (r : BlockRecord) :
+    (recentTo v n r).getLast? = some r.recent := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+    unfold recentTo
+    simp only
+    split
+    · simp
+    · split <;> simp
+
+/-- The last recent block of the chain after a block off the canonical chain is that block. -/
+theorem sideChain_getLast? (v : ChainView) (r : BlockRecord) :
+    (sideChain v r).recent.getLast? = some r.recent :=
+  recentTo_getLast? v _ r
+
+/-- Where a build finds its parent: a canonical block, else a block off the canonical chain.
+
+The parent `r` has the hash `hash`, and the build runs on the chain `chain` that ends at it. -/
+def BuildParent (v : ChainView) (hash : Hash32) (r : BlockRecord) (chain : BlockChain) : Prop :=
+  -- The first canonical block with that stored hash, and the chain up to it.
+  (∃ i : Fin v.canonical.length, v.canonical[i] = r ∧ chain = v.chainAt i i.isLt ∧
+      v.canonical[i].hash = hash ∧
+      ∀ j : Fin v.canonical.length, j < i → v.canonical[j].hash ≠ hash) ∨
+    -- Else no canonical block has the hash, and `r` is the first such block off the chain.
+    ((∀ q ∈ v.canonical, q.hash ≠ hash) ∧ v.side.find? (·.hash == hash) = some r ∧
+      chain = sideChain v r)
+
+/-- A parent that a build finds has the hash that names it, and the view holds it. -/
+theorem BuildParent.hash_mem {v : ChainView} {hash : Hash32} {r : BlockRecord}
+    {chain : BlockChain} (h : BuildParent v hash r chain) :
+    r.hash = hash ∧ r ∈ v.canonical ++ v.side := by
+  rcases h with ⟨i, rfl, -, hHash, -⟩ | ⟨-, hFind, -⟩
+  · exact ⟨hHash, List.mem_append_left _ (List.getElem_mem i.isLt)⟩
+  · exact ⟨by simpa using List.find?_some hFind,
+      List.mem_append_right _ (List.mem_of_find?_eq_some hFind)⟩
+
+/-- What a build that succeeds gives, from the payload builder, on the chain of its parent. -/
 private theorem buildBlock_core {v : ChainView} {p : BuildBlockParams} {fork : Fork}
     {built : BuiltPayload fork}
     -- The build succeeds with a block of the fork `fork`.
     (h : buildBlock v p = .ok ⟨fork, built⟩) :
-    -- The parent is the canonical block at the index `i` that the lookup finds.
-    ∃ i, v.canonical.findFinIdx? (·.hash == p.parentHash) = some i ∧
-      -- The parent hash of the block is the header hash of that block.
-      v.canonical[i].block.header.hash = .ok built.block.header.parentHash ∧
-      -- The block passes the state transition on the chain up to it, without the proof of work.
-      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.postState ∧
+    -- The build finds the parent `r`, with the chain `chain` that ends at it.
+    ∃ r chain, BuildParent v p.parentHash r chain ∧
+      -- The parent hash of the block is the header hash of `r`.
+      r.block.header.hash = .ok built.block.header.parentHash ∧
+      -- The block passes the state transition on that chain, without the proof of work.
+      stateTransition chain built.block false = .ok built.postState ∧
       -- The block holds exactly the given transactions, or none for `null`.
       decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
       -- The block holds the given extra data, or none.
@@ -109,31 +186,67 @@ private theorem buildBlock_core {v : ChainView} {p : BuildBlockParams} {fork : F
   split at h
   · rename_i i hi
     obtain ⟨-, -, hRest⟩ := buildBlockAt_eq_ok h
-    exact ⟨i, hi, hRest⟩
-  · cases h
+    obtain ⟨hHash, hFirst⟩ := List.findFinIdx?_eq_some_iff.mp hi
+    exact ⟨_, _, .inl ⟨i, rfl, rfl, by simpa using hHash,
+      fun j hji => by simpa using hFirst j hji⟩, hRest⟩
+  · rename_i hNone
+    split at h
+    · rename_i r hr
+      obtain ⟨-, -, hRest⟩ := buildBlockOn_eq_ok (sideChain_getLast? v r) h
+      have hNot : ∀ q ∈ v.canonical, q.hash ≠ p.parentHash := by
+        intro q hq
+        simpa using List.findFinIdx?_eq_none_iff.mp hNone q hq
+      exact ⟨r, _, .inr ⟨hNot, hr, rfl⟩, hRest⟩
+    · cases h
 
-/-- The index that the lookup finds holds the hash, and no index before it does. -/
-private theorem hash_of_findFinIdx? {v : ChainView} {hash : Hash32} {i : Fin v.canonical.length}
-    (h : v.canonical.findFinIdx? (·.hash == hash) = some i) :
-    v.canonical[i].hash = hash ∧
-      ∀ j : Fin v.canonical.length, j < i → v.canonical[j].hash ≠ hash := by
-  obtain ⟨hi, hj⟩ := List.findFinIdx?_eq_some_iff.mp h
-  exact ⟨by simpa using hi, fun j hji => by simpa using hj j hji⟩
+/-- A build that succeeds gives a block that passes the state transition on its parent.
 
-/-- A build that succeeds builds on the first canonical block whose stored hash is the parent hash.
-
-The parent hash of the block is the header hash of that block.
-
-The block passes the state transition on the chain up to that block, without the proof of work. -/
+Off the canonical chain, it runs on the stored parent state, which the view does not check. -/
 theorem stateTransition_of_buildBlock {v : ChainView} {p : BuildBlockParams} {fork : Fork}
-    {built : BuiltPayload fork} (h : buildBlock v p = .ok ⟨fork, built⟩) :
-    ∃ i : Fin v.canonical.length, v.canonical[i].hash = p.parentHash ∧
-      (∀ j : Fin v.canonical.length, j < i → v.canonical[j].hash ≠ p.parentHash) ∧
-      v.canonical[i].block.header.hash = .ok built.block.header.parentHash ∧
-      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.postState := by
-  obtain ⟨i, hi, hParent, hState, -⟩ := buildBlock_core h
-  obtain ⟨hHash, hFirst⟩ := hash_of_findFinIdx? hi
-  exact ⟨i, hHash, hFirst, hParent, hState⟩
+    {built : BuiltPayload fork}
+    -- The build succeeds with a block of the fork `fork`.
+    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    -- The build finds the parent `r` of the parent hash, with the chain `chain` that ends at it.
+    --
+    -- Off the canonical chain, that chain has the ancestors of `r` that the view holds.
+    ∃ r chain, BuildParent v p.parentHash r chain ∧
+      -- The parent hash of the block is the header hash of the parent.
+      r.block.header.hash = .ok built.block.header.parentHash ∧
+      -- The block passes the state transition on that chain, without the proof of work.
+      stateTransition chain built.block false = .ok built.postState := by
+  obtain ⟨r, chain, hParent, hHash, hState, -⟩ := buildBlock_core h
+  exact ⟨r, chain, hParent, hHash, hState⟩
+
+/-- The chain of a parent that a build finds has the stored state of that parent. -/
+theorem BuildParent.state_eq {v : ChainView} {hash : Hash32} {r : BlockRecord}
+    {chain : BlockChain} (h : BuildParent v hash r chain) : chain.state = r.postState := by
+  rcases h with ⟨i, rfl, rfl, -⟩ | ⟨-, -, rfl⟩ <;> rfl
+
+/-- A build on a valid view runs on the state with the state root of its parent header.
+
+A side block with the parent hash must store the state of its header. -/
+theorem stateRoot_of_buildBlock {v : ChainView} {checkSeal : Bool} {p : BuildBlockParams}
+    {fork : Fork} {built : BuiltPayload fork}
+    -- The view follows the state transition from its lowest block on.
+    (hv : v.Valid checkSeal)
+    -- A block off the canonical chain with the parent hash stores the state root of its header.
+    (hSide : ∀ q ∈ v.side, q.hash = p.parentHash →
+      stateRoot keccak256 q.postState = .ok q.block.header.stateRoot)
+    -- The build succeeds with a block of the fork `fork`.
+    (h : buildBlock v p = .ok ⟨fork, built⟩) :
+    -- The build finds the parent `r`, with the chain `chain` that ends at it.
+    ∃ r chain, BuildParent v p.parentHash r chain ∧
+      -- The state of the chain has the state root of the header of the parent.
+      stateRoot keccak256 chain.state = .ok r.block.header.stateRoot ∧
+      -- The block passes the state transition on that chain, without the proof of work.
+      stateTransition chain built.block false = .ok built.postState := by
+  obtain ⟨r, chain, hParent, -, hState⟩ := stateTransition_of_buildBlock h
+  refine ⟨r, chain, hParent, ?_, hState⟩
+  rw [hParent.state_eq]
+  obtain ⟨hHash, hMem⟩ := BuildParent.hash_mem hParent
+  rcases List.mem_append.mp hMem with hMem | hMem
+  · exact hv.stateRoot_eq hMem
+  · exact hSide r hMem hHash
 
 /-- On a valid view, a block that a build returns has the given parent hash.
 
@@ -142,11 +255,11 @@ theorem parentHash_of_buildBlock {v : ChainView} {checkSeal : Bool} (hv : v.Vali
     {p : BuildBlockParams} {fork : Fork} {built : BuiltPayload fork}
     (h : buildBlock v p = .ok ⟨fork, built⟩) :
     built.block.header.parentHash = p.parentHash := by
-  obtain ⟨i, hi, hParent, -⟩ := buildBlock_core h
+  obtain ⟨r, _, hParent, hHeader, -⟩ := buildBlock_core h
+  obtain ⟨hHash, hMem⟩ := BuildParent.hash_mem hParent
   -- The stored hash of the parent is its header hash.
-  have hStored := hv.hash v.canonical[i] (List.mem_append_left _ (List.getElem_mem i.isLt))
-  rw [hStored] at hParent
-  exact (Except.ok.inj hParent).symm.trans (hash_of_findFinIdx? hi).1
+  rw [hv.hash r hMem] at hHeader
+  exact (Except.ok.inj hHeader).symm.trans hHash
 
 /-- A block that a build returns holds the given transactions, in order, and the given extra data.
 
@@ -158,7 +271,7 @@ theorem buildBlock_fields {v : ChainView} {p : BuildBlockParams} {fork : Fork}
     decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
       built.block.header.extraData = p.extraData.getD .empty ∧
       built.block.header.coinbase = p.attributes.2.suggestedFeeRecipient := by
-  obtain ⟨-, -, -, -, hTxs, hExtra, hCoinbase, -⟩ := buildBlock_core h
+  obtain ⟨-, -, -, -, -, hTxs, hExtra, hCoinbase, -⟩ := buildBlock_core h
   exact ⟨hTxs, hExtra, hCoinbase⟩
 
 /-- A block that a build returns takes the fields of the given attributes. -/
@@ -177,19 +290,28 @@ theorem buildBlock_attributes {v : ChainView} {p : BuildBlockParams} {fork : For
         sinceValue p.attributes.2.parentBeaconBlockRoot ∧
       -- At the forks that have it, the slot number is that of the attributes.
       sinceValue built.block.header.slotNumber = sinceValue p.attributes.2.slotNumber := by
-  obtain ⟨-, -, -, -, -, -, -, hA⟩ := buildBlock_core h
+  obtain ⟨-, -, -, -, -, -, -, -, hA⟩ := buildBlock_core h
   exact hA
 
-/-- A build on a parent hash that no canonical block stores fails with invalid parameters. -/
-theorem buildBlock_eq_error_of_not_canonical {v : ChainView} {p : BuildBlockParams}
-    (h : ∀ r ∈ v.canonical, r.hash ≠ p.parentHash) :
-    buildBlock v p = .error (RpcError.invalidParams "unknown or non-canonical parent block") := by
+/-- A build on a parent hash that no block of the view stores fails with invalid parameters.
+
+The view holds the block neither on the canonical chain nor off it. -/
+theorem buildBlock_eq_error_of_unknown {v : ChainView} {p : BuildBlockParams}
+    -- No canonical block has the hash.
+    (hCanonical : ∀ r ∈ v.canonical, r.hash ≠ p.parentHash)
+    -- No block off the canonical chain has it.
+    (hSide : ∀ r ∈ v.side, r.hash ≠ p.parentHash) :
+    buildBlock v p = .error (RpcError.invalidParams "unknown parent block") := by
   have hn : v.canonical.findFinIdx? (·.hash == p.parentHash) = none := by
     rw [List.findFinIdx?_eq_none_iff]
     intro r hr
-    simpa using h r hr
+    simpa using hCanonical r hr
+  have hs : v.side.find? (·.hash == p.parentHash) = none := by
+    rw [List.find?_eq_none]
+    intro r hr
+    simpa using hSide r hr
   unfold buildBlock
-  rw [hn]
+  rw [hn, hs]
 
 /-! ## The commit method -/
 
