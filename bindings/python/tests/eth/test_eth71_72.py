@@ -9,6 +9,7 @@ from ethlib.execution.network import (
     GET_CELLS,
     EthWireError,
     access_lists_answer,
+    check_cells,
     decode_message,
 )
 from ethlib.serialization import rlp
@@ -60,6 +61,117 @@ def test_ids_of_later_versions(version: int, message_id: int, data: bytes) -> No
     with raises(EthWireError, message) as info:
         decode_message(version, message_id, data)
     assert info.value.code == 1
+
+
+def test_check_cells() -> None:
+    """A node can omit a transaction and clear an index for every returned blob."""
+    request = CELL_MESSAGES[0][1]
+    check_cells(72, request, CELL_MESSAGES[1][1], [1])
+    # Only the second transaction remains, with two blobs and two requested indices.
+    response = rlp.encode([_p(3), H[1:2], [[CELL] * 4], b"\x05" + bytes(15)])
+    check_cells(72, request, response, (2,))
+    check_cells(72, request, rlp.encode([_p(3), [], [], bytes(16)]), [])
+    # The last byte of the bitmap marks indices too.
+    last = bytes(15) + b"\x80"
+    request = rlp.encode([_p(3), H[:1], last])
+    check_cells(72, request, rlp.encode([_p(3), H[:1], [[CELL]], last]), [1])
+
+
+@pytest.mark.parametrize(
+    "hashes, groups, mask, counts, code, message",
+    [
+        (
+            H[:1],
+            [[]],
+            bytes(1) + MASK[:15],
+            [1],
+            401,
+            "cells bitmap marks an index that the request does not",
+        ),
+        (
+            H[:1],
+            [[CELL]],
+            bytes(15) + b"\x80",
+            [1],
+            401,
+            "cells bitmap marks an index that the request does not",
+        ),
+        (
+            H[2:],
+            [[]],
+            bytes(16),
+            [1],
+            402,
+            "transactions are not requested ones in the order of the request",
+        ),
+        # eth.md fixes no order; EthLib asks the order of the request.
+        (
+            H[1::-1],
+            [[], []],
+            bytes(16),
+            [1, 1],
+            402,
+            "transactions are not requested ones in the order of the request",
+        ),
+        (H[:1], [], MASK, [1], 403, "response has 0 groups of cells for 1 transactions"),
+        (
+            H[:1],
+            [[CELL] * 8, []],
+            MASK,
+            [1],
+            403,
+            "response has 2 groups of cells for 1 transactions",
+        ),
+        (H[:1], [[CELL]], MASK, [1], 404, "group 0 has 1 cells, not 8"),
+        (H[:1], [[CELL] * 9], MASK, [1], 404, "group 0 has 9 cells, not 8"),
+        (H[:2], [[CELL] * 8, [CELL] * 7], MASK, [1, 1], 404, "group 1 has 7 cells, not 8"),
+        (H[:1], [[CELL[:7]] * 8], MASK, [1], 405, "a cell has 7 bytes, not 2048"),
+        (
+            H[:1],
+            [[CELL] * 3 + [CELL + b"\x00"] + [CELL] * 4],
+            MASK,
+            [1],
+            405,
+            "a cell has 2049 bytes, not 2048",
+        ),
+        (H[:1], [[CELL] * 8], MASK, [1, 1], 407, "2 blob counts given for 1 transactions"),
+        (H[:1], [[CELL] * 8], MASK, [], 407, "0 blob counts given for 1 transactions"),
+    ],
+)
+def test_cell_answer_errors(
+    hashes: list[bytes],
+    groups: list[list[bytes]],
+    mask: bytes,
+    counts: list[int],
+    code: int,
+    message: str,
+) -> None:
+    response = rlp.encode([_p(3), hashes, groups, mask])
+    with raises(EthWireError, message) as info:
+        check_cells(72, CELL_MESSAGES[0][1], response, counts)
+    assert info.value.code == code
+
+
+def test_cell_answer_id() -> None:
+    response = rlp.encode([_p(4), [], [], bytes(16)])
+    with raises(EthWireError, "response is not Cells with the request ID of the request") as info:
+        check_cells(72, CELL_MESSAGES[0][1], response, [])
+    assert info.value.code == 406
+
+
+def test_check_cells_reads_both_messages() -> None:
+    request, response = CELL_MESSAGES[0][1], CELL_MESSAGES[1][1]
+    message = "message ID 20 is not used by this eth version, or not read by EthLib yet"
+    with raises(EthWireError, message) as info:
+        check_cells(71, request, response, [1])
+    assert info.value.code == 1
+    with raises(EthWireError, "eth/73 is not a version that EthLib specifies") as info:
+        check_cells(73, request, response, [1])
+    assert info.value.code == 0
+    for request_data, response_data in ((b"", response), (request, b"")):
+        with raises(EthWireError, "message data is not RLP of the expected shape") as info:
+            check_cells(72, request_data, response_data, [1])
+        assert info.value.code == 2
 
 
 def test_cell_mask_of_15_bytes() -> None:

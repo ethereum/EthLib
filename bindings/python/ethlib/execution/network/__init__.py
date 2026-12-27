@@ -67,6 +67,14 @@ def check_pooled(version: int, request: bytes, response: bytes) -> None:
     _native.eth_check_pooled(version, request, response)
 
 
+def check_cells(version: int, request: bytes, response: bytes, blob_counts: Sequence[int]) -> None:
+    """Accept the Cells data `response` as an answer to the GetCells `request`, or raise."""
+    # The counts follow the hashes in the response, which can omit requested transactions.
+    # EthLib also asks the hashes in the order of the request, which eth.md does not fix.
+    # This checks the shape of the answer. Use verify_cells to check the proofs.
+    _native.eth_check_cells(version, request, response, list(blob_counts))
+
+
 def verify_cells(
     mask: bytes,
     groups: Sequence[Sequence[bytes]],
@@ -129,6 +137,7 @@ __all__ = [
     "TRANSACTIONS",
     "EthWireError",
     "check_body",
+    "check_cells",
     "check_headers",
     "check_partial_receipts",
     "check_pooled",

@@ -249,6 +249,31 @@ def cellsMessage : CellsError → String
   | .cellSize size => s!"a cell has {size} bytes, not 2048"
   | .notAnswer => "response is not Cells with the request ID of the request"
 
+/-- A rejected Cells response reaches Python with the code of the check that it fails. -/
+instance : ExportError CellsError where
+  -- Cell errors have codes from 401.
+  code := CellsError.code
+  message := cellsMessage
+
+/-- Whether the Cells data `response` answers the GetCells data `request`, with blob counts. -/
+def checkCellsOf (args : UInt64 × ByteArray × ByteArray × List Nat) : Result Bool := do
+  let (version, request, response, blobs) := args
+  let v ← readVersion version
+  let req ← toResult none (Message.decode v GET_CELLS_ID request)
+  let resp ← toResult none (Message.decode v CELLS_ID response)
+  toResult none ((Message.checkCellsResponse blobs req resp).map fun _ => true)
+
+/-- Whether the Cells data `response` answers the GetCells data `request`, without the proofs.
+
+The counts give the number of blobs of each transaction of the response, in its order.
+
+It returns true on acceptance, and raises 401 to 407 for a refused answer.
+
+A version or a message that does not read raises 0, 1 or 2. -/
+@[export eth_check_cells]
+def checkCellsExport (args : PyValue) : Result PyValue :=
+  pyExport checkCellsOf args
+
 /-- A message for a response whose cells fail their check, phrased for a Python traceback. -/
 def cellProofMessage : CellProofError → String
   | .shape e => cellsMessage e

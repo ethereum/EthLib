@@ -15336,6 +15336,31 @@
    "docstring":
    "The checks that EIP-7975 asks of the receipts of a block that arrive in parts.\n\n`gasLimits` holds the gas limit of each transaction of the block, in order.\n\n`sizes` holds the size in bytes of each receipt delivered so far, from the first one.\n\n- No more receipts than transactions; the list is complete when there are as many.\n\nThe EIP asks that the count of receipts \"matches\" the count of transactions.\n\nA list still in parts has fewer, so EthLib reads the rule as \"at most\" until the list is complete.\n\n- Each receipt is at most the gas limit of its transaction divided by 8.\n- All the receipts together are at most the gas limit of the block divided by 8.\n\nThe EIP says only \"allowed by the block gas limit\" for the total.\n\nSo EthLib applies the bound of one transaction to the whole block.\n\nThe Rationale of the EIP derives that bound from the gas.\n\nThe source is the specification of [EIP-7975][eip-7975].\n\n[eip-7975]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification"},
   {"summary":
+   "Whether the Cells data `response` answers the GetCells data `request`, without the proofs.",
+   "signature":
+   "(version: int, request: bytes, response: bytes, blob_counts: list[int] | tuple[int, ...]) -> bool",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Exports.checkCellsExport",
+   "method": "eth_check_cells",
+   "errors":
+   [{"type": "EthLib.Execution.Network.EthError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "unequalLengths", "code": 3}]},
+    {"type": "EthLib.Execution.Network.CellsError",
+     "codes":
+     [{"constructor": "maskNotSubset", "code": 401},
+      {"constructor": "notRequested", "code": 402},
+      {"constructor": "groupCount", "code": 403},
+      {"constructor": "blobCount", "code": 407},
+      {"constructor": "cellCount", "code": 404},
+      {"constructor": "cellSize", "code": 405},
+      {"constructor": "notAnswer", "code": 406}]}],
+   "error_class": "EthWireError",
+   "docstring":
+   "Whether the Cells data `response` answers the GetCells data `request`, without the proofs.\n\nThe counts give the number of blobs of each transaction of the response, in its order.\n\nIt returns true on acceptance, and raises 401 to 407 for a refused answer.\n\nA version or a message that does not read raises 0, 1 or 2."},
+  {"summary":
    "Whether the groups of cells of a Cells response open the commitments of their transactions.",
    "signature":
    "(mask: bytes, groups: list[list[bytes]] | tuple[list[bytes] | tuple[bytes, ...], ...], transactions: list[tuple[list[bytes], list[bytes]]] | tuple[tuple[list[bytes] | tuple[bytes, ...], list[bytes] | tuple[bytes, ...]], ...]) -> bool",

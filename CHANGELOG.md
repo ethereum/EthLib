@@ -7498,6 +7498,9 @@ Not yet released.
 
 ### Additions
 
+- In C and Python, `check_cells` (new, `ethlib.execution.network`) checks a Cells response against its GetCells request on eth/72 ([#7392](https://github.com/ethereum/EthLib/pull/7392)).
+  The caller supplies one blob count per returned transaction and uses `verify_cells` separately to check cell proofs.
+
 - In Python, `ethlib.consensus.api_chain_event_batches` returns the Beacon API events between successive step counts of one fork choice replay ([#7387](https://github.com/ethereum/EthLib/pull/7387)).
   Each count must exceed the previous one and be at most the number of steps.
 
