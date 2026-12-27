@@ -173,14 +173,14 @@ theorem processMessageCall_spent_le {chainId : Nat} {message : Message fork}
 That cap is `2^24`, the cap of EIP-7825 that EIP-8037 keeps for execution gas. -/
 theorem processTransaction_blockGas_execution_le_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
-    {follow : Bool}
+    {overDelegations : Bool}
     -- The fork is Glamsterdam or later.
     (hGlam : .glamsterdam ≤ fork)
     -- The transaction is valid, with its intrinsic gas.
     (hValid : validateTransaction fork included.sender tx = .ok included.intrinsicGas)
     -- It runs to `out`, with precompiles over delegations or not.
     (h : processTransaction env block included tx some
-      { precompilesOverDelegations := follow } = .ok out) :
+      { precompilesOverDelegations := overDelegations } = .ok out) :
     -- It adds at most its capped gas limit to the execution gas.
     out.blockGas.execution ≤ executionCapacity fork tx := by
   obtain ⟨hIntrinsic, hMin, -, -, -, hAfter⟩ := validateTransaction_ok hValid
@@ -203,9 +203,9 @@ theorem processTransaction_blockGas_execution_le_of_glamsterdam {env : BlockEnvi
 /-- From Glamsterdam, a transaction that runs adds at most its gas limit to the state gas. -/
 theorem processTransaction_blockGas_state_le_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
-    {follow : Bool}
+    {overDelegations : Bool}
     (hGlam : .glamsterdam ≤ fork) (h : processTransaction env block included tx some
-      { precompilesOverDelegations := follow } = .ok out) :
+      { precompilesOverDelegations := overDelegations } = .ok out) :
     out.blockGas.state ≤ tx.gas.toNat := by
   obtain ⟨_, _, message, output, -, -, hMessage, hOutput, -, hBlock⟩ :=
     processTransaction_gasUsed_of_glamsterdam hGlam h

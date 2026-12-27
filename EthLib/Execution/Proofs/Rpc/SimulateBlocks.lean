@@ -1069,33 +1069,33 @@ private theorem checkInclusion_some_ok {fork : Fork} {chainId : UInt64}
 /-- The flag of precompiles over delegations leaves the check of inclusion unchanged. -/
 private theorem checkInclusion_precompilesOverDelegations {fork : Fork} {chainId : UInt64}
     {env : Evm.BlockEnvironment fork} {used : BlockGas} {state : State.TransactionState}
-    {tx : Transaction} {known : Option Address} (follow : Bool) :
+    {tx : Transaction} {known : Option Address} (overDelegations : Bool) :
     checkInclusion chainId env used state tx known
-        { totalGasCap := true, precompilesOverDelegations := follow } =
+        { totalGasCap := true, precompilesOverDelegations := overDelegations } =
       checkInclusion chainId env used state tx known { totalGasCap := true } :=
   rfl
 
 /-- Lifting the cap at `2^32 - 1` leaves a run with precompiles over delegations unchanged. -/
-private theorem processTransaction_totalGasCap_follow {fork : Fork}
+private theorem processTransaction_totalGasCap_overDelegations {fork : Fork}
     {env : Evm.BlockEnvironment fork} {block : State.BlockState} {included : Included}
-    {tx : Transaction} {precompiles : Address → Option Address} (follow : Bool) :
+    {tx : Transaction} {precompiles : Address → Option Address} (overDelegations : Bool) :
     processTransaction env block included tx precompiles
-        { totalGasCap := true, precompilesOverDelegations := follow } =
+        { totalGasCap := true, precompilesOverDelegations := overDelegations } =
       processTransaction env block included tx precompiles
-        { precompilesOverDelegations := follow } :=
+        { precompilesOverDelegations := overDelegations } :=
   rfl
 
 /-- A step of a simulated body keeps its execution gas and its state gas within the gas limit. -/
 private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnvironment fork}
     -- Take the index, the outputs before and after, the transaction, its sender and the overrides.
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction} {sender : Address}
-    {overrides : BodyOverrides} {follow : Bool}
+    {overrides : BodyOverrides} {overDelegations : Bool}
     -- The step has the sender `sender` given.
     (hs : overrides.senders index = some sender)
     -- It keeps each precompile.
     (hp : overrides.precompiles = some)
     -- It lifts only the cap on the gas limit of a transaction, and may run precompiles first.
-    (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := follow })
+    (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := overDelegations })
     -- The gas limit of its transaction is at most `2^32 - 1`.
     (hGas : tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
     -- The execution gas before the step is at most the gas limit of the block.
@@ -1115,7 +1115,7 @@ private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnv
     at hIncluded
   have hRun := txRun.outOk
   -- The simulation lifts only the cap on gas, and keeps each precompile.
-  rw [hl, hp, processTransaction_totalGasCap_follow] at hRun
+  rw [hl, hp, processTransaction_totalGasCap_overDelegations] at hRun
   obtain ⟨hValid, hBlock⟩ := checkInclusion_some_ok hIncluded
   obtain ⟨hFits, hStateFits, -⟩ := checkBlockGas_ok_iff.mp hBlock
   -- The gas counts after the run are those before it, with those of the run added.
@@ -1141,13 +1141,13 @@ Each transaction has its sender given, and has a gas limit of at most `2^32 - 1`
 The body keeps each precompile and lifts only the cap on gas. -/
 private theorem applyTransactions_simulated_gas {fork : Fork} {env : Evm.BlockEnvironment fork}
     {body : BodyState} {txs : List Transaction} {overrides : BodyOverrides}
-    {out : BodyOutput fork} {follow : Bool}
+    {out : BodyOutput fork} {overDelegations : Bool}
     -- Each transaction has its sender given.
     (hs : ∀ i < txs.length, ∃ sender, overrides.senders i = some sender)
     -- The body keeps each precompile.
     (hp : overrides.precompiles = some)
     -- It lifts only the cap on gas, and may run precompiles over delegations.
-    (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := follow })
+    (hl : overrides.lifted = { totalGasCap := true, precompilesOverDelegations := overDelegations })
     -- Each gas limit is at most `2^32 - 1`.
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
     -- The transactions run in the body to `out`.

@@ -63,6 +63,16 @@ theorem delegateOf_of_not_precompileOverDelegation {txEnv : TransactionEnvironme
     delegateOf txEnv address code = if fork ≥ .pectra then delegatedAddress code else none := by
   simp [delegateOf, h]
 
+/-- Where a precompile runs over the delegation, a message follows no delegate, whatever the code.
+-/
+theorem delegateOf_of_precompileOverDelegation {txEnv : TransactionEnvironment fork}
+    {address : Base.Address} {code : ByteArray}
+    -- The precompile at `address` runs over the delegation.
+    (h : precompileOverDelegation txEnv address = true) :
+    -- The message follows no delegate.
+    delegateOf txEnv address code = none := by
+  simp [delegateOf, h]
+
 /-- A message follows a delegate only from Pectra, and only one that its code names. -/
 theorem delegateOf_eq_some {txEnv : TransactionEnvironment fork} {address delegate : Base.Address}
     {code : ByteArray}
