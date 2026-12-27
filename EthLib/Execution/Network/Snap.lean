@@ -755,10 +755,12 @@ def nodesUpToBytes (limit : Nat) : List ByteArray → List ByteArray
     -- EthLib chooses to count the node bytes alone.
     node :: if limit ≤ node.size then [] else nodesUpToBytes (limit - node.size) rest
 
-/-- The TrieNodes reply to a snap/1 GetTrieNodes request, given the source at the root. -/
+/-- The TrieNodes reply to a snap/1 GetTrieNodes request, given the source at the root, if held. -/
 def trieNodesReply (held : Option TrieNodeSource) (groups : List PathGroup) (limit : Nat) :
     List ByteArray :=
-  -- EthLib's reading: a missing account path or storage node, even past the cut, empties the reply.
+  -- GetTrieNodes: a missing account path empties the reply, even one past the cut.
+  --
+  -- EthLib's reading: so does a storage node that the peer cannot read.
   match held.bind (trieNodesWanted · groups) with
   | none => []
   | some wanted => nodesUpToBytes limit wanted

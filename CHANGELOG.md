@@ -7615,9 +7615,11 @@ Not yet released.
 ### Additions
 
 - In Lean, `trieNodesReply` (new, `Execution/Network/Snap.lean`) builds a snap/1 TrieNodes reply from the nodes a peer can read ([#7424](https://github.com/ethereum/EthLib/pull/7424)).
-  EthLib reads a missing node anywhere in the request as missing state, so the reply is empty.
+  A missing account path empties the reply, as the source requires, even past the byte limit.
+  EthLib also reads a missing storage node anywhere in the request as missing state.
   With all nodes present the peer keeps the first one, if any, even at a zero byte limit.
   The reply follows the serving rule (`servesTrieNodes_trieNodesReply`, new, `Execution/Proofs/Network/Snap.lean`).
+  With all nodes present, a reply cut short reaches the limit (`trieNodesReply_eq_wanted_or_le_sum`, new, same file).
 
 - In Python, `ethlib.consensus.history.check_era_boundary` (new) checks the first slot of one era against the preceding era ([#7415](https://github.com/ethereum/EthLib/pull/7415)).
   The caller selects each group by its position in its file, and the two groups can come from separate files or from the same file.
