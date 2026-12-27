@@ -22,6 +22,7 @@ Not yet released.
   `Store.viable_leaf_below` (now public, moved from `Consensus/Proofs/ForkChoice/FastConfirmation/DutySupport.lean` to `Consensus/Proofs/ForkChoice/PayloadGhost.lean`) also says that the leaf has no child.
   `Handles.blocks_or_onBlock` is now public, and `getElem?_insert_root_of_fresh` is new (both in `Consensus/Proofs/ForkChoice/HonestProposal.lean`).
   No existing public statement changes.
+
 - In Lean, from Gloas and at one fork, one shuffling dependent root gives a slot the same payload timeliness committee at two honest nodes with one anchor, or their stores hold different blocks at one root, a hash collision ([#7437](https://github.com/ethereum/EthLib/pull/7437)).
   `Execution.getPtc_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes two blocks from the two stores, and the states after them, perhaps after empty slots.
   The first state gives the slot a committee, and the slot is in the lookahead of the second state and not before its previous epoch.
