@@ -8759,7 +8759,7 @@ No premise ties that list to the block's body, so the result applies in particul
 It assumes that the store holds the voted block and the parent of the including block, and that the walks back from both meet at one block.
 That block's state is the common state, and the store gives the runs from it to the vote state and to the endpoint.
 It assumes that the store's state for the vote, `blockStateAtEpoch` as EthLib's gossip reads it, is the state that gossip read.
-Gossip reads each aggregate at its own store, which the theorem does not assume built by the handlers, and no theorem shows that two stores give the same state for one vote.
+Gossip reads each aggregate at its own store, which this theorem does not assume built by the handlers.
 The including block may be on another branch than the voted block, with another target root.
 It assumes that the target epoch is at most the epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
 The bound is not only a limit of the proof: when the branches split more than `MIN_SEED_LOOKAHEAD` epochs before the target epoch, their committees for it can differ.
@@ -8775,6 +8775,17 @@ It assumes that the including block is after the start of the target epoch, and 
 It reads the including block's side from `Store.ForwardReachableWith.target_run_of_parent` (`Consensus/Proofs/ForkChoice/JustifiedVotes.lean`), and the vote side from `Store.ForwardReachableWith.relation_of_checkpointPrefix` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
 The two store theorems keep the gossip, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`, and assume that the anchor block is not after the anchor state.
 `onChainAggregate_checks_of_gossip_of_runKept` and its two store forms take the states at one fork, so they say nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade: an upgrade changes the fork versions that the domain reads.
+`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregateAcrossStores.lean`) takes each aggregate's gossip store by name.
+It assumes that the handlers build each of those stores, and the proposer's store, from one anchor with the BLS checks, and that the anchor block is not after the anchor state.
+It assumes that the proposer's store holds the voted block, and that on the chain of the parent of the including block the checkpoint block of the target epoch has the target root.
+The attestation step then accepts the on-chain aggregate, or one of those gossip stores and the proposer's store hold different blocks at one root.
+In reachable stores each block sits at its own hash tree root, so the second case is a hash collision (`Store.findBlockCollision_valid`, `Consensus/Proofs/ForkChoice/SharedAncestry.lean`).
+It reads `Store.ForwardReachableWith.blockStates_eq_or_collision` (`Consensus/Proofs/ForkChoice/StoreAgreement.lean`): two stores from one anchor with one setting of the signature checks hold one state for a root that both have a state for, or they hold different blocks at one root.
+It derives the state of the vote, the target of the voted block and, from Gloas, the index of a same-slot vote from what gossip accepted.
+The state of the vote is the one EthLib's gossip reads, the voted block's state advanced to the target epoch, not the head state that consensus-specs reads, as above.
+From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
+The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
+It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
@@ -8801,7 +8812,7 @@ The target must still be in the current or previous epoch.
 Its premises are a sufficient condition for the one step, not an equivalence.
 Among them, the shared data must meet the source check and the other data checks of the state that includes the aggregate.
 From Gloas it keeps the premise that a vote for the block of its own slot has index 0, though gossip rejects such a vote with another index.
-Gossip reads the slot of the voted block in the store, and the step reads the roots of the block state; no theorem links the two for this pair.
+Gossip reads the slot of the voted block in the store, and the step reads the roots of the block state; `Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` links the two for stores built from one anchor, under its premises on that anchor, unless two of those stores hold different blocks at one root.
 Its premise that the join succeeds excludes an aggregate signature at the point at infinity: `computeOnChainAggregate` returns no aggregate at that point, as `computeOnChainAggregate_spec` states.
 Each attester then holds the timely target flag in the epoch of the target, when the target root matches, as `processAttestation_exists_ok` gives.
 A vote and an inclusion on two sides of an upgrade stay open, as above.
