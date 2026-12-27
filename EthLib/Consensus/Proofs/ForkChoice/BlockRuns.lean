@@ -326,7 +326,7 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix {checks : Signat
   reached.relation_of_checkpointPrefix_with R refl trans (fun ok => edge ok) fromPrefix
     anchorSlot target found startOk atOrAfter baseFound stateFound
 
-/-- The state after a held block runs on from the boundary that its dependent root fixes.
+/-- A held block's state, perhaps after empty slots, runs on from the state of its dependent root.
 
 The boundary is the state of the dependent block, advanced to the lookahead start if it is earlier.
 

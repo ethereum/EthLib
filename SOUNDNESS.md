@@ -8508,12 +8508,14 @@ No theorem derives from the network model that the slot is inside the lookahead 
 Within one store at one fork, equal dependent roots stand in for that common state.
 The shuffling dependent root of an epoch is the root of the last block at or before one slot.
 That slot, the dependent slot, is the one before the lookahead of the epoch starts, or slot 0 when the lookahead starts at slot 0.
-With a lookahead of one epoch, as on mainnet and minimal, the Beacon API gives this root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`.
+`MIN_SEED_LOOKAHEAD` is one epoch in the [mainnet](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/mainnet/phase0.yaml#L36) and [minimal](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/minimal/phase0.yaml#L36) presets.
+With that lookahead, the Beacon API gives the same root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L19-L27) defines it.
 A validator client compares it to tell whether those duties still hold after another block.
+This match is by inspection: the answer of the API (`dutiesResponse_ptc_root`, `Consensus/Proofs/BeaconApi/Duties.lean`) reads a state, and no theorem equates it with the root that a store finds.
 Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
 `Store.ForwardReachableWith.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows, from Gloas, that the second state gives the slot the committee that the first gives it.
 The slot must be in the lookahead of the second state, and not before its previous epoch.
-`Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) takes a message signed under the state of the duty.
+`Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment_of_dependentRoot` (`Consensus/Proofs/HonestPtcSeat.lean`) takes a message signed under the state of the duty.
 The block of the duty and the block that the message names must have one such root.
 The message is for the current slot, and the state of its block is at that slot.
 That state holds the public key of the signer as the key of the validator.
@@ -8523,12 +8525,13 @@ A store finds no such root when the dependent slot is before the slot of the anc
 `Execution.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes the two blocks from the stores of two honest nodes with one anchor.
 Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
 The slot must be in the lookahead of the second state, and not before its previous epoch.
-The second state then gives the slot the same committee, or the two stores hold different blocks at one root.
+The second state then gives the slot the same committee, or the two stores hold different blocks at one root, which is a hash collision (`Store.findBlockCollision_valid`).
 None of these theorems covers an upgrade or a state partway through a block.
 No theorem derives from the network model that two honest heads have one dependent root.
 Delivery within a delay does not fix which head a node chooses.
 A call of the fast confirmation rule can help: `CallInvariant` says that every up-to-date honest head descends from the root of the call, from the start of the next slot through a limit.
-If the block at that root is at or after the dependent slot, each such head has the dependent root of that block, when the stores find one and agree on the blocks that they share.
+If the block at that root is at or after the dependent slot, each such head in one store has the dependent root of that block (`Store.getShufflingDependentRoot_eq_of_isAncestor`, `Consensus/Proofs/ForkChoice/HonestProposal.lean`).
+No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
 Gossip validation of the message reads the validator, the committee and the signature in the state after the head.

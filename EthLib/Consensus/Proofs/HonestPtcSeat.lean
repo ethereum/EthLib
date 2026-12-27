@@ -166,7 +166,7 @@ The member found its slot after one block, and the message names one perhaps on 
 One shuffling dependent root fixes the committee after both blocks.
 
 The call succeeds and records the votes of the message. -/
-theorem Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment
+theorem Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment_of_dependentRoot
     {config : Config} {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     -- The handlers build the store from the anchor, with one check setting and a forward clock.
