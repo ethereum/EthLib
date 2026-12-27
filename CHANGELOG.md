@@ -45,11 +45,16 @@ Not yet released.
   `processEpoch_executionPayloadAvailability_update` (new, same file) shows that the epoch transition neither reads nor writes these bits, and `processEpoch_slot` (new, same file) that it keeps the slot.
   No existing statement changes.
 
+- In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a node with the requested state sends the first account past the limit hash, at or above the starting hash ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
+  That account follows every account between the two hashes exactly when those have fewer bytes than the byte limit or there are none.
+  `accountsUpToBytes_eq_self_iff` (new, same file) states when the cut at the byte limit keeps every account.
+  `accountRangeWanted_of_some` (`Execution/Proofs/Network/Snap.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, an answer by the rule of GetBlockAccessLists keeps its entries up to its end or the first absent list ([#7427](https://github.com/ethereum/EthLib/pull/7427)).
   `length_listsBeforeGap_of_servesAccessLists` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) counts them, and `catchUp` moves over that many blocks (`catchUp_count_of_servesAccessLists`, new, same file).
   The number is the smaller of the answer length and the number of requested blocks before the first unavailable list.
   Both theorems assume that no available list of a requested block is the empty string itself.
-  No existing statement changes.
 
 - In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states exactly when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
   Take a matching root and every account present.
@@ -123,9 +128,6 @@ Not yet released.
   They are `processHistoricalRootsUpdate_frame` before Capella, `processHistoricalSummariesUpdate_frame` from Capella, `processSyncCommitteeUpdates_frame` from Altair, `processProposerLookahead_frame` from Fulu and `processPtcWindow_frame` from Gloas (new, `Consensus/Proofs/Transition/EpochUpdates.lean`).
   21 proofs rewrite with them in place of unfolding the steps or splitting their cases, and 5 more with frame lemmas that existed.
   No existing statement changes.
-
-- In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a node sends the first eligible account past the limit hash ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
-  For the requested state, that account follows all accounts inside the interval exactly when those accounts leave room or there are none.
 
 - In Lean, after a fast confirmation call stores a block of an epoch before its own, the justified checkpoint of the call's epoch in each up-to-date honest store descends from that block ([#7405](https://github.com/ethereum/EthLib/pull/7405), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `Execution.justified_descends_of_run` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean`) states it for consecutive calls of one honest validator within one fork.

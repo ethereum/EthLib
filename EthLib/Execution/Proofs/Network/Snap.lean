@@ -1080,7 +1080,7 @@ theorem servesAccountRange_wanted {accountsAt : AccountsByRoot} {root start limi
   (servesAccountRange_of_some h).mpr ⟨List.prefix_refl _, id⟩
 
 /-- The wanted accounts, with the state: those up to the limit hash, then the first one after it. -/
-private theorem accountRangeWanted_of_some {accountsAt : AccountsByRoot}
+theorem accountRangeWanted_of_some {accountsAt : AccountsByRoot}
     -- Take the root, the two hashes and the accounts that the node holds under the root.
     {root start limit : Hash32} {stored : List (RangeEntry Item)}
     -- The node holds those accounts under the root.
