@@ -11993,6 +11993,12 @@ The source does not cover a threshold above `G`, which rounding can give for a l
 Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
 
+`BlockRecord.getElem_rewards_le_iff` (same file) compares a reward with a bound using the tips in transaction order.
+Take a nonempty list of tips paired with gas and keep the pairs whose tips are at most the bound.
+If all pairs remain, the reward is at most the bound even when the threshold exceeds the total gas.
+Otherwise the reward is at most the bound exactly when at least one pair remains and their gas reaches the threshold.
+The nonempty condition matters for a threshold of zero.
+
 The source leaves several points of the fee history open, and EthLib decides them.
 EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.feeHistoryFork`).
 The text at `074c220` fixes the blob parameters of the entry of the next block: it uses "the blob parameters in force at the timestamp of the newest block", and so does `eth_blobBaseFee`.
