@@ -7899,9 +7899,10 @@ The proof of `ConfirmedCalls.walkMembers_cover` derives it for the call's walk a
 - When the start is not of the call's epoch and the call is after the epoch's first slot, the call passed the no-conflict test.
   Where the rule runs the current-target test instead, that test implies the no-conflict test.
   Either the checkpoint is the call's target, or an honest validator voted for it at or after the call.
-  This step also reads premises that the walk already takes: the reserved target votes of the call's checkpoint inputs, `JustifiedPinned` before Altair, and the start's call invariant.
+  This step also reads premises that the walk already takes: the reserved target votes and the epoch bounds of the call's checkpoint inputs, and `JustifiedPinned` before Altair.
 - At the epoch's first slot, every honest vote for a checkpoint of the epoch is at or after the call, so no test is needed.
 - When the start is of the call's epoch, this call or an earlier one checked the target of a block at or below the start.
+  The start's call invariant gives that check.
   The checkpoint of each such receiver is then the call's target, so the case is empty.
 
 In the first two cases, the voter's head descends from the member's parent before the receiver's event.

@@ -165,9 +165,9 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
       MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
         slot member limit
 
-/-- At each time from a call to the limit, the parent of each member has the call-epoch read.
+/-- An assumption on a segment: up to the limit, each member's parent has the call-epoch read.
 
-The read may use that every member covers honest heads from the call until that time. -/
+At each time from the call, the read may use that every member covers honest heads until then. -/
 def CallEpochReads (u : ValidatorIndex) (n : ℕ) (head : Root) (members : List Root)
     (checkpoint : Checkpoint) (limit : ℕ) : Prop :=
   ∀ T, (e.world n).time ≤ T → T ≤ limit →
