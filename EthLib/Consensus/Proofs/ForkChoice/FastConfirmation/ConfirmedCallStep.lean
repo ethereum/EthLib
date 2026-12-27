@@ -406,21 +406,9 @@ private theorem justifiedAbove_of_first_slot {Δ : ℕ} {anchor : Store preset f
     JustifiedAbove (e := e) limit u n root := by
   intro epoch rootEpoch epochOk rootOk older w receiver k kBound ready sameEpoch
   obtain rfl := Store.getCurrentStoreEpoch_eq slotOk epochOk
-  obtain ⟨slot', begin, slotOk', -, beginOk, atSlot⟩ := ctx.atSlots i n event
-  obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
-  have startOk := computeStartSlotAtEpoch_of_isStartSlotAtEpoch ctx.positive boundary
-  obtain ⟨current, currentOk, -, -⟩ := (e.forwardReachable
-    (fun a ha => (ctx.start a ha) ▸ Store.ForwardReachable.anchor ctx.anchored) k w
-    receiver).slots_le_current ctx.slots (UInt64.le_of_eq ctx.anchorSlot)
-  obtain ⟨anchorRun⟩ := getForkchoiceStore_ok ctx.anchored
-  -- An honest validator signed the checkpoint, in its epoch, so at or after the call.
-  obtain ⟨v, honest, _, -, _, sent, data, signed, target, before⟩ := ctx.signedAll w receiver k
-    current (Nat.zero_le _) kBound ready currentOk (by
-      rw [sameEpoch, ← ctx.anchorEpochOk, anchorRun.justifiedCheckpointOk]
-      exact anchorStateEpoch_lt_call ctx event slotOk)
-  obtain ⟨j, -, duty⟩ := e.exists_maySign_of_signed sent signed honest
-  obtain ⟨low, high⟩ := duty_window_of_slot_le ctx.start ctx.fits beginOk receiver ready currentOk
-    honest duty (boundary_le_of_duty duty (by rw [target, sameEpoch]; exact startOk)) before
+  -- An honest validator signed the checkpoint at or after the call.
+  obtain ⟨v, honest, j, data, duty, target, low, high⟩ :=
+    signer_of_first_slot ctx event slotOk boundary receiver kBound ready sameEpoch
   -- The root is of an earlier epoch, so before the first slot.
   obtain ⟨rootBlock, rootHeld, rootEq⟩ := found_of_blockEpoch rootOk
   have rootLe : rootBlock.slot.toNat ≤ ((e.world k).state w).justifiedCheckpoint.epoch.toNat *
@@ -436,7 +424,7 @@ private theorem justifiedAbove_of_first_slot {Δ : ℕ} {anchor : Store preset f
   -- The signer's head descends from the root, and so does its target.
   exact (justified_descends_of_duty ctx.anchored ctx.start ctx.anchorSlot ctx.anchorBoundary
     ctx.roots ctx.caller rootHeld nBound (honestHeadsCover_mono covers le_rfl (by omega)) kBound
-    receiver rfl justifiedKnown rootLe honest duty target (by omega) high).resolve_right
+    receiver rfl justifiedKnown rootLe honest duty target low high).resolve_right
     (e.not_honestCollision_of_agree good.blocks)
 
 /-- A root that a call walked to is below each justified checkpoint of the call's epoch.
@@ -2074,6 +2062,17 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
+    -- At each time `T` from the call to the limit, take receivers justified at the call's epoch.
+    (callEpochReads : ∀ T, (e.world n).time ≤ T → T ≤ limit →
+      -- Every member covers honest heads from the call to before time `T`.
+      (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time T) →
+      -- The receivers near a member's parent, not justified at the target, read the source by `T`.
+      ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork) (target : Checkpoint),
+        ((e.world n).state u).block member = .ok block →
+        ((e.world n).state u).block block.parentRoot = .ok parent →
+        ((e.world n).state u).getCurrentTarget config head.root = .ok target →
+        CallEpochJustifiedReadsSource (e := e) block.parentRoot parent n T limit
+          after.currentEpochObservedJustifiedCheckpoint target)
     -- Take a historical block, two epochs, and the first slot and time of the call's epoch.
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
@@ -2112,8 +2111,8 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       included stale reference caller confirmationEpoch anchorEpochBefore upToDate atSlots with
     ⟨ctx, good⟩ | bad
   · exact segmentMembers_cover ctx good forkWindow calls bound headOk slotOk sourceOk walked
-      confirmedAll obligations onChainAll historicalBelow epochOk historicalEpochOk near
-      epochStartOk epochStartTimeOk historyCovers baseCovers viable
+      confirmedAll obligations onChainAll callEpochReads historicalBelow epochOk historicalEpochOk
+      near epochStartOk epochStartTimeOk historyCovers baseCovers viable
   · exact .inr bad
 
 /-- An honest caller's last confirmed root covers honest heads, or collision or evidence holds. -/

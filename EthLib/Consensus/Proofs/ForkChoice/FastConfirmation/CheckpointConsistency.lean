@@ -1112,8 +1112,12 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {
         targetEpoch members quorum receiver (Nat.zero_le _) (atTime ▸ high) ready currentOk
         cpEpoch).resolve_right (e.not_honestCollision_of_agree agree)))
 
-/-- After the no-conflict test, a checkpoint of the target's epoch is the target or voted later. -/
-private theorem target_or_later_duty_of_noConflictingCheckpoint
+/-- After the no-conflict test, a checkpoint of the target's epoch is the target or voted later.
+
+The checkpoint is an up-to-date honest receiver's justified checkpoint.
+
+A later vote is an honest duty at or after the call and before the receiver's event. -/
+theorem Execution.target_or_later_duty_of_noConflictingCheckpoint
     {Δ time : ℕ} {anchor : Store preset fork} {horizon : Epoch} {margin : ℕ}
     -- The store `anchor` is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1339,9 +1343,9 @@ theorem Execution.justified_descends_of_noConflictingCheckpoint
     (UInt64.le_of_eq anchorSlot) params.slots (by have := params.roots; omega)
     (Execution.anchor_stateRoot_nonzero anchored start roots receiver byTime)
     (checkpoint := ((e.world k).state w).justifiedCheckpoint) (by simp)
-  rcases target_or_later_duty_of_noConflictingCheckpoint anchored start anchorSlot sound fits
-      windows params roots storeBound agree selected pins caller receiver headOk check targetOk
-      reserved afterAnchor callOk callBeginOk atCall callBound byTime ready sameEpoch with
+  rcases Execution.target_or_later_duty_of_noConflictingCheckpoint anchored start anchorSlot
+      sound fits windows params roots storeBound agree selected pins caller receiver headOk check
+      targetOk reserved afterAnchor callOk callBeginOk atCall callBound byTime ready sameEpoch with
     eq | ⟨v, honest, j, data, duty, dataTarget, low, high⟩
   · -- The target is the head's checkpoint block, at or above the root, and the receiver holds it.
     obtain ⟨epoch, targetRoot, -, read, rfl⟩ := Store.getCurrentTarget_eq_ok_iff.mp targetOk
@@ -1440,9 +1444,9 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint
     e.reachable (fun b hb => (start b hb) ▸ Store.Reachable.anchor anchored) i a ha
   have sr := reached n u caller
   -- The checkpoint is the target, or an honest duty after the call votes for it.
-  rcases target_or_later_duty_of_noConflictingCheckpoint anchored start anchorSlot sound fits
-      windows params roots storeBound agree selected pins caller receiver headOk check targetOk
-      reserved afterAnchor callOk callBeginOk atCall callBound byTime ready sameEpoch with
+  rcases Execution.target_or_later_duty_of_noConflictingCheckpoint anchored start anchorSlot
+      sound fits windows params roots storeBound agree selected pins caller receiver headOk check
+      targetOk reserved afterAnchor callOk callBeginOk atCall callBound byTime ready sameEpoch with
     eq | ⟨v, honest, j, data, duty, dataTarget, low, high⟩
   · exact eq
   have read : ((e.world n).state u).getCheckpointBlock head.root target.epoch =
