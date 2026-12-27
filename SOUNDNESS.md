@@ -5754,14 +5754,12 @@ Each available list has that hash, and each one before the first absent list enc
 `catchUp` accepts it, and moves over the lists before the first absent one (`exists_catchUp_eq_ok_of_servesAccessLists`, same file).
 There is at least one when the answer has an entry and the first requested list is available (`length_listsBeforeGap_pos_of_servesAccessLists`, same file).
 That list must not be the empty string itself.
-These two theorems need no valid block, and they have no collision case.
-
-`catchUp_count_of_servesAccessLists` (same file) gives the count for any accepted reply by the serving rule.
-Number the requested blocks from zero.
-Take the position of the first list the peer lacks, or the request length if it has every list.
-The count is the smaller of that number and the reply length.
-This assumes that no available list of a requested block is itself the RLP empty string.
-No theorem says that some peer has that list, or how many answers a whole catch-up takes.
+An answer by the rule keeps its entries up to its end or the first absent list (`length_listsBeforeGap_of_servesAccessLists`, same file).
+So the number of kept entries is the smaller of the answer length and the number of requested blocks before the first unavailable list.
+`catchUp` moves over exactly that many blocks, so the node knows from which block to ask again (`catchUp_count_of_servesAccessLists`, same file).
+These two theorems assume that no available list of a requested block is the empty string itself.
+These four theorems need no valid block, and they have no collision case.
+No theorem says that some peer has a requested list, or how many answers a whole catch-up takes.
 Nor does one cover the choice of the next peer.
 Nor does one cover a reorganization past the pivot, which EIP-8189 handles after its steps.
 The paragraph on `snapSync` under A2 covers step 7 of EIP-8189, the check of the state root at the end.
