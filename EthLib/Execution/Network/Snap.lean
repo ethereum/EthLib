@@ -770,21 +770,26 @@ def accessListsWanted (stored : Hash32 → Option Encoded) (hashes : List Hash32
 
 /-- A reply to GetBlockAccessLists on snap/2, up to a soft limit on the encoded entries.
 
-See [GetBlockAccessLists (0x08)][get] and [BlockAccessLists (0x09)][lists].
+See [GetBlockAccessLists (0x08)][get], [BlockAccessLists (0x09)][lists] and [EIP-8189][eip].
 
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
 [lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
+[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#getblockaccesslists-0x08
 -/
 def accessListsUpToBytes (stored : Hash32 → Option Encoded) (limit : Nat) :
     List Hash32 → List Encoded
   | [] => []
   | hash :: rest =>
-    -- A cut at the tail can leave no entries, so a zero budget reads no block.
+    -- Unlike GetAccountRange, no rule asks for at least one entry, so a cut can leave none.
+    --
+    -- EthLib chooses to read no block with a zero budget.
     if limit = 0 then [] else
       let entry := accessListEntry stored hash
-      -- EthLib counts each encoding, including the one byte of a missing list.
+      -- EIP-8189 bounds the cumulative size of the access list data.
       --
-      -- Keep the entry that reaches or passes the limit, so the remaining budget falls to zero.
+      -- EthLib's reading: that is the sum of the encoded entries, one byte for each missing list.
+      --
+      -- EthLib chooses to keep the entry that reaches or passes the limit, then to stop.
       entry :: accessListsUpToBytes stored (limit - entry.bytes.size) rest
 
 /--

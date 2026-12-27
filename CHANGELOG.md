@@ -7582,10 +7582,12 @@ Not yet released.
   `checkEraBoundary_iff` (new, `Consensus/Proofs/History/Era.lean`) gives the eras, slots and block roots that make it pass.
   Files still decode independently.
 
-- In Lean, `accessListsUpToBytes` (new, `Execution/Network/Snap.lean`) builds a BlockAccessLists reply on snap/2.
+- In Lean, `accessListsUpToBytes` (new, `Execution/Network/Snap.lean`) builds a BlockAccessLists reply on snap/2 ([#7416](https://github.com/ethereum/EthLib/pull/7416)).
   It counts each encoded entry, including the one byte for an unavailable list.
   It keeps the entry that reaches a positive limit and sends nothing at zero.
   The reply follows the serving rule (`servesAccessLists_accessListsUpToBytes`, new, `Execution/Proofs/Network/Snap.lean`).
+  `accessListsUpToBytes_eq_wanted_iff` (new, same file) says when the reply holds every requested entry.
+  A reply cut short reaches the limit (`accessListsUpToBytes_eq_wanted_or_le_sum`, new, same file), and only its last entry can pass it (`accessListsUpToBytes_dropLast_sum_lt`, new, same file).
 
 - In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes answer against the nodes that a peer can read at the requested root ([#7393](https://github.com/ethereum/EthLib/pull/7393)).
   `TrieNodeSource` (new, same file) holds those nodes, and `trieNodesWanted` (new, same file) gives the nodes of a request in order, or none if one is missing.
@@ -7922,6 +7924,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `accessListsUpToBytes_eq_wanted_of_sum_lt` (`Execution/Proofs/Network/Snap.lean`, added earlier in 0.4.0) is replaced by `accessListsUpToBytes_eq_wanted_iff` (new, same file) ([#7422](https://github.com/ethereum/EthLib/pull/7422)).
+  It says exactly when a BlockAccessLists reply cut at a byte limit holds every requested entry.
+  That happens when the entries before the last sum to less than the limit.
+  The old theorem missed complete replies whose total reaches the limit.
 
 - In Lean, the theorem on the queue of builder withdrawals along a run is replaced by theorems that say exactly which entries are left ([#7410](https://github.com/ethereum/EthLib/pull/7410), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Run.builderPendingWithdrawals_drop_fullParentCount` (`Consensus/Proofs/Transition/WithdrawalRun.lean`, added earlier in 0.4.0) is removed.

@@ -5677,12 +5677,14 @@ EthLib reads eth/71 the same way, though its soft limit only stops additional it
 Both EIPs say that a server should respect a limit on the size ([EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#amplification), [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#blockaccesslists-0x09)).
 That limit is soft, so the rule leaves it out.
 
-For snap/2, `accessListsUpToBytes` (`Execution/Network/Snap.lean`) builds one such reply.
-EthLib counts the encoded entries alone, including one byte for each unavailable list.
-A zero limit gives an empty reply (`accessListsUpToBytes_zero`, `Execution/Proofs/Network/Snap.lean`).
-With a positive limit, the node keeps the entry that reaches or passes the limit.
+For snap/2, `accessListsUpToBytes` (`Execution/Network/Snap.lean`) builds one such reply from the requested hashes and the byte limit.
+[EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#getblockaccesslists-0x08) bounds the cumulative size of the access list data.
+EthLib's reading: that is the sum of the encoded entries, one byte for each unavailable list.
+EthLib chooses to send an empty reply for a zero limit (`accessListsUpToBytes_zero`, `Execution/Proofs/Network/Snap.lean`).
+With a positive limit, EthLib chooses to keep the entry that reaches or passes the limit.
 Only the last entry can do so (`accessListsUpToBytes_dropLast_sum_lt`, same file).
-A reply below the limit holds every requested entry (`accessListsUpToBytes_eq_wanted_of_sum_lt`, same file).
+The reply holds every requested entry exactly when nothing is requested, or when the entries before the last stay below the limit (`accessListsUpToBytes_eq_wanted_iff`, same file).
+A reply cut short reaches the limit (`accessListsUpToBytes_eq_wanted_or_le_sum`, same file).
 The reply follows the serving rule (`servesAccessLists_accessListsUpToBytes`, same file).
 
 `servesAccessLists_eq_true_iff` (`Execution/Proofs/Network/Snap.lean`) states the rule position by position.

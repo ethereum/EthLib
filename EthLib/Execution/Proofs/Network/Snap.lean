@@ -1178,11 +1178,12 @@ theorem accessListsAnswer_of_servesAccessLists {stored : Hash32 → Option Encod
     exact .inr (List.getElem?_eq_some_iff.mp hashed).2.symm
 
 /-- A zero byte limit gives an empty BlockAccessLists reply. -/
-theorem accessListsUpToBytes_zero (stored : Hash32 → Option Encoded) (hashes : List Hash32) :
+@[simp] theorem accessListsUpToBytes_zero (stored : Hash32 → Option Encoded)
+    (hashes : List Hash32) :
     accessListsUpToBytes stored 0 hashes = [] := by
   cases hashes <;> simp [accessListsUpToBytes]
 
-/-- A cut at the byte limit keeps the requested positions, including unavailable lists. -/
+/-- A BlockAccessLists reply cut at a byte limit follows the serving rule. -/
 theorem servesAccessLists_accessListsUpToBytes (stored : Hash32 → Option Encoded)
     (limit : Nat) (hashes : List Hash32) :
     servesAccessLists stored hashes (accessListsUpToBytes stored limit hashes) = true := by
@@ -1195,19 +1196,49 @@ theorem servesAccessLists_accessListsUpToBytes (stored : Hash32 → Option Encod
     · exact List.nil_prefix
     · exact (List.prefix_cons_inj _).mpr (ih _)
 
-/-- A reply below the limit includes every requested position. -/
-theorem accessListsUpToBytes_eq_wanted_of_sum_lt {stored : Hash32 → Option Encoded}
-    {limit : Nat} {hashes : List Hash32}
-    (small : ((accessListsUpToBytes stored limit hashes).map (·.bytes.size)).sum < limit) :
-    accessListsUpToBytes stored limit hashes = accessListsWanted stored hashes := by
+/-- Exactly when a BlockAccessLists reply cut at a byte limit holds every requested entry.
+
+Either nothing is requested, or the entries before the last stay below the limit. -/
+theorem accessListsUpToBytes_eq_wanted_iff {stored : Hash32 → Option Encoded}
+    {limit : Nat} {hashes : List Hash32} :
+    accessListsUpToBytes stored limit hashes = accessListsWanted stored hashes ↔
+      -- Nothing is requested.
+      hashes = [] ∨
+      -- The entries before the last requested one sum to less than the limit.
+      ((accessListsWanted stored hashes).dropLast.map (·.bytes.size)).sum < limit := by
   induction hashes generalizing limit with
-  | nil => rfl
+  | nil => simp [accessListsUpToBytes, accessListsWanted]
   | cons hash rest ih =>
-    have room : limit ≠ 0 := by omega
-    simp only [accessListsUpToBytes, room, ↓reduceIte, List.map_cons, List.sum_cons] at small ⊢
-    -- The tail is below the budget left after the first encoding.
-    exact congrArg (accessListEntry stored hash :: ·)
-      (ih (limit := limit - (accessListEntry stored hash).bytes.size) (by omega))
+    by_cases zero : limit = 0
+    · simp [accessListsUpToBytes, accessListsWanted, zero]
+    simp only [accessListsUpToBytes, zero, ↓reduceIte, accessListsWanted, List.map_cons,
+      List.cons.injEq, true_and, reduceCtorEq, false_or]
+    rw [← accessListsWanted, ih]
+    cases rest with
+    | nil => simp [accessListsWanted]; omega
+    | cons next more =>
+      simp only [accessListsWanted, List.map_cons, List.dropLast_cons_cons, List.sum_cons,
+        reduceCtorEq, false_or]
+      omega
+
+/-- A BlockAccessLists reply cut short of the requested entries reaches the byte limit. -/
+theorem accessListsUpToBytes_eq_wanted_or_le_sum (stored : Hash32 → Option Encoded)
+    (limit : Nat) (hashes : List Hash32) :
+    -- The reply holds every requested entry.
+    accessListsUpToBytes stored limit hashes = accessListsWanted stored hashes ∨
+      -- The sizes of the entries sent sum to the limit or more.
+      limit ≤ ((accessListsUpToBytes stored limit hashes).map (·.bytes.size)).sum := by
+  induction hashes generalizing limit with
+  | nil => exact .inl rfl
+  | cons hash rest ih =>
+    by_cases zero : limit = 0
+    · simp [zero]
+    simp only [accessListsUpToBytes, zero, ↓reduceIte, accessListsWanted, List.map_cons,
+      List.cons.injEq, true_and, List.sum_cons]
+    rw [← accessListsWanted]
+    rcases ih (limit := limit - (accessListEntry stored hash).bytes.size) with full | reached
+    · exact .inl full
+    · exact .inr (by omega)
 
 /-- Only the last entry can bring the total to a positive limit. -/
 theorem accessListsUpToBytes_dropLast_sum_lt {stored : Hash32 → Option Encoded}
