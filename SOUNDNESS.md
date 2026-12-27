@@ -8520,8 +8520,16 @@ That state holds the public key of the signer as the key of the validator.
 The call of the handler then succeeds and records the votes.
 From Gloas a store that the handlers build holds votes for each of its blocks (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
 A store finds no such root when the dependent slot is before the slot of the anchor block.
-Neither theorem covers two stores, an upgrade, or a state partway through a block.
-No theorem derives from the network model that the stores of two honest nodes give one dependent root.
+`Execution.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes the two blocks from the stores of two honest nodes with one anchor.
+Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
+The slot must be in the lookahead of the second state, and not before its previous epoch.
+The second state then gives the slot the same committee, or the two stores hold different blocks at one root.
+None of these theorems covers an upgrade or a state partway through a block.
+No theorem derives from the network model that two honest heads have one dependent root.
+Delivery within a delay does not fix which head a node chooses.
+A call of the fast confirmation rule can help: `CallInvariant` says that every up-to-date honest head descends from the root of the call, from the start of the next slot through a limit.
+If the block at that root is at or after the dependent slot, each such head has the dependent root of that block, when the stores find one and agree on the blocks that they share.
+Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
 Gossip validation of the message reads the validator, the committee and the signature in the state after the head.
 The Gloas networking specification reads that state there, while the handler reads the state of the block.

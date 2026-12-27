@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas and at one fork, one shuffling dependent root gives a slot the same payload timeliness committee at two honest nodes with one anchor, or their stores hold different blocks at one root.
+  `Execution.getPtc_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes two blocks from the two stores, and the states after them, perhaps after empty slots.
+  The first state gives the slot a committee, and the slot is in the lookahead of the second state and not before its previous epoch.
+  No existing statement changes.
+
 - In Lean, from Gloas, one shuffling dependent root fixes the payload timeliness committee of a slot after two blocks of one store.
   The store is at one fork, and the blocks may be on two branches.
   `Store.ForwardReachableWith.getPtc_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) states this for the states after the two blocks, perhaps after empty slots.
