@@ -109,23 +109,28 @@ theorem keySchedule_congr_hash (shared hello hello' server server' : ByteArray)
     keySchedule shared hello server = keySchedule shared hello' server' := by
   simp only [keySchedule, deriveSecret, hhello, hserver]
 
-/-- The handshake traffic secrets do not depend on the transcript through server Finished. -/
+/-- The handshake, main and handshake traffic secrets ignore the server-Finished transcript. -/
 theorem keySchedule_handshake_fields_eq
     {shared hello server server' : ByteArray} {a b : KeySchedule}
     -- Two key schedules share the secret and hello transcript, with any server transcripts.
     (ha : keySchedule shared hello server = .ok a)
     (hb : keySchedule shared hello server' = .ok b) :
-    -- They agree on the handshake secret and both handshake traffic secrets.
-    a.handshake = b.handshake ∧ a.clientHandshake = b.clientHandshake ∧
+    -- They agree on the handshake secret,
+    a.handshake = b.handshake ∧
+      -- the main secret,
+      a.main = b.main ∧
+      -- the client handshake traffic secret,
+      a.clientHandshake = b.clientHandshake ∧
+      -- and the server handshake traffic secret.
       a.serverHandshake = b.serverHandshake := by
-  obtain ⟨_, haHandshake, _, haClient, haServer, _, _⟩ :=
+  obtain ⟨_, haHandshake, haMain, haClient, haServer, _, _⟩ :=
     (keySchedule_eq_ok_iff shared hello server a).mp ha
-  obtain ⟨_, hbHandshake, _, hbClient, hbServer, _, _⟩ :=
+  obtain ⟨_, hbHandshake, hbMain, hbClient, hbServer, _, _⟩ :=
     (keySchedule_eq_ok_iff shared hello server' b).mp hb
   have hhand : a.handshake = b.handshake := Except.ok.inj (haHandshake.symm.trans hbHandshake)
-  rw [hhand] at haClient haServer
-  exact ⟨hhand, Except.ok.inj (haClient.symm.trans hbClient),
-    Except.ok.inj (haServer.symm.trans hbServer)⟩
+  rw [hhand] at haMain haClient haServer
+  exact ⟨hhand, Except.ok.inj (haMain.symm.trans hbMain),
+    Except.ok.inj (haClient.symm.trans hbClient), Except.ok.inj (haServer.symm.trans hbServer)⟩
 
 /-- The Finished value of RFC 9846 §4.5.3 exists for every SHA-256 traffic secret and transcript. -/
 theorem finishedVerifyData_ok (secret : Secret) (transcript : ByteArray) :

@@ -10,7 +10,7 @@ After fresh starts, the client's step on the first message of the server agrees 
 
 Unless the server asks for a retry, both hold the same cipher suite, group and ECDHE secret.
 
-They also hold the same transcript through ServerHello and the same handshake traffic secrets.
+They also hold the same transcript through ServerHello and the same handshake and main secrets.
 
 The proof uses the X25519 and P-256 computations and assumes no agreement of the secrets.
 
@@ -218,16 +218,23 @@ private theorem serverFlight_handshake_fields
       -- An ordinary first output extends the saved hello transcript.
       (config.random ≠ retryRandom →
         negotiated.helloTranscript = state.transcript.bytes ++ input.data) ∧
-      -- The server's configured key gives `shared`, and with the hello transcript `initial`.
+      -- The server's configured key of `group` is `secret`.
       ∃ (shared secret : Vector UInt8 32) (initial : KeySchedule),
         ephemeral config group = .ok secret ∧
+        -- ECDHE of `secret` and the client share gives `shared`.
         Crypto.sharedSecret group secret share.keyExchange = .ok shared ∧
+        -- The saved ECDHE secret is `shared`.
         negotiated.sharedSecret = shared ∧
+        -- The key schedule of `shared` over the saved hello transcript is `initial`.
         keySchedule (bytesOfVector shared) negotiated.helloTranscript ByteArray.empty =
           .ok initial ∧
-        -- The handshake fields agree with the saved key schedule.
+        -- The saved handshake secret is that of `initial`,
         initial.handshake = negotiated.secrets.handshake ∧
+        -- and so are the saved main secret,
+        initial.main = negotiated.secrets.main ∧
+        -- the client handshake traffic secret,
         initial.clientHandshake = negotiated.secrets.clientHandshake ∧
+        -- and the server handshake traffic secret.
         initial.serverHandshake = negotiated.secrets.serverHandshake := by
   simp only [serverFlight, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨secret, hsecret, shared, hshared, _, _, _, _, emitted, hemitted,
@@ -283,11 +290,7 @@ private theorem serverFlight_handshake_fields
       emitted.1.transcript.bytes finishedEmitted.1.transcript.bytes = .ok finalSecrets := by
     rw [hSaved] at hfinalSecrets
     exact mapError_ok_iff.mp hfinalSecrets
-  have hInitialFinal : initialSecrets.handshake = finalSecrets.handshake ∧
-      initialSecrets.clientHandshake = finalSecrets.clientHandshake ∧
-      initialSecrets.serverHandshake = finalSecrets.serverHandshake := by
-    subst savedNegotiated
-    exact keySchedule_handshake_fields_eq hinitial hFinalSchedule
+  have hInitialFinal := keySchedule_handshake_fields_eq hinitial hFinalSchedule
   rw [hSaved] at boundaryEq
   have hBoundaryNegotiated : boundaryState.negotiated = some
       (Negotiated.mk suite group shared emitted.1.transcript.bytes
@@ -300,13 +303,9 @@ private theorem serverFlight_handshake_fields
   refine ⟨emitted.2, Negotiated.mk suite group shared emitted.1.transcript.bytes
       finishedEmitted.1.transcript.bytes finalSecrets,
     head, hStepNegotiated.trans hBoundaryNegotiated, rfl, rfl, ?_, shared,
-    secret, initialSecrets, hsecret, mapError_ok_iff.mp hshared, rfl, ?_, ?_, ?_, ?_⟩
-  · intro not_retry
-    simpa using emittedTranscript not_retry
-  · exact hinitial
-  · exact hInitialFinal.1
-  · exact hInitialFinal.2.1
-  · exact hInitialFinal.2.2
+    secret, initialSecrets, hsecret, mapError_ok_iff.mp hshared, rfl, hinitial, hInitialFinal⟩
+  intro not_retry
+  simpa using emittedTranscript not_retry
 
 /-- An accepted server flight negotiates its suite, its group, and ECDHE with the client share.
 
@@ -389,11 +388,13 @@ private theorem serverClientHello_cases {config : Config} {state : State} {hello
     rw [hemittedState]
 
 /-- After fresh starts, unless the server asks for a retry, both sides save the same hello
-transcript and handshake traffic secrets.
+transcript: the ClientHello bytes, then the ServerHello bytes.
 
-They also hold the same suite, group and ECDHE secret.
+They also hold the same suite, group, ECDHE secret, handshake secret, main secret and handshake
+traffic secrets.
 
-The application secrets may differ: the server has already derived them from its whole flight.
+The application traffic secrets may differ: the server has already derived them from its whole
+flight.
 
 After a HelloRetryRequest, neither side has negotiated yet. -/
 theorem handshake_agree_of_start
@@ -423,12 +424,16 @@ theorem handshake_agree_of_start
       clientNegotiated.group = serverNegotiated.group ∧
       -- the same ECDHE secret,
       clientNegotiated.sharedSecret = serverNegotiated.sharedSecret ∧
-      -- the same transcript from ClientHello through ServerHello,
-      clientNegotiated.helloTranscript = serverNegotiated.helloTranscript ∧
+      -- the same hello transcript: the bytes of `clientHello`, then those of `serverHello`,
+      clientNegotiated.helloTranscript = clientHello.data ++ serverHello.data ∧
+      serverNegotiated.helloTranscript = clientHello.data ++ serverHello.data ∧
       -- the same handshake secret,
       clientNegotiated.secrets.handshake = serverNegotiated.secrets.handshake ∧
-      -- and the same client and server handshake traffic secrets,
+      -- the same main secret,
+      clientNegotiated.secrets.main = serverNegotiated.secrets.main ∧
+      -- the same client handshake traffic secret,
       clientNegotiated.secrets.clientHandshake = serverNegotiated.secrets.clientHandshake ∧
+      -- and the same server handshake traffic secret.
       clientNegotiated.secrets.serverHandshake = serverNegotiated.secrets.serverHandshake) ∨
     -- or the server sent a HelloRetryRequest, and neither side has negotiated.
     (∃ retry, readMessage .initial serverHello = .ok (.serverHello retry) ∧
@@ -481,7 +486,7 @@ theorem handshake_agree_of_start
       obtain ⟨serverInput, serverNegotiated, hserverInput, serverNegotiatedState, serverSuiteEq,
         serverGroupEq, serverHelloTranscript_of_not_retry, serverShared, serverSecret,
         _, serverEphemeral, serverComputed, serverSharedEq, serverKeySchedule,
-        serverHandshakeEq, serverClientHandshakeEq, serverServerHandshakeEq⟩ :=
+        serverHandshakeEq, serverMainEq, serverClientHandshakeEq, serverServerHandshakeEq⟩ :=
         serverFlight_handshake_fields hflight
       have serverInputEq : serverInput = serverHello := by
         apply Option.some.inj
@@ -515,15 +520,16 @@ theorem handshake_agree_of_start
         simp [clientTranscript, receivedTranscript]
       have clientKeySchedule' := clientKeySchedule
       rw [sharedEq, helloTranscriptEq] at clientKeySchedule'
-      have handshakeFields := keySchedule_handshake_fields_eq clientKeySchedule' serverKeySchedule
+      obtain ⟨handshakeEq, mainEq, clientHandshakeEq, serverHandshakeEq'⟩ :=
+        keySchedule_handshake_fields_eq clientKeySchedule' serverKeySchedule
+      have serverTranscriptValue :
+          serverNegotiated.helloTranscript = emitted.2.data ++ serverHello.data := by
+        rw [← helloTranscriptEq, clientTranscript]
       refine Or.inl ⟨_, serverNegotiated, clientNegotiatedValue, serverNegotiatedState,
-        ?_, ?_, ?_, helloTranscriptEq, ?_, ?_, ?_⟩
-      · exact serverSuiteEq.symm
-      · exact serverGroupEq.symm
-      · exact sharedEq.trans serverSharedEq.symm
-      · exact handshakeFields.1.trans serverHandshakeEq
-      · exact handshakeFields.2.1.trans serverClientHandshakeEq
-      · exact handshakeFields.2.2.trans serverServerHandshakeEq
+        serverSuiteEq.symm, serverGroupEq.symm, sharedEq.trans serverSharedEq.symm,
+        by rw [clientTranscript], serverTranscriptValue, handshakeEq.trans serverHandshakeEq,
+        mainEq.trans serverMainEq, clientHandshakeEq.trans serverClientHandshakeEq,
+        serverHandshakeEq'.trans serverServerHandshakeEq⟩
     | _ => simp at clientRest
   · -- The server sent a HelloRetryRequest, and neither side negotiated.
     have sentEq : sent = serverHello := by simpa [houtput] using serverSent
@@ -568,7 +574,8 @@ theorem negotiated_agree_of_start
       clientAnswer.state.negotiated = none ∧ serverAnswer.state.negotiated = none) := by
   rcases handshake_agree_of_start clientStarted_ok clientSent serverStarted serverAccepted
       serverSent clientAccepted with
-    ⟨clientNegotiated, serverNegotiated, hclient, hserver, hSuite, hGroup, hShared, _, _, _, _⟩ |
+    ⟨clientNegotiated, serverNegotiated, hclient, hserver, hSuite, hGroup, hShared,
+      -, -, -, -, -, -⟩ |
       retry
   · refine Or.inl ⟨clientNegotiated.suite, clientNegotiated.group, clientNegotiated.sharedSecret,
       ?_, ?_⟩

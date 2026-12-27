@@ -1530,8 +1530,9 @@ That is only the fact that the key schedule is a function of those inputs.
 `negotiated_agree_of_start` (`Networking/Proofs/Quic/Tls/Agreement.lean`) proves that, unless the server answers with a HelloRetryRequest, the ECDHE secrets agree right after the first ServerHello.
 After fresh starts, the client's step on the server's first message holds the suite, group and ECDHE secret that the server negotiated.
 The proof rests on the X25519 and P-256 computations (`sharedSecret_agree_of_localShares`, same file), with no assumption that the secrets agree.
-`handshake_agree_of_start` (same file) adds that both sides then save the same transcript from ClientHello through ServerHello, and the same handshake traffic secrets.
-At that point the application secrets may differ, because the server has already derived them from its whole flight.
+`handshake_agree_of_start` (same file) adds that both sides then save the same transcript, the ClientHello bytes followed by the ServerHello bytes.
+They also save the same handshake secret, main secret and handshake traffic secrets of RFC 8446 §7.1.
+At that point the application traffic secrets may differ, because the server has already derived them from its whole flight.
 After a HelloRetryRequest neither side has negotiated yet, and no theorem covers the second ClientHello.
 Both theorems model each side reading the other's bytes unchanged; they say nothing about an active attacker.
 No theorem carries this agreement to a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
