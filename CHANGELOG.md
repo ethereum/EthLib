@@ -45,6 +45,12 @@ Not yet released.
   `processEpoch_executionPayloadAvailability_update` (new, same file) shows that the epoch transition neither reads nor writes these bits, and `processEpoch_slot` (new, same file) that it keeps the slot.
   No existing statement changes.
 
+- In Lean, two answers by head give one walk exactly when the second is empty or starts below the last slot of the first ([#7430](https://github.com/ethereum/EthLib/pull/7430)).
+  `serveBlocksByHead_append_iff` (new, `Consensus/Proofs/ReqResp/Serving.lean`) takes a nonempty first answer and a second request for the parent of its last block.
+  Both requests use the same lookup and current epoch.
+  The walk adds the two counts after applying the limit to each.
+  No existing statement changes.
+
 - In Lean, `accountRangeOfState_eq_append_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when the reply of a node with the requested state is every eligible account up to the limit hash, then the first eligible one past it ([#7428](https://github.com/ethereum/EthLib/pull/7428)).
   An eligible account is one at or above the starting hash.
   This holds exactly when there are no eligible accounts up to the limit hash, or they have fewer bytes than the byte limit.

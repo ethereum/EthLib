@@ -658,6 +658,90 @@ theorem slot_lt_windowStart_of_length_serveBlocksByHead_lt {config : Config}
   exact lt_earliest_of_length_blocksByHeadFrom_lt lookup windowStart _ request.beaconRoot none
     short ends found named below
 
+/-- A longer walk resumes at the parent of the last block, below its slot. -/
+private theorem blocksByHeadFrom_add (lookup : Root → Option ResponseBlock) (start : Slot)
+    (budget extra : Nat) (root : Root) (child : Option Slot) {last : ResponseBlock}
+    -- The first walk has a last block, even if it stopped short of its budget.
+    (ends : (blocksByHeadFrom lookup start budget root child).getLast? = some last) :
+    -- The extra steps keep the slot check at the join.
+    blocksByHeadFrom lookup start (budget + extra) root child =
+      blocksByHeadFrom lookup start budget root child ++
+        blocksByHeadFrom lookup start extra last.parentRoot (some last.slot) := by
+  induction budget generalizing root child with
+  | zero => simp [blocksByHeadFrom] at ends
+  | succ budget ih =>
+    cases held : lookup root with
+    | none => simp [blocksByHeadFrom, held] at ends
+    | some block =>
+      simp only [Nat.succ_add, blocksByHeadFrom, held] at ends ⊢
+      split at ends
+      · rename_i eligible
+        simp only [eligible, ↓reduceIte, List.cons_append, List.cons.injEq, true_and]
+        cases rest : blocksByHeadFrom lookup start budget block.parentRoot (some block.slot) with
+        | nil =>
+          rw [rest, List.getLast?_singleton, Option.some.injEq] at ends
+          subst last
+          cases budget with
+          | zero => simp
+          | succ budget =>
+            -- With steps left, the walk stopped at a missing or ineligible parent.
+            cases found : lookup block.parentRoot with
+            | none =>
+              cases extra <;> simp [blocksByHeadFrom, found]
+            | some parent =>
+              simp only [blocksByHeadFrom, found] at rest
+              split at rest
+              · contradiction
+              · rename_i stopped
+                cases extra <;>
+                  simp only [blocksByHeadFrom, found, stopped, ↓reduceIte,
+                    List.nil_append]
+        | cons next later =>
+          rw [rest, List.getLast?_cons_cons] at ends
+          have resume := ih block.parentRoot (some block.slot)
+            (by rw [rest]; exact ends)
+          rw [resume, rest]
+      · simp at ends
+
+/-- Two answers by head form one walk exactly when the second starts below the first or is empty. -/
+theorem serveBlocksByHead_append_iff {config : Config} {lookup : Root → Option ResponseBlock}
+    {currentEpoch : Epoch} {request next : BeaconBlocksByHeadRequest} {start : Slot}
+    {first second : List ResponseBlock} {last : ResponseBlock}
+    -- The epochs of block requests start at this slot.
+    (window : blockRequestWindowStart (preset := preset) config fork currentEpoch = .ok start)
+    -- The node serves the first request.
+    (served : serveBlocksByHead (preset := preset) config fork lookup currentEpoch request =
+      .ok first)
+    -- The first answer ends at this block.
+    (ends : first.getLast? = some last)
+    -- The second request starts at its parent root.
+    (resume : next.beaconRoot = last.parentRoot)
+    -- The node serves the second request from the same blocks, in the same epoch.
+    (continued : serveBlocksByHead (preset := preset) config fork lookup currentEpoch next =
+      .ok second) :
+    -- A single walk with the sum of the two capped counts gives exactly the two answers.
+    blocksByHeadFrom lookup start
+      (min request.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat +
+        min next.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat) request.beaconRoot none =
+      first ++ second ↔
+      -- A fresh request drops the child slot, so check it at the join.
+      second.head?.all (fun parent => parent.slot < last.slot) = true := by
+  simp only [serveBlocksByHead, window, resume, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    exists_eq_left'] at served continued
+  subst first second
+  -- The walks now differ only in the child slot at the parent root.
+  rw [blocksByHeadFrom_add _ _ _ _ _ _ ends, List.append_cancel_left_eq]
+  cases min next.count.toNat config.MAX_REQUEST_BLOCKS_DENEB.toNat with
+  | zero => simp [blocksByHeadFrom]
+  | succ remaining =>
+    cases held : lookup last.parentRoot with
+    | none => simp [blocksByHeadFrom, held]
+    | some parent =>
+      by_cases eligible : parent.root = last.parentRoot ∧ start ≤ parent.slot
+      · by_cases below : parent.slot < last.slot <;>
+          simp [blocksByHeadFrom, held, eligible.1, eligible.2, below]
+      · simp [blocksByHeadFrom, held, eligible, ← and_assoc]
+
 /-! ## Backfill -/
 
 /-- A backfilled block is the parent of the block above it, at a lower slot. -/
