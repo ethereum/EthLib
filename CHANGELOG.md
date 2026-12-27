@@ -8130,6 +8130,7 @@ Not yet released.
   `txEnv_transactionMessage` (new, same file) states that environment.
   `runTransaction_unfold` (`Execution/Proofs/Transactions/Unfold.lean`), `runTransaction_eq_ok_iff` and `runTransaction_state_error_cases` (`Execution/Proofs/Transactions/Process.lean`) set the new field of the transaction environment from the lifted rules; the environments in `TransactionRun`, `processTransaction_gasUsed`, `processTransaction_gasUsed_of_lt_london` and `processTransaction_gasUsed_of_london_of_lt_pectra` (same file) now name their fields and set the new one to `false`, so their statements are unchanged up to definitional equality.
   The regression test `test_precompile_runs_again_after_delegation` (`bindings/python/tests/rpc/test_simulate.py`), reported by trackoor (fuzzing, https://ucsbplse.github.io/), checks both calls of the issue, and `test_moved_precompile_follows_delegation` (same file) checks a moved precompile.
+
 - In Lean, theorems that read beacon committees, all added earlier in 0.4.0, drop the hypothesis that the registry stays within its limit ([#7460](https://github.com/ethereum/EthLib/pull/7460)).
   A committee with a value comes from the checked read of the active validators, which returns a strictly increasing list, so these proofs do not need the limit.
   Delete the `within` argument of `getBeaconCommittees_nodup` (`Consensus/Proofs/Accessors.lean`) and `getCommitteeAssignment_unique` (`Consensus/Proofs/HonestValidator.lean`).
