@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted at other nodes' stores, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`) ([#7472](https://github.com/ethereum/EthLib/pull/7472)).
-  The handlers build those stores and the proposer's store from one anchor with the BLS checks, the proposer's store holds the voted block, and on the chain of the including block's parent the checkpoint block of the target epoch has the target root.
+- In Lean, from Electra, the attestation step accepts the on-chain aggregate of aggregates that gossip accepted, each at its own store, or one of those gossip stores and the proposer's store hold different blocks at one root (`Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip`, new, `Consensus/Proofs/OnChainAggregateAcrossStores.lean`) ([#7472](https://github.com/ethereum/EthLib/pull/7472)).
+  The handlers build those stores and the proposer's store from one anchor with the BLS checks, and the anchor block is not after the anchor state.
+  The proposer's store holds the voted block, and on the chain of the including block's parent the checkpoint block of the target epoch has the target root.
   A caller names each aggregate's gossip store; unlike the existing store and state forms, it need not show that every gossip store read one vote state, that the proposer's store finds the target of the voted block, or that a same-slot vote has index 0.
   From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
   `Store.ForwardReachableWith.blockStates_eq_or_collision` (new, `Consensus/Proofs/ForkChoice/StoreAgreement.lean`) shows that two stores from one anchor with one setting of the signature checks hold one state for a root that both have a state for, or different blocks at one root.
+  `Store.Reachable.header_of_zero` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) is now public.
   No existing statement changes.
 
 - In Lean, a store that the fork choice handlers reach with invalid payloads removed keeps the links of its blocks and of their bids, as a store reached without removals does.

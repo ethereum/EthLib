@@ -12,8 +12,9 @@ import EthLib.Networking.Proofs.Gossip.Validation
 
 The gossip stores and the proposer's store are built by the handlers from one anchor.
 
-The step accepts the joined aggregate, or a gossip store and the proposer's store hold different
-blocks at one root.
+The step accepts the joined aggregate.
+
+Otherwise a gossip store and the proposer's store hold different blocks at one root.
 -/
 
 @[expose] public section
@@ -95,12 +96,12 @@ private theorem slot_eq_of_sameSlot {checks : SignatureChecks}
     (gloas : .glamsterdam ≤ fork)
     -- The anchor state keeps the transition invariant.
     (anchor : Invariant anchorState)
-    -- The anchor block is at or before its slot.
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- It does not hash to the zero root.
+    -- The anchor state does not hash to the zero root.
     (anchorRoot : Serialization.Ssz.SszType.hashTreeRoot anchorState ≠
       .ok (Vector.replicate 32 0))
-    -- The vote is after the anchor state.
+    -- The vote is after the slot of the anchor state.
     (afterAnchor : anchorState.slot < data.slot)
     -- The handlers build the store from that anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -214,10 +215,11 @@ private theorem slot_eq_of_sameSlot {checks : SignatureChecks}
 
 /-- **The step accepts an aggregate of votes accepted at other stores, or two stores collide.**
 
-It accepts the joined aggregate, or a gossip store and the proposer's store hold different blocks
-at one root.
+It accepts the joined aggregate.
 
-The gossip store of the signed aggregate `signed` is `gossipStore signed`. -/
+Otherwise a gossip store and the proposer's store hold different blocks at one root.
+
+Each signed aggregate names the store at which gossip accepted it. -/
 theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -230,7 +232,7 @@ theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
     {earlier : List (Attestation preset fork)}
     -- The signed aggregates share one data.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
-    -- The handlers build each gossip store from the anchor with the BLS checks; gossip accepts there.
+    -- Each gossip store is built from the anchor with the BLS checks, and gossip accepts there.
     (accepted : ∀ signed ∈ signedAggregates,
       Store.ForwardReachableWith config .bls anchorState anchorBlock (gossipStore signed) ∧
       ∃ (seen : Seen) (statuses : PayloadStatuses) (currentTimeMs : UInt64),
@@ -400,7 +402,7 @@ theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
       reads signed member
     rw [voteState, Except.ok.injEq] at proposed
     exact ⟨seen, _, statuses, time, acceptedOne, proposed ▸ otherRead⟩
-  -- The block is after the slot of the vote, so after the start of the target epoch.
+  -- The block keeps the slot of the including block.
   obtain ⟨-, advancedSlot⟩ := processSlots_slot slotsOk
   have blockSlot : block.slot = inclusion.slot :=
     (inclusion_keeps_roots started proposers slashings attested).1.trans advancedSlot

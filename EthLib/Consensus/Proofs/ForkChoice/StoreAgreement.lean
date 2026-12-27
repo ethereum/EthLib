@@ -10,9 +10,9 @@ import EthLib.Consensus.Proofs.Transition.StateTransition
 /-!
 # Proofs: two stores from one anchor agree on the states of shared blocks
 
-The stores run one setting of the signature checks.
+Both stores run one setting of the signature checks.
 
-Or they hold two different blocks at one root.
+The other outcome is two different blocks at one root, which is a hash collision.
 
 The stores may have judged payloads with different execution engines.
 -/
@@ -90,9 +90,9 @@ private theorem agree_processBlock {checks : SignatureChecks}
 
 /-! ## Two stores from one anchor -/
 
-/-- Two stores from one anchor and one setting of the checks agree on the state of a root.
+/-- Two stores from one anchor and one setting of the checks hold one state for a shared root.
 
-Or they hold two different blocks at one root. -/
+The other outcome is two different blocks at one root. -/
 theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : SignatureChecks}
     {first second : Store preset fork}
     -- The handlers build each store from the anchor, with the same signature checks.
