@@ -7883,6 +7883,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the call invariant of fast confirmation assumes less about justified checkpoints of the call's epoch ([#7408](https://github.com/ethereum/EthLib/pull/7408), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+  `EarlyJustifiedReadsSource` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) now covers only justified epochs before the target's, and drops the clause that the checkpoint is not the target.
+  `MemberObligations` includes it, so each theorem that takes `CallObligations` assumes less; the segment forms below gain a premise.
+  To supply it from the old form, pass the epoch bound as `UInt64.le_of_lt` and derive the dropped clause from the strict bound.
+  `CallEpochJustifiedReadsSource` (new, same file) states the read at the target's epoch for receivers by a time `last`, up to a collision of two honest stores by the limit.
+  The proof of `ConfirmedCalls.walkMembers_cover` now derives it for the call's walk.
+  `ConfirmedCalls.segmentMembers_cover` (`ConfirmedCalls.lean`, same folder) and `Execution.segmentMembers_cover_of_run` (`ConfirmedCallStep.lean`, same folder) take `callEpochReads` after `onChainAll`: `CallEpochReads` (new, `ConfirmedCalls.lean`) asks that read of each member's parent at each time by the limit.
+  The premise may assume that every member covers honest heads from the call until that time.
+  To keep an old use, derive `callEpochReads` from the old obligations: `confirmedAll` gives the amounts that each member's obligations range over, and the old read then gives the call-epoch read at each time by the limit.
+  `ConfirmedCalls.justifiedRead_of_call` takes a time `last`, `lastLe` and `callEpochReads` after `early`, and `receiveLast` in place of `receiveBound`.
+  To keep the old use of `justifiedRead_of_call`, pass `(last := limit)` and `le_rfl`, and give `callEpochReads` from the old read at `UInt64.le_of_eq`.
+  `Execution.target_or_later_duty_of_noConflictingCheckpoint` (`CheckpointConsistency.lean`, same folder) is the private `target_or_later_duty_of_noConflictingCheckpoint`, now public.
+  `ConfirmedCalls.signer_of_first_slot` (new, `ConfirmedCalls.lean`) gives an honest voter, at or after the call, for a receiver's justified checkpoint of the epoch of a call at its first slot.
+
 - In Lean, an Engine node stores the builder's blobs, commitments and proofs with the first build under a payload ID ([#7382](https://github.com/ethereum/EthLib/pull/7382)).
   `BuildChoices` (`Engine/BuildPayload.lean`) gains a `bundle` field that defaults to an empty bundle.
   Use named fields or pass a fourth argument to the constructor, and add a fourth field to positional patterns.
