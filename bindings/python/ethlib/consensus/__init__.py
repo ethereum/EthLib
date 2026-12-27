@@ -1721,8 +1721,10 @@ def api_chain_event_batches(
     verify: bool = True,
 ) -> list[list[tuple[str, str]]]:
     """The events between consecutive step counts of one fork choice replay, or ForkChoiceError."""
-    # Counts must increase strictly from zero or later through at most the number of steps.
-    # Fewer than two counts give no intervals. A quiet interval gives an empty list.
+    # Counts must increase strictly, and none may exceed the number of steps.
+    # Fewer than two counts give no intervals.
+    # A quiet interval gives an empty list.
+    # Steps after the last count are not replayed.
     return _native.consensus_api_chain_event_batches(
         name,
         fork,

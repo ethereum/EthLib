@@ -24,7 +24,7 @@ FILES = Path(__file__).resolve().parents[4] / "tests/consensus/fork_choice/minim
 SLOTS_PER_EPOCH = 8
 SECONDS_PER_SLOT = 6
 
-# Short cases also check each interval in a separate replay.
+# Cases with at most this many reads of the head also check each interval in a separate replay.
 SHORT = 20
 
 # The API names of the payload statuses that a Gloas check records by code.
@@ -92,7 +92,7 @@ class Case(NamedTuple):
     def batches(
         self, counts: Sequence[int], optimistic: Sequence[str] = ()
     ) -> list[list[dict[str, Any]]]:
-        """The events between successive reads in one replay of the whole case."""
+        """The events between successive step counts in one replay."""
         batches = consensus.api_chain_event_batches(
             *self.store,
             self.steps,
@@ -235,7 +235,9 @@ def test_chain_events(fork: str, path: str) -> None:
         expected = _expected(fork, case, before, after)
         assert batch == expected
         # Each single call repeats the steps up to the second read.
-        if len(reads) <= SHORT:
+        # A long case still checks it where the finalized checkpoint moves.
+        finalized = any(event["event"] == "finalized_checkpoint" for event in expected)
+        if len(reads) <= SHORT or finalized:
             assert case.events(first, end) == expected
         seen.update(event["event"] for event in expected)
     # A case that gives no event would check nothing.
@@ -263,17 +265,19 @@ def test_event_batch_boundaries() -> None:
     assert case.batches([]) == []
     assert case.batches([end]) == []
     assert case.batches([0, end]) == [case.events(0, end)]
-    # The first read still shows the head and finalized checkpoint of the anchor.
+    # The first two steps are ticks, so the head and finalized checkpoint stay those of the anchor.
     assert case.batches([0, 2, end]) == [[], case.events(2, end)]
 
 
-@pytest.mark.parametrize("counts", [[2, 2], [2, 1], [0, 1_000]])
-def test_event_batch_invalid_counts(counts: list[int]) -> None:
+@pytest.mark.parametrize("counts", [[2, 2], [2, 1], [0, None], [None]])
+def test_event_batch_invalid_counts(counts: list[int | None]) -> None:
     case = _case(*CHAIN_CASES[0])
+    # None stands for the first count past the end.
+    past_end = len(case.steps) + 1
     with raises(
         consensus.ForkChoiceError, "step counts must increase strictly and stay within the replay"
     ) as error:
-        case.batches(counts)
+        case.batches([past_end if count is None else count for count in counts])
     assert error.value.code == 0
 
 
@@ -309,6 +313,7 @@ def test_chain_events_optimistic() -> None:
     optimistic[0]["data"]["data"]["execution_optimistic"] = True
     optimistic[1]["data"]["execution_optimistic"] = True
     assert case.events(first, end, [new_head]) == optimistic
+    assert case.batches([first, end], [new_head]) == [optimistic]
     # The old head and the anchor are not read.
     old_head = expected[1]["data"]["old_head_block"]
     assert case.events(first, end, [old_head, case.genesis]) == expected
@@ -324,6 +329,7 @@ def test_chain_events_optimistic_node() -> None:
             continue
         head = heads[0]["data"]["data"]
         events = case.events(first, end, [head["block"]])
+        assert case.batches([first, end], [head["block"]]) == [events]
         assert events[0]["event"] == "head_v2"
         # The head block alone is optimistic: only its full node reads that payload.
         # Its empty node reads the payload of its parent, which is verified.

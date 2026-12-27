@@ -42,7 +42,9 @@ instance : ExportError BeaconApi.ChainEventError where
 def eventRecord (event : BeaconApi.ApiEvent) : String × String :=
   (event.topic.name, Base.Json.toText event.data)
 
-/-- The event records between two stores, with optimism read at the later store. -/
+/-- The event records between two stores.
+
+The blocks whose payload is not yet verified are read at the later store. -/
 def chainEventRecords {preset : Preset} {fork : Fork} (config : Config)
     (roots : List Root) (genesisRoot : Root) (before after : Store preset fork) :
     Result (List (String × String)) := do
@@ -84,7 +86,9 @@ Last come replacements of the configuration, or None. -/
 @[export eth_consensus_api_chain_events]
 def apiChainEventsExport (args : PyValue) : Result PyValue := pyExport apiChainEventsOf args
 
-/-- The events between each consecutive pair of step counts in one replay. -/
+/-- The events between each consecutive pair of step counts in one replay.
+
+The counts must increase strictly, and none may exceed the number of steps. -/
 def apiChainEventBatchesOf
     (args : StoreCaseArgs (List Nat × ByteArray × List Root × Option PyValue)) :
     Result (List (List (String × String))) := do
@@ -100,7 +104,10 @@ def apiChainEventBatchesOf
   -- Keep the last requested store and the records, so earlier stores can be released.
   let initial : List Nat × Option (Store preset fork) × Array (List (String × String)) :=
     (counts, none, #[])
-  let (result, _, _, _) ← foldForkChoice config checks anchorState anchorBlock steps initial
+  -- No step after the last count changes a requested store, so the replay stops there.
+  let last := counts.getLast?.getD 0
+  let ((unmatched, _, batches), _, _, _) ←
+      foldForkChoice config checks anchorState anchorBlock (steps.take last) initial
       fun state count current => do
     let (pending, previous, batches) := state
     let next :: rest := pending | return state
@@ -108,12 +115,24 @@ def apiChainEventBatchesOf
     let some before := previous | return (rest, some current, batches)
     let records ← chainEventRecords config roots genesisRoot before current
     return (rest, some current, batches.push records)
-  -- The replay visits every count from zero to the length once, in that order.
-  unless result.1.isEmpty do
+  -- The replay visits every count from zero to the last one it reaches once, in that order.
+  unless unmatched.isEmpty do
     rejectArgument none "step counts must increase strictly and stay within the replay"
-  return result.2.2.toList
+  return batches.toList
 
-/-- One list of Beacon API events per interval, including an empty list for a quiet interval. -/
+/-- One list of Beacon API events per interval, including an empty list for a quiet interval.
+
+The first arguments build the store as a fork choice case does.
+
+Next come the step counts, which must increase strictly and stay at most the number of steps.
+
+Each pair of consecutive counts gives the events between the stores after those steps.
+
+Steps after the last count are not replayed, so their errors are not reported.
+
+Then come the genesis root, and the roots of the blocks whose payload is not yet verified.
+
+Last come replacements of the configuration, or None. -/
 @[export eth_consensus_api_chain_event_batches]
 def apiChainEventBatchesExport (args : PyValue) : Result PyValue :=
   pyExport apiChainEventBatchesOf args
