@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, all accounts of a StorageRanges reply share one byte limit ([#7414](https://github.com/ethereum/EthLib/pull/7414)).
-  `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows it for a matching root and all accounts present: removing the range boundaries gives one cut through the requested slots.
+- In Lean, the StorageRanges reply that EthLib's node builds spends one byte limit across all requested accounts ([#7414](https://github.com/ethereum/EthLib/pull/7414)).
+  `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows it for a matching root and all accounts present.
+  Removing the range boundaries gives one cut through the wanted slots, from the starting hash for a single account.
   `slotsUpToBytes_dropLast_sum_lt` (new, same file) shows that only the last slot can reach a positive limit.
   `slotsUpToBytes_zero` (new, same file) shows that a zero limit keeps just the first slot if any.
   `slotsUpToBytes_eq_self_of_sum_lt` (new, same file) shows that a cut below the limit keeps every slot.

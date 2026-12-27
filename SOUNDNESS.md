@@ -4097,7 +4097,7 @@ EthLib counts the 32 bytes of each slot hash and the RLP encoding of its word.
 It excludes the proof and list framing, and keeps the slot that reaches or passes the soft byte limit.
 Even at zero bytes, the node sends empty ranges until it reaches a slot if one is wanted.
 When the root and all accounts are present, the serving theorem guarantees at least one slot if any is wanted.
-The byte limit applies across account boundaries.
+In EthLib's node, the byte limit applies across account boundaries.
 For a matching root and present accounts, `storageRangesOfState_flatten` (`Execution/Proofs/Network/SnapServing.lean`) removes the boundaries from the reply.
 The result is a single cut through the wanted slots in request order.
 It drops the boundaries, so which range holds each slot comes from the serving theorem alone.
