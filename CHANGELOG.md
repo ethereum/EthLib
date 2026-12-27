@@ -303,7 +303,7 @@ Not yet released.
   With `L` active validators, slot `s` and `P` slots per epoch, the slice runs from `L * (s mod P) / P` up to `L * (s mod P + 1) / P` (`slotCommitteeMembersOf_eq_slice` and `slotCommitteeMembers_eq_slice`, new, `Consensus/Proofs/Accessors.lean`).
   The payload timeliness committee of a slot is the weighted selection over that slice (`computePtc_eq_slice`, new, `Consensus/Proofs/PayloadTimeliness.lean`).
 
-- In Lean, from Altair and within one fork, an honest sync committee message passes the committee, subnet and signature checks of gossip at a node whose head state is not the state that the member signed under.
+- In Lean, from Altair and within one fork, an honest sync committee message passes the committee, subnet and signature checks of gossip at a node whose head state is not the state that the member signed under ([#7458](https://github.com/ethereum/EthLib/pull/7458)).
   The head state can be behind after a missed slot, or on another branch.
   Runs lead to both states from one state that holds the committee of the slot and the validator.
   `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts the message exactly when it has seen no valid one of the validator for the slot and the subnet, and the clock is in the slot.
