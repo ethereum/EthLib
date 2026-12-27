@@ -82,7 +82,7 @@ Not yet released.
   Neither theorem shows that a run has such a call.
   No existing statement changes.
 
-- In Lean, the first pending deposit with builder credentials and an accepted signature fixes a key's payout address at the Gloas upgrade.
+- In Lean, the first pending deposit with builder credentials and an accepted signature fixes a key's payout address at the Gloas upgrade ([#7436](https://github.com/ethereum/EthLib/pull/7436)).
   `upgradeToGloas_builder_registration` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) assumes a successful upgrade and at least two slots per epoch.
   It determines every field except the balance and gives no builder for a key without such a deposit.
   No public statement changes.
