@@ -8,6 +8,9 @@ from typing import Any, Final
 import pytest
 
 from ethlib.execution import rpc
+from ethlib.serialization import rlp
+from ethlib.serialization.rlp import Item
+from rlp_items import as_bytes, as_list
 
 from .chain import FIXTURES, Exchange, read_fixture, replay_chain
 
@@ -124,3 +127,79 @@ def test_build_with_too_much_extra_data() -> None:
     request["params"][3] = "0x" + "ab" * 33
     (got,) = _serve([json.dumps(request)])
     assert got["error"]["code"] == -32602
+
+
+# The blob transaction that the submit fixture sends in its network form, with its sidecar.
+BLOB_TX: Final = FIXTURES / "eth_sendRawTransaction" / "send-blob-tx.io"
+
+
+def _blob_parts() -> tuple[bytes, list[Item]]:
+    """The raw network form of the blob transaction, and its fields after the type byte."""
+    (exchange,) = read_fixture(BLOB_TX).exchanges
+    (param,) = json.loads(exchange.request)["params"]
+    raw = bytes.fromhex(param.removeprefix("0x"))
+    return raw, as_list(rlp.decode(raw[1:]))
+
+
+def _build_with(transactions: list[bytes]) -> dict[str, Any]:
+    """The answer to a build on the head with the given raw transactions."""
+    (empty,) = read_fixture(EMPTY).exchanges
+    request = json.loads(empty.request)
+    request["params"][2] = ["0x" + tx.hex() for tx in transactions]
+    (got,) = _serve([json.dumps(request)])
+    return got
+
+
+def test_build_returns_the_sidecar_of_a_blob_transaction() -> None:
+    """A blob transaction in its network form enters the block bare, and its sidecar the bundle."""
+    raw, fields = _blob_parts()
+    # The network form: 0x03 || rlp([tx_payload_body, wrapper_version, blobs, commitments, proofs]).
+    body, _, blobs, commitments, proofs = fields
+    result = _build_with([raw])["result"]
+    # EIP-4844: the payload holds 0x03 || rlp(tx_payload_body), without the sidecar.
+    assert result["executionPayload"]["transactions"] == ["0x03" + rlp.encode(body).hex()]
+    # The bundle holds the blobs, commitments and cell proofs of the sidecar, in order.
+    assert result["blobsBundle"] == {
+        "blobs": ["0x" + as_bytes(blob).hex() for blob in as_list(blobs)],
+        "commitments": ["0x" + as_bytes(c).hex() for c in as_list(commitments)],
+        "proofs": ["0x" + as_bytes(proof).hex() for proof in as_list(proofs)],
+    }
+
+
+def test_build_takes_a_blob_transaction_in_block_form() -> None:
+    """A blob transaction in block form enters the block as given, and the bundle stays empty."""
+    _, fields = _blob_parts()
+    block_form = b"\x03" + rlp.encode(fields[0])
+    result = _build_with([block_form])["result"]
+    # The method takes "raw, signed transactions" and MUST include all of them.
+    assert result["executionPayload"]["transactions"] == ["0x" + block_form.hex()]
+    # Without a sidecar there is nothing to put in the bundle.
+    assert result["blobsBundle"] == {"blobs": [], "commitments": [], "proofs": []}
+
+
+def test_build_rejects_a_sidecar_whose_commitment_does_not_match() -> None:
+    """A network form whose commitment does not hash to its versioned hash is refused."""
+    _, fields = _blob_parts()
+    body, version, blobs, commitments, proofs = fields
+    first, *rest = (as_bytes(c) for c in as_list(commitments))
+    # EIP-4844: the versioned hash is 0x01 || sha256(commitment)[1:], so one flipped byte breaks it.
+    bad = bytes([first[0] ^ 1]) + first[1:]
+    raw = b"\x03" + rlp.encode([body, version, blobs, [bad, *rest], proofs])
+    got = _build_with([raw])
+    assert got["error"]["code"] == -32602
+
+
+@pytest.mark.parametrize("network", [True, False], ids=["network form", "block form"])
+def test_commit_takes_a_blob_transaction(network: bool) -> None:
+    """A commit takes either raw form, and the new head holds the transaction."""
+    raw, fields = _blob_parts()
+    tx = raw if network else b"\x03" + rlp.encode(fields[0])
+    (empty,) = read_fixture(EMPTY).exchanges
+    build = json.loads(empty.request)
+    params = [build["params"][1], ["0x" + tx.hex()], *build["params"][3:]]
+    commit = {**build, "method": "testing_commitBlockV1", "params": params}
+    count = {"jsonrpc": "2.0", "id": 2, "method": "eth_getBlockTransactionCountByNumber"}
+    count["params"] = ["latest"]
+    committed, counted = _serve([json.dumps(commit), json.dumps(count)])
+    assert "result" in committed
+    assert counted["result"] == "0x1"
