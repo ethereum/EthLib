@@ -11968,7 +11968,14 @@ The numbers of the logs can differ, since `callLogInfos` numbers the logs of a c
 Suppose that no log of a receipt of a simulated block comes from `0xee…ee`.
 Code at that address, from the chain or from a state override, can emit such a log.
 Then the untraced answer of the block is its traced answer after the logs from `0xee…ee` are dropped from each call, with the logs left numbered again (`simulateBlock_json_dropTransferLogs`, `Proofs/Rpc/SimulateCalls.lean`).
-No theorem lifts this to the answer of the whole simulation.
+`simulateBlock_filter_logs_iff` (same file) shows that the condition on the address is necessary too for the filter to recover the receipt logs of each call.
+
+`simulate_dropTransferLogs` (same file) gives the untraced answer of the whole simulation, including gap blocks.
+Start with the blocks of the traced simulation.
+Only before Glamsterdam, drop the logs from `0xee…ee` and assume no receipt log comes from that address.
+From Glamsterdam keep all logs, including any that code at that address emits.
+Render the calls with tracing on, so the numbers use the remaining logs of each block.
+This gives the same JSON or the same error as the simulation with tracing off.
 
 `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml) report base fees, gas ratios and tips, and the base fee per blob gas of the block after the latest one (`Execution/Rpc/Fees.lean`).
 A history is the one of the blocks of its range, when its percentiles strictly increase and the node holds its newest block (`ChainView.feeHistory_eq_ok`, `Proofs/Rpc/Fees.lean`).
