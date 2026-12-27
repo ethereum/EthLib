@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, after fresh TLS starts, the client's step on the server's first message holds the cipher suite, group and ECDHE secret that the server negotiated ([#7407](https://github.com/ethereum/EthLib/pull/7407)).
+- In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client's step on the server's first message holds the cipher suite, group and ECDHE secret that the server negotiated ([#7407](https://github.com/ethereum/EthLib/pull/7407)).
   `negotiated_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) states it for the steps `clientStart`, `serverStart`, `serverStep` and `clientStep`, up to the first ServerHello.
   After a HelloRetryRequest, it shows that neither side has negotiated.
   It rests on `sharedSecret_agree_of_localShares` (new, same file): the configured shares of one group give both sides the same accepted X25519 or P-256 secret, with no assumption that the secrets agree.

@@ -17,7 +17,7 @@ On a state reached from a start, a completion comes after a verified Certificate
 
 Every completion comes after a checked Finished of the peer.
 
-A client that accepts a first ServerHello, with no retry before, saves its ECDHE inputs.
+A client that accepts a non-retry ServerHello, with no retry before, saves its ECDHE inputs.
 -/
 
 @[expose] public section
@@ -1111,7 +1111,7 @@ theorem serverStep_completion_finished {config : Config} {state : State} {input 
 
 /-! ## The ServerHello boundary -/
 
-/-- The message that a peer reads from the bytes `emit` sends is the message sent. -/
+/-- A message read at its level from the bytes that were sent is the message that was sent. -/
 theorem readMessage_emit {state after : State} {level : Level} {message decoded : Message}
     {output : FlightMessage} (emitted : emit state level message = .ok (after, output))
     (read : readMessage level output = .ok decoded) : decoded = message := by
