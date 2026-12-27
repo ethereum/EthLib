@@ -524,7 +524,7 @@ theorem isAncestor_on_honest_heads_of_votes {anchor : Store preset fork}
           store.isAncestor head { root := base } = .ok true) ∧
         (∀ lower : store.ParentsBelow,
           (Store.nodeTree lower).Ancestor (some base, none) (some root, none)) ∧
-        -- The block can have any payload status.
+        -- Some node of the block is viable, with any payload status.
         ∃ ns status justified, store.getFilteredNodeTree config = .ok ns ∧
           { root, payloadStatus := status } ∈ ns ∧
           -- The receiver reads its justified state.

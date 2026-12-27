@@ -215,7 +215,7 @@ theorem stakeAgainstNodeBelow_le {lower : store.ParentsBelow} {base root : Root}
   classical
   exact stake_mono (Finset.filter_subset _ _)
 
-/-- The head descends from a block whose votes outweigh the conflicts below a base, and the boost.
+/-- The head descends from a viable block whose votes beat the conflicts below a base and the boost.
 
 The head must descend from the base, and the block from the base too. -/
 theorem isAncestor_getHead_of_stakeAgainstNodeBelow_add_lt_of_gloas

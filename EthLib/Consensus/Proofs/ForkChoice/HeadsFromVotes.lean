@@ -6,13 +6,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStat
 /-!
 # Honest heads from honest votes
 
-Take a block and a base, the block itself or an ancestor of it, that honest heads keep.
+Honest votes for a block keep it on later honest heads that keep a base, the block or its ancestor.
 
-Honest votes for the block keep it on later honest heads too, when they lead below the base.
-
-Heads through the base are a premise.
-
-A fast confirmation call or the same theorem one slot earlier can give them.
+Heads through the base are a premise, which a fast confirmation call or this result can give.
 
 So an [EIP-7732] payload survives a dishonest next proposer with no head assumed through its block.
 
@@ -32,7 +28,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- Honest votes for a block outweigh the conflicts below a base in each up-to-date honest store.
+/-- The supporters of a block outweigh the conflicts below a base, plus the boost, in honest stores.
 
 It holds at each event from time `first` through time `last`, where the block must stay viable.
 
@@ -50,7 +46,7 @@ def HonestVotesLeadBelow
     s.blocks[anchorBlock.parentRoot]? = none ∧
     -- The block is the base or descends from it.
     s.isAncestor { root } { root := base } = .ok true ∧
-    -- The block can have any payload status.
+    -- Some node of the block is viable, with any payload status.
     ∃ ns status justified, s.getFilteredNodeTree config = .ok ns ∧
       { root, payloadStatus := status } ∈ ns ∧
       -- The receiver reads its justified state.
@@ -67,11 +63,9 @@ def HonestVotesLeadBelow
           s.boostScoreOfGloas config gloas <
             stake (balanceAt justified) (supporters.image UInt64.toNat)
 
-/-- Honest votes for a block are sent at the deadline of its slot, and honest stores can count them.
+/-- Honest votes for a block are sent at time `deadline`, and honest stores can count them.
 
-The receivers are the up-to-date honest stores at each event from time `first` through `last`.
-
-Synchrony then delivers these votes to each receiver. -/
+The receivers are the up-to-date honest stores at each event from time `first` through `last`. -/
 def HonestVotesDelivered
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) (root : Root) (block : BeaconBlock preset fork)
@@ -83,7 +77,7 @@ def HonestVotesDelivered
       -- Their votes share a target root and pass the committee check.
       a.data.target.root = target ∧
       VoteCommittees (config := config) (checks := checks) ((e.world m).state w) a) ∧
-    -- Each receiver was up to date at the slot boundary, at or before the event in question.
+    -- Each receiver was up to date at time `first`, at or before the event in question.
     ∀ u ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time ≤ last →
       UpToDate config checks sources (e.world k).time ((e.world k).view u) ((e.world k).state u) →
       ∃ j ≤ k, (e.world j).time = first ∧
@@ -114,7 +108,7 @@ include anchored start anchorSlot sync fits
 
 The base is the block or an ancestor of it, and the heads through it are a premise.
 
-The cover of the block starts one slot after it and ends where the earlier cover ends. -/
+The cover of the block starts one slot after it and ends where the cover of the base ends. -/
 theorem honestHeadsCover_of_votes
     -- Honest stores agree on blocks at each root through the time limit.
     {limit : ℕ} (consistent : ¬ HonestCollision (e := e) limit)
@@ -165,7 +159,7 @@ theorem ProposalAt.payload_included_of_votes
     (votedOk : Uint64.addChecked block.slot 1 = .ok voted)
     -- The proposal is in the slot after it.
     (nextOk : Uint64.addChecked voted 1 = .ok next)
-    -- No two honest stores hold different blocks at one root through the proposal time.
+    -- Honest stores agree on blocks at each root through the proposal time.
     (agree : ¬ HonestCollision (e := e) time)
     -- The slot between starts at `first`.
     {first : UInt64} (firstOk : computeTimeAtSlotMs config genesisTimeMs voted = .ok first)
