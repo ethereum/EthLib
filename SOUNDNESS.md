@@ -92,7 +92,7 @@ The report itself also prints the number of rules at each fork.
 | shapella | 1544 | 104 |
 | dencun | 1556 | 104 |
 | pectra | 1583 | 104 |
-| fusaka | 1590 | 104 |
+| fusaka | 1592 | 104 |
 | glamsterdam | 1704 | 113 |
 <!-- end generated -->
 
@@ -14889,7 +14889,17 @@ Unlike EIP-7732, EthLib also keys the two registries independently at the fork, 
 It also keeps its key, its version and its deposit epoch: only its balance and its withdrawable epoch change.
 So no top-up in a block changes the address that a builder is paid at, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups) promises.
 The theorem assumes only that the chain starts at Gloas or later.
-The upgrade to Gloas can also top up a builder, from a pending deposit, and no theorem covers its address there.
+
+For the upgrade itself, `upgradeToGloas_builder_registration` (same file) reads the pending deposits in queue order.
+Assume the upgrade succeeds and there are at least two slots per epoch.
+For a given key, take the first deposit with that key, builder credentials and a signature that the deposit check accepts.
+Without such a deposit the upgraded registry has no builder with the key.
+Otherwise it has exactly one.
+The credentials of that deposit supply the payout address, and its slot gives the deposit epoch.
+The builder has the payload builder version and a withdrawable epoch of `FAR_FUTURE_EPOCH`.
+Even a builder with zero balance cannot give up its position during the upgrade.
+Later deposits with the same key and builder credentials can change only the balance.
+
 `BuilderReplaced` (same file) states what holds when one step of the chain gives the position to a new builder.
 Just before that step, the old builder has a balance of 0.
 If `MIN_BUILDER_WITHDRAWABILITY_DELAY` is positive, its withdrawable epoch is at most the epoch of the step.

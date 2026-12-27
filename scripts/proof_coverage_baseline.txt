@@ -5238,6 +5238,7 @@ touched dencun EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched pectra EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched fusaka EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched glamsterdam EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
+touched fusaka EthLib.Consensus.PAYLOAD_BUILDER_VERSION
 touched glamsterdam EthLib.Consensus.PAYLOAD_BUILDER_VERSION
 touched phase0 EthLib.Consensus.PAYLOAD_STATUS_INVALIDATED
 touched altair EthLib.Consensus.PAYLOAD_STATUS_INVALIDATED
@@ -10120,6 +10121,7 @@ touched dencun EthLib.Consensus.isBuilderIndex
 touched pectra EthLib.Consensus.isBuilderIndex
 touched fusaka EthLib.Consensus.isBuilderIndex
 touched glamsterdam EthLib.Consensus.isBuilderIndex
+touched fusaka EthLib.Consensus.isBuilderWithdrawalCredential
 touched glamsterdam EthLib.Consensus.isBuilderWithdrawalCredential
 characterized phase0 EthLib.Consensus.isCandidateBlock
 characterized altair EthLib.Consensus.isCandidateBlock

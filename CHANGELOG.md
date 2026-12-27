@@ -82,6 +82,11 @@ Not yet released.
   Neither theorem shows that a run has such a call.
   No existing statement changes.
 
+- In Lean, the first pending deposit with builder credentials and an accepted signature fixes a key's payout address at the Gloas upgrade.
+  `upgradeToGloas_builder_registration` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) assumes a successful upgrade and at least two slots per epoch.
+  It determines every field except the balance and gives no builder for a key without such a deposit.
+  No public statement changes.
+
 - In Lean, from Electra, FFG accountable safety applies to two branches of one run from genesis without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`, and that each finalize past that split.
   It gives the bound of `accountable_safety_slack_of_forked_runs_slashingCount` in the order of the root links that the two runs record.

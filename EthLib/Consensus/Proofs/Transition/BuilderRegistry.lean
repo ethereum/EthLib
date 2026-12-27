@@ -598,4 +598,215 @@ theorem getBuildersSweepWithdrawals_address_of_chainSteps
   rw [getBuilder_eq_ok_iff.mp holderOk] at read
   rw [pays, Option.some.inj read]
 
+/-! ## Pending deposits at the Gloas fork -/
+
+section Onboarding
+
+open Cryptography.Bls
+
+/-- Ignore balances, which later deposits for the same key can change. -/
+private def forkBuilders (state : BeaconState preset .glamsterdam) : List Builder :=
+  (state.builders (by decide)).data.toList.map fun b => { b with balance := 0 }
+
+/-- The fields fixed by the deposit that first registers a builder at the fork. -/
+private def forkBuilder (preset : Preset) (d : PendingDeposit) : Builder :=
+  { pubkey := d.pubkey
+    version := PAYLOAD_BUILDER_VERSION
+    executionAddress := credentialAddress d.withdrawalCredentials
+    balance := 0
+    depositEpoch := computeEpochAtSlot preset d.slot
+    withdrawableEpoch := FAR_FUTURE_EPOCH }
+
+/-- A pending deposit that can register the given key. -/
+private def registers (config : Config) (checks : SignatureChecks) (key : BLSPubkey)
+    (d : PendingDeposit) : Bool :=
+  d.pubkey == key && isBuilderWithdrawalCredential d.withdrawalCredentials &&
+    (isValidDepositSignature config checks d.pubkey d.withdrawalCredentials d.amount
+      d.signature).toOption == some true
+
+/-- At the fork, each key has exactly the registration of its first qualifying deposit, if any. -/
+private def FirstRegistrations (config : Config) (checks : SignatureChecks)
+    (seen : List PendingDeposit) (state : BeaconState preset .glamsterdam) : Prop :=
+  ∀ key, (forkBuilders state).filter (fun b => b.pubkey == key) =
+    (seen.find? (registers config checks key)).toList.map (forkBuilder preset)
+
+/-- No builder that joined at the fork can yield its position during the upgrade. -/
+private theorem FirstRegistrations.no_reuse {seen : List PendingDeposit}
+    {state : BeaconState preset .glamsterdam} (held : FirstRegistrations config checks seen state)
+    (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    ¬ getIndexForNewBuilder state (by decide) < (state.builders (by decide)).data.size := by
+  intro inside
+  have reuse := isReusableBuilder_of_getIndexForNewBuilder_lt inside
+  let b := (state.builders (by decide)).data[getIndexForNewBuilder state (by decide)]
+  -- The entry at a proposed position must come from a deposit in the prefix.
+  have mem : { b with balance := 0 } ∈
+      (forkBuilders state).filter (fun x => x.pubkey == b.pubkey) :=
+    List.mem_filter.mpr ⟨List.mem_map.mpr ⟨b,
+      Array.mem_toList_iff.mpr (Array.getElem_mem _), rfl⟩, by simp⟩
+  rw [held b.pubkey] at mem
+  obtain ⟨d, _, same⟩ := List.mem_map.mp mem
+  have far : b.withdrawableEpoch = FAR_FUTURE_EPOCH :=
+    congrArg Builder.withdrawableEpoch same.symm
+  change isReusableBuilder (getCurrentEpoch state) b = true at reuse
+  simp only [isReusableBuilder, Bool.and_eq_true, decide_eq_true_eq, far] at reuse
+  have := UInt64.le_iff_toNat_le.mp reuse.1
+  have := getCurrentEpoch_succ_lt_farFuture two state
+  omega
+
+/-- A key is missing exactly when no deposit so far could register it. -/
+private theorem FirstRegistrations.missing {seen : List PendingDeposit}
+    {state : BeaconState preset .glamsterdam} (held : FirstRegistrations config checks seen state)
+    (key : BLSPubkey) :
+    seen.find? (registers config checks key) = none ↔
+      findBuilderByPubkey state (by decide) key = none := by
+  have empty : (forkBuilders state).filter (fun b => b.pubkey == key) = [] ↔
+      key ∉ builderKeys state (by decide) := by
+    simp [List.filter_eq_nil_iff, forkBuilders, builderKeys]
+  rw [findBuilderByPubkey_eq_none_iff, ← empty, held key]
+  cases seen.find? (registers config checks key) <;> simp
+
+/-- A top-up at the fork changes only a balance. -/
+private theorem forkBuilders_put_balance {state : BeaconState preset .glamsterdam}
+    (index : Fin (state.builders (by decide)).data.size) (balance : Gwei) :
+    forkBuilders (state.putBuilder (by decide) index index.isLt
+      { (state.builders (by decide)).data[index] with balance }) = forkBuilders state := by
+  simp only [forkBuilders, BeaconState.putBuilder, Array.toList_set, List.map_set]
+  let bs := forkBuilders state
+  have bound : index.val < bs.length := by simp [bs, forkBuilders]
+  simpa [bs, forkBuilders] using List.set_getElem_self bound
+
+/-- Processing one more pending deposit preserves the first registration of each key. -/
+private theorem FirstRegistrations.step {seen : List PendingDeposit}
+    {state after : BeaconState preset .glamsterdam} {kept kept' : Array PendingDeposit}
+    {keys : List BLSPubkey} {d : PendingDeposit}
+    -- The current epoch cannot reach the far future epoch.
+    (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The registry agrees with the deposits processed so far.
+    (held : FirstRegistrations config checks seen state)
+    -- The upgrade processes the next deposit.
+    (step : onboardDeposit config checks keys (state, kept) d = .ok (after, kept')) :
+    -- The registry now agrees with the extended prefix.
+    FirstRegistrations config checks (seen ++ [d]) after := by
+  intro key
+  rw [List.find?_append]
+  dsimp only [onboardDeposit] at step
+  split at step
+  · rename_i plain
+    cases step
+    simpa [registers, plain] using held key
+  rename_i isBuilder
+  have credential : isBuilderWithdrawalCredential d.withdrawalCredentials = true := by
+    simpa using isBuilder
+  split at step
+  · -- A known key already has a first deposit, even if this top-up would pass the check.
+    rename_i index found
+    obtain ⟨_, _, step⟩ := bind_ok_iff.mp step
+    obtain ⟨balance, _, step⟩ := bind_ok_iff.mp step
+    cases step
+    rw [forkBuilders_put_balance index balance, held key]
+    by_cases same : d.pubkey = key
+    · subst key
+      cases read : seen.find? (registers config checks d.pubkey) with
+      | none =>
+        rw [(held.missing _).mp read] at found
+        contradiction
+      | some => rfl
+    · simp [registers, same]
+  · rename_i unknown
+    obtain ⟨accepted, checked, step⟩ := bind_ok_iff.mp step
+    split at step
+    · rename_i yes
+      subst accepted
+      obtain ⟨added, joined, step⟩ := bind_ok_iff.mp step
+      cases step
+      unfold addBuilderToRegistry at joined
+      obtain ⟨_, _, joined⟩ := bind_ok_iff.mp joined
+      -- No earlier builder can be replaced, even one with balance zero.
+      simp only [held.no_reuse two, ↓reduceDIte] at joined
+      cases joined
+      simp only [forkBuilders, Array.toList_push, List.map_append, List.map_singleton,
+        List.filter_append]
+      have earlier := held key
+      unfold forkBuilders at earlier
+      rw [earlier]
+      by_cases same : d.pubkey = key
+      · subst key
+        have absent := (held.missing _).mpr unknown
+        simp [absent, registers, credential, checked, Except.toOption, forkBuilder]
+      · simp [registers, same]
+    · rename_i no
+      have rejected : accepted = false := by simpa using no
+      -- Keeping or dropping a rejected deposit leaves the registry unchanged.
+      have unchanged : after = state := by
+        split at step
+        · cases step
+          rfl
+        obtain ⟨_, _, step⟩ := bind_ok_iff.mp step
+        split at step <;> cases step <;> rfl
+      subst after
+      simpa [registers, checked, rejected, Except.toOption] using held key
+
+/-- After a batch the registry agrees with the whole prefix, including the batch. -/
+private theorem FirstRegistrations.fold {deposits seen : List PendingDeposit}
+    {state after : BeaconState preset .glamsterdam} {kept kept' : Array PendingDeposit}
+    {keys : List BLSPubkey}
+    -- The far future epoch is out of reach.
+    (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The registry agrees with the deposits before the batch.
+    (held : FirstRegistrations config checks seen state)
+    -- The upgrade processes the batch in order.
+    (folded : deposits.foldlM (onboardDeposit config checks keys) (state, kept) =
+      .ok (after, kept')) :
+    -- Each key still takes its first qualifying deposit.
+    FirstRegistrations config checks (seen ++ deposits) after := by
+  induction deposits generalizing seen state kept with
+  | nil =>
+    cases folded
+    simpa using held
+  | cons d rest ih =>
+    rw [List.foldlM_cons] at folded
+    obtain ⟨⟨middle, saved⟩, step, restOk⟩ := bind_ok_iff.mp folded
+    simpa using ih (held.step two step) restOk
+
+/-- The first qualifying pending deposit for a key fixes its builder's address at Gloas. -/
+theorem upgradeToGloas_builder_registration {pre : BeaconState preset .fusaka}
+    {after : BeaconState preset .glamsterdam}
+    -- Each epoch has at least two slots, so a new position cannot be reused at the fork.
+    (two : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The upgrade succeeds.
+    (computed : upgradeToGloas config checks pre = .ok after)
+    -- The builder key to look up.
+    (key : BLSPubkey) :
+    -- A later deposit can change the balance, so erase only that field.
+    let builders := (after.builders (by decide)).data.toList.map fun b => { b with balance := 0 }
+    -- Find the first deposit for this key with builder credentials and an accepted signature.
+    let first := (pre.pendingDeposits (by decide)).data.toList.find? fun d =>
+      d.pubkey == key && isBuilderWithdrawalCredential d.withdrawalCredentials &&
+        (isValidDepositSignature config checks d.pubkey d.withdrawalCredentials d.amount
+          d.signature).toOption == some true
+    -- No such deposit means no builder, and otherwise exactly one builder has the key.
+    builders.filter (fun b => b.pubkey == key) =
+      first.toList.map fun d =>
+        -- The first deposit supplies the address and the slot that fixes the deposit epoch.
+        { pubkey := d.pubkey
+          version := PAYLOAD_BUILDER_VERSION
+          executionAddress := credentialAddress d.withdrawalCredentials
+          balance := 0
+          depositEpoch := computeEpochAtSlot preset d.slot
+          withdrawableEpoch := FAR_FUTURE_EPOCH } := by
+  simp only [upgradeToGloas, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨root, _, window, _, onboarded⟩ := computed
+  unfold onboardBuildersFromPendingDeposits at onboarded
+  obtain ⟨⟨folded, kept⟩, foldedOk, rest⟩ := bind_ok_iff.mp onboarded
+  cases rest
+  rw [← Array.foldlM_toList] at foldedOk
+  -- The registry starts empty, and the upgrade carries over the entire pending queue.
+  have empty : FirstRegistrations config checks []
+      { upgradeGloasFields config pre root with ptcWindow := fun _ => window } := by
+    intro _
+    rfl
+  exact empty.fold two foldedOk key
+
+end Onboarding
+
 end EthLib.Consensus
