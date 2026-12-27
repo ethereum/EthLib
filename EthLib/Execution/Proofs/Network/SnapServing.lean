@@ -642,7 +642,7 @@ theorem servesStorageRanges_storageRangesOfState {state : State} {held root star
 
 /-! ## The byte limit over all requested accounts -/
 
-/-- A whole range leaves room exactly when it is empty or below the budget. -/
+/-- A cut of two lists reaches the second exactly when the first is empty or under budget. -/
 private theorem slotsUpToBytes_append (bytes : Nat) (xs ys : Slots) :
     slotsUpToBytes bytes (xs ++ ys) =
       if xs.isEmpty || (xs.map fun e => 32 + e.data.size).sum < bytes then
@@ -663,8 +663,8 @@ private theorem slotsUpToBytes_append (bytes : Nat) (xs ys : Slots) :
         32 + e.data.size + (es.map fun e => 32 + e.data.size).sum < bytes := by
       simp only [Bool.or_eq_true, List.isEmpty_iff, decide_eq_true_eq]
       constructor
-      · rintro (rfl | h)
-        · simp; omega
+      · rintro (rfl | below)
+        · simp only [List.map_nil, List.sum_nil]; omega
         · omega
       · exact fun _ => .inr (by omega)
     simp only [room, Nat.sub_sub]
@@ -678,8 +678,8 @@ private theorem splitStorageRanges_flatten {bytes : Nat} {range last : Slots}
       slotsUpToBytes bytes (range :: ranges).flatten := by
   induction ranges generalizing bytes range whole with
   | nil =>
-    obtain ⟨rfl, h⟩ := Prod.mk.inj cut
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+    obtain ⟨rfl, cutTail⟩ := Prod.mk.inj cut
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj cutTail
     simp
   | cons next rest ih =>
     rw [List.flatten_cons, slotsUpToBytes_append]
@@ -690,13 +690,13 @@ private theorem splitStorageRanges_flatten {bytes : Nat} {range last : Slots}
       obtain ⟨front, final, budget, _, subcut, _, _⟩ :=
         splitStorageRanges_spec (bytes - (range.map fun e => 32 + e.data.size).sum) next rest
       rw [subcut] at cut
-      obtain ⟨rfl, h⟩ := Prod.mk.inj cut
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      obtain ⟨rfl, cutTail⟩ := Prod.mk.inj cut
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj cutTail
       rw [List.flatten_cons, List.append_assoc, ih subcut]
     · rename_i full
       rw [ite_eq_right full] at cut
-      obtain ⟨rfl, h⟩ := Prod.mk.inj cut
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      obtain ⟨rfl, cutTail⟩ := Prod.mk.inj cut
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj cutTail
       rfl
 
 /-- A zero limit keeps just the first slot, if any. -/
@@ -706,35 +706,39 @@ theorem slotsUpToBytes_zero (xs : List (RangeEntry ByteArray)) :
 
 /-- A cut below the limit retains all slots. -/
 theorem slotsUpToBytes_eq_self_of_sum_lt {xs : List (RangeEntry ByteArray)} {limit : Nat}
-    (h : ((slotsUpToBytes limit xs).map fun e => 32 + e.data.size).sum < limit) :
+    -- The slots of the cut have fewer bytes than the limit.
+    (small : ((slotsUpToBytes limit xs).map fun e => 32 + e.data.size).sum < limit) :
+    -- The cut holds every slot.
     slotsUpToBytes limit xs = xs := by
   induction xs generalizing limit with
   | nil => rfl
   | cons e es ih =>
-    rw [slotsUpToBytes] at h ⊢
-    simp only [List.map_cons, List.sum_cons] at h
+    rw [slotsUpToBytes] at small ⊢
+    simp only [List.map_cons, List.sum_cons] at small
     -- The first slot leaves room because even the full reply falls short.
     have lt : ¬limit ≤ 32 + e.data.size := by omega
     dsimp only
-    rw [ite_eq_right lt] at h ⊢
+    rw [ite_eq_right lt] at small ⊢
     exact congrArg (e :: ·) (ih (limit := limit - (32 + e.data.size)) (by omega))
 
 /-- Only the last slot can bring a reply to a positive limit. -/
 theorem slotsUpToBytes_dropLast_sum_lt {xs : List (RangeEntry ByteArray)} {limit : Nat}
-    (h : 0 < limit) :
+    -- The limit is not zero, since at zero the cut still holds one slot.
+    (positive : 0 < limit) :
+    -- The slots before the last one have fewer bytes than the limit.
     ((slotsUpToBytes limit xs).dropLast.map fun e => 32 + e.data.size).sum < limit := by
   induction xs generalizing limit with
-  | nil => simpa [slotsUpToBytes] using h
+  | nil => simpa [slotsUpToBytes] using positive
   | cons e es ih =>
     rw [slotsUpToBytes]
     dsimp only
     split
-    · simpa using h
+    · simpa using positive
     · rename_i room
       -- Apply the bound to the slots sent with the remaining bytes.
       have small := ih (limit := limit - (32 + e.data.size)) (by omega)
       cases sent : slotsUpToBytes (limit - (32 + e.data.size)) es with
-      | nil => simpa using h
+      | nil => simpa using positive
       | cons first more =>
         rw [sent] at small
         simp only [List.dropLast_cons_cons, List.map_cons, List.sum_cons] at small ⊢
@@ -751,7 +755,7 @@ theorem storageRangesOfState_flatten {state : State} {root start : Hash32}
       some wanted)
     -- The node sends the ranges and their proof.
     (answer : storageRangesOfState state root accounts start bytes = .ok (sent, proof)) :
-    -- Removing the account boundaries leaves exactly one cut at the byte limit.
+    -- Without the account boundaries, the slots are one cut of the wanted slots by the limit.
     sent.flatten = slotsUpToBytes bytes wanted.flatten := by
   cases stored : accounts.mapM (slotsByHash state) with
   | none => simp [storageRangesWanted, stored] at hwanted
