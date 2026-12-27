@@ -7547,6 +7547,11 @@ Not yet released.
   `checkEraBoundary_iff` (new, `Consensus/Proofs/History/Era.lean`) gives the eras, slots and block roots that make it pass.
   Files still decode independently.
 
+- In Lean, `accessListsUpToBytes` (new, `Execution/Network/Snap.lean`) builds a BlockAccessLists reply on snap/2.
+  It counts each encoded entry, including the one byte for an unavailable list.
+  It keeps the entry that reaches a positive limit and sends nothing at zero.
+  The reply follows the serving rule (`servesAccessLists_accessListsUpToBytes`, new, `Execution/Proofs/Network/Snap.lean`).
+
 - In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes answer against the nodes that a peer can read at the requested root ([#7393](https://github.com/ethereum/EthLib/pull/7393)).
   `TrieNodeSource` (new, same file) holds those nodes, and `trieNodesWanted` (new, same file) gives the nodes of a request in order, or none if one is missing.
   Without the state or a requested node, only the empty reply passes (`servesTrieNodes_none`, `servesTrieNodes_missing` and `trieNodesWanted_eq_none_iff`, new, `Execution/Proofs/Network/Snap.lean`).
