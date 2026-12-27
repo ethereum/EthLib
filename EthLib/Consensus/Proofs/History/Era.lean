@@ -823,60 +823,44 @@ theorem decodeEra_emptySlot {preset : Preset} {config : Config} {bytes : ByteArr
   obtain ⟨_, _, _, rfl, hread⟩ := decodeEra_blocksRead h hg hi
   exact checkEmptySlots_root hread.empty hlt hz h0
 
-/-- The slots and block roots that make the boundary check pass for an empty first slot. -/
-theorem checkEraBoundary_empty_iff {preset : Preset} {previous current : EraGroup preset}
+/-- The eras, slots and block roots that make the boundary check pass, given a first index entry. -/
+theorem checkEraBoundary_iff {preset : Preset} {previous current : EraGroup preset}
     -- The later group has its block index at `indexAt`.
     {indexAt : Nat} {index : E2store.Index} (hi : current.blockIndex = some (indexAt, index))
     -- The index has an entry for the first slot.
-    (hlt : 0 < index.offsets.length)
-    -- That entry marks the slot empty.
-    (hz : IsEmptyOffset current.versionAt indexAt index.offsets[0]) :
+    (hlt : 0 < index.offsets.length) :
     -- The boundary passes exactly under these conditions.
     checkEraBoundary previous current = true ↔
-      -- The eras are consecutive and the first slot has a predecessor.
-      previous.era + 1 = current.era ∧ index.startingNumber ≠ 0 ∧
+      -- The eras are consecutive.
+      previous.era + 1 = current.era ∧
       -- The earlier state is at the start of the later index.
       previous.state.slot.toNat = index.startingNumber ∧
-      -- The last slot of the preceding era and the first of this one share a root.
-      ∃ root, getBlockRootAtSlot previous.state (UInt64.ofNat (index.startingNumber - 1)) =
-          .ok root ∧
-        -- The later state holds that root at the empty slot.
-        getBlockRootAtSlot current.state (UInt64.ofNat index.startingNumber) = .ok root := by
-  simp only [checkEraBoundary, hi, List.getElem?_eq_getElem hlt, ite_eq_left hz]
-  cases getBlockRootAtSlot previous.state (UInt64.ofNat (index.startingNumber - 1)) <;>
-    cases getBlockRootAtSlot current.state (UInt64.ofNat index.startingNumber) <;>
-    simp [and_assoc]
-  intro _ _ _
-  exact eq_comm
-
-/-- With a checked boundary, every empty slot in the decoded group repeats the previous root. -/
-theorem decodeEra_emptySlot_of_boundary {preset : Preset} {config : Config} {bytes : ByteArray}
-    -- The file decodes to these groups.
-    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
-    -- The later group is in the file.
-    {previous group : EraGroup preset} (hg : group ∈ groups)
-    -- The caller checked it against the preceding group.
-    (boundary : checkEraBoundary previous group = true)
-    -- The later group has this block index.
-    {indexAt : Nat} {index : E2store.Index} (hi : group.blockIndex = some (indexAt, index))
-    -- The index has an entry at position `i`.
-    (i : Nat) (hlt : i < index.offsets.length)
-    -- That entry marks an empty slot.
-    (hz : IsEmptyOffset group.versionAt indexAt index.offsets[i]) :
-    -- Both slots have the same block root.
-    ∃ root,
-      -- At the boundary the preceding slot belongs to the earlier state.
-      (if i = 0 then getBlockRootAtSlot previous.state (UInt64.ofNat (index.startingNumber - 1))
-       else getBlockRootAtSlot group.state (UInt64.ofNat (index.startingNumber + i - 1))) =
-        .ok root ∧
-      -- The later state always holds the root of the empty slot.
-      getBlockRootAtSlot group.state (UInt64.ofNat (index.startingNumber + i)) = .ok root := by
-  by_cases first : i = 0
-  · subst i
-    simp only [ite_true, Nat.add_zero]
-    exact ((checkEraBoundary_empty_iff hi hlt hz).mp boundary).2.2.2
-  · simp only [ite_eq_right first]
-    exact decodeEra_emptySlot h hg hi i hlt hz first
+      -- If the first slot is empty and not slot zero, the two states agree on its root.
+      (IsEmptyOffset current.versionAt indexAt index.offsets[0] → index.startingNumber ≠ 0 →
+        -- The earlier state holds a root for the last slot of the preceding era.
+        ∃ root, getBlockRootAtSlot previous.state (UInt64.ofNat (index.startingNumber - 1)) =
+            .ok root ∧
+          -- The later state holds that root for the empty slot.
+          getBlockRootAtSlot current.state (UInt64.ofNat index.startingNumber) = .ok root) := by
+  simp only [checkEraBoundary, hi, List.getElem?_eq_getElem hlt]
+  by_cases hfail : previous.era + 1 ≠ current.era ∨
+      previous.state.slot.toNat ≠ index.startingNumber
+  · simp only [hfail, ↓reduceIte, Bool.false_eq_true, false_iff]
+    rintro ⟨he, hs, -⟩
+    exact hfail.elim (· he) (· hs)
+  obtain ⟨he, hs⟩ := not_or.mp hfail
+  simp only [ne_eq, Decidable.not_not] at he hs
+  simp only [hfail, ↓reduceIte]
+  simp only [he, hs, true_and]
+  by_cases hempty : IsEmptyOffset current.versionAt indexAt index.offsets[0] ∧
+      index.startingNumber ≠ 0
+  · simp only [hempty, forall_const, ne_eq, not_false_eq_true]
+    cases getBlockRootAtSlot previous.state (UInt64.ofNat (index.startingNumber - 1)) <;>
+      cases getBlockRootAtSlot current.state (UInt64.ofNat index.startingNumber) <;>
+      simp
+    exact eq_comm
+  · simp only [hempty, ↓reduceIte, true_iff]
+    exact fun hz h0 => absurd ⟨hz, h0⟩ hempty
 
 /-! ## The SlotIndex reading of offsets -/
 

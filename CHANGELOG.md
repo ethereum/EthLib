@@ -7498,6 +7498,10 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `checkEraBoundary` (new, `Consensus/History/Era.lean`) checks an empty first slot of an era against the state of the preceding era ([#7394](https://github.com/ethereum/EthLib/pull/7394)).
+  `checkEraBoundary_iff` (new, `Consensus/Proofs/History/Era.lean`) gives the eras, slots and block roots that make it pass.
+  Files still decode independently.
+
 - In Lean, `servesTrieNodes` (new, `Execution/Network/Snap.lean`) checks a snap/1 TrieNodes answer against the nodes that a peer can read at the requested root ([#7393](https://github.com/ethereum/EthLib/pull/7393)).
   `TrieNodeSource` (new, same file) holds those nodes, and `trieNodesWanted` (new, same file) gives the nodes of a request in order, or none if one is missing.
   Without the state or a requested node, only the empty reply passes (`servesTrieNodes_none`, `servesTrieNodes_missing` and `trieNodesWanted_eq_none_iff`, new, `Execution/Proofs/Network/Snap.lean`).
@@ -7639,10 +7643,6 @@ Not yet released.
   An account holds the hash of its code, so a code that the node lacks needs its own request.
   The caller checks each list against the hash in its header.
   No existing statement changes.
-
-- In Lean, `checkEraBoundary` (new, `Consensus/History/Era.lean`) checks an empty first slot against the state of the preceding era.
-  With this check, `decodeEra_emptySlot_of_boundary` (new, `Consensus/Proofs/History/Era.lean`) covers every empty slot of a decoded group.
-  Files still decode independently.
 
 - In Lean, `serveBlocksByHead` (new, `Consensus/ReqResp/Serving.lean`) answers a request for blocks by head, a protocol of Fulu, with the held blocks along the ancestry of the requested root ([#7322](https://github.com/ethereum/EthLib/pull/7322)).
   It stops at the count, the Deneb request limit, a block the node lacks, a block whose root or slot breaks the chain, or an ancestor below the epochs of block requests.

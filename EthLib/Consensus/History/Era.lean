@@ -407,22 +407,25 @@ def decodeEra (preset : Preset) (config : Config) (bytes : ByteArray) :
 
 The caller supplies both groups, even when they come from separate files.
 
-[Verifying era files][verify] asks for this check when the first slot is empty.
+[Verifying era files][verify] asks for this check when the first slot is empty, if possible.
 
 [verify]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md#verifying-era-files -/
 def checkEraBoundary {preset : Preset} (previous current : EraGroup preset) : Bool :=
+  -- The later group needs a block index with an entry for its first slot.
   match current.blockIndex with
   | none => false
   | some (indexAt, index) =>
-    -- Slot zero has no predecessor. The earlier state must be at the first slot of this era.
+    -- The eras must be consecutive, and the earlier state at the first slot of this era.
     let start := index.startingNumber
-    if previous.era + 1 ≠ current.era ∨ start = 0 ∨ previous.state.slot.toNat ≠ start then false
+    if previous.era + 1 ≠ current.era ∨ previous.state.slot.toNat ≠ start then false
     else
       match index.offsets[0]? with
       | none => false
       | some offset =>
-        -- The group reader already checked the root of a block in the first slot.
-        if IsEmptyOffset current.versionAt indexAt offset then
+        -- For a decoded group, the group reader already checked the root of a block there.
+        --
+        -- Slot zero has no slot before it, so it has nothing to check.
+        if IsEmptyOffset current.versionAt indexAt offset ∧ start ≠ 0 then
           -- Only the earlier state still holds the root of the slot before the empty one.
           match getBlockRootAtSlot previous.state (UInt64.ofNat (start - 1)),
               getBlockRootAtSlot current.state (UInt64.ofNat start) with
