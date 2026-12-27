@@ -11,6 +11,7 @@ import shutil
 import stat
 import sys
 import tarfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -117,6 +118,21 @@ def _receive(archive: Archive, part: Path) -> tuple[int, str]:
     return size, h.hexdigest()
 
 
+def _receive_with_retry(archive: Archive, part: Path) -> tuple[int, str]:
+    """Give a busy host two chances to recover from HTTP 503."""
+    # A host at its connection limit can refuse a whole batch of concurrent downloads.
+    for delay in (1, 2):
+        try:
+            return _receive(archive, part)
+        except urllib.error.HTTPError as error:
+            # Leave a delay set by the host to the caller, so we never retry too soon.
+            if error.code != 503 or error.headers.get("Retry-After") is not None:
+                raise
+            error.close()
+        time.sleep(delay)
+    return _receive(archive, part)
+
+
 def _download(archive: Archive, cache: Path) -> Path:
     """The file `<sha256><suffix>` of the cache, checked against the pin."""
     path = cache / (archive.sha256 + _suffix(archive))
@@ -124,7 +140,7 @@ def _download(archive: Archive, cache: Path) -> Path:
         return path
     part = path.with_suffix(".part")
     try:
-        size, digest = _receive(archive, part)
+        size, digest = _receive_with_retry(archive, part)
     except TimeoutError as error:
         raise ArchiveError(f"{archive.url}: no answer within {TIMEOUT} seconds") from error
     except urllib.error.URLError as error:
