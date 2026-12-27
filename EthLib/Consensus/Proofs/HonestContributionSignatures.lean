@@ -2,9 +2,10 @@ module
 
 public import EthLib.Consensus.Proofs.HonestAggregation
 public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
-public import EthLib.Consensus.Proofs.HonestSyncCommittee
 public import EthLib.Consensus.Proofs.HonestValidator
+public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Cryptography.Proofs.Bls.AggregatePerm
+import EthLib.Consensus.Proofs.HonestSyncCommittee
 
 /-!
 # Proofs: honest sync contributions pass their signature check
@@ -27,24 +28,6 @@ namespace EthLib.Consensus
 open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
-
-/-- A subcommittee slice has one key for each of its seats. -/
-private theorem syncSubcommitteePubkeys_length {committee : SyncCommittee preset}
-    {subcommitteeIndex : UInt64} (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT) :
-    (syncSubcommitteePubkeys committee subcommitteeIndex.toNat).length =
-      syncSubcommitteeSize preset := by
-  have below : subcommitteeIndex.toNat < Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT := by
-    simpa [SYNC_COMMITTEE_SUBNET_COUNT, Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT,
-      UInt64.lt_iff_toNat_lt] using inRange
-  have room : (subcommitteeIndex.toNat + 1) * syncSubcommitteeSize preset ≤
-      preset.SYNC_COMMITTEE_SIZE.toNat :=
-    calc (subcommitteeIndex.toNat + 1) * syncSubcommitteeSize preset
-        ≤ Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT * syncSubcommitteeSize preset :=
-          Nat.mul_le_mul_right _ below
-      _ ≤ preset.SYNC_COMMITTEE_SIZE.toNat := Nat.mul_div_le _ _
-  rw [Nat.succ_mul] at room
-  simp only [syncSubcommitteePubkeys, List.length_take, List.length_drop, Vector.length_toList]
-  omega
 
 /-- Reading the seats in order gives the subcommittee slice. -/
 private theorem syncSubcommitteePubkeys_eq_map {committee : SyncCommittee preset}
@@ -243,33 +226,6 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
     simp only [bitsEq, participants, SignatureChecks.bls, verifies, Bool.or_true]
   · simp [throw, throwThe, MonadExceptOf.throw] at built
 
-/-- A key with a seat on the subnet of a subcommittee is a key of that subcommittee. -/
-private theorem mem_syncSubcommitteePubkeys_of_subnet {committee : SyncCommittee preset}
-    {subcommitteeIndex : UInt64} {pubkey : BLSPubkey}
-    -- The subcommittee index is below the number of subnets.
-    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
-    -- The subcommittee has a seat.
-    (nonempty : syncSubcommitteePubkeys committee subcommitteeIndex.toNat ≠ [])
-    -- The subnets of the key hold the index.
-    (onSubnet : subcommitteeIndex ∈ syncSubnetsOfPubkey committee pubkey) :
-    -- The key holds a seat of the slice of the subcommittee.
-    pubkey ∈ syncSubcommitteePubkeys committee subcommitteeIndex.toNat := by
-  obtain ⟨position, seat, subnet⟩ := mem_syncSubnetsOfPubkey.mp onSubnet
-  have positive : 0 < syncSubcommitteeSize preset := by
-    rw [← syncSubcommitteePubkeys_length (committee := committee) inRange]
-    exact List.length_pos_iff.mpr nonempty
-  have inside : position < preset.SYNC_COMMITTEE_SIZE.toNat := by
-    simpa using (List.getElem?_eq_some_iff.mp seat).1
-  have index : position / syncSubcommitteeSize preset = subcommitteeIndex.toNat := by
-    have := preset.SYNC_COMMITTEE_SIZE.toNat_lt
-    have := Nat.div_le_self position (syncSubcommitteeSize preset)
-    rw [← subnet, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  -- The seat is at the position of its remainder in the slice.
-  refine List.mem_iff_getElem?.mpr ⟨position % syncSubcommitteeSize preset, ?_⟩
-  rw [syncSubcommitteePubkeys, List.getElem?_take_of_lt (Nat.mod_lt _ positive),
-    List.getElem?_drop, ← index, Nat.mul_comm, Nat.div_add_mod]
-  exact seat
-
 /-- A nonzero sum over selected keys needs at least one set bit. -/
 private theorem any_of_nonzero_selected (pubkeys : List BLSPubkey) (bits : List Bool)
     (secret : BLSPubkey → Signatures.SecretKey)
@@ -442,7 +398,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     nonzero clock head found seats selection bySigner]
   simp only [and_true]
 
-/-- Within one fork, gossip accepts an honest contribution and proof under another head state. -/
+/-- Gossip accepts an honest contribution under another head state iff new, timely and selected. -/
 theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs
     {config : Config} {checks : SignatureChecks} {seen : Seen} {store : Store preset fork}
     -- The fork is Altair or later.
@@ -450,7 +406,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     {common duty head : BeaconState preset fork} {committee : SyncCommittee preset}
     {blockRoot : Root} {subcommitteeIndex : UInt64} {messages : List SyncCommitteeMessage}
     {signed : SignedContributionAndProof preset} {aggregator : Validator}
-    {currentTimeMs : UInt64} {current : Bool}
+    {subnets : List UInt64} {currentTimeMs : UInt64} {current : Bool}
     -- The secret key of the aggregator, and the secret key behind each public key.
     {key : Signatures.SecretKey} (secret : BLSPubkey → Signatures.SecretKey)
     -- A run within one fork leads from `common` to the state of the duty.
@@ -481,8 +437,11 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     (found : getValidator common signed.message.aggregatorIndex = .ok aggregator)
     -- Its public key is that of its secret key.
     (keyed : aggregator.pubkey = Signatures.skToPk key)
-    -- A seat of its key in `committee` is on the subnet of the subcommittee.
-    (onSubnet : subcommitteeIndex ∈ syncSubnetsOfPubkey committee aggregator.pubkey)
+    -- Under the state of the duty, the aggregator has the subnets `subnets` for the slot.
+    (subnetsRead : computeSubnetsForSyncCommittee duty altair duty.slot
+      signed.message.aggregatorIndex = .ok subnets)
+    -- The subcommittee is one of them.
+    (onSubnet : subcommitteeIndex ∈ subnets)
     -- The aggregator makes the contribution and proof under the state of its duty.
     (made : getContributionAndProof config duty signed.message.aggregatorIndex
       signed.message.contribution key = .ok signed.message)
@@ -492,7 +451,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     -- The state after the head of the receiver is `head`.
     (headRead : store.headState config = .ok head)
     -- That state is at most one slot after the duty.
-    (behind : head.slot.toNat ≤ duty.slot.toNat + 1)
+    (atMostOneSlotAfter : head.slot.toNat ≤ duty.slot.toNat + 1)
     -- The clock gives `current`: whether it is in the slot, up to the disparity.
     (clock : store.isCurrentSlot config duty.slot currentTimeMs = .ok current) :
     -- The topic accepts the contribution exactly when the checks below pass.
@@ -527,10 +486,12 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
   have bitsSet := any_of_nonzero_selected _ _ secret nonzero
   -- Both states hold the committee of the slot with one list of keys.
   obtain ⟨base, held⟩ := Option.isSome_iff_exists.mp known
-  obtain ⟨dutyKept, dutyHeld, dutyKeys⟩ := toDuty.syncCommitteeAtSlot_pubkeys
-    (commonAltair := altair) (altair := altair) held (Nat.le_succ _)
-  obtain ⟨kept, keptHeld, keptKeys⟩ := toHead.syncCommitteeAtSlot_pubkeys
-    (commonAltair := altair) (altair := altair) held behind
+  obtain ⟨dutyKept, dutyHeld, dutyKeys⟩ := Option.map_eq_some_iff.mp
+    (toDuty.syncCommitteeAtSlot_map_pubkeys (commonAltair := altair) (altair := altair) held
+      (Nat.le_succ _))
+  obtain ⟨kept, keptHeld, keptKeys⟩ := Option.map_eq_some_iff.mp
+    (toHead.syncCommitteeAtSlot_map_pubkeys (commonAltair := altair) (altair := altair) held
+      atMostOneSlotAfter)
   rw [seats, Option.some.injEq] at dutyHeld
   subst dutyHeld
   have slice : syncSubcommitteePubkeys kept subcommitteeIndex.toNat =
@@ -539,6 +500,12 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
   have members : getSyncSubcommitteePubkeys kept signed.message.contribution.subcommitteeIndex =
       .ok (syncSubcommitteePubkeys committee subcommitteeIndex.toNat) := by
     rw [sameIndex, getSyncSubcommitteePubkeys_eq inRange, slice]
+  -- The subcommittee is a subnet of a seat of the key of the aggregator in the committee.
+  obtain ⟨dutyMember, dutyFound, dutyKey⟩ :=
+    exists_getValidator_of_chainSteps toDuty.chainSteps found
+  rw [computeSubnetsForSyncCommittee_of_seat seats dutyFound, Except.ok.injEq, dutyKey]
+    at subnetsRead
+  rw [← subnetsRead, List.mem_mergeSort] at onSubnet
   -- The head state holds the key of the aggregator, which has a seat of the slice.
   obtain ⟨member, memberFound, memberKey⟩ :=
     exists_getValidator_of_chainSteps toHead.chainSteps found
