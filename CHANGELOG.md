@@ -15,6 +15,8 @@ Not yet released.
   So the churn limits after the registry updates are those before them.
   `processRegistryUpdates_writes` (new, `Consensus/Proofs/Transition/BalanceNotRaised.lean`) shows that the registry updates change only the registry and the exit churn.
   `processRegistryUpdates_findIdx?_pubkey` (new, same file) shows that they keep the first position of each key in the registry.
+  No existing statement changes.
+
 - In Lean, two writes of validators at different positions of the registry commute, and a write of the validator that a position already holds keeps the state.
   `putValidator_comm` and `putValidator_getElem_self` (new, `Consensus/Proofs/Mutators.lean`) state these laws.
   `getBeaconCommittee_setEpochParticipation` (new, `Consensus/Proofs/Transition/Operations.lean`) shows that writing the participation flags of an epoch keeps each beacon committee.
