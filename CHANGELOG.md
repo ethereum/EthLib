@@ -36,7 +36,7 @@ Not yet released.
   With Deneb as that fork, it gives the hypothesis of `exitForkVersion_ofState`.
   The proofs use `currentVersion_of_launched_chainSteps`, `activationEpoch_of_launched_chainSteps` and `forkVersions_eq_of_fork_of_launched` (new, `Consensus/Proofs/Transition/ForkVersions.lean`), on chains that start after the upgrades due at genesis.
 
-- In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a StorageRanges reply reaches the last requested account.
+- In Lean, `storageRangesOfState_length_eq_iff` (new, `Execution/Proofs/Network/SnapServing.lean`) states when a StorageRanges reply reaches the last requested account ([#7426](https://github.com/ethereum/EthLib/pull/7426)).
   With a matching root and every account present, the earlier ranges must all be empty or use fewer bytes than the limit.
   The reply is complete when it also keeps every wanted slot (`storageRangesOfState_eq_wanted_iff`, new, same file).
 
