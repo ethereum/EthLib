@@ -1664,8 +1664,8 @@ theorem eq_of_mem_beaconCommittees {state : BeaconState preset fork}
     epochNat, sameMod]
 
 /-- A beacon committee has no repeated member. -/
-private theorem getBeaconCommittee_nodup {state : BeaconState preset fork}
-    {slot : Slot} {index : CommitteeIndex}
+private theorem getBeaconCommittee_nodup {state : BeaconState preset fork} {slot : Slot}
+    {index : CommitteeIndex}
     -- The index is below the count of committees in each slot of the epoch.
     (below : index < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot))
     -- The active count times the count of committees in the epoch is below `2 ^ 64`.
@@ -1721,8 +1721,7 @@ private theorem getBeaconCommittee_nodup {state : BeaconState preset fork}
     ((List.take_sublist _ _).trans (List.drop_sublist _ _))
 
 /-- The committees of one slot together have no repeated member. -/
-theorem getBeaconCommittees_nodup {state : BeaconState preset fork}
-    {slot : Slot}
+theorem getBeaconCommittees_nodup {state : BeaconState preset fork} {slot : Slot}
     -- The active count times the count of committees in the epoch is below `2 ^ 64`.
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat *

@@ -7270,7 +7270,7 @@ It reads the committees from the head state, and the range and those slots must 
 Only a last slot at the end of that epoch gives the slots still to come; a later one adds committees of the next epoch.
 Each validator active in the source of balances must also be active in the head state in that epoch.
 Each active validator outside the committees so far is then in one of those committees, since the committees of the epoch hold all its active validators (`Store.mem_getCommitteesBetweenSlots_of_not_mem`, `Consensus/Proofs/ForkChoice/FastConfirmation/Basic.lean`).
-No validator is in both the committees so far and those still to come, when the head state gives both and its validators times a bound on the committees of an epoch fit in 64 bits (`Store.not_mem_getCommitteesBetweenSlots_of_mem`, same file).
+No validator is in both the committees so far and those still to come, when the head state gives both reads and its validators times a bound on the committees of an epoch fit in 64 bits (`Store.not_mem_getCommitteesBetweenSlots_of_mem`, same file).
 For the target of the current epoch the rule reads the balances from the pulled-up state of the head.
 That is the head state unless the head state is from an earlier epoch than the store.
 In a forward-reachable store no block state is after the current slot (`Store.ForwardReachable.slot_le_of_blockState_of_getCurrentSlot`, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
@@ -8740,7 +8740,7 @@ From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggr
 Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
-It takes the 64-bit bound of `nodup_flatten_of_distinct_committees` from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
+The theorem takes the 64-bit bound of `nodup_flatten_of_distinct_committees` from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
 From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to a later state, when that state and the vote state follow one common state by runs.
 Each run is a `RunKept`, which keeps the committees of nearby epochs, and a `SigningContextKept` (`Consensus/Proofs/Transition/SigningContextKept.lean`), which keeps the registry keys as a prefix, the fork versions and the genesis validators root.
 Slots and whole blocks are such runs, and so is the part of a block up to the state at which it runs an attestation (`runKept_attestationsPrefix`, same file): the block runs both checks at that state.

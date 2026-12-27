@@ -731,7 +731,7 @@ theorem not_mem_getCommitteesBetweenSlots_of_mem {head : Root} {first last next 
     {validator : ValidatorIndex}
     -- The committees are read in the state `headState` of the head.
     (stateOk : store.blockState head = .ok headState)
-    -- Its validators times a bound on the committees of an epoch fit in 64 bits.
+    -- The validators of that state times a bound on the committees of an epoch fit in 64 bits.
     (committeeRoom : headState.validators.data.size *
       (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The committees of the slots from `first` to `last` are `participants`.
