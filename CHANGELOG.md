@@ -8100,6 +8100,7 @@ Not yet released.
   Then, on a valid view, the build runs on a state with the state root of the parent header.
   `buildBlockOn_eq_ok` (new, same file) gives the contents of a block built on any chain that ends at its parent.
   Migration: add the hypothesis on the blocks off the canonical chain, and take the canonical case of `BuildParent` apart where the old index is needed.
+
 - In Lean and in the Python bindings, `eth_simulateV1` reads each call by the [schema `GenericCallTransaction`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L242-L318), with `genericCallTransaction` (new, `Execution/Rpc/Simulate.lean`).
   It reads the keys of that schema and `authorizationList` (`genericCallTransactionKeys`, new), and ignores any other key.
   Before, a key outside the fields of a call request failed with `-32602`, and `blobs`, `commitments`, `proofs` and `chainId` were read.
