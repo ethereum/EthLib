@@ -5786,6 +5786,14 @@ The wanted nodes pass, and the empty reply fails for a nonempty request (`serves
 The wanted nodes are one per requested path, so only an empty request wants none (`length_trieNodesWanted` and `eq_nil_of_trieNodesWanted`, same file).
 Each such answer passes the count check (`trieNodesAnswer_of_servesTrieNodes`, same file).
 
+`trieNodesReply` (`Execution/Network/Snap.lean`) checks every lookup before it cuts the reply at the soft byte limit.
+It follows the rule even when the last lookup fails (`servesTrieNodes_trieNodesReply`, `Execution/Proofs/Network/Snap.lean`).
+EthLib counts the bytes of the nodes alone.
+With all nodes present, a zero limit keeps the first one, if any (`nodesUpToBytes_zero`, same file).
+Only the last node sent can bring the sum to a positive limit (`trieNodesReply_dropLast_sum_lt`, same file).
+Consider a request for at least two nodes, all present.
+The reply is complete exactly when the sizes before the last sum to less than the limit (`trieNodesReply_eq_wanted_iff`, same file).
+
 `checkCellsResponse_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`) states that a Cells answer of eth/72 passes exactly when it repeats the request ID and its cells pass `checkCells` (`Execution/Network/Cells.lean`).
 That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15).
 `checkCells_eq_ok_iff` (`Execution/Proofs/Network/Cells.lean`) states the rules of those cells.
