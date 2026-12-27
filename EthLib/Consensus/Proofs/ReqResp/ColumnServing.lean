@@ -231,11 +231,10 @@ theorem map_serveColumnsByRoot :
         Prod.mk.injEq, and_true]
       exact ⟨same.1.symm, same.2⟩
 
-/-- A full answer by root is equivalent to holding a sidecar for every requested pair. -/
+/-- The answer by root reaches the requested count exactly when the node holds every pair. -/
 theorem length_serveColumnsByRoot_eq_iff :
     -- The response contains one sidecar per requested index, counting repetitions.
-    (serveColumnsByRoot held rootRequest).length =
-      (rootRequest.data.toList.map fun id => id.columns.data.size).sum ↔
+    (serveColumnsByRoot held rootRequest).length = rootRequest.columnCount ↔
       -- Each identifier has a held match for each of its indices.
       ∀ id ∈ rootRequest.data, ∀ index ∈ id.columns.data,
         ∃ s ∈ held, id.blockRoot = s.blockRoot ∧ s.index = index := by
@@ -244,6 +243,7 @@ theorem length_serveColumnsByRoot_eq_iff :
   have size : pairs.length =
       (rootRequest.data.toList.map fun id => id.columns.data.size).sum := by
     simp [pairs, List.length_flatMap]
+  rw [Validity.columnCount_eq]
   -- Filtering keeps the full length exactly when it keeps every pair.
   rw [← List.length_map (f := fun s : ResponseSidecar => (s.blockRoot, s.index)),
     map_serveColumnsByRoot, ← size, List.length_filter_eq_length_iff]

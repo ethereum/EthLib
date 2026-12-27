@@ -88,7 +88,7 @@ Not yet released.
   Each node of those paths occurs once, and no other node occurs.
   No existing statement changes.
 
-- In Lean, a response by root keeps every occurrence of each requested column that the node holds, in request order ([#7432](https://github.com/ethereum/EthLib/pull/7432)).
+- In Lean, a response by root keeps every occurrence of each requested block root and column index that the node holds, in request order ([#7432](https://github.com/ethereum/EthLib/pull/7432)).
   `map_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) states this for the block roots and column indices.
   `length_serveColumnsByRoot_eq_iff` (new, same file) shows that the answer reaches the requested count exactly when the node holds every requested pair.
   No existing statement changes.
