@@ -16,7 +16,7 @@ Not yet released.
   `Run.activationEpoch_le_forkEpoch_iff` (new, `Consensus/Proofs/Transition/OnForkSchedule.lean`) shows that a state's fork epoch is at least the first epoch of a fork exactly from that fork on.
   With Deneb as that fork, it gives the hypothesis of `exitForkVersion_ofState`.
   The proofs use `currentVersion_of_launched_chainSteps`, `activationEpoch_of_launched_chainSteps` and `forkVersions_eq_of_fork_of_launched` (new, `Consensus/Proofs/Transition/ForkVersions.lean`), on chains that start after the upgrades due at genesis.
-  The proofs use `forkVersions_current_of_launched_chainSteps` and `forkVersions_eq_of_fork_of_launched` (new, `Consensus/Proofs/Transition/ForkVersions.lean`), on chains that start after the upgrades due at genesis.
+
 - In Lean, the StorageRanges reply that EthLib's node builds spends one byte limit across all requested accounts ([#7414](https://github.com/ethereum/EthLib/pull/7414)).
   `storageRangesOfState_flatten` (new, `Execution/Proofs/Network/SnapServing.lean`) shows it for a matching root and all accounts present.
   Removing the range boundaries gives one cut through the wanted slots, from the starting hash for a single account.
