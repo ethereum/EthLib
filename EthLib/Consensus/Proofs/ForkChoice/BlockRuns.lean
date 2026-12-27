@@ -157,6 +157,86 @@ private theorem Store.getAncestor_last {node ancestor : ForkChoiceNode} {slot : 
       rw [Store.getAncestor_step found (UInt64.not_le.mpr childLower) parentFound lower]
       exact childWalk
 
+/-- Construct the slot prefix after a walk's block and compose a relation through its descendants.
+
+The walk goes back to the slot `last`, and each slot strictly after it is at or after `start`. -/
+private theorem Store.ForwardReachableWith.relation_of_walkPrefix {checks : SignatureChecks}
+    -- A relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation is transitive.
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- It relates each state to the state after a block, run with the setting `checks`.
+    (edge : ∀ {s t : BeaconState preset fork}
+      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
+      stateTransition config checks engine s signed true = .ok t → R s t)
+    -- It relates `s` processed to a slot `middle` to the state after a block at or after `middle`.
+    (fromPrefix : ∀ {s mid t : BeaconState preset fork} {middle : Slot}
+      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
+      processSlots config checks s middle = .ok mid → middle ≤ signed.message.slot →
+      stateTransition config checks engine s signed true = .ok t → R mid t)
+    -- The slot of the anchor block is at most the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is built from the anchor with one setting `checks` of the signature checks.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    {node ancestor : ForkChoiceNode} {block : BeaconBlock preset fork} {last start : Slot}
+    {base state : BeaconState preset fork}
+    -- The walk back from `node` to the slot `last` reaches `ancestor`.
+    (walk : store.getAncestor node last = .ok ancestor)
+    -- Each slot after `last` is at or after `start`.
+    (adjacent : ∀ slot, last < slot → start ≤ slot)
+    -- The store holds `block` at the root of `node`.
+    (found : store.blocks[node.root]? = some block)
+    -- The block is at or after `start`.
+    (atOrAfter : start ≤ block.slot)
+    -- The store holds the state `base` at the root of `ancestor`.
+    (baseFound : store.blockStates[ancestor.root]? = some base)
+    -- The store holds `state` at the root of `node`.
+    (stateFound : store.blockStates[node.root]? = some state) :
+    -- The lookahead of `base` to `start` gives a state `boundary`.
+    ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
+      -- The relation holds from `boundary` to `state`.
+      R boundary state := by
+  have reachable := reached.reachable
+  have edge' : ∀ {s t : BeaconState preset fork} {checks' : SignatureChecks}
+      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
+      checks' = checks → stateTransition config checks' engine s signed true = .ok t → R s t := by
+    rintro _ _ _ _ _ rfl transition
+    exact edge transition
+  by_cases below : base.slot < start
+  swap
+  · refine ⟨base, ?_, reachable.relation_of_getAncestor_with R refl trans edge'
+      anchorSlot reached.blockStatesFromParents walk stateFound baseFound⟩
+    exact lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp below, rfl⟩)
+  rcases Store.getAncestor_last found walk with ⟨le, rfl⟩ | ⟨child, childBlock, childFound,
+      -, above, parentRoot, childWalk⟩
+  · have := reachable.slot_le_of_blockState anchorSlot found baseFound
+    exact absurd (UInt64.le_trans atOrAfter this) (UInt64.not_le.mpr below)
+  -- The child of the ancestor is after the slot `last`, so at or after `start`.
+  have late := adjacent _ above
+  obtain ⟨childState, childStateFound, -, notAnchor⟩ :=
+    reached.blockStatesFromParents childFound
+  have notAnchorBlock : childBlock ≠ anchorBlock := by
+    rintro rfl
+    have := UInt64.le_trans anchorSlot (reachable.anchorSlot_le_of_blockState baseFound)
+    exact absurd (UInt64.le_trans late this) (UInt64.not_le.mpr below)
+  obtain ⟨parentState, checks', engine, signed, rfl, message, parentFound, transition⟩ :=
+    notAnchor notAnchorBlock
+  rw [parentRoot, baseFound, Option.some.injEq] at parentFound
+  subst parentFound
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  obtain ⟨boundary, prefixOk⟩ :
+      ∃ boundary, processSlots config checks' base start = .ok boundary := by
+    rcases UInt64.lt_or_eq_of_le (message ▸ late) with before | same
+    · obtain ⟨boundary, prefixOk, -⟩ := processSlots_split below before run.advancedOk
+      exact ⟨boundary, prefixOk⟩
+    · exact ⟨_, same ▸ run.advancedOk⟩
+  refine ⟨boundary, ?_, trans (fromPrefix prefixOk (message ▸ late) transition)
+    (reachable.relation_of_getAncestor_with R refl trans edge' anchorSlot
+      reached.blockStatesFromParents childWalk stateFound childStateFound)⟩
+  exact lookaheadState_eq_ok_iff.mpr (.inl ⟨below, prefixOk⟩)
+
 /-- Construct the actual checkpoint prefix and compose a relation through its descendants. -/
 theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : SignatureChecks}
     -- A relation between two states.
@@ -196,44 +276,13 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix_with {checks : S
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
       -- The relation holds from `boundary` to `state`.
       R boundary state := by
-  have reachable := reached.reachable
-  have edge' : ∀ {s t : BeaconState preset fork} {checks' : SignatureChecks}
-      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
-      checks' = checks → stateTransition config checks' engine s signed true = .ok t → R s t := by
-    rintro _ _ _ _ _ rfl transition
-    exact edge transition
   simp only [Store.getCheckpointBlock, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
     Except.ok.injEq] at target
   obtain ⟨start', startOk', node, walk, rooted⟩ := target
   rw [startOk, Except.ok.injEq] at startOk'
   subst startOk'
-  rw [← rooted] at baseFound
-  by_cases below : base.slot < start
-  swap
-  · refine ⟨base, ?_, reachable.relation_of_getAncestor_with R refl trans edge'
-      anchorSlot reached.blockStatesFromParents walk stateFound baseFound⟩
-    exact lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp below, rfl⟩)
-  rcases Store.getAncestor_last found walk with ⟨le, rfl⟩ | ⟨child, childBlock, childFound,
-      -, above, parentRoot, childWalk⟩
-  · have := reachable.slot_le_of_blockState anchorSlot found baseFound
-    exact absurd (UInt64.le_trans atOrAfter this) (UInt64.not_le.mpr below)
-  obtain ⟨childState, childStateFound, -, notAnchor⟩ :=
-    reached.blockStatesFromParents childFound
-  have notAnchorBlock : childBlock ≠ anchorBlock := by
-    rintro rfl
-    have := UInt64.le_trans anchorSlot (reachable.anchorSlot_le_of_blockState baseFound)
-    exact absurd (UInt64.le_trans this (UInt64.le_of_lt below)) (UInt64.not_le.mpr above)
-  obtain ⟨parentState, checks', engine, signed, rfl, message, parentFound, transition⟩ :=
-    notAnchor notAnchorBlock
-  rw [parentRoot, baseFound, Option.some.injEq] at parentFound
-  subst parentFound
-  obtain ⟨run, -⟩ := stateTransition_steps transition
-  obtain ⟨boundary, prefixOk, _⟩ := processSlots_split below (message ▸ above) run.advancedOk
-  refine ⟨boundary, ?_, trans
-    (fromPrefix prefixOk (message ▸ UInt64.le_of_lt above) transition)
-    (reachable.relation_of_getAncestor_with R refl trans edge' anchorSlot
-      reached.blockStatesFromParents childWalk stateFound childStateFound)⟩
-  exact lookaheadState_eq_ok_iff.mpr (.inl ⟨below, prefixOk⟩)
+  exact reached.relation_of_walkPrefix R refl trans edge fromPrefix anchorSlot walk
+    (fun _ after => UInt64.le_of_lt after) found atOrAfter (rooted ▸ baseFound) stateFound
 
 /-- Construct the actual checkpoint prefix and compose a relation through its descendants. -/
 theorem Store.ForwardReachableWith.relation_of_checkpointPrefix {checks : SignatureChecks}
@@ -276,6 +325,90 @@ theorem Store.ForwardReachableWith.relation_of_checkpointPrefix {checks : Signat
       R boundary state :=
   reached.relation_of_checkpointPrefix_with R refl trans (fun ok => edge ok) fromPrefix
     anchorSlot target found startOk atOrAfter baseFound stateFound
+
+/-- A held block's state, perhaps after empty slots, runs on from the state of its dependent root.
+
+The boundary is the state of the dependent block, advanced to the lookahead start if it is earlier.
+
+So two blocks with one dependent root run on from one state. -/
+theorem Store.ForwardReachableWith.relation_of_dependentRoot {checks : SignatureChecks}
+    -- A relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation is transitive.
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- It holds across the processing of slots up to any slot.
+    (slots : ∀ {s t : BeaconState preset fork} {slot : Slot},
+      processSlots config checks s slot = .ok t → R s t)
+    -- It holds across the processing of any block.
+    (blocks : ∀ {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+      {b : BeaconBlock preset fork}, processBlock config checks engine s b = .ok t → R s t)
+    -- The slot of the anchor block is at most the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is built from the anchor with one setting `checks` of the signature checks.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    {root dependent : Root} {epoch : Epoch} {start slot : Slot}
+    {base held state : BeaconState preset fork}
+    -- The chain of the block `root` has the dependent root `dependent` for the epoch.
+    (dependentOk : store.getShufflingDependentRoot root epoch = .ok dependent)
+    -- The lookahead of the epoch starts at the slot `start`.
+    (startOk : computeShufflingLookaheadStartSlot preset epoch = .ok start)
+    -- The store holds the state `base` at the root `dependent`.
+    (baseFound : store.blockStates[dependent]? = some base)
+    -- The store holds the state `held` at the root `root`.
+    (found : store.blockStates[root]? = some held)
+    -- The lookahead of `held` to the slot `slot` gives `state`.
+    (run : lookaheadState config checks held slot = .ok state)
+    -- That state is at or after `start`.
+    (late : start ≤ state.slot) :
+    -- The lookahead of `base` to `start` gives a state `boundary`.
+    ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
+      -- The relation holds from `boundary` to `state`.
+      R boundary state := by
+  have onward : R held state := by
+    rcases lookaheadState_eq_ok_iff.mp run with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
+    · exact slots slotsOk
+    · exact refl _
+  simp only [Store.getShufflingDependentRoot, computeShufflingDependentSlot, startOk, bind,
+    Except.bind, pure, Except.pure, Except.mapError] at dependentOk
+  obtain ⟨node, walk, rooted⟩ := map_ok_iff.mp dependentOk
+  subst rooted
+  -- The dependent slot is the slot before `start`, or 0 when `start` is 0.
+  have lastNat := Uint64.toNat_saturatingSub start 1
+  rw [UInt64.toNat_one] at lastNat
+  have adjacent : ∀ s, Uint64.saturatingSub start 1 < s → start ≤ s := fun s after => by
+    have := UInt64.lt_iff_toNat_lt.mp after
+    exact UInt64.le_iff_toNat_le.mpr (by omega)
+  obtain ⟨block, blockFound⟩ := reached.reachable.known_of_blockState found
+  by_cases atOrAfter : start ≤ block.slot
+  · obtain ⟨boundary, boundaryOk, related⟩ := reached.relation_of_walkPrefix R refl trans
+      (fun ok => by
+        obtain ⟨steps, rfl⟩ := stateTransition_steps ok
+        exact trans (slots steps.advancedOk) (blocks steps.block.processedOk))
+      (fun midOk atOrAfter ok => relation_of_processSlots_of_stateTransition R trans slots blocks
+        midOk atOrAfter ok)
+      anchorSlot walk adjacent blockFound atOrAfter baseFound found
+    exact ⟨boundary, boundaryOk, trans related onward⟩
+  -- A block before `start` is its own dependent block, and empty slots lead on from it.
+  have early : block.slot ≤ Uint64.saturatingSub start 1 :=
+    UInt64.not_lt.mp fun after => atOrAfter (adjacent _ after)
+  rw [Store.getAncestor_of_le (node := { root }) blockFound early, Except.ok.injEq] at walk
+  subst walk
+  rw [found, Option.some.injEq] at baseFound
+  subst baseFound
+  by_cases below : held.slot < start
+  swap
+  · exact ⟨held, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp below, rfl⟩), onward⟩
+  rcases lookaheadState_eq_ok_iff.mp run with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
+  swap
+  · exact absurd late (UInt64.not_le.mpr below)
+  rw [(processSlots_slot slotsOk).2] at late
+  rcases UInt64.lt_or_eq_of_le late with before | same
+  · obtain ⟨boundary, prefixOk, restOk⟩ := processSlots_split below before slotsOk
+    exact ⟨boundary, lookaheadState_eq_ok_iff.mpr (.inl ⟨below, prefixOk⟩), slots restOk⟩
+  · subst same
+    exact ⟨state, lookaheadState_eq_ok_iff.mpr (.inl ⟨below, slotsOk⟩), refl _⟩
 
 /-- Compose a relation from a checkpoint's actual slot prefix through its descendant blocks. -/
 theorem Store.ForwardReachableWith.relation_of_checkpointState {checks : SignatureChecks}

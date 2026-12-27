@@ -8584,6 +8584,13 @@ touched dencun EthLib.Consensus.computeShufflingDependentSlot
 touched pectra EthLib.Consensus.computeShufflingDependentSlot
 touched fusaka EthLib.Consensus.computeShufflingDependentSlot
 touched glamsterdam EthLib.Consensus.computeShufflingDependentSlot
+touched phase0 EthLib.Consensus.computeShufflingLookaheadStartSlot
+touched altair EthLib.Consensus.computeShufflingLookaheadStartSlot
+touched bellatrix EthLib.Consensus.computeShufflingLookaheadStartSlot
+touched shapella EthLib.Consensus.computeShufflingLookaheadStartSlot
+touched dencun EthLib.Consensus.computeShufflingLookaheadStartSlot
+touched pectra EthLib.Consensus.computeShufflingLookaheadStartSlot
+touched fusaka EthLib.Consensus.computeShufflingLookaheadStartSlot
 touched glamsterdam EthLib.Consensus.computeShufflingLookaheadStartSlot
 touched phase0 EthLib.Consensus.computeSigningRoot
 touched altair EthLib.Consensus.computeSigningRoot

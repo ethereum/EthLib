@@ -86,13 +86,13 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1504 | 102 |
-| altair | 1524 | 104 |
-| bellatrix | 1533 | 104 |
-| shapella | 1544 | 104 |
-| dencun | 1556 | 104 |
-| pectra | 1583 | 104 |
-| fusaka | 1592 | 104 |
+| phase0 | 1505 | 102 |
+| altair | 1525 | 104 |
+| bellatrix | 1534 | 104 |
+| shapella | 1545 | 104 |
+| dencun | 1557 | 104 |
+| pectra | 1584 | 104 |
+| fusaka | 1593 | 104 |
 | glamsterdam | 1704 | 113 |
 <!-- end generated -->
 
@@ -8504,6 +8504,36 @@ When both states are past the upgrade, `forkVersions_eq_of_fork` (`Consensus/Pro
 When the state of the duty is before an upgrade and the state of the block after it, the two can read different versions.
 At an epoch from that upgrade, the first reads the version before the upgrade and the second the version of the new fork, so the two signatures can differ.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
+
+Within one store at one fork, equal dependent roots stand in for that common state.
+The shuffling dependent root of an epoch is the root of the last block at or before one slot.
+That slot, the dependent slot, is the one before the lookahead of the epoch starts, or slot 0 when the lookahead starts at slot 0.
+The fork choice specification defines both in [`get_shuffling_dependent_root`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#L899-L921), which [Gloas](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/gloas/fork-choice.md#L1030-L1041) starts from the pending node of the block.
+`MIN_SEED_LOOKAHEAD` is one epoch in the [mainnet](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/mainnet/phase0.yaml#L36) and [minimal](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/minimal/phase0.yaml#L36) presets.
+With that lookahead, the Beacon API gives the same root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L10-L27) defines it.
+A validator client compares it to tell whether those duties still hold after another block.
+This match is by inspection: the answer of the API (`dutiesResponse_ptc_root`, `Consensus/Proofs/BeaconApi/Duties.lean`) reads a state, and no theorem equates it with the root that a store finds.
+Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
+`Store.ForwardReachableWith.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows, from Gloas, that the second state gives the slot the committee that the first gives it.
+The slot must be in the lookahead of the second state, and not before its previous epoch.
+`Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment_of_dependentRoot` (`Consensus/Proofs/HonestPtcSeat.lean`) takes a message signed under the state of the duty.
+The block of the duty and the block that the message names must have one such root.
+The message is for the current slot, and the state of its block is at that slot.
+That state holds the public key of the signer as the key of the validator.
+The call of the handler then succeeds and records the votes.
+From Gloas a store that the handlers build holds votes for each of its blocks (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
+By inspection, a store finds no such root when the dependent slot is before the slot of the anchor block.
+`Execution.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes the two blocks from the stores of two honest nodes with one anchor.
+Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
+The slot must be in the lookahead of the second state, and not before its previous epoch.
+The second state then gives the slot the same committee, or the two stores hold different blocks at one root, which is a hash collision (`Store.findBlockCollision_valid`).
+None of these theorems covers an upgrade or a state partway through a block.
+No theorem derives from the network model that two honest heads have one dependent root.
+Delivery within a delay does not fix which head a node chooses.
+A call of the fast confirmation rule can help: `CallInvariant` says that every up-to-date honest head descends from the root of the call, from the start of the next slot through a limit.
+If the block at that root is at or after the dependent slot, each such head in one store has the dependent root of that block (`Store.getShufflingDependentRoot_eq_of_isAncestor`, `Consensus/Proofs/ForkChoice/HonestProposal.lean`).
+No theorem carries that equality from one store to another.
+Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
 Gossip validation of the message reads the validator, the committee and the signature in the state after the head.
 The Gloas networking specification reads that state there, while the handler reads the state of the block.
