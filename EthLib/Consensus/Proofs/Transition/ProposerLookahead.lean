@@ -115,10 +115,7 @@ theorem processEpoch_proposerLookahead_last
   -- The lookahead step changes only the lookahead.
   have frame : looked.validators = drawing.validators ∧
       looked.randaoMixes = drawing.randaoMixes ∧ looked.slot = drawing.slot := by
-    unfold processProposerLookahead at lookedOk
-    obtain ⟨_, _, rest⟩ := bind_ok_iff.mp lookedOk
-    obtain ⟨_, _, done⟩ := bind_ok_iff.mp rest
-    cases done
+    rw [processProposerLookahead_frame lookedOk]
     exact ⟨rfl, rfl, rfl⟩
   obtain ⟨epoch, last, counted, drawn, shifted⟩ := processProposerLookahead_spec lookedOk
   have epochs : (getCurrentEpoch drawing).toNat = (getCurrentEpoch state).toNat := by

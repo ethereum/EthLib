@@ -602,14 +602,10 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
     exact ⟨rfl, rfl, rfl⟩
   case history =>
     split at edge
-    · unfold processHistoricalSummariesUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact ⟨rfl, rfl, rfl⟩
-    · unfold processHistoricalRootsUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact ⟨rfl, rfl, rfl⟩
+    · rw [processHistoricalSummariesUpdate_frame edge]
+      exact ⟨rfl, rfl, rfl⟩
+    · rw [processHistoricalRootsUpdate_frame edge]
+      exact ⟨rfl, rfl, rfl⟩
   case participation =>
     simp only [altair, ↓reduceDIte] at edge
     subst edge
@@ -622,16 +618,13 @@ theorem sameBalancesRegistryScores_tail (altair : .altair ≤ fork)
     all_goals exact ⟨rfl, rfl, rfl⟩
   case proposerLookahead =>
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processProposerLookahead_frame edge]
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩
   case ptcWindow =>
     split at edge
-    · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processPtcWindow_frame edge]
       exact ⟨rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl⟩

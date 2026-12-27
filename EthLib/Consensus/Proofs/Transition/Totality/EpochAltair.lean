@@ -329,12 +329,8 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
         (by rw [frame9, frame8, summaries7]; exact summariesRoom capella)
       refine ⟨rooted, action_cases.mpr (by simp only [Edge, capella, ↓reduceDIte]; exact ok),
         ?_⟩
-      obtain ⟨-, -, kept⟩ := processHistoricalSummariesUpdate_eq ok
-      split at kept
-      · obtain ⟨_, _, _, _, _, rest⟩ := kept
-        exact ⟨by rw [← rest], by rw [← rest]⟩
-      · rw [kept]
-        exact ⟨rfl, rfl⟩
+      rw [processHistoricalSummariesUpdate_frame ok]
+      exact ⟨rfl, rfl⟩
     · have older : fork < .shapella := Nat.lt_of_not_le capella
       obtain ⟨rooted, ok⟩ := processHistoricalRootsUpdate_total (state := mixed) older
         positive.historicalPeriod
@@ -342,12 +338,8 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
         (by rw [frame9, frame8, roots7]; exact rootsRoom older)
       refine ⟨rooted, action_cases.mpr (by simp only [Edge, capella, ↓reduceDIte]; exact ok),
         ?_⟩
-      obtain ⟨-, -, kept⟩ := processHistoricalRootsUpdate_eq older ok
-      split at kept
-      · obtain ⟨_, _, _, rest⟩ := kept
-        exact ⟨by rw [← rest], by rw [← rest]⟩
-      · rw [kept]
-        exact ⟨rfl, rfl⟩
+      rw [processHistoricalRootsUpdate_frame ok]
+      exact ⟨rfl, rfl⟩
   -- The rotation of the flags keeps the registry, which the draw then reads.
   let flagged := processParticipationFlagUpdates rooted altair
   have validatorsFlagged : flagged.validators = updated.validators := by

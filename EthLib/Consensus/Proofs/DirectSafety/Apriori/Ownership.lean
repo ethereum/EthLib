@@ -770,14 +770,9 @@ private theorem reserveCut_inactivity {fork : Fork} {s t : BeaconState preset fo
     {altair : .altair ≤ fork} (ok : processInactivityUpdates config s altair = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
-  unfold processInactivityUpdates at ok
-  split at ok
-  · simp only [pure, Except.pure, Except.ok.injEq] at ok
-    exact ok ▸ reserve
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, _, _, rfl⟩ := ok
-    simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
-      getCurrentEpoch, pendingQueue, fundingSources] using reserve
+  rw [processInactivityUpdates_frame ok]
+  simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt,
+    getCurrentEpoch, pendingQueue, fundingSources] using reserve
 theorem reservedFrame_cache {fork : Fork} {s t : BeaconState preset fork}
     (ok : processSlot s = .ok t)
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
@@ -875,14 +870,8 @@ theorem reservedFrame_inactivity {fork : Fork} {s t : BeaconState preset fork}
     split at ok
     · constructor
       · exact reserveCut_inactivity ok reserve
-      · unfold processInactivityUpdates at ok
-        split at ok
-        · simp only [pure, Except.pure, Except.ok.injEq] at ok
-          subst t
-          rfl
-        · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-          obtain ⟨_, _, _, _, rfl⟩ := ok
-          rfl
+      · rw [processInactivityUpdates_frame ok]
+        rfl
     · simp only [pure, Except.pure, Except.ok.injEq] at ok
       subst t
       exact ⟨reserve, rfl⟩

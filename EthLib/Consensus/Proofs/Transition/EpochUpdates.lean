@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.Transition.EpochRewards
+public import EthLib.Consensus.Proposers
 public import EthLib.Consensus.Transition.EpochParticipation
 public import EthLib.Consensus.Transition.EpochUpdates
 import Batteries.Data.UInt
@@ -2096,7 +2097,7 @@ theorem processRandaoMixesReset_eq_error_iff {error : TransitionError} :
     rw [processRandaoMixesReset_of_overflow overflow]
     simp [overflow, eq_comm]
 
-/-! ## Fields kept by four steps -/
+/-! ## Fields kept by seven steps -/
 
 /-- The slashing penalties change only the balances. -/
 theorem processSlashings_frame {after : BeaconState preset fork}
@@ -2158,6 +2159,41 @@ theorem processInactivityUpdates_frame {config : Config} {altair : .altair ≤ f
     obtain ⟨_, _, scores, folded, same⟩ := computed
     subst same
     rfl
+
+/-- From Altair, the update of the sync committees changes only the two committees. -/
+theorem processSyncCommitteeUpdates_frame {altair : .altair ≤ fork}
+    (computed : processSyncCommitteeUpdates state altair = .ok after) :
+    after = { state with
+      currentSyncCommittee := after.currentSyncCommittee
+      nextSyncCommittee := after.nextSyncCommittee } := by
+  simp only [processSyncCommitteeUpdates, bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨_, _, computed⟩ := computed
+  split at computed
+  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, _, same⟩ := computed
+    subst same
+    rfl
+  · cases computed
+    rfl
+
+/-- From Fulu, the update of the proposer lookahead changes only the lookahead. -/
+theorem processProposerLookahead_frame {fulu : .fusaka ≤ fork}
+    (computed : processProposerLookahead state fulu = .ok after) :
+    after = { state with proposerLookahead := after.proposerLookahead } := by
+  simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, same⟩ := computed
+  subst same
+  rfl
+
+/-- From Gloas, the update of the window of payload committees changes only the window. -/
+theorem processPtcWindow_frame {gloas : .glamsterdam ≤ fork}
+    (computed : processPtcWindow state gloas = .ok after) :
+    after = { state with ptcWindow := after.ptcWindow } := by
+  simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, same⟩ := computed
+  subst same
+  rfl
 
 /-! ## Historical roots and summaries -/
 
@@ -2284,6 +2320,17 @@ theorem processHistoricalRootsUpdate_eq
       simp only [mt boundary.mpr span, ↓reduceIte]
       simpa [pure, Except.pure] using computed.symm
 
+/-- Before Capella, the update of the historical roots changes only those roots. -/
+theorem processHistoricalRootsUpdate_frame {before : fork < .shapella}
+    (computed : processHistoricalRootsUpdate state before = .ok after) :
+    after = { state with historicalRoots := after.historicalRoots } := by
+  obtain ⟨-, -, written⟩ := processHistoricalRootsUpdate_eq before computed
+  split at written
+  · obtain ⟨_, -, -, kept⟩ := written
+    exact congrArg ({ · with historicalRoots := after.historicalRoots }) kept
+  · subst written
+    rfl
+
 /-- Before Capella, the update of the historical roots fails exactly in three cases. -/
 theorem processHistoricalRootsUpdate_eq_error_iff
     -- The fork is before Capella.
@@ -2402,6 +2449,17 @@ theorem processHistoricalSummariesUpdate_eq
     · rename_i span
       simp only [mt boundary.mpr span, ↓reduceIte]
       simpa [pure, Except.pure] using computed.symm
+
+/-- From Capella, the update of the historical summaries changes only those summaries. -/
+theorem processHistoricalSummariesUpdate_frame {capella : .shapella ≤ fork}
+    (computed : processHistoricalSummariesUpdate state capella = .ok after) :
+    after = { state with historicalSummaries := after.historicalSummaries } := by
+  obtain ⟨-, -, written⟩ := processHistoricalSummariesUpdate_eq computed
+  split at written
+  · obtain ⟨_, _, -, -, -, kept⟩ := written
+    exact congrArg ({ · with historicalSummaries := after.historicalSummaries }) kept
+  · subst written
+    rfl
 
 /-- From Capella, the update of the historical summaries fails exactly in three cases. -/
 theorem processHistoricalSummariesUpdate_eq_error_iff

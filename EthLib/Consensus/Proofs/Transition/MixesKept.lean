@@ -69,9 +69,7 @@ private theorem Kept.of_action {stage : EpochStage} {a b : BeaconState preset fo
   · subst look
     simp only [EpochStage.Edge] at edge
     split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processProposerLookahead_frame edge]
       exact ⟨rfl, rfl⟩
     · exact edge ▸ Kept.laws.refl _
   · exact Kept.of_payloadInputs (edge.payloadInputs ⟨other, look⟩)

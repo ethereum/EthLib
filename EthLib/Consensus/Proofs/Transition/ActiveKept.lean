@@ -765,13 +765,8 @@ private theorem blockKeeps_processJustificationAndFinalization
 private theorem blockKeeps_processInactivityUpdates {altair : .altair ≤ fork}
     (computed : processInactivityUpdates config state altair = .ok after) :
     BlockKeeps state after := by
-  unfold processInactivityUpdates at computed
-  split at computed
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ BlockKeeps.refl _
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, rfl⟩ := computed
-    exact BlockKeeps.of_validators
+  rw [processInactivityUpdates_frame computed]
+  exact BlockKeeps.of_validators
 
 /-- From Electra, the registry updates of one validator keep activity up to the fixed epoch.
 
@@ -1012,19 +1007,10 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
   · obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge
     exact BlockKeeps.of_validators
   · split at edge
-    · unfold processHistoricalSummariesUpdate at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals exact BlockKeeps.refl _
-    · rename_i early
-      -- The historical roots change no validator.
-      refine ⟨StepKeeps.of_step (frame_processHistoricalRootsUpdate edge).registryGrows
-        (activeStep_processHistoricalRootsUpdate edge), fun _ => ExitsStart.of_data ?_⟩
-      obtain ⟨-, -, written⟩ := processHistoricalRootsUpdate_eq (Nat.lt_of_not_le early) edge
-      split at written
-      · obtain ⟨_, _, _, same⟩ := written
-        exact congrArg (fun s => s.validators.data) same
-      · rw [written]
+    · rw [processHistoricalSummariesUpdate_frame edge]
+      exact BlockKeeps.of_validators
+    · rw [processHistoricalRootsUpdate_frame edge]
+      exact BlockKeeps.of_validators
   · subst b
     exact BlockKeeps.of_validators
   · unfold processSyncCommitteeUpdates at edge
@@ -1032,14 +1018,11 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
     repeat' (split at edge <;> try cases edge)
     all_goals exact BlockKeeps.refl _
   · split at edge
-    · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processProposerLookahead_frame edge]
       exact BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
   · split at edge
-    · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-      obtain ⟨_, _, _, _, rfl⟩ := edge
+    · rw [processPtcWindow_frame edge]
       exact BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
 

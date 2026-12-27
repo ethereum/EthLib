@@ -1075,17 +1075,8 @@ private theorem keeps_processSlashingsReset (computed : processSlashingsReset st
 
 private theorem keeps_processHistoricalRootsUpdate {before : fork < .shapella}
     (computed : processHistoricalRootsUpdate state before = .ok after) : Keeps state after := by
-  unfold processHistoricalRootsUpdate at computed
-  simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · cases computed
-  split at computed
-  · simp only [bind_ok_iff, liftSsz_ok, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, _, _, _, rfl⟩ := computed
-    exact Keeps.of_eq rfl rfl rfl rfl rfl
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Keeps.refl _
+  rw [processHistoricalRootsUpdate_frame computed]
+  exact Keeps.of_eq rfl rfl rfl rfl rfl
 
 private theorem keeps_processJustificationAndFinalization
     (computed : processJustificationAndFinalization state = .ok after) : Keeps state after := by
