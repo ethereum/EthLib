@@ -8553,8 +8553,10 @@ In the first case, for each slot of the requested epoch, if the duty state gives
 The theorem takes one beacon node's store, built by the handlers with a forward clock and one setting of the signature checks.
 It does not cover a store from which an invalid payload removed a block.
 The store must still hold the state of the block from which the node computed the duties, possibly after empty slots.
-The anchor block must be no later than its state, and that state no later than the dependent slot.
-So after a checkpoint start the theorem applies only to duties from the second epoch after the anchor epoch, when both walks can stay in the store.
+The anchor block must be no later than its state, and that state no later than the last slot before the epoch that precedes the requested one.
+So the theorem applies only to duties from the second epoch after that of the anchor state, after genesis as after a checkpoint start.
+With an anchor state from `GLOAS_FORK_EPOCH` on, the epoch after the fork epoch is not covered.
+At the fork epoch itself the API reads the root one epoch later than the store's walk, so the theorem does not cover it; `chainEvents_ptc_root_at_fork` gives the match of roots there.
 
 Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
 `Store.ForwardReachableWith.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows, from Gloas, that the second state gives the slot the committee that the first gives it.
