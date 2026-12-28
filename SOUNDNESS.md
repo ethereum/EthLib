@@ -7236,7 +7236,20 @@ The proposer's block body must hold its result for a group that contains the cov
 Before Electra the group is that aggregate alone, and the result is the aggregate itself.
 From Electra the result joins the received aggregates of the group, which must have the same data and distinct committees, each with one bit per seat.
 An error or an aggregate signature at infinity gives no result.
-This inclusion is an assumption on the proposer: the theorem does not show that the block has room for the result.
+`VoteCoverage.included` assumes that the proposer includes the result.
+
+From Electra through Fulu, `exists_coversPool_iff` (`Consensus/Proofs/VotePacking.lean`) gives the exact space needed for a pool of delivered aggregates.
+Each aggregate must name one committee that the state can read, with one bit per seat.
+Group the aggregates by equal `AttestationData`, including the slot and head.
+Within each group the committees must differ and the combined bits must fit one attestation.
+The signatures in committee order must aggregate successfully to a point other than infinity.
+
+Under these conditions one bounded list can cover the pool exactly when the number of groups is at most `MAX_ATTESTATIONS_ELECTRA`.
+Each entry of the minimum list keeps its group's data and exactly the voters that the state reads from the group.
+On mainnet all 64 committees can share one entry for the same data.
+Eight distinct data values fit, but nine cannot fit even with a common target.
+This proves that a list exists under the stated conditions.
+It does not show that the aggregates arrive, that a proposer chooses the list or that a block containing it passes validation.
 
 The latest header at the start of the run must predate the proposal slot.
 A state in the run must record that slot in its latest header.

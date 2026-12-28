@@ -1276,6 +1276,12 @@ Not yet released.
   `valuationAtO_algebraMap` and `valuationAtO_uniformizer` (new) give its values on the coordinate ring and at `-x / y`, and `algebraMap_mem_valuationAtO` (new) puts the constants in its valuation ring.
   `min_le_orderAtO_add` and `orderAtO_add_eq_min` (new) bound the order of a sum.
 
+- In Lean, from Electra through Fulu, each distinct attestation data value costs one entry in a block's attestation list.
+  `exists_coversPool_iff` (new, `Consensus/Proofs/VotePacking.lean`) gives the exact capacity test for a pool of delivered aggregates.
+  Each aggregate must name one readable committee and have one bit per seat.
+  For each data value the committees must differ, the combined bits must fit and the signatures must aggregate to a point other than infinity.
+  `JoinablePool.exists_coversPool` (new, same file) gives a list of minimum size that keeps every vote and its voters.
+
 - In Lean, `VoteCoverage.included` gives the votes that blocks of an anchored epoch include for voters outside its missed set ([#7200](https://github.com/ethereum/EthLib/pull/7200)).
   Each vote needs time for both deliveries, successful aggregation and a later proposal on the same chain whose body holds the proposer's attestation for a group with the aggregate.
   From Altair, an unslashed quorum of those voters can justify that epoch's checkpoint.

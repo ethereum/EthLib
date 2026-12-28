@@ -2,6 +2,8 @@ module
 
 public import EthLib.Consensus.HonestProposer
 public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
+public import Mathlib.Data.List.Dedup
+import EthLib.Consensus.Proofs.HonestAggregation
 import EthLib.Consensus.Proofs.OnChainAggregate
 
 /-!
@@ -9,8 +11,11 @@ import EthLib.Consensus.Proofs.OnChainAggregate
 
 [Gasper, Definition 4.2][gasper] idealizes a proposer that includes all new attestations.
 
-Here the proposer's groups of aggregates, and their place in the body, are assumptions.
+From Electra through Fulu, [EIP-7549] lets committees with equal data share one entry.
 
+For compatible aggregates, the number of distinct data values gives the exact space needed.
+
+[EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 [gasper]: https://arxiv.org/pdf/2003.03052v3
 -/
 
@@ -44,6 +49,17 @@ noncomputable def proposalAttestation (view : Set (Message preset fork))
     | .ok result => result
     | .error _ => none
   else received.head?
+
+/-- From Electra a group gives an entry exactly when its join returns an attestation. -/
+theorem proposalAttestation_eq_some_iff (electra : .pectra ≤ fork)
+    {view : Set (Message preset fork)} {group : List (Attestation preset fork)}
+    {entry : Attestation preset fork} :
+    proposalAttestation view group = some entry ↔
+      computeOnChainAggregate electra (receivedAttestations view group) = .ok (some entry) := by
+  unfold proposalAttestation
+  dsimp only
+  rw [dite_eq_left electra]
+  cases computeOnChainAggregate electra (receivedAttestations view group) <;> simp
 
 /-- Conditions for one received group to preserve its committee votes. -/
 def JoinsVotes (state : BeaconState preset fork) (view : Set (Message preset fork))
@@ -82,19 +98,11 @@ theorem JoinsVotes.includes {state : BeaconState preset fork}
       -- Its attesters include the voter.
       ∃ indices, getAttestingIndices state a = .ok indices ∧ v ∈ indices := by
   unfold JoinsVotes at joins
-  unfold proposalAttestation at result
-  dsimp only at joins result
+  dsimp only at joins
   split at joins
   · rename_i electra
     obtain ⟨same, single, distinct⟩ := joins
-    rw [dite_eq_left electra] at result
-    -- The join succeeded, since the proposer has a result.
-    have joined : computeOnChainAggregate electra (receivedAttestations view group) =
-        .ok (some a) := by
-      split at result
-      · rename_i _ joined
-        rw [joined, result]
-      · simp at result
+    have joined := (proposalAttestation_eq_some_iff electra).mp result
     obtain ⟨indices, read, members⟩ :=
       mem_getAttestingIndices_computeOnChainAggregate same single distinct joined
     exact ⟨computeOnChainAggregate_data same joined, indices, read,
@@ -103,10 +111,204 @@ theorem JoinsVotes.includes {state : BeaconState preset fork}
   · rename_i early
     obtain ⟨one, rfl⟩ := List.length_eq_one_iff.mp joins
     obtain rfl := List.mem_singleton.mp selected
+    unfold proposalAttestation at result
+    dsimp only at result
     rw [dite_eq_right_of_eq_false (eq_false early)] at result
     -- The only candidate of the group is the network aggregate.
     obtain ⟨one, -⟩ := mem_receivedAttestations.mp (List.mem_of_head? result)
     obtain rfl := List.mem_singleton.mp one
     exact ⟨rfl, signers, computed, member⟩
+
+/-! ## One body for a pool of delivered aggregates -/
+
+open Cryptography.Bls
+
+/-- The aggregates of the pool that share the full vote, including the slot and head. -/
+def voteGroup (pool : List (Attestation preset fork)) (data : AttestationData) :=
+  pool.filter fun a => decide (a.data = data)
+
+/-- Conditions under which each group of equal votes can form one on-chain attestation. -/
+structure JoinablePool (electra : .pectra ≤ fork) (state : BeaconState preset fork)
+    (pool : List (Attestation preset fork)) : Prop where
+  /-- Each aggregate names one committee and has one bit per seat at this state. -/
+  single : ∀ a ∈ pool, ∃ index committee,
+    getCommitteeIndices (a.committeeBits electra) = [index] ∧
+    getBeaconCommittee state a.data.slot index = .ok committee ∧
+    a.aggregationBits.bits.size = committee.size
+  /-- Within each group the committees differ. -/
+  distinct : ∀ data ∈ pool.map (·.data),
+    ((voteGroup pool data).flatMap fun a => getCommitteeIndices (a.committeeBits electra)).Nodup
+  /-- The bits of each group fit one attestation. -/
+  fits : ∀ data ∈ pool.map (·.data),
+    ((voteGroup pool data).map fun a => a.aggregationBits.bits.size).sum ≤ maxAttesters preset fork
+  /-- In committee order the signatures aggregate to a point other than infinity. -/
+  signed : ∀ data ∈ pool.map (·.data), ∀ keyed,
+    (voteGroup pool data).mapM (committeeOfAggregate electra) = .ok keyed →
+    let ordered := keyed.mergeSort fun a b => a.1 ≤ b.1
+    ∃ signature, Signatures.aggregate (ordered.map (·.2.signature)).toArray = .ok signature ∧
+      signature ≠ Signatures.G2_POINT_AT_INFINITY
+
+variable {electra : .pectra ≤ fork} {state : BeaconState preset fork}
+  {view : Set (Message preset fork)} {pool : List (Attestation preset fork)}
+
+/-- Each input of a joinable pool belongs to a group that joins successfully. -/
+private theorem JoinablePool.join (ready : JoinablePool electra state pool)
+    {network : Attestation preset fork} (member : network ∈ pool) :
+    ∃ entry, computeOnChainAggregate electra (voteGroup pool network.data) = .ok (some entry) := by
+  let group := voteGroup pool network.data
+  have listed : network.data ∈ pool.map (·.data) := List.mem_map_of_mem member
+  -- A single committee bit gives the key the proposer uses to sort each aggregate.
+  obtain ⟨keyed, keyedOk⟩ : ∃ keyed, group.mapM (committeeOfAggregate electra) = .ok keyed := by
+    apply mapM_exists_ok
+    intro a inside
+    obtain ⟨index, _, named, -⟩ := ready.single a (List.mem_filter.mp inside).1
+    exact ⟨(index, a), committeeOfAggregate_eq_ok_iff.mpr ⟨by simp [named], rfl⟩⟩
+  let ordered := keyed.mergeSort fun a b => a.1 ≤ b.1
+  -- Sorting keeps the group and hence its total bit count.
+  have perm : (ordered.map (·.2)).Perm group := by
+    have seconds := map_of_mapM_ok (p := (·.2)) (q := id)
+      (fun _ _ step => (committeeOfAggregate_eq_ok_iff.mp step).2) keyedOk
+    simp only [List.map_id] at seconds
+    rw [← seconds]
+    exact (List.mergeSort_perm keyed _).map _
+  have nonempty : ordered ≠ [] := by
+    have present := perm.mem_iff.mpr (show network ∈ group by simp [group, voteGroup, member])
+    exact fun empty => by simp [empty] at present
+  have bound : ((ordered.map (·.2.aggregationBits.bits)).foldl (· ++ ·) #[]).size ≤
+      maxAttesters preset fork := by
+    have sizes := (perm.map fun a => a.aggregationBits.bits.size).sum_eq
+    rw [← Array.length_toList, foldl_append_toList]
+    simpa [List.length_flatMap, List.map_map, Function.comp_def] using
+      sizes.le.trans (ready.fits _ listed)
+  obtain ⟨signature, summed, apart⟩ := ready.signed _ listed keyed keyedOk
+  have signed : blsAggregateSignatures (ordered.map (·.2.signature)).toArray =
+      .ok (some signature) := blsAggregateSignatures_eq_ok_some_iff.mpr ⟨summed, apart⟩
+  unfold computeOnChainAggregate
+  rw [keyedOk, ok_bind]
+  dsimp only
+  rw [List.head?_eq_some_head nonempty]
+  dsimp only
+  rw [dite_eq_left bound, signed]
+  exact ⟨_, rfl⟩
+
+/-- One list holds the proposer's join for every input and keeps its data and voters. -/
+def CoversPool (state : BeaconState preset fork) (view : Set (Message preset fork))
+    (pool : List (Attestation preset fork)) (body : Attestations preset fork) : Prop :=
+  ∀ network ∈ pool, ∃ entry ∈ body.data,
+    entry.data = network.data ∧
+    -- The input belongs to the received group whose join supplies this entry.
+    let group := voteGroup pool network.data
+    network ∈ receivedAttestations view group ∧ JoinsVotes state view group network.data ∧
+    proposalAttestation view group = some entry ∧
+    -- The entry has exactly the voters of the group's aggregates at this state.
+    ∃ indices, getAttestingIndices state entry = .ok indices ∧
+      ∀ v, v ∈ indices ↔ ∃ a ∈ group, ∃ signers, getAttestingIndices state a = .ok signers ∧
+        v ∈ signers
+
+/-- Preserving the data requires one entry per distinct value, even before imposing a limit. -/
+theorem distinctData_le_size {entries : Array (Attestation preset fork)}
+    (kept : ∀ a ∈ pool, ∃ entry ∈ entries, entry.data = a.data) :
+    (pool.map (·.data)).dedup.length ≤ entries.size := by
+  have subset : (pool.map (·.data)).dedup ⊆ entries.toList.map (·.data) := by
+    intro data member
+    obtain ⟨a, inside, rfl⟩ := List.mem_map.mp (List.mem_dedup.mp member)
+    obtain ⟨entry, listed, same⟩ := kept a inside
+    exact List.mem_map.mpr ⟨entry, Array.mem_toList_iff.mpr listed, same⟩
+  simpa using (List.nodup_dedup _).length_le_of_subset subset
+
+/-- The entries that cover a pool have room for all its distinct votes. -/
+private theorem CoversPool.lower_bound {body : Attestations preset fork}
+    (covers : CoversPool state view pool body) :
+    (pool.map (·.data)).dedup.length ≤ body.data.size := by
+  apply distinctData_le_size
+  intro a member
+  obtain ⟨entry, listed, same, -⟩ := covers a member
+  exact ⟨entry, listed, same⟩
+
+/-- From Electra through Fulu a joinable pool with room uses one entry per distinct vote. -/
+theorem JoinablePool.exists_coversPool
+    -- The fork precedes Gloas.
+    (before : fork < .glamsterdam)
+    -- Every aggregate in the pool reached the proposer.
+    (delivered : ∀ a ∈ pool, .attestation a ∈ view)
+    -- For each vote the committees, bit lengths and signatures permit a join.
+    (ready : JoinablePool electra state pool)
+    -- The distinct full data values fit the block limit.
+    (room : (pool.map (·.data)).dedup.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat) :
+    -- One bounded list covers every aggregate.
+    ∃ body : Attestations preset fork, CoversPool state view pool body ∧
+      -- It uses the minimum number of entries.
+      body.data.size = (pool.map (·.data)).dedup.length := by
+  -- Try one join per data value, keeping only successful results.
+  let votes := (pool.map (·.data)).dedup
+  let entries := votes.filterMap fun data => proposalAttestation view (voteGroup pool data)
+  have count : entries.toArray.size ≤ votes.length := by
+    rw [List.size_toArray]
+    exact List.length_filterMap_le _ _
+  let body : Attestations preset fork := {
+    data := entries.toArray
+    bound := by
+      have early : ¬.glamsterdam ≤ fork := Nat.not_le.mpr before
+      simpa [Serialization.Ssz.forkLimit, Serialization.Ssz.withinBound, early,
+        parameters, electra] using count.trans room }
+  have covers : CoversPool state view pool body := by
+    intro network member
+    let group := voteGroup pool network.data
+    have selected : network ∈ group := by simp [group, voteGroup, member]
+    have same : ∀ a ∈ group, a.data = network.data :=
+      fun _ h => of_decide_eq_true (List.mem_filter.mp h).2
+    -- Delivery leaves every member of the group in the join.
+    have received : receivedAttestations view group = group := by
+      classical
+      apply List.filter_eq_self.mpr
+      exact fun a h => decide_eq_true (delivered a (List.mem_filter.mp h).1)
+    obtain ⟨entry, joined⟩ := ready.join member
+    have result : proposalAttestation view group = some entry := by
+      rw [proposalAttestation_eq_some_iff electra, received]
+      exact joined
+    have listed : entry ∈ body.data := by
+      apply List.mem_toArray.mpr
+      exact List.mem_filterMap.mpr
+        ⟨network.data, List.mem_dedup.mpr (List.mem_map_of_mem member), result⟩
+    -- The committee reads for the input also apply at the common slot.
+    have single : ∀ a ∈ group, ∃ index committee,
+        getCommitteeIndices (a.committeeBits electra) = [index] ∧
+        getBeaconCommittee state network.data.slot index = .ok committee ∧
+        a.aggregationBits.bits.size = committee.size := by
+      intro a h
+      rw [← same a h]
+      exact ready.single a (List.mem_filter.mp h).1
+    have distinct := ready.distinct network.data (List.mem_map_of_mem member)
+    have joins : JoinsVotes state view group network.data := by
+      unfold JoinsVotes
+      dsimp only
+      rw [dite_eq_left electra, received]
+      exact ⟨same, single, distinct⟩
+    exact ⟨entry, listed, computeOnChainAggregate_data same joined, received.symm ▸ selected,
+      joins, result,
+      mem_getAttestingIndices_computeOnChainAggregate same single distinct joined⟩
+  exact ⟨body, covers, Nat.le_antisymm count covers.lower_bound⟩
+
+/-- From Electra through Fulu each distinct vote costs one entry in a joinable pool. -/
+theorem exists_coversPool_iff
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork precedes Gloas.
+    (before : fork < .glamsterdam)
+    -- The proposer received every aggregate.
+    (delivered : ∀ a ∈ pool, .attestation a ∈ view)
+    -- Each group has compatible committees, bits and signatures.
+    (ready : JoinablePool electra state pool) :
+    -- A single bounded list covers all inputs.
+    (∃ body, CoversPool state view pool body) ↔
+      -- Equivalently, the full data values fit, counted once each.
+      (pool.map (·.data)).dedup.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat := by
+  constructor
+  · rintro ⟨body, covers⟩
+    have bound := Serialization.Ssz.ForkList.size_le body before
+    exact covers.lower_bound.trans (by simpa [parameters, electra] using bound)
+  · intro room
+    obtain ⟨body, covers, -⟩ := ready.exists_coversPool before delivered room
+    exact ⟨body, covers⟩
 
 end EthLib.Consensus.Models.Network
