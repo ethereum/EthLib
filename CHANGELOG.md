@@ -83,6 +83,11 @@ Not yet released.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
 
+- In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued.
+  `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra until Glamsterdam.
+  Each system call takes the oldest 16 withdrawals or two consolidations, or all remaining requests if fewer.
+  The proofs require the deployed code, sufficient fees and gas, bounded counters, record slots that do not wrap and no intervening changes to the contract's storage.
+
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.

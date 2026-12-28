@@ -246,6 +246,210 @@ theorem size_taken {record : (U256 → U256) → U256 → ByteArray} {size : Nat
   | succ k ih =>
     rw [taken_succ, ByteArray.size_append, ih, h, Nat.mul_succ]
 
+/-! ## Records between the head and the tail -/
+
+section Records
+
+variable {width : Nat} {words : List U256} {read : U256 → U256}
+
+/-- The first slot of request `i`, in natural numbers before conversion to a word. -/
+def firstSlot (width i : Nat) : Nat := 4 + i * width
+
+private theorem slot_eq (width : Nat) (tail : U256) (j : Nat) :
+    4 + tail * BitVec.ofNat 256 width + BitVec.ofNat 256 j =
+      BitVec.ofNat 256 (firstSlot width tail.toNat + j) := by
+  simp only [firstSlot, BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.ofNat_toNat,
+    BitVec.setWidth_eq]
+  rfl
+
+-- The remaining writes start at offset `j` in the new record.
+private def writeWords (start j : Nat) (ws : List U256) (r : U256 → U256) :=
+  (ws.zipIdx j).foldl (fun s (word, k) =>
+    setSlot s (BitVec.ofNat 256 (start + k)) word) r
+
+private theorem writeWords_before {start j : Nat} {slot : U256}
+    (hfit : start + j + words.length ≤ 2 ^ 256) (hlt : slot.toNat < start + j) :
+    writeWords start j words read slot = read slot := by
+  induction words generalizing j read with
+  | nil => rfl
+  | cons w ws ih =>
+    simp only [List.length_cons] at hfit
+    have hne : slot ≠ BitVec.ofNat 256 (start + j) := by
+      intro h
+      rw [h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at hlt
+      omega
+    rw [show writeWords start j (w :: ws) read =
+      writeWords start (j + 1) ws (setSlot read (BitVec.ofNat 256 (start + j)) w) by rfl,
+      ih (by omega) (by omega), setSlot, ite_eq_right hne]
+
+private theorem writeWords_at {start j k : Nat}
+    (hfit : start + j + words.length ≤ 2 ^ 256) (hk : k < words.length) :
+    writeWords start j words read (BitVec.ofNat 256 (start + j + k)) = words[k] := by
+  induction words generalizing j read k with
+  | nil => contradiction
+  | cons w ws ih =>
+    simp only [List.length_cons] at hfit
+    rw [show writeWords start j (w :: ws) read =
+      writeWords start (j + 1) ws (setSlot read (BitVec.ofNat 256 (start + j)) w) by rfl]
+    cases k with
+    | zero =>
+      -- Later words cannot overwrite this one.
+      rw [writeWords_before (by omega) (by
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+        omega)]
+      simp [setSlot]
+    | succ k =>
+      rw [show start + j + (k + 1) = start + (j + 1) + k by omega,
+        ih (by omega) (by simpa using hk), List.getElem_cons_succ]
+
+private theorem afterAdd_eq_words :
+    afterAdd width words read =
+      setSlot (writeWords (firstSlot width (read 3).toNat) 0 words
+        (setSlot read 1 (read 1 + 1))) 3 (read 3 + 1) := by
+  simp only [afterAdd, slot_eq, writeWords]
+
+/-- The new request occupies the old tail, even if a drained queue left words there. -/
+theorem afterAdd_word {j : Nat} (hlen : words.length = width)
+    (hfit : firstSlot width (read 3).toNat + width ≤ 2 ^ 256) (hj : j < words.length) :
+    afterAdd width words read (4 + read 3 * BitVec.ofNat 256 width + BitVec.ofNat 256 j) =
+      words[j] := by
+  have h4 : 4 ≤ firstSlot width (read 3).toNat := Nat.le_add_right _ _
+  rw [afterAdd_eq_words, slot_eq, setSlot, ite_eq_right]
+  · exact writeWords_at (by omega) hj
+  · intro h
+    have he := congrArg BitVec.toNat h
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at he
+    change _ = 3 at he
+    omega
+
+/-- Reading a record uses only the slots of that record. -/
+def ReadsRecord (width : Nat) (record : (U256 → U256) → U256 → ByteArray) : Prop :=
+  ∀ (r s : U256 → U256) (i : Nat),
+    (∀ j, j < width → r (BitVec.ofNat 256 (firstSlot width i + j)) =
+      s (BitVec.ofNat 256 (firstSlot width i + j))) →
+    record r (BitVec.ofNat 256 i) = record s (BitVec.ofNat 256 i)
+
+/-- The live records, oldest first, excluding any words left behind after a drain. -/
+def pending (record : (U256 → U256) → U256 → ByteArray) (r : U256 → U256) : List ByteArray :=
+  (List.range ((r 3).toNat - (r 2).toNat)).map fun k =>
+    record r (BitVec.ofNat 256 ((r 2).toNat + k))
+
+variable {record : (U256 → U256) → U256 → ByteArray}
+
+private theorem slot_lt {i tail j : Nat} (hi : i < tail) (hj : j < width) :
+    firstSlot width i + j < firstSlot width tail := by
+  have h := Nat.mul_le_mul_right width hi
+  rw [Nat.succ_mul] at h
+  unfold firstSlot
+  omega
+
+/-- An addition keeps all live records and appends the record at the old tail. -/
+theorem pending_afterAdd
+    -- Each record reads only its own words.
+    (locality : ReadsRecord width record)
+    -- The new record fills one or more slots.
+    (hw : 0 < width) (hlen : words.length = width)
+    -- The head has not passed the tail.
+    (horder : (read 2).toNat ≤ (read 3).toNat)
+    -- All slots up to and including the new record fit.
+    (hfit : firstSlot width (read 3).toNat + width ≤ 2 ^ 256) :
+    -- The old records stay in order.
+    pending record (afterAdd width words read) = pending record read ++
+      -- The last record is the only new one.
+      [record (afterAdd width words read) (read 3)] := by
+  have h4 : 4 ≤ firstSlot width (read 3).toNat := Nat.le_add_right _ _
+  have keep (slot : U256) (h : slot.toNat < firstSlot width (read 3).toNat)
+      (h1 : slot ≠ 1) (h3 : slot ≠ 3) :
+      afterAdd width words read slot = read slot := by
+    rw [afterAdd_eq_words, setSlot, ite_eq_right h3, writeWords_before (by omega) (by omega),
+      setSlot, ite_eq_right h1]
+  have head := keep 2 (by change 2 < _; omega) (by decide) (by decide)
+  have tail : (afterAdd width words read 3).toNat = (read 3).toNat + 1 := by
+    have := Nat.le_mul_of_pos_right (read 3).toNat hw
+    unfold firstSlot at hfit
+    rw [afterAdd_eq_words, setSlot, ite_eq_left rfl, BitVec.toNat_add,
+      show (1 : U256).toNat = 1 from rfl,
+      Nat.mod_eq_of_lt (by omega)]
+  rw [pending, pending, head, tail, Nat.succ_sub horder, List.range_succ,
+    List.map_append, List.map_singleton, Nat.add_sub_of_le horder]
+  simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  congr 1
+  apply List.map_congr_left
+  intro k hk
+  apply locality
+  intro j hj
+  have h := slot_lt (tail := (read 3).toNat) (i := (read 2).toNat + k)
+    (by have := List.mem_range.mp hk; omega) hj
+  have hb : 4 ≤ firstSlot width ((read 2).toNat + k) := Nat.le_add_right _ _
+  apply keep
+  · rwa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  all_goals
+    intro e
+    have he := congrArg BitVec.toNat e
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at he
+    simp only [BitVec.reduceToNat] at he
+    omega
+
+/-- The bytes that the system call returns concatenate the oldest records up to the limit. -/
+theorem dequeued_eq_take (max : Nat) :
+    dequeued max record read =
+      ((pending record read).take max).foldl (· ++ ·) ByteArray.empty := by
+  rw [pending, ← List.map_take, List.take_range, List.foldl_map, Nat.min_comm]
+  simp only [dequeued, taken, numDequeued, BitVec.ofNat_add, BitVec.ofNat_toNat,
+    BitVec.setWidth_eq]
+
+/-- Only the undelivered suffix remains live, even when both queue pointers reset. -/
+theorem pending_afterDequeue
+    -- The limit and target of the contract.
+    (max target : Nat)
+    -- Each record reads only its own slots.
+    (locality : ReadsRecord width record)
+    -- The head has not passed the tail.
+    (horder : (read 2).toNat ≤ (read 3).toNat)
+    -- The slots of every live record fit.
+    (hfit : firstSlot width (read 3).toNat ≤ 2 ^ 256) :
+    -- The records still in storage start after the returned prefix.
+    pending record (afterDequeue max target read) = (pending record read).drop max := by
+  let next := (read 2).toNat + numDequeued max read
+  have hmin : next = (read 2).toNat + min ((read 3).toNat - (read 2).toNat) max := rfl
+  have hn : next ≤ (read 3).toNat := by omega
+  have head : afterDequeue max target read 2 =
+      if next = (read 3).toNat then 0 else BitVec.ofNat 256 next := by
+    simp [afterDequeue, next]
+  have tail : afterDequeue max target read 3 =
+      if next = (read 3).toNat then 0 else read 3 := by
+    simp [afterDequeue, next]
+  unfold pending
+  rw [head, tail]
+  by_cases drain : next = (read 3).toNat
+  · rw [ite_eq_left drain, ite_eq_left drain, List.drop_eq_nil_of_le]
+    · rfl
+    · simp only [List.length_map, List.length_range]
+      omega
+  -- With records left, the head advances by the full limit and the tail stays.
+  have he : next = (read 2).toNat + max := by omega
+  rw [ite_eq_right drain, ite_eq_right drain, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by have := (read 3).isLt; omega)]
+  apply List.ext_getElem
+  · simp only [List.length_drop, List.length_map, List.length_range]
+    omega
+  intro i hi _
+  simp only [List.length_map, List.length_range] at hi
+  simp only [List.getElem_drop, List.getElem_map, List.getElem_range, ← Nat.add_assoc, ← he]
+  apply locality
+  intro j hj
+  have h := slot_lt (tail := (read 3).toNat) (i := next + i) (by omega) hj
+  have hb : 4 ≤ firstSlot width (next + i) := Nat.le_add_right _ _
+  -- All four counter writes are below this slot.
+  have h4 : 4 ≤ (BitVec.ofNat 256 (firstSlot width (next + i) + j)).toNat := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    omega
+  simp only [afterDequeue]
+  repeat' split
+  all_goals first | rfl | (rename_i e; rw [e] at h4; exact absurd h4 (by decide))
+
+end Records
+
 /-! ## Blocks of a code stored as a number -/
 
 section Blocks
@@ -1352,6 +1556,145 @@ theorem systemCall_dequeue
       rw [← htarget, ← hdata]
       exact hdeq message state substate _ hcaller hstatic (htarget ▸ hacc) (htarget ▸ hread)
         (hgas ▸ hbudget)
+
+end QueueContract
+
+/-! ## Successive calls of the request contracts -/
+
+open EthLib.Base (Address)
+
+/-- A full word of calldata, read back as bytes, is the corresponding slice of the input. -/
+theorem wordBytes_loadWord_of_le {input : ByteArray} {s : Nat} (h : s + 32 ≤ input.size) :
+    wordBytes (loadWord input s 32) = input.extract s (s + 32) := by
+  have e := ByteArray.extract_zero_size (b := wordBytes (loadWord input s 32))
+  rw [size_wordBytes] at e
+  rw [← e, extract_wordBytes_loadWord (Nat.le_refl _) h]
+
+/-- A surviving addition with its original input, or the system call at the end of a block. -/
+inductive QueueEvent where
+  | add (caller : Address) (input : ByteArray)
+  | endBlock
+
+/-- Each block's returned bytes and the final queue, computed from the inputs in order. -/
+def delivery (limit : Nat) (encode : Address → ByteArray → ByteArray)
+    (queue : List ByteArray) : List QueueEvent → List ByteArray × List ByteArray
+  | [] => ([], queue)
+  -- A paid call adds one record after all earlier records.
+  | .add caller input :: rest => delivery limit encode (queue ++ [encode caller input]) rest
+  -- Only the suffix remains for later blocks.
+  | .endBlock :: rest =>
+    let later := delivery limit encode (queue.drop limit) rest
+    -- Keep one return per system call, including an empty return.
+    (((queue.take limit).foldl (· ++ ·) ByteArray.empty) :: later.1, later.2)
+
+namespace QueueContract
+
+/-- Conditions for a paid frame at the deployed contract under the one-counter meter. -/
+structure Paid (c : QueueContract) (width : Nat) {fork : Fork} (msg : Message fork)
+    (state : TransactionState) (steps : Nat) : Prop where
+  active : .pectra ≤ fork
+  counter : fork < .glamsterdam
+  target : msg.currentTarget = c.entry.address
+  installed : state.getAccountCode msg.currentTarget = .ok c.code
+  code : msg.code = c.code
+  caller : msg.caller ≠ SYSTEM_ADDRESS
+  writable : msg.isStatic = false
+  account : (state.getAccountOptional msg.currentTarget).isSome = true
+  size : msg.calldata.size = c.inputSize
+  fits : storageOf state msg.currentTarget 0 ≠ EXCESS_INHIBITOR →
+    FeeFits c.minFee c.feeFraction (storageOf state msg.currentTarget 0).toNat steps
+  gas : 200000 * storageGasScale fork + 100 * steps ≤ msg.gas
+  pays : c.pays (storageOf state msg.currentTarget) msg.value = true
+  bounded : Bounded (storageOf state msg.currentTarget)
+  count : (storageOf state msg.currentTarget 1).toNat + 1 < 2 ^ 256
+  slots : firstSlot width (storageOf state msg.currentTarget 3).toNat + width ≤ 2 ^ 256
+
+/-- A sequence of calls linked by the contract's storage alone.
+
+The additions are frames whose writes survive, in execution order.
+
+No other write to that storage intervenes between the calls. -/
+inductive Run (c : QueueContract) (width : Nat) :
+    (U256 → U256) → List QueueEvent → List ByteArray → (U256 → U256) → Prop where
+  | nil (r) : Run c width r [] [] r
+  | add {fork : Fork} {msg : Message fork} {state : TransactionState} {ss : Substate}
+      {steps : Nat} {evm : Evm fork Nat} {events returns final}
+      (paid : c.Paid width msg state steps)
+      (ran : runFrame (step fork) (step_decreases fork) msg.gas (processRunner fork msg.gas)
+        (startFrame msg state ss msg.gas) (Nat.le_refl _) = .ok evm)
+      (rest : Run c width (storageOf evm.state msg.currentTarget) events returns final) :
+      Run c width (storageOf state msg.currentTarget)
+        (.add msg.caller msg.calldata :: events) returns final
+  | system {fork : Fork} {env : BlockEnvironment fork} {block : State.BlockState}
+      {out : SystemCallOutput} {events returns final}
+      (active : .pectra ≤ fork)
+      (code : (TransactionState.ofBlock block).getAccountCode c.entry.address = .ok c.code)
+      (bounded : Bounded (storageOf (.ofBlock block) c.entry.address))
+      (slots : firstSlot width (storageOf (.ofBlock block) c.entry.address 3).toNat ≤ 2 ^ 256)
+      (ran : systemCall env block c.entry.address .empty = .ok out)
+      (rest : Run c width (storageOf out.postState c.entry.address) events returns final) :
+      Run c width (storageOf (.ofBlock block) c.entry.address)
+        (.endBlock :: events) (out.returnData :: returns) final
+
+/-- The bytecode and record rules needed to follow this queue across calls. -/
+structure QueueRules (c : QueueContract) (width : Nat)
+    (words : Address → ByteArray → List U256) (encode : Address → ByteArray → ByteArray) :
+    Prop where
+  positive : 0 < width
+  length : ∀ caller input, (words caller input).length = width
+  reads : ReadsRecord width c.record
+  -- The record at the old tail has the required encoding.
+  fresh : ∀ caller input r, input.size = c.inputSize →
+    firstSlot width (r 3).toNat + width ≤ 2 ^ 256 →
+    c.record (afterAdd width (words caller input) r) (r 3) = encode caller input
+  -- Run the add path from its initial frame.
+  add : ∀ {fork : Fork} {msg : Message fork} {state : TransactionState} {steps : Nat}
+    (ss : Substate), c.Paid width msg state steps →
+    Spec fork (At c.code msg 0 [] .empty msg.gas state ss .empty) fun evm =>
+      WritesStorage msg.currentTarget
+        (afterAdd width (words msg.caller msg.calldata) (storageOf state msg.currentTarget))
+        state evm.state
+  -- Run the system call with empty input as the block does.
+  system : ∀ {fork : Fork} {env : BlockEnvironment fork} {block : State.BlockState},
+    .pectra ≤ fork →
+    (TransactionState.ofBlock block).getAccountCode c.entry.address = .ok c.code →
+    Bounded (storageOf (.ofBlock block) c.entry.address) →
+    ∃ out, systemCall env block c.entry.address .empty = .ok out ∧ out.error = none ∧
+      out.returnData =
+        dequeued c.maxPerBlock c.record (storageOf (.ofBlock block) c.entry.address) ∧
+      WritesStorage c.entry.address (afterDequeue c.maxPerBlock c.targetPerBlock
+        (storageOf (.ofBlock block) c.entry.address)) (.ofBlock block) out.postState
+
+/-- Every system call returns the oldest records up to the limit and keeps the suffix. -/
+theorem Run.fifo
+    -- The contract, its record width, the stored words and the output encoding.
+    {c : QueueContract} {width : Nat} {words : Address → ByteArray → List U256}
+    {encode : Address → ByteArray → ByteArray}
+    -- The storage at both ends, the events and the actual returned bytes.
+    {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+    -- The calls run in order with no other changes to this storage.
+    (run : c.Run width initial events returns final)
+    -- The contract satisfies the one-call rules.
+    (rules : c.QueueRules width words encode) :
+    -- The inputs determine all returns and all records still live at the end.
+    (returns, pending c.record final) = delivery c.maxPerBlock encode
+      (pending c.record initial) events := by
+  induction run with
+  | nil => rfl
+  | @add fork msg state ss steps evm events returns final paid ran _ ih =>
+    -- Identify the stopped frame with the frame of the paid call.
+    obtain ⟨stopped, hrun, writes⟩ := (rules.add ss paid).runFrame
+      (runChild := processRunner fork msg.gas) (at_startFrame paid.code state ss) (Nat.le_refl _)
+    cases Except.ok.inj (ran.symm.trans hrun)
+    rw [funext writes.1, pending_afterAdd rules.reads rules.positive (rules.length _ _)
+      paid.bounded.1 paid.slots, rules.fresh _ _ _ paid.size paid.slots] at ih
+    exact ih
+  | @system fork env block out events returns final active code bounded slots ran _ ih =>
+    -- Use both projections of the same system call.
+    obtain ⟨result, hrun, _, bytes, writes⟩ := rules.system (env := env) active code bounded
+    cases Except.ok.inj (ran.symm.trans hrun)
+    rw [funext writes.1, pending_afterDequeue _ _ rules.reads bounded.1 slots] at ih
+    rw [delivery, ← ih, bytes, dequeued_eq_take]
 
 end QueueContract
 

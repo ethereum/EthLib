@@ -3328,6 +3328,20 @@ Their `systemCall_set` and `systemCall_dequeue` theorems hold from each contract
 They require the specified bytecode at the contract's address.
 The queue theorems assume bounds on the storage counters, and the history theorem requires a block number from 1 to below `2^256`.
 
+For the withdrawal and consolidation contracts, `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` give the bytes of every system call and the live records left in the queue at the end.
+`QueueContract.Run` links the storage after each surviving paid frame or end-of-block system call to the storage before the next call.
+The caller supplies that sequence and the absence of other changes to that storage.
+The proofs require the installed code, bounded counters and record slots below `2^256`.
+Paid frames use the one-counter meter from Pectra until Glamsterdam and must meet the input, fee, fee-loop and gas bounds of the add rule.
+The proofs do not extract surviving frames from a block or cover consensus processing.
+
+Each call at block end returns the first 16 withdrawals or two consolidations, or the whole queue if shorter.
+Duplicates keep their positions.
+Each record carries the caller and the public keys in input order.
+The deployed EIP-7002 bytecode stores the amount big-endian and reverses it on output, whereas the pseudocode stores it little-endian.
+A drain resets the pointers without clearing the old records.
+A later addition overwrites every word of its record before it can be returned.
+
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
 Both ask that the execution gas held under the state gas meter fit a word.

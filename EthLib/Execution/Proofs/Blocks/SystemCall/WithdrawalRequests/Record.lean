@@ -10,9 +10,9 @@ The system call of the withdrawal request contract writes a record of 76 bytes p
 
 The record is three words of memory, then eight single bytes in reverse order.
 
-The lemma here gives what memory holds after the three words.
+The proofs relate memory to the stored words and the record to the original calldata.
 
-It does not read the bytecode of the contract.
+They do not run the bytecode of the contract.
 -/
 
 @[expose] public section
@@ -55,5 +55,35 @@ theorem holds_head
   -- The mask keeps the 16 bytes that the record takes from the third word.
   rw [← extract_wordBytes_and v₂]
   exact holds_recordHead hpre hoff hM₁ hM₂ hM₃ h₁ h₂ h₃
+
+/-- The bytes for the system call, with the amount in the reverse of its calldata order.
+
+The [EIP-7002 bytecode][source] stores the input unchanged and reverses the amount on output.
+
+[source]: https://eips.ethereum.org/EIPS/eip-7002#bytecode -/
+def requestBytes (caller : EthLib.Base.Address) (input : ByteArray) : ByteArray :=
+  -- The caller occupies 20 bytes.
+  (wordBytes caller.toU256).extract 12 32 ++
+    -- The validator public key occupies the first 48 bytes of the input.
+    input.extract 0 48 ++
+    -- The eight bytes of the amount come out little-endian.
+    ⟨(input.extract 48 56).data.reverse⟩
+
+/-- The two input words supply the key and the reversed amount, without the trailing padding. -/
+theorem requestBytes_eq {input : ByteArray} (caller : EthLib.Base.Address)
+    (hsize : input.size = 56) :
+    requestBytes caller input =
+      (wordBytes caller.toU256).extract 12 32 ++ wordBytes (loadWord input 0 32) ++
+        (wordBytes (loadWord input 32 32)).extract 0 16 ++
+        ⟨((wordBytes (loadWord input 32 32)).extract 16 24).data.reverse⟩ := by
+  -- The last word contains 24 input bytes followed by eight zero bytes.
+  have h := extract_wordBytes_loadWord (data := input) (s := 32) (n := 24)
+    (by decide) (by omega)
+  have ha := congrArg (fun b => b.extract 16 24) h
+  simp only [ByteArray.extract_extract, Nat.zero_add, Nat.reduceAdd, Nat.min_self] at ha
+  rw [ha, requestBytes, wordBytes_loadWord_of_le (by omega),
+    extract_wordBytes_loadWord (by decide) (by omega),
+    ByteArray.extract_eq_extract_append_extract (a := input) (i := 0) (k := 48) 32
+      (by decide) (by decide), ← ByteArray.append_assoc (b := input.extract 0 32)]
 
 end EthLib.Execution.Blocks.WithdrawalRequests

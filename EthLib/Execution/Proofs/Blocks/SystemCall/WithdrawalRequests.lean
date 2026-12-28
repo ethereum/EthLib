@@ -750,6 +750,64 @@ theorem systemCall_dequeue
     (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
     hcode hbounded
 
+/-! ## First-in, first-out delivery across blocks -/
+
+private theorem reads_record : ReadsRecord SLOTS_PER_REQUEST record := by
+  intro r s i h
+  have h0 := h 0 (by decide)
+  have h1 := h 1 (by decide)
+  have h2 := h 2 (by decide)
+  simp only [firstSlot, SLOTS_PER_REQUEST, BitVec.ofNat_add, BitVec.ofNat_mul,
+    BitVec.add_zero] at h0 h1 h2
+  simp only [record, BitVec.mul_comm (3 : U256)]
+  erw [h0, h1, h2]
+  rfl
+
+/-- At the old tail, the new record holds the caller, key and little-endian amount. -/
+theorem record_afterAdd (caller : Address) {input : ByteArray} {read : U256 → U256}
+    -- The input has the required size.
+    (hsize : input.size = 56)
+    -- The new record fits below the end of storage.
+    (hfit : firstSlot SLOTS_PER_REQUEST (read 3).toNat + SLOTS_PER_REQUEST ≤ 2 ^ 256) :
+    -- The record comes entirely from this call, including after a drain.
+    record (afterAdd SLOTS_PER_REQUEST (requestWords caller input) read) (read 3) =
+      requestBytes caller input := by
+  have word (j : Nat) (hj : j < SLOTS_PER_REQUEST) :=
+    afterAdd_word (width := SLOTS_PER_REQUEST) (words := requestWords caller input)
+      (j := j) rfl hfit hj
+  have h0 := word 0 (by decide)
+  have h1 := word 1 (by decide)
+  have h2 := word 2 (by decide)
+  simp only [SLOTS_PER_REQUEST, BitVec.add_zero] at h0 h1 h2
+  simp only [record, BitVec.mul_comm (3 : U256)]
+  erw [h0, h1, h2]
+  exact (requestBytes_eq caller hsize).symm
+
+private theorem queueRules :
+    WITHDRAWAL_REQUEST.QueueRules SLOTS_PER_REQUEST requestWords requestBytes where
+  positive := by decide
+  length := fun _ _ => rfl
+  reads := reads_record
+  fresh := fun caller _ _ => record_afterAdd caller
+  add := by
+    intro fork msg state steps ss paid
+    -- The paid branch of the frame rule gives the storage writes.
+    refine (spec_add (substate := ss) (returnData := .empty)
+      (Nat.le_trans (by decide) paid.active) paid.caller paid.writable paid.account
+      paid.size paid.fits paid.gas).consequence (fun _ h => h) ?_
+    intro evm h
+    have hp : pays (storageOf state msg.currentTarget) msg.value = true := paid.pays
+    rw [ite_eq_left hp] at h
+    exact h.2.2.1
+  system := systemCall_dequeue
+
+/-- Each system call returns up to 16 withdrawals in order and keeps the rest. -/
+theorem fifo {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+    (run : WITHDRAWAL_REQUEST.Run SLOTS_PER_REQUEST initial events returns final) :
+    (returns, pending record final) =
+      delivery MAX_WITHDRAWAL_REQUESTS_PER_BLOCK requestBytes (pending record initial) events :=
+  run.fifo queueRules
+
 /-- Empty withdrawal request code rejects the request phase of a block from Pectra.
 
 Reading the requests then fails with the empty-contract error.
