@@ -15,12 +15,7 @@ Not yet released.
   It assumes a positive slot duration, and that every honest node starts from one anchor with no honest validator slashed.
   The proposer half also assumes `HonestProposesOnce` (new, same file): an honest validator proposes at most one block in every slot.
   It also assumes `UnforgedSlashingHeaders` (new, same file): the adversary forges no header of an honest proposer.
-  It also assumes `UnforgedSlashingHeaders` (same file): the adversary forges no header of an honest proposer.
-  `Execution.honestCountedStatesUnslashed` and `Execution.checkpointState_unslashed_honest` (new, same file) derive `HonestCountedStatesUnslashed` for every horizon and the same bound for checkpoint states.
-  They assume that every honest node starts from one anchor with no honest validator slashed.
-  The proposer half also assumes `HonestProposesOnce` and `UnforgedSlashingHeaders` (new, same file): an honest validator proposes at most one block in every slot, and the adversary forges no header of an honest proposer.
-  They assume every honest node starts from one anchor with no honest validator slashed.
-  They also assume honest validators send at most one block per slot and honest block headers cannot be forged.
+
 - In Lean, the bounds of a fast confirmation count hold exactly when two stake tests pass, at any head ([#7515](https://github.com/ethereum/EthLib/pull/7515)).
   `TargetCountBounds.iff_of_pulledUpHeadState` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCountStaleHead.lean`) sums the head's suffix committees and the activation deficit for the honest test.
   `activationDeficit_eq_sdiff_of_pulledUpHeadState` (new, same file) shows that the active validators of the pulled-up state with no activation epoch in the head state are those not active there.
