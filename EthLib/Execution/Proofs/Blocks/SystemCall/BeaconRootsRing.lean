@@ -9,9 +9,11 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 The contract writes timestamps and roots only to its first 16382 slots, so every other slot stays 0.
 
-Each call that runs its code keeps that, whoever calls it and whatever its gas.
+Calls that run this code keep that bound, including calls in frame transactions at Hegotá.
 
-So every state that a chain reaches from Cancun to before Hegotá keeps it.
+The chain must start with this code and storage that meets the bound.
+
+Each block must satisfy the code collision hypotheses, including those for indicators from Hegotá.
 
 Source: [EIP-4788][eip-4788-contract].
 
@@ -121,19 +123,47 @@ private theorem hoare_frame
     exact Triple.consequence (specG_reads hfork hcaller (by omega) hpure) (fun _ h => h)
       fun _ h => .inl ⟨h.1, goodAt_of_readsAs good h.2⟩
 
+/-- From Shapella, each call under any lawful gas meter keeps both rings. -/
+theorem framesKeepCode_of_shapella_le {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    (hfork : .shapella ≤ fork) :
+    FramesKeepCode BEACON_ROOTS_ADDRESS CODE fork Meter TwoRing := by
+  intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
+  exact runFrame_of_hoareG_of_gasMonoCode (B := 50000 * storageGasScale fork)
+    (Q := GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing) within gasMonoCode_CODE hcode
+    (fun _ hg => hoare_frame hfork good hat hg) hrun herr
+
 /-- From Shapella to before Hegotá, each call that runs the code keeps the two rings. -/
 theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (hfork : .shapella ≤ fork) (early : fork < .hegota) :
-    FramesKeepCode BEACON_ROOTS_ADDRESS CODE fork Meter TwoRing := by
-  intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
-  refine (runFrame_of_hoareG (B := 50000 * storageGasScale fork)
-    (Q := fun t _ _ => GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing t)
-    early within supportedCode_CODE hcode ?_ hrun herr).2
-  intro g hg
-  refine Triple.consequence (hoare_frame hfork good hat hg) (fun _ h => h) ?_
-  rintro z (⟨stopped, kept⟩ | stuck)
-  · exact .inl ⟨stopped, fun _ => kept⟩
-  · exact .inr stuck
+    FramesKeepCode BEACON_ROOTS_ADDRESS CODE fork Meter TwoRing :=
+  -- Keep the named arguments for callers of the result before Hegotá.
+  have _ := early
+  framesKeepCode_of_shapella_le hfork
+
+/-- From Cancun, both rings hold along the chain, including blocks with frame transactions. -/
+theorem twoRing_of_reaches_of_apart {chain chain' : BlockChain}
+    {allowed : BlockChain → (fork : Fork) → Block fork Transactions.Transaction → Prop}
+    -- The chain reaches its final state through blocks that meet the given conditions.
+    (reaches : chain.Reaches allowed chain')
+    -- Each block runs at Cancun or later.
+    (hforks : ∀ c f b, allowed c f b → .dencun ≤ f)
+    -- No block outputs or sets another code with the hash of the contract code.
+    (apart : ∀ c f b, allowed c f b → BlockApart CODE c b)
+    -- From Hegotá, no delegation indicator of EIP-7851 collides with the contract code.
+    (indicators : ∀ c f b, allowed c f b → .hegota ≤ f → IndicatorsApartFrom CODE)
+    -- The contract starts with its code and both rings.
+    (start : GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing
+      (.ofBlock { preState := chain.state, accountWrites := ∅, storageWrites := ∅,
+                  codeWrites := ∅, storageClears := ∅ })) :
+    -- The contract still holds its code and both rings.
+    GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing
+      (.ofBlock { preState := chain'.state, accountWrites := ∅, storageWrites := ∅,
+                  codeWrites := ∅, storageClears := ∅ }) :=
+  reaches.goodAt codeHyp_CODE hforks
+    (fun c f b h _ => framesKeepCode_of_shapella_le (Nat.le_trans (by decide) (hforks c f b h)))
+    (fun _ _ _ _ hg => framesKeepCode_of_shapella_le (Nat.le_trans (by decide) hg))
+    (fun _ _ _ _ hh _ => framesKeepCode_of_shapella_le (Nat.le_trans (by decide) hh))
+    apart indicators start
 
 /-- From Cancun to before Hegotá, the two rings hold in every state that a chain reaches.
 
@@ -160,11 +190,7 @@ theorem twoRing_of_reaches {chain chain' : BlockChain}
           storageWrites := ∅
           codeWrites := ∅
           storageClears := ∅ }) :=
-  reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
-    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) h.1) h.2.1)
-    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) h.1) h.2.1)
-    (fun _ _ _ h hg _ => absurd h.2.1 (Nat.not_lt.mpr hg))
-    (fun _ _ _ h => h.2.2)
+  twoRing_of_reaches_of_apart reaches (fun _ _ _ h => h.1) (fun _ _ _ h => h.2.2)
     (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) start
 
 end EthLib.Execution.Blocks.BeaconRoots
