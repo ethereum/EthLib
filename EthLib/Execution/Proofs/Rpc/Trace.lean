@@ -16,6 +16,8 @@ A transaction or a block has a trace whenever it runs, at every fork.
 An entry holds storage only at an SLOAD or SSTORE that runs, and a failed step changes no slot.
 
 Each entry has a depth from 1 to 1025, since no frame is deeper than the limit.
+
+A step limit keeps the first entries of the trace with no limit.
 -/
 
 @[expose] public section
@@ -352,6 +354,120 @@ theorem traceRun_count {fork : Fork} (config : TraceConfig) (unbounded : config.
       simp [Tracer.observe, Tracer.record, countSteps, unbounded, empty]
   · rfl
 
+/-- Below the limit, a step changes the logger as it would with no limit. -/
+private theorem record_limit_of_lt {fork : Fork} {Meter : Type} [GasMeter Meter]
+    (config : TraceConfig) (limit : Nat) (evm : Evm fork Meter)
+    (result : Except EvmError (StepResult fork Meter)) (tracer : Tracer)
+    (below : tracer.logs.size < limit) :
+    Tracer.record { config with limit } evm result tracer =
+      Tracer.record { config with limit := 0 } evm result tracer := by
+  unfold Tracer.record
+  have h : ¬ (limit ≠ 0 ∧ limit ≤ tracer.logs.size) := fun h => by omega
+  simp only [h, ne_eq, not_true_eq_false, false_and, or_false]
+
+/-- The invariant of the pair of loggers: the limited one keeps the first entries. -/
+private def LimitPair (limit : Nat) (p : Tracer × Tracer) : Prop :=
+  p.1.logs.size ≤ limit ∧ p.1.logs.toList = p.2.logs.toList.take limit ∧
+    (p.1.logs.size < limit → p.1 = p.2)
+
+/-- A step keeps the invariant of the pair of loggers. -/
+private theorem limitPair_record {fork : Fork} {Meter : Type} [GasMeter Meter]
+    (config : TraceConfig) {limit : Nat} (positive : 0 < limit) (evm : Evm fork Meter)
+    (result : Except EvmError (StepResult fork Meter)) (p : Tracer × Tracer)
+    (h : LimitPair limit p) :
+    LimitPair limit (Tracer.record { config with limit } evm result p.1,
+      Tracer.record { config with limit := 0 } evm result p.2) := by
+  obtain ⟨hle, htake, heq⟩ := h
+  obtain ⟨a, b⟩ := p
+  dsimp only at *
+  by_cases empty : evm.code.size = 0
+  · have e1 : Tracer.record { config with limit } evm result a = a := by
+      unfold Tracer.record; simp [empty]
+    have e2 : Tracer.record { config with limit := 0 } evm result b = b := by
+      unfold Tracer.record; simp [empty]
+    rw [e1, e2]
+    exact ⟨hle, htake, heq⟩
+  by_cases below : a.logs.size < limit
+  · obtain rfl := heq below
+    rw [record_limit_of_lt config limit evm result a below]
+    have hs : (Tracer.record { config with limit := 0 } evm result a).logs.size ≤ limit := by
+      unfold Tracer.record
+      simp only [empty, false_or, ne_eq, not_true_eq_false, false_and, ite_false, Array.size_push]
+      omega
+    refine ⟨hs, ?_, fun _ => rfl⟩
+    exact (List.take_of_length_le (by simpa using hs)).symm
+  · have hfull : a.logs.size = limit := by omega
+    have e1 : Tracer.record { config with limit } evm result a = a := by
+      unfold Tracer.record; simp [hfull, Nat.pos_iff_ne_zero.mp positive]
+    have e2 : (Tracer.record { config with limit := 0 } evm result b).logs.toList.take limit =
+        b.logs.toList.take limit := by
+      unfold Tracer.record
+      simp only [empty, false_or, ne_eq, not_true_eq_false, false_and, ite_false]
+      rw [Array.toList_push, List.take_append_of_le_length]
+      have hlen : (b.logs.toList.take limit).length = limit := by
+        rw [← htake]; simpa using hfull
+      simp only [List.length_take, Array.length_toList] at hlen ⊢
+      omega
+    rw [e1]
+    exact ⟨hle, by rw [e2]; exact htake, fun h => absurd h below⟩
+
+/-- A positive step limit keeps the first entries of the trace with no limit, and the run goes on.
+
+The [opcode tracer schema][src] says: "The limit counts StructLog entries."
+
+At the limit, "execution continues but no further StructLog entries are recorded."
+
+[src]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L93-L100 -/
+theorem traceRun_limit {fork : Fork} (config : TraceConfig) {limit : Nat}
+    -- The limit records at least one entry; a limit of 0 sets no bound.
+    (positive : 0 < limit)
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules) :
+    -- With the limit, the run gives the output and the first `limit` entries of the unbounded run.
+    --
+    -- It fails with the same error when that run fails.
+    (fun p => (p.1, p.2.logs)) <$>
+        traceRun { config with limit } env block included tx precompiles lifted =
+      (fun p => (p.1, p.2.logs.take limit)) <$>
+        traceRun { config with limit := 0 } env block included tx precompiles lifted := by
+  -- Run the two loggers together from empty loggers, and project onto each.
+  have h1 := processTransactionWith_map (σ := Tracer × Tracer) Prod.fst
+    (fun event p => (Tracer.observe { config with limit } event p.1,
+      Tracer.observe { config with limit := 0 } event p.2))
+    (fun event => Tracer.observe { config with limit } event) (fun _ _ => rfl)
+    (fun refund p => (Tracer.authorize refund p.1, Tracer.authorize refund p.2))
+    Tracer.authorize (fun _ _ => rfl) env block included tx precompiles lifted ({}, {})
+  have h2 := processTransactionWith_map (σ := Tracer × Tracer) Prod.snd
+    (fun event p => (Tracer.observe { config with limit } event p.1,
+      Tracer.observe { config with limit := 0 } event p.2))
+    (fun event => Tracer.observe { config with limit := 0 } event) (fun _ _ => rfl)
+    (fun refund p => (Tracer.authorize refund p.1, Tracer.authorize refund p.2))
+    Tracer.authorize (fun _ _ => rfl) env block included tx precompiles lifted ({}, {})
+  unfold traceRun
+  dsimp only [StateT.run] at h1 h2 ⊢
+  rw [← h1, ← h2]
+  generalize hP : processTransactionWith (M := StateT (Tracer × Tracer) (Except EvmError))
+    (fun event => modify fun p => (Tracer.observe { config with limit } event p.1,
+      Tracer.observe { config with limit := 0 } event p.2)) env block included tx precompiles
+    lifted (fun refund => modify fun p => (Tracer.authorize refund p.1,
+      Tracer.authorize refund p.2)) ({}, {}) = P
+  cases P with
+  | error e => rfl
+  | ok r =>
+    obtain ⟨out, a, b⟩ := r
+    have inv := processTransactionWith_inv_of_depth_le (LimitPair limit)
+      (fun event p => (Tracer.observe { config with limit } event p.1,
+        Tracer.observe { config with limit := 0 } event p.2))
+      (fun evm result s _ h => limitPair_record config positive evm result s h)
+      (fun _ s h => h) env block included tx precompiles lifted
+      (fun refund p => (Tracer.authorize refund p.1, Tracer.authorize refund p.2))
+      (fun _ s h => ⟨h.1, h.2.1, fun lt => by rw [h.2.2 lt]⟩)
+      (s := ({}, {})) ⟨by simp, by simp, fun _ => rfl⟩ hP
+    obtain ⟨-, htake, -⟩ := inv
+    have : a.logs = (b.logs.take limit) := by
+      apply Array.ext'
+      simpa using htake
+    simp [Functor.map, Except.map, this]
 
 /-- A step that touches a slot is an SLOAD or SSTORE that runs without an error. -/
 theorem touchedSlot_isSome {fork : Fork} {Meter : Type} [GasMeter Meter] {op : Option Op}
