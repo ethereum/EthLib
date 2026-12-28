@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the trace of a call or a creation replays each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
+  `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
+  `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove that each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it unless it fails.
 - In Lean, every observed `processMessage` trace determines every `TLOAD` result and the final transient storage word across nested calls and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `processMessage_transientStorage_replay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) proves that only a matching `TSTORE` updates the tracked word, a matching `TLOAD` reads it, and failed child frames restore the saved word on rollback.
 - In Lean, no honest validator is marked slashed in a counted state of an honest node of the fork choice model ([#7513](https://github.com/ethereum/EthLib/pull/7513)).
