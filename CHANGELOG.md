@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, a complete snap/2 download gives the state root in the last header unless a hash collides.
+- In Lean, from Glamsterdam, a complete snap/2 download gives the state root in the last header unless a hash collides ([#7503](https://github.com/ethereum/EthLib/pull/7503)).
   `stateRoot_snapSync_of_rangeDownload` (new, `Execution/Proofs/Network/SnapDownload.lean`) takes the conditions of `agreesOn_snapSync_of_rangeDownload`.
   The pivot must move at least once, and the downloads must cover every account held by the node or the last pivot.
   At each account of the last pivot, they must cover every slot with a nonzero word in either state.
