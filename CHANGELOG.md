@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the two bounds on the weight of a builder payment now share one proof of how advancing a slot affects the payment and the participation flags of its epoch.
+  This saves 108 lines in `Consensus/Proofs/PaymentWeight.lean`.
+  No public statement changes.
 - In Lean, a caller of the forms of accountable safety over two runs can take the inherited bound as zero when no exit already assigned at `x` falls in the epochs that bound counts ([#6869](https://github.com/ethereum/EthLib/pull/6869), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `RunWindowChurnBounds.toRunWindowQueueBounds` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives that zero bound, with at least two slots per epoch.
   It asks that each exit already assigned at `x` falls at or before `lo` or after `hi + 1`.
