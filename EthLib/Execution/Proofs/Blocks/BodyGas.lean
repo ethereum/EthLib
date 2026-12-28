@@ -14,7 +14,7 @@ So at every fork, each gas count of the body is within its bound.
 
 A block that passes its transition records its gas in 64 bits.
 
-Before Fusaka the proof assumes a bound on the gas limit of the parent, and from Fusaka none.
+Before Fusaka the proof assumes a bound on the gas limit of the block or parent, from Fusaka none.
 
 [EIP-4844][e4844] asks for the bound on the blob gas.
 
@@ -497,6 +497,40 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     have hReceipt := applyTransactions_cumulativeGasUsed_le_sum hTxs p hp
     omega
 
+/-- A block that passes its transition records its gas in 64 bits, at every fork, for any parent.
+
+Before Fusaka, that needs the gas limit of the block below `2^64`. -/
+theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State}
+    -- Before Fusaka, assume the gas limit of the block below `2^64`.
+    (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64)
+    -- The block passes its transition on the chain, with the post-state `post`.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- Each transaction of the block has a gas limit below `2^64`.
+    (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      -- The recent blocks of the chain give the block hashes `hashes`.
+      ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        -- The body of the block applies on the state of the chain, with the output `output`.
+        applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+          { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
+            storageClears := ∅ } = .ok output ∧
+        -- Each receipt of that output has a cumulative gas below `2^64`.
+        ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
+  by_cases early : fork < .fusaka
+  · -- Before Fusaka, each gas limit and each cumulative gas is at most the gas limit of the block.
+    have hlt : fork < .glamsterdam := Nat.lt_of_lt_of_le early (by decide)
+    obtain ⟨run, -⟩ := stateTransition_steps h
+    obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
+    obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
+    refine ⟨fun tx htx =>
+      Nat.lt_of_le_of_lt (applyTransactions_txGas_le hTxs tx htx) (hGas early),
+      hashes, run.body.output, hHashes, hApply, fun p hp => ?_⟩
+    rw [hReceipts] at hp
+    exact Nat.lt_of_le_of_lt (applyTransactions_cumulativeGasUsed_le_of_lt hlt hTxs p hp)
+      (hGas early)
+  · -- From Fusaka, the caps on the transactions bound both, for a block of any gas limit.
+    exact stateTransition_gas_lt_of_fusaka (Nat.not_lt.mp early) h
+
 /-- A block that passes its transition records its gas in 64 bits, at every fork. -/
 theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State}
@@ -515,10 +549,9 @@ theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transact
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         -- Each receipt of that output has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  -- Before Glamsterdam the bound of `2^63` on the parent suffices, and from Fusaka none.
-  by_cases hlt : fork < .glamsterdam
-  · exact stateTransition_gas_lt_of_lt hlt h fun parent hLast =>
-      Nat.lt_trans (hParent parent hLast) (by decide)
-  · exact stateTransition_gas_lt_of_fusaka (Nat.le_trans (by decide) (Nat.le_of_not_lt hlt)) h
+  -- The gas limit rule keeps the gas limit of the block below `2^63`.
+  obtain ⟨parent, hLast, hRule⟩ := stateTransition_gasLimit_mul_lt h
+  have hBound := hParent parent hLast
+  exact stateTransition_gas_lt_of_gasLimit (fun _ => by omega) h
 
 end EthLib.Execution.Blocks

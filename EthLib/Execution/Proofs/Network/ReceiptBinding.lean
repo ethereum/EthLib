@@ -462,26 +462,16 @@ private theorem cumulativeGasUsed_lt_of_stateTransitionWith {chain : BlockChain}
       ∀ p ∈ result.output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
   obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
   obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp bodyOk
-  obtain ⟨_, _, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
-  by_cases early : fork < .fusaka
-  · -- Before Fusaka, each gas limit and each cumulative gas is at most the gas limit of the block.
-    have hlt : fork < .glamsterdam := Nat.lt_of_lt_of_le early (by decide)
-    refine ⟨fun tx htx => Nat.lt_of_le_of_lt (applyTransactions_txGas_le hTxs tx htx)
-      (hGas early), fun p hp => ?_⟩
-    rw [hReceipts] at hp
-    exact Nat.lt_of_le_of_lt (applyTransactions_cumulativeGasUsed_le_of_lt hlt hTxs p hp)
-      (hGas early)
-  · -- From Fusaka, the caps on the transactions bound both, for a block of any gas limit.
-    have hpost : stateTransition chain block checkSeal = .ok result.postState := by
-      rw [stateTransition, checked]
-      rfl
-    obtain ⟨hgas, hashes', output, hHashes', hApply', hcum⟩ :=
-      stateTransition_gas_lt_of_fusaka (Nat.not_lt.mp early) hpost
-    rw [hHashes] at hHashes'
-    cases hHashes'
-    rw [hApply] at hApply'
-    cases hApply'
-    exact ⟨hgas, hcum⟩
+  have hpost : stateTransition chain block checkSeal = .ok result.postState := by
+    rw [stateTransition, checked]
+    rfl
+  obtain ⟨hgas, hashes', output, hHashes', hApply', hcum⟩ :=
+    stateTransition_gas_lt_of_gasLimit hGas hpost
+  rw [hHashes] at hHashes'
+  cases hHashes'
+  rw [hApply] at hApply'
+  cases hApply'
+  exact ⟨hgas, hcum⟩
 
 /-- Each receipt of a block that passes its transition has a wire form within EIP-7975's bound. -/
 theorem WireReceipt.encode_size_le_of_stateTransitionWith {chain : BlockChain}

@@ -3741,10 +3741,12 @@ From Fusaka the inclusion check also keeps each gas limit at most `2^32 - 1`, an
 A block from Fusaka that passes its checks holds fewer than `2^32 - 1` transactions (`length_transactions_lt_of_checkBlock`, `Execution/Proofs/Blocks/Transition.lean`).
 So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, below `2^64`.
 `stateTransition_gas_lt_of_fusaka` derives both bounds for a block that passes its transition, at every fork from Fusaka that the transition runs.
+`stateTransition_gas_lt_of_gasLimit` derives both bounds at every fork, for a parent of any gas limit.
+Before Fusaka it needs the gas limit of the block itself below `2^64`, and from Fusaka it reads them from `stateTransition_gas_lt_of_fusaka`.
 `stateTransition_gas_lt` derives both bounds at every fork, for a parent below `2^62` as the rule reads it.
-It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `stateTransition_gas_lt_of_fusaka` from Fusaka.
-For a block before Fusaka the bound on the parent stays a hypothesis.
-No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
+The gas limit rule then keeps the gas limit of the block below `2^63`, so `stateTransition_gas_lt` reads both bounds from `stateTransition_gas_lt_of_gasLimit`.
+Before Fusaka, a bound stays a hypothesis: on the parent (`stateTransition_gas_lt_of_lt`, `stateTransition_gas_lt`) or on the block itself (`stateTransition_gas_lt_of_gasLimit`).
+No theorem gives both bounds for such a block whose own gas limit is `2^64` or more.
 
 ### Transfer logs and balances
 
