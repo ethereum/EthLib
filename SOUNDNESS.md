@@ -12450,6 +12450,7 @@ A path names a state, a block or a validator by an identifier (`Consensus/Beacon
 `parseStateId_error_code`, `parseBlockId_error_code` and `parseValidatorId_error_code` show that a text that is no identifier gets code 400.
 `resolveBlockId_head` shows that the head of the API is the head of the fork choice, `getHead`.
 `resolveBlockId_slot` shows that a slot names a known block at that slot, the ancestor of that head at the slot.
+`resolveBlockId_slot_of_parent` shows that, from the parent of a canonical block that the store holds to the block, the two end slots name those blocks and every slot between them names none.
 `isFinalizedRoot_of_slot_le` shows that a block of the chain of a head, at or below the finalized block of that chain, is reported finalized.
 `parseUInt64_print_of_some` shows that a slot or an index reads only from its plain decimal text, so a sign or a leading zero is refused.
 A state root names the state after the block whose `state_root` field it is.

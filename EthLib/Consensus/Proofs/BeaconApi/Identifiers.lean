@@ -16,6 +16,8 @@ The head that the API names is the head of the fork choice.
 
 A slot names the block at that slot on the chain of the head.
 
+A slot with no block on that chain names none.
+
 On a chain that holds the finalized block, every block at or below it counts as finalized.
 -/
 
@@ -172,6 +174,37 @@ theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot 
         · simp [hh, ha, hb, hs, Except.toOption] at resolved
           exact ⟨head, node, block, rfl, ha, resolved, resolved ▸ hb, hs⟩
         · simp [hh, ha, hb, hs, Except.toOption] at resolved
+
+/-- From the parent of a canonical block to the block, a slot names one of the two or none. -/
+theorem resolveBlockId_slot_of_parent {config : Config} {store : Store preset fork}
+    {root : Root} {block parent : BeaconBlock preset fork} {slot : Slot}
+    -- The slot of `block` names `root` on the chain of the head.
+    (canonical : resolveBlockId config store (.slot block.slot) = some root)
+    -- The store holds `block` at `root`.
+    (childHeld : store.blocks[root]? = some block)
+    -- The store holds `parent` at the parent root of `block`.
+    (parentHeld : store.blocks[block.parentRoot]? = some parent)
+    -- The queried slot lies between `parent` and `block`.
+    (afterParent : parent.slot ≤ slot) (beforeChild : slot ≤ block.slot) :
+    -- The slot names `root`, the parent root, or none: no block of the chain lies between them.
+    resolveBlockId config store (.slot slot) =
+      if slot = block.slot then some root
+      else if slot = parent.slot then some block.parentRoot else none := by
+  by_cases childSlot : slot = block.slot
+  · subst slot
+    simp [canonical]
+  obtain ⟨head, child, _, headOk, childOnChain, rfl, -, -⟩ := resolveBlockId_slot canonical
+  have below : slot < block.slot := UInt64.lt_of_le_of_ne beforeChild childSlot
+  simp only [resolveBlockId, headRoot, headOk, Except.toOption, Option.map_some,
+    Option.bind_some, blockAtSlot]
+  rw [Store.getAncestor_trans beforeChild childOnChain,
+    Store.getAncestor_step childHeld (UInt64.not_le.mpr below) parentHeld
+      (UInt64.lt_of_le_of_lt afterParent below),
+    Store.getAncestor_of_le parentHeld afterParent]
+  by_cases atParent : slot = parent.slot
+  · subst slot
+    simp [childSlot, parentHeld]
+  · simp [childSlot, atParent, Ne.symm atParent, parentHeld]
 
 /-- A state that an identifier names is one that the store keeps, under the root of its block. -/
 theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fork}
