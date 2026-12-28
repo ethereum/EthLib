@@ -63,6 +63,53 @@ private theorem mapM_fullAccount {ε : Type}
     · simp [hkey, hfull]
     · simp [hkey, hfind key]
 
+/-- Each accepted account has its full form, and the trie check uses exactly those values. -/
+theorem verifyRange_of_verifyAccountRange
+    -- A checked reply other than the empty reply.
+    {root' start : Hash32} {accounts : List (RangeEntry Item)} {proof : List ByteArray}
+    {answer : RangeAnswer}
+    -- The reply passed its check against the state root.
+    (hverify : verifyAccountRange root' start accounts proof = .ok answer)
+    -- The peer supplied state or a proof.
+    (hstate : answer ≠ .noState) :
+    -- The trie check accepts the full entries and gives the same answer.
+    ∃ entries more, verifyRange keccak256 root' start entries proof = .ok more ∧
+      RangeAnswer.ofMore more = answer ∧
+      -- The check keeps all hashes in order.
+      entries.map Prod.fst = accounts.map RangeEntry.hash ∧
+      -- Each slim body expands to a full account.
+      (∀ account ∈ accounts, ∃ value, fullAccount account.data = some value) ∧
+      -- These are the exact entries for the collision search.
+      entries = accounts.filterMap (fun account =>
+        (fullAccount account.data).map fun value => (account.hash, value)) ∧
+      -- The lookup at each hash gives that full form.
+      ∀ key, (entries.find? fun entry => entry.1 = key).map Prod.snd =
+        ((accounts.find? fun account => account.hash = key).bind fun account =>
+          fullAccount account.data) := by
+  unfold verifyAccountRange at hverify
+  by_cases hempty : (accounts.isEmpty && proof.isEmpty) = true
+  · -- The empty reply is excluded.
+    simp only [hempty, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hverify
+    exact absurd hverify.symm hstate
+  · simp only [hempty, Bool.false_eq_true, ↓reduceIte] at hverify
+    obtain ⟨entries, hmap, hrest⟩ := bind_ok_iff.mp hverify
+    obtain ⟨more, hmore, hanswer⟩ := bind_ok_iff.mp hrest
+    rw [mapError_ok_iff] at hmore
+    simp only [pure, Except.pure, Except.ok.injEq] at hanswer
+    -- Each account converts to its hash and its full form.
+    obtain ⟨hentries, hhashes, hfind⟩ := mapM_fullAccount (fun account entry hentry => by
+      split at hentry
+      · rename_i value hfull
+        simp only [pure, Except.pure, Except.ok.injEq] at hentry
+        exact ⟨by rw [hfull, ← hentry], by rw [← hentry]⟩
+      · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hentry) hmap
+    refine ⟨entries, more, hmore, hanswer, hhashes, ?_, hentries, hfind⟩
+    intro account member
+    obtain ⟨_, -, converted⟩ := exists_mem_of_mapM_ok hmap member
+    split at converted
+    · exact ⟨_, by assumption⟩
+    · cases converted
+
 /-- Soundness of an AccountRange answer that is not the empty reply.
 
 It gives each account hash between its ends the full account of the state trie with that hash. -/
@@ -94,49 +141,26 @@ theorem verifyAccountRange_sound {data : List (ByteArray × ByteArray)} {root' s
       -- Or the state trie has two keys with one hash, which the key search returns.
       ∃ pair, findPathCollision keccak256 ⟨true, data⟩ = some pair ∧
         IsCollision keccak256 pair := by
-  unfold verifyAccountRange at hverify
-  by_cases hempty : (accounts.isEmpty && proof.isEmpty) = true
-  · -- The empty reply is excluded.
-    simp only [hempty, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hverify
-    exact absurd hverify.symm hstate
-  · simp only [hempty, Bool.false_eq_true, ↓reduceIte] at hverify
-    obtain ⟨entries, hmap, hrest⟩ := bind_ok_iff.mp hverify
-    obtain ⟨more, hmore, hanswer⟩ := bind_ok_iff.mp hrest
-    rw [mapError_ok_iff] at hmore
-    simp only [pure, Except.pure, Except.ok.injEq] at hanswer
-    -- Each account converts to its hash and its full form.
-    obtain ⟨hentries, hhashes, hfind⟩ := mapM_fullAccount (fun account entry hentry => by
-      split at hentry
-      · rename_i value hfull
-        simp only [pure, Except.pure, Except.ok.injEq] at hentry
-        exact ⟨by rw [hfull, ← hentry], by rw [← hentry]⟩
-      · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hentry) hmap
-    have hlast' : more = false ∨ entries.getLast?.all fun last =>
-        bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩ := by
-      rcases hlast with hend | hall
-      · subst hend
-        cases more
-        · exact .inl rfl
-        · simp [RangeAnswer.ofMore] at hanswer
-      · refine .inr ?_
-        have hget := congrArg List.getLast? hhashes
-        rw [List.getLast?_map, List.getLast?_map] at hget
-        cases hentry : entries.getLast? with
-        | none => rfl
-        | some last =>
-          cases haccount : accounts.getLast? with
-          | none =>
-            rw [hentry, haccount] at hget
-            cases hget
-          | some account =>
-            rw [hentry, haccount, Option.map_some, Option.map_some, Option.some.injEq] at hget
-            rw [haccount] at hall
-            simpa [hget] using hall
-    rcases verifyRange_sound_secured keccak256 hroot hkeys hmore key hstart hlast' with
-      hvalue | hfound | hfound
-    · exact .inl (by rw [← hfind key]; exact hvalue)
-    · exact .inr (.inl (by rw [← hentries]; exact hfound))
-    · exact .inr (.inr hfound)
+  obtain ⟨entries, more, hmore, hanswer, hhashes, -, hentries, hfind⟩ :=
+    verifyRange_of_verifyAccountRange hverify hstate
+  have hlast' : more = false ∨ entries.getLast?.all fun last =>
+      bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩ := by
+    rcases hlast with hend | hall
+    · subst hend
+      cases more
+      · exact .inl rfl
+      · simp [RangeAnswer.ofMore] at hanswer
+    · have hget := congrArg List.getLast? hhashes
+      rw [List.getLast?_map, List.getLast?_map] at hget
+      refine .inr ?_
+      rw [← Option.all_map (f := Prod.fst) (p := fun hash : Hash32 =>
+        decide (bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨hash.toArray⟩)), hget]
+      simpa [Option.all_map, Function.comp_def] using hall
+  rcases verifyRange_sound_secured keccak256 hroot hkeys hmore key hstart hlast' with
+    hvalue | hfound | hfound
+  · exact .inl (by rw [← hfind key]; exact hvalue)
+  · exact .inr (.inl (by rw [← hentries]; exact hfound))
+  · exact .inr (.inr hfound)
 
 /-- A range checked with no proof shows that no key follows it. -/
 private theorem verifyRange_nil {hash : ByteArray → Hash32} {root start : Hash32}
@@ -154,6 +178,76 @@ private theorem exists_ok_of_discard {ε α : Type} {x : Except ε α}
   cases x
   · simp [discard, Functor.mapConst, Except.map] at h
   · exact ⟨_, rfl⟩
+
+/-- The trie check at a returned position uses the proof only at the last range. -/
+theorem verifyRange_of_verifyStorageRanges
+    -- A checked reply other than the empty reply.
+    {roots : List Hash32} {start : Hash32}
+    {slots ranges : List (List (RangeEntry ByteArray))} {proof : List ByteArray}
+    {answer : RangeAnswer}
+    -- The reply passed its check against the requested roots.
+    (hverify : verifyStorageRanges roots start slots proof = .ok answer)
+    -- The peer supplied ranges or a proof.
+    (hstate : answer ≠ .noState)
+    -- A proof alone gives one empty range.
+    (hranges : ranges = if slots.isEmpty then [[]] else slots)
+    -- The range and its root are at the same position.
+    {index : Nat} {range : List (RangeEntry ByteArray)} {root' : Hash32}
+    -- The reply has a range at this position.
+    (hrange : ranges[index]? = some range)
+    -- The request has the corresponding root there.
+    (hrootIndex : roots[index]? = some root') :
+    -- The check uses the request's starting hash for a single account.
+    ∃ more, verifyRange keccak256 root'
+        (if roots.length = 1 then start else Vector.replicate 32 0)
+        (range.map fun slot => (slot.hash, slot.data))
+        (if index + 1 < ranges.length then [] else proof) = .ok more ∧
+      -- Each earlier range is whole and the last gives the answer.
+      (if index + 1 < ranges.length then roots.length ≠ 1 ∧ more = false
+       else RangeAnswer.ofMore more = answer) := by
+  unfold verifyStorageRanges at hverify
+  by_cases hempty : (slots.isEmpty && proof.isEmpty) = true
+  · -- The empty reply is excluded.
+    simp only [hempty, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hverify
+    exact absurd hverify.symm hstate
+  simp only [hempty, Bool.false_eq_true, ↓reduceIte, ← hranges] at hverify
+  by_cases hmany : roots.length < ranges.length
+  · simp [hmany, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw, bind,
+      Except.bind] at hverify
+  simp only [hmany, ↓reduceIte] at hverify
+  obtain ⟨⟨⟩, hloop, hfinal⟩ := bind_ok_iff.mp hverify
+  rw [forIn_unit_ok_iff (fun _ hstep => by
+    obtain ⟨_, -, hstep⟩ := bind_ok_iff.mp hstep
+    cases hstep)] at hloop
+  -- The range is the one of its account.
+  have hzip : (roots.zip ranges)[index]? = some (root', range) :=
+    List.getElem?_zip_eq_some.mpr ⟨hrootIndex, hrange⟩
+  have hindex : index < ranges.length := (List.getElem?_eq_some_iff.mp hrange).1
+  have hlength : (roots.zip ranges).length = ranges.length := by
+    rw [List.length_zip]
+    omega
+  by_cases hidx : index + 1 < ranges.length
+  · -- A range before the last is a whole trie, checked with no proof.
+    simp only [hidx, ↓reduceIte]
+    have hmem : (root', range) ∈ (roots.zip ranges).dropLast := by
+      refine List.mem_of_getElem? (show (roots.zip ranges).dropLast[index]? = _ from ?_)
+      rw [List.getElem?_dropLast, hlength]
+      simp only [show index < ranges.length - 1 by omega, ↓reduceIte]
+      exact hzip
+    obtain ⟨_, hdiscard, -⟩ := bind_ok_iff.mp (hloop _ hmem)
+    obtain ⟨more, hcheck⟩ := exists_ok_of_discard hdiscard
+    rw [mapError_ok_iff] at hcheck
+    exact ⟨more, hcheck, by omega, verifyRange_nil hcheck⟩
+  · -- The last range is checked with the proof.
+    have hget : (roots.zip ranges).getLast? = some (root', range) := by
+      rw [List.getLast?_eq_getElem?, hlength, show ranges.length - 1 = index by omega]
+      exact hzip
+    rw [hget] at hfinal
+    obtain ⟨more, hcheck, hanswer⟩ := bind_ok_iff.mp hfinal
+    rw [mapError_ok_iff] at hcheck
+    simp only [pure, Except.pure, Except.ok.injEq] at hanswer
+    simp only [hidx, ↓reduceIte]
+    exact ⟨more, hcheck, hanswer⟩
 
 /-- Soundness of one range of a StorageRanges answer that is not the empty reply.
 
@@ -201,91 +295,29 @@ theorem verifyStorageRanges_sound {roots : List Hash32} {start : Hash32}
       -- Or the storage trie has two keys with one hash, which the key search returns.
       ∃ pair, findPathCollision keccak256 ⟨true, data⟩ = some pair ∧
         IsCollision keccak256 pair := by
-  unfold verifyStorageRanges at hverify
-  by_cases hempty : (slots.isEmpty && proof.isEmpty) = true
-  · -- The empty reply is excluded.
-    simp only [hempty, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hverify
-    exact absurd hverify.symm hstate
-  simp only [hempty, Bool.false_eq_true, ↓reduceIte, ← hranges] at hverify
-  by_cases hmany : roots.length < ranges.length
-  · simp [hmany, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw, bind,
-      Except.bind] at hverify
-  simp only [hmany, ↓reduceIte] at hverify
-  obtain ⟨⟨⟩, hloop, hfinal⟩ := bind_ok_iff.mp hverify
-  rw [forIn_unit_ok_iff (fun _ hstep => by
-    obtain ⟨_, -, hstep⟩ := bind_ok_iff.mp hstep
-    cases hstep)] at hloop
-  -- The range is the one of its account.
-  have hzip : (roots.zip ranges)[index]? = some (root', range) :=
-    List.getElem?_zip_eq_some.mpr ⟨hrootIndex, hrange⟩
-  have hindex : index < ranges.length := (List.getElem?_eq_some_iff.mp hrange).1
-  have hlength : (roots.zip ranges).length = ranges.length := by
-    rw [List.length_zip]
-    omega
-  -- The soundness of the range, whatever its proof.
-  have hsound : ∀ part more, verifyRange keccak256 root'
-      (if roots.length = 1 then start else Vector.replicate 32 0)
-      (range.map fun slot => (slot.hash, slot.data)) part = .ok more →
-      bytesToNibbleList ⟨(if roots.length = 1 then start else Vector.replicate 32 0).toArray⟩ ≤
-        bytesToNibbleList ⟨key.toArray⟩ →
-      (more = false ∨ range.getLast?.all fun last =>
-        bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.hash.toArray⟩) →
-      (data.find? fun entry => decide ((show Hash32 from keccak256 entry.1) = key)).map
-          Prod.snd = (range.find? fun slot => slot.hash = key).map RangeEntry.data ∨
-        (∃ pair, findRangeCollision keccak256
-          ⟨false, data.map fun entry => (⟨(keccak256 entry.1).toArray⟩, entry.2)⟩ root'
-          (if roots.length = 1 then start else Vector.replicate 32 0)
-          (range.map fun slot => (slot.hash, slot.data)) part key = some pair ∧
-          IsCollision keccak256 pair) ∨
-        ∃ pair, findPathCollision keccak256 ⟨true, data⟩ = some pair ∧
-          IsCollision keccak256 pair := by
-    intro part more hcheck hstart hlast
-    have hlast' : more = false ∨ (range.map fun slot => (slot.hash, slot.data)).getLast?.all
-        fun last => bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩ := by
-      rw [List.getLast?_map]
-      cases hget : range.getLast? with
-      | none => simp
-      | some last =>
-        rw [hget] at hlast
-        simpa using hlast
-    rcases verifyRange_sound_secured keccak256 hroot hkeys hcheck key hstart hlast' with
-      hvalue | hfound | hfound
-    · refine .inl ?_
-      rw [hvalue, List.find?_map, Option.map_map]
-      rfl
-    · exact .inr (.inl hfound)
-    · exact .inr (.inr hfound)
-  by_cases hidx : index + 1 < ranges.length
-  · -- A range before the last is a whole trie, checked with no proof.
-    simp only [hidx, ↓reduceIte]
-    have hmem : (root', range) ∈ (roots.zip ranges).dropLast := by
-      refine List.mem_of_getElem? (show (roots.zip ranges).dropLast[index]? = _ from ?_)
-      rw [List.getElem?_dropLast, hlength]
-      simp only [show index < ranges.length - 1 by omega, ↓reduceIte]
-      exact hzip
-    obtain ⟨_, hdiscard, -⟩ := bind_ok_iff.mp (hloop _ hmem)
-    obtain ⟨more, hcheck⟩ := exists_ok_of_discard hdiscard
-    rw [mapError_ok_iff] at hcheck
-    refine hsound [] more hcheck ?_ (.inl (verifyRange_nil hcheck))
-    -- Several accounts start at the zero hash, which no hash precedes.
-    simp only [show roots.length ≠ 1 by omega, ↓reduceIte]
-    exact zeroHash_path_le key
-  · -- The last range is checked with the proof.
-    have hget : (roots.zip ranges).getLast? = some (root', range) := by
-      rw [List.getLast?_eq_getElem?, hlength, show ranges.length - 1 = index by omega]
-      exact hzip
-    rw [hget] at hfinal
-    obtain ⟨more, hcheck, hanswer⟩ := bind_ok_iff.mp hfinal
-    rw [mapError_ok_iff] at hcheck
-    simp only [pure, Except.pure, Except.ok.injEq] at hanswer
-    simp only [hidx, ↓reduceIte]
-    obtain ⟨hstart, hlast⟩ := hkey.resolve_left hidx
-    refine hsound proof more hcheck hstart ?_
-    rcases hlast with hend | hall
-    · subst hend
-      cases more
-      · exact .inl rfl
-      · simp [RangeAnswer.ofMore] at hanswer
-    · exact .inr hall
+  obtain ⟨more, hcheck, hanswer⟩ :=
+    verifyRange_of_verifyStorageRanges hverify hstate hranges hrange hrootIndex
+  have hstart : bytesToNibbleList
+      ⟨(if roots.length = 1 then start else Vector.replicate 32 0).toArray⟩ ≤
+      bytesToNibbleList ⟨key.toArray⟩ := by
+    split at hanswer
+    · simp only [hanswer.1, ↓reduceIte]
+      exact zeroHash_path_le key
+    · exact (hkey.resolve_left (by assumption)).1
+  have hlast : more = false ∨ (range.map fun slot => (slot.hash, slot.data)).getLast?.all
+      fun last => bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩ := by
+    split at hanswer
+    · exact .inl hanswer.2
+    · obtain ⟨_, hlast⟩ := hkey.resolve_left (by assumption)
+      rcases hlast with hend | hall
+      · subst hend
+        cases more
+        · exact .inl rfl
+        · simp [RangeAnswer.ofMore] at hanswer
+      · exact .inr (by simpa [Option.all_map, Function.comp_def] using hall)
+  refine (verifyRange_sound_secured keccak256 hroot hkeys hcheck key hstart hlast).imp_left
+    fun value => ?_
+  rw [value, List.find?_map, Option.map_map]
+  rfl
 
 end EthLib.Execution.Network
