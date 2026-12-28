@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after fresh TLS starts and the client accepts the first ServerHello of a server flight without a HelloRetryRequest, the client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify, and the server's Finished passes the client's check ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
+  `serverFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) has the hypotheses of `handshake_agree_of_start`, and assumes that each message fits the handshake message bound and that the client's policy authenticates the server's chain.
+  It models each side reading the other's bytes unchanged, and does not cover the client's full step on Finished or the client's own flight.
+  No existing statement changes.
+
 - In Lean, a block that passes its transition records its transaction and receipt gas in 64 bits, at every fork and for a parent of any gas limit ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
   Before Fusaka it needs the gas limit of the block itself below `2^64` (`stateTransition_gas_lt_of_gasLimit`, new, `Execution/Proofs/Blocks/BodyGas.lean`).
   `stateTransition_gas_lt` and the receipt bound behind the EIP-7975 wire size now follow from it.
@@ -249,11 +254,6 @@ Not yet released.
   `map_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) states this.
   `length_serveColumnsByRoot_eq_iff` (new, same file) shows that the answer reaches the requested count exactly when the node holds every requested pair.
   No existing statement changes.
-
-- In Lean, `serverFlight_accepted_of_start` is new in `Networking/Proofs/Quic/Tls/ServerFlight.lean` ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
-  Under the 64 KiB input bound and authenticated-chain hypothesis, it proves that a fresh client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify.
-  It also proves that the server's Finished value passes the client's check.
-  It does not cover the client's full step on Finished or the client's return flight; certificate authentication remains a hypothesis.
 
 - In Lean, after fresh TLS starts and unless the server sends a HelloRetryRequest, the client and the server save the same hello transcript, handshake secret, main secret and handshake traffic secrets after the first ServerHello ([#7420](https://github.com/ethereum/EthLib/pull/7420)).
   `handshake_agree_of_start` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) has the hypotheses of `negotiated_agree_of_start`, which follows from it.

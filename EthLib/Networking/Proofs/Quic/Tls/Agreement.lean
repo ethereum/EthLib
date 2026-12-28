@@ -32,7 +32,7 @@ open Wire
 
 /-! ## The client's key shares -/
 
-/-- An encoded payload retains its wire extension kind. -/
+/-- An encoded payload carries the extension type of its form. -/
 theorem encodedPayload_kind {payload : Payload} {extension : Extension}
     (accepted : encodedPayload payload = .ok extension) :
     extension.kind = payload.form.type := by
@@ -226,7 +226,7 @@ theorem serverFlight_emissions
       Crypto.sharedSecret group serverSecret share.keyExchange = .ok serverShared ∧
       -- The server's own key share is `ownShare`.
       localShare config group = .ok ownShare ∧
-      -- The ServerHello extensions encode the selected version and key share.
+      -- The ServerHello extensions encode version 0x0304 (RFC 9846 §4.3.1) and `ownShare`.
       List.mapM encodedPayload [Payload.selectedVersion 0x0304, .serverKeyShare ownShare] =
         .ok serverHelloExtensions ∧
       -- The server emits that ServerHello from the incoming state.
