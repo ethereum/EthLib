@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, a discv5 node answers an unsolicited datagram that opens under no session or challenge with at most one 63-byte reply, at least 8 bytes shorter than the datagram ([#7491](https://github.com/ethereum/EthLib/pull/7491)).
-  `receivePacket_unsolicited_reply`, `size_makeWhoareyou`, `challenges_size_of_receivePacket`, `challenges_size_of_sendRequest` and `receivePacket_empty_message_whoareyou` (all new, `Networking/Proofs/Discv5/Node.lean`) use `Packet.size_encode` (new, `Networking/Proofs/Discv5/Packet.lean`).
+  `receivePacket_unsolicited_reply`, `challenge_packet_size_receivePacket` and `getElem?_putChallenge_of_some` (all new, `Networking/Proofs/Discv5/Node.lean`) use `Packet.size_encode` (new, `Networking/Proofs/Discv5/Packet.lean`).
   No existing statement changes.
 - In Lean, from Gloas, the two bounds on the weight of a builder payment now share one proof of how advancing a slot affects the payment and the participation flags of its epoch ([#7495](https://github.com/ethereum/EthLib/pull/7495)).
   This saves 108 lines in `Consensus/Proofs/PaymentWeight.lean`.

@@ -555,21 +555,6 @@ theorem Packet.eq_of_decode {destId : NodeId} {p q : Packet} {bytes : ByteArray}
   subst hm
   rfl
 
-/-- The byte size of an encoded packet is 39 plus its authdata and message sizes. -/
-theorem Packet.size_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
-    -- `p` encodes for `destId` to `bytes`.
-    (he : p.encode destId = .ok bytes) :
-    -- The 16-byte masking IV and 23-byte static header add 39 bytes to the authdata and message.
-    bytes.size = 39 + p.header.authdata.encode.length + p.message.size := by
-  obtain ⟨hb, hh, hbytes, -⟩ := Packet.encode_eq_ok he
-  obtain ⟨hlen, -⟩ := Header.encode_size_field [] hh
-  rw [hbytes]
-  simp only [ByteArray.size, List.size_toArray, List.length_append, Vector.length_toList,
-    Array.length_toList, length_mask, hlen]
-  change 16 + (23 + p.header.authdata.encode.length) + p.message.data.size =
-    39 + p.header.authdata.encode.length + p.message.data.size
-  omega
-
 /-- A destination reads the additional data of a decoded packet from its bytes and masking IV.
 
 It is the first 16 bytes, then the unmasked bytes up to the end of the authdata.
@@ -654,6 +639,25 @@ theorem decryptMessage_of_decode {destId : NodeId} {key : Aes.Key .aes128} {p q 
 theorem Header.length_encode {h : Header} {bytes : List UInt8} (he : h.encode = .ok bytes) :
     bytes.length = 23 + h.authdata.encode.length :=
   (Header.encode_size_field [] he).1
+
+/-- The byte size of an encoded packet is 39 plus its authdata and message sizes.
+
+The 39 bytes are the 16-byte masking IV and the 23-byte static header of [§Packet Encoding][wire].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#packet-encoding -/
+theorem Packet.size_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
+    -- `p` encodes for `destId` to `bytes`.
+    (he : p.encode destId = .ok bytes) :
+    -- The 16-byte masking IV and 23-byte static header add 39 bytes to the authdata and message.
+    bytes.size = 39 + p.header.authdata.encode.length + p.message.size := by
+  obtain ⟨hb, hh, hbytes, -⟩ := Packet.encode_eq_ok he
+  have hlen := Header.length_encode hh
+  rw [hbytes]
+  simp only [ByteArray.size, List.size_toArray, List.length_append, Vector.length_toList,
+    Array.length_toList, length_mask, hlen]
+  change 16 + (23 + p.header.authdata.encode.length) + p.message.data.size =
+    39 + p.header.authdata.encode.length + p.message.data.size
+  omega
 
 /-- A sealed message packet decodes back, and opens to its plaintext under the same key. -/
 theorem openPacket_sealPacket {ε : Type} {packetError : PacketError → ε}
