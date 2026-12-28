@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Gloas light client bootstrap acceptance at a Capella-to-Fulu slot reduces to branch padding and an earlier bootstrap ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
+  `LightClientBootstrap.toPreGloas` (new, `Consensus/Proofs/LightClient/GloasBootstrap.lean`) trims a Gloas or later bootstrap to a pre-Gloas fork carrying a supplied payload header.
+  `initializeLightClientStore_gloas_iff_preGloas` and `inner_branch_of_initializeLightClientStore_gloas` (new, same file) characterize acceptance at a matching rebuilt payload root and recover the inner block-hash proof.
 - In Lean, the chain view that the RPC export builds is valid, and its raw blocks stay the input RLP after access-list pruning ([#7532](https://github.com/ethereum/EthLib/pull/7532)).
   `valid_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves the view follows the state transition, and `ChainView.Valid.pruneAccessLists` (new, `Execution/Proofs/Rpc/AccessList.lean`) keeps any valid view valid after pruning.
   `rawBlock_pruneAccessLists_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) returns the input bytes at the height of each input block.
