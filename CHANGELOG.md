@@ -17,8 +17,8 @@ Not yet released.
   The bound does not count the node's own Ping after 12 hours without contact.
   `receive_unproven_ping_witness` (new, same file) shows that a 113-byte Ping reaches both bounds when the node signs its Pong.
   Both use `encode_size` and `decode_size` (new, `Networking/Proofs/Discv4/Packet.lean`).
-- In Lean, a discv4 address with no endpoint proof draws at most one Pong, exceeding the datagram by at most 44 bytes (IPv4) or 56 bytes (IPv6) and under 1.5 times ([#7492](https://github.com/ethereum/EthLib/pull/7492)).
-  `receive_unproven_reply_size` and `receive_unproven_ping_witness` (new, `Networking/Proofs/Discv4/Exchange.lean`) use `encode_size` and `decode_size` (new, `Networking/Proofs/Discv4/Packet.lean`) and assume a 32-bit expiration and a clock of at least `2^24`.
+  No existing statement changes.
+
 - In Lean, from Gloas, votes on or below the rival payload node of a previous-slot parent do not count against a boosted block of the current slot, whatever their stake ([#7493](https://github.com/ethereum/EthLib/pull/7493)).
   `Store.ancestor_getHead_of_boost_off_rival_of_gloas` (new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) keeps the head in the subtree of the boosted block when the conflicting stake off the rival subtree, `Store.stakeAgainstNodeOffRival` (new), is below the boost; it is at most the conflicting stake of the existing theorem (`Store.stakeAgainstNodeOffRival_le`, new).
   `Store.getHead_root_eq_iff_of_boost_off_rival_of_gloas` (new) shows that a boosted leaf has the head's root exactly when it builds on the parent node the store extends, for a parent of the previous slot whose extended node is viable.
