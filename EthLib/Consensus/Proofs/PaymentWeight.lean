@@ -774,11 +774,11 @@ private theorem slot_payment_flags {fork : Fork} (gloas : .glamsterdam ≤ fork)
     {state after : BeaconState preset fork}
     -- Advance the state by one slot and track the payment for `slot`.
     (computed : advanceSlot config checks state = .ok after) (slot : Slot) :
-    -- The payment is empty when its slot leaves the window or enters the new epoch.
+    -- The payment is empty: its slot left the window, or belongs to the new epoch.
     slotPayment after gloas slot = .empty ∨
       -- Otherwise the payment stays and the flags follow it across the window.
       (slotPayment after gloas slot = slotPayment state gloas slot ∧
-        -- At an epoch boundary the current flags become the previous flags.
+        -- Each flag byte of its epoch after the slot was there before, or is zero at a new index.
         ∀ (altair : .altair ≤ fork) current, paymentSide after slot = some current →
           ∃ prior, paymentSide state slot = some prior ∧
             ∀ (i : Nat) flags, (recentParticipation after altair current).data[i]? = some flags →
