@@ -4,9 +4,9 @@ public import EthLib.Networking.Proofs.Gossip.Heartbeat
 public import EthLib.Networking.Proofs.Gossip.Membership
 
 /-!
-# Proofs: the lists of peers along the steps of the gossipsub router
+# Proofs: the gossipsub router along a run
 
-A run is a list of steps, each a received RPC, a join, a leave, a publish or a heartbeat.
+A run is a list of calls that change the state of the router; each theorem says which it allows.
 
 After an IDONTWANT within the cap, the peer gets no relayed message of its ID for the seen lifetime.
 
@@ -14,9 +14,11 @@ After an RPC forwards or delivers a message, a later RPC in that lifetime skips 
 
 Both hold along steps whose heartbeats come within that lifetime; the second allows disconnections.
 
-Along any steps, the extensions recorded for a peer stay those of its first RPC.
+Without a disconnection, the extensions recorded for a peer stay those of its first RPC.
 
 From a start with one entry per peer, the record keeps one entry per peer.
+
+A peer gets gossip within the limits between heartbeats, and answers within theirs while seen.
 -/
 
 @[expose] public section
@@ -502,5 +504,379 @@ theorem steps_receiveRpc_forward_once
         · exact hr) he
   exact Router.receiveRpc_seen_skip p' c' backoffMs' pruneBackoffMs' standing' msgId' validate'
     now' src' rpc' s' he' ht hid
+
+/-- One call other than a heartbeat that changes the state of the router at a given time.
+
+It maps a state to a state and an output, for fixed parameters, choices and message ID function.
+
+Unlike the steps above, it keeps what the call sends, and its time is the time of the call.
+
+The other arguments are free, and so is the selection of peers, lawful or not. -/
+inductive IntervalStep (p : GossipsubParameters) (c : ClientChoices)
+    (msgId : Message → MessageId) :
+    Nat → (RouterState → RouterState × RouterOutput) → Prop where
+  /-- A received RPC, from any peer. -/
+  | receive (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing)
+      (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) :
+      IntervalStep p c msgId now
+        (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc)
+  /-- A join of a topic. -/
+  | join (sel : Select) (standing : PeerId → Standing) (now : Nat) (topic : String) :
+      IntervalStep p c msgId now (EthLib.Networking.Gossip.join p sel standing now topic)
+  /-- A leave of a topic. -/
+  | leave (now : Nat) (topic : String) :
+      IntervalStep p c msgId now (EthLib.Networking.Gossip.leave c now topic)
+  /-- A publish of a message. -/
+  | publish (sel : Select) (standing : PeerId → Standing) (now : Nat) (m : Message) :
+      IntervalStep p c msgId now (EthLib.Networking.Gossip.publish p c sel standing msgId now m)
+  /-- A publish of a partial message. -/
+  | publishPartial (sel : Select) (standing : PeerId → Standing) (now : Nat) (topic : String)
+      (group : ByteArray) (parts : PeerId → Option ByteArray × Option ByteArray) :
+      IntervalStep p c msgId now
+        (EthLib.Networking.Gossip.publishPartial p c sel standing now topic group parts)
+  /-- A disconnection of a peer; it takes no time, so any time fits it. -/
+  | disconnect (now : Nat) (peer : PeerId) :
+      IntervalStep p c msgId now (EthLib.Networking.Gossip.disconnect peer)
+
+/-- One call that changes the state of the router at a given time: one above, or a heartbeat. -/
+def CallStep (p : GossipsubParameters) (c : ClientChoices) (msgId : Message → MessageId)
+    (now : Nat) (f : RouterState → RouterState × RouterOutput) : Prop :=
+  IntervalStep p c msgId now f ∨ ∃ sel rank standing, f = heartbeat p c sel rank standing now
+
+/-- The outputs of some calls of the router, made in order from a state. -/
+def outputs : List (RouterState → RouterState × RouterOutput) → RouterState → List RouterOutput
+  | [], _ => []
+  | f :: fs, s => (f s).2 :: outputs fs (f s).1
+
+/-- The IWANTs of an output that go to a peer. -/
+def iwantsTo (q : PeerId) (out : RouterOutput) : List IWant :=
+  (out.control.filter (·.1 = q)).flatMap (·.2.iwant)
+
+/-- The number of messages of an ID that an output sends a peer in answer to an IWANT. -/
+def answersTo (msgId : Message → MessageId) (q : PeerId) (id : MessageId) (out : RouterOutput) :
+    Nat :=
+  out.answers.countP fun x => x.1 = q ∧ msgId x.2 = id
+
+/-- The cache holds each message under its own ID. -/
+private def OwnIds (msgId : Message → MessageId) (cache : MessageCache) : Prop :=
+  ∀ id m, cache.get id = some m → msgId m = id
+
+/-- Putting messages of other IDs keeps the message of an ID. -/
+private theorem get_puts (msgId : Message → MessageId) (cache : MessageCache) {id : MessageId}
+    (ms : List Message) (h : ∀ m ∈ ms, msgId m ≠ id) :
+    (ms.foldl (fun cache m => cache.put (msgId m) m) cache).get id = cache.get id :=
+  Router.foldl_inv ms (fun x : MessageCache => x.get id = cache.get id) _
+    (fun x m hm hx => (Cache.get_put_of_ne x m (h m hm).symm).trans hx) rfl
+
+variable {p : GossipsubParameters} {c : ClientChoices} {msgId : Message → MessageId}
+
+/-- A call other than a heartbeat and an RPC of a peer keeps its counts, and sends it nothing. -/
+private theorem IntervalStep.quiet {now : Nat} {f : RouterState → RouterState × RouterOutput}
+    (hf : IntervalStep p c msgId now f) (r : RouterState) (q : PeerId) :
+    -- The call is an RPC of the peer.
+    (∃ b pb st v rpc, f = receiveRpc p c b pb st msgId v now q rpc) ∨
+      -- Or it keeps the counts of the peer, and sends it no IWANT and no answer.
+      (countOf (f r).1.counts.ihaves q = countOf r.counts.ihaves q ∧
+        countOf (f r).1.counts.requested q = countOf r.counts.requested q ∧
+        (∀ id, countOf (f r).1.counts.answered (q, id) = countOf r.counts.answered (q, id)) ∧
+        iwantsTo q (f r).2 = [] ∧ ∀ id, answersTo msgId q id (f r).2 = 0) := by
+  -- A call that keeps every count, and sends no IWANT and no answer.
+  have keep (hk : (f r).1.counts = r.counts) (hw : ∀ x ∈ (f r).2.control, x.2.iwant = [])
+      (ha : (f r).2.answers = []) :
+      (∃ b pb st v rpc, f = receiveRpc p c b pb st msgId v now q rpc) ∨
+        (countOf (f r).1.counts.ihaves q = countOf r.counts.ihaves q ∧
+          countOf (f r).1.counts.requested q = countOf r.counts.requested q ∧
+          (∀ id, countOf (f r).1.counts.answered (q, id) = countOf r.counts.answered (q, id)) ∧
+          iwantsTo q (f r).2 = [] ∧ ∀ id, answersTo msgId q id (f r).2 = 0) :=
+    Or.inr ⟨by rw [hk], by rw [hk], fun _ => by rw [hk],
+      List.flatMap_eq_nil_iff.2 fun x hx => hw x (List.mem_filter.1 hx).1,
+      fun _ => by simp [answersTo, ha]⟩
+  cases hf with
+  | receive b pb st v _ src rpc =>
+    by_cases hq : q = src
+    · exact Or.inl ⟨b, pb, st, v, rpc, hq ▸ rfl⟩
+    · obtain ⟨k1, k2, k3⟩ := Router.receiveRpc_counts_other p c b pb st msgId v now src rpc r hq
+      refine Or.inr ⟨k1, k2, k3, List.flatMap_eq_nil_iff.2 fun x hx => ?_,
+        fun _ => List.countP_eq_zero.2 fun x hx hxq => ?_⟩
+      · obtain ⟨hx, hxq⟩ := List.mem_filter.1 hx
+        exact List.eq_nil_iff_forall_not_mem.2 fun w hw => hq
+          ((of_decide_eq_true hxq).symm.trans (Router.receiveRpc_ihave p c b pb st msgId v now
+            src rpc r hx hw).1)
+      · exact hq ((of_decide_eq_true hxq).1.symm.trans
+          (Router.receiveRpc_iwant p c b pb st msgId v now src rpc r hx).1)
+  | join _ _ _ _ | leave _ _ =>
+    simp only [EthLib.Networking.Gossip.join, EthLib.Networking.Gossip.leave] at keep ⊢
+    refine keep (by split <;> rfl) (fun x hx => ?_) (by split <;> rfl)
+    split at hx
+    · simp at hx
+    · obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
+      rfl
+  | publish sel st _ m =>
+    unfold EthLib.Networking.Gossip.publish at keep ⊢
+    dsimp only at keep ⊢
+    refine keep ?_ (by split <;> simp) (by split <;> rfl)
+    split
+    · rfl
+    · exact (Membership.publishPeers_keep p c sel st now m.topic _).2.2.1
+  | publishPartial sel st _ topic group parts =>
+    exact keep (Membership.publishPeers_keep p c sel st now topic r).2.2.1
+      (by simp [EthLib.Networking.Gossip.publishPartial, sendPartials]) rfl
+  | disconnect _ peer => exact keep rfl (by simp [EthLib.Networking.Gossip.disconnect]) rfl
+
+/-- A call other than a heartbeat puts messages into the cache under their own IDs.
+
+None of them has an ID that counts as seen at the time of the call. -/
+private theorem IntervalStep.cache {now : Nat} {f : RouterState → RouterState × RouterOutput}
+    (hf : IntervalStep p c msgId now f) (r : RouterState) :
+    ∃ ms : List Message,
+      -- The cache after the call has the messages `ms`, each put under its own ID.
+      (f r).1.mcache = ms.foldl (fun cache m => cache.put (msgId m) m) r.mcache ∧
+      -- No message of `ms` has an ID seen less than the lifetime of the seen cache ago.
+      ∀ id t, r.seen.Holds id t → now < t + p.seen_ttl * 1000 → ∀ m ∈ ms, msgId m ≠ id := by
+  cases hf with
+  | receive b pb st v _ src rpc =>
+    exact ⟨_, Router.receiveRpc_mcache_eq p c b pb st msgId v now src rpc r,
+      fun id t hs ht m hm e =>
+        (Router.receiveRpc_seen_skip p c b pb st msgId v now src rpc r hs ht (q := src) e).2 hm⟩
+  | join _ _ _ _ | leave _ _ =>
+    refine ⟨[], ?_, by simp⟩
+    simp only [EthLib.Networking.Gossip.join, EthLib.Networking.Gossip.leave]
+    split <;> rfl
+  | publish sel st _ m =>
+    unfold EthLib.Networking.Gossip.publish
+    dsimp only
+    split
+    · exact ⟨[], rfl, by simp⟩
+    · rename_i hn
+      refine ⟨[m], (Membership.publishPeers_keep p c sel st now m.topic _).2.2.2,
+        fun id t hs ht m' hm e => ?_⟩
+      rw [List.mem_singleton.1 hm] at e
+      exact hn (e ▸ Cache.contains_of_holds _ hs ht)
+  | publishPartial sel st _ topic group parts =>
+    exact ⟨[], (Membership.publishPeers_keep p c sel st now topic r).2.2.2, by simp⟩
+  | disconnect _ peer => exact ⟨[], rfl, by simp⟩
+
+/-- A call other than a heartbeat keeps every ID that the seen cache holds at a time. -/
+private theorem IntervalStep.seen {now : Nat} {f : RouterState → RouterState × RouterOutput}
+    (hf : IntervalStep p c msgId now f) {r : RouterState} {id : MessageId} {t : Nat}
+    (h : r.seen.Holds id t) : (f r).1.seen.Holds id t := by
+  cases hf with
+  | receive b pb st v _ src rpc =>
+    exact (StepWithin.receive p c b pb st msgId v now src rpc).seen_holds h
+  | join sel st _ topic => exact (StepWithin.join p sel st now topic).seen_holds h
+  | leave _ topic => exact (StepWithin.leave c now topic).seen_holds h
+  | publish sel st _ m => exact (StepWithin.publish p c sel st msgId now m).seen_holds h
+  | publishPartial sel st _ topic group parts =>
+    have e : (EthLib.Networking.Gossip.publishPartial p c sel st now topic group parts r).1.seen =
+        r.seen :=
+      (Membership.publishPeers_keep p c sel st now topic r).1
+    exact e ▸ h
+  | disconnect _ peer => exact h
+
+/-- Any call keeps each message of the cache under its own ID. -/
+private theorem CallStep.ownIds {now : Nat} {f : RouterState → RouterState × RouterOutput}
+    (hf : CallStep p c msgId now f) {r : RouterState} (h : OwnIds msgId r.mcache) :
+    OwnIds msgId (f r).1.mcache := by
+  rcases hf with hf | ⟨sel, rank, st, rfl⟩
+  · obtain ⟨ms, e, -⟩ := hf.cache r
+    rw [e]
+    -- Each put keeps the property, since it puts a message under its own ID.
+    refine Router.foldl_inv ms (OwnIds msgId) _ (fun cache m _ hc id m' hm => ?_) h
+    by_cases e : id = msgId m
+    · subst e
+      rw [Cache.get_put] at hm
+      rw [Option.some.inj hm]
+    · exact hc id m' (Cache.get_put_of_ne cache m e ▸ hm)
+  · exact fun id m hm => h id m (Cache.get_of_get_shift (len := p.mcache_len) hm)
+
+/-- A call other than a heartbeat counts the IWANTs and the IDs that it asks a peer for. -/
+private theorem IntervalStep.iwants {now : Nat} {f : RouterState → RouterState × RouterOutput}
+    (hf : IntervalStep p c msgId now f) (r : RouterState) (q : PeerId) :
+    -- The count of IHAVEs grows by at least the IWANTs.
+    --
+    -- Within the cap it stays within the cap, and past the cap it does not grow.
+    (iwantsTo q (f r).2).length + countOf r.counts.ihaves q ≤ countOf (f r).1.counts.ihaves q ∧
+      countOf (f r).1.counts.ihaves q ≤ max (countOf r.counts.ihaves q) c.maxIHaveMessages ∧
+      -- The count of asked IDs grows by the IDs of the IWANTs.
+      --
+      -- Within the cap it stays within the cap, and past the cap it does not grow.
+      ((iwantsTo q (f r).2).flatMap (·.messageIds)).length + countOf r.counts.requested q ≤
+        countOf (f r).1.counts.requested q ∧
+      countOf (f r).1.counts.requested q ≤
+        max (countOf r.counts.requested q) c.maxIHaveLength := by
+  rcases hf.quiet r q with ⟨b, pb, st, v, rpc, rfl⟩ | ⟨k1, k2, -, hw, -⟩
+  · -- Every control message with an IWANT goes to the sender.
+    have e : iwantsTo q (receiveRpc p c b pb st msgId v now q rpc r).2 =
+        (receiveRpc p c b pb st msgId v now q rpc r).2.control.flatMap (·.2.iwant) := by
+      have hsrc : ∀ x ∈ (receiveRpc p c b pb st msgId v now q rpc r).2.control, x.1 ≠ q →
+          x.2.iwant = [] := fun x hx hne => List.eq_nil_iff_forall_not_mem.2 fun w hw =>
+        hne (Router.receiveRpc_ihave p c b pb st msgId v now q rpc r hx hw).1
+      unfold iwantsTo
+      generalize (receiveRpc p c b pb st msgId v now q rpc r).2.control = l at hsrc
+      induction l with
+      | nil => rfl
+      | cons x l ih => by_cases hx : x.1 = q <;> simp_all
+    obtain ⟨i1, i2⟩ := Router.receiveRpc_ihave_count p c b pb st msgId v now q rpc r
+    obtain ⟨r1, r2⟩ := Router.receiveRpc_requested p c b pb st msgId v now q rpc r
+    rw [e]
+    exact ⟨i2, i1, by omega, r2⟩
+  · rw [hw, k1, k2]
+    simp [Nat.le_max_left]
+
+/-- A call other than a heartbeat counts the messages of an ID that it sends a peer as answers.
+
+It needs a cache that holds each message under its own ID. -/
+private theorem IntervalStep.answers {now : Nat} {f : RouterState → RouterState × RouterOutput}
+    (hf : IntervalStep p c msgId now f) {r : RouterState} (h : OwnIds msgId r.mcache)
+    (q : PeerId) (id : MessageId) :
+    -- The count of answers of the ID grows by the answers.
+    --
+    -- Within the limit it stays within the limit, and past the limit it does not grow.
+    answersTo msgId q id (f r).2 + countOf r.counts.answered (q, id) =
+        countOf (f r).1.counts.answered (q, id) ∧
+      countOf (f r).1.counts.answered (q, id) ≤
+        max (countOf r.counts.answered (q, id)) c.gossipRetransmission ∧
+      -- An answer needs the message in the cache.
+      ((f r).1.mcache.get id = none → answersTo msgId q id (f r).2 = 0) := by
+  have h' : OwnIds msgId (f r).1.mcache := CallStep.ownIds (Or.inl hf) h
+  rcases hf.quiet r q with ⟨b, pb, st, v, rpc, rfl⟩ | ⟨-, -, k3, -, ha⟩
+  · obtain ⟨hle, a, ha, hget, hcount⟩ :=
+      Router.receiveRpc_answered p c b pb st msgId v now q rpc r
+    -- Each answer sends the message of its ID, and the message has that ID.
+    have e : answersTo msgId q id (receiveRpc p c b pb st msgId v now q rpc r).2 =
+        (a.filter (·.1 = id)).length := by
+      unfold answersTo
+      rw [ha, List.countP_map, ← List.countP_eq_length_filter]
+      refine List.countP_congr fun x hx => ?_
+      simp [h' x.1 x.2 (hget x hx)]
+    refine ⟨by rw [e, hcount id]; omega, hle id, fun hn => ?_⟩
+    rw [e, List.length_eq_zero_iff, List.filter_eq_nil_iff]
+    intro x hx hxi
+    have := hget x hx
+    rw [of_decide_eq_true hxi, hn] at this
+    cases this
+  · rw [ha, k3]
+    simp [Nat.le_max_left]
+
+/-- Along any calls, the message cache keeps each message under its own ID.
+
+An empty cache does so, and so does the cache after any calls from an empty one. -/
+theorem steps_mcache_id
+    -- The message ID function, the same for all calls.
+    {msgId : Message → MessageId}
+    -- The first cache holds each message under its own ID.
+    {s : RouterState} (h : ∀ id m, s.mcache.get id = some m → msgId m = id)
+    -- The calls, heartbeats included.
+    (steps : List (RouterState → RouterState × RouterOutput))
+    -- Each has its own parameters, choices and time.
+    (hsteps : ∀ f ∈ steps, ∃ p c now, CallStep p c msgId now f) :
+    -- The last cache does so too.
+    ∀ id m, (steps.foldl (fun r f => (f r).1) s).mcache.get id = some m → msgId m = id :=
+  Router.foldl_inv steps (fun r : RouterState => OwnIds msgId r.mcache) _
+    (fun _ f hf hr => by
+      obtain ⟨p, c, now, hf⟩ := hsteps f hf
+      exact hf.ownIds hr) h
+
+/-- Between two heartbeats, a peer gets IWANTs, asked IDs and answers only within the limits. -/
+theorem steps_gossip_budget
+    -- The parameters and choices of the router, and the message ID.
+    (p : GossipsubParameters) (c : ClientChoices) (msgId : Message → MessageId)
+    -- Any state of the router, such as the one after a heartbeat.
+    (s : RouterState)
+    -- The calls that follow, from any peers.
+    (steps : List (RouterState → RouterState × RouterOutput))
+    -- None is a heartbeat, and all use the parameters, the choices and the message ID.
+    (hsteps : ∀ f ∈ steps, ∃ now, IntervalStep p c msgId now f)
+    -- The peer, connected or not.
+    (q : PeerId) :
+    -- The IWANTs that these calls send the peer.
+    let wants := (outputs steps s).flatMap (iwantsTo q)
+    -- They are at most what the peer has left of the cap of IHAVEs; a heartbeat leaves all of it.
+    wants.length ≤ c.maxIHaveMessages - countOf s.counts.ihaves q ∧
+      -- The IDs that they ask for are at most what it has left of the cap of asked IDs.
+      (wants.flatMap (·.messageIds)).length ≤
+        c.maxIHaveLength - countOf s.counts.requested q ∧
+      -- Take a cache that holds each message under its own ID, as any calls from an empty one keep.
+      ((∀ id m, s.mcache.get id = some m → msgId m = id) →
+        -- Then the answers with a message of each ID are at most what it has left of the limit.
+        ∀ id, ((outputs steps s).map (answersTo msgId q id)).sum ≤
+          c.gossipRetransmission - countOf s.counts.answered (q, id)) := by
+  dsimp only
+  induction steps generalizing s with
+  | nil => simp [outputs]
+  | cons f fs ih =>
+    obtain ⟨now, hf⟩ := hsteps f List.mem_cons_self
+    obtain ⟨w, i, a⟩ := ih (s := (f s).1) (fun g hg => hsteps g (List.mem_cons_of_mem _ hg))
+    obtain ⟨f1, f2, f3, f4⟩ := hf.iwants s q
+    simp only [outputs, List.flatMap_cons, List.flatMap_append, List.length_append, List.map_cons,
+      List.sum_cons]
+    refine ⟨by omega, by omega, fun hown id => ?_⟩
+    have a := a (CallStep.ownIds (r := s) (Or.inl hf) hown) id
+    obtain ⟨g1, g2, -⟩ := hf.answers (r := s) hown q id
+    omega
+
+/-- While an ID counts as seen, a peer gets its message in answer to IWANTs only within the limit.
+
+This holds whatever heartbeats and reconnections come between. -/
+theorem steps_answers_budget
+    -- The parameters and choices of the router, and the message ID.
+    (p : GossipsubParameters) (c : ClientChoices) (msgId : Message → MessageId)
+    -- The cache holds each message under its own ID, as any calls from an empty one keep.
+    {s : RouterState} (hown : ∀ id m, s.mcache.get id = some m → msgId m = id)
+    -- The seen cache holds the ID with the time `t` or later, as after a delivery or a publish.
+    {id : MessageId} {t : Nat} (hseen : s.seen.Holds id t)
+    -- The calls that follow, heartbeats included, from any peers.
+    (steps : List (RouterState → RouterState × RouterOutput))
+    -- Each comes less than the lifetime of the seen cache after `t`.
+    (hsteps : ∀ f ∈ steps, ∃ now < t + p.seen_ttl * 1000, CallStep p c msgId now f)
+    -- The peer, connected or not.
+    (q : PeerId) :
+    -- The answers with a message of the ID are at most what the ID has left of the limit.
+    ((outputs steps s).map (answersTo msgId q id)).sum ≤
+        c.gossipRetransmission - countOf s.counts.answered (q, id) ∧
+      -- Once the message has left the cache, there are none.
+      (s.mcache.get id = none → ((outputs steps s).map (answersTo msgId q id)).sum = 0) := by
+  -- Without the message in the cache, no answer comes, since no call puts a seen ID back.
+  suffices H : ((outputs steps s).map (answersTo msgId q id)).sum ≤
+      if (s.mcache.get id).isSome then
+        c.gossipRetransmission - countOf s.counts.answered (q, id) else 0 by
+    refine ⟨?_, fun hn => by simpa [hn] using H⟩
+    split at H <;> omega
+  induction steps generalizing s with
+  | nil => simp [outputs]
+  | cons f fs ih =>
+    obtain ⟨now, hnow, hf⟩ := hsteps f List.mem_cons_self
+    have hown' := hf.ownIds hown
+    have ih := fun s hown hseen => ih (s := s) hown hseen fun g hg =>
+      hsteps g (List.mem_cons_of_mem _ hg)
+    simp only [outputs, List.map_cons, List.sum_cons]
+    rcases hf with hf | ⟨sel, rank, st, rfl⟩
+    · have h := ih _ hown' (hf.seen hseen)
+      obtain ⟨g1, g2, g3⟩ := hf.answers (r := s) hown q id
+      obtain ⟨ms, e, hms⟩ := hf.cache s
+      have hget : (f s).1.mcache.get id = s.mcache.get id := by
+        rw [e]
+        exact get_puts msgId s.mcache ms (hms id t hseen hnow)
+      rw [hget] at h g3
+      cases hc : s.mcache.get id with
+      | none =>
+        have := g3 hc
+        simp only [hc, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h ⊢
+        omega
+      | some m =>
+        simp only [hc, Option.isSome_some, ↓reduceIte] at h ⊢
+        omega
+    · -- A heartbeat sends no answer, and drops the count only with the message.
+      have h := ih _ hown' (Cache.holds_expire _ hseen hnow)
+      have h1 : answersTo msgId q id (heartbeat p c sel rank st now s).2 = 0 := rfl
+      have h2 := (Heartbeat.heartbeat_counts p c sel rank st now s).2.2 (q, id)
+      dsimp only at h2
+      rw [h1, Nat.zero_add]
+      cases hc : (heartbeat p c sel rank st now s).1.mcache.get id with
+      | none => exact Nat.le_trans (by simpa [hc] using h) (Nat.zero_le _)
+      | some m =>
+        have hc' : s.mcache.get id = some m := Cache.get_of_get_shift (len := p.mcache_len) hc
+        simp only [hc, hc', Option.isSome_some, ↓reduceIte] at h h2 ⊢
+        rwa [h2] at h
 
 end EthLib.Networking.Proofs.Gossip.Steps
