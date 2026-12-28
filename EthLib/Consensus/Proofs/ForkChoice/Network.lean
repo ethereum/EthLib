@@ -39,6 +39,33 @@ inductive Message (preset : Preset) (fork : Fork)
   /-- From Gloas, a signed envelope. -/
   | envelope (gloas : .glamsterdam ≤ fork) (signed : SignedExecutionPayloadEnvelope preset fork)
 
+/-- From Fulu, a standalone attester slashing needs a store epoch before the pause.
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, gives the epoch rule.
+
+Its §Attester Slashings Outside Blocks forbids the handler during the pause. -/
+def StandaloneSlashingsOpen (config : Config) (store : Store preset fork) : Prop :=
+  -- Before Fulu it reads no clock; unlike the topic, it adds no gossip allowance.
+  .fusaka ≤ fork → ∃ epoch, store.getCurrentStoreEpoch config = .ok epoch ∧
+    epoch < config.ATTESTER_SLASHINGS_DISABLED_EPOCH
+
+/-- From Fulu, a store that reads the disabled epoch or a later one is in the pause. -/
+theorem not_standaloneSlashingsOpen_of_le {config : Config} {store : Store preset fork}
+    {epoch : Epoch}
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The store reads this epoch.
+    (read : store.getCurrentStoreEpoch config = .ok epoch)
+    -- The epoch is the disabled one or later.
+    (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch) :
+    -- Then the store cannot process standalone slashings.
+    ¬ StandaloneSlashingsOpen config store := by
+  intro allowed
+  obtain ⟨_, found, early⟩ := allowed fulu
+  rw [read] at found
+  cases found
+  exact UInt64.not_lt.mpr paused early
+
 /-- The moves of the store of an honest validator, at a time and with a view.
 
 Every other move than a tick processes a message of the view, or one operation of a block in it.
@@ -87,9 +114,9 @@ inductive Handles (config : Config) (checks : SignatureChecks) (sources : BlockS
     .attestation attestation ∈ view →
       store.onAttestation config checks attestation false = .ok after →
       Handles config checks sources time view store after
-  /-- The store after an attester slashing of the view. -/
+  /-- The store after a standalone attester slashing outside the pause. -/
   | attesterSlashing {after : Store preset fork} {slashing : AttesterSlashing preset fork} :
-    .attesterSlashing slashing ∈ view →
+    (.attesterSlashing slashing ∈ view ∧ StandaloneSlashingsOpen config store) →
       store.onAttesterSlashing config checks slashing = .ok after →
       Handles config checks sources time view store after
   /-- From Gloas, the store after a vote of the payload committee from the view. -/
@@ -123,6 +150,33 @@ def forkChoice {ν κ : Type*} (config : Config) (checks : SignatureChecks)
 
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
+
+/-- During the pause, a standalone attester slashing adds no move to any view. -/
+theorem handles_insert_attesterSlashing_iff {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
+    {store after : Store preset fork} {slashing : AttesterSlashing preset fork}
+    -- The store cannot process standalone slashings.
+    (closed : ¬ StandaloneSlashingsOpen config store) :
+    -- A move with the slashing added to the view is a move with the view alone.
+    Handles config checks sources time (insert (.attesterSlashing slashing) view) store after ↔
+      Handles config checks sources time view store after := by
+  -- Both directions keep every other message, including a block that carries the slashing.
+  have transfer {v w : Set (Message preset fork)}
+      (keep : ∀ m ∈ v, m ≠ .attesterSlashing slashing → m ∈ w)
+      (move : Handles config checks sources time v store after) :
+      Handles config checks sources time w store after := by
+    cases move with
+    | tick le fits ok => exact .tick le fits ok
+    | block mem ok => exact .block (keep _ mem (by simp)) ok
+    | blockAttestation mem root held carried ok =>
+      exact .blockAttestation (keep _ mem (by simp)) root held carried ok
+    | blockAttesterSlashing mem root held carried ok =>
+      exact .blockAttesterSlashing (keep _ mem (by simp)) root held carried ok
+    | attestation mem ok => exact .attestation (keep _ mem (by simp)) ok
+    | attesterSlashing allowed _ => exact (closed allowed.2).elim
+    | payloadAttestation mem ok => exact .payloadAttestation (keep _ mem (by simp)) ok
+    | envelope mem ok => exact .envelope (keep _ mem (by simp)) ok
+  exact ⟨transfer fun _ mem ne => mem.resolve_left ne, transfer fun _ mem _ => .inr mem⟩
 
 /-- A move of the store leads from a reachable store to a reachable store. -/
 theorem Handles.reachable {checks : SignatureChecks} {sources : BlockSources preset fork}

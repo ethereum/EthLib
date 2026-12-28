@@ -7578,12 +7578,23 @@ No theorem relates either test to the justification of the target in a later sta
 `DelayFits` requires a vote sent at its deadline, delayed by the bound, to arrive before the next slot; `Prompt` requires every honest store to be up to date at each slot start from the start of the execution up to the bound, and, at each slot start later than the start of the execution, one millisecond before it.
 `BlocksAdmitted` assumes that a delayed block passing `validateOnBlock` also passes the rest of `onBlock`.
 Success of the receiver's head, cache, proposer-boost, shuffling and pulled-up-checkpoint computations remains unproved.
+
 The network model handles carried attestations and attester slashings as separate moves, each available only once the receiving store holds the enclosing block.
 Their rejection does not undo earlier successful moves.
-These moves change the meaning of `forkChoice` executions and of `UpToDate`, which quantifies over `Handles`, and transitively of `Prompt`, `MaySign` and `VoteAt`, even where their signatures are unchanged.
-`BlocksAdmitted` is weaker than before, but `UpToDate`, and with it `Prompt`, `MaySign` and `VoteAt`, is stronger, so these theorems neither imply nor follow from their earlier forms.
-`UpToDate` is stronger because a store that every bare block move and every carried move leaves unchanged is also left unchanged by a block processed together with its carried operations.
-The assumption requires no carried-operation success, but synchrony and the validation proof alone do not discharge the remaining block-handler obligation.
+`BlocksAdmitted` requires no carried operation to succeed.
+Synchrony and the validation proof alone do not discharge the remaining block-handler obligation.
+
+`UpToDate` requires the store clock to show the given time.
+Every move that `Handles` permits at that time must leave the store unchanged.
+Checking block admission and each carried operation separately is stronger than checking only their combined effect.
+During the EIP-8560 pause, a standalone attester slashing adds no such obligation.
+
+`Prompt` applies this test separately at each required time.
+One millisecond before activation, any eligible standalone slashing in the view must still leave the store unchanged.
+`VoteAt` and `MaySign` require the same readiness at the vote.
+`MaySign` still checks the proposed vote against the validator's votes in every message of the view, including ignored slashings.
+`BlocksAdmitted` takes readiness as a premise, so it can require block admission in more cases during the pause.
+
 The two theorems on voting and the head also assume facts that hashing makes hard to break, without naming a witness for them.
 Every block held by an honest store has a nonzero state root, so no state that such a block commits to hashes to the zero root; the theorem on the head also assumes that no honest store holds a block at the root of the anchor's parent, which needs a preimage of that root.
 They also assume that every honest justified or unrealized justified checkpoint, from the finalized epoch up to the horizon, descends from every honest finalized checkpoint, a finality-safety assumption that an honest majority alone does not give.
@@ -10936,8 +10947,24 @@ So no new block that the store validates from that epoch applies an attester sla
 A block whose root the store already holds passes `onBlock` without being validated again, so the statement covers only new blocks.
 
 The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, before any other check (`validateAttesterSlashing_of_closed`, `Consensus/Proofs/Gossip/Operations.lean`).
-A slashing given to the store handler directly still marks its validators as equivocators.
-EIP-8560 requires the node not to call that handler in the window; the Fulu fork choice specification does not encode it, and neither does EthLib.
+The raw handler `Store.onAttesterSlashing` still marks the validators common to both attestations of a valid slashing.
+The replay step `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) still calls this handler directly.
+A caller that enforces the pause must exclude standalone slashings from replay during the pause.
+
+From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End and §Attester Slashings Outside Blocks).
+This check uses the store clock without the gossip allowance.
+It reads the store before the move, so a store whose clock lags behind the network can still process a standalone slashing after activation.
+`UpToDate` fixes the store clock to the given time, so at the times that `Prompt` checks, the store reads the epoch of that time.
+If the read fails, the move is unavailable.
+During the pause, adding the message to any view leaves the possible moves unchanged (`handles_insert_attesterSlashing_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
+It also preserves whether the store is up to date (`upToDate_insert_attesterSlashing_iff`, `Consensus/Proofs/ForkChoice/HonestDuties.lean`).
+
+`Handles.equivocatingIndices_eq_or_carried` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) covers a move during the pause.
+The list of equivocators stays unchanged unless the move processes a slashing from a block whose root the store holds.
+An admitted block from before activation can still supply that slashing during the pause.
+From Fulu, a block of the disabled epoch or later that the store newly validates carries no attester slashing (`validateOnBlock_attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
+If no two blocks share a root, the block is then from before activation or was stored without `onBlock`, as the anchor is.
+The handler keeps every earlier mark (`Store.mem_equivocatingIndices_of_onAttesterSlashing`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
 In that window, accountable safety means that evidence identifying the keys that signed conflicting votes exists, not that a block slashes them.
