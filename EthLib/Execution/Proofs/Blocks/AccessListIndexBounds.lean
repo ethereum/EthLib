@@ -1,20 +1,25 @@
 module
 
+public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 public import EthLib.Execution.Proofs.Blocks.AccessListFollow
-public import EthLib.Execution.Proofs.Blocks.Transition
+public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 import EthLib.Base.Proofs.ListChain
 import EthLib.Execution.Proofs.Blocks.SystemCall
 
 /-!
-# Proofs: block access list indices and change-list lengths
+# Proofs: block access indices are at most the transaction count plus one
 
-EIP-7928 caps every block access index at `len(transactions) + 1`.
+EIP-7928 says that no block access index is higher than `len(transactions) + 1`.
 
-So every change list of an account holds at most `len(transactions) + 2` entries.
+The indices of each change list of an account strictly ascend.
 
-This holds for every list built by a block body with fewer than `2^32 - 1` transactions.
+So each change list holds at most `len(transactions) + 2` entries.
 
-From Glamsterdam, it holds for every list accepted by a state transition unless Keccak collides.
+Both bounds hold for the list that a block body builds.
+
+From Glamsterdam, they hold for a list with the hash that an accepted block commits to.
+
+Otherwise that list and the one that the block built are a Keccak-256 collision.
 
 Source: [EIP-7928, State Transition Function][eip7928].
 
@@ -26,7 +31,6 @@ Source: [EIP-7928, State Transition Function][eip7928].
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
-open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState TransactionState)
 open EthLib.Execution.Transactions (Transaction)
@@ -50,54 +54,19 @@ def ChangesLengthLe (bound : Nat) (bal : BlockAccessList) : Prop :=
     a.codeChanges.length ≤ bound
 
 /-- A strictly ascending list bounded by `bound` has at most `bound + 1` items. -/
-private theorem length_le_of_isChain_lt_le {l : List Nat} {bound : Nat}
-    (hc : isChain (· < ·) l = true) (hle : ∀ x ∈ l, x ≤ bound) :
+private theorem length_le_of_isChain_lt_le {α : Type} {l : List α} {index : α → Nat} {bound : Nat}
+    (hc : isChain (· < ·) (l.map index) = true) (hle : ∀ x ∈ l, index x ≤ bound) :
     l.length ≤ bound + 1 := by
-  have hnodup : l.Nodup :=
+  have hnodup : (l.map index).Nodup :=
     nodup_of_isChain_decide hc (fun _ _ _ => Nat.lt_trans) (fun _ => Nat.lt_irrefl _)
-  have hsub : l ⊆ List.range (bound + 1) := fun x hx =>
-    List.mem_range.mpr (Nat.lt_succ_of_le (hle x hx))
-  simpa [List.length_range] using hnodup.length_le_of_subset hsub
-
-/-- An account with strictly ascending indices bounded by `bound` has bounded change lists. -/
-private theorem changesLengthLe_of_checkAccount {a : AccountChanges} {bound : Nat}
-    -- The account entry passes the per-account order check.
-    (hcheck : checkAccount a = .ok ())
-    -- Every storage change index is at most `bound`.
-    (hsto : ∀ s ∈ a.storageChanges, ∀ c ∈ s.changes, c.blockAccessIndex.toNat ≤ bound)
-    -- Every balance change index is at most `bound`.
-    (hbal : ∀ c ∈ a.balanceChanges, c.blockAccessIndex.toNat ≤ bound)
-    -- Every nonce change index is at most `bound`.
-    (hnon : ∀ c ∈ a.nonceChanges, c.blockAccessIndex.toNat ≤ bound)
-    -- Every code change index is at most `bound`.
-    (hcod : ∀ c ∈ a.codeChanges, c.blockAccessIndex.toNat ≤ bound) :
-    -- Every storage change list has at most `bound + 1` entries.
-    (∀ s ∈ a.storageChanges, s.changes.length ≤ bound + 1) ∧
-    -- The balance change list has at most `bound + 1` entries.
-    a.balanceChanges.length ≤ bound + 1 ∧
-    -- The nonce change list has at most `bound + 1` entries.
-    a.nonceChanges.length ≤ bound + 1 ∧
-    -- The code change list has at most `bound + 1` entries.
-    a.codeChanges.length ≤ bound + 1 := by
-  simp only [checkAccount, bind_unit_ok_iff, ensure_ok_iff, forM_ok_iff] at hcheck
-  obtain ⟨_, hsc, _, _, hbc, hnc, hcc⟩ := hcheck
-  refine ⟨fun s hs => ?_, ?_, ?_, ?_⟩
-  · simpa [List.length_map] using length_le_of_isChain_lt_le (hsc s hs).2 fun x hx => by
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact hsto s hs c hc
-  · simpa [List.length_map] using length_le_of_isChain_lt_le hbc fun x hx => by
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact hbal c hc
-  · simpa [List.length_map] using length_le_of_isChain_lt_le hnc fun x hx => by
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact hnon c hc
-  · simpa [List.length_map] using length_le_of_isChain_lt_le hcc fun x hx => by
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact hcod c hc
+  have hsub : l.map index ⊆ List.range (bound + 1) := fun x hx => by
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    exact List.mem_range.mpr (Nat.lt_succ_of_le (hle y hy))
+  simpa using hnodup.length_le_of_subset hsub
 
 /-- A checked block access list with indices at most `bound` has bounded change lists. -/
 theorem changesLengthLe_of_indicesLe {bal : BlockAccessList} {bound : Nat}
-    -- Every account in the list passes the per-account order check.
+    -- Every account in the list passes the order check of an account.
     (hcheck : ∀ a ∈ bal, checkAccount a = .ok ())
     -- Every block access index in the list is at most `bound`.
     (hidx : bal.IndicesLe bound) :
@@ -105,7 +74,12 @@ theorem changesLengthLe_of_indicesLe {bal : BlockAccessList} {bound : Nat}
     bal.ChangesLengthLe (bound + 1) := by
   intro a ha
   obtain ⟨hsto, hbal, hnon, hcod⟩ := hidx a ha
-  exact changesLengthLe_of_checkAccount (hcheck a ha) hsto hbal hnon hcod
+  have hcheck := hcheck a ha
+  simp only [checkAccount, bind_unit_ok_iff, ensure_ok_iff, forM_ok_iff] at hcheck
+  obtain ⟨_, hsc, _, _, hbc, hnc, hcc⟩ := hcheck
+  exact ⟨fun s hs => length_le_of_isChain_lt_le (hsc s hs).2 (hsto s hs),
+    length_le_of_isChain_lt_le hbc hbal, length_le_of_isChain_lt_le hnc hnon,
+    length_le_of_isChain_lt_le hcc hcod⟩
 
 end BlockAccessList
 
@@ -126,7 +100,7 @@ private structure BuilderIndicesLe (bound : Nat) (b : AccessListBuilder) : Prop 
 /-- An empty builder satisfies any index bound. -/
 private theorem BuilderIndicesLe.init (bound : Nat) (state : BlockState) :
     BuilderIndicesLe bound (.init state) := by
-  refine ⟨Nat.zero_le _, ?_, ?_, ?_, ?_⟩ <;>
+  refine { pos := Nat.zero_le _, storage := ?_, balance := ?_, nonce := ?_, code := ?_ } <;>
   intro address <;>
   simp [AccessListBuilder.init, AccessListBuilder.slotChanges, AccessListBuilder.balances,
     AccessListBuilder.nonces, AccessListBuilder.codes]
@@ -135,7 +109,7 @@ private theorem BuilderIndicesLe.init (bound : Nat) (state : BlockState) :
 private theorem BuilderIndicesLe.begin {bound : Nat} {body : BodyState} {i : BlockAccessIndex}
     (h : BuilderIndicesLe bound body.accessListBuilder) (hi : i.toNat ≤ bound) :
     BuilderIndicesLe bound (body.beginBlockAccessIndex i).accessListBuilder :=
-  ⟨hi, h.storage, h.balance, h.nonce, h.code⟩
+  { h with pos := hi }
 
 /-- Joining any call keeps the builder index bound. -/
 private theorem BuilderIndicesLe.join {bound : Nat} {body body' : BodyState}
@@ -144,66 +118,24 @@ private theorem BuilderIndicesLe.join {bound : Nat} {body body' : BodyState}
     BuilderIndicesLe bound body'.accessListBuilder := by
   obtain ⟨builder, record, rfl⟩ := BodyState.joinCall_eq_ok joined
   obtain ⟨hpos, _⟩ := AccessListBuilder.recordCall_position record
-  refine ⟨by rw [hpos]; exact h.pos, ?_, ?_, ?_, ?_⟩
+  -- A change is either recorded at the current position or kept from before.
+  refine { pos := hpos ▸ h.pos, storage := ?_, balance := ?_, nonce := ?_, code := ?_ }
   · intro address key j v hv
     rw [AccessListBuilder.recordCall_slotChanges record] at hv
-    split at hv
-    · split at hv
-      · subst_vars; exact h.pos
-      · exact h.storage address key j v hv
-    · exact h.storage address key j v hv
+    split at hv <;> (try split at hv) <;>
+      first | (subst_vars; exact h.pos) | exact h.storage address key j v hv
   · intro address j v hv
     rw [AccessListBuilder.recordCall_balances record] at hv
-    split at hv
-    · split at hv
-      · subst_vars; exact h.pos
-      · exact h.balance address j v hv
-    · exact h.balance address j v hv
+    split at hv <;> (try split at hv) <;>
+      first | (subst_vars; exact h.pos) | exact h.balance address j v hv
   · intro address j v hv
     rw [AccessListBuilder.recordCall_nonces record] at hv
-    split at hv
-    · split at hv
-      · subst_vars; exact h.pos
-      · exact h.nonce address j v hv
-    · exact h.nonce address j v hv
+    split at hv <;> (try split at hv) <;>
+      first | (subst_vars; exact h.pos) | exact h.nonce address j v hv
   · intro address j v hv
     rw [AccessListBuilder.recordCall_codes record] at hv
-    split at hv
-    · split at hv
-      · subst_vars; exact h.pos
-      · exact h.code address j v hv
-    · exact h.code address j v hv
-
-/-- Running transactions from index `m` keeps all builder indices at most `bound`. -/
-private theorem applyTransactions_indicesLe {fork : Fork} {env : BlockEnvironment fork}
-    {bound : Nat} :
-    -- For any list of transactions starting at index `m`.
-    ∀ (l : List Transaction) (m : Nat) (before out : BodyOutput fork),
-      -- The builder starts with all indices at most `bound`.
-      BuilderIndicesLe bound before.body.accessListBuilder →
-      -- Every transaction index stays at most `bound`.
-      m + l.length ≤ bound →
-      -- The bound fits in 32 bits.
-      bound < 2 ^ 32 →
-      -- Running the transactions succeeds and yields `out`.
-      (l.zipIdx m).foldlM (fun before (tx, index) => applyTransaction env index before tx)
-        before = .ok out →
-      -- The builder after the transactions keeps all indices at most `bound`.
-      BuilderIndicesLe bound out.body.accessListBuilder
-  | [], _, before, out, h, _, _, ran => by
-    simp only [List.zipIdx_nil, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ran
-    subst ran
-    exact h
-  | tx :: l, m, before, out, h, hle, hfit, ran => by
-    rw [List.zipIdx_cons, List.foldlM_cons, bind_ok_iff] at ran
-    obtain ⟨next, first, rest⟩ := ran
-    obtain ⟨txRun, rfl⟩ := applyTransaction_steps first
-    simp only [List.length_cons] at hle
-    have hidx : (UInt32.ofNat (m + 1)).toNat ≤ bound := by
-      rw [UInt32.toNat_ofNat_of_lt' (show m + 1 < 2 ^ 32 by omega)]
-      omega
-    exact applyTransactions_indicesLe l (m + 1) _ out
-      ((h.begin hidx).join txRun.bodyOk) (by omega) hfit rest
+    split at hv <;> (try split at hv) <;>
+      first | (subst_vars; exact h.pos) | exact h.code address j v hv
 
 /-- Every index in a built list is bounded by `bound` when the builder's indices are. -/
 private theorem BuilderIndicesLe.build {bound : Nat} {b : AccessListBuilder}
@@ -219,42 +151,32 @@ private theorem BuilderIndicesLe.build {bound : Nat} {b : AccessListBuilder}
     simp [AccessListBuilder.slotChanges, found,
       Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hkv',
       Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hjv]
-  · intro c hc
+  all_goals
+    intro c hc
     obtain ⟨⟨j, v⟩, hjv, rfl⟩ := List.mem_map.mp hc
-    refine h.balance address j v ?_
-    simp [AccessListBuilder.balances, found,
-      Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hjv]
-  · intro c hc
-    obtain ⟨⟨j, v⟩, hjv, rfl⟩ := List.mem_map.mp hc
-    refine h.nonce address j v ?_
-    simp [AccessListBuilder.nonces, found,
-      Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hjv]
-  · intro c hc
-    obtain ⟨⟨j, v⟩, hjv, rfl⟩ := List.mem_map.mp hc
-    refine h.code address j v ?_
-    simp [AccessListBuilder.codes, found,
-      Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hjv]
+    have hjv' := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hjv
+    first
+      | exact h.balance address j v (by simp [AccessListBuilder.balances, found, hjv'])
+      | exact h.nonce address j v (by simp [AccessListBuilder.nonces, found, hjv'])
+      | exact h.code address j v (by simp [AccessListBuilder.codes, found, hjv'])
 
 /-! ## Body and transition bounds -/
 
 variable {fork : Fork}
 
-/-- Every index in the list built by a block body is at most `transactions.length + 1`.
-
-Requires the post-transaction index `transactions.length + 1` to fit in 32 bits. -/
+/-- Every index in the list built by a block body is at most `transactions.length + 1`. -/
 theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnvironment fork}
-    -- The block, starting state, and body output.
+    -- The block, the state before the body, and the output of the body.
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     -- The body runs from `start` and gives `output`.
-    (h : applyBody config env block start = .ok output)
-    -- The post-transaction index fits in 32 bits.
-    (hfit : block.transactions.length + 1 < 2 ^ 32) :
+    (h : applyBody config env block start = .ok output) :
     -- Every block access index in the built list is at most `block.transactions.length + 1`.
     output.body.accessListBuilder.build.IndicesLe (block.transactions.length + 1) := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   have hinit : BuilderIndicesLe (block.transactions.length + 1)
       (BodyState.init run.transferred).accessListBuilder :=
     BuilderIndicesLe.init _ _
+  -- The system calls before the transactions record at position 0.
   obtain ⟨mid, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok run.startedOk
   have hmid : BuilderIndicesLe (block.transactions.length + 1) mid.accessListBuilder := by
     by_cases hd : .dencun ≤ fork
@@ -267,12 +189,27 @@ theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnviro
     · obtain ⟨_, _, joined⟩ := second hp
       exact hmid.join joined
     · exact noSecond hp ▸ hmid
-  have htxs := applyTransactions_indicesLe block.transactions 0
-    ⟨run.started, .zero, 0, [], [], []⟩ run.txs hstarted (by omega) hfit run.txsOk
+  -- Each transaction records at its own position, at most `transactions.length`.
+  have htxs : BuilderIndicesLe (block.transactions.length + 1) run.txs.body.accessListBuilder :=
+    foldlM_ok_invariant_of_mem
+      (fun out : BodyOutput fork =>
+        BuilderIndicesLe (block.transactions.length + 1) out.body.accessListBuilder)
+      (fun _ ⟨_, index⟩ _ mem hb step => by
+        obtain ⟨txRun, rfl⟩ := applyTransaction_steps step
+        have hlt := List.mem_zipIdx' mem
+        -- The position wraps at `2^32`, which only lowers it.
+        have hidx : (UInt32.ofNat (index + 1)).toNat ≤ block.transactions.length + 1 := by
+          rw [UInt32.toNat_ofNat']
+          exact (Nat.mod_le _ _).trans (by omega)
+        exact (hb.begin hidx).join txRun.bodyOk)
+      (b := { body := run.started, gas := .zero, cumulativeGasUsed := 0, receipts := []
+              logs := [], transactionResults := [] })
+      hstarted run.txsOk
+  -- The withdrawals and the requests record at position `transactions.length + 1`.
   have hpost : (UInt32.ofNat (block.transactions.length + 1)).toNat ≤
       block.transactions.length + 1 := by
-    rw [UInt32.toNat_ofNat_of_lt' hfit]
-    exact Nat.le_refl _
+    rw [UInt32.toNat_ofNat']
+    exact Nat.mod_le _ _
   have hwithdrawn : BuilderIndicesLe (block.transactions.length + 1)
       run.withdrawn.accessListBuilder := by
     by_cases hs : .shapella ≤ fork
@@ -299,80 +236,58 @@ theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnviro
 
 /-- Every change list in the list built by a body has at most `transactions.length + 2` entries. -/
 theorem applyBody_accessList_changesLengthLe {config : ChainConfig} {env : BlockEnvironment fork}
-    -- The block, starting state, and body output.
+    -- The block, the state before the body, and the output of the body.
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     -- The body runs from `start` and gives `output`.
-    (h : applyBody config env block start = .ok output)
-    -- The post-transaction index fits in 32 bits.
-    (hfit : block.transactions.length + 1 < 2 ^ 32) :
+    (h : applyBody config env block start = .ok output) :
     -- Every change list in the built list has at most `block.transactions.length + 2` entries.
     output.body.accessListBuilder.build.ChangesLengthLe (block.transactions.length + 2) :=
   BlockAccessList.changesLengthLe_of_indicesLe
     (fun a ha => by
       obtain ⟨address, record, _, rfl⟩ := AccessListBuilder.mem_build_iff.mp ha
       exact checkAccount_toChanges address record)
-    (applyBody_accessList_indicesLe h hfit)
+    (applyBody_accessList_indicesLe h)
 
-/-- From Glamsterdam, a list accepted by a state transition has indices at most `n + 1`.
+/-- From Glamsterdam, a list with the hash in the header of an accepted block has bounded indices.
 
-Here `n` is the block's transaction count, unless Keccak-256 collides. -/
-theorem stateTransition_accessList_indicesLe {chain : BlockChain} {next : State.State}
-    -- The block, seal-check flag, and candidate block access list.
+Otherwise it and the list that the block built are a Keccak-256 collision. -/
+theorem stateTransition_accessList_indicesLe {chain : BlockChain} {post : State.State}
+    -- The block, the seal flag, and a block access list.
     {block : Block fork Transaction} {checkSeal : Bool} {bal : BlockAccessList}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The state transition accepts the block.
-    (h : stateTransition chain block checkSeal = .ok next)
-    -- The block access list hashes to the header's block access list hash.
+    -- The block passes the transition.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The list has the hash in the header.
     (hbal : BlockAccessList.hash bal = .ok (block.header.blockAccessListHash hFork)) :
-    -- Every block access index in the list is at most `block.transactions.length + 1`,
+    -- Case 1: every block access index in the list is at most `block.transactions.length + 1`.
     bal.IndicesLe (block.transactions.length + 1) ∨
-      -- or two distinct byte arrays share a Keccak-256 hash.
-      ∃ encoded encoded', encoded ≠ encoded' ∧ keccak256 encoded = keccak256 encoded' := by
-  obtain ⟨run, _⟩ := stateTransition_steps h
-  have hfit : block.transactions.length + 1 < 2 ^ 32 := by
-    have hlt := length_transactions_lt_of_checkBlock (Nat.le_trans (by decide) hFork) run.checksOk
-    omega
-  obtain ⟨_, _, hbody, _⟩ := runBody_eq_ok.mp run.bodyOk
-  have hbuiltHash : BlockAccessList.hash run.body.output.body.accessListBuilder.build =
-      .ok (block.header.blockAccessListHash hFork) := by
-    obtain ⟨value, hopt, hhash⟩ := applyBody_accessListHash hbody hFork
-    have heq := accessListHash_of_outputChecks hFork run.outputChecksOk
-    rw [hopt] at heq
-    exact Option.some.inj heq ▸ hhash
-  rcases BlockAccessList.hash_binding hbal hbuiltHash with rfl | ⟨e1, e2, _, _, hne, hcol⟩
-  · exact .inl (applyBody_accessList_indicesLe hbody hfit)
-  · exact .inr ⟨e1, e2, hne, hcol⟩
+      -- Case 2: the list and the one that the block built are a Keccak-256 collision.
+      CollidesWithBuilt chain block bal := by
+  obtain ⟨hashes, output, hhashes, hbody, hhash⟩ := stateTransition_accessList hFork h
+  rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcol⟩
+  · exact .inl (applyBody_accessList_indicesLe hbody)
+  · exact .inr ⟨hashes, output, bytes, built, hhashes, hbody, hbytes, hbuilt, hcol⟩
 
-/-- From Glamsterdam, an accepted list has change lists of length at most `n + 2`.
+/-- From Glamsterdam, a list with the hash in the header of an accepted block has short changes.
 
-Here `n` is the block's transaction count, unless Keccak-256 collides. -/
-theorem stateTransition_accessList_changesLengthLe {chain : BlockChain} {next : State.State}
-    -- The block, seal-check flag, and candidate block access list.
+Otherwise it and the list that the block built are a Keccak-256 collision. -/
+theorem stateTransition_accessList_changesLengthLe {chain : BlockChain} {post : State.State}
+    -- The block, the seal flag, and a block access list.
     {block : Block fork Transaction} {checkSeal : Bool} {bal : BlockAccessList}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The state transition accepts the block.
-    (h : stateTransition chain block checkSeal = .ok next)
-    -- The block access list hashes to the header's block access list hash.
+    -- The block passes the transition.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The list has the hash in the header.
     (hbal : BlockAccessList.hash bal = .ok (block.header.blockAccessListHash hFork)) :
-    -- Every change list in the list has at most `block.transactions.length + 2` entries,
+    -- Case 1: every change list in the list has at most `block.transactions.length + 2` entries.
     bal.ChangesLengthLe (block.transactions.length + 2) ∨
-      -- or two distinct byte arrays share a Keccak-256 hash.
-      ∃ encoded encoded', encoded ≠ encoded' ∧ keccak256 encoded = keccak256 encoded' := by
-  obtain ⟨run, _⟩ := stateTransition_steps h
-  have hfit : block.transactions.length + 1 < 2 ^ 32 := by
-    have hlt := length_transactions_lt_of_checkBlock (Nat.le_trans (by decide) hFork) run.checksOk
-    omega
-  obtain ⟨_, _, hbody, _⟩ := runBody_eq_ok.mp run.bodyOk
-  have hbuiltHash : BlockAccessList.hash run.body.output.body.accessListBuilder.build =
-      .ok (block.header.blockAccessListHash hFork) := by
-    obtain ⟨value, hopt, hhash⟩ := applyBody_accessListHash hbody hFork
-    have heq := accessListHash_of_outputChecks hFork run.outputChecksOk
-    rw [hopt] at heq
-    exact Option.some.inj heq ▸ hhash
-  rcases BlockAccessList.hash_binding hbal hbuiltHash with rfl | ⟨e1, e2, _, _, hne, hcol⟩
-  · exact .inl (applyBody_accessList_changesLengthLe hbody hfit)
-  · exact .inr ⟨e1, e2, hne, hcol⟩
+      -- Case 2: the list and the one that the block built are a Keccak-256 collision.
+      CollidesWithBuilt chain block bal := by
+  obtain ⟨hashes, output, hhashes, hbody, hhash⟩ := stateTransition_accessList hFork h
+  rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcol⟩
+  · exact .inl (applyBody_accessList_changesLengthLe hbody)
+  · exact .inr ⟨hashes, output, bytes, built, hhashes, hbody, hbytes, hbuilt, hcol⟩
 
 end EthLib.Execution.Blocks

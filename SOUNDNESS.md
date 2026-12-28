@@ -3669,8 +3669,9 @@ A new nonce is a 64-bit integer there, as in the account, so it needs no convers
 Each position of the body is a 32-bit integer there, including those of the system calls before and after the transactions.
 `length_transactions_lt_of_checkBlock` (`Execution/Proofs/Blocks/Transition.lean`) proves that from Fusaka a block that passes its checks has fewer than `2^32 - 1` transactions, since its RLP is at most 8 MiB.
 The transition checks the block before its body runs, and the list exists only from Glamsterdam, after Fusaka, so no position of a list that is read reaches `2^32`.
-For any block body with fewer than `2^32 - 1` transactions, every index in the built list is at most `transactions.length + 1`, so each change list holds at most `transactions.length + 2` entries (`applyBody_accessList_indicesLe`, `applyBody_accessList_changesLengthLe`, `Execution/Proofs/Blocks/AccessListIndexBounds.lean`).
-From Glamsterdam, the same bounds hold for every list whose hash a valid state transition accepts, unless Keccak-256 collides (`stateTransition_accessList_indicesLe`, `stateTransition_accessList_changesLengthLe`).
+For every block body, each index in the built list is at most `transactions.length + 1`, so each change list holds at most `transactions.length + 2` entries (`applyBody_accessList_indicesLe`, `applyBody_accessList_changesLengthLe`, `Execution/Proofs/Blocks/AccessListIndexBounds.lean`).
+A position that wraps at `2^32` only gets smaller, so these bounds need no bound on the number of transactions.
+From Glamsterdam, the same bounds hold for a list with the hash in the header of an accepted block, or else that list and the built one are a Keccak-256 collision (`stateTransition_accessList_indicesLe`, `stateTransition_accessList_changesLengthLe`).
 A simulation of `eth_simulateV1` runs a body without the checks of a block and with overrides of the state, so neither bound is proved there.
 
 From Dencun, the nonces of an entry of a built list rise strictly from one position to the next (`nonces_rise_of_mem_build`, `Execution/Proofs/Blocks/AccessListNonces.lean`).
