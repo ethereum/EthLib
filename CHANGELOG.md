@@ -76,6 +76,12 @@ Not yet released.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
 
+- In Lean, from Pectra through BPO5, callers can calculate the exact EIP-7702 refund from the state after buying gas and the original authorization list.
+  `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
+  `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
+  They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
+  `authorizationRefund_eq_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the sum in terms of nonemptiness when no such authority holds an empty account.
+
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.

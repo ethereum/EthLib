@@ -91,6 +91,25 @@ theorem refund_applyAuthorization_of_not_empty {chainId : Nat} {authority : Addr
   rw [refund_applyAuthorization_of_accepts hglamsterdam hscope hrecover haccept hafter]
   simp only [held, ne_eq, ite_not]
 
+/-- Without pre-existing empty accounts, the refund counts nonempty authorities as in step 7. -/
+theorem authorizationRefund_eq_of_noEmptyAccount {chainId : Nat}
+    -- The state after buying gas and the original authorization list.
+    {state : TransactionState} {auths : List Authorization}
+    -- None of the recovered authorities holds an empty account.
+    (notEmpty : ∀ address ∈ recoveredAuthorities chainId auths,
+      state.getAccountOptional address ≠ some EMPTY_ACCOUNT) :
+    -- The first acceptance at an empty address creates its account and earns no credit.
+    authorizationRefund chainId state auths =
+      ((recoveredAuthorities chainId auths).map fun address =>
+        12500 * (acceptedCount chainId state auths address -
+          if state.getAccount address = EMPTY_ACCOUNT then 1 else 0)).sum := by
+  unfold authorizationRefund
+  refine congrArg List.sum (List.map_congr_left fun address mem => ?_)
+  have held := State.TransactionState.accountExists_iff_getAccount_ne_empty
+    (Bool.eq_false_iff.mpr fun empty => notEmpty address mem
+      ((accountExistsAndIsEmpty_iff_eq_some _ _).mp empty))
+  simp only [held, ne_eq, ite_not]
+
 variable [LawfulGasMeter Meter]
 
 /-- From Paris, a message call adds no empty account, whether its frame fails or not. -/
