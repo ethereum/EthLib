@@ -11809,7 +11809,12 @@ In a valid view, the writer gives the object of a canonical block after the lowe
 Before Fusaka no check bounds the length of the RLP form of a block, and the RLP encoder fails on a payload of `2^64` bytes or more, so that form stays a hypothesis.
 From Fusaka the size check of the block gives that form, of at most `8 * 2^20` bytes (`Valid.exists_rawBlock_of_fusaka_le`, `Valid.exists_blockJson_of_fusaka_le`).
 A valid view does not run the lowest block, a block off the canonical chain or the pending block through the state transition.
-So no theorem says that the writer succeeds on them.
+So no theorem says that the writer succeeds on them in general.
+The RPC export builds a valid view (`valid_of_viewOf`, `Proofs/Exports/Rpc.lean`), whose lowest block it requires to hold no transaction.
+Pruning access lists keeps a view valid (`Valid.pruneAccessLists`, `Proofs/Rpc/AccessList.lean`), since the blocks stay and only their retained lists go.
+On the view that the export serves, the raw block at each height is the input RLP of that block, pruned or not (`rawBlock_pruneAccessLists_of_viewOf`).
+The block getter succeeds at each of those heights, the lowest included, and its `size` is the length of that RLP (`blockByNumber_size_pruneAccessLists_of_viewOf`).
+[EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification) keeps the block access list out of the block body, so pruning it does not change the raw block.
 For the tag `pending`, the header method answers `null`.
 The block and count methods read the pending block of the view instead, since only the header methods of [`block.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/block.yaml) answer `null` for `pending`.
 The schema gives `size` only the title "Block size"; here it is the length of the RLP form of the block, which the fixtures pin.

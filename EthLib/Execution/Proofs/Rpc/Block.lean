@@ -249,7 +249,7 @@ private theorem hashes_of_rawBlock {r : BlockRecord} {raw : ByteArray} (h : r.ra
     exact ⟨_, by simp only [transactionHash, hbytes, bind, Except.bind, pure, Except.pure]; rfl⟩
 
 /-- The writer gives an object when the block has an RLP form and each signature names a sender. -/
-private theorem blockJson_of_rawBlock {r : BlockRecord} (full : Bool) {raw : ByteArray}
+theorem blockJson_of_rawBlock {r : BlockRecord} (full : Bool) {raw : ByteArray}
     (h : r.rawBlock = .ok raw)
     (hsender : ∀ tx ∈ r.block.transactions, ∃ sender, recoverSender r.fork tx = .ok sender) :
     ∃ j, r.blockJson full = .ok j := by

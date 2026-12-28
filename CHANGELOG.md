@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the chain view that the RPC export builds is valid, and after access-list pruning its raw block at each height is the input RLP ([#7532](https://github.com/ethereum/EthLib/pull/7532)).
+  `valid_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves the view follows the state transition, and `ChainView.Valid.pruneAccessLists` (new, `Execution/Proofs/Rpc/AccessList.lean`) keeps any valid view valid after pruning.
+  `rawBlock_pruneAccessLists_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) returns the input bytes at each height, and `blockByNumber_size_pruneAccessLists_of_viewOf` (new, same file) shows the block getter succeeds there with their length as `size`, the lowest block included.
+  `blockJson_of_rawBlock` (`Execution/Proofs/Rpc/Block.lean`) is now public.
 - In Lean, RPC block getters on a chain view built by `viewOf` recover each input RLP and byte count by height after access-list pruning ([#7532](https://github.com/ethereum/EthLib/pull/7532)).
   `valid_pruneAccessLists_of_viewOf` (new, `Execution/Proofs/Exports/PrunedRawBlock.lean`) shows pruning access lists preserves view validity.
   `rawBlock_pruneAccessLists_of_viewOf` and `blockByNumber_size_pruneAccessLists_of_viewOf` (new, same file) recover each input RLP and JSON `size` field by height.
