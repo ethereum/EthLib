@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an `SSTORE` step from Glamsterdam under `StateGasMeter` halts under an exact gas test, and first-frame rollback restores writes while bounding returned gas ([#7514](https://github.com/ethereum/EthLib/pull/7514)).
+  `step_sstore_of_glamsterdam` (new, `Execution/Proofs/Transactions/SstoreRollback.lean`) proves the exact three-way out-of-gas test for `SSTORE`.
+  `processMessageCall_of_failed_run` and `processMessageCall_sstore_rollback` (new, same file) prove that halting at `SSTORE` or reverting later restores writes while keeping reads.
+  They also prove zero gas is returned on halt and at most the remaining gas after the execution price is returned on revert.
+
 - In Lean, the weak subjectivity period has lower bounds for any configuration, in Electra and Fulu and from Gloas ([#7512](https://github.com/ethereum/EthLib/pull/7512)).
   `le_computeWeakSubjectivityPeriodElectra` (new, `Consensus/Proofs/WeakSubjectivity.lean`) gives at least the delay plus `Q / 20` epochs from `Q m` of total active balance, for the churn quotient `Q` and the minimum churn `m`.
   `le_computeWeakSubjectivityPeriodElectra_mainnet` (same file) now follows from it; its statement does not change.
