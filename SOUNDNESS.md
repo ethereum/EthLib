@@ -8549,6 +8549,7 @@ With that lookahead, the Beacon API gives the same root with the PTC duties of e
 A validator client compares it to tell whether those duties still hold after another block.
 For the epoch of a head event, the client compares the answer's root with `current_epoch_dependent_root`, and for the next epoch with `next_epoch_dependent_root` ([`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L12-L17)).
 When they match, `chainEvents_ptc_duties_of_matching_root` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) shows that the store finds the answer's root from both the block of the duties and the head block, or holds a block with a zero state root.
+A held block has a zero state root only if the post-state of a block hashes to zero.
 In the first case, for each slot of the requested epoch, if the duty state gives a committee, the head state gives the same one.
 The theorem takes one beacon node's store, built by the handlers with a forward clock and one setting of the signature checks.
 It does not cover a store from which an invalid payload removed a block.
@@ -8556,7 +8557,8 @@ The store must still hold the state of the block from which the node computed th
 The anchor block must be no later than its state, and that state no later than the last slot before the epoch that precedes the requested one.
 So the theorem applies only to duties from the second epoch after that of the anchor state, after genesis as after a checkpoint start.
 With an anchor state from `GLOAS_FORK_EPOCH` on, the epoch after the fork epoch is not covered.
-At the fork epoch itself the API reads the root one epoch later than the store's walk, so the theorem does not cover it; `chainEvents_ptc_root_at_fork` gives the match of roots there.
+At the fork epoch itself the API reads the root one epoch later than the store's walk, so the theorem does not cover it.
+For a head in that epoch and duties answered from its state, `chainEvents_ptc_root_at_fork` shows that the answer carries the next-epoch root of the event.
 
 Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
 `Store.ForwardReachableWith.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows, from Gloas, that the second state gives the slot the committee that the first gives it.

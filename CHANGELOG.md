@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas and within one fork, a head event that matches the root of PTC duties for a later epoch keeps each committee that the duty state gives ([#7478](https://github.com/ethereum/EthLib/pull/7478)).
+- In Lean, from Gloas and within one fork, when a head event matches the root of PTC duties for its own epoch or the next, after the Gloas fork epoch, the head state keeps each committee that the duty state gives ([#7478](https://github.com/ethereum/EthLib/pull/7478)).
   `chainEvents_ptc_duties_of_matching_root` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) proves that the store then finds the answer's root from both the duty block and the head block.
   For each slot of that epoch, the head state gives the payload timeliness committee that the duty state gives.
-  The other case is a held block with a zero state root.
+  The other case is a held block with a zero state root, whose post-state would hash to zero.
   The preset's `MIN_SEED_LOOKAHEAD` must be one epoch, and the anchor block must be no later than its state.
   That state must be in an epoch before the one that precedes the duty epoch, so the duty epoch is at least the second after it.
   No existing statement changes.

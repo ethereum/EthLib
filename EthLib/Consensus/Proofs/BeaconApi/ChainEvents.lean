@@ -411,7 +411,7 @@ private theorem dependentRoot_atDependentSlot {state : BeaconState preset fork} 
   · rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ one, UInt64.toNat_one]
     omega
 
-/-- Within one fork, let a head event match the root of PTC duties after the Gloas fork epoch.
+/-- Within one fork, let a head event match the root of PTC duties for its epoch or the next.
 
 The store then finds that root from the duty block and from the head block.
 
