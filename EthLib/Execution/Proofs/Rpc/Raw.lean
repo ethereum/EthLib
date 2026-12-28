@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Blocks.Block
 public import EthLib.Execution.Proofs.Blocks.Header
 public import EthLib.Execution.Proofs.Blocks.TypedRoots
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
+import EthLib.Base.Proofs.ChainConfig.Basic
+import EthLib.Execution.Proofs.Blocks.Ommers
 
 /-!
 # Proofs: the raw getters
@@ -179,6 +181,80 @@ theorem Valid.rawReceipts_eq_ok {v : ChainView} {checkSeal : Bool} (hv : v.Valid
   obtain ⟨raws', hraws', hroot⟩ := hv.rawReceipts_root hi
   obtain rfl : raws = raws' := Except.ok.inj (hraws.symm.trans hraws')
   exact hroot
+
+/-- A fork before Paris that activates by block is active at time zero too. -/
+private theorem activeFork_zero_of_lt_paris {config : ChainConfig} {n t : Nat} {f : Fork}
+    (hcfg : ∀ g a, (g, a) ∈ config.activations → g < .paris → ∃ k, a = .block k)
+    (h : config.activeFork n t = some f) (hlt : f < .paris) :
+    config.activeFork n 0 = some f := by
+  obtain ⟨⟨a, hm, hr⟩, hmax⟩ := ChainConfig.activeFork_eq_some_iff.mp h
+  refine ChainConfig.activeFork_eq_some_iff.mpr ⟨⟨a, hm, ?_⟩, ?_⟩
+  · obtain ⟨k, rfl⟩ := hcfg f a hm hlt
+    simpa [Activation.reached] using hr
+  · intro g b hb hrb
+    apply hmax g b hb
+    cases b with
+    | block k => simpa [Activation.reached] using hrb
+    | time ts =>
+      simp only [Activation.reached, decide_eq_true_eq] at hrb ⊢
+      omega
+
+/-- Every fork of mainnet before Paris activates by block number. -/
+private theorem mainnet_activations_before_paris :
+    ∀ g a, (g, a) ∈ ChainConfig.mainnet.activations → g < .paris → ∃ k, a = .block k := by
+  intro g a hm hlt
+  simp only [ChainConfig.mainnet, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+    or_false] at hm
+  repeat'
+    rcases hm with ⟨rfl, rfl⟩ | hm
+    · first | exact ⟨_, rfl⟩ | exact absurd hlt (by decide)
+
+/-- In a valid view, a canonical block after the lowest decodes back from the chain config.
+
+This needs every fork before Paris to activate by block number. -/
+theorem Valid.decode_rawBlock {v : ChainView} {checkSeal : Bool}
+    -- The view is valid.
+    (hv : v.Valid checkSeal)
+    -- Every fork of the chain before Paris activates by block number.
+    (hcfg : ∀ g a, (g, a) ∈ v.config.activations → g < .paris → ∃ k, a = .block k)
+    -- A canonical block index after the lowest block of the view.
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The raw block bytes returned for that canonical block.
+    {raw : ByteArray} (h : v.canonical[i + 1].rawBlock = .ok raw) :
+    -- Its body items encode and decode back under the block-number fork lookup of the chain.
+    ∃ items, bodyItems v.canonical[i + 1].block = .ok items ∧
+      Block.decode (fun n => (v.config.activeFork n 0).getD .frontier) raw = .ok items := by
+  obtain ⟨hst, -⟩ := hv.follows i hi
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  refine BlockRecord.decode_rawBlock _ ?_ h
+  intro ommer hm
+  by_cases hp : v.canonical[i + 1].fork < .paris
+  · obtain ⟨hact, hlt⟩ := validateOmmers_activeFork (checkBlock_validateOmmers hp run.checksOk)
+      ommer hm
+    have hz := activeFork_zero_of_lt_paris hcfg hact hlt
+    show ommer.1 = (v.config.activeFork ommer.2.number 0).getD .frontier
+    rw [hz]
+    rfl
+  · rw [(checkBlock_paris hp run.checksOk).1] at hm
+    cases hm
+
+/-- On mainnet, every canonical block after the lowest in a valid view decodes back.
+
+It needs no hypothesis on its ommers. -/
+theorem Valid.decode_rawBlock_mainnet {v : ChainView} {checkSeal : Bool}
+    -- The view is valid.
+    (hv : v.Valid checkSeal)
+    -- The chain uses the mainnet configuration.
+    (hmainnet : v.config = ChainConfig.mainnet)
+    -- A canonical block index after the lowest block of the view.
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The raw block bytes returned for that canonical block.
+    {raw : ByteArray} (h : v.canonical[i + 1].rawBlock = .ok raw) :
+    -- Its body items encode and decode back under the mainnet block-number fork lookup.
+    ∃ items, bodyItems v.canonical[i + 1].block = .ok items ∧
+      Block.decode (fun n => (ChainConfig.mainnet.activeFork n 0).getD .frontier) raw =
+        .ok items := by
+  simpa [hmainnet] using hv.decode_rawBlock (hmainnet ▸ mainnet_activations_before_paris) hi h
 
 end ChainView
 
