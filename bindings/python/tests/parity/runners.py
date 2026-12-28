@@ -8,6 +8,7 @@ from typing import TypedDict
 
 import pytest
 
+from archives import MismatchError
 from consensus.containers import (
     CONTAINERS,
     FORKS as CONSENSUS_FORK,
@@ -155,9 +156,20 @@ def _transaction(root: Path, case: Case) -> None:
             transactions.check(fork, CHAIN_ID, tx)
     else:
         checked = transactions.check(fork, CHAIN_ID, tx)
-        assert checked.sender == _hex(as_str(outcome, "sender"))
-        assert checked.intrinsic_gas == int(as_str(outcome, "intrinsicGas"), 16)
-        assert transactions.tx_hash(fork, tx) == _hex(as_str(outcome, "hash"))
+        sender = _hex(as_str(outcome, "sender"))
+        gas = int(as_str(outcome, "intrinsicGas"), 16)
+        expected_hash = _hex(as_str(outcome, "hash"))
+        tx_hash = transactions.tx_hash(fork, tx)
+
+        differences = []
+        if checked.sender != sender:
+            differences.append(f"sender expected 0x{sender.hex()} got 0x{checked.sender.hex()}")
+        if checked.intrinsic_gas != gas:
+            differences.append(f"intrinsicGas expected {gas} got {checked.intrinsic_gas}")
+        if tx_hash != expected_hash:
+            differences.append(f"hash expected 0x{expected_hash.hex()} got 0x{tx_hash.hex()}")
+        if differences:
+            raise MismatchError("\n".join(differences))
 
 
 def _scalar(value: str) -> bytes:
