@@ -15,8 +15,6 @@ Not yet released.
   From Heze, a deposit with `0x00` credentials to an absent key loses its amount, but it tops up any validator with that key, even one that a deposit earlier in the same pass created.
   `foldlM_applyPendingDeposit_accounting` (new, same file) gives the same classification for any successful fold of deposits before PQ.
   With one balance per validator, the credits give the increase in balances, and the losses give the decrease in the sum of balances and queued amounts.
-  From Heze, a deposit with `0x00` credentials loses its amount if the key is absent, but tops up a validator that an earlier deposit created.
-  With one balance per validator, the credits give the increase in balances and the losses give the decrease in balances plus queued amounts.
 - In Lean on the PQ branch, a 128-byte EIP-8483 validator consolidation can succeed without a verifier call ([#7521](https://github.com/ethereum/EthLib/pull/7521)).
   `PqRegistrations.ConsolidationCall` (new, `Execution/Proofs/Blocks/SystemCall/PqConsolidation.lean`) specifies a direct call from a non-system address to the enabled Hegotá devnet-1 contract with one gas counter.
   With a zero marker and sufficient payment, the contract appends and logs the same 150 bytes (`PqRegistrations.consolidation_appends`, new, same file).
