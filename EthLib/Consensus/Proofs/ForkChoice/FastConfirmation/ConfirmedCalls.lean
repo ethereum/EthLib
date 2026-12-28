@@ -2192,7 +2192,7 @@ private theorem root_descends_of_walk {store : Store preset fork} {head start ro
 
 A walk of the rule proves both source reads.
 
-A call whose source is two epochs old walks only from a root that an earlier call checked.
+A call whose source is two epochs old walks only from a root above one that a call checked.
 
 That check was in the epoch between them, so it fixes the justified checkpoint of that epoch.
 -/

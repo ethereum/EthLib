@@ -7990,7 +7990,8 @@ The proof of `ConfirmedCalls.walkMembers_cover` derives both for the call's walk
 So the run assumes neither.
 
 The first read comes from an earlier call of the same caller.
-The source is at most two epochs before the call, so an epoch strictly between them exists only when it is exactly two before.
+In a walk the start is of the epoch before the call's or later, so the source is at most two epochs before the call.
+An epoch strictly between them then exists only when the source is exactly two before.
 The walk then starts from the root stored by the call before.
 Back through the calls of the call's epoch, that root descends from one that a call of the epoch between stored in that epoch.
 The call invariant of that call gives a block at or below its stored root whose target a call checked.
@@ -8269,7 +8270,7 @@ The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/is
 - Each member has its `MemberObligations`, and the call's observed justified checkpoint is on the chain of the member's parent, at most two epochs before the parent's epoch (`SourceOnParentChain`).
 - Each member is viable (`RootViableAt`), and in the filtered-tree case the receiver's justified epoch is at most the call's epoch.
   The viability hypothesis of #2056 gives no such bound, and the step reads it to show that near receivers read the source checkpoint.
-- Each member's parent has `EarlyJustifiedReadsSource` up to the limit, against the call's current target, unless two honest stores collide on a root.
+- Each member's parent has `EarlyJustifiedReadsSource` up to the limit, against the call's current target.
   The call's walk proves this from the calls before it, but a segment need not start where a walk does.
 - For each time from the call to the limit before which every member covers honest heads, each member's parent has `CallEpochJustifiedReadsSource` against the call's current target.
   The call's walk proves this from the tests that the call passed and the walk's other premises, but a segment need not have passed them.
