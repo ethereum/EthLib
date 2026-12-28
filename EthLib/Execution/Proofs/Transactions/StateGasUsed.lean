@@ -215,7 +215,7 @@ private theorem hasNonceOrCode_applyAuthorization {Meter : Type} [GasMeter Meter
       (((SameWrites.recordAccountRead _ _).keepsNonceOrCode rfl).2 other hnc)
 
 /-- A list of authorizations keeps each nonce or code. -/
-private theorem hasNonceOrCode_foldlM_applyAuthorization {Meter : Type} [GasMeter Meter]
+theorem hasNonceOrCode_foldlM_applyAuthorization {Meter : Type} [GasMeter Meter]
     {chainId : Nat} :
     ∀ {auths : List Authorization} {start done : Delegations Meter},
       auths.foldlM (applyAuthorization fork chainId) start = .ok done →

@@ -66,7 +66,7 @@ def builder : Registration :=
     record := builderRecord
     write := builderAfterAdd }
 
-/-- A direct, paid call to installed devnet-1 code at Hegotá, under any gas meter. -/
+/-- A direct, paid call to installed devnet-1 code at Hegotá, independent of the gas meter. -/
 structure PaidCall (r : Registration) (m : Message .hegota) (s paid : TransactionState) :
     Prop where
   target : m.target = some r.address
@@ -195,7 +195,7 @@ theorem reverted_of_revert {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter
       .ok (rollbackOnError s stopped))
     -- The frame reverted with no output.
     (herr : stopped.error = some .revert) (hout : stopped.output = .empty)
-    -- The only logs are the ones present at byte zero.
+    -- The only logs are those of the value transfer.
     (hl : stopped.substate.logs = (paidSubstate m ss).logs) :
     -- Accounts, storage, transient storage and code read as before.
     Reverted m s ss (rollbackOnError s stopped) := by

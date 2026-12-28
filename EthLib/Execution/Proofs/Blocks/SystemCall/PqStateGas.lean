@@ -3,19 +3,23 @@ module
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrationAdd
 public import EthLib.Execution.Proofs.Evm.Logic.StateGasLedger
 public import EthLib.Execution.Proofs.Transactions.Unfold
+public import EthLib.Execution.Proofs.Evm.Call.NonceOrCodeWrites
 import EthLib.Execution.Proofs.State.Tracker
 import EthLib.Execution.Proofs.Evm.Call.StaticLogs
 import EthLib.Execution.Proofs.Evm.Call.Instructions
 import EthLib.Execution.Proofs.Transactions.FirstFrame
+import EthLib.Execution.Proofs.Transactions.StateGasUsed
 
 /-!
 # Proofs: paid EIP-8483 registrations with the EIP-8037 state gas meter
 
-The [validator][v] and [builder][b] contracts run the verifier with its actual [gas][gas].
+The proofs follow a paid [validator][v] or [builder][b] registration under the [state gas][gas].
 
-The counter proofs cover the instructions before and after that call.
+The single-counter proofs cover the instructions before and after the verifier call.
 
-The actual child supplies the result, even when the verifier branches on its gas.
+The verifier result comes from the run with the gas and reservoir that the interpreter sent.
+
+The verifier can branch on its gas, so no other grant stands in for it.
 
 [v]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request
 [b]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract
@@ -34,7 +38,7 @@ open EthLib.Execution.Blocks.RequestQueue (requestLog)
 
 /-- The prepared meter of a message with no frame context, holding its gas as execution gas. -/
 structure Entry (m : Message .hegota) where
-  /-- The meter retains any charges committed before the message. -/
+  -- The meter, which can retain charges committed before the message.
   meter : StateGasMeter
   -- No EIP-8141 frame context: an ordinary transaction.
   ordinary : m.txEnv.frame = none
@@ -59,9 +63,11 @@ def run (e : Entry m) (s : TransactionState) (ss : Substate) :=
 structure Call (r : Registration) (e : Entry m) (paid : TransactionState) (ss : Substate)
     (verifier : ByteArray) (caller : Evm .hegota StateGasMeter) (msg : Message .hegota) :
     Prop where
+  -- The ordinary steps reach a running frame whose next step sends this message.
   sent : ∃ evm resume, Reaches (Step .hegota)
       (startFrame m paid (paidSubstate m ss) e.meter) evm ∧
     evm.running = true ∧ step .hegota evm = .ok (.child caller msg resume)
+  -- The verifier input is 2,596 bytes.
   length : msg.calldata.size = 2596
   -- The projection of the caller keeps the actual message with its gas and reservoir.
   details : VerifierCall r.code verifier r.callPc r.inputSize m paid (paidSubstate m ss)
@@ -74,9 +80,10 @@ def RolledBack (e : Entry m) (s : TransactionState) (ss : Substate) : Prop :=
 
 /-- A successful registration writes one record and emits its bytes in one anonymous log.
 
-Each fresh slot costs the [state gas][sg] of a new slot: 64 state bytes at 1,530 gas each.
+Each fresh slot costs the [state gas][sg] of a new slot, 64 [state bytes][cpsb] at 1,530 gas each.
 
 [sg]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#parameter-changes
+[cpsb]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#new-parameters
 -/
 def Appended (r : Registration) (e : Entry m) (s : TransactionState) (ss : Substate) : Prop :=
   ∃ evm, run e s ss = .ok evm ∧ AppendedFrame r m s ss evm ∧
@@ -97,7 +104,7 @@ structure Result (r : Registration) (e : Entry m) (s : TransactionState) (ss : S
 structure Verification (r : Registration) (e : Entry m) (s paid : TransactionState)
     (ss : Substate) (verifier : ByteArray) (caller : Evm .hegota StateGasMeter)
     (msg : Message .hegota) : Prop extends Call r e paid ss verifier caller msg where
-  -- An interpreter abort propagates to the outer message.
+  -- If the paid message returns a frame, its first child returned one, since an abort propagates.
   returned : ∀ last, run e s ss = .ok last → ∃ child, VerifierRun caller msg child
   -- The verifier runs with the execution gas and reservoir that the interpreter sent.
   result : ∀ child, VerifierRun caller msg child → Result r e s ss caller child
@@ -179,7 +186,7 @@ theorem validator_reverts_of_zero_prefix (e : Entry m) (h : PaidCall validator m
 /-! ## The response of the verifier -/
 
 private theorem append
-    -- Both contracts write into the storage they read after the static message.
+    -- The paid call goes to one of the two registration contracts.
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     -- The static call kept the queue as it was before payment.
     (storage : storageOf child.state m.currentTarget = storageOf s m.currentTarget)
@@ -187,7 +194,6 @@ private theorem append
     {sub : Substate} (logs : sub.logs = (paidSubstate m ss).logs)
     -- The suffix wrote the record and its log.
     {z : Evm .hegota Nat} {meter : StateGasMeter}
-    -- The postcondition names the exact writes and anonymous log.
     (stored : Stored r m (asCounter child 0) sub z)
     -- The paid frame ran all the way to STOP.
     (ran : runFrame (step .hegota) (step_decreases .hegota) m.gas (processRunner .hegota m.gas)
@@ -209,7 +215,7 @@ private theorem append
   omega
 
 private theorem result_of_resume
-    -- The paid call has run the verifier at its actual gas.
+    -- The paid call goes to one of the two registration contracts.
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     -- The first call uses the canonical input.
     (c : Call r e paid ss verifier caller msg)
@@ -226,7 +232,7 @@ private theorem result_of_resume
     (retained : 100 ≤ last.gas.gasLeft)
     -- On success it has at least its own gas plus what the child returned.
     (enough : child.error = none → caller.gas.gasLeft + child.gas.gasLeft ≤ last.gas.gasLeft)
-    -- Its status flag, memory, state and return data come from the actual child.
+    -- A verifier that adds no logs leaves the logs of the paid frame.
     {sub : Substate} (logs : child.substate.logs = #[] → sub.logs = (paidSubstate m ss).logs)
     -- The response instructions start just after STATICCALL.
     (start : At r.code m (r.callPc + 1) [if child.error.isNone then 1 else 0]
@@ -352,8 +358,6 @@ theorem checks_proof (e : Entry m)
   have path := (reach.mono (fun step => StepBy.step (runChild := processRunner .hegota m.gas)
     step)).trans (.single one)
   have nextReady := ready.child active sent res
-  -- The two resumed frames agree outside the meter.
-  --
   -- Use all remaining execution gas for the suffix.
   have enough : ended.val.error = none →
       caller.gas.gasLeft + ended.val.gas.gasLeft ≤ afterH.gas.gasLeft := by
@@ -400,7 +404,7 @@ theorem Result.appended_iff (h : Result r e s ss caller child)
   rintro ⟨_, ran, ⟨ok, -⟩, -⟩
   exact h.accepted_of_success ran ok
 
-/-- Even a reply starting with one fails if the call failed or returned more than one word. -/
+/-- A failed call, a reply of other than 32 bytes or a word other than one rolls back. -/
 theorem Result.rolledBack_of_failure (h : Result r e s ss caller child)
     (bad : child.error ≠ none ∨ child.output.size ≠ 32 ∨ loadWord child.output 0 32 ≠ 1) :
     RolledBack e s ss := by
@@ -473,20 +477,25 @@ theorem Entry.of_prepareFirstFrame {chainId : Nat} {tx : Message .hegota}
       writes = .ok first)
     -- The transaction has no EIP-8141 frame context.
     (ordinary : tx.txEnv.frame = none)
-    -- The recipient is alive after the authorizations, so no new-account charge applies.
-    (alive : ∀ done : Delegations StateGasMeter,
-      applyAuthorizations .hegota chainId state substate.accessedAddresses
-        (GasMeter.start tx.gas tx.reservoir) writes auths = .ok done →
-      done.state.isAccountAlive dest = true) :
+    -- The recipient has a nonce or code, so no new-account charge applies.
+    (live : HasNonceOrCode state dest) :
     -- The prepared meter and message form an entry.
     ∃ e : Entry first.message, e.meter = first.meter := by
   obtain ⟨done, applied, read, meter, code, hread, hmeter, -, hfirst⟩ :=
     prepareFirstFrame_call_eq_ok target prepared
   -- The commit after the authorizations clears the spill, and no state charge follows.
   have spill : meter.spill = 0 := by
+    -- Authorizations keep a nonce or code, so the recipient stays alive.
+    have kept := hasNonceOrCode_foldlM_applyAuthorization applied dest live
+    have alive : done.state.isAccountAlive dest = true := by
+      cases hd : done.state.isAccountAlive dest
+      · unfold HasNonceOrCode at kept
+        rw [TransactionState.isAccountAlive_eq_false_iff_getAccount_eq_empty.mp hd] at kept
+        simp [State.EMPTY_ACCOUNT] at kept
+      · rfl
     have live : read.isAccountAlive dest = true := by
       rw [hread]
-      split <;> simp only [TransactionState.isAccountAlive_recordAccountRead, alive done applied]
+      split <;> simp only [TransactionState.isAccountAlive_recordAccountRead, alive]
     split at hmeter
     · rename_i charged
       simp [live] at charged
@@ -526,8 +535,8 @@ theorem processMessageCall_of_run
     -- The transaction call returns the same error and output.
     ∃ out, processMessageCall (Meter := StateGasMeter) chainId tx state substate auths writes =
         .ok out ∧ out.error = last.error ∧ out.output = last.output ∧
-      -- Writing pending code keeps the registration storage.
-      storageOf out.state m.currentTarget = storageOf last.state m.currentTarget ∧
+      -- Writing pending code keeps the storage of every account.
+      (∀ a, storageOf out.state a = storageOf last.state a) ∧
       -- A failed call passes no logs to the transaction.
       out.logs = (if last.error.isSome then #[] else last.substate.logs) ∧
       -- The transaction sees both remaining gas amounts and the net state gas.
@@ -546,6 +555,7 @@ theorem processMessageCall_of_run
     refine ⟨trivial, trivial, ?_, trivial, rfl, rfl, rfl⟩
     obtain ⟨block, slots, -, -, clears, -⟩ :=
       TransactionState.writePendingCode_fields .hegota ended.val.state
+    intro a
     funext k
     unfold storageOf TransactionState.getStorage
     rw [block, slots, clears]
