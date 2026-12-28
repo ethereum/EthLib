@@ -6,11 +6,11 @@ public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 public import Mathlib.Data.Fintype.Fin
 
 /-!
-# Proofs: PQ payload committee vote retention under synchrony
+# Proofs: payload committee votes that stay recorded from PQ
 
-Under network synchrony, timely honest PQ payload timeliness votes stay recorded in the store.
+Under partial synchrony, an up-to-date honest store records timely honest votes of the committee.
 
-A recorded positive vote changes only if a valid negative vote arrives later in the slot.
+From PQ only a valid negative vote later in the slot can replace such a vote.
 -/
 
 @[expose] public section
@@ -18,7 +18,6 @@ A recorded positive vote changes only if a valid negative vote arrives later in 
 namespace EthLib.Consensus
 
 open EthLib.Base EthLib.Consensus EthLib.Consensus.Models.Network
-
 
 section
 
@@ -89,7 +88,7 @@ private theorem readSeat_of_upToDate (da : Bool) (reach : Store.ReachableAt c x 
   obtain ⟨tt, aa⟩ := set i mem
   cases da <;> simp [readSeat, bitOf, ht, ha, tt, aa]
 
--- These three cases adapt the vote preservation proofs of Thomas Coratger in StoreEntries (CC0).
+-- A tick, an attestation and an attester slashing leave both vote maps as they are.
 private theorem readSeat_onTick {time : UInt64} (da : Bool) (r : Root) (i : ℕ)
     (tick : s.onTick c time = .ok t) : readSeat da t r i = readSeat da s r i := by
   -- A tick can cross several slots, with a checkpoint update at each epoch boundary.
@@ -271,8 +270,10 @@ private theorem exists_votes_of_seats (da : Bool) (g : .glamsterdam ≤ f)
 
 end
 
-/-- Timely PQ sends give a lower bound on votes retained by an up-to-date receiver. -/
-theorem ptc_votes_retained_of_timely_sends {p : Preset} {f : Fork}
+/-- From PQ, under partial synchrony, an up-to-date honest store keeps timely honest PTC votes.
+
+A position is excluded when a valid negative vote for it arrives later in the slot. -/
+theorem Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous {p : Preset} {f : Fork}
     -- The fork is from PQ on.
     (pq : .pq ≤ f) {g : .glamsterdam ≤ f}
     {c : Config} {z : SignatureChecks} {a : BlockSources p f}
@@ -308,14 +309,14 @@ theorem ptc_votes_retained_of_timely_sends {p : Preset} {f : Fork}
     UpToDate c z a (time k) (view k) s →
     -- The store holds this state at the given root.
     s.blockState f r = .ok B →
-    -- Its clock is in the slot of the state.
-    s.getCurrentSlot c = .ok B.slot →
     -- Each selected member is honest and sent a valid positive vote.
     (∀ i ∈ X, C.get i ∈ J ∧ ∃ j m, valid i m ∧ bit m.data = true ∧
       e.events j = .send (C.get i) (.payloadAttestation g m) ∧
       -- The delivery deadline has passed or falls exactly at k.
       max (time j) G + Δ ≤ time k) →
     -- A possible loss needs a matching negative absent at k but visible in the slot before n.
+    --
+    -- The model leaves committee votes free, so the adversary can make every position lost.
     let lost := fun i => ∃ l, k ≤ l ∧ l < n ∧
       (store l).getCurrentSlot c = .ok B.slot ∧
       ∃ m, valid i m ∧ bit m.data = false ∧ Message.payloadAttestation g m ∈ view l \ view k
@@ -332,7 +333,7 @@ theorem ptc_votes_retained_of_timely_sends {p : Preset} {f : Fork}
       (∀ i ∈ kept, v[i.val]? = some (some true)) ∧
       -- The positive count is at least the number of those positions.
       kept.card ≤ v.toList.countP (· == some true) := by
-  intro N w time store s view bit valid ready held current sent lost kept last
+  intro N w time store s view bit valid ready held sent lost kept last
   have hs := Store.blockState_ok_iff.mp held
   have mem_kept {i : Fin N} : i ∈ kept ↔ i ∈ X ∧ ¬ lost i := by
     rw [Finset.mem_sdiff, Set.Finite.mem_toFinset]
@@ -364,6 +365,11 @@ theorem ptc_votes_retained_of_timely_sends {p : Preset} {f : Fork}
         · exact unchanged.trans (yes i hi)
         -- With the same block state, only the current slot check depends on the store.
         have details := (Store.validatePtcMessage_eq_ok_iff_of_pq c (store l) pq).mp checked
+        -- The valid positive vote at this position puts the clock at k in the slot of the block.
+        have current : s.getCurrentSlot c = .ok B.slot := by
+          obtain ⟨-, -, sentVote, sentValid, -⟩ := sent i (mem_kept.mp hi).1
+          rw [← sentValid.2.2.1]
+          exact ((Store.validatePtcMessage_eq_ok_iff_of_pq c s pq).mp sentValid.2.2.2).1
         have h : valid i m := by
           refine ⟨member, root, slot, (Store.validatePtcMessage_eq_ok_iff_of_pq c s pq).mpr ?_⟩
           exact ⟨by rw [slot, current], details.2⟩
@@ -379,6 +385,5 @@ theorem ptc_votes_retained_of_timely_sends {p : Preset} {f : Fork}
             exact ((mem_kept.mp hi).2 ⟨l, le, bound, atSlot, m, h, value, seen, old⟩).elim
   obtain ⟨found, retained⟩ := inv n later le_rfl
   exact exists_votes_of_seats da g (e.reachable_of_start start n) found kept retained
-
 
 end EthLib.Consensus

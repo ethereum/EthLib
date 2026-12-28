@@ -15660,6 +15660,16 @@ Once the walk reaches the block, the two majorities suffice to select its viable
 The majorities do not replace the stake bound: with no boost, a sibling of weight 41 ETH beats a branch of 40 ETH, so the walk never reaches the block.
 `ProposalAt.extendsPayload_of_timely_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) combines the two steps.
 
+On the PQ branch, `Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) keeps votes of the payload committee.
+It assumes partial synchrony.
+The receiver must be up to date at an event in the slot of the block, after each timely honest vote is due.
+Each such positive vote then stays recorded at every later event.
+The exception is a position for which a valid negative vote arrives later in that slot.
+The model places no rule on the votes of the committee, and the signature checks are a parameter.
+So the adversary can send that negative vote for every position, and the bound then gives nothing.
+Before PQ a block carries votes of the committee, recorded without the check of the current slot.
+So the theorem holds only from PQ.
+
 `ProposalAt.isAncestor_full_on_honest_heads_of_timely_of_votes` (same file) follows the honest proposal through a time limit.
 For example, take a Gloas block at slot 100 and the honest proposal at slot 101 under the conditions above.
 Take a second set of honest voters who vote for the proposed child at the deadline of slot 101.
