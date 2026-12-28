@@ -513,7 +513,7 @@ theorem isAncestor_full_getHead_of_empty_weight_le
     exact congrArg some (weighNode_ok_iff.mp yOk).1
 
 open Models Models.ForkChoice in
-/-- After the next slot, the full node wins if its backers cover the boosted empty weight. -/
+/-- Except in the slot after the block, full wins if its backers cover the boosted empty weight. -/
 theorem isAncestor_full_getHead_of_backers
     -- Each known parent has a lower slot.
     (lower : store.ParentsBelow)

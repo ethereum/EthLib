@@ -1466,9 +1466,9 @@ theorem VoteAt.latest_after_receipt {anchor : Store preset fork}
     -- The anchor block is no later than the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The receiver is honest.
-    {v : ValidatorIndex} (honest : v ∈ J) {slot next : Slot} {time n : ℕ}
+    {v : ValidatorIndex} (honest : v ∈ J) {slot nowSlot : Slot} {time n : ℕ}
     -- The receiver reads its current slot at the endpoint.
-    (now : ((e.world n).state v).getCurrentSlot config = .ok next)
+    (now : ((e.world n).state v).getCurrentSlot config = .ok nowSlot)
     -- The endpoint is within the collision bound.
     (bounded : (e.world n).time ≤ time)
     -- The fork is Gloas or later.
@@ -1512,7 +1512,7 @@ theorem VoteAt.latest_after_receipt {anchor : Store preset fork}
       -- Its latest vote lies between the duty slot and the current slot, the latter excluded.
       ∃ b : Attestation preset fork,
         ((e.world n).state v).latestMessages[w]? = some (LatestMessage.ofAttestation b) ∧
-        slot ≤ b.data.slot ∧ b.data.slot < next ∧
+        slot ≤ b.data.slot ∧ b.data.slot < nowSlot ∧
         -- It carries the duty data or comes from a later epoch at an earlier signing event.
         (b.data = a.data ∨
           computeEpochAtSlot preset slot < computeEpochAtSlot preset b.data.slot ∧
