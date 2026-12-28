@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, cumulative blob fees burned along executed blocks bound excess blob gas across schedule changes ([#7530](https://github.com/ethereum/EthLib/pull/7530)).
-  `supply_add_blobBurn_le_of_run` (new, `Execution/Proofs/Blocks/BlobBurnBound.lean`) shows supply plus cumulative blob fees burned stays within opening supply plus created ether.
-  `excessBlobGas_le_of_blobBurn` and `excessBlobGas_lt_of_supply_budget` (new, same file) bound excess blob gas by cumulative burned blob fees and keep it below `46 * F` within the supply budget.
+- In Lean, the blob fees burned along a run of blocks bound its excess blob gas, whatever the number of blocks ([#7530](https://github.com/ethereum/EthLib/pull/7530)).
+  `stateTransition_supply_add_blobFee_le` (new, `Execution/Proofs/Blocks/Supply.lean`) shows that from Dencun the supply pays for the blob fee of a block, and `supply_add_blobBurn_le_of_run` (new, `Execution/Proofs/Blocks/BlobBurnBound.lean`) adds this up along a run.
+  `BlobScheduleStep` (new, same file) states when the blob schedule of a block can follow that of its parent, and `blobScheduleStep_blobSchedule` (new, same file) shows it for the schedules of the forks.
+  `excessBlobGas_le_of_blobBurn` (new, same file) bounds the excess by `45.02 * F` plus the past blob fees over 100 ETH, for `F` the update fraction; `excessBlobGas_lt_of_supply_budget` (new, same file) keeps it below `46 * F` while the first supply plus the created ether stays below the supply at the block plus `98 * F` ETH.
+  `checkHeaderWithoutSeal_of_addBlock` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) is now public.
 
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).

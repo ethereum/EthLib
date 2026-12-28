@@ -156,7 +156,7 @@ theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ for
 /-- A block that passes its transition on the chain after its parent passes the header check.
 
 The check is against the parent, under the blob schedule that the chain gives the block. -/
-private theorem checkHeaderWithoutSeal_of_addBlock {fork parentFork : Fork} {chain : BlockChain}
+theorem checkHeaderWithoutSeal_of_addBlock {fork parentFork : Fork} {chain : BlockChain}
     {parent : Block parentFork Transactions.Transaction} {post : State.State}
     {block : Block fork Transactions.Transaction} {checkSeal : Bool} {post' : State.State}
     (applied : stateTransition (chain.addBlock parent post) block checkSeal = .ok post') :

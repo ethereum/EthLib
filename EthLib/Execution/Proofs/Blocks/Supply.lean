@@ -149,6 +149,30 @@ theorem stateTransition_supply_of_glamsterdam {chain : BlockChain}
   have hZero := certificate.total_eq_zero_of_glamsterdam hFork
   exact ⟨hashes, output, hHashes, hOutput, by omega⟩
 
+/-- A block that passes the transition meets its output checks on the body of its supply bound. -/
+private theorem stateTransition_supply_le_outputChecks {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (h : stateTransition chain block checkSeal = .ok post) :
+    ∃ hashes output roots,
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok output ∧
+      recentHashes chain.recent = .ok hashes ∧
+      firstFailure (outputChecks block.header output roots) = .ok () ∧
+      post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
+          output.toBodyOutput ≤ chain.state.supply + createdWei block := by
+  obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
+  obtain ⟨transitionRun, -⟩ := stateTransition_steps h
+  obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp transitionRun.bodyOk
+  cases Except.ok.inj (hHashes'.symm.trans hHashes)
+  -- The transition ran the same body, so its output checks hold of the same output.
+  have hChecks := transitionRun.outputChecksOk
+  rw [Except.ok.inj (hOutput'.symm.trans hOutput)] at hChecks
+  exact ⟨hashes, output, _, hOutput, hHashes, hChecks, hle⟩
+
 /-- Before Glamsterdam, a block lowers the supply by at least the fees that its header states.
 
 Those are its gas used at the base fee per gas, and its blob gas used at the base fee per blob gas.
@@ -162,13 +186,8 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
     ∃ hashes, recentHashes chain.recent = .ok hashes ∧
       post.supply + headerBurnedWei (blockEnvironment chain.config hashes block.header)
           block.header ≤ chain.state.supply + createdWei block := by
-  obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
-  obtain ⟨transitionRun, -⟩ := stateTransition_steps h
-  obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp transitionRun.bodyOk
-  cases Except.ok.inj (hHashes'.symm.trans hHashes)
-  -- The transition ran the same body, so its output checks hold of the same output.
-  have hChecks := transitionRun.outputChecksOk
-  rw [Except.ok.inj (hOutput'.symm.trans hOutput)] at hChecks
+  obtain ⟨hashes, output, roots, hOutput, hHashes, hChecks, hle⟩ :=
+    stateTransition_supply_le_outputChecks h
   refine ⟨hashes, hHashes, ?_⟩
   suffices burned : burnedWei (blockEnvironment chain.config hashes block.header)
       output.toBodyOutput = headerBurnedWei (blockEnvironment chain.config hashes block.header)
@@ -188,5 +207,28 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
     rw [blobGasUsed_of_outputChecks hDencun hChecks]
   · rename_i hDencun
     simp only [blobGasPriceOf, hDencun, ↓reduceDIte, Nat.mul_zero]
+
+/-- From Dencun, a block lowers the supply by at least its blob fee, and adds the ether it creates.
+
+The blob fee is its blob gas used at its base fee per blob gas, by [EIP-4844][e4844].
+
+The block must pass the transition. -/
+theorem stateTransition_supply_add_blobFee_le {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The block is from Dencun.
+    (hFork : .dencun ≤ fork)
+    -- The block passes its transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The supply after plus the blob fee is at most the supply before plus the created ether.
+    post.supply + (block.header.blobGasUsed hFork).toNat *
+        Fees.BlobBaseFee.getBaseFeePerBlobGas
+          (Fees.BlobBaseFee.chainBlobSchedule chain.config fork block.header.number
+            block.header.timestamp.toNat hFork) (block.header.excessBlobGas hFork).toNat ≤
+      chain.state.supply + createdWei block := by
+  obtain ⟨hashes, output, roots, -, -, hChecks, hle⟩ := stateTransition_supply_le_outputChecks h
+  refine Nat.le_trans (Nat.add_le_add_left ?_ _) hle
+  unfold burnedWei
+  rw [blobGasUsed_of_outputChecks hFork hChecks, blobGasPriceOf, dite_eq_left hFork]
+  exact Nat.le_add_left _ _
 
 end EthLib.Execution.Blocks
