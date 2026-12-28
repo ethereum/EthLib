@@ -9,8 +9,7 @@ import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 
 Take a timely payload, a dishonest or missing proposal in the next slot, and an honest one after it.
 
-The honest proposal builds on the payload when the committees after a base hold little
-dishonest stake.
+The honest proposal builds on it when the committees after a base hold little dishonest stake.
 
 Honest heads through a base, viable nodes and the payload committee votes are assumed.
 
