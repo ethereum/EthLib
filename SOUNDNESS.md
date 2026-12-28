@@ -1102,7 +1102,8 @@ The precompile of EIP-7951 takes a digest, not a message, so the bound covers me
 With `H` the identity on digests, a forger with no signing query wins.
 It picks nonzero `a` and `b`, takes `t` from the conversion of `a g + b X`, and outputs `(t, t / b)` on the digest whose integer is `a t / b` mod `n`.
 Its advantage is close to 1, so the bound says nothing for that `H`; no theorem states this forger.
-The precompile's validity reduces to `Secp256r1.verify`, and `verify_eq_verify_ecdsaScheme` relates that to the game; no theorem composes the two.
+`p256Verify_callData_eq_ok_valid_iff` reduces the precompile's validity to `Secp256r1.verify`, and `verify_eq_verify_ecdsaScheme` relates that to the game's verification with `Π` the identity.
+The two compose directly on the digest of `H m`, which lies below `2^256` by `ofBE_lt`: no separate theorem is needed.
 
 ### AES
 
