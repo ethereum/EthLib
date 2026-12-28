@@ -470,7 +470,9 @@ private theorem VoteAt.latestNode_of_rank {anchor : Store preset fork}
 
 The votes are honest ones from its slot or later, or any that the store counts for the block.
 
-Earlier honest heads must keep the block, and this head must descend from the base. -/
+Earlier honest heads from the next slot on must keep the block.
+
+This head must descend from the base. -/
 theorem isAncestor_honest_head_of_votes {anchor : Store preset fork}
     -- The anchor block and state give the initial store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)

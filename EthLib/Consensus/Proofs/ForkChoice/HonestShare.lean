@@ -7,7 +7,7 @@ import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 /-!
 # Builder reveal safety from the dishonest stake in the committees
 
-Take a timely payload, a dishonest or missing proposal in the next slot, and an honest one after it.
+Take a timely payload, any proposal or none in the next slot, and an honest one after it.
 
 The honest proposal builds on it when the committees after a base hold little dishonest stake.
 

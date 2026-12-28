@@ -15640,7 +15640,8 @@ It still assumes heads through the base.
 
 Only a vote of a slot after the base can support a node below the base that conflicts with the block.
 Its validator is a member of the committees of those slots, as the head of the store gives them.
-By hand, the seed and activation lookaheads make these committees depend only on the chain below the base, but no theorem shows that every head through the base gives the same ones.
+By hand, the seed and activation lookaheads make these committees depend only on the chain below the base.
+No theorem shows that every head through the base gives the same ones.
 `HonestVotersLead` asks that the stake of named honest voters exceeds the sum of these parts:
 
 - the proposer boost;
@@ -15663,7 +15664,7 @@ It must contain each counted honest validator outside the selected voters whose 
 
 Slot 101 must be in the epoch of the base or in the next epoch.
 Both seed lookaheads must be at least one epoch, and the buffer of RANDAO mixes must hold more than `MIN_SEED_LOOKAHEAD + 3` epochs.
-Mainnet and minimal meet this with seed lookaheads of one and four epochs and a buffer of 65,536 and 64 epochs (`MIN_SEED_LOOKAHEAD`, `MAX_SEED_LOOKAHEAD` and `EPOCHS_PER_HISTORICAL_VECTOR` in the phase0 presets of the consensus specs, [mainnet](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/presets/mainnet/phase0.yaml) and [minimal](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/presets/minimal/phase0.yaml)).
+Mainnet and minimal meet this: both have seed lookaheads of one and four epochs, and the buffer holds 65,536 epochs on mainnet and 64 on minimal (`MIN_SEED_LOOKAHEAD`, `MAX_SEED_LOOKAHEAD` and `EPOCHS_PER_HISTORICAL_VECTOR` in the phase0 presets of the consensus specs, [mainnet](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/presets/mainnet/phase0.yaml) and [minimal](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/presets/minimal/phase0.yaml)).
 Each position of the registry in the justified state must fit a 64-bit index.
 The payload committee votes stay a premise: more than half of that committee must have seen the payload on time in each store of a selected voter.
 
