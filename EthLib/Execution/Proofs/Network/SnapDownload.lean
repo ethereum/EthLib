@@ -391,38 +391,42 @@ theorem agreesOn_snapSync_of_rangeDownload
       fun collision =>
         intact ⟨i + 1, (List.getElem?_eq_some_iff.mp atBlock).1, pivot, steps, collision⟩
 
-/-- From Glamsterdam, a full snap/2 download gives the last header's root unless a hash collides.
+/-- From Glamsterdam, snap/2 downloads of all held accounts and nonzero words give the last
+header's root unless a hash collides.
 
 The pivot must move at least once so that a block of the run gives the last header. -/
 theorem stateRoot_snapSync_of_rangeDownload
     -- The pivots, blocks and downloads of the run.
     {first last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
     {held : State} {moves : List (BlockAccessList × State)}
-    -- Coverage and possible range collisions after each number of blocks.
+    -- The addresses and the slots that the node downloads after `i` blocks.
     {account : Nat → Address → Prop} {slot : Nat → Address → Bytes32 → Prop}
+    -- The initial root and the collision cases of the ranges checked at each pivot.
     {root : Hash32} {collision : Nat → State → Prop}
-    -- Each block passes its transition after the preceding blocks.
+    -- Each block passes its transition on the chain after the blocks before it.
     (run : ChainRunTo first blocks last)
-    -- The first pivot has no empty account.
+    -- The next four are assumed of the state of the first pivot, as on mainnet.
+    --
+    -- No account there is empty.
     (noEmpty : first.state.NoEmptyAccount)
-    -- No empty or absent account there holds nonzero storage.
+    -- No empty or absent account there holds a word of storage other than 0.
     (noStorage : EmptyAccountsHoldNoStorage
       { preState := first.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ })
-    -- Every code read there matches its hash.
+    -- Each code read there has its hash.
     (hcode : ∀ hash code,
       (TransactionState.ofBlock
         { preState := first.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
           storageClears := ∅ }).getCode hash = .ok code →
         keccak256 code = hash)
-    -- A delegation indicator there with a nonempty code hash requires a nonzero nonce.
+    -- No account with nonce 0 there has the code hash of a delegation indicator.
     (hdelegations : DelegationsHaveNonce (.ofBlock
       { preState := first.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ }))
-    -- Each move supplies the list checked against the corresponding header, from Glamsterdam.
+    -- Each block is from Glamsterdam or later, and has one list, with the hash in its header.
     (hbals : List.Forall₂ (fun move entry => ∃ hFork : .glamsterdam ≤ entry.1,
       BlockAccessList.hash move.1 = .ok (entry.2.header.blockAccessListHash hFork)) moves blocks)
-    -- Before each block, each account it wipes has a nonzero nonce, code or no nonzero storage.
+    -- Assumed of each block: a wiped account had a nonzero nonce, a code or no storage before it.
     (hwipes : ∀ i fork (block : Block fork Transaction) before,
       blocks[i]? = some ⟨fork, block⟩ →
       ChainRunTo first (blocks.take i) before →
@@ -431,7 +435,7 @@ theorem stateRoot_snapSync_of_rangeDownload
           { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
             storageClears := ∅ } = .ok output →
         ∀ address ∈ output.block.storageClears, WipeAllowed before.state address)
-    -- The node trusts the root of the first pivot.
+    -- Assumed: the root that the node trusts is that of its first pivot.
     (hroot : stateRoot keccak256 first.state = .ok root)
     -- The initial ranges pass at that root.
     (start : RangeDownload root held (account 0) (slot 0) (collision 0))
@@ -468,21 +472,7 @@ theorem stateRoot_snapSync_of_rangeDownload
   -- Keep the two collision cases at the positions where the checks took place.
   refine (agreesOn_snapSync_of_rangeDownload run noEmpty noStorage hcode hdelegations hbals
     hwipes hroot start parts owned).imp_left fun agrees => ?_
-  have same : stateRoot keccak256 (snapSync held moves) = stateRoot keccak256 last.state := by
-    refine (stateRoot_congr keccak256 (fun address => ?_) fun address present key => ?_).symm
-    · -- Outside the covered addresses both states lack the account.
-      by_cases found : address ∈ (snapSync held moves).accounts ∨ address ∈ last.state.accounts
-      · exact agrees.account address (accounts address found)
-      rw [not_or] at found
-      rw [Std.ExtTreeMap.getElem?_eq_none found.1, Std.ExtTreeMap.getElem?_eq_none found.2]
-    · -- Uncovered keys read as zero on both sides, even if one stores an explicit zero.
-      rw [getD_storage, getD_storage]
-      by_cases word : (snapSync held moves).getStorage address key ≠ 0 ∨
-          last.state.getStorage address key ≠ 0
-      · exact agrees.slot address key (slots address present key word)
-      simp only [not_or, Decidable.not_not] at word
-      rw [word.1, word.2]
-  rw [same]
+  rw [stateRoot_eq_of_agreesOn keccak256 agrees accounts slots]
   -- The last transition leaves no later block to change the state.
   rw [List.getLast?_eq_getElem?] at finalBlock
   obtain ⟨_, _, _, _, transition, tail⟩ := run.exists_split finalBlock

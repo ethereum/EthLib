@@ -573,19 +573,29 @@ open EthLib.Base
 
 /-! ## The state root at the last pivot -/
 
-/-- Two states that agree at all addresses and all slots of the second's accounts have one root. -/
+/-- Two states that agree on their held addresses and nonzero words have one state root. -/
 theorem stateRoot_eq_of_agreesOn (hash : ByteArray → Hash32) {state other : State}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop}
     -- The two states agree on the addresses `account` and the slots `slot`.
     (agrees : state.AgreesOn account slot other)
-    -- The addresses are all of them.
-    (accounts : ∀ address, account address)
-    -- The slots are all those at each account of `other`.
-    (slots : ∀ address ∈ other.accounts, ∀ key, slot address key) :
+    -- The addresses include each one where either state holds an account.
+    (accounts : ∀ address, address ∈ state.accounts ∨ address ∈ other.accounts → account address)
+    -- At each account of `other`, the slots include each key with a nonzero word in either state.
+    (slots : ∀ address ∈ other.accounts, ∀ key,
+      state.getStorage address key ≠ 0 ∨ other.getStorage address key ≠ 0 → slot address key) :
     -- The two state roots are equal, or fail with the same error.
-    stateRoot hash state = stateRoot hash other :=
-  (stateRoot_congr hash (fun address => agrees.account address (accounts address))
-    fun address held key => by
-      simpa only [getD_storage] using agrees.slot address key (slots address held key)).symm
+    stateRoot hash state = stateRoot hash other := by
+  refine (stateRoot_congr hash (fun address => ?_) fun address held key => ?_).symm
+  · -- Outside the addresses both states lack the account.
+    by_cases found : address ∈ state.accounts ∨ address ∈ other.accounts
+    · exact agrees.account address (accounts address found)
+    rw [not_or] at found
+    rw [Std.ExtTreeMap.getElem?_eq_none found.1, Std.ExtTreeMap.getElem?_eq_none found.2]
+  · -- Other keys read as zero on both sides, even if one stores an explicit zero.
+    rw [getD_storage, getD_storage]
+    by_cases word : state.getStorage address key ≠ 0 ∨ other.getStorage address key ≠ 0
+    · exact agrees.slot address key (slots address held key word)
+    simp only [not_or, Decidable.not_not] at word
+    rw [word.1, word.2]
 
 end EthLib.Execution.State

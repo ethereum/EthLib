@@ -8271,6 +8271,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `stateRoot_eq_of_agreesOn` (`Execution/Proofs/Network/SnapSync.lean`) needs agreement only at the addresses that either state holds and at the nonzero words of the second state's accounts, not at every address and key ([#7503](https://github.com/ethereum/EthLib/pull/7503)).
+  A snap/2 download checks finitely many addresses and keys, so only the new form fits it.
+  Migration: pass `fun address _ => accounts address` and `fun address held key _ => slots address held key`.
+
 - In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
   For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
   Migration: pass `fun validator member _ => capped validator member` for a bound over the whole registry, with one more `_` for `ProposersDrawEnd.of_atCap`.
