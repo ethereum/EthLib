@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, slot steps alone keep the beacon committees of one more epoch than a run with blocks: up to `MIN_SEED_LOOKAHEAD + 1` epochs after the start ([#7509](https://github.com/ethereum/EthLib/pull/7509)).
+  `mixesKept_processSlots` (new, `Consensus/Proofs/Transition/RunKept.lean`) proves that they write RANDAO mixes only at the epochs after the start that they reach, never at the start epoch.
+  `committeesKept_processSlots` (new, same file) keeps the committees of each such epoch whose activity is fixed, while the run ends before the seed's mix is written again.
 - In Lean, advancing slots alone without blocks keeps beacon committees past `MIN_SEED_LOOKAHEAD` whenever activity is fixed and no reached epoch overwrites the seed mix ([#7509](https://github.com/ethereum/EthLib/pull/7509)).
   `mixesKept_processSlots` and `committeesKept_processSlots` (both new, `Consensus/Proofs/Transition/RunKept.lean`) prove that `processSlots` never writes the start epoch's mix and preserves committees for every such epoch up to `activityFixedEpoch`.
 - In Lean, every block access index in a block access list built by a block body is at most `transactions.length + 1`, so every change list holds at most `transactions.length + 2` entries ([#7510](https://github.com/ethereum/EthLib/pull/7510)).

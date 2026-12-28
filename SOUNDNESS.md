@@ -7755,13 +7755,15 @@ Their honest unslashed members must hold the honest share of that sum, plus a th
 It also asks that the store's epoch be at most `MAX_SEED_LOOKAHEAD` epochs after the head state's.
 That premise fails when the head's block is further behind, for instance when no block lands on its chain for that long.
 Limitation: it says nothing when the head state is more than `MAX_SEED_LOOKAHEAD` epochs behind the store.
-A run keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs after its start (`Consensus/Proofs/Transition/RunKept.lean`).
+A run of slots and blocks keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs after its start (`Consensus/Proofs/Transition/RunKept.lean`).
+The pulled-up state follows the head state by slot steps alone, within one fork.
+Each epoch boundary writes the RANDAO mix of the epoch that it reaches, so those steps never write the mix of the start epoch (`mixesKept_processSlots`, same file).
+So `committeesKept_processSlots` (same file) keeps the committees of one more epoch: up to `MIN_SEED_LOOKAHEAD + 1` epochs after the start.
+That epoch must be within the activity fixed by the start, and the run must end before the mix that its seed reads is written again.
+No theorem yet applies it to the premise of `TargetCountBounds.of_committees_to_come`.
 When the head state is further behind, no theorem shows that its committees still to come are those of the pulled-up state.
+Their seed reads a mix that the first epoch boundary of the pull-up overwrites, so they may differ.
 Limitation: the premise then bounds the committees of the head state, and no theorem derives it from Assumption 2 on the committees that attest.
-
-Under slot steps alone, no block writes the start epoch's RANDAO mix.
-So `mixesKept_processSlots` and `committeesKept_processSlots` (`Consensus/Proofs/Transition/RunKept.lean`) keep the committees of every epoch up to `activityFixedEpoch` whose seed position is not written by a reached epoch.
-In particular, this includes one epoch past `MIN_SEED_LOOKAHEAD`.
 
 `TargetCountBounds.of_committees_to_come` also requires the latest slot of a 64-bit millisecond clock plus one epoch to fit in 64 bits.
 The read of the committees still to come needs the slot after the last slot of the epoch.
