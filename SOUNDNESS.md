@@ -7238,16 +7238,19 @@ From Electra the result joins the received aggregates of the group, which must h
 An error or an aggregate signature at infinity gives no result.
 `VoteCoverage.included` assumes that the proposer includes the result.
 
-From Electra through Fulu, `exists_coversPool_iff` (`Consensus/Proofs/VotePacking.lean`) gives the exact space needed for a pool of delivered aggregates.
+From Electra, `exists_coversPool_iff` (`Consensus/Proofs/VotePacking.lean`) gives the exact space needed for a pool of delivered aggregates.
 Each aggregate must name one committee that the state can read, with one bit per seat.
 Group the aggregates by equal `AttestationData`, including the slot and head.
-Within each group the committees must differ and the combined bits must fit one attestation.
+Within each group the committees must differ, so the pool holds at most one aggregate per committee and data value.
+The combined bits of each group must fit one attestation.
 The signatures in committee order must aggregate successfully to a point other than infinity.
 
-Under these conditions one bounded list can cover the pool exactly when the number of groups is at most `MAX_ATTESTATIONS_ELECTRA`.
+Under these conditions one bounded list, with one joined entry per group, can cover the pool exactly when the number of groups is at most `MAX_ATTESTATIONS_ELECTRA`.
 Each entry of the minimum list keeps its group's data and exactly the voters that the state reads from the group.
-On mainnet all 64 committees can share one entry for the same data.
-Eight distinct data values fit, but nine cannot fit even with a common target.
+Gloas makes the list progressive but keeps this limit ([consensus-specs v1.7.3, Gloas `Attestations`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#modified-attestations)).
+On mainnet a slot has at most 64 committees ([`MAX_COMMITTEES_PER_SLOT`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#L589)).
+When each has at most `MAX_VALIDATORS_PER_COMMITTEE` members, all of them can share one entry for the same data.
+The limit is 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)), so eight distinct data values fit, but nine cannot fit even with a common target.
 This proves that a list exists under the stated conditions.
 It does not show that the aggregates arrive, that a proposer chooses the list or that a block containing it passes validation.
 

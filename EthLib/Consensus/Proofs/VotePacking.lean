@@ -11,7 +11,7 @@ import EthLib.Consensus.Proofs.OnChainAggregate
 
 [Gasper, Definition 4.2][gasper] idealizes a proposer that includes all new attestations.
 
-From Electra through Fulu, [EIP-7549] lets committees with equal data share one entry.
+From Electra, [EIP-7549] lets committees with equal data share one entry.
 
 For compatible aggregates, the number of distinct data values gives the exact space needed.
 
@@ -124,10 +124,13 @@ theorem JoinsVotes.includes {state : BeaconState preset fork}
 open Cryptography.Bls
 
 /-- The aggregates of the pool that share the full vote, including the slot and head. -/
-def voteGroup (pool : List (Attestation preset fork)) (data : AttestationData) :=
+def voteGroup (pool : List (Attestation preset fork)) (data : AttestationData) :
+    List (Attestation preset fork) :=
   pool.filter fun a => decide (a.data = data)
 
-/-- Conditions under which each group of equal votes can form one on-chain attestation. -/
+/-- Conditions under which each group of equal votes can form one on-chain attestation.
+
+A pool holds at most one aggregate per committee and data value. -/
 structure JoinablePool (electra : .pectra ≤ fork) (state : BeaconState preset fork)
     (pool : List (Attestation preset fork)) : Prop where
   /-- Each aggregate names one committee and has one bit per seat at this state. -/
@@ -205,30 +208,19 @@ def CoversPool (state : BeaconState preset fork) (view : Set (Message preset for
       ∀ v, v ∈ indices ↔ ∃ a ∈ group, ∃ signers, getAttestingIndices state a = .ok signers ∧
         v ∈ signers
 
-/-- Preserving the data requires one entry per distinct value, even before imposing a limit. -/
-theorem distinctData_le_size {entries : Array (Attestation preset fork)}
-    (kept : ∀ a ∈ pool, ∃ entry ∈ entries, entry.data = a.data) :
-    (pool.map (·.data)).dedup.length ≤ entries.size := by
-  have subset : (pool.map (·.data)).dedup ⊆ entries.toList.map (·.data) := by
+/-- A list that covers a pool has one entry per distinct vote, whatever the pool. -/
+theorem CoversPool.distinctData_le_size {body : Attestations preset fork}
+    (covers : CoversPool state view pool body) :
+    (pool.map (·.data)).dedup.length ≤ body.data.size := by
+  have subset : (pool.map (·.data)).dedup ⊆ body.data.toList.map (·.data) := by
     intro data member
     obtain ⟨a, inside, rfl⟩ := List.mem_map.mp (List.mem_dedup.mp member)
-    obtain ⟨entry, listed, same⟩ := kept a inside
+    obtain ⟨entry, listed, same, -⟩ := covers a inside
     exact List.mem_map.mpr ⟨entry, Array.mem_toList_iff.mpr listed, same⟩
   simpa using (List.nodup_dedup _).length_le_of_subset subset
 
-/-- The entries that cover a pool have room for all its distinct votes. -/
-private theorem CoversPool.lower_bound {body : Attestations preset fork}
-    (covers : CoversPool state view pool body) :
-    (pool.map (·.data)).dedup.length ≤ body.data.size := by
-  apply distinctData_le_size
-  intro a member
-  obtain ⟨entry, listed, same, -⟩ := covers a member
-  exact ⟨entry, listed, same⟩
-
-/-- From Electra through Fulu a joinable pool with room uses one entry per distinct vote. -/
+/-- From Electra a joinable pool with room uses one entry per distinct vote. -/
 theorem JoinablePool.exists_coversPool
-    -- The fork precedes Gloas.
-    (before : fork < .glamsterdam)
     -- Every aggregate in the pool reached the proposer.
     (delivered : ∀ a ∈ pool, .attestation a ∈ view)
     -- For each vote the committees, bit lengths and signatures permit a join.
@@ -248,9 +240,8 @@ theorem JoinablePool.exists_coversPool
   let body : Attestations preset fork := {
     data := entries.toArray
     bound := by
-      have early : ¬.glamsterdam ≤ fork := Nat.not_le.mpr before
-      simpa [Serialization.Ssz.forkLimit, Serialization.Ssz.withinBound, early,
-        parameters, electra] using count.trans room }
+      apply Serialization.Ssz.withinBound_forkLimit_same
+      simpa [parameters, electra] using count.trans room }
   have covers : CoversPool state view pool body := by
     intro network member
     let group := voteGroup pool network.data
@@ -287,14 +278,12 @@ theorem JoinablePool.exists_coversPool
     exact ⟨entry, listed, computeOnChainAggregate_data same joined, received.symm ▸ selected,
       joins, result,
       mem_getAttestingIndices_computeOnChainAggregate same single distinct joined⟩
-  exact ⟨body, covers, Nat.le_antisymm count covers.lower_bound⟩
+  exact ⟨body, covers, Nat.le_antisymm count covers.distinctData_le_size⟩
 
-/-- From Electra through Fulu each distinct vote costs one entry in a joinable pool. -/
+/-- From Electra each distinct vote costs one entry in a joinable pool. -/
 theorem exists_coversPool_iff
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The fork precedes Gloas.
-    (before : fork < .glamsterdam)
     -- The proposer received every aggregate.
     (delivered : ∀ a ∈ pool, .attestation a ∈ view)
     -- Each group has compatible committees, bits and signatures.
@@ -305,10 +294,10 @@ theorem exists_coversPool_iff
       (pool.map (·.data)).dedup.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat := by
   constructor
   · rintro ⟨body, covers⟩
-    have bound := Serialization.Ssz.ForkList.size_le body before
-    exact covers.lower_bound.trans (by simpa [parameters, electra] using bound)
+    exact covers.distinctData_le_size.trans
+      (by simpa [parameters, electra] using body.size_le_limit)
   · intro room
-    obtain ⟨body, covers, -⟩ := ready.exists_coversPool before delivered room
+    obtain ⟨body, covers, -⟩ := ready.exists_coversPool delivered room
     exact ⟨body, covers⟩
 
 end EthLib.Consensus.Models.Network
