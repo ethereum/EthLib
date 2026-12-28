@@ -9,9 +9,11 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 The contract writes timestamps and roots only to its first 16382 slots, so every other slot stays 0.
 
-Each call that runs its code keeps that, whoever calls it and whatever its gas.
+Calls that run this code keep that bound, including calls in frame transactions from Hegotá.
 
-So every state that a chain reaches from Cancun to before Hegotá keeps it.
+The chain must start with this code and storage that meets the bound.
+
+No block may store another code, or from Hegotá an indicator of EIP-7851, with the code's hash.
 
 Source: [EIP-4788][eip-4788-contract].
 
@@ -121,29 +123,40 @@ private theorem hoare_frame
     exact Triple.consequence (specG_reads hfork hcaller (by omega) hpure) (fun _ h => h)
       fun _ h => .inl ⟨h.1, goodAt_of_readsAs good h.2⟩
 
-/-- From Shapella to before Hegotá, each call that runs the code keeps the two rings. -/
+/-- From Shapella, each call that runs the code keeps the two rings, under any lawful gas meter.
+
+So it also applies with the gas meter of EIP-8141 frames from Hegotá. -/
 theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (hfork : .shapella ≤ fork) (early : fork < .hegota) :
+    (hfork : .shapella ≤ fork) :
     FramesKeepCode BEACON_ROOTS_ADDRESS CODE fork Meter TwoRing := by
   intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
   refine (runFrame_of_hoareG (B := 50000 * storageGasScale fork)
     (Q := fun t _ _ => GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing t)
-    early within supportedCode_CODE hcode ?_ hrun herr).2
+    (fun _ => gasMonoCode_CODE) within supportedCode_CODE hcode ?_ hrun herr).2
   intro g hg
   refine Triple.consequence (hoare_frame hfork good hat hg) (fun _ h => h) ?_
   rintro z (⟨stopped, kept⟩ | stuck)
   · exact .inl ⟨stopped, fun _ => kept⟩
   · exact .inr stuck
 
-/-- From Cancun to before Hegotá, the two rings hold in every state that a chain reaches.
+/-- From Cancun, the two rings hold in every state that a chain reaches.
 
-The chain must start where the contract holds its code and its storage meets the two-ring property.
+The chain must start where the contract holds its code and its storage meets the property.
 
-No block on the way may output or set a code that collides with the code of the contract. -/
+No block on the way may output or set a code that collides with the code of the contract.
+
+From Hegotá, no indicator of EIP-7851 may collide with it either. -/
 theorem twoRing_of_reaches {chain chain' : BlockChain}
-    -- The chain reaches `chain'` by blocks from Cancun to before Hegotá, apart from the code.
-    (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .hegota ∧
-      BlockApart CODE chain block) chain')
+    {allowed : BlockChain → (fork : Fork) → Block fork Transactions.Transaction → Prop}
+    -- The chain reaches `chain'` by blocks that `allowed` admits.
+    (reaches : chain.Reaches allowed chain')
+    -- Each admitted block runs at Cancun or later.
+    (hforks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
+    -- No system call and no transaction of an admitted block stores a code that collides.
+    (apart : ∀ chain fork block, allowed chain fork block → BlockApart CODE chain block)
+    -- From Hegotá, no indicator of EIP-7851 collides with the code.
+    (indicators : ∀ chain fork block, allowed chain fork block → .hegota ≤ fork →
+      IndicatorsApartFrom CODE)
     -- In the state of `chain`, with no writes, the contract holds its code and meets the property.
     (start : GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing
       (.ofBlock
@@ -160,11 +173,10 @@ theorem twoRing_of_reaches {chain chain' : BlockChain}
           storageWrites := ∅
           codeWrites := ∅
           storageClears := ∅ }) :=
-  reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
-    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) h.1) h.2.1)
-    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) h.1) h.2.1)
-    (fun _ _ _ h hg _ => absurd h.2.1 (Nat.not_lt.mpr hg))
-    (fun _ _ _ h => h.2.2)
-    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) start
+  reaches.goodAt codeHyp_CODE hforks
+    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) (hforks _ _ _ h)))
+    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) (hforks _ _ _ h)))
+    (fun _ _ _ h _ _ => framesKeepCode (Nat.le_trans (by decide) (hforks _ _ _ h)))
+    apart indicators start
 
 end EthLib.Execution.Blocks.BeaconRoots

@@ -8525,6 +8525,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the storage bounds of the EIP-2935 and EIP-4788 contracts now hold at every fork from Cancun, including Hegotá blocks with ordinary and EIP-8141 frame transactions ([#7535](https://github.com/ethereum/EthLib/pull/7535)).
+  `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps every slot from 8191 up at zero, and `BeaconRoots.twoRing_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) every slot from 16382 up.
+  Both take any reachability predicate, with separate hypotheses: each block runs from Cancun, meets `BlockApart`, and from Hegotá meets `IndicatorsApartFrom`.
+  To migrate, pass `fun _ _ _ h => h.1`, `fun _ _ _ h => h.2.2` and `fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)` after the reachability proof of the old predicate.
+  `HistoryStorage.framesKeepCode` and `BeaconRoots.framesKeepCode` (changed) now hold from Shapella at every fork: drop the `early : fork < .hegota` argument, and the `CodeHyp CODE` argument of the first.
+  `runFrame_of_hoareG`, `runFrame_of_hoareG_stops` and `runFrame_of_hoareG_until` (changed, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) take, instead of `early : fork < .hegota`, a proof that from Hegotá the code passes `GasMonoCode`, a stricter check that excludes, among others, every EIP-8141 instruction.
+  Before Hegotá, pass `fun late => absurd early (Nat.not_lt.mpr late)`.
+
 - In Lean on the PQ branch, `HonestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) now extends `HonestBlockWithRequests` ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
   Its field `parentRequests` now only asks for no parent request when the block skips the parent payload.
   The new field `noParentRequestsBeforePq` asks for none before PQ; together they say what the old field said.

@@ -3352,6 +3352,9 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.HoareG` and `Logic.SpecG` are triples over the steps of `Step` from frames that are `GasMono`.
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
 `runFrame_of_hoareG` (`Logic/MeterFrame.lean`) carries a `Logic.HoareG` triple of a frame that sends no message, on code that passes `SupportedCode`, to any lawful meter.
+From Hegotá, it also requires the code to pass the stricter `GasMonoCode` check, which reads only opcode positions and excludes, among others, the six instructions of EIP-8141.
+In particular, APPROVE can spend state gas and TXPARAM can read the state gas pool, which a single gas counter lacks.
+It says nothing of a frame that ends with an error or a revert.
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
 `Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no depth or pair.
@@ -3580,13 +3583,21 @@ So it fails only if a frame of one of those runs outputs, or an authorization se
 When the code is fixed before the chain, as the codes of EIP-2935 and EIP-4788 are, falsifying the hypothesis means finding a second preimage of its hash.
 No theorem bounds the probability of that; the theorems turn each failure into an explicit pair.
 The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block through the predicate of `BlockChain.Reaches`.
-`HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) applies it to the history storage contract of EIP-2935: from Cancun to before Hegotá, every slot at or above 8191 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
-`runFrame_of_hoareG` (`Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a gas-monotone counter specification of a frame that sends no message, on code that passes `SupportedCode`, to any lawful gas meter, before Hegotá.
-It says nothing of a frame that ends with an error or a revert.
-So before Hegotá, `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-counter meter before Glamsterdam and the state gas meter of EIP-8037 from Glamsterdam.
-`BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) applies the same chain theorem to the beacon roots contract of EIP-4788.
-From Cancun to before Hegotá, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
-Before Hegotá, `BeaconRoots.framesKeepCode` covers every lawful gas meter.
+
+Two contracts keep their storage bounds along a chain from Cancun, including Hegotá blocks with EIP-8141 frame transactions.
+Each contract must start with its code and meet its bound (`GoodAt`).
+Each block must meet `BlockApart` for that code.
+From Hegotá the theorems also assume `IndicatorsApartFrom`: no indicator of EIP-7851 has the Keccak-256 hash of the code.
+It depends on no block, and falsifying it also means finding a second preimage of that hash.
+
+- For EIP-2935, `HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps the code and proves that every slot from 8191 up reads zero.
+  The last slot for a parent hash is 8190.
+- For EIP-4788, `BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) keeps the code and proves that every slot from 16382 up reads zero.
+  The last timestamp slot is 8190 and its root occupies slot 16381.
+
+Both codes pass `GasMonoCode`.
+So their `framesKeepCode` theorems cover each call that runs the contract code from Shapella under any lawful meter.
+The chain proof uses one counter before Glamsterdam, the state gas meter from Glamsterdam and the frame gas meter for frame transactions from Hegotá.
 
 The rebuild of the state from a block access list rests on a second invariant: no account with nonce 0 holds a delegation indicator of EIP-7702 (`DelegationsHaveNonce`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 Before Hegotá it is stated on code hashes: no account with nonce 0 has the hash of an indicator (`DelegationHashesHaveNonce`).
