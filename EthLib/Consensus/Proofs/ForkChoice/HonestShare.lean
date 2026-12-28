@@ -9,13 +9,14 @@ import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 
 Take a timely payload, a dishonest or missing proposal in the next slot, and an honest one after it.
 
-The honest proposal builds on the payload when a few committees hold little dishonest stake.
+The honest proposal builds on the payload when the committees after a base hold little
+dishonest stake.
 
 Honest heads through a base, viable nodes and the payload committee votes are assumed.
 
 The base is the block or an ancestor of it.
 
-Assumption 2 of [arXiv 2405.00549v4][fcr] bounds the dishonest stake of committees too.
+Assumption 2 of [arXiv 2405.00549v4][fcr], §3.2, also bounds the dishonest stake of committees.
 
 [fcr]: https://arxiv.org/abs/2405.00549v4
 -/
@@ -36,7 +37,7 @@ def Store.countedMembers (state : BeaconState preset fork)
   {v ∈ participants.toList.toFinset | v.toNat ∈ Store.voters state}
 
 open scoped Classical in
-/-- Honest voters outweigh the boost and every committee member that could oppose them.
+/-- Honest voters outweigh the boost, the dishonest committee members and the named honest ones.
 
 The committees are those from slot `low` to slot `high`, as the head gives them.
 
@@ -157,7 +158,7 @@ variable {anchor : Store preset fork}
   (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
   -- The maximum seed lookahead is at least one epoch.
   (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-  -- The ring of RANDAO mixes holds more than the minimum seed lookahead plus three epochs.
+  -- The buffer of RANDAO mixes holds more than the minimum seed lookahead plus three epochs.
   (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
 
 /-! ## The committees of the votes -/
@@ -181,7 +182,7 @@ variable
   (slotOk : ((e.world k).state u).getCurrentSlot config = .ok current)
   (afterOk : Uint64.addChecked baseBlock.slot 1 = .ok after)
   (highOk : Uint64.subChecked current 1 = .ok high)
-  -- The slot before is at most one epoch after the base.
+  -- The slot before is in the epoch of the base or the next.
   (near : (computeEpochAtSlot preset high).toNat ≤
     (computeEpochAtSlot preset baseBlock.slot).toNat + 1)
   (lower : ((e.world k).state u).ParentsBelow)
@@ -344,7 +345,7 @@ theorem ProposalAt.payload_included_of_committees
     {own : Finset ValidatorIndex}
     (ownVotes : HonestVotesDelivered e root block own ownDeadline first.toNat time)
     {base : Root} {baseBlock : BeaconBlock preset fork}
-    -- The slot between is at most one epoch after the base.
+    -- The slot between is in the epoch of the base or the next.
     (near : (computeEpochAtSlot preset voted).toNat ≤
       (computeEpochAtSlot preset baseBlock.slot).toNat + 1)
     {astray : Set ValidatorIndex}

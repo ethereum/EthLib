@@ -15627,7 +15627,6 @@ It assumes equal committees with the same honest share, that every honest vote c
 If a slot without a block lies between the base and the block, the share must exceed 80% with a boost, if the honest votes of that slot do not conflict with the block.
 No theorem states these shares, and the lead is assumed again at each later store.
 There, the caller must also show that the later honest votes do not conflict with the block, which the theorem proves only for earlier times.
-`ProposalAt.payload_included_of_committees` below bounds the dishonest stake in the committees instead.
 
 `ProposalAt.payload_included_of_votes` (same file) applies this to a dishonest or missing proposal after a timely payload.
 It has the conclusion of `ProposalAt.payload_included_of_next_slot_votes`, and assumes heads only through the base, which may be an ancestor of the block at slot 100.
@@ -15637,10 +15636,11 @@ The other premises are the same, on the votes of slot 101, the payload committee
 
 `ProposalAt.payload_included_of_committees` (`Consensus/Proofs/ForkChoice/HonestShare.lean`) has the same conclusion.
 In place of the stake lead and the premise on the weight of the empty node, it bounds the stake of the committee members that could oppose the block.
-Heads through the base, the block itself or an ancestor of it, are still assumed.
+It still assumes heads through the base.
 
 Only a vote of a slot after the base can support a node below the base that conflicts with the block.
 Its validator is a member of the committees of those slots, as the head of the store gives them.
+By hand, the seed and activation lookaheads make these committees depend only on the chain below the base, but no theorem shows that every head through the base gives the same ones.
 `HonestVotersLead` asks that the stake of named honest voters exceeds the sum of these parts:
 
 - the proposer boost;
@@ -15651,24 +15651,29 @@ Each member that is active and unslashed in the justified state counts once.
 A known equivocator has no vote in the fork choice, and any other validator has at most one latest vote.
 The set `astray` must contain each counted honest validator whose latest vote by the slot of the block conflicts with it below the base (`HonestVotersCarry`).
 The set can hold more validators, and each honest member in it counts as an opponent.
-An honest member that does not vote is not a voter, and it need not be in the set when it has no such latest vote.
+An honest member that does not vote adds nothing to the honest side.
+It need not be in `astray` unless its latest vote conflicts as above.
 
 The theorem asks this in three places.
 In slot 101 it asks it at each up-to-date honest store, for the votes of slot 100 against the committees through slot 100.
 At the proposal of slot 102 it asks it only at the proposer's store, for the votes of slots 100 and 101 against the committees through slot 101.
 There it asks it once more, for the votes of slot 101 against the committee of slot 101 alone, to carry the full node against the empty node.
-In that last use, a set `adverse` takes the place of `astray`: it must contain each counted honest validator outside the selected voters whose latest vote is for the empty node or a node below it.
+In that last use, a set `adverse` takes the place of `astray`.
+It must contain each counted honest validator outside the selected voters whose latest vote is for the empty node or a node below it.
 
-The slot between must be at most one epoch after the base.
+Slot 101 must be in the epoch of the base or in the next epoch.
 Both seed lookaheads must be at least one epoch, and the buffer of RANDAO mixes must hold more than `MIN_SEED_LOOKAHEAD + 3` epochs.
+Mainnet and minimal meet this with seed lookaheads of one and four epochs and a buffer of 65,536 and 64 epochs (`MIN_SEED_LOOKAHEAD`, `MAX_SEED_LOOKAHEAD` and `EPOCHS_PER_HISTORICAL_VECTOR` in the phase0 presets of the consensus specs, [mainnet](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/presets/mainnet/phase0.yaml) and [minimal](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/presets/minimal/phase0.yaml)).
 Each position of the registry in the justified state must fit a 64-bit index.
+The payload committee votes stay a premise: more than half of that committee must have seen the payload on time in each store of a selected voter.
 
-These figures are sufficient conditions by hand, not a theorem.
-They assume equal and disjoint committees with the same dishonest share, a boost of 40% of a committee and no loss beyond the one named.
+The figures below are sufficient conditions worked out by hand, not a theorem.
+They assume equal and disjoint committees with the same dishonest share, the boost of 40% of a committee from the example above, and no honest stake lost beyond the case named.
 With the base at slot 99, the condition holds for a dishonest share below 30%.
 If a further 5% of each committee is honest and does not vote, it holds below 27.5%, and if that 5% votes against the block, below 25%.
-Without a boost the first figure is 50%, and with an empty slot between the base and the block it is 20%.
-No theorem derives the bound on the dishonest stake, and it must hold for the committees and balances that each of these stores reads.
+With an empty slot between the base and the block it is 20%.
+Without a boost the first figure is 50%, which applies only while no block has the boost.
+The bound must hold for the committees and balances that each of these stores reads.
 
 No theorem states these remaining cases of reveal safety:
 
@@ -15678,7 +15683,7 @@ No theorem states these remaining cases of reveal safety:
 - Several skipped slots after the block when a selected voter has a duty in a later epoch before the proposal.
 - Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
-  `ProposalAt.payload_included_of_committees` bounds the dishonest stake only through the proposal two slots after the block, and assumes heads through the block or an ancestor of it.
+  `ProposalAt.payload_included_of_committees` covers only the proposal two slots after the block, and assumes heads through the block or an ancestor of it.
 
 `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
 `processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.

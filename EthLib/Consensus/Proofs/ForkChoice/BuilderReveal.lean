@@ -466,7 +466,9 @@ private theorem VoteAt.latestNode_of_rank {anchor : Store preset fork}
     known latest (by simpa [LatestMessage.rank, gloas] using later) counted dueOk inSlot nextOk
     firstOk safe active lower
 
-/-- Honest votes for a block and a stake lead below a base keep it on one later honest head.
+/-- Votes for a block and a stake lead below a base keep it on one later honest head.
+
+The votes are honest ones from its slot or later, or any that the store counts for the block.
 
 Earlier honest heads must keep the block, and this head must descend from the base. -/
 theorem isAncestor_honest_head_of_votes {anchor : Store preset fork}
