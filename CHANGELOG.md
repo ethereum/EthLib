@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after fresh TLS starts, if the server answers with its whole flight and no HelloRetryRequest, and the client accepts its ServerHello, the client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify, and the server's Finished passes the client's check ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
+  `serverFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) also assumes that each message fits the handshake message bound and that the client's policy authenticates the server's chain.
+  The client then waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
+  It models each side reading the other's bytes unchanged, and does not cover the client's full step on Finished or the client's own flight.
+  No existing statement changes.
+
 - In Lean, a block that passes its transition records its transaction and receipt gas in 64 bits, at every fork and for a parent of any gas limit ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
   Before Fusaka it needs the gas limit of the block itself below `2^64` (`stateTransition_gas_lt_of_gasLimit`, new, `Execution/Proofs/Blocks/BodyGas.lean`).
   `stateTransition_gas_lt` and the receipt bound behind the EIP-7975 wire size now follow from it.

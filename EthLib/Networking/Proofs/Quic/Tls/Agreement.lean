@@ -32,7 +32,8 @@ open Wire
 
 /-! ## The client's key shares -/
 
-private theorem encodedPayload_kind {payload : Payload} {extension : Extension}
+/-- An encoded payload carries the extension type of its form. -/
+theorem encodedPayload_kind {payload : Payload} {extension : Extension}
     (accepted : encodedPayload payload = .ok extension) :
     extension.kind = payload.form.type := by
   have accepted := mapError_ok_iff.mp accepted
@@ -40,6 +41,7 @@ private theorem encodedPayload_kind {payload : Payload} {extension : Extension}
   obtain ⟨data, hdata, bound, hbound, rfl⟩ := accepted
   rfl
 
+/-- An encoded payload decodes to the payload that produced it. -/
 private theorem encodedPayload_decode {payload : Payload} {extension : Extension}
     (accepted : encodedPayload payload = .ok extension) :
     decodePayload payload.form extension = .ok payload :=
@@ -72,6 +74,7 @@ theorem shares_makeClientHello {config : Config} {hello : ClientHello}
   rw [hlocal]
   simp [shares, decodedPayload, bind, Except.bind, pure, Except.pure]
 
+/-- A member of mapped local shares comes from the corresponding group. -/
 private theorem mapM_localShare_source (config : Config) (groups : List Wire.CodePoint)
     (shares : List KeyShareEntry)
     (accepted : List.mapM (localShare config) groups = .ok shares)
@@ -93,6 +96,7 @@ private theorem mapM_localShare_source (config : Config) (groups : List Wire.Cod
     · obtain ⟨group, groupMember, groupAccepted⟩ := ih tailShares tailAccepted member
       exact ⟨group, by simp [groupMember], groupAccepted⟩
 
+/-- An accepted local share names the group whose key generated it. -/
 private theorem localShare_group {config : Config} {group : Wire.CodePoint}
     {share : KeyShareEntry} (accepted : localShare config group = .ok share) :
     share.group = group := by
@@ -182,7 +186,8 @@ private theorem appendReceived_eq {state after : State} {input : FlightMessage}
   obtain ⟨transcript, _, same⟩ := appended
   exact ⟨transcript, same.symm⟩
 
-private theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
+/-- Sending CertificateVerify keeps the negotiated parameters. -/
+theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
     {offered : List Wire.CodePoint} {state after : State} {output : FlightMessage}
     (sent : sendCertificateVerify config server offered state = .ok (after, output)) :
     after.negotiated = state.negotiated := by
@@ -199,10 +204,96 @@ private theorem sendFinished_negotiated {server : Bool} {state after : State}
   obtain ⟨_, rfl⟩ := emit_eq emitted
   rfl
 
+/-- An accepted server flight exposes its six emissions and all intermediate states. -/
+theorem serverFlight_emissions
+    {config : Config} {state : State} {hello : ClientHello}
+    {suite group : Wire.CodePoint} {share : KeyShareEntry} {step : Step}
+    -- The server flight accepts the client share with `step`.
+    (accepted : serverFlight config state hello suite group share = .ok step) :
+    -- The existential witnesses include the server's ECDHE values and own share.
+    ∃ (serverSecret serverShared : Vector UInt8 32) (ownShare : KeyShareEntry)
+      -- They also include the encoded extensions of each server message.
+      (serverHelloExtensions eeExtensions requestExtensions : List Extension)
+      -- They include the offered signature schemes and every intermediate state.
+      (offered : List Wire.CodePoint)
+      (serverHelloState eeState requestState certificateState certificateVerifyState
+        finishedState boundaryState : State)
+      -- Finally, they include each emitted message and the negotiated state.
+      (serverHello ee cr cert cv fin : FlightMessage) (negotiatedState : State),
+      -- The server's ephemeral key is `serverSecret`.
+      ephemeral config group = .ok serverSecret ∧
+      -- ECDHE of that key and the client's share is `serverShared`.
+      Crypto.sharedSecret group serverSecret share.keyExchange = .ok serverShared ∧
+      -- The server's own key share is `ownShare`.
+      localShare config group = .ok ownShare ∧
+      -- The ServerHello extensions encode version 0x0304 (RFC 9846 §4.3.1) and `ownShare`.
+      List.mapM encodedPayload [Payload.selectedVersion 0x0304, .serverKeyShare ownShare] =
+        .ok serverHelloExtensions ∧
+      -- The server emits that ServerHello from the incoming state.
+      emit state .initial (.serverHello
+        { random := config.random, legacySessionIdEcho := hello.legacySessionId,
+          cipherSuite := suite, extensions := serverHelloExtensions }) =
+        .ok (serverHelloState, serverHello) ∧
+      -- The server negotiates the selected suite, group and shared secret.
+      negotiate serverHelloState suite group serverShared = .ok negotiatedState ∧
+      -- The EncryptedExtensions encode ALPN and QUIC transport parameters.
+      List.mapM encodedPayload
+        [Payload.alpn [libp2pAlpn], .quicTransportParameters config.transportParameters] =
+        .ok eeExtensions ∧
+      -- The server emits EncryptedExtensions.
+      emit negotiatedState .handshake (.encryptedExtensions eeExtensions) =
+        .ok (eeState, ee) ∧
+      -- The CertificateRequest extensions encode the server's signature schemes.
+      List.mapM encodedPayload [Payload.signatureAlgorithms config.policy.signatureSchemes] =
+        .ok requestExtensions ∧
+      -- The server emits CertificateRequest.
+      emit { eeState with request := some { context := .empty, extensions := requestExtensions } }
+          .handshake (.certificateRequest { context := .empty, extensions := requestExtensions }) =
+        .ok (requestState, cr) ∧
+      -- The server emits its Certificate message.
+      emit requestState .handshake (certificateMessage config) = .ok (certificateState, cert) ∧
+      -- The ClientHello offers the signature schemes used by CertificateVerify.
+      offeredSignatureSchemes hello.extensions = .ok offered ∧
+      -- The server emits CertificateVerify.
+      sendCertificateVerify config true offered certificateState =
+        .ok (certificateVerifyState, cv) ∧
+      -- The server emits Finished.
+      sendFinished true certificateVerifyState = .ok (finishedState, fin) ∧
+      -- The boundary after Finished saves the final server-flight secrets.
+      serverBoundary finishedState = .ok boundaryState ∧
+      -- The accepted step exposes the six emitted messages in order.
+      step.output = [serverHello, ee, cr, cert, cv, fin] ∧
+      -- The accepted step waits for the client's Certificate.
+      step.state = { boundaryState with phase := .clientCertificate } := by
+  simp only [serverFlight, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  obtain ⟨serverSecret, hserverSecret, serverShared, hserverShared, ownShare, hownShare,
+    serverHelloExtensions, hserverHelloExtensions, serverHelloState, hserverHello,
+    negotiatedState, hnegotiated, eeExtensions, heeExtensions, eeState, hee,
+    requestExtensions, hrequestExtensions, requestState, hrequest,
+    certificateState, hcertificate, offered, hoffered, certificateVerifyState,
+    hcertificateVerify, finishedState, hfinished, boundaryState, hboundary, hfinal⟩ := accepted
+  have output := congrArg (fun value : Step => value.output) hfinal
+  have state := congrArg (fun value : Step => value.state) hfinal
+  have outputEq : step.output =
+      [serverHelloState.2, eeState.2, requestState.2, certificateState.2,
+        certificateVerifyState.2, finishedState.2] := by
+    simpa using output.symm
+  have stateEq : step.state = { boundaryState with phase := .clientCertificate } := by
+    simpa using state.symm
+  refine ⟨serverSecret, serverShared, ownShare, serverHelloExtensions, eeExtensions,
+    requestExtensions, offered, serverHelloState.1, eeState.1, requestState.1,
+    certificateState.1, certificateVerifyState.1, finishedState.1, boundaryState,
+    serverHelloState.2, eeState.2, requestState.2, certificateState.2,
+    certificateVerifyState.2, finishedState.2, negotiatedState,
+    hserverSecret, mapError_ok_iff.mp hserverShared, hownShare, hserverHelloExtensions,
+    hserverHello, hnegotiated, heeExtensions, hee, hrequestExtensions,
+    hrequest, hcertificate, hoffered, hcertificateVerify, hfinished, hboundary,
+    outputEq, stateEq⟩
+
 /-- An accepted server flight saves its hello transcript and handshake traffic secrets.
 
 The saved secrets also hold the application secrets, derived from the whole server flight. -/
-private theorem serverFlight_handshake_fields
+theorem serverFlight_handshake_fields
     {config : Config} {state : State} {hello : ClientHello}
     {suite group : Wire.CodePoint} {share : KeyShareEntry} {step : Step}
     -- The server flight for the client share `share` answers with `step`.
@@ -236,74 +327,68 @@ private theorem serverFlight_handshake_fields
         initial.clientHandshake = negotiated.secrets.clientHandshake ∧
         -- and the server handshake traffic secret.
         initial.serverHandshake = negotiated.secrets.serverHandshake := by
-  simp only [serverFlight, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  obtain ⟨secret, hsecret, shared, hshared, _, _, _, _, emitted, hemitted,
-    negotiatedState, hnegotiated, _, _, eeEmitted, heeEmitted, _, _, requestEmitted,
-    hrequestEmitted, certificateEmitted, hcertificateEmitted, _, _,
-    certificateVerifyEmitted, hcertificateVerifyEmitted, finishedEmitted, hfinishedEmitted,
-    boundaryState, hboundary, hfinal⟩ := accepted
-  have outputs := congrArg (fun value : Step => value.output) hfinal
-  have head : step.output.head? = some emitted.2 := by
-    have head' : ([emitted.2, eeEmitted.2, requestEmitted.2, certificateEmitted.2,
-        certificateVerifyEmitted.2, finishedEmitted.2] : List FlightMessage).head? =
-        some emitted.2 := by simp
-    have outputs' : step.output =
-        [emitted.2, eeEmitted.2, requestEmitted.2, certificateEmitted.2,
-          certificateVerifyEmitted.2, finishedEmitted.2] := by
-      simpa using outputs.symm
-    rw [outputs']
-    exact head'
+  obtain ⟨secret, shared, _, _, _, _, _, serverHelloState, eeState, requestState,
+    certificateState, certificateVerifyState, finishedState, boundaryState,
+    serverHelloEmitted, eeEmitted, requestEmitted, certificateEmitted,
+    certificateVerifyEmitted, finishedEmitted, negotiatedState, hsecret, hshared,
+    _, _, hserverHelloEmitted, hnegotiated, _, heeEmitted, _, hrequestEmitted,
+    hcertificateEmitted, _, hcertificateVerifyEmitted, hfinishedEmitted, hboundary,
+    outputEq, stateEq⟩ := serverFlight_emissions accepted
+  have head : step.output.head? = some serverHelloEmitted := by
+    rw [outputEq]
+    simp
   have emittedTranscript : config.random ≠ retryRandom →
-      emitted.1.transcript.bytes = state.transcript.bytes ++ emitted.2.data := by
+      serverHelloState.transcript.bytes =
+        state.transcript.bytes ++ serverHelloEmitted.data := by
     intro not_retry
     have emittedState := emit_eq_of_not_retry
       (message := .serverHello
         { random := config.random, legacySessionIdEcho := hello.legacySessionId,
           cipherSuite := suite, extensions := _ })
-      (not_retry := by simp [Message.isRetry, not_retry]) hemitted
+      (not_retry := by simp [Message.isRetry, not_retry]) hserverHelloEmitted
     simp [emittedState]
   simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hboundary
   obtain ⟨savedNegotiated, hsaved, finalSecrets, hfinalSecrets, boundaryEq⟩ := hboundary
   obtain ⟨initialSecrets, hinitial, negotiatedFields⟩ :=
     negotiate_negotiated hnegotiated
-  have hEmit : eeEmitted.1.negotiated = negotiatedState.negotiated := by
+  have hEmit : eeState.negotiated = negotiatedState.negotiated := by
     rw [emit_eq_of_not_retry (by simp [Message.isRetry]) heeEmitted]
-  have hRequest : requestEmitted.1.negotiated = eeEmitted.1.negotiated := by
+  have hRequest : requestState.negotiated = eeState.negotiated := by
     rw [emit_eq_of_not_retry (by simp [Message.isRetry]) hrequestEmitted]
-  have hCertificate : certificateEmitted.1.negotiated = requestEmitted.1.negotiated := by
+  have hCertificate : certificateState.negotiated = requestState.negotiated := by
     rw [emit_eq_of_not_retry (by simp [certificateMessage, Message.isRetry]) hcertificateEmitted]
   have hCertificateVerify := sendCertificateVerify_negotiated hcertificateVerifyEmitted
   have hFinished := sendFinished_negotiated hfinishedEmitted
   have hFinishedNegotiated :
-      finishedEmitted.1.negotiated =
-        some (Negotiated.mk suite group shared emitted.1.transcript.bytes ByteArray.empty
+      finishedState.negotiated =
+        some (Negotiated.mk suite group shared serverHelloState.transcript.bytes ByteArray.empty
           initialSecrets) := by
     rw [hFinished, hCertificateVerify, hCertificate, hRequest, hEmit]
     exact negotiatedFields
-  have hsaved' : finishedEmitted.1.negotiated = some savedNegotiated :=
+  have hsaved' : finishedState.negotiated = some savedNegotiated :=
     (saved_eq_ok_iff _ _).mp hsaved
   have hSaved : savedNegotiated =
-      Negotiated.mk suite group shared emitted.1.transcript.bytes ByteArray.empty
+      Negotiated.mk suite group shared serverHelloState.transcript.bytes ByteArray.empty
         initialSecrets := by
     exact (Option.some.inj (hFinishedNegotiated.symm.trans hsaved')).symm
   have hFinalSchedule : keySchedule (bytesOfVector shared)
-      emitted.1.transcript.bytes finishedEmitted.1.transcript.bytes = .ok finalSecrets := by
+      serverHelloState.transcript.bytes finishedState.transcript.bytes = .ok finalSecrets := by
     rw [hSaved] at hfinalSecrets
     exact mapError_ok_iff.mp hfinalSecrets
   have hInitialFinal := keySchedule_handshake_fields_eq hinitial hFinalSchedule
   rw [hSaved] at boundaryEq
   have hBoundaryNegotiated : boundaryState.negotiated = some
-      (Negotiated.mk suite group shared emitted.1.transcript.bytes
-        finishedEmitted.1.transcript.bytes finalSecrets) := by
+      (Negotiated.mk suite group shared serverHelloState.transcript.bytes
+        finishedState.transcript.bytes finalSecrets) := by
     have h := congrArg (fun value : State => value.negotiated) boundaryEq
     simpa using h.symm
   have hStepNegotiated : step.state.negotiated = boundaryState.negotiated := by
-    have h := congrArg (fun value : Step => value.state.negotiated) hfinal
-    simpa using h.symm
-  refine ⟨emitted.2, Negotiated.mk suite group shared emitted.1.transcript.bytes
-      finishedEmitted.1.transcript.bytes finalSecrets,
+    rw [stateEq]
+  refine ⟨serverHelloEmitted,
+    Negotiated.mk suite group shared serverHelloState.transcript.bytes
+      finishedState.transcript.bytes finalSecrets,
     head, hStepNegotiated.trans hBoundaryNegotiated, rfl, rfl, ?_, shared,
-    secret, initialSecrets, hsecret, mapError_ok_iff.mp hshared, rfl, hinitial, hInitialFinal⟩
+    secret, initialSecrets, hsecret, hshared, rfl, hinitial, hInitialFinal⟩
   intro not_retry
   simpa using emittedTranscript not_retry
 
@@ -349,7 +434,7 @@ private theorem clientServerHello_retry_negotiated {config : Config} {state : St
     rw [hemittedState]
 
 /-- A first ClientHello gets the server flight of an offered share, or a HelloRetryRequest. -/
-private theorem serverClientHello_cases {config : Config} {state : State} {hello : ClientHello}
+theorem serverClientHello_cases {config : Config} {state : State} {hello : ClientHello}
     {input : FlightMessage} {step : Step}
     -- The server sent no HelloRetryRequest before.
     (retry_none : state.retry = none)
