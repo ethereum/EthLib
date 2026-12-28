@@ -12407,7 +12407,7 @@ The last base fee is then the base fee in the header of the next block (`ChainVi
 That covers the first London block when London activates by number, as it does on mainnet, and every block after a London block (`ChainView.Valid.london_le_next`).
 Take a next block at the fork that the history gives it, where the chain sets the same blob schedule at both block times.
 The last blob base fee is then the blob base fee of that block (`ChainView.Valid.nextBlobBaseFee`).
-Take a chain with the blob schedules of the forks, and a parent other than the lowest block.
+Take a chain that sets no blob schedule of its own, as mainnet, Hoodi and Sepolia.
 At the activations of BPO1 and BPO2, the last blob base fee is then at least the blob base fee of the next block (`ChainView.Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo`).
 At the activation of Fusaka the next block follows the reserve price of EIP-7918 and the history does not, so the history can give less.
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
