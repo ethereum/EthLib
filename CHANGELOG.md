@@ -13,7 +13,8 @@ Not yet released.
   `forwardRpcs_size_sum_le` (new, `Networking/Proofs/Gossip/ForwardBudget.lean`) proves the bound with a positive `seen_ttl`.
   It needs a state where no peer is listed twice in a mesh or among the explicit peers, and no explicit peer is in a mesh.
   `decodeRpc_encode_of_mem_forwardRpcs` (new, same file) proves the decoding in any state.
-  Both need a validator that never accepts a publish with empty data, since a message without a data field re-encodes with an empty one.
+  The bound needs a validator that never accepts a publish with empty data, since a message without a data field re-encodes with an empty one.
+  The decoding theorem takes the same hypothesis.
   `forwardRpcs` (new, same file) lists the full-message forward RPCs to one peer, and `forwardRpcs_eq_map` (new, same file) shows that each carries one forwarded message alone.
   `forwardRpcs` and `forwardRpcs_eq_map` (new, same file) read the forward RPCs to one peer.
   `forwardRpcs`, `forwardRpcs_size_sum_le` and `decodeRpc_mem_forwardRpcs` (all new, `Networking/Proofs/Gossip/ForwardBudget.lean`) prove both properties from an empty-mesh, empty-fanout, empty-peer-topics router with distinct explicit peers, positive `seen_ttl`, and a validator rejecting empty-data publishes.
