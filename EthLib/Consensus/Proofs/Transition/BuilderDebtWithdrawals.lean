@@ -301,7 +301,7 @@ theorem getExpectedWithdrawals_builder
     (member : index.toNat < (state.builders gloas).data.size) :
     -- Some withdrawals `before` the sweep of builders, and those `swept` by it.
     ∃ (before swept : Array Withdrawal) (start next : WithdrawalIndex),
-      -- The sweep of builders, after the withdrawals `before`, gives `swept`.
+      -- The sweep after `before` gives `swept`, with the count of builders the expected ones sweep.
       getBuildersSweepWithdrawals state gloas start before =
         .ok { withdrawals := swept, withdrawalIndex := next,
               processedCount := expected.processedBuildersSweepCount.toNat } ∧

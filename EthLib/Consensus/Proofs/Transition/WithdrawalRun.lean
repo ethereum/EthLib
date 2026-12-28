@@ -405,9 +405,7 @@ private theorem LedgerKept.pays {s t : BeaconState preset fork} (same : LedgerKe
     (capella : .shapella ≤ fork) : ChargesIndices s t capella #[] :=
   ⟨by rw [same.1]; rfl, fun i w read => by simp at read⟩
 
-/-- Around its withdrawal step, a block keeps the withdrawal fields.
-
-The bid of the block changes only after that step. -/
+/-- Around its withdrawal step, a block keeps the withdrawal fields, except the bid after it. -/
 private theorem ledgerKept_block
     -- The execution engine, pre-state, post-state and accepted block.
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
@@ -528,31 +526,62 @@ theorem nextWithdrawalBuilderIndex_advanceSlot {before after : BeaconState prese
 
 /-- From Gloas, only the withdrawal step of a block moves the start of the sweep of builders. -/
 theorem nextWithdrawalBuilderIndex_processBlock
-    -- The execution engine, the states before and after the block, and the block.
-    {engine : ExecutionEngine preset fork} {before after : BeaconState preset fork}
-    {block : BeaconBlock preset fork}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
+    -- The execution engine, the block, and the states before and after its steps.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {before parented headed withdrawn after : BeaconState preset fork}
+    -- The fork is Gloas or later, and the payload argument of the withdrawals.
+    {gloas : .glamsterdam ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- Processing the block succeeds.
-    (ok : processBlock config checks engine before block = .ok after) :
-    -- The parent payload, the header and the withdrawals run in this order.
-    ∃ parented headed withdrawn, ∃ payload,
-      processParentExecutionPayload config checks before gloas block.body = .ok parented ∧
-      processBlockHeader parented block = .ok headed ∧
-      processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
-      -- The start stays before the withdrawals and after them.
-      headed.nextWithdrawalBuilderIndex = before.nextWithdrawalBuilderIndex ∧
+    (ok : processBlock config checks engine before block = .ok after)
+    -- The parent payload takes `before` to `parented`.
+    (parentedOk :
+      processParentExecutionPayload config checks before gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
+    (headedOk : processBlockHeader parented block = .ok headed)
+    -- The withdrawals take `headed` to `withdrawn`.
+    (withdrawnOk :
+      processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn) :
+    -- The start stays before the withdrawals and after them.
+    headed.nextWithdrawalBuilderIndex = before.nextWithdrawalBuilderIndex ∧
       after.nextWithdrawalBuilderIndex = withdrawn.nextWithdrawalBuilderIndex ∧
       -- The block records the withdrawals of that step for the next payload.
-      after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals ∧
-      -- The withdrawal step finds a full parent exactly when the bid builds on its payload.
-      (isParentBlockFull headed gloas = true ↔
-        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-          (before.latestExecutionPayloadBid gloas).blockHash) := by
-  obtain ⟨run, exec, head, header, -, recorded, start, full⟩ :=
+      after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals := by
+  obtain ⟨run, exec, head, header, -, recorded, start, -⟩ :=
     ledgerKept_block (Nat.le_trans (by decide) gloas) ok
-  exact ⟨run.parented, run.headed, exec.withdrawn, _, run.parentedOk gloas, run.headedOk,
-    exec.withdrawnOk _, (head.trans header).2.2.2, start, recorded, full gloas⟩
+  obtain rfl := Except.ok.inj (parentedOk.symm.trans (run.parentedOk gloas))
+  obtain rfl := Except.ok.inj (headedOk.symm.trans run.headedOk)
+  -- From Gloas, the withdrawals read no payload, so both runs give the same state.
+  have irrelevant : ∀ one two : Until .glamsterdam fork (ExecutionPayload preset fork), one = two :=
+    fun _ _ => funext fun early => absurd early (Nat.not_lt.mpr gloas)
+  have other : processWithdrawals run.headed (Nat.le_trans (by decide) gloas) payload =
+      .ok exec.withdrawn := by
+    rw [irrelevant payload]
+    exact exec.withdrawnOk _
+  obtain rfl := Except.ok.inj (withdrawnOk.symm.trans other)
+  exact ⟨(head.trans header).2.2.2, start, recorded⟩
+
+/-- From Gloas, the withdrawals of a block find a full parent exactly when its bid builds on it. -/
+theorem isParentBlockFull_iff_of_processBlock
+    -- The execution engine, the block, and the states before and after its steps.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {before parented headed after : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Processing the block succeeds.
+    (ok : processBlock config checks engine before block = .ok after)
+    -- The parent payload takes `before` to `parented`.
+    (parentedOk :
+      processParentExecutionPayload config checks before gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
+    (headedOk : processBlockHeader parented block = .ok headed) :
+    -- The state after the header reads the parent as full exactly when the bid builds on it.
+    isParentBlockFull headed gloas = true ↔
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (before.latestExecutionPayloadBid gloas).blockHash := by
+  obtain ⟨run, -, -, -, -, -, -, full⟩ := ledgerKept_block (Nat.le_trans (by decide) gloas) ok
+  obtain rfl := Except.ok.inj (parentedOk.symm.trans (run.parentedOk gloas))
+  obtain rfl := Except.ok.inj (headedOk.symm.trans run.headedOk)
+  exact full gloas
 
 /-- Converting array-indexed withdrawal payment into a consecutive list range. -/
 private theorem ChargesIndices.list {s t : BeaconState preset fork} {capella : .shapella ≤ fork}

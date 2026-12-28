@@ -1,18 +1,22 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
+public import EthLib.Consensus.Proofs.Transition.BuilderDebt
 public import EthLib.Consensus.Proofs.Transition.WithdrawalRun
-import EthLib.Consensus.Proofs.Transition.BuilderRegistry
+import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
 import EthLib.Consensus.Proofs.Transition.PaymentFactsRun
 
 /-!
 # Proofs: the sweep pays an exited builder its balance
 
+[EIP-7732] adds the sweep of builders.
+
 From Gloas, each block on a full parent sweeps some builders, from the one after the last sweep.
 
-It pays each withdrawable builder that it visits the whole balance of that builder.
+It pays each withdrawable builder that it visits the balance left after the earlier withdrawals.
 
-So once the sweeps have gone around the registry, they have paid each builder that could withdraw.
+So a round of visits records a withdrawal for each builder funded and withdrawable at its start.
+
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section
@@ -127,11 +131,8 @@ private theorem getBuildersSweepWithdrawals_loop_visits {gloas : .glamsterdam �
           rw [laterEq]
           exact Array.mem_append_left _
             (Array.mem_append_left _ (Array.mem_toList_iff.mp member)))
-      have parts : withdrawnFrom (prior ++ withdrawals)
-          (convertBuilderIndexToValidatorIndex index) =
-            withdrawnFrom prior (convertBuilderIndexToValidatorIndex index) +
-              withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex index) := by
-        simp [withdrawnFrom]
+      have parts := withdrawnFrom_append prior withdrawals
+        (convertBuilderIndexToValidatorIndex index)
       omega
     · -- The loop visits the target later.
       refine visited (k - 1) (by omega) ?_ holder holderOk ready unnamed
@@ -166,9 +167,7 @@ private theorem getBuildersSweepWithdrawals_start {gloas : .glamsterdam ≤ fork
     obtain ⟨_, builderOk, -⟩ := loopOk
     exact (Array.getElem?_eq_some_iff.mp (getBuilder_eq_ok_iff.mp builderOk)).1
 
-/-- From Gloas, a sweep names each funded and withdrawable builder that it visits.
-
-The withdrawals before the sweep take nothing from that builder. -/
+/-- From Gloas, a sweep names each visited builder that is funded, withdrawable and uncharged. -/
 private theorem getBuildersSweepWithdrawals_pays_visited {gloas : .glamsterdam ≤ fork}
     {start next : WithdrawalIndex} {prior swept : Array Withdrawal} {processed : Nat}
     -- The registry of builders holds at most 2^40 entries.
@@ -207,9 +206,7 @@ private theorem getBuildersSweepWithdrawals_pays_visited {gloas : .glamsterdam �
   simp at funded
   omega
 
-/-- From Gloas, a sweep that names a builder pays its whole balance to its address.
-
-The withdrawals before the sweep take nothing from that builder. -/
+/-- From Gloas, a sweep that names an uncharged builder pays its whole balance to its address. -/
 private theorem getBuildersSweepWithdrawals_pays_named {gloas : .glamsterdam ≤ fork}
     {start next : WithdrawalIndex} {prior swept : Array Withdrawal} {processed : Nat}
     -- The registry of builders holds at most 2^40 entries.
@@ -269,7 +266,7 @@ private theorem getBuildersSweepWithdrawals_pays_named {gloas : .glamsterdam ≤
 
 /-! ## The requests before the sweep -/
 
-/-- A builder with the fields of another and at least its balance is at a position. -/
+/-- Position `i` holds the builder, with the same fields and perhaps a larger balance. -/
 private def HoldsAtLeast (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) (i : Nat)
     (builder : Builder) : Prop :=
   ∃ balance, builder.balance ≤ balance ∧
@@ -500,7 +497,7 @@ def Step.buildersVisited {x y : ForkedBeaconState preset} : Step config checks x
             let headed ← processBlockHeader parented signed.message
             getExpectedWithdrawals headed (Nat.le_trans (by decide) gloas)) with
         | .ok expected => expected.processedBuildersSweepCount.toNat
-        -- An accepted block reads its withdrawals, so this case does not occur.
+        -- The block is then rejected, so this case counts no visit.
         | .error _ => 0
       else 0
     else 0
@@ -559,10 +556,9 @@ private theorem Step.pays_or_missed {gloas : .glamsterdam ≤ fork}
   obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk, withdrawnOk,
     biddedOk, votedFrame, operatedOk, syncedFrame, grows, size⟩ :=
     processBlock_gloas_steps gloas computed
-  obtain ⟨_, _, _, _, parentOk', headedOk', withdrawnOk', startKept, startEq, recorded, fullIff⟩ :=
-    nextWithdrawalBuilderIndex_processBlock gloas computed
-  obtain rfl := Except.ok.inj (parentOk.symm.trans parentOk')
-  obtain rfl := Except.ok.inj (headedOk.symm.trans headedOk')
+  obtain ⟨startKept, startEq, recorded⟩ :=
+    nextWithdrawalBuilderIndex_processBlock computed parentOk headedOk withdrawnOk
+  have fullIff := isParentBlockFull_iff_of_processBlock computed parentOk headedOk
   -- The builder is still funded and withdrawable when the withdrawals run.
   have settled := (covered.headed parentOk headedOk).1
   have header : headed.builders = parented.builders ∧ headed.slot = parented.slot := by
@@ -590,7 +586,7 @@ private theorem Step.pays_or_missed {gloas : .glamsterdam ≤ fork}
   · -- On a full parent, the block runs its withdrawals and records them.
     have known := fullIff.mpr full
     obtain ⟨expected, expectedOk, -, charged⟩ :=
-      processWithdrawals_recorded gloas known withdrawnOk'
+      processWithdrawals_recorded gloas known withdrawnOk
     have visits : step.buildersVisited = expected.processedBuildersSweepCount.toNat := by
       simp only [step, Step.buildersVisited, gloas, full, ↓reduceDIte, ↓reduceIte, parentOk,
         headedOk, expectedOk, bind, Except.bind]
@@ -645,7 +641,7 @@ private theorem Step.pays_or_missed {gloas : .glamsterdam ≤ fork}
     · rw [startEq, visits, ← size, ← startKept]
       refine .inr ⟨fun some => getBuildersSweepWithdrawals_start sweptOk some, ?_⟩
       exact nextWithdrawalBuilderIndex_processWithdrawals known headedFit
-        (Nat.lt_of_le_of_lt (Nat.zero_le _) member) expectedOk withdrawnOk'
+        (Nat.lt_of_le_of_lt (Nat.zero_le _) member) expectedOk withdrawnOk
     · intro k visited reached
       rw [visits] at visited
       rw [← size, ← startKept, ← index] at reached
@@ -663,13 +659,13 @@ private theorem Step.pays_or_missed {gloas : .glamsterdam ≤ fork}
       · exact absurd (fullIff.mp known) full
     refine .inr ⟨⟨balance, atLeast, by rw [rest, unknown withdrawnOk]; exact found⟩, ?_,
       fun k visited => by rw [none] at visited; omega⟩
-    exact .inl ⟨none, by rw [startEq, unknown withdrawnOk', startKept]⟩
+    exact .inl ⟨none, by rw [startEq, unknown withdrawnOk, startKept]⟩
 
 /-! ## A round of the sweep -/
 
 /-- Along a run, the sweeps pay a builder, or their start has not passed it yet. -/
 private theorem Run.pays_or_missed {gloas : .glamsterdam ≤ fork} {first : BeaconState preset fork}
-    -- The preset and the invariant are those of `Run.builderSwept_of_round`.
+    -- A positive payment quorum, two slots an epoch, and the debt invariant at the start.
     (positive : preset.PaymentQuorumPositive) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     (covered : BuilderDebtCovered first gloas)
     -- Position `i` of the first registry holds the builder.
@@ -774,13 +770,7 @@ private theorem Run.pays_or_missed {gloas : .glamsterdam ≤ fork} {first : Beac
           (started some) (Nat.le_refl _) moved missed
       · exact sweepGap_step gap position inside grows moved missed
 
-/-- From Gloas, one round of the sweep pays an exited builder its whole balance.
-
-The run stays within one fork.
-
-Before that withdrawal, only top-ups change the balance.
-
-So the amount is at least the balance at the start of the run. -/
+/-- From Gloas, a round of the sweep pays a withdrawable builder at least its first balance. -/
 theorem Run.builderSwept_of_round
     -- The preset has a payment quorum of at least one gwei.
     (positive : preset.PaymentQuorumPositive)
@@ -816,6 +806,7 @@ theorem Run.builderSwept_of_round
         withdrawal.address = builder.executionAddress ∧
         -- It pays at least the balance of the builder at the first state.
         builder.balance ≤ withdrawal.amount := by
+  -- Before the payment only top-ups change the balance, so it stays at least the first one.
   rcases run.pays_or_missed positive twoSlots covered found funded ready rfl
     validatorsFit buildersFit with paid | ⟨held, -, none | ⟨inside, near, far⟩⟩
   · exact paid
