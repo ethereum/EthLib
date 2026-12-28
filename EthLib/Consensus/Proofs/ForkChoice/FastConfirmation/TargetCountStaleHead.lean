@@ -9,7 +9,7 @@ import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 A pulled-up head state may activate validators with no activation epoch in the head state.
 
-They are the activation deficit; new deposits count among them.
+They are the activation deficit; validators absent from the head registry count among them.
 
 The deficit and the suffix committees of the head give the exact stake conditions of a count.
 -/
@@ -338,7 +338,7 @@ theorem TargetCountBounds.iff_of_pulledUpHeadState
     let T := max I (W A)
     -- Prefix and suffix committee reads succeed and determine the exact margin test.
     ∃ Y Z, C l k = .ok Y ∧ C t (L + P - 1).toUInt64 = .ok Z ∧
-      -- The active members of the suffix committees and the deficit lie outside the prefix.
+      -- The set `R` holds the active members of the suffix committees and the deficit.
       let R := (A ∩ Z.toList.toFinset) ∪ D
       -- The active members of the prefix committees are those of the slots so far.
       let B := Store.activeMembers S Y
