@@ -2245,6 +2245,8 @@ A column holds an opening when one of its entries has the commitment, the cell a
 `verifyDataColumnSidecarKzgProofs_eq_verify` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that the client's check of a sidecar is the batch check of such a column.
 `verifyDataColumnSidecar_eq_true_iff` (`Consensus/Proofs/DataAvailability/ColumnShape.lean`) states exactly when a sidecar passes its shape check.
 A passing sidecar has one cell and one proof for each commitment it answers to, which from Gloas are the commitments given with it (those of the bid, when gossip checks it).
+From Gloas, `size_serialize_dataColumnSidecar_of_gloas` (`Consensus/Proofs/DataAvailability/Column.lean`) gives the exact SSZ byte length of a full column sidecar.
+`size_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` ties that length to the bid commitments, and `size_serialize_dataColumnSidecar_le_max_iff` proves it fits `computeMaxDataColumnSidecarSize` iff the bid stays within `largestBlobLimit`.
 Before Gloas it also answers to no more commitments than the blob limit at the epoch of its header.
 Let each column have at most `n` cells, and let the adversary make at most `q` queries.
 `columnPositionBindingAdvantage_le` bounds position-binding by the advantage of a BSDH reduction plus `(q + m)(n - 1)/r`.
