@@ -864,6 +864,12 @@ Not yet released.
   If no empty or absent account holds a word other than 0 before a block, none does after it.
   No existing statement changes.
 
+- In Lean, callers can account for withdrawals in execution blocks along a Gloas run.
+  `VerifiedParents.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) takes a verified envelope for each full parent, checked on that parent's post-state with the concrete execution engine.
+  The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
+  The only exception is a SHA-256 collision between the two SSZ computations for a selected parent.
+  `VerifiedParent.executed` (new, same file) gives each address's credit at the withdrawal step, before later system calls.
+
 - In Lean, `Run.chargedWithdrawal_of_queue_position` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) locates where a run charges an entry of the initial queue of builder withdrawals ([#7350](https://github.com/ethereum/EthLib/pull/7350), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   It names the block, the offset in the list that the block records for the next payload, and the withdrawal index.
   The withdrawal at that offset has the builder, recipient and amount of the entry.
