@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, each discv4 packet from a sender with no endpoint proof draws at most one Pong ([#7492](https://github.com/ethereum/EthLib/pull/7492)).
   That Pong is at most 44 bytes (IPv4) or 56 bytes (IPv6) larger than the packet, a factor under 1.5.
-  `receive_unproven_reply_size` (new, `Networking/Proofs/Discv4/Exchange.lean`) assumes for the bytes that the node's own expiration fits in 32 bits and that the clock is at least `2^24`.
+  `receive_unproven_reply_size` (new, `Networking/Proofs/Discv4/Exchange.lean`) assumes, for the byte bound, an IPv4 or IPv6 address, a node expiration that fits in 32 bits and a clock of at least `2^24`.
+  The bound does not count the node's own Ping after 12 hours without contact.
   `receive_unproven_ping_witness` (new, same file) shows that a 113-byte Ping reaches both bounds.
   Both use `encode_size` and `decode_size` (new, `Networking/Proofs/Discv4/Packet.lean`).
 - In Lean, a discv4 address with no endpoint proof draws at most one Pong, exceeding the datagram by at most 44 bytes (IPv4) or 56 bytes (IPv6) and under 1.5 times ([#7492](https://github.com/ethereum/EthLib/pull/7492)).

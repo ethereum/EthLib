@@ -392,11 +392,16 @@ theorem encode_size {key : Fn} {p : Packet} {packet : ByteArray}
 
 /-- A decoded discv4 packet is at least 98 bytes plus the size of its RLP payload.
 
-Any bytes after the RLP list are ignored, as EIP-8 asks, so the bound is not an equality. -/
+Any bytes after the RLP list are ignored, so the bound is not an equality.
+
+[§Wire Protocol][wire] asks for that, after [EIP-8, §Specification][eip8].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol
+[eip8]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8.md#specification -/
 theorem decode_size {bytes : ByteArray} {r : Received}
     -- `bytes` decodes to `r`.
     (hd : decode bytes = .ok r) :
-    -- Its RLP list encodes to `e`, builds `r.packet`, and fits in `bytes` after the 98-byte head.
+    -- Its RLP list encodes to `e`, builds `r.packet`, and fits in `bytes` after the 98-byte header.
     ∃ items e type, Serialization.Rlp.encode (.list items) = .ok e ∧
       Packet.ofItems type items = .ok r.packet ∧ 98 + e.size ≤ bytes.size := by
   unfold decode at hd

@@ -3,9 +3,6 @@ module
 public import EthLib.Networking.Discv4.Exchange
 public import Mathlib.Data.List.Induction
 import EthLib.Networking.Proofs.Discv4.Packet
-import EthLib.Serialization.Proofs.Rlp.Bound
-import EthLib.Serialization.Proofs.Rlp.Canonical
-import EthLib.Serialization.Proofs.Rlp.Scalar
 
 /-!
 # `Networking.Proofs.Discv4.Exchange`
@@ -16,7 +13,9 @@ Along a run, a node answers with Neighbors or an ENRResponse only after a matchi
 
 That Pong came from the same key and the same IP address as the query.
 
-A sender with no endpoint proof gets at most one Pong per packet, a few bytes larger than it.
+A sender with no endpoint proof gets at most one Pong per packet.
+
+That Pong is at most 44 bytes (IPv4) or 56 bytes (IPv6) larger than the packet.
 -/
 
 @[expose] public section
@@ -311,7 +310,6 @@ theorem pongAt_of_step {node : LocalNode} {events : List Event} {now : Nat} {add
     exact ⟨time, pongAt_of_run events recorded, proof.1, proof.2⟩
   · cases proof
 
-
 /-! ## Amplification bound for unproven addresses -/
 
 open EthLib.Serialization
@@ -406,7 +404,7 @@ private theorem ping_decode_size {bytes : ByteArray} {r : Received} {v x : Nat}
   refine ⟨b3, g3, ?_⟩
   split at hs <;> split at qs <;> omega
 
-/-- An encoded Pong is at most 156 (IPv4) or 168 (IPv6) bytes plus its encoded TCP port. -/
+/-- A Pong expiring before `2^32` is at most 156 (IPv4) or 168 (IPv6) bytes plus its TCP port. -/
 private theorem pong_encode_size_le {key : Fn} {address : Address} {tcp : UInt16}
     {hash : Vector UInt8 32} {x : Nat} {s : Option UInt64} {answer e : ByteArray}
     (h : encode key (.pong { ip := address.ip, udpPort := address.port, tcpPort := tcp }
@@ -457,7 +455,7 @@ private theorem pong_encode_size_le {key : Fn} {address : Address} {tcp : UInt16
     rw [ip] at m1
     split at qs <;> split at hs <;> omega
 
-/-- An unproven address receives a reply only to a fresh Ping, and that reply is its sole Pong. -/
+/-- A packet from an unproven sender gets a reply only if it is a fresh Ping, and then one Pong. -/
 private theorem unproven_reply {node : LocalNode} {state : PeerState} {now : Nat}
     {address : Address} {r : Received} {reply : Packet}
     -- The sender has no endpoint proof at `address.ip`.
@@ -470,38 +468,16 @@ private theorem unproven_reply {node : LocalNode} {state : PeerState} {now : Nat
       reply = .pong { ip := address.ip, udpPort := address.port, tcpPort := f.tcpPort }
         r.hash node.expiration node.enrSeq := by
   by_cases ex : r.packet.expired now = true
-  · rw [receive_expired ex] at sent
-    exact absurd sent List.not_mem_nil
+  · simp [receive_expired ex] at sent
   · cases hp : r.packet with
     | ping v f t x s =>
-      have hx : now ≤ x := by
-        rw [hp] at ex
-        have : ¬ (decide (x < now) = true) := ex
-        simpa using this
+      have hx : now ≤ x := by simpa [hp, Packet.expired, Packet.expiration?] using ex
       rw [receive_ping hp hx] at sent ⊢
       have eq := List.mem_singleton.mp sent
       exact ⟨v, f, t, x, s, rfl, hx, by rw [eq], eq⟩
-    | pong t h x s =>
-      unfold receive at sent
-      rw [ite_eq_right ex, hp] at sent
-      dsimp only at sent
-      split at sent <;> exact absurd sent List.not_mem_nil
-    | findNode t x =>
-      unfold receive at sent
-      rw [ite_eq_right ex, hp] at sent
-      simp [unproven] at sent
-    | enrRequest x =>
-      unfold receive at sent
-      rw [ite_eq_right ex, hp] at sent
-      simp [unproven] at sent
-    | neighbors ns x =>
-      unfold receive at sent
-      rw [ite_eq_right ex, hp] at sent
-      exact absurd sent List.not_mem_nil
-    | enrResponse h x =>
-      unfold receive at sent
-      rw [ite_eq_right ex, hp] at sent
-      exact absurd sent List.not_mem_nil
+    | _ =>
+      simp only [receive, hp] at sent
+      split_ifs at sent <;> simp_all
 
 /-- An empty endpoint encodes in RLP to four bytes. -/
 private theorem empty_endpoint_encode_size {a : ByteArray}
@@ -523,7 +499,11 @@ private theorem empty_endpoint_encode_size {a : ByteArray}
 
 /-- A packet from an unproven sender draws at most one Pong, at most 44 or 56 bytes larger.
 
-The node's own Ping, which the source asks for after 12 hours without contact, is not counted. -/
+The 44 bytes are for IPv4, and the 56 bytes for IPv6.
+
+The node's own Ping after 12 hours without contact, in [§Ping Packet (0x01)][ping], is not counted.
+
+[ping]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#ping-packet-0x01 -/
 theorem receive_unproven_reply_size {key : Fn} {node : LocalNode} {state : PeerState} {now : Nat}
     {address : Address} {datagram : ByteArray} {r : Received} {reply : Packet}
     -- `datagram` decodes to `r`.

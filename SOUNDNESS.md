@@ -4405,11 +4405,12 @@ That Pong carried the hash of the node's last Ping to that key at the IP address
 `neighborsPackets_eq` states the Neighbors packets whole: the nodes in order, at most twelve to a packet, and one packet with no nodes for none.
 `receive_unproven_reply_size` bounds the bytes that a packet from an unproven sender draws to its address.
 Such a packet draws at most one reply, a Pong, and only when it is a Ping that has not expired.
-The byte bound assumes that the node's own expiration fits in 32 bits and that the clock is at least `2^24`.
+The byte bound assumes an IPv4 or IPv6 address, a node expiration that fits in 32 bits and a clock of at least `2^24`.
 Then that Pong is at most 44 bytes larger than the packet for IPv4 and 56 bytes larger for IPv6.
 The factor is at most 157/113 for IPv4 and 169/113 for IPv6, both under 1.5.
-The bound counts only the replies of `receive`: the node's own Ping, which the source asks for after 12 hours without contact, is left to the caller.
-`receive_unproven_ping_witness` shows that both bounds are reached: a 113-byte Ping with empty endpoints draws a Pong of 157 bytes for IPv4 and 169 bytes for IPv6.
+The bound counts only the replies of `receive`, not the node's own Ping described below.
+`receive_unproven_ping_witness` shows that both bounds are reached for one Ping.
+That 113-byte Ping, with empty endpoints, draws a Pong of 157 bytes for IPv4 and 169 bytes for IPv6.
 
 Only the endpoint proof is a "must" in the source, and EthLib makes these "should" and "may" rules into rules of `receive`.
 An expired packet, whose expiration "lies in the past", is not processed, though the source says that it "may not be processed".
