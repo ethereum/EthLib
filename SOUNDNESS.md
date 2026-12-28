@@ -8635,6 +8635,18 @@ Gossip can then reject a message that the handler would count, or accept one tha
 When the state after the head is two epochs or more before the slot, the committee lookup fails.
 Gossip then returns an error rather than an outcome.
 `exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (`Consensus/Proofs/Gossip/Payload.lean`) reads the seat of an accepted message in the state after the head.
+Within one store at one fork, `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) covers a head whose chain has the dependent root of the duty.
+From Gloas, gossip then accepts a message signed under the state of the duty exactly when two checks pass.
+No valid message of the validator was seen for the slot, and the clock is in the slot, up to the maximum gossip clock disparity at both ends.
+The validator must have found the slot in the state of its duty.
+That state is the state after a block of the store, perhaps after empty slots.
+The epoch of the slot must be at most the seed lookahead after the epoch of the head state, and at most one epoch before it.
+The head state must hold the public key of the signer as the key of the validator.
+The store must hold the block that the message names, at the slot of the message.
+The anchor block must be at or before the slot of the anchor state.
+That theorem does not show that this block has the dependent root of the duty, or that the handler counts the message.
+The dependent root in that theorem is the one of the fork choice, at the slot before the lookahead of the epoch starts.
+For the Gloas fork epoch, the PTC duties endpoint of the Beacon API names the root at the slot before that epoch instead.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
 Its answer is then whether the validator's key is in the current or the next committee.
