@@ -27,8 +27,8 @@ variable {message : Message .hegota} {state : TransactionState} {substate : Subs
 
 variable {child : Evm .hegota Nat} {mem : ByteArray} {Q : Evm .hegota Nat → Prop}
 
-/-- A successful static call that returned exactly the 32-byte word one. -/
-def Accepted (child : Evm .hegota Nat) : Prop :=
+/-- A successful static call that returned exactly the 32-byte word one, under any gas meter. -/
+def Accepted {Meter : Type} (child : Evm .hegota Meter) : Prop :=
   child.error = none ∧ child.output.size = 32 ∧ child.output = wordBytes 1
 
 /-- The output area after STATICCALL copies at most one word. -/

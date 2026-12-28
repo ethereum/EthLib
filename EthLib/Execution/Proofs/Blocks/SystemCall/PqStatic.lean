@@ -26,24 +26,27 @@ namespace EthLib.Execution.Blocks.PqRegistrations
 open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
 
-/-- Run the callee with the single gas counter and its own logs, keeping its error and output. -/
-def VerifierRun (caller : Evm .hegota Nat) (msg : Message .hegota) (child : Evm .hegota Nat) :
-    Prop :=
-  (processMessage .hegota msg caller.state caller.substate.child (Meter := Nat)).map Subtype.val =
-    .ok child
+/-- Run the callee with its own logs under the meter of its caller, keeping its error and output.
 
-variable {caller child : Evm .hegota Nat} {msg : Message .hegota}
+The callee starts with the gas and reservoir of its message. -/
+def VerifierRun {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (caller : Evm .hegota Meter)
+    (msg : Message .hegota) (child : Evm .hegota Meter) : Prop :=
+  (processMessage .hegota msg caller.state caller.substate.child (Meter := Meter)).map
+    Subtype.val = .ok child
+
+variable {msg : Message .hegota}
 
 /-- The verifier runs in static mode at the account that supplied its code. -/
-private theorem verifier_message
-    (hcode : caller.state.getCode (caller.state.getAccount msg.currentTarget).codeHash =
-      .ok msg.code)
+private theorem verifier_message {state : TransactionState}
+    (hcode : state.getCode (state.getAccount msg.currentTarget).codeHash = .ok msg.code)
     (htarget : msg.target = some LEANXMSS_VERIFIER_ADDRESS) (hstatic : msg.isStatic = true)
-    (hvalue : msg.value = 0) : StaticMessage caller.state msg := by
+    (hvalue : msg.value = 0) : StaticMessage state msg := by
   refine ⟨hstatic, by simp [htarget], ?_, fun _ ne => absurd hvalue ne⟩
   intro nonempty heq
   rw [heq, TransactionState.getCode, ite_eq_left rfl, Except.ok.injEq] at hcode
   exact nonempty (by rw [← hcode]; rfl)
+
+variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {caller child : Evm .hegota Meter}
 
 /-- The static verifier can record reads but keeps every account and both kinds of storage. -/
 theorem verifier_static
@@ -103,7 +106,7 @@ theorem verifier_logs
     (.inr hp) hr
 
 /-- Without a precompile override the verifier returns a length that fits RETURNDATASIZE. -/
-theorem verifier_output_size {caller child : Evm .hegota Nat} {msg : Message .hegota}
+theorem verifier_output_size
     (h : VerifierRun caller msg child) (haddr : msg.codeAddress = some LEANXMSS_VERIFIER_ADDRESS)
     (hroute : msg.txEnv.precompiles = some) : child.output.size < 2 ^ 256 := by
   have hp : precompileAddress .hegota msg = none := by

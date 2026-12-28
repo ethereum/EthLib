@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions ([#7517](https://github.com/ethereum/EthLib/pull/7517)).
+  For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
+  `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes and the caller and the returned child together hold at least 700,100 execution gas.
+  `Metered.Result.rolledBack_of_failure` and `Metered.rolledBack_of_empty_verifier` (new, same file) give rollback on failure, a wrong length, a wrong word or a missing verifier.
+  `Metered.Entry.of_prepareFirstFrame` (new, same file) gives the prepared meter of a call to an account with a nonce or code, and `Metered.processMessageCall_of_run` (new, same file) the storage and logs that the transaction call reports.
+  `PqRegistrations.Accepted`, `VerifierRun` and the verifier lemmas of `Execution/Proofs/Blocks/SystemCall/PqStatic.lean` now take any gas meter, and so do `PaidCall.result` and `PaidCall.exists_verifier_run` (now public, renamed from `exists_verifier_run`).
+  `PqRegistrations.Reverted` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`) and `AppendedFrame` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) state the two outcomes of a frame under any meter, and `RolledBack` and `Appended` now use them with the same meaning.
+  Both meters share `PaidCall.plain`, `PaidCall.pre`, `PaidCall.verifier_reads`, `Registration.code_size_ne_zero` and `reverted_of_revert` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`), and `appendedFrame_of_stored` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`).
+  `PqRegistrations.supportedCode_validator`, `supportedCode_builder` and `Stored` are now public, and so is `hasNonceOrCode_foldlM_applyAuthorization` (`Execution/Proofs/Transactions/StateGasUsed.lean`).
+
 - In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.
   Of the distinct registrations of Heze, they use only that no two share a key.

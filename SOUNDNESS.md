@@ -3432,7 +3432,7 @@ They assume that the queue head is at or before the tail and that the call data 
 They also assume that the preset accepts 1,024 requests of each type per payload, as both presets do.
 
 The proofs for [validator self-registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request) and [builder registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) start with a paid call to the installed devnet-1 bytecode.
-They use one gas counter at Hegotá and exclude 128-byte validator consolidations.
+They cover both the single counter and the state gas meter at Hegotá and exclude 128-byte validator consolidations.
 `PqRegistrations.PaidCall` requires a direct, writable call from a non-system address, an enabled queue with room for the record and at least 14,404 gas at entry.
 The queue is enabled when its slot 0 is zero, a stronger condition than the contract's test against the inhibitor.
 It also requires the fixed fee, exactly 2,394 or 2,352 bytes of call data, no payment approval and room for one more call depth.
@@ -3453,7 +3453,32 @@ The recorded reads and gas charges remain.
 
 When the check passes and at least 700,100 gas remains after the call, the contract advances the tail by one and emits one anonymous log.
 Its data match the queued record byte for byte, 150 bytes for a validator or 108 for a builder.
-The correctness of the verifier and the caller's authority to register the key lie outside these proofs.
+
+For ordinary transactions, `PqRegistrations.Metered.Entry` (`Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the meter after preparation.
+The message has no frame transaction context and its gas equals the execution gas left.
+The meter has no uncommitted charge against execution gas.
+`Metered.Entry.of_prepareFirstFrame` shows that the preparation of a call gives such a meter when the recipient has a nonce or code, as an installed contract does.
+The reservoir can be empty, and earlier committed charges can remain.
+`Metered.checks_proof` follows the deployed code to its first child.
+For a validator, the input must hold a nonzero word at byte offset 48.
+`Metered.verifier_of_success` shows that the check passed with the gas and reservoir the interpreter actually sent.
+The verifier may behave differently with a different gas grant.
+
+`Metered.Result.appended_iff` uses a sufficient bound of 700,100 execution gas left for the caller and the returning child together, after the verifier returns.
+This covers all the stores even if the reservoir pays nothing.
+The change in state gas used is 97,920 times the change in the number of fresh storage slots.
+That factor is the [state gas of a new slot](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#parameter-changes), 64 state bytes at 1,530 gas each.
+Writing a slot again need not increase that count.
+A fresh slot was zero at transaction start and now holds a nonzero word.
+
+`Metered.Result.rolledBack_of_failure` needs no budget for the stores.
+Even a 33-byte reply starting with the word one reverts the registration.
+Rollback restores the state before payment as seen by reads and returns the reservoir to its baseline.
+The rolled-back state keeps the account and storage reads recorded through the verifier call.
+`Metered.rolledBack_of_empty_verifier` covers a missing verifier.
+The failed frame retains the logs of the transfer, but the transaction call drops all logs on error (`Metered.processMessageCall_of_run`).
+
+For both meters, the correctness of the verifier and the caller's authority to register the key lie outside these proofs.
 
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.

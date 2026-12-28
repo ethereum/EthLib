@@ -1346,8 +1346,11 @@ private theorem builderContract_mem : BUILDER_PQ_REGISTRATION_CONTRACT ∈ SYSTE
   simp [SYSTEM_CONTRACTS]
 
 /-- The validator code passes the opcode check. -/
-private theorem supportedCode_validator : SupportedCode VALIDATOR_CODE = true := by
-  rw [validatorCode_eq_ofNat]; decide +kernel
+theorem supportedCode_validator : SupportedCode VALIDATOR_CODE = true := by
+  -- Scan the bytes of the number directly, skipping the data of each PUSH.
+  simp only [validatorCode_eq_ofNat, SupportedCode, opcodePositions, NatCode.size_ofNat,
+    NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
+  decide +kernel
 
 /-- The validator code is not a delegation indicator. -/
 private theorem delegatedAddress_validator : delegatedAddress fork VALIDATOR_CODE = none := by
@@ -1355,8 +1358,11 @@ private theorem delegatedAddress_validator : delegatedAddress fork VALIDATOR_COD
     validatorCode_eq_ofNat, NatCode.size_ofNat, DELEGATION_SIZE]
 
 /-- The builder code passes the opcode check. -/
-private theorem supportedCode_builder : SupportedCode BUILDER_CODE = true := by
-  rw [builderCode_eq_ofNat]; decide +kernel
+theorem supportedCode_builder : SupportedCode BUILDER_CODE = true := by
+  -- Scan the bytes of the number directly, skipping the data of each PUSH.
+  simp only [builderCode_eq_ofNat, SupportedCode, opcodePositions, NatCode.size_ofNat,
+    NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
+  decide +kernel
 
 /-- The builder code is not a delegation indicator. -/
 private theorem delegatedAddress_builder : delegatedAddress fork BUILDER_CODE = none := by

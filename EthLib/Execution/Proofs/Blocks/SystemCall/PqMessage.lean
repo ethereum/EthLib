@@ -66,7 +66,7 @@ def builder : Registration :=
     record := builderRecord
     write := builderAfterAdd }
 
-/-- A direct, paid call to installed devnet-1 code in the Hegotá single-counter model. -/
+/-- A direct, paid call to installed devnet-1 code at Hegotá, independent of the gas meter. -/
 structure PaidCall (r : Registration) (m : Message .hegota) (s paid : TransactionState) :
     Prop where
   target : m.target = some r.address
@@ -135,28 +135,76 @@ theorem PaidCall.lookup (h : PaidCall r m s paid) (a : Address) :
   rw [TransactionState.getCode_moveEther h.moved,
     (TransactionState.moveEther_nonce_codeHash h.moved a).2]
 
+/-- Both registration addresses run ordinary code, outside the protocol verifiers. -/
+theorem PaidCall.plain (h : PaidCall r m s paid) (kind : r = validator ∨ r = builder) :
+    m.codeAddress.filter (isProtocolVerifier .hegota) = none := by
+  rw [h.address]
+  rcases kind with rfl | rfl <;> decide +kernel
+
+/-- No precompile intercepts either registration address. -/
+theorem PaidCall.pre (h : PaidCall r m s paid) (kind : r = validator ∨ r = builder) :
+    precompileAddress .hegota m = none := by
+  rw [precompileAddress, h.address, h.route]
+  rcases kind with rfl | rfl <;> decide +kernel
+
+/-- Both registration contracts have code. -/
+theorem Registration.code_size_ne_zero (kind : r = validator ∨ r = builder) : r.code.size ≠ 0 := by
+  rcases kind with rfl | rfl
+  · change VALIDATOR_CODE.size ≠ 0
+    rw [validatorCode_eq_ofNat, NatCode.size_ofNat]
+    decide
+  · change BUILDER_CODE.size ≠ 0
+    rw [builderCode_eq_ofNat, NatCode.size_ofNat]
+    decide
+
 /-- The end of the paid frame gives the result of the message with rollback on error. -/
-theorem PaidCall.result
+theorem PaidCall.result {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {meter : Meter}
+    -- The meter holds at most the gas of the message, under any lawful meter type.
+    {held : GasMeter.gasHeld meter ≤ m.gas} {stopped : Evm .hegota Meter}
     -- The direct call moves its fee.
     (h : PaidCall r m s paid)
     -- The registration address runs ordinary EVM code.
     (plain : m.codeAddress.filter (isProtocolVerifier .hegota) = none)
     -- The call does not select a precompile.
     (pre : precompileAddress .hegota m = none)
-    -- The frame runs with the interpreter as the runner for nested messages.
+    -- The frame runs from any meter, with the interpreter as the runner for nested messages.
     (ran : runFrame (step .hegota) (step_decreases .hegota) m.gas (processRunner .hegota m.gas)
-      (entryFrame m paid ss) (Nat.le_refl _) = .ok stopped) :
+      (startFrame m paid (paidSubstate m ss) meter) held = .ok stopped) :
     -- On failure the snapshot predates the transfer.
-    registrationRun m s ss = .ok (rollbackOnError s stopped) :=
+    (processMessage .hegota m s ss meter held).map Subtype.val = .ok (rollbackOnError s stopped) :=
   processMessage_map_val_value ⟨h.transfer, h.nonzero⟩ h.moved plain pre ran
 
 /-- A failed registration leaves the snapshot readable and adds no registration log.
 
 The failed frame still holds the transfer logs, which the parent discards on error. -/
-def RolledBack (m : Message .hegota) (s : TransactionState) (ss : Substate) : Prop :=
-  ∃ evm, registrationRun m s ss = .ok evm ∧ evm.error = some .revert ∧
-    evm.output = .empty ∧ TransactionState.ReadsAs evm.state s ∧
+def Reverted {Meter : Type} (m : Message .hegota) (s : TransactionState) (ss : Substate)
+    (evm : Evm .hegota Meter) : Prop :=
+  evm.error = some .revert ∧ evm.output = .empty ∧ TransactionState.ReadsAs evm.state s ∧
     evm.substate.logs = (paidSubstate m ss).logs
+
+/-- The single-counter message ends with a revert that leaves the snapshot readable. -/
+def RolledBack (m : Message .hegota) (s : TransactionState) (ss : Substate) : Prop :=
+  ∃ evm, registrationRun m s ss = .ok evm ∧ Reverted m s ss evm
+
+/-- An empty revert rolls back the writes, including the fee, under any meter. -/
+theorem reverted_of_revert {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The meter holds at most the gas of the message, under any lawful meter type.
+    {meter : Meter} {held : GasMeter.gasHeld meter ≤ m.gas} {stopped : Evm .hegota Meter}
+    -- The interpreter returns the frame after rollback.
+    (run : (processMessage .hegota m s ss meter held).map Subtype.val =
+      .ok (rollbackOnError s stopped))
+    -- The frame reverted with no output.
+    (herr : stopped.error = some .revert) (hout : stopped.output = .empty)
+    -- The only logs are those of the value transfer.
+    (hl : stopped.substate.logs = (paidSubstate m ss).logs) :
+    -- Accounts, storage, transient storage and code read as before.
+    Reverted m s ss (rollbackOnError s stopped) := by
+  obtain ⟨ended, he, heq⟩ := EthLib.Base.map_ok_iff.mp run
+  have er : (rollbackOnError s stopped).error = some .revert := by
+    simp [rollbackOnError, herr]
+  refine ⟨er, by simp [rollbackOnError, herr, hout], ?_, by simp [rollbackOnError, herr, hl]⟩
+  rw [← heq]
+  exact processMessage_reads_of_error he (by rw [heq, er]; rfl)
 
 /-- An empty revert rolls back the writes, including the fee, with no registration log. -/
 theorem rolledBack_of_revert
@@ -167,14 +215,8 @@ theorem rolledBack_of_revert
     -- The only logs are the ones present at byte zero.
     (hl : stopped.substate.logs = (paidSubstate m ss).logs) :
     -- Accounts, storage, transient storage and code read as before.
-    RolledBack m s ss := by
-  obtain ⟨ended, he, heq⟩ := EthLib.Base.map_ok_iff.mp run
-  have er : (rollbackOnError s stopped).error = some .revert := by
-    simp [rollbackOnError, herr]
-  refine ⟨_, run, er, by simp [rollbackOnError, herr, hout], ?_,
-    by simp [rollbackOnError, herr, hl]⟩
-  rw [← heq]
-  exact processMessage_reads_of_error he (by rw [heq, er]; rfl)
+    RolledBack m s ss :=
+  ⟨_, run, reverted_of_revert run herr hout hl⟩
 
 /-- The suspended registration frame came from the first instruction of the paid message. -/
 structure CallsVerifier (r : Registration) (m : Message .hegota) (paid : TransactionState)
@@ -230,6 +272,44 @@ theorem PaidCall.resume {Q : Evm .hegota Nat → Prop}
     Step.gasHeld_le Step.runFrame_eq reach (Nat.le_refl _)).trans
       ((one.runFrame_eq within).trans hlast)
 
+/-- A static verifier keeps the contract account and the queue and adds no logs, under any meter. -/
+theorem PaidCall.verifier_reads {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {caller child : Evm .hegota Meter} {low : Evm .hegota Nat}
+    -- A direct paid call sends its message to the verifier.
+    (h : PaidCall r m s paid)
+    (call : VerifierCall r.code verifier r.callPc r.inputSize m paid (paidSubstate m ss) low msg)
+    -- The caller under the actual meter has the state of the counter frame.
+    (state : caller.state = low.state)
+    -- The code lookup succeeds, including at an empty account.
+    (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
+    -- The registration code is nonempty.
+    (nonempty : r.code.size ≠ 0)
+    -- The child frame is the result of running the verifier.
+    (hr : VerifierRun caller msg child) :
+    -- The contract account still exists.
+    (child.state.getAccountOptional m.currentTarget).isSome = true ∧
+    -- The queue reads as it did before the transfer.
+    storageOf child.state m.currentTarget = storageOf s m.currentTarget ∧
+    -- The verifier adds no log.
+    child.substate.logs = #[] := by
+  have reads := call.reads
+  rw [← state] at reads
+  have read : caller.state.getCode (caller.state.getAccount msg.currentTarget).codeHash =
+      .ok msg.code := by
+    rw [reads, call.current, call.installed]
+    exact (h.lookup _).trans lookup
+  have hp : NoPayment msg.txEnv := by rw [call.tx]; exact h.noPayment
+  have same := verifier_static hr read call.target call.static call.value hp m.currentTarget
+    (by simp)
+  refine ⟨?_, ?_, verifier_logs hr read call.target call.static call.value hp⟩
+  · rw [same.1, reads, h.current]
+    exact isSome_of_getCode nonempty ((h.lookup r.address).trans h.installed)
+  · rw [← h.storage]
+    funext k
+    unfold storageOf
+    rw [same.2.1, reads]
+    rfl
+
 /-- A static verifier leaves the registration storage, contract account and logs intact. -/
 theorem PaidCall.verifier_effects
     -- A direct paid call sends its message to the verifier.
@@ -246,25 +326,9 @@ theorem PaidCall.verifier_effects
     storageOf child.state m.currentTarget = storageOf s m.currentTarget ∧
     -- No log has followed the value transfer yet.
     (incorporateChild .hegota caller child).substate.logs = (paidSubstate m ss).logs := by
-  have read : caller.state.getCode (caller.state.getAccount msg.currentTarget).codeHash =
-      .ok msg.code := by
-    rw [hc.call.reads, hc.call.current, hc.call.installed]
-    exact (h.lookup _).trans lookup
-  have hp : NoPayment msg.txEnv := by rw [hc.call.tx]; exact h.noPayment
-  have same := verifier_static hr read hc.call.target hc.call.static hc.call.value hp
-    m.currentTarget (by simp)
-  refine ⟨?_, ?_, ?_⟩
-  · rw [same.1, hc.call.reads]
-    have existsPaid := isSome_of_getCode nonempty ((h.lookup r.address).trans h.installed)
-    rw [h.current]
-    exact existsPaid
-  · rw [← h.storage]
-    funext k
-    unfold storageOf
-    rw [same.2.1, hc.call.reads]
-    rfl
-  · have empty := verifier_logs hr read hc.call.target hc.call.static hc.call.value hp
-    rw [incorporateChild_eq]
-    split <;> simp [empty, hc.call.logs]
+  obtain ⟨acc, storage, empty⟩ := h.verifier_reads hc.call rfl lookup nonempty hr
+  refine ⟨acc, storage, ?_⟩
+  rw [incorporateChild_eq]
+  split <;> simp [empty, hc.call.logs]
 
 end EthLib.Execution.Blocks.PqRegistrations
