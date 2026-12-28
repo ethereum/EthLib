@@ -250,6 +250,10 @@ commit = "3a84741ff96881da10c59bc120a3636a3a6a5ecc"
 commit = "7b1b9d9549787b6bbf538f943304c4cf84f7e39e"
 directories = ["tests/execution/sepolia"]
 
+# The fork times and BPO2 blob schedule of Hegotá devnet-0.
+[repositories."ethpandaops/hegota-devnets"]
+commit = "932e19dda3e72d6db196b9fec68432c4b2d73ff0"
+
 [repositories."ethereum/ssz-specs"]
 commit = "ce349963b90f029d510a28279b5042ed199c3bc6"
 release = "v0.2.0"

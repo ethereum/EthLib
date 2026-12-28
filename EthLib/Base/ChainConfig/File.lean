@@ -41,8 +41,10 @@ def forkNames : List (Fork × String) := [
   (.bpo1, "bpo1"), (.bpo2, "bpo2"), (.bpo3, "bpo3"), (.bpo4, "bpo4"), (.bpo5, "bpo5"),
   -- Hoodi genesis file: Amsterdam, since no EIP names the execution side of Glamsterdam.
   -- https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
-  (.glamsterdam, "amsterdam")
-  -- Hegotá is missing, since no source gives the key of its time yet.
+  (.glamsterdam, "amsterdam"),
+  -- The Hegotá devnet-0 genesis file gives the time of Bogotá as `bogotaTime`.
+  -- https://github.com/ethpandaops/hegota-devnets/blob/932e19dda3e72d6db196b9fec68432c4b2d73ff0/network-configs/devnet-0/metadata/genesis.json#L46-L47
+  (.hegota, "bogota")
 ]
 
 /-- Why a configuration file cannot be read. -/

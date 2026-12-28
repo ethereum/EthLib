@@ -8484,6 +8484,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, client configuration files now use `bogotaTime` for Hegotá and `blobSchedule.bogota` for its optional blob schedule.
+  The reader used to ignore both keys.
+  Remove them if you did not mean to schedule Hegotá.
+  Otherwise, give the schedule an activation time in the file or the base configuration.
+  Without a new entry, Hegotá keeps the last active blob schedule.
+
 - In Lean on the PQ branch, `BeaconRoots.processMessageCall_query` (`Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) now holds at every fork from Glamsterdam on ([#7337](https://github.com/ethereum/EthLib/pull/7337)).
   It drops the hypothesis `fork < .hegota`, which its proof never used, and keeps its conclusion.
   A caller removes that argument.

@@ -51,6 +51,26 @@ CONFIG: dict[str, Any] = {
     ],
 }
 
+# The last three fork times and the last blob schedule of Hegotá devnet-0.
+# https://github.com/ethpandaops/hegota-devnets/blob/932e19dda3e72d6db196b9fec68432c4b2d73ff0/network-configs/devnet-0/metadata/genesis.json#L35-L47
+BOGOTA_TIME = 1797254880
+HEGOTA_FILE: dict[str, Any] = {
+    "bpo2Time": 0,
+    "amsterdamTime": 0,
+    "bogotaTime": BOGOTA_TIME,
+    "blobSchedule": {"bpo2": {"target": 14, "max": 21, "baseFeeUpdateFraction": 11684671}},
+}
+HEGOTA_CONFIG: dict[str, Any] = {
+    **BASE,
+    "activations": [
+        ["paris", "block", 0],
+        ["bpo2", "time", 0],
+        ["glamsterdam", "time", 0],
+        ["hegota", "time", BOGOTA_TIME],
+    ],
+    "blobSchedules": [["bpo2", "time", 0, 14, 21, 11684671]],
+}
+
 # The codes of the errors of the reader.
 CONFIG_NOT_OBJECT = 1
 BLOB_SCHEDULE_NOT_OBJECT = 2
@@ -119,6 +139,48 @@ def test_amsterdam_time_read() -> None:
     with raises(chain.ChainError, f"{PREFIX}forksNotOrdered") as error:
         chain.execution_blob_schedule(BASE, {**EXAMPLE, "amsterdamTime": 1}, 0, 0)
     assert error.value.code == FORKS_NOT_ORDERED
+
+
+def test_bogota_time_round_trip() -> None:
+    """Hegotá starts at bogotaTime and keeps the BPO2 schedule across the fork."""
+    # The writer reads its output back onto the block forks and checks the whole configuration.
+    assert chain.write_execution_config(HEGOTA_CONFIG) == HEGOTA_FILE
+    assert chain.active_fork(HEGOTA_CONFIG, 0, BOGOTA_TIME - 1) == "glamsterdam"
+    assert chain.active_fork(HEGOTA_CONFIG, 0, BOGOTA_TIME) == "hegota"
+    for timestamp in (BOGOTA_TIME - 1, BOGOTA_TIME):
+        assert chain.execution_blob_schedule(BASE, HEGOTA_FILE, 0, timestamp) == (14, 21, 11684671)
+
+
+def test_bogota_blob_schedule_round_trip() -> None:
+    """A distinct schedule under bogota takes effect exactly at Hegotá."""
+    # Give Bogotá its own entry to distinguish it from the inherited BPO2 schedule.
+    config = copy.deepcopy(HEGOTA_CONFIG)
+    config["blobSchedules"].append(["hegota", "time", BOGOTA_TIME, 1, 2, 3])
+    file = copy.deepcopy(HEGOTA_FILE)
+    file["blobSchedule"]["bogota"] = {"target": 1, "max": 2, "baseFeeUpdateFraction": 3}
+    assert chain.write_execution_config(config) == file
+    assert chain.execution_blob_schedule(BASE, file, 0, BOGOTA_TIME - 1) == (14, 21, 11684671)
+    assert chain.execution_blob_schedule(BASE, file, 0, BOGOTA_TIME) == (1, 2, 3)
+
+
+@pytest.mark.parametrize(
+    ("file", "code", "fault"),
+    [
+        ({"amsterdamTime": 1, "bogotaTime": 0}, FORKS_NOT_ORDERED, "forksNotOrdered"),
+        ({"bogotaTime": 2**64}, FORK_TIME_INVALID, "forkTimeInvalid (EthLib.Base.Fork.hegota)"),
+        (
+            {"blobSchedule": {"bogota": {"target": 1, "max": 2, "baseFeeUpdateFraction": 3}}},
+            BLOB_ENTRY_WITHOUT_TIME,
+            "blobEntryWithoutTime (EthLib.Base.Fork.hegota)",
+        ),
+    ],
+    ids=["before-amsterdam", "2^64", "entry-without-time"],
+)
+def test_bad_bogota_activation_refused(file: dict[str, object], code: int, fault: str) -> None:
+    """The reader rejects an invalid Bogotá time or a schedule with no activation."""
+    with raises(chain.ChainError, f"{PREFIX}{fault}") as error:
+        chain.execution_blob_schedule(BASE, file, 0, 0)
+    assert error.value.code == code
 
 
 def test_prague_time_from_base() -> None:
@@ -222,7 +284,8 @@ def test_unknown_and_early_names_ignored() -> None:
     """An entry under a name that no fork has, or of Shanghai, is ignored."""
     config = copy.deepcopy(EXAMPLE)
     config["shanghaiTime"] = 0
-    for name in ["shanghai", "bogota"]:
+    config["unknownTime"] = 2**64
+    for name in ["shanghai", "unknown"]:
         config["blobSchedule"][name] = {"target": 1, "max": 2, "baseFeeUpdateFraction": 3}
     assert chain.execution_blob_schedule(BASE, config, 0, 0) == (6, 9, 5007716)
     assert chain.execution_blob_schedule(BASE, config, 0, 1767387784) == (14, 21, 11684671)
