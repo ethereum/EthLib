@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, from Gloas, a serialized full column sidecar has exactly 56 bytes plus 2048 per cell and 48 per proof ([#7482](https://github.com/ethereum/EthLib/pull/7482)).
   `size_of_serialize_dataColumnSidecar` (new, `Consensus/Proofs/DataAvailability/Column.lean`) proves that length, and `size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` (new, same file) gives it from the bid commitments of a shape-valid sidecar.
   `serialize_size_le_computeMaxDataColumnSidecarSize_iff` (new, same file) proves that such a sidecar fits `computeMaxDataColumnSidecarSize` exactly when its bid has at most `largestBlobLimit` commitments, if that largest size fits in 64 bits.
+  `bidCommitments_size_le_largestBlobLimit_of_serialize_size_le` (new, same file) gives the bound on the bid from the size alone, with no 64-bit condition.
   `size_of_serialize_forkList_of_switch` (new, `Serialization/Proofs/Ssz/Typed/ForkKind.lean`) gives the size of a list of fixed-width elements from the fork that makes it progressive, and replaces a private copy in `Consensus/Proofs/DataAvailability/PartialSidecarSize.lean`.
 - In Lean, from Gloas, a serialized full column sidecar has exact length 56 plus 2048 per cell and 48 per proof (`Consensus/Proofs/DataAvailability/Column.lean`) ([#7482](https://github.com/ethereum/EthLib/pull/7482)).
   `size_serialize_dataColumnSidecar_of_gloas` proves the exact byte length, and `size_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` ties it to the bid commitments for a shape-valid sidecar.

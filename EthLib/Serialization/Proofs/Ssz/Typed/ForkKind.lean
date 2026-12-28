@@ -202,9 +202,15 @@ theorem forkList_size_eq_zero_iff {list : ForkList switch fork α limit progress
 
 /-- From the switch on, a list of fixed-width elements takes that width for each element. -/
 theorem size_of_serialize_forkList_of_switch {width bound : Nat}
-    (fixed : (desc α).fixedSize = some width) (after : switch ≤ fork)
+    -- Each element serializes to `width` bytes.
+    (fixed : (desc α).fixedSize = some width)
+    -- The fork is at or after the switch.
+    (after : switch ≤ fork)
+    -- A list and its SSZ bytes.
     {list : ForkList switch fork α limit (some bound)} {data : ByteArray}
+    -- Serialization succeeds with these bytes.
     (wrote : SszType.serialize list = .ok data) :
+    -- The bytes are `width` for each element.
     data.size = list.data.size * width := by
   rw [SszType.serialize_ok_iff, desc_forkList_of_switch after] at wrote
   have represented := representable_of_serialize _ _ _ wrote

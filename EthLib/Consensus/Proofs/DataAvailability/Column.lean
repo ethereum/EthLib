@@ -656,6 +656,30 @@ theorem size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar {preset :
   rw [exact, cellsCount, proofsCount, Nat.mul_add, Nat.add_assoc]
 
 open Cryptography.Kzg.Constants in
+/-- From Gloas, a shape-valid sidecar within the largest size has a bid within the blob limit. -/
+theorem bidCommitments_size_le_largestBlobLimit_of_serialize_size_le {preset : Preset}
+    {config : Config} {fork : Fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- A full column sidecar, its bid commitments and its SSZ serialization.
+    {sidecar : DataColumnSidecar preset fork}
+    {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)}
+    {bytes : ByteArray}
+    -- Serialization succeeds with these bytes.
+    (wrote : SszType.serialize sidecar = .ok bytes)
+    -- The sidecar passes the shape check against those bid commitments.
+    (shape : verifyDataColumnSidecar preset config sidecar bidCommitments = true)
+    -- The bytes are within the largest size of a sidecar.
+    (within : bytes.size ≤ (computeMaxDataColumnSidecarSize preset config).toNat) :
+    -- The bid has at most as many commitments as the largest blob limit.
+    (bidCommitments gloas).data.size ≤ config.largestBlobLimit.toNat := by
+  rw [size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar gloas wrote shape,
+    toNat_computeMaxDataColumnSidecarSize] at within
+  -- The cap at the largest 64-bit integer only lowers the size, so no 64-bit condition is needed.
+  exact (Nat.mul_le_mul_right_iff (by decide)).mp
+    (Nat.add_le_add_iff_left.mp (within.trans (Nat.min_le_left _ _)))
+
+open Cryptography.Kzg.Constants in
 /-- From Gloas, a shape-valid sidecar fits the largest size exactly when its bid fits the limit. -/
 theorem serialize_size_le_computeMaxDataColumnSidecarSize_iff {preset : Preset} {config : Config}
     {fork : Fork}

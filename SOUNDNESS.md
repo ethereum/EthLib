@@ -2249,6 +2249,7 @@ Before Gloas it also answers to no more commitments than the blob limit at the e
 From Gloas, `size_of_serialize_dataColumnSidecar` (`Consensus/Proofs/DataAvailability/Column.lean`) gives the exact SSZ byte length of a full column sidecar.
 `size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` gives that length from the bid commitments of a passing sidecar.
 `serialize_size_le_computeMaxDataColumnSidecarSize_iff` proves that it fits `computeMaxDataColumnSidecarSize` exactly when the bid has at most `largestBlobLimit` commitments, if that largest size fits in 64 bits.
+`bidCommitments_size_le_largestBlobLimit_of_serialize_size_le` gives the bound on the bid from a sidecar within that size, with no such condition.
 Let each column have at most `n` cells, and let the adversary make at most `q` queries.
 `columnPositionBindingAdvantage_le` bounds position-binding by the advantage of a BSDH reduction plus `(q + m)(n - 1)/r`.
 `columnCodeBindingAdvantage_le` bounds code-binding by the advantages of a BSDH reduction and an ARSDH reduction plus the same term.
