@@ -365,6 +365,80 @@ theorem decode_encode {key : Fn} {p : Packet} {packet : ByteArray} (h : encode k
   simp only [hrec, hitem, Except.mapError, bind, Except.bind, Item.toItems,
     Packet.ofItems_fields, pure, Except.pure]
 
+/-- An encoded discv4 packet adds 98 header bytes to its RLP payload.
+
+The header is a 32-byte hash, a 65-byte signature and a 1-byte type, in [§Wire Protocol][wire].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol -/
+theorem encode_size {key : Fn} {p : Packet} {packet : ByteArray}
+    -- The node signs and encodes `p` to `packet`.
+    (he : encode key p = .ok packet) :
+    -- The RLP fields encode to `data`, and `packet` adds 32 hash, 65 signature and 1 type byte.
+    ∃ data, Serialization.Rlp.encode (.list p.fields) = .ok data ∧
+      packet.size = 98 + data.size := by
+  unfold encode at he
+  obtain ⟨data, hd, he⟩ := bind_ok_iff.mp he
+  obtain ⟨sig, -, he⟩ := bind_ok_iff.mp he
+  refine ⟨data, Base.mapError_ok_iff.mp hd, ?_⟩
+  dsimp only at he
+  split at he
+  · cases he
+  · cases he
+    change (List.toArray _).size = _
+    simp only [List.size_toArray, List.length_append, List.length_cons, Vector.length_toList,
+      Array.length_toList]
+    change _ = 98 + data.data.size
+    omega
+
+/-- A decoded discv4 packet is at least 98 bytes plus the size of its RLP payload.
+
+Any bytes after the RLP list are ignored, so the bound is not an equality.
+
+[§Wire Protocol][wire] asks for that, after [EIP-8, §Specification][eip8].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol
+[eip8]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8.md#specification -/
+theorem decode_size {bytes : ByteArray} {r : Received}
+    -- `bytes` decodes to `r`.
+    (hd : decode bytes = .ok r) :
+    -- Its RLP list encodes to `e`, builds `r.packet`, and fits in `bytes` after the 98-byte header.
+    ∃ items e type, Serialization.Rlp.encode (.list items) = .ok e ∧
+      Packet.ofItems type items = .ok r.packet ∧ 98 + e.size ≤ bytes.size := by
+  unfold decode at hd
+  dsimp only at hd
+  split at hd
+  · cases hd
+  · have len : (bytes.data.toList.drop HEADER_SIZE).length = bytes.size - 97 := by
+      rw [List.length_drop, Array.length_toList]
+      rfl
+    generalize bytes.data.toList.drop HEADER_SIZE = tail at hd len
+    cases tail with
+    | nil => cases hd
+    | cons type data =>
+      dsimp only at hd
+      split at hd
+      · unfold readBody at hd
+        obtain ⟨sender, -, hd⟩ := bind_ok_iff.mp hd
+        obtain ⟨⟨item, next, hnext⟩, hi, hd⟩ := bind_ok_iff.mp hd
+        obtain ⟨items, ht, hd⟩ := bind_ok_iff.mp hd
+        obtain ⟨p, hp, hd⟩ := bind_ok_iff.mp hd
+        cases hd
+        have hi := Base.mapError_ok_iff.mp hi
+        have ht := Base.mapError_ok_iff.mp ht
+        obtain ⟨e, he, hb⟩ := Serialization.Rlp.encode_of_decodeItem (by simp [ByteArray.size]) hi
+        cases item with
+        | bytes b => cases ht
+        | list xs =>
+          cases ht
+          refine ⟨items, e, type, he, hp, ?_⟩
+          have hb := congrArg List.length hb
+          rw [Array.length_toList, Array.length_toList] at hb
+          replace hb : (ByteArray.extract _ 0 next).size = e.size := hb
+          rw [ByteArray.size_extract] at hb
+          simp only [List.length_cons] at len
+          omega
+      · cases hd
+
 /-! ## Records -/
 
 /-- A record is signed by a sender exactly when it is a valid "v4" record with the sender's key. -/
