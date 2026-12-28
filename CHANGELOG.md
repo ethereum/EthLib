@@ -8493,6 +8493,7 @@ Not yet released.
   It succeeds when the payer covers the new escrow, and otherwise fails at the same `VERIFY` frame as the transaction.
   A caller that destructures the result adds one pattern: `⟨r2, -, past, same⟩` for the first, `⟨i, within, -, bad⟩` for the second.
   The third keeps its conclusion: the same least balance.
+
 - On the PQ branch, client configuration files now use `bogotaTime` for Hegotá and `blobSchedule.bogota` for its optional blob schedule ([#7520](https://github.com/ethereum/EthLib/pull/7520)).
   The reader used to ignore both keys.
   It now refuses a `bogotaTime` that is not a natural number below `2^64`, or that breaks the order of the forks.
