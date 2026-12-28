@@ -14,6 +14,7 @@ Properties of the session states of a discv5 node.
 - Without a session and a challenge at an endpoint, a message gets a new WHOAREYOU there.
 - A challenge expires after the handshake timeout, and then answers no handshake.
 - The session cache and the store of challenges stay within their bounds.
+- To an endpoint with no pending request, a packet that does not open gets at most a 63-byte reply.
 - A WHOAREYOU that mirrors no pending request changes nothing and gets no answer.
 - A handshake packet with no stored challenge changes nothing.
 - A handshake that opens removes its challenge, so the same packet sent again at once is ignored.
@@ -258,6 +259,25 @@ theorem getElem?_putChallenge_of_ne {challenges : Std.TreeMap SessionCacheKey Se
   unfold putChallenge
   rw [ite_eq_left (.inr room), Std.TreeMap.getElem?_insert]
   simp [Std.LawfulEqCmp.compare_eq_iff_eq, Ne.symm differ]
+
+/-- Every challenge left after storing one is the new challenge or an earlier one. -/
+theorem getElem?_putChallenge_of_some
+    {challenges : Std.TreeMap SessionCacheKey SentChallenge} {key other : SessionCacheKey}
+    {challenge found : SentChallenge}
+    (stored : (putChallenge challenges key challenge)[other]? = some found) :
+    found = challenge ∨ challenges[other]? = some found := by
+  unfold putChallenge at stored
+  repeat' split at stored
+  all_goals
+    rw [Std.TreeMap.getElem?_insert] at stored
+    split at stored
+    · exact .inl (Option.some.inj stored).symm
+    · first
+        | exact .inr stored
+        | (rw [Std.TreeMap.getElem?_erase] at stored
+           split at stored
+           · cases stored
+           · exact .inr stored)
 
 /-- A new key in a full challenge store evicts a challenge with the least send time. -/
 theorem putChallenge_full {challenges : Std.TreeMap SessionCacheKey SentChallenge}
@@ -737,6 +757,132 @@ theorem size_sendRequest_le {node : LocalNode} {rand : Randoms} {now : Nat} {sta
   all_goals first
     | exact ⟨sessions, rfl⟩
     | exact ⟨size_putSession_le sessions, rfl⟩
+
+/-- A received packet keeps every stored challenge at 63 bytes, the size of a WHOAREYOU packet.
+
+The empty state stores no challenge, and a request leaves the store as it is.
+
+With those two facts, this step keeps the challenges at 63 bytes along a run from the empty state.
+-/
+theorem challenge_packet_size_receivePacket {node : LocalNode} {rand : Randoms} {now : Nat}
+    {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray}
+    -- Every challenge already stored in `state` is 63 bytes long.
+    (sized : ∀ (k : SessionCacheKey) (c : SentChallenge),
+      state.challenges[k]? = some c → c.packet.size = 63) :
+    -- Every challenge stored after receiving `bytes` is still 63 bytes long.
+    ∀ (k : SessionCacheKey) (c : SentChallenge),
+      (receivePacket node rand now state endpoint bytes).1.challenges[k]? = some c →
+      c.packet.size = 63 := by
+  intro k c
+  -- Each branch keeps the store, stores a new WHOAREYOU, or erases the answered challenge.
+  unfold receivePacket receiveMessage receiveWhoareyou receiveHandshake
+  dsimp only
+  repeat' split
+  all_goals first
+    | exact sized k c
+    | (rw [answerIn_challenges]; exact sized k c)
+    | (rw [answerIn_challenges, Std.TreeMap.getElem?_erase]
+       split
+       · intro h; cases h
+       · exact sized k c)
+    | exact fun stored => (getElem?_putChallenge_of_some stored).elim
+        (fun new => new ▸ (Proofs.Discv5.Session.readWhoareyou_makeWhoareyou ‹_›).1)
+        (sized k c)
+
+/-- To an endpoint with no pending request, an unopened packet gets at most one 63-byte reply.
+
+It has 8 bytes fewer than the smallest decodable message packet, by [§Packet Encoding][wire].
+
+So it is smaller than its cause, the defence of [§On Amplification and Replay][amplification].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#packet-encoding
+[amplification]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-rationale.md#on-amplification-and-replay -/
+theorem receivePacket_unsolicited_reply {node : LocalNode} {rand : Randoms} {now : Nat}
+    {state : NodeState} {endpoint : Endpoint} {bytes reply : ByteArray}
+    -- Every stored challenge packet is 63 bytes long.
+    (sized : ∀ (k : SessionCacheKey) (c : SentChallenge),
+      state.challenges[k]? = some c → c.packet.size = 63)
+    -- The node has no request pending to `endpoint`.
+    (unsolicited : state.requests[endpoint]? = none)
+    -- The node sends `reply` back on receiving `bytes` from `endpoint`.
+    (sent : reply ∈ (receivePacket node rand now state endpoint bytes).2) :
+    -- Either `reply` is the sole reply, 63 bytes long and at least 8 bytes shorter than `bytes`,
+    ((receivePacket node rand now state endpoint bytes).2 = [reply] ∧ reply.size = 63 ∧
+        reply.size + 8 ≤ bytes.size) ∨
+      -- or `bytes` decodes to a packet that opens under a session or challenge for `endpoint`:
+      ∃ packet, Packet.decode node.nodeId bytes = .ok packet ∧
+        -- a message packet that a session of its source at `endpoint` opens,
+        ((∃ srcId session plaintext, packet.header.authdata = .message srcId ∧
+            state.session? { nodeId := srcId, endpoint } = some session ∧
+            openPacket SessionError.packet SessionError.decryption session.incomingKey packet =
+              .ok plaintext) ∨
+         -- or a handshake packet that opens under a pending challenge and the source's key.
+         (∃ srcId signature ephemeral record challenge key received,
+            packet.header.authdata = .handshake srcId signature ephemeral record ∧
+            state.challenge? now { nodeId := srcId, endpoint } = some challenge ∧
+            handshakeKey node srcId record = some key ∧
+            openHandshake node.staticKey challenge.challengeData node.nodeId key bytes =
+              .ok received)) := by
+  cases decoded : Packet.decode node.nodeId bytes with
+  | error _ => simp [receivePacket, decoded] at sent
+  | ok packet =>
+    cases flag : packet.header.authdata with
+    | whoareyou idNonce enrSeq =>
+      rw [receivePacket_whoareyou_unsolicited decoded flag unsolicited] at sent
+      cases sent
+    | handshake srcId signature ephemeral record =>
+      simp only [receivePacket, decoded, flag, receiveHandshake] at sent
+      split at sent
+      · rename_i challenge key pending known
+        cases opened :
+            openHandshake node.staticKey challenge.challengeData node.nodeId key bytes with
+        | error _ => simp [opened] at sent
+        | ok received =>
+          exact .inr ⟨packet, rfl, .inr ⟨srcId, signature, ephemeral, record, challenge, key,
+            received, flag, pending, known, opened⟩⟩
+      · cases sent
+    | message srcId =>
+      -- A message packet has the 32-byte authdata of its source ID, so it has 71 bytes or more.
+      have minSize := Proofs.Discv5.Packet.Packet.size_encode
+        (Proofs.Discv5.Packet.Packet.encode_of_decode decoded)
+      have authdata : (Authdata.message srcId).encode.length = 32 := Vector.length_toList
+      rw [flag, authdata] at minSize
+      by_cases opens : ∃ session plaintext,
+          state.session? { nodeId := srcId, endpoint } = some session ∧
+          openPacket SessionError.packet SessionError.decryption session.incomingKey packet =
+            .ok plaintext
+      · obtain ⟨session, plaintext, stored, opened⟩ := opens
+        exact .inr ⟨packet, rfl, .inl ⟨srcId, session, plaintext, flag, stored, opened⟩⟩
+      have noOpen : NoOpen state { nodeId := srcId, endpoint } packet := fun session stored => by
+        cases opened : openPacket SessionError.packet SessionError.decryption session.incomingKey
+            packet with
+        | error _ => rfl
+        | ok plaintext => exact absurd ⟨session, plaintext, stored, opened⟩ opens
+      have step : receivePacket node rand now state endpoint bytes =
+          receiveMessage node rand now state { nodeId := srcId, endpoint }
+            packet.header.nonce packet := by
+        simp only [receivePacket, decoded, flag]
+      rw [step] at sent ⊢
+      left
+      cases pending : state.challenge? now { nodeId := srcId, endpoint } with
+      | some challenge =>
+        rw [receiveMessage_pending noOpen pending] at sent ⊢
+        obtain rfl := List.mem_singleton.mp sent
+        have size := sized _ _ (challenge?_eq_some.mp pending).1
+        exact ⟨rfl, size, by omega⟩
+      | none =>
+        cases made : makeWhoareyou srcId rand.maskingIv packet.header.nonce rand.idNonce
+            (node.knownSeq srcId) with
+        | error _ =>
+          cases stored : state.session? { nodeId := srcId, endpoint } with
+          | none => simp [receiveMessage, stored, pending, made] at sent
+          | some session =>
+            simp [receiveMessage, stored, noOpen session stored, pending, made] at sent
+        | ok whoareyou =>
+          rw [receiveMessage_new noOpen pending made] at sent ⊢
+          obtain rfl := List.mem_singleton.mp sent
+          have size := (Proofs.Discv5.Session.readWhoareyou_makeWhoareyou made).1
+          exact ⟨rfl, size, by omega⟩
 
 /-! ## The handshake -/
 
