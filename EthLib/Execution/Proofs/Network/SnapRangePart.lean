@@ -249,7 +249,7 @@ def RangeAnswer.CoversSlotHash (answer : RangeAnswer) (roots : List Hash32) (sta
       answer.Covers (if roots.length = 1 then start else Vector.replicate 32 0)
         ((ranges[index]?.bind List.getLast?).map (·.hash)) hash)
 
-/-- The slot keys that the range at place `index` of a StorageRanges answer covers, by their hash. -/
+/-- The slot keys that the range at place `index` of a StorageRanges answer covers. -/
 def RangeAnswer.CoversSlot (answer : RangeAnswer) (roots : List Hash32) (start : Hash32)
     (ranges : List (List (RangeEntry ByteArray))) (index : Nat) (key : Bytes32) : Prop :=
   answer.CoversSlotHash roots start ranges index (keccak256 ⟨key.toArray⟩)

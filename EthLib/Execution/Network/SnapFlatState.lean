@@ -79,7 +79,7 @@ def storageRoot (slots : Std.ExtTreeMap Hash32 U256) : Except TrieError Hash32 :
   let entries ← (storageEntries slots).mapError TrieError.rlp
   root keccak256 { secured := false, data := entries }
 
-/-- The full account entries under their hashes, with storage roots from the flat state. -/
+/-- The full account entries under their hashes, each storage root computed from its slots. -/
 def trieEntries (flat : FlatState) : Except TrieError (List (ByteArray × ByteArray)) :=
   -- Each account contributes one entry, even when it has no storage.
   flat.accounts.toList.mapM fun (hash, account) => do

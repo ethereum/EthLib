@@ -16544,7 +16544,8 @@ The caller matches the requests and supplies the starting hashes.
 The receiver checks the accounts against the pivot root.
 When the storage reply supplies ranges or a proof, the AccountRange reply must include every account named in GetStorageRanges.
 The receiver checks the slots against the storage roots of those accounts in request order.
-If the request repeats an account, the receiver keeps its first range, since every range before the last is complete.
+If the request repeats an account, the receiver keeps its first range.
+That range is complete whenever another range follows it.
 
 Take any flat state with that root.
 At each account hash that the part supplies or the check covers, the two maps have the same account or both lack one (`SnapRanges.accounts_of_receive`, `Execution/Proofs/Network/SnapFlatRange.lean`).
@@ -16555,7 +16556,8 @@ Both tries use the supplied hashes directly.
 Neither result needs an address or a slot key behind a hash.
 
 An account reply with no accounts or proof and a storage reply with no ranges or proof each give `noState` and cover nothing.
-A proof alone can establish absence from the starting hash on, for the first requested account in the case of storage.
+A proof alone can establish absence from the starting hash on.
+For storage it covers the first requested account, from the starting hash for one account and from the zero hash for several.
 A partial range covers through its last hash, and a range that reaches the end covers the rest of the trie.
 The reply covers no slots for an account hash that occurs only after the last returned range.
 Writing the part keeps omitted accounts, as the union of the two account maps, and omitted slots, even where the reply proves absence (`FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).

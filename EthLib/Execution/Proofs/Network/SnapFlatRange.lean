@@ -11,10 +11,10 @@ import EthLib.Serialization.Proofs.Rlp.Codec
 
 The range checks use the plain tries of [Yellow Paper §4.1][yp] with the hashes as keys.
 
-See [snap, AccountRange and StorageRanges][snap].
+See [snap, GetAccountRange to StorageRanges][snap].
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L257-L299
-[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#L110-L274
+[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#L133-L279
 -/
 
 @[expose] public section
@@ -119,7 +119,7 @@ private theorem covers_of_mem {root' start key : Hash32} {entries : List (Hash32
     exact List.le_refl _
   · exact List.le_of_lt (List.pairwise_iff_getElem.mp order i _ hi last (by omega))
 
-/-- A covered hash has the same bytes in the range and the flat trie, or the search succeeds. -/
+/-- A covered hash has the same bytes in the range and the trie, or the search finds a collision. -/
 private theorem bytes_of_check {data : List (ByteArray × ByteArray)} {digest start key : Hash32}
     {entries : List (Hash32 × ByteArray)} {proof : List ByteArray} {more : Bool}
     -- The plain trie has the given root.
@@ -278,7 +278,7 @@ private theorem account_at {r : SnapRanges} {flat : FlatState} {pivot hash : Has
       exact ⟨here, stored⟩
   · exact .inr ⟨data, made, shape ▸ collision⟩
 
-/-- Every account written or covered by a successful download agrees with the pivot. -/
+/-- A supplied or covered account agrees with the pivot, barring a collision. -/
 theorem accounts_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Hash32}
     {a s : RangeAnswer}
     -- The reference state has the trusted root.
@@ -315,7 +315,8 @@ def CoversSlot (r : SnapRanges) (answer : RangeAnswer) (hash key : Hash32) : Pro
 
 /-- A collision in the storage trie at the first returned range for this account. -/
 def SlotCollision (r : SnapRanges) (flat : FlatState) (hash key : Hash32) : Prop :=
-  ∃ range digest data, (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]? = some (hash, range) ∧
+  ∃ range digest data,
+    (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]? = some (hash, range) ∧
     FlatState.storageRoot (flat.storage.getD hash ∅) = .ok digest ∧
     storageEntries (flat.storage.getD hash ∅) = .ok data ∧
     RangeCollides data digest
@@ -323,7 +324,7 @@ def SlotCollision (r : SnapRanges) (flat : FlatState) (hash key : Hash32) : Prop
       (slotEntries range)
       (if r.rangeIndex hash + 1 < r.slotRanges.length then [] else r.slotProof) key
 
-/-- A word in a storage trie is nonzero, and an absent word reads as zero. -/
+/-- A covered or supplied slot holds exactly the nonzero word, or the search finds a collision. -/
 private theorem slot_at {slots words : Slots} {digest start key : Hash32}
     {entries : List (Hash32 × ByteArray)} {proof : List ByteArray} {more : Bool}
     -- The reference slots give the storage root.
@@ -337,7 +338,8 @@ private theorem slot_at {slots words : Slots} {digest start key : Hash32}
       words[key]? ≠ none) :
     -- The part holds exactly the nonzero words here, unless the search finds a collision.
     words[key]? = (if slots.getD key 0 = 0 then none else some (slots.getD key 0)) ∨
-    ∃ data, storageEntries slots = .ok data ∧ RangeCollides data digest start entries proof key := by
+    ∃ data, storageEntries slots = .ok data ∧
+      RangeCollides data digest start entries proof key := by
   unfold FlatState.storageRoot at stored
   obtain ⟨data, made, trie⟩ := bind_ok_iff.mp stored
   rw [mapError_ok_iff] at made
@@ -368,7 +370,7 @@ private theorem slot_at {slots words : Slots} {digest start key : Hash32}
       rfl
   · exact .inr ⟨data, made, collision⟩
 
-/-- Every slot written or covered by a successful download agrees with the pivot. -/
+/-- A supplied or covered slot agrees with the pivot, barring a collision. -/
 theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Hash32}
     {a s : RangeAnswer}
     -- The reference state has the trusted root.

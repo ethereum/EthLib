@@ -8,9 +8,12 @@ public import EthLib.Execution.Network.SnapRange
 
 The caller matches request IDs and supplies both starting hashes as in the range checks.
 
-See [snap, Data format and messages 0x00 to 0x03][snap] and [EIP-8189, Unchanged Messages][eip].
+See [snap, Data format][format] and [snap, messages 0x00 to 0x03][messages].
 
-[snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#L110-L274
+EIP-8189 keeps these messages in snap/2 ([Unchanged Messages][eip]).
+
+[format]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#data-format
+[messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#L133-L279
 [eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages
 -/
 
@@ -21,7 +24,9 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- An AccountRange reply and a StorageRanges reply for accounts in it. -/
+/-- An AccountRange reply and a StorageRanges reply for accounts in it.
+
+Each account of the storage request must be in this AccountRange reply, even an unanswered one. -/
 structure SnapRanges where
   /-- The starting account hash. -/
   accountOrigin : Hash32
@@ -44,7 +49,7 @@ namespace SnapRanges
 inductive Error where
   /-- A range failed its check. -/
   | range (error : SnapRangeError)
-  /-- A requested storage root is missing from the accounts. -/
+  /-- A requested account is missing from the AccountRange reply. -/
   | missingAccount
   /-- An entry failed to decode. -/
   | rlp (error : RlpError)
@@ -61,7 +66,7 @@ A reply with neither slots nor proof needs no root. -/
 def storageAccounts (r : SnapRanges) : List Hash32 :=
   if r.slots.isEmpty && r.slotProof.isEmpty then [] else r.requested
 
-/-- A proof alone gives an empty range for the first account. -/
+/-- The returned ranges, or one empty range for the first account when only a proof came. -/
 def slotRanges (r : SnapRanges) : List (List (RangeEntry ByteArray)) :=
   if r.slots.isEmpty then [[]] else r.slots
 
@@ -73,18 +78,18 @@ def slotEntries (slots : List (RangeEntry ByteArray)) : List (Hash32 × ByteArra
 
 For accounts alone, pass no slots and no slot proof.
 
-The part supplies no code and makes no write for a missing word. -/
+The part supplies no code and writes no slot that the reply omits. -/
 def receive (r : SnapRanges) (pivot : Hash32) :
     Except Error (RangeAnswer × RangeAnswer × FlatState) := do
   -- AccountRange authenticates the full encoding of each slim account.
   let a ← (verifyAccountRange pivot r.accountOrigin r.accounts r.accountProof).mapError Error.range
   let accounts ← (decodeByHash ofSlimAccount
     (r.accounts.map fun entry => (entry.hash, entry.data))).mapError Error.rlp
-  -- GetStorageRanges names the accounts in the order of their storage roots.
+  -- The storage roots follow the order of the accounts in GetStorageRanges.
   let some roots := r.storageAccounts.mapM (fun hash => accounts[hash]?.map Prod.snd)
     | throw .missingAccount
   let s ← (verifyStorageRanges roots r.slotOrigin r.slots r.slotProof).mapError Error.range
-  -- Each range but the last is complete, so the first occurrence suffices for a repeated hash.
+  -- A range followed by another is complete, so the first occurrence of a repeated hash suffices.
   let storage ← (decodeByHash (fun slots => decodeByHash Codec.decode (slotEntries slots))
     (r.storageAccounts.zip r.slotRanges)).mapError Error.rlp
   -- The flat state keeps the code hash and omits the storage root.

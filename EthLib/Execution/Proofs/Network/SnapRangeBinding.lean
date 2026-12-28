@@ -65,7 +65,7 @@ private theorem mapM_fullAccount {ε : Type}
 
 /-- Each accepted account has its full form, and the trie check uses exactly those values. -/
 theorem verifyRange_of_verifyAccountRange
-    -- A checked reply other than the empty reply.
+    -- The state root, the reply and its answer.
     {root' start : Hash32} {accounts : List (RangeEntry Item)} {proof : List ByteArray}
     {answer : RangeAnswer}
     -- The reply passed its check against the state root.
@@ -181,7 +181,7 @@ private theorem exists_ok_of_discard {ε α : Type} {x : Except ε α}
 
 /-- The trie check at a returned position uses the proof only at the last range. -/
 theorem verifyRange_of_verifyStorageRanges
-    -- A checked reply other than the empty reply.
+    -- The storage roots, the reply and its answer.
     {roots : List Hash32} {start : Hash32}
     {slots ranges : List (List (RangeEntry ByteArray))} {proof : List ByteArray}
     {answer : RangeAnswer}
