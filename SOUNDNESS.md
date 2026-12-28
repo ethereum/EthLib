@@ -3910,6 +3910,7 @@ From Pectra through BPO5, `authorizationRefund` calculates the credit before the
 The sender's nonce already includes the transaction increment.
 `recoveredAuthorities` lists each authority recovered from a tuple in scope once.
 `AuthorizationCodes` requires that their code is readable and that no tuple sets code whose hash matches the hash of an authority's real code.
+When the state stores each code under its own hash, only a collision of Keccak-256 breaks the second part.
 For empty code or a delegation indicator, `acceptedCount` counts the tuples that `acceptedBy` selects in order from the starting nonce.
 For real code the count is zero.
 `nonce_foldlM_applyAuthorization_eq_add_acceptedCount` proves that this count is the nonce increase when the list succeeds.

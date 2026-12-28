@@ -1618,7 +1618,9 @@ def acceptedCount (chainId : Nat) (state : TransactionState) (auths : List Autho
     (acceptedBy chainId address (state.getAccount address).nonce auths).length
   else 0
 
-/-- The authorization refund up to BPO5 from the state after buying gas and the original list.
+/-- The authorization credit up to BPO5 from the state after buying gas and the original list.
+
+It is the gain of the refund counter, before the cap of EIP-3529.
 
 It assumes readable code and no replacement of real code under its hash.
 
@@ -1626,7 +1628,9 @@ The sender's nonce already includes the transaction increment. -/
 def authorizationRefund (chainId : Nat) (state : TransactionState)
     (auths : List Authorization) : Nat :=
   ((recoveredAuthorities chainId auths).map fun address =>
-    -- Step 7 credits 25000 - 12500 gas unless the tuple creates the account.
+    -- Step 7 credits `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST`, 25000 - 12500 gas.
+    --
+    -- It credits nothing when the tuple creates the account.
     12500 * (acceptedCount chainId state auths address -
       if state.accountExists address then 0 else 1)).sum
 

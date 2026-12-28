@@ -133,7 +133,7 @@ theorem createdAccounts_foldlM_applyAuthorization {chainId : Nat} :
     (fun _ => rfl) (fun one two => two.trans one)
     (fun _ _ _ h => createdAccounts_applyAuthorization h)
 
-/-! ## The exact authorization refund -/
+/-! ## The exact authorization credit to the refund counter, before the cap -/
 
 section Refund
 
@@ -698,7 +698,7 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
     exact run.result_of (fun _ => ⟨run.done, run.doneOk, rfl, read _ base.1, base.2⟩)
       fun _ _ _ => ⟨run.done, run.doneOk, rfl, read _ (read _ base.1), base.2⟩
 
-/-- Up to BPO5, a call starts with the exact refund of its authorization list. -/
+/-- Up to BPO5, a call starts with the credit of its authorization list in its refund counter. -/
 theorem refund_prepareFirstFrame {chainId : Nat} {message : Message fork}
     -- The state after buying gas, the substate, the original list and the paid writes.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
@@ -719,7 +719,7 @@ theorem refund_prepareFirstFrame {chainId : Nat} {message : Message fork}
   obtain ⟨done, applied, refund, -⟩ := reads
   exact refund.trans (refund_applyAuthorizations pre codes applied)
 
-/-- Up to BPO5, a failed call returns exactly the refund of its authorizations. -/
+/-- Up to BPO5, a failed call returns the credit of its authorizations, before the refund cap. -/
 theorem refund_processMessageCall_of_error [LawfulGasMeter Meter] {chainId : Nat}
     -- The message, the state after buying gas, the substate, the original list and the output.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}

@@ -91,7 +91,7 @@ theorem refund_applyAuthorization_of_not_empty {chainId : Nat} {authority : Addr
   rw [refund_applyAuthorization_of_accepts hglamsterdam hscope hrecover haccept hafter]
   simp only [held, ne_eq, ite_not]
 
-/-- Without pre-existing empty accounts, the refund counts nonempty authorities as in step 7. -/
+/-- Without empty accounts at the start, only the first acceptance at an empty authority earns 0. -/
 theorem authorizationRefund_eq_of_noEmptyAccount {chainId : Nat}
     -- The state after buying gas and the original authorization list.
     {state : TransactionState} {auths : List Authorization}
