@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a state in which no empty or absent account holds storage reads 0 at every slot of an address without an account ([#7490](https://github.com/ethereum/EthLib/pull/7490)).
+  `getStorage_eq_zero_of_emptyAccountsHoldNoStorage` (new, `Execution/Proofs/Transactions/Refund.lean`) gives that from `EmptyAccountsHoldNoStorage` on the block state with no writes.
+  It gives the storage hypotheses of `chainRun_iff_of_stateRoot` (`Execution/Proofs/Blocks/ReadsAlike.lean`) from that predicate, which `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) keeps across each block from Paris.
+  The same lemma replaces a private copy in `Execution/Proofs/Network/SnapDownload.lean`.
+  No existing statement changes.
+
 - In Lean, after fresh TLS starts, if the server answers with its whole flight and no HelloRetryRequest, and the client accepts its ServerHello, the client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify, and the server's Finished passes the client's check ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
   `serverFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) also assumes that each message fits the handshake message bound and that the client's policy authenticates the server's chain.
   The client then waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.

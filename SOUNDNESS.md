@@ -3980,7 +3980,7 @@ The root shows neither the codes nor a word at an address without an account, so
 Each state must hold the code of each account, and each of its codes must match its hash.
 Neither state may hold a word other than 0 at an address without an account.
 The predicate `EmptyAccountsHoldNoStorage` (`Execution/Proofs/State/EmptyStorage.lean`) covers the empty accounts too, and implies this hypothesis.
-No theorem states that step.
+`getStorage_eq_zero_of_emptyAccountsHoldNoStorage` (`Execution/Proofs/Transactions/Refund.lean`) states that step, for the form of the predicate on a block state with no writes.
 Each block from Paris keeps that predicate (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
 The only other cases are a collision that `findStateCollision` returns, and one of two codes of the two states (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 The indexed roots in `Execution/Blocks/Roots.lean` also build tries directly, with the RLP encoding of each index as its key.
