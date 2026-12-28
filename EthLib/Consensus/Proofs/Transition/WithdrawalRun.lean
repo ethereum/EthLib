@@ -1001,7 +1001,7 @@ private def QueueMoves (before after : BeaconState preset fork) (gloas : .glamst
       (((before.builderPendingWithdrawals gloas).data.toList ++ more).take read)
 
 /-- A slot appends at most one epoch of payments at a boundary and none inside an epoch. -/
-private theorem advanceSlot_queue {gloas : .glamsterdam ≤ fork}
+private theorem advanceSlot_builderQueue_append_le {gloas : .glamsterdam ≤ fork}
     {before after : BeaconState preset fork}
     (computed : advanceSlot config checks before = .ok after) :
     ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
@@ -1161,7 +1161,7 @@ private theorem Step.queueMoves
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     cases processUpgrades_eq_of_fork_le upgraded (Nat.le_refl _)
-    obtain ⟨more, queue, -⟩ := advanceSlot_queue (gloas := gloas) advancedOk
+    obtain ⟨more, queue, -⟩ := advanceSlot_builderQueue_append_le (gloas := gloas) advancedOk
     simp only [Step.onFullParent, Step.queuedBuilderWithdrawals, Step.chargedWithdrawals, gloas,
       and_self, ↓reduceDIte, Bool.toNat_false, Nat.mul_zero]
     exact ⟨by simp [queue], [], List.nil_prefix, by simp⟩
@@ -1193,7 +1193,7 @@ theorem Step.queuedBuilderWithdrawals_length_le
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     cases processUpgrades_eq_of_fork_le upgraded (Nat.le_refl _)
-    obtain ⟨more, queue, bound⟩ := advanceSlot_queue (gloas := gloas) advancedOk
+    obtain ⟨more, queue, bound⟩ := advanceSlot_builderQueue_append_le (gloas := gloas) advancedOk
     simpa [Step.queuedBuilderWithdrawals, Step.onFullParent, gloas, queue] using bound
   | block engine signed due ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok

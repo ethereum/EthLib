@@ -834,11 +834,17 @@ theorem Run.builderSwept_of_round
 
 [EIP-7732] puts queued builder withdrawals and partial withdrawals before the builder sweep.
 
+With seven builders, a block on a full parent charges queued entries or visits builders, 7 in all.
+
+On the minimal preset, 3 places less 2 for partial withdrawals leave 1 for the parent payment.
+
+The Capella and Electra beacon chain specifications set `2^2` and `2^1` on minimal, §Presets.
+
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 -/
 
 /-- Each visit uses at most one place, so the loop visits at least the lesser of its two limits. -/
-private theorem getBuildersSweepWithdrawals_loop_min_le
+private theorem getBuildersSweepWithdrawals_loop_le_processed
     -- The prior withdrawals, epoch, registry size and withdrawal limit.
     {gloas : .glamsterdam ≤ fork} {prior : Array Withdrawal} {epoch : Epoch}
     {count : Nat} {limit : UInt64} :
@@ -866,12 +872,12 @@ private theorem getBuildersSweepWithdrawals_loop_min_le
     split at computed
     · simp only [bind_ok_iff, liftAccessor_ok] at computed
       obtain ⟨⟨_, _⟩, appended, _, _, rest⟩ := computed
-      have bound := getBuildersSweepWithdrawals_loop_min_le visits _ _ _ _ rest
+      have bound := getBuildersSweepWithdrawals_loop_le_processed visits _ _ _ _ rest
       rw [appendWithdrawal_push appended, Array.size_push] at bound
       omega
     · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at computed
       obtain ⟨_, _, rest⟩ := computed
-      have bound := getBuildersSweepWithdrawals_loop_min_le visits _ _ _ _ rest
+      have bound := getBuildersSweepWithdrawals_loop_le_processed visits _ _ _ _ rest
       omega
 
 /-- With seven builders, queued entries and visits together number at least seven. -/
@@ -899,21 +905,27 @@ private theorem getExpectedWithdrawals_queue_add_visits
     simp only [List.length_append, Array.length_toList, Array.size_empty, Nat.zero_add,
       List.length_nil, pays.length_eq, List.length_take] at size
     omega
-  -- Partial withdrawals take at most eight of the fifteen places before the validator sweep.
+  -- The sweeps before the validator sweep share the places of a payload but one, 15 on mainnet.
+  --
+  -- The Capella beacon chain specification sets `2^4` on mainnet, §Presets, Execution.
+  --
+  -- Partial withdrawals take at most 8 of them.
+  --
+  -- The Electra beacon chain specification sets `2^3` on mainnet, §Presets, Withdrawals processing.
   have partialLimit : partials.size ≤ 8 := getPendingPartialWithdrawals_size_le partialsOk
   unfold getBuildersSweepWithdrawals at sweptOk
   simp only [bind_ok_iff, ensure_ok_iff] at sweptOk
   obtain ⟨limit, limitOk, _, _, loopOk⟩ := sweptOk
   have room : limit.toNat + 1 = 16 := room_of_subChecked limitOk
-  have bound := getBuildersSweepWithdrawals_loop_min_le _ _ _ _ _ loopOk
+  have bound := getBuildersSweepWithdrawals_loop_le_processed _ _ _ _ _ loopOk
   simp only [Array.size_append, Array.size_empty, Nat.add_zero, Nat.zero_add] at bound
   change min (min _ 16384) _ ≤ _ at bound
   dsimp only
   rw [counted]
   omega
 
-/-- A full parent guarantees seven queue entries or visits in total, including new entries. -/
-private theorem Step.queue_add_visits {gloas : .glamsterdam ≤ fork}
+/-- With seven builders, a block on a full parent has seven queue entries or visits in all. -/
+private theorem Step.seven_mul_onFullParent_le {gloas : .glamsterdam ≤ fork}
     {before after : BeaconState Preset.mainnet fork}
     (step : Step config checks { fork, state := before } { fork, state := after })
     (seven : 7 ≤ (after.builders gloas).data.size) :
@@ -943,16 +955,17 @@ private theorem Step.queue_add_visits {gloas : .glamsterdam ≤ fork}
       omega
     · simp [Step.onFullParent, gloas, full]
 
-/-- On the mainnet preset, the full parent count gives a lower bound on builder visits. -/
-theorem Run.six_mul_fullParentCount_le
+/-- On the mainnet preset, each block on a full parent forces six builder visits, less queue costs.
+-/
+theorem Run.six_mul_fullParentCount_le_mainnet
     -- A run within one fork from Gloas on, with the mainnet preset.
     {gloas : .glamsterdam ≤ fork} {first last : BeaconState Preset.mainnet fork}
     (run : Run config checks { fork, state := first } { fork, state := last })
-    -- The sweep can visit at least seven positions unless the withdrawals fill first.
+    -- The registry starts with at least seven builders.
     (seven : 7 ≤ (first.builders gloas).data.size) :
     -- Allow six visits per full parent, less the initial queue and 32 entries per boundary.
     --
-    -- Entries still queued at the end cost no visits.
+    -- The last queue length also fits, since no block charged those entries.
     6 * run.fullParentCount + (last.builderPendingWithdrawals gloas).data.size ≤
       (run.stepList fun step => [step.buildersVisited]).sum +
         (first.builderPendingWithdrawals gloas).data.size +
@@ -970,12 +983,16 @@ theorem Run.six_mul_fullParentCount_le
     have earlier := ih rfl
     -- The registry never shrinks, so the last step still has at least seven builders.
     have grows := buildersGrowAcross_of_chainSteps (pre.snoc step).chainSteps gloas gloas
-    have visits := step.queue_add_visits (gloas := gloas) (Nat.le_trans seven grows)
+    have visits := step.seven_mul_onFullParent_le (gloas := gloas) (Nat.le_trans seven grows)
     -- Count each dropped entry once, even if the same step also queued it.
     have queue := congrArg List.length (step.builderPendingWithdrawals_eq_drop (gloas := gloas))
     simp only [List.length_drop, List.length_append, Array.length_toList] at queue
     change _ = _ - 15 * step.onFullParent.toNat at queue
     -- Subtract at most one new parent payment from the seven places per full parent.
+    --
+    -- An epoch boundary releases the payments of at most one epoch, 32 slots on mainnet.
+    --
+    -- The Phase 0 beacon chain specification sets `2^5` on mainnet, §Presets, Time parameters.
     have added := step.queuedBuilderWithdrawals_length_le gloas
     change _ ≤ _ + 32 * _ at added
     -- The numbers of epoch boundaries add because the epoch never decreases.
@@ -985,8 +1002,9 @@ theorem Run.six_mul_fullParentCount_le
     simp only [Run.fullParentCount, Run.stepList, List.sum_append, List.sum_singleton]
     omega
 
-/-- Enough blocks on full parents record a withdrawal of at least the builder's first balance. -/
-theorem Run.builderSwept_of_fullParentCount
+/-- On mainnet with seven builders, enough blocks on full parents pay the builder's first balance.
+-/
+theorem Run.builderSwept_of_fullParentCount_mainnet
     -- A run within one fork from Gloas on, with the mainnet preset.
     {gloas : .glamsterdam ≤ fork} {first last : BeaconState Preset.mainnet fork}
     (run : Run config checks { fork, state := first } { fork, state := last })
@@ -1021,7 +1039,7 @@ theorem Run.builderSwept_of_fullParentCount
         builder.balance ≤ withdrawal.amount := by
   apply run.builderSwept_of_round paymentQuorumPositive_presets.1 twoSlotsPerEpoch_presets.1
     covered validatorsFit buildersFit found funded ready
-  have visits := run.six_mul_fullParentCount_le seven
+  have visits := run.six_mul_fullParentCount_le_mainnet seven
   omega
 
 end EthLib.Consensus

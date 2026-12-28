@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can count blocks on full parents to prove that a Gloas run records a withdrawal for an exited builder ([#7545](https://github.com/ethereum/EthLib/pull/7545)).
+  On the mainnet preset, `Run.builderSwept_of_fullParentCount_mainnet` (new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`) gives the guarantee of `Run.builderSwept_of_round` ([#7484](https://github.com/ethereum/EthLib/pull/7484)) when `6 * F >= N + Q + 32 * E`.
+  Here `F` counts blocks on full parents and `E` counts epoch boundaries crossed.
+  The final builder registry has `N` entries and the initial queue of builder withdrawals has `Q`.
+  The run must start with at least seven builders and meet the same debt, registry, funding and withdrawability conditions.
+  `Run.six_mul_fullParentCount_le_mainnet` (new, same file) bounds the visits using the entries that a step can queue (`Step.queuedBuilderWithdrawals_length_le`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
+  No existing statement changes.
 - In Lean, at every fork, a new order of the EIP-7702 authorizations that keeps the order of each authority's tuples prepares the same first frame ([#7542](https://github.com/ethereum/EthLib/pull/7542)).
   `prepareFirstFrame_eq_ok_iff_of_perm` (new, `Execution/Proofs/Transactions/AuthorizationOrder.lean`) proves it with the meter of Glamsterdam, and `prepareFirstFrame_eq_ok_iff_of_perm_of_lt_glamsterdam` (new, same file) up to BPO5 with every meter.
   Both assume a state that holds every code under its hash, and the code of every account.
@@ -222,13 +229,6 @@ Not yet released.
   A payload at or above the compressed cap, with a topic of 1012 bytes or more, is rejected as too long.
   It needs a compressed cap of at least `2^21` bytes and a payload cap within the largest Snappy block.
   No existing statement changes.
-
-- In Lean, callers can count blocks on full parents to prove that a Gloas run records a withdrawal for an exited builder.
-  On the mainnet preset, `Run.builderSwept_of_fullParentCount` (new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`) gives the guarantee of `Run.builderSwept_of_round` below when `6 * F >= N + Q + 32 * E`.
-  Here `F` counts blocks on full parents and `E` counts epoch boundaries crossed.
-  The final builder registry has `N` entries and the initial queue of builder withdrawals has `Q`.
-  The run must start with at least seven builders and meet the same debt, registry, funding and withdrawability conditions.
-  `Run.six_mul_fullParentCount_le` (new, same file) bounds the visits using the entries that a step can queue (`Step.queuedBuilderWithdrawals_length_le`, new, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
 
 - In Lean, from Gloas, the sweep pays a funded, withdrawable builder at least its balance once the sweeps of a run have visited as many builders as the last registry holds ([#7484](https://github.com/ethereum/EthLib/pull/7484)).
   Some block then records a withdrawal to the address of the builder, of at least its balance at the start of the run (`Run.builderSwept_of_round`, new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
