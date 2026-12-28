@@ -13,8 +13,7 @@ Not yet released.
   `Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) assumes partial synchrony.
   It covers the payload timeliness and blob data availability votes.
   It excludes each position for which a valid negative vote arrives later in the slot, which the adversary can send.
-- In Lean, from PQ, timely honest payload committee votes stay recorded in the store unless a valid negative vote arrives later in the slot ([#7543](https://github.com/ethereum/EthLib/pull/7543)).
-  `ptc_votes_retained_of_timely_sends` (new, `Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) proves retention for both payload timeliness and blob data availability votes under network synchrony.
+
 - In Lean on the PQ branch, a relation between each EIP-8141 frame and its receipt holds for the settled receipts ([#7544](https://github.com/ethereum/EthLib/pull/7544)).
   It needs the executed and skipped frames to meet it, and the state-gas refills and batch rollbacks to keep it.
   `Execution.Transactions.processFrameTransaction_receipts_forall₂` (new, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) states it with `List.Forall₂`.
