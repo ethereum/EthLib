@@ -1,10 +1,10 @@
 module
 
 public import EthLib.Execution.Rpc.Fees
-public import EthLib.Base.ChainConfig.Networks
 public import EthLib.Execution.Proofs.Rpc.View
 import EthLib.Base.Proofs.ChainConfig.Basic
 import EthLib.Base.Proofs.ListChain
+import EthLib.Execution.Proofs.Blocks.BlobBurnBound
 import EthLib.Execution.Proofs.Fees.BlobBaseFee
 
 /-!
@@ -402,14 +402,6 @@ private theorem fakeExponential_le_of_ratio {a b d e p q : Nat} (hd : 0 < d) (he
       _ ≤ (a * a) * (q * q * e) := Nat.mul_le_mul_left _ h₂
       _ = a * a * e * (q * q) := by ac_rfl
 
-/-- Any fake exponential with factor 1 is at least 1. -/
-private theorem one_le_fakeExponential {x d : Nat} (hd : 0 < d) :
-    1 ≤ Fees.BlobBaseFee.fakeExponential 1 x d hd := by
-  calc 1 = Fees.BlobBaseFee.fakeExponential 1 0 d hd :=
-        (Fees.BlobBaseFee.fakeExponential_zero 1 hd).symm
-    _ ≤ Fees.BlobBaseFee.fakeExponential 1 x d hd :=
-        Fees.BlobBaseFee.fakeExponential_mono (Nat.zero_le x)
-
 /-- At Fusaka to BPO1, shifting excess by at most one Fusaka target never raises the blob fee. -/
 private theorem fusaka_bpo1_fee_le {a b : Nat} (h : b ≤ a + 786432) :
     Fees.BlobBaseFee.fakeExponential 1 b 8346193 (by decide) ≤
@@ -419,8 +411,8 @@ private theorem fusaka_bpo1_fee_le {a b : Nat} (h : b ≤ a + 786432) :
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum (m := 20) (by decide)]
       decide
     refine Nat.le_trans (Fees.BlobBaseFee.fakeExponential_mono hb) ?_
-    rw [floor]
-    exact one_le_fakeExponential (by decide)
+    rw [floor, ← Fees.BlobBaseFee.fakeExponential_zero 1 (by decide : 0 < 5007716)]
+    exact Fees.BlobBaseFee.fakeExponential_mono (Nat.zero_le _)
   · exact fakeExponential_le_of_ratio (p := 5) (q := 4) (by decide) (by decide) (by decide)
       (by decide) (by omega) (by decide) (by decide)
 
@@ -433,8 +425,8 @@ private theorem bpo1_bpo2_fee_le {a b : Nat} (h : b ≤ a + 1310720) :
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum (m := 20) (by decide)]
       decide
     refine Nat.le_trans (Fees.BlobBaseFee.fakeExponential_mono hb) ?_
-    rw [floor]
-    exact one_le_fakeExponential (by decide)
+    rw [floor, ← Fees.BlobBaseFee.fakeExponential_zero 1 (by decide : 0 < 8346193)]
+    exact Fees.BlobBaseFee.fakeExponential_mono (Nat.zero_le _)
   by_cases hc : b ≤ 9000000
   · have upper : Fees.BlobBaseFee.fakeExponential 1 9000000 11684671 (by decide) = 2 := by
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum (m := 20) (by decide)]
@@ -452,30 +444,13 @@ private theorem bpo1_bpo2_fee_le {a b : Nat} (h : b ≤ a + 1310720) :
   · exact fakeExponential_le_of_ratio (p := 13) (q := 11) (by decide) (by decide) (by decide)
       (by decide) (by omega) (by decide) (by decide)
 
-/-- The computed excess blob gas never exceeds the sum of parent excess and blob gas used. -/
-private theorem calcExcessBlobGas_le_add (fork : Fork) (schedule : BlobSchedule) (x u f : Nat) :
-    Fees.BlobBaseFee.calcExcessBlobGas fork schedule x u f ≤ x + u := by
-  dsimp only [Fees.BlobBaseFee.calcExcessBlobGas]
-  split
-  · exact Nat.zero_le _
-  · split
-    · apply Nat.add_le_add_left
-      by_cases h : 0 < schedule.max.toNat
-      · calc u * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat
-            ≤ u * schedule.max.toNat / schedule.max.toNat :=
-              Nat.div_le_div_right (Nat.mul_le_mul_left u (Nat.sub_le _ _))
-          _ = u := Nat.mul_div_cancel u h
-      · have hz : schedule.max.toNat = 0 := by omega
-        simp [hz]
-    · exact Nat.sub_le _ _
-
 /-- Under a 2/3 target ratio, adding one target to the forecast excess covers excess plus used. -/
 private theorem add_le_calcExcessBlobGas_add_target (fork : Fork) (schedule : BlobSchedule)
-    (x u f target : Nat)
+    (excess used baseFee target : Nat)
     (ht : GAS_PER_BLOB * schedule.target.toNat = target)
-    (hr : u * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat = u / 3)
-    (hu : 2 * u ≤ 3 * target) :
-    x + u ≤ Fees.BlobBaseFee.calcExcessBlobGas fork schedule x u f + target := by
+    (hr : used * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat = used / 3)
+    (hu : 2 * used ≤ 3 * target) :
+    excess + used ≤ Fees.BlobBaseFee.calcExcessBlobGas fork schedule excess used baseFee + target := by
   dsimp only [Fees.BlobBaseFee.calcExcessBlobGas]
   rw [ht, hr]
   split
@@ -484,52 +459,58 @@ private theorem add_le_calcExcessBlobGas_add_target (fork : Fork) (schedule : Bl
 
 /-- The actual excess blob gas exceeds the forecast excess by at most one old target. -/
 private theorem calcExcessBlobGas_le_add_target (forecast actual : Fork)
-    (old new : BlobSchedule) (x u f target : Nat)
+    (old new : BlobSchedule) (excess used baseFee target : Nat)
     (ht : GAS_PER_BLOB * old.target.toNat = target)
-    (hr : u * (old.max.toNat - old.target.toNat) / old.max.toNat = u / 3)
-    (hu : 2 * u ≤ 3 * target) :
-    Fees.BlobBaseFee.calcExcessBlobGas actual new x u f ≤
-      Fees.BlobBaseFee.calcExcessBlobGas forecast old x u f + target :=
-  Nat.le_trans (calcExcessBlobGas_le_add actual new x u f)
-    (add_le_calcExcessBlobGas_add_target forecast old x u f target ht hr hu)
+    (hr : used * (old.max.toNat - old.target.toNat) / old.max.toNat = used / 3)
+    (hu : 2 * used ≤ 3 * target) :
+    Fees.BlobBaseFee.calcExcessBlobGas actual new excess used baseFee ≤
+      Fees.BlobBaseFee.calcExcessBlobGas forecast old excess used baseFee + target :=
+  Nat.le_trans (Fees.BlobBaseFee.calcExcessBlobGas_le_add excess used baseFee)
+    (add_le_calcExcessBlobGas_add_target forecast old excess used baseFee target ht hr hu)
 
 /-- At Fusaka to BPO1 or BPO1 to BPO2, the child blob gas price is at most the forecast price. -/
 private theorem bpo_blobGasPrice_le {forecast actual : Fork}
     -- Both the forecast fork and the actual fork are from Dencun on.
     (hf : .dencun ≤ forecast) (ha : .dencun ≤ actual)
-    -- The pair crosses mainnet BPO1 or BPO2 activation.
+    -- The pair crosses the activation of BPO1 or BPO2.
     (hForks : (forecast = .fusaka ∧ actual = .bpo1) ∨ (forecast = .bpo1 ∧ actual = .bpo2))
-    -- Parent excess blob gas, blob gas used, and parent base fee.
-    (x u f : Nat)
-    -- Parent blob gas used fits the forecast schedule limit.
-    (hu : u ≤ GAS_PER_BLOB * (Fees.BlobBaseFee.blobSchedule forecast hf).max.toNat) :
+    -- The excess blob gas, blob gas used and base fee per gas of the parent.
+    (excess used baseFee : Nat)
+    -- The parent's blob gas used fits the forecast blob schedule.
+    (hu : used ≤ GAS_PER_BLOB * (Fees.BlobBaseFee.blobSchedule forecast hf).max.toNat) :
     -- The actual schedule gives a blob gas price at most the forecast price.
     Fees.BlobBaseFee.getBaseFeePerBlobGas (Fees.BlobBaseFee.blobSchedule actual ha)
         (Fees.BlobBaseFee.calcExcessBlobGas actual
-          (Fees.BlobBaseFee.blobSchedule actual ha) x u f) ≤
+          (Fees.BlobBaseFee.blobSchedule actual ha) excess used baseFee) ≤
       Fees.BlobBaseFee.getBaseFeePerBlobGas (Fees.BlobBaseFee.blobSchedule forecast hf)
         (Fees.BlobBaseFee.calcExcessBlobGas forecast
-          (Fees.BlobBaseFee.blobSchedule forecast hf) x u f) := by
+          (Fees.BlobBaseFee.blobSchedule forecast hf) excess used baseFee) := by
   rcases hForks with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · apply fusaka_bpo1_fee_le
     refine calcExcessBlobGas_le_add_target _ _ _ _ _ _ _ _ (by rfl) ?_ ?_
-    · change u * 3 / 9 = u / 3
-      exact Nat.mul_div_mul_right u 3 (by decide)
-    · change u ≤ 1179648 at hu
+    · change used * 3 / 9 = used / 3
+      exact Nat.mul_div_mul_right used 3 (by decide)
+    · change used ≤ 1179648 at hu
       omega
   · apply bpo1_bpo2_fee_le
     refine calcExcessBlobGas_le_add_target _ _ _ _ _ _ _ _ (by rfl) ?_ ?_
-    · change u * 5 / 15 = u / 3
-      exact Nat.mul_div_mul_right u 3 (by decide)
-    · change u ≤ 1966080 at hu
+    · change used * 5 / 15 = used / 3
+      exact Nat.mul_div_mul_right used 3 (by decide)
+    · change used ≤ 1966080 at hu
       omega
 
-/-- At mainnet BPO1 and BPO2 activations, the parent forecast bounds the next block blob price. -/
+/-- At BPO1 and BPO2 activations, the parent forecast is at least the next block blob price.
+
+That holds on a chain with the blob schedules of the forks, as mainnet, Hoodi and Sepolia.
+
+At Fusaka, where the reserve rule of [EIP-7918][eip-7918] starts, the forecast can be below it.
+
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#specification -/
 theorem Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo {v : ChainView} {checkSeal : Bool}
     -- The view follows the state transition, with the seal checked or not.
     (hv : v.Valid checkSeal)
-    -- The view runs on mainnet, whose blob schedule is the fork schedule.
-    (hMainnet : v.config = ChainConfig.mainnet)
+    -- The chain sets no blob schedule of its own, so each block has that of its fork.
+    (hSchedule : ∀ number time, v.config.blobScheduleAt number time = none)
     -- The canonical block at `i` is not the head.
     {i : Nat} (hi : i + 1 < v.canonical.length)
     -- The parent forecast uses the pre-BPO fork while the next block activates BPO1 or BPO2.
@@ -537,17 +518,32 @@ theorem Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo {v : ChainView} {checkSeal 
         v.canonical[i + 1].fork = .bpo1) ∨
       (v.canonical[i].feeHistoryFork v.config = .bpo1 ∧
         v.canonical[i + 1].fork = .bpo2))
-    -- The forecast fork is from Dencun on.
-    {hForecast : .dencun ≤ v.canonical[i].feeHistoryFork v.config}
-    -- The parent block blob gas used fits the forecast schedule limit.
-    (hUsed : parentBlobGasUsed v.canonical[i].block.header ≤
-      GAS_PER_BLOB *
-        (Fees.BlobBaseFee.blobSchedule (v.canonical[i].feeHistoryFork v.config)
-          hForecast).max.toNat) :
+    -- The parent is not the lowest block, so it passed its own state transition.
+    (hParent : 0 < i) :
     -- The next canonical block blob gas price is at most the parent history forecast.
     v.canonical[i + 1].blobGasPrice v.config ≤ v.canonical[i].nextBlobBaseFee v.config := by
+  have hForecast : .dencun ≤ v.canonical[i].feeHistoryFork v.config := by
+    rcases hForks with ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] <;> decide
   have hActual : .dencun ≤ v.canonical[i + 1].fork := by
     rcases hForks with ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> decide
+  have schedules (fork : Fork) (number time : Nat) :
+      Fees.BlobBaseFee.chainBlobSchedule v.config fork number time =
+        Fees.BlobBaseFee.blobSchedule fork :=
+    Fees.BlobBaseFee.chainBlobSchedule_of_none (hSchedule number time)
+  -- The parent's blob gas is within its blob schedule, whose max is at most the forecast's.
+  have hUsed : parentBlobGasUsed v.canonical[i].block.header ≤
+      GAS_PER_BLOB *
+        (Fees.BlobBaseFee.blobSchedule (v.canonical[i].feeHistoryFork v.config)
+          hForecast).max.toNat := by
+    unfold parentBlobGasUsed
+    split
+    · rename_i hDencun
+      obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+      have hUsedLe := blobGasUsed_le_of_stateTransition hDencun (hv.follows j (by omega)).1
+      rw [show (v.chainAt j _).config = v.config from rfl, schedules] at hUsedLe
+      exact Nat.le_trans hUsedLe (Nat.mul_le_mul_left _ (blobScheduleStep_blobSchedule hDencun
+        hForecast (forkAfter_ge _ _ _)).2.1)
+    · exact Nat.zero_le _
   obtain ⟨hst, -⟩ := hv.follows i hi
   obtain ⟨run, -⟩ := stateTransition_steps hst
   obtain ⟨parent, hlast, _, hch⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
@@ -565,10 +561,6 @@ theorem Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo {v : ChainView} {checkSeal 
   unfold BlockRecord.nextBlobBaseFee BlockRecord.blobGasPrice
   simp only [hForecast, hActual, hLondon, ↓reduceDIte, Transactions.blobGasPriceOf,
     Evm.BlockEnvironment.blobBaseFee, blockEnvironment]
-  have schedules (fork : Fork) (number time : Nat) :
-      Fees.BlobBaseFee.chainBlobSchedule v.config fork number time =
-        Fees.BlobBaseFee.blobSchedule fork := by
-    rw [hMainnet, Fees.BlobBaseFee.chainBlobSchedule_mainnet]
   rw [hExcess]
   simp only [Option.getD, expectedExcessBlobGas, schedules]
   exact bpo_blobGasPrice_le hForecast hActual hForks _ _ _ hUsed
