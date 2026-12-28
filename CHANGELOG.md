@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, full-message gossipsub forwards to any one peer from a decoded RPC fit within the received wire byte count and decode back at the same payload cap ([#7511](https://github.com/ethereum/EthLib/pull/7511)).
+  `forwardRpcs`, `forwardRpcs_size_sum_le` and `decodeRpc_mem_forwardRpcs` (all new, `Networking/Proofs/Gossip/ForwardBudget.lean`) prove both properties from an empty-mesh, empty-fanout, empty-peer-topics router with distinct explicit peers, positive `seen_ttl`, and a validator rejecting empty-data publishes.
 - In Lean, slot steps alone keep the beacon committees of one more epoch than a run with blocks: up to `MIN_SEED_LOOKAHEAD + 1` epochs after the start ([#7509](https://github.com/ethereum/EthLib/pull/7509)).
   `readCircular_randaoMixes_processSlots` (new, `Consensus/Proofs/Transition/RunKept.lean`) proves that they write RANDAO mixes only at the epochs after the start that they reach, so never the mix of the start epoch.
   `committeesKept_processSlots` (new, same file) keeps the committees of each such epoch whose activity is fixed, while the run ends before the seed's mix is written again.
