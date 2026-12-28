@@ -12147,11 +12147,13 @@ Each simulated block follows the last block of its chain at the number that it i
 Its parent hash is the hash of the header of that block, and its own hash is the hash of its header, both without the slot when the base block has none.
 A block has a slot exactly when the base block is from Glamsterdam.
 When the view holds the hash of each header, there is one block for each planned block and each gap block before it (`simulateBlocks_links`).
-Replacing any prefix of each gap with explicit empty requests (`explicitGapRequests`, `Proofs/Rpc/SimulateGaps.lean`) keeps the count, schedule and order-check success unchanged.
-Both `simulateBlocks` and `simulate` return the same reply iff `maxBlocks` masks both plans or their order checks agree (`simulateBlocks_explicitGapRequests_iff`, `simulate_explicitGapRequests_iff`).
 Each of them has a slot exactly when the canonical block with the hash of the base block is from Glamsterdam.
 They have consecutive numbers after the base block.
 The first has the hash of the base block as parent hash, and each other the hash of the block before it.
+Replacing any prefix of each gap with explicit empty requests (`explicitGapRequests`, `Proofs/Rpc/SimulateGaps.lean`) keeps the numbers and times of all blocks (`expandBlocks_planBlocks_explicitGapRequests`).
+When the base block resolves and has an active fork, `simulateBlocks` and `simulate` then keep their reply exactly when the plan exceeds `maxBlocks` or the two order checks give the same result (`simulateBlocks_explicitGapRequests_iff`, `simulate_explicitGapRequests_iff`).
+The two order checks pass together (`checkOrder_planBlocks_iff` with `expandBlocks_planBlocks_explicitGapRequests`), so they differ only when both fail.
+For example, an explicit empty block can reach a time of `2^64` and fail before the block after it, with another message.
 Without validation, a block whose base fee is not overridden has a base fee of 0, whatever the base fee of the block before it (`simulateBlock_baseFee`).
 Its body runs in the environment of its header, whose base fee is then 0, and BASEFEE reads it (`simulateBlock_environment_baseFee`).
 With validation off, every block of a simulation whose base fee is not overridden has a base fee of 0, gap blocks included (`simulateBlocks_baseFee`).

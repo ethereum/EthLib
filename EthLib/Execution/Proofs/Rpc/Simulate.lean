@@ -344,6 +344,16 @@ theorem planBlocks_time {blockTime number time : Nat} {cs : List BlockStateCall}
     · simp_all
     · exact ih hb
 
+/-- A plan expands to one number and time per block, gap blocks included. -/
+theorem length_expandBlocks (blockTime number time : Nat) (bs : List PlannedBlock) :
+    (expandBlocks blockTime number time bs).length = PlannedBlock.count bs := by
+  induction bs generalizing number time with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [expandBlocks, PlannedBlock.count, List.length_append, List.length_map,
+      List.length_range, List.length_cons, ih, List.map_cons, List.sum_cons] at ih ⊢
+    omega
+
 /-- With a positive block time and no number or time override, the blocks pass the order check.
 
 The number and the time of the base and of the last block must stay below `2^64`. -/
