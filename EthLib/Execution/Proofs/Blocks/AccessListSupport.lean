@@ -3,16 +3,23 @@ module
 public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 
 /-!
-# Proofs: the block access list names only the accounts that the block accessed
+# Proofs: the accounts and keys named by the block access list
 
-From Glamsterdam, the list built after a body names an account exactly when a call accessed it.
+From Glamsterdam, the built list names exactly the storage keys that the calls recorded.
+
+The same holds for accounts in blocks without frame transactions.
 
 So a block without transactions names its fee recipient only when another call accesses it.
 
-Source: [EIP-7928, Scope and Inclusion][scope]; for the fee recipient, [EIP-7928, Balance][balance].
+Sources are EIP-7928, [Scope and Inclusion][scope], [Balance][balance] and [Storage][storage].
 
-[scope]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
-[balance]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#balance-balance_changes
+For the keys of frame transactions, sources are EIP-8141, [Set-key][setkey] and [Vouch][vouch].
+
+[storage]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#storage
+[scope]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
+[balance]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#balance-balance_changes
+[setkey]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
+[vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
 -/
 
 @[expose] public section
@@ -229,8 +236,8 @@ private theorem mem_accounts_applyTransactions_iff {env : BlockEnvironment fork}
   simpa only [applyTransactions_unfold, zipIdx_take, List.getElem_zipIdx, List.length_zipIdx,
     AccessedByTransactions] using iff
 
-/-- The calls to the request contracts add to the builder exactly the accounts they accessed. -/
-private theorem mem_accounts_blockRequests_iff
+/-- The requests add what one request contract call adds after the preceding requests. -/
+private theorem adds_blockRequests_iff
     -- The environment, body states, deposit contract address, logs and encoded requests.
     {env : BlockEnvironment fork} {b c : BodyState}
     {addr : Address} {logs : List Log} {rs : List ByteArray}
@@ -238,24 +245,26 @@ private theorem mem_accounts_blockRequests_iff
     (p : .pectra ≤ fork)
     -- Reading block requests succeeds with body state `c`.
     (h : blockRequests addr env b logs = .ok { body := c, requestLists := rs })
-    -- The queried address.
-    (a : Address) :
-    -- The builder after holds the account exactly when the one before did or a call accessed it.
-    a ∈ c.accessListBuilder.accounts ↔ a ∈ b.accessListBuilder.accounts ∨
+    -- Membership in a body and access by one call.
+    (P : BodyState → Prop) (Q : TransactionState → Prop)
+    -- Joining a call adds exactly what that call accessed.
+    (step : ∀ {x y : BodyState} {t}, x.joinCall t = .ok y → (P y ↔ P x ∨ Q t)) :
+    -- Membership comes from the initial body or a request contract.
+    P c ↔ P b ∨
       ∃ (j : Nat) (hj : j < (requestContracts fork).length) (pre : RequestsOutput),
         ((requestContracts fork).take j).foldlM (readRequest env)
           { body := b, requestLists := [] } = .ok pre ∧
         ∃ out, checkedSystemCall env pre.body.blockState
           (requestContracts fork)[j].address .empty = .ok out ∧
-        AccessesAccount a out.postState := by
+        Q out.postState := by
   obtain ⟨_, ⟨b', rs'⟩, -, hr, eq⟩ := (blockRequests_eq_ok h).2 p
   obtain ⟨rfl, -⟩ := RequestsOutput.mk.inj eq
-  refine foldlM_adds_iff (fun o : RequestsOutput => a ∈ o.body.accessListBuilder.accounts)
+  refine foldlM_adds_iff (fun o : RequestsOutput => P o.body)
     (fun o r => ∃ out, checkedSystemCall env o.body.blockState r.address .empty = .ok out ∧
-      AccessesAccount a out.postState) ?_ hr
+      Q out.postState) ?_ hr
   intro x y z _ hs
   obtain ⟨out, hc, hj, -⟩ := readRequest_eq_ok hs
-  refine (mem_accounts_joinCall_iff hj a).trans
+  refine (step hj).trans
     (or_congr Iff.rfl ⟨fun ha => ⟨out, hc, ha⟩, ?_⟩)
   rintro ⟨other, he, ha⟩
   cases Except.ok.inj (he.symm.trans hc)
@@ -323,7 +332,9 @@ theorem ApplyBodyRun.namesAccount_build_iff
   obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok hj
   cases Except.ok.inj (hc'.symm.trans hSecond)
   change run.requested.accessListBuilder.build.NamesAccount a ↔ _
-  rw [AccessListBuilder.namesAccount_build_iff, mem_accounts_blockRequests_iff p run.requestedOk,
+  rw [AccessListBuilder.namesAccount_build_iff, adds_blockRequests_iff p run.requestedOk
+    (fun b => a ∈ b.accessListBuilder.accounts) (AccessesAccount a)
+    (fun h => mem_accounts_joinCall_iff h a),
     mem_accounts_joinCall_iff jw, accessesAccount_withdrawalState_iff hw]
   have batch := mem_accounts_applyTransactions_iff run.txsOk regular a
   rw [mem_accounts_joinCall_iff hj', mem_accounts_joinCall_iff hj] at batch
@@ -339,5 +350,287 @@ theorem ApplyBodyRun.namesAccount_build_iff
     rw [or_assoc, or_assoc, or_assoc]
     exact or_congr Iff.rfl or_comm
   exact (shuffle _ _ _ _).trans (or_congr or_assoc Iff.rfl)
+
+/-! ## The storage keys of one call -/
+
+/-- A call's final state records a read or a write of this storage key at this address. -/
+def AccessesKey (a : Address) (k : Bytes32) (t : TransactionState) : Prop :=
+  (∃ keys, t.storageReads[a]? = some keys ∧ k ∈ keys) ∨
+    ∃ slots, t.storageWrites[a]? = some slots ∧ k ∈ slots
+
+namespace AccessListBuilder
+
+variable {a : Address} {k : Bytes32} {b c : AccessListBuilder}
+
+/-- An update that introduces no such key preserves its absence, even for a new account. -/
+private theorem not_namesKey_modifyRecord {x : Address} {f : AccountRecord → AccountRecord}
+    (miss : ¬b.NamesKey a k) (keep : x = a → ∀ r, (f r).NamesKey k → r.NamesKey k) :
+    ¬(b.modifyRecord x f).NamesKey a k := by
+  by_cases eq : x = a
+  · subst x
+    rintro ⟨r, hr, hk⟩
+    simp only [modifyRecord, Std.ExtTreeMap.getElem?_insert_self, Option.some.injEq] at hr
+    subst r
+    have old := keep rfl _ hk
+    rw [Std.ExtTreeMap.getD_eq_getD_getElem?] at old
+    cases h : b.accounts[a]? with
+    | none => simp [h, AccountRecord.NamesKey] at old
+    | some r => exact miss ⟨r, h, by simpa [h] using old⟩
+  · simpa only [NamesKey, modifyRecord_ne _ _ eq] using miss
+
+/-- Recording an account field cannot introduce a storage key. -/
+private theorem not_namesKey_setField {α : Type} {x : Address} {changed : Bool} {value : α}
+    {field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α}
+    {update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord}
+    (keep : ∀ r m, (update r m).NamesKey k → r.NamesKey k) (miss : ¬b.NamesKey a k) :
+    ¬(b.setField x changed value field update).NamesKey a k := by
+  unfold setField
+  split
+  · exact not_namesKey_modifyRecord miss fun _ r => keep r _
+  rintro ⟨r, hr, hk⟩
+  by_cases eq : x = a
+  · subst x
+    simp only [modifyExistingRecord, Std.ExtTreeMap.getElem?_modify_self] at hr
+    obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.mp hr
+    exact miss ⟨s, hs, keep s _ hk⟩
+  · exact miss ⟨r, by
+      simpa [modifyExistingRecord, Std.ExtTreeMap.getElem?_modify, eq] using hr, hk⟩
+
+/-- The balance, nonce and code writes leave an absent storage key absent. -/
+private theorem not_namesKey_recordAccountWrite {t : TransactionState} {x : Address}
+    {w : Option Account} (h : b.recordAccountWrite t x w = .ok c) (miss : ¬b.NamesKey a k) :
+    ¬c.NamesKey a k := by
+  unfold recordAccountWrite at h
+  dsimp only at h
+  split at h
+  all_goals
+    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    refine not_namesKey_setField ?_ ?_
+    · exact fun _ _ hk => hk
+    refine not_namesKey_setField ?_ ?_
+    · exact fun _ _ hk => hk
+    refine not_namesKey_setField ?_ ?_
+    · exact fun _ _ hk => hk
+    exact not_namesKey_modifyRecord miss fun _ _ hk => hk
+
+/-- The four folds of a call preserve the absence of a key that the call did not access. -/
+private theorem not_namesKey_recordCall {t : TransactionState}
+    (h : b.recordCall t = .ok c) (miss : ¬b.NamesKey a k) (unused : ¬AccessesKey a k t) :
+    ¬c.NamesKey a k := by
+  unfold recordCall at h
+  obtain ⟨d, hd, h⟩ := bind_ok_iff.mp h
+  cases h
+  let P := fun e : AccessListBuilder => ¬e.NamesKey a k
+  rw [Std.ExtTreeMap.foldlM_eq_foldlM_toList, Std.ExtTreeMap.foldl_eq_foldl_toList,
+    Std.ExtTreeSet.foldl_eq_foldl_toList] at hd
+  have before : P d := by
+    refine foldlM_ok_invariant_of_mem P ?_ ?_ hd
+    · exact fun _ _ _ _ he hs => not_namesKey_recordAccountWrite hs he
+    refine List.foldlRecOn _ _ (motive := P) ?_ ?_
+    · exact List.foldlRecOn _ _ (motive := P) miss fun _ he _ _ =>
+        not_namesKey_modifyRecord he fun _ _ hk => hk
+    · rintro e he ⟨x, keys⟩ hx
+      apply not_namesKey_modifyRecord he
+      rintro rfl r (hc | hr)
+      · exact Or.inl hc
+      rcases Std.ExtTreeSet.mem_insertMany_list.mp hr with old | new
+      · exact Or.inr old
+      exact False.elim (unused (.inl ⟨keys, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hx,
+        Std.ExtTreeSet.mem_toList.mp (List.elem_iff.mp new)⟩))
+  -- A write of a different key can neither add this key nor move it to the reads.
+  rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
+  refine List.foldlRecOn _ _ (motive := P) before ?_
+  rintro e he ⟨x, slots⟩ hx
+  rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
+  refine List.foldlRecOn _ _ (motive := P) he ?_
+  rintro f hf ⟨key, v⟩ hv
+  have ne : x = a → key ≠ k := by
+    rintro rfl rfl
+    exact unused (.inr ⟨slots, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hx,
+      mem_of_mem_toList hv⟩)
+  unfold recordStorageWrite
+  split
+  · apply not_namesKey_modifyRecord hf
+    intro eq r hk
+    simpa [AccountRecord.NamesKey, Std.ExtTreeMap.getD_insert, ne eq] using hk
+  · apply not_namesKey_modifyRecord hf
+    intro eq r hk
+    simpa [AccountRecord.NamesKey, dropSlotChange_getD_of_ne _ _ (ne eq),
+      Std.ExtTreeSet.mem_insert, ne eq, Ne.symm (ne eq)] using hk
+
+/-- A call adds exactly its recorded storage keys to the builder. -/
+private theorem namesKey_recordCall_iff {t : TransactionState} (h : b.recordCall t = .ok c)
+    (a : Address) (k : Bytes32) :
+    c.NamesKey a k ↔ b.NamesKey a k ∨ AccessesKey a k t := by
+  obtain ⟨ext, cov⟩ := recordCall_covers h
+  constructor
+  · intro hk
+    exact Classical.byContradiction fun no =>
+      not_namesKey_recordCall h (fun old => no (.inl old)) (fun new => no (.inr new)) hk
+  · rintro (old | ⟨keys, hr, hk⟩ | ⟨slots, hw, hk⟩)
+    · exact ext.2 a k old
+    · exact cov.keyRead a keys k hr hk
+    · exact cov.keyWritten a slots k hw hk
+
+/-- The new list names a key exactly when the old list did or the call read or wrote it. -/
+theorem namesKey_build_recordCall_iff {t : TransactionState} (h : b.recordCall t = .ok c)
+    (a : Address) (k : Bytes32) :
+    c.build.NamesKey a k ↔ b.build.NamesKey a k ∨ AccessesKey a k t := by
+  rw [namesKey_build_iff, namesKey_build_iff]
+  exact namesKey_recordCall_iff h a k
+
+end AccessListBuilder
+
+/-! ## Storage keys of a complete body -/
+
+/-- The withdrawals record no storage key. -/
+private theorem not_accessesKey_withdrawalState {s : BlockState} {ws : List Withdrawal}
+    {t : TransactionState} (h : withdrawalState fork s ws = .ok t) (a : Address) (k : Bytes32) :
+    ¬AccessesKey a k t := by
+  -- The withdrawals write no storage, and each key set they read stays empty.
+  let P := fun u : TransactionState => u.storageWrites = ∅ ∧
+    ∀ (x : Address) (ks : Std.ExtTreeSet Bytes32), u.storageReads[x]? = some ks → ks = ∅
+  have ok : P t := by
+    refine foldlM_ok_invariant_of_mem P ?_ ?_ h
+    · rintro u w v - ⟨hw, hr⟩ step
+      obtain ⟨_, -, rfl⟩ := TransactionState.modifyState_eq_ok_iff.mp step
+      split
+      · refine ⟨by simp [TransactionState.destroyAccount, TransactionState.destroyStorage,
+          TransactionState.setAccount, TransactionState.recordAccountRead, hw], ?_⟩
+        intro x ks hx
+        simp only [TransactionState.destroyAccount, TransactionState.destroyStorage,
+          TransactionState.setAccount, TransactionState.recordAccountRead, hw] at hx
+        rw [Std.ExtTreeMap.getElem?_insert] at hx
+        split at hx
+        · cases hx
+          cases h' : u.storageReads[w.address]? with
+          | none => simp [Std.ExtTreeMap.getD_eq_getD_getElem?, h']
+          | some r => simp [Std.ExtTreeMap.getD_eq_getD_getElem?, h', hr _ _ h']
+        · exact hr x ks hx
+      · exact ⟨by simp [TransactionState.setAccount, TransactionState.recordAccountRead, hw],
+          fun x ks hx => hr x ks (by simpa [TransactionState.setAccount,
+            TransactionState.recordAccountRead] using hx)⟩
+    · exact ⟨rfl, by simp [TransactionState.ofBlock]⟩
+  rintro (⟨keys, hk, mem⟩ | ⟨slots, hs, -⟩)
+  · simp [ok.2 a keys hk] at mem
+  · simp [ok.1] at hs
+
+/-- A start call, a transaction or a request call of the body records a read or write of the key. -/
+def ApplyBodyRun.AccessedKey {cfg : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState}
+    (run : ApplyBodyRun cfg env block start {}) (hf : .glamsterdam ≤ fork)
+    (a : Address) (k : Bytes32) : Prop :=
+  -- Each system call starts from the state left by the preceding step.
+  (∃ first,
+    systemCall env start BEACON_ROOTS_ADDRESS
+      ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hf)).toArray⟩ = .ok first ∧
+    ∃ second, systemCall env first.block HISTORY_STORAGE_ADDRESS
+      ⟨block.header.parentHash.toArray⟩ = .ok second ∧
+    (AccessesKey a k first.postState ∨ AccessesKey a k second.postState)) ∨
+  -- The prefix fixes the gas and state for the inclusion check and the transaction itself.
+  (∃ (i : Nat) (hi : i < block.transactions.length) (pre : BodyOutput fork),
+    applyTransactions env run.started (block.transactions.take i) = .ok pre ∧
+    RunCovered env pre block.transactions[i] (AccessesKey a k)) ∨
+  -- Each request contract sees the writes of the earlier contracts.
+  ∃ (j : Nat) (hj : j < (requestContracts fork).length) (pre : RequestsOutput),
+    ((requestContracts fork).take j).foldlM (readRequest env)
+      { body := run.withdrawn, requestLists := [] } = .ok pre ∧
+    ∃ out, checkedSystemCall env pre.body.blockState
+      (requestContracts fork)[j].address .empty = .ok out ∧ AccessesKey a k out.postState
+
+/-- A call joining the body adds exactly its recorded keys. -/
+private theorem namesKey_joinCall_iff {b c : BodyState} {t : TransactionState}
+    (h : b.joinCall t = .ok c) (a : Address) (k : Bytes32) :
+    c.accessListBuilder.NamesKey a k ↔ b.accessListBuilder.NamesKey a k ∨ AccessesKey a k t := by
+  obtain ⟨_, hb, rfl⟩ := BodyState.joinCall_eq_ok h
+  exact AccessListBuilder.namesKey_recordCall_iff hb a k
+
+/-- Either kind of transaction adds exactly the keys in its final state. -/
+private theorem namesKey_applyBodyTransaction_iff
+    -- The environment, body outputs, index and transaction.
+    {env : BlockEnvironment fork} {x z : BodyOutput fork} {i : Nat} {tx : Transaction}
+    -- The transaction enters the body.
+    (h : applyBodyTransaction env i x tx = .ok z)
+    -- The address and storage key.
+    (a : Address) (k : Bytes32) :
+    -- The key was already present or the transaction accessed it.
+    z.body.accessListBuilder.NamesKey a k ↔
+      x.body.accessListBuilder.NamesKey a k ∨ RunCovered env x tx (AccessesKey a k) := by
+  rcases applyBodyTransaction_cases h with ⟨plain, step⟩ | ⟨frame, rfl, since, step⟩
+  · obtain ⟨run, rfl⟩ := applyTransaction_steps step
+    refine (namesKey_joinCall_iff run.bodyOk a k).trans (or_congr Iff.rfl ⟨?_, ?_⟩)
+    · intro hk
+      refine ⟨fun _ => ⟨_, _, run.includedOk, run.outOk, hk⟩, ?_⟩
+      rintro _ rfl
+      cases plain
+    · intro access
+      obtain ⟨_, _, inc, out, hk⟩ := access.1 (.inr plain)
+      cases Except.ok.inj (inc.symm.trans run.includedOk)
+      cases Except.ok.inj (out.symm.trans run.outOk)
+      exact hk
+  · obtain ⟨_, _, checked, ran, joined, -⟩ := applyFrameTransaction_eq_ok step
+    refine (namesKey_joinCall_iff joined a k).trans (or_congr Iff.rfl ⟨?_, ?_⟩)
+    · intro hk
+      refine ⟨?_, ?_⟩
+      · rintro (early | plain)
+        · exact False.elim (Nat.not_lt_of_le since early)
+        · cases plain
+      · rintro _ eq
+        cases eq
+        exact ⟨_, _, checked, ran, hk⟩
+    · intro access
+      obtain ⟨_, _, inc, out, hk⟩ := access.2 frame rfl
+      cases Except.ok.inj (inc.symm.trans checked)
+      cases Except.ok.inj (out.symm.trans ran)
+      exact hk
+
+/-- From Glamsterdam, the built list names exactly the keys recorded by the calls of the body. -/
+theorem ApplyBodyRun.namesKey_build_iff
+    -- The chain configuration, environment, block and starting state.
+    {cfg : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState}
+    -- The body runs from its initial state, without overrides.
+    (run : ApplyBodyRun cfg env block start {})
+    -- The fork commits to a block access list.
+    (hf : .glamsterdam ≤ fork)
+    -- The address and storage key.
+    (a : Address) (k : Bytes32) :
+    -- Membership counts both reads and changes, including those of frame transactions.
+    run.result.body.accessListBuilder.build.NamesKey a k ↔ run.AccessedKey hf a k := by
+  have p : Fork.pectra ≤ fork := Nat.le_trans (by decide) hf
+  have same := run.transferredOk
+  rw [daoTransfer_of_paris_le (Nat.le_trans (by decide) hf)] at same
+  have started := run.startedOk
+  rw [← Except.ok.inj same] at started
+  obtain ⟨mid, one, -, two, -⟩ := startSystemCalls_eq_ok started
+  obtain ⟨first, hc, hj⟩ := one (Nat.le_trans (by decide) hf)
+  obtain ⟨second, hc', hj'⟩ := two p
+  obtain ⟨w, hw, jw⟩ := run.withdrawnOk (Nat.le_trans (by decide) hf)
+  -- The fold supplies the state after exactly the transactions before the witness.
+  have txs := run.txsOk
+  rw [applyTransactions_unfold] at txs
+  have batch := foldlM_adds_iff
+    (fun o : BodyOutput fork => o.body.accessListBuilder.NamesKey a k)
+    (fun o (item : Transaction × Nat) => RunCovered env o item.1 (AccessesKey a k))
+    (fun _ _ _ _ hs => namesKey_applyBodyTransaction_iff hs a k) txs
+  simp only [List.length_zipIdx, List.getElem_zipIdx, ← zipIdx_take] at batch
+  -- Only the two start calls can supply a key before the first transaction.
+  have init : ¬(BodyState.init start).accessListBuilder.NamesKey a k := by
+    simp [AccessListBuilder.NamesKey, BodyState.init, AccessListBuilder.init]
+  have calls := namesKey_joinCall_iff hj' a k
+  rw [namesKey_joinCall_iff hj, or_iff_right init] at calls
+  obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok hj
+  change systemCall env start _ _ = .ok first at hc
+  change systemCall env first.block _ _ = .ok second at hc'
+  change run.requested.accessListBuilder.build.NamesKey a k ↔ _
+  rw [AccessListBuilder.namesKey_build_iff, adds_blockRequests_iff p run.requestedOk
+    (fun b => b.accessListBuilder.NamesKey a k) (AccessesKey a k)
+    (fun h => namesKey_joinCall_iff h a k), namesKey_joinCall_iff jw]
+  -- Advancing the position for withdrawals keeps all account records.
+  change (run.txs.body.accessListBuilder.NamesKey a k ∨ AccessesKey a k w) ∨ _ ↔ _
+  rw [batch, calls, or_iff_left (not_accessesKey_withdrawalState hw a k)]
+  simp only [AccessedKey, hc, hc', Except.ok.injEq, exists_eq_left', applyTransactions_unfold,
+    zipIdx_take, or_assoc]
 
 end EthLib.Execution.Blocks
