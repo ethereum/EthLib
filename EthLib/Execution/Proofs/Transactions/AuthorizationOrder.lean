@@ -7,11 +7,15 @@ public import EthLib.Execution.Proofs.Transactions.FirstFrame
 /-!
 # Proofs: reordering EIP-7702 authorizations
 
-A new order of the authorizations keeps each prepared first frame, at every fork.
+[EIP-7702][eip7702] applies the authorizations of a transaction in the order of its list.
 
-The order must keep the tuples of each authority in their order.
+A new order that keeps the tuples of each authority in their order prepares the same first frame.
+
+It assumes that the state holds each code under its hash, and the code of every account.
 
 The only exception is a Keccak-256 collision of a delegation code.
+
+[eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 -/
 
 @[expose] public section
@@ -26,8 +30,9 @@ open Std (ExtTreeSet ExtTreeMap)
 
 /-! ## The collision case -/
 
-/-- Two codes that the authorizations set, or one and the code that the state holds under its hash,
-are a Keccak-256 collision. -/
+/-- Some code that an authorization sets collides under Keccak-256.
+
+The other code is set by another authorization, or held by the state under that hash. -/
 def DelegationCodesCollide (state : TransactionState) (auths : List Authorization) : Prop :=
   ∃ auth ∈ auths,
     -- Two authorizations of the list set different codes with one hash.
@@ -94,7 +99,7 @@ private theorem destroyStorage_comm (s : TransactionState) {a b : Address} (ne :
 
 /-! ## The state after one authorization -/
 
--- The code store after a code is set, as setting the code of an address leaves it.
+-- The code map after a code is set: the empty code is never stored.
 private def storeCode (m : ExtTreeMap Hash32 ByteArray) (code : ByteArray) :=
   let h : Hash32 := keccak256 code
   if h = EMPTY_CODE_HASH then m else m.insert h code
@@ -149,7 +154,7 @@ private theorem delegate_eq_writeAuthority {fork : Fork} {s s' : TransactionStat
   have hne := nonce_add_one_ne_zero (UInt64.ne_of_lt hmax)
   simp only [accountExistsAndIsEmpty, getAccountOptional_setAccount_self,
     hne, decide_false, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  -- Naming the hash at the key type of the code map lets the store match `storeCode`.
+  -- Naming the hash as a key of the code map lets the store match the closed form of one write.
   dsimp only [setCode] at hcode
   obtain ⟨ch, hch⟩ : ∃ ch : Hash32, ch = keccak256 (delegationCode t) := ⟨_, rfl⟩
   rw [← hch] at hcode
@@ -270,7 +275,7 @@ private theorem delegate_recordAccountRead (s : TransactionState) (a : Address) 
 private theorem applyAuthorization_eq_ok_iff_chargeSplit (hs : authorizationInScope c x = true)
     (hr : recoverAuthority x = some a) {d u : StateDelegations} {w : Bool}
     (hw : authorityAccepts d.state a x = .ok w) {k : ByteArray}
-    (hk : d.state.getCode (d.state.getPreStateAccount a).codeHash = .ok k) :
+    (hk : .glamsterdam ≤ f → d.state.getCode (d.state.getPreStateAccount a).codeHash = .ok k) :
     applyAuthorization f c d x = .ok u ↔ ∃ m,
       chargeSplit d.meter (authorizationCharges f d a x w k).1
         (authorizationCharges f d a x w k).2 = .ok m ∧ u = delegationsAfter f d a x w m := by
@@ -296,7 +301,7 @@ private theorem applyAuthorization_eq_ok_iff_chargeSplit (hs : authorizationInSc
                         z.delegated.insert a else z.delegated } := by
     intro paid
     by_cases hf : .glamsterdam ≤ f
-    · rw [payAuthorization_eq_ok_iff hf, chargeAuthorization_eq_chargeSplit (d := z) hf hk]
+    · rw [payAuthorization_eq_ok_iff hf, chargeAuthorization_eq_chargeSplit (d := z) hf (hk hf)]
       simp only [hf, ↓reduceIte, true_and]
       exact Iff.rfl
     · rw [payAuthorization_of_lt_glamsterdam (Nat.lt_of_not_le hf)]
@@ -362,15 +367,26 @@ private theorem getAccount_stateAfter_of_ne {s : TransactionState} {w : Bool} (n
 
 -- An authorization at `a` keeps what an authorization at `b` reads and pays.
 private theorem delegationsAfter_of_ne {d : StateDelegations} {w z : Bool} {m : StateGasMeter}
-    (ne : b ≠ a) (hx : NoOtherCode d.state x) (hc : HasCodes d.state)
+    -- The two authorities differ.
+    (ne : b ≠ a)
+    -- The state holds no other code under the hash of the code that `x` sets.
+    (hx : NoOtherCode d.state x)
+    -- The state holds the code of every account.
+    (hc : HasCodes d.state)
+    -- Applying `x` gives the closed form.
     (happ : applyAuthorization f c d x = .ok (delegationsAfter f d a x w m)) {k : ByteArray}
-    (hk : d.state.getCode (d.state.getPreStateAccount b).codeHash = .ok k) :
+    -- From Glamsterdam, the code of `b` before the transaction is `k`.
+    (hk : .glamsterdam ≤ f → d.state.getCode (d.state.getPreStateAccount b).codeHash = .ok k) :
+    -- Name the delegations after `x`.
     let e := delegationsAfter f d a x w m
+    -- The authority `b` takes or refuses `y` as before.
     authorityAccepts e.state b y = authorityAccepts d.state b y ∧
-    e.state.getCode (e.state.getPreStateAccount b).codeHash = .ok k ∧
+    -- Its code before the transaction stays `k`.
+    (.glamsterdam ≤ f → e.state.getCode (e.state.getPreStateAccount b).codeHash = .ok k) ∧
+    -- It pays as before.
     authorizationCharges f e b y z k = authorizationCharges f d b y z k := by
   obtain ⟨ho, hp⟩ := getAccount_stateAfter_of_ne (s := d.state) (x := x) (w := w) ne
-  -- Every code that the state holds stays, since the code that `x` stores fits.
+  -- Every code that the state holds stays, since `x` stores no other code under a hash in use.
   have keep : ∀ {h k}, d.state.getCode h = .ok k →
       (stateAfter f d.state a x w).getCode h = .ok k := by
     intro h k hk
@@ -383,8 +399,9 @@ private theorem delegationsAfter_of_ne {d : StateDelegations} {w z : Bool} {m : 
   refine ⟨?_, ?_, ?_⟩
   · simp only [delegationsAfter, authorityAccepts, getAccountCode, ha]
     rw [keep hcode, hcode]
-  · simp only [delegationsAfter, hp]
-    exact keep hk
+  · intro hf
+    simp only [delegationsAfter, hp]
+    exact keep (hk hf)
   · have he : (stateAfter f d.state a x w).accountExists b = d.state.accountExists b :=
       congrArg Option.isSome ho
     have pw : b ∈ (delegationsAfter f d a x w m).paidWrites ↔ b ∈ d.paidWrites := by
@@ -435,7 +452,8 @@ private theorem authorityAccepts_isOk {s : TransactionState} (hc : HasCodes s) (
 
 -- The intermediate meter of the other order comes from reversing the combined charge.
 private theorem applyAuthorization_swap {d u v : StateDelegations} (hc : HasCodes d.state)
-    (hp : HasPreCodes d.state) (hx : NoOtherCode d.state x) (hy : NoOtherCode d.state y)
+    (hp : .glamsterdam ≤ f → HasPreCodes d.state) (hx : NoOtherCode d.state x)
+    (hy : NoOtherCode d.state y)
     (h : NoCodeCollision x y)
     (apart : ∀ a, recoverAuthority x = some a → recoverAuthority y ≠ some a)
     (hu : applyAuthorization f c d x = .ok u) (hv : applyAuthorization f c u y = .ok v) :
@@ -455,8 +473,15 @@ private theorem applyAuthorization_swap {d u v : StateDelegations} (hc : HasCode
   have ne : a ≠ b := by rintro rfl; exact apart a rx ry
   obtain ⟨w, hw⟩ := authorityAccepts_isOk hc a x
   obtain ⟨z, hz⟩ := authorityAccepts_isOk hc b y
-  obtain ⟨p, ha⟩ := hp a
-  obtain ⟨q, hb⟩ := hp b
+  -- Up to BPO5 the code before the transaction is never read.
+  have pre : ∀ a, ∃ k, .glamsterdam ≤ f →
+      d.state.getCode (d.state.getPreStateAccount a).codeHash = .ok k := by
+    intro a
+    by_cases hf : .glamsterdam ≤ f
+    · exact (hp hf a).imp fun _ h _ => h
+    · exact ⟨.empty, fun h => absurd h hf⟩
+  obtain ⟨p, ha⟩ := pre a
+  obtain ⟨q, hb⟩ := pre b
   obtain ⟨m, hm, rfl⟩ := (applyAuthorization_eq_ok_iff_chargeSplit sx rx hw ha).mp hu
   obtain ⟨h1, h2, h3⟩ := delegationsAfter_of_ne (y := y) (z := z) ne.symm hx hc hu hb
   obtain ⟨o, ho, rfl⟩ := (applyAuthorization_eq_ok_iff_chargeSplit sy ry (h1.trans hz) h2).mp hv
@@ -477,17 +502,18 @@ private theorem applyAuthorization_swap {d u v : StateDelegations} (hc : HasCode
 
 /-! ## Moving authorizations through a list -/
 
--- The list `L` stays fixed, so that a prefix can move past a later authorization.
-private def ReorderInvariant (L : List Authorization) (d : StateDelegations) : Prop :=
-  HasCodes d.state ∧ HasPreCodes d.state ∧ (∀ x ∈ L, NoOtherCode d.state x) ∧
+-- The invariant ranges over a fixed list, so it survives as tuples move inside it.
+private def ReorderInvariant (f : Fork) (L : List Authorization) (d : StateDelegations) : Prop :=
+  HasCodes d.state ∧ (.glamsterdam ≤ f → HasPreCodes d.state) ∧
+    (∀ x ∈ L, NoOtherCode d.state x) ∧
     ∀ x ∈ L, ∀ y ∈ L, NoCodeCollision x y
 
 variable {L xs ys p q : List Authorization} {d u v : StateDelegations}
 
-private theorem reorderInvariant_applyAuthorization (g : ReorderInvariant L d) (mem : x ∈ L)
-    (h : applyAuthorization f c d x = .ok u) : ReorderInvariant L u := by
-  refine ⟨hasCodes_applyAuthorization h g.1, hasPreCodes_applyAuthorization h g.2.1, ?_,
-    g.2.2.2⟩
+private theorem reorderInvariant_applyAuthorization (g : ReorderInvariant f L d) (mem : x ∈ L)
+    (h : applyAuthorization f c d x = .ok u) : ReorderInvariant f L u := by
+  refine ⟨hasCodes_applyAuthorization h g.1,
+    fun hf => hasPreCodes_applyAuthorization h (g.2.1 hf), ?_, g.2.2.2⟩
   intro y hy k hk
   rcases getCode_applyAuthorization h (keccak256 (delegationCode y)) with he | ⟨he, hs⟩
   · exact g.2.2.1 y hy k (he ▸ hk)
@@ -495,7 +521,7 @@ private theorem reorderInvariant_applyAuthorization (g : ReorderInvariant L d) (
     cases hk
     exact g.2.2.2 x mem y hy he.symm
 
-private theorem foldlM_move_front (g : ReorderInvariant L d) (hx : x ∈ L) (hp : p ⊆ L)
+private theorem foldlM_move_front (g : ReorderInvariant f L d) (hx : x ∈ L) (hp : p ⊆ L)
     (dis : ∀ y ∈ p, ∀ a, recoverAuthority y = some a → recoverAuthority x ≠ some a)
     (h : (p ++ x :: q).foldlM (applyAuthorization f c) d = .ok v) :
     (x :: (p ++ q)).foldlM (applyAuthorization f c) d = .ok v := by
@@ -515,7 +541,7 @@ private theorem foldlM_move_front (g : ReorderInvariant L d) (hx : x ∈ L) (hp 
     exact ht
 
 -- The first tuple of the new order crosses no earlier tuple of its own authority.
-private theorem foldlM_of_perm (g : ReorderInvariant L d) (sub : ys ⊆ L) (perm : xs.Perm ys)
+private theorem foldlM_of_perm (g : ReorderInvariant f L d) (sub : ys ⊆ L) (perm : xs.Perm ys)
     (order : ∀ a : Address,
       xs.filter (fun t => decide (recoverAuthority t = some a)) =
       ys.filter (fun t => decide (recoverAuthority t = some a)))
@@ -558,11 +584,14 @@ private theorem foldlM_of_perm (g : ReorderInvariant L d) (sub : ys ⊆ L) (perm
 private theorem prepareFirstFrame_of_same_delegations {Meter : Type} [GasMeter Meter]
     {msg : Message f} {s : TransactionState} {sub : Substate} {paid : ExtTreeSet Address}
     {first : FirstFrame f Meter}
+    -- Every result of the old list is a result of the new one.
     (go : ∀ v : Delegations Meter, applyAuthorizations f c s sub.accessedAddresses
         (GasMeter.start msg.gas msg.reservoir) paid xs = .ok v →
       applyAuthorizations f c s sub.accessedAddresses
         (GasMeter.start msg.gas msg.reservoir) paid ys = .ok v)
+    -- The old list prepares the frame.
     (h : prepareFirstFrame c msg s sub xs paid = .ok first) :
+    -- So does the new one.
     prepareFirstFrame c msg s sub ys paid = .ok first := by
   cases ht : msg.target with
   | none =>
@@ -574,16 +603,23 @@ private theorem prepareFirstFrame_of_same_delegations {Meter : Type} [GasMeter M
 
 -- Without a collision, the state and every pair of tuples meet the invariant of the moves.
 private theorem applyAuthorizations_of_perm {s : TransactionState}
+    -- Each code that the state holds is stored under its hash.
     (hashed : ∀ hash code, s.getCode hash = .ok code → keccak256 code = hash)
-    (hc : HasCodes s) (hp : HasPreCodes s) (perm : xs.Perm ys)
+    -- The state holds the code of every account, and from Glamsterdam the code before.
+    (hc : HasCodes s) (hp : .glamsterdam ≤ f → HasPreCodes s)
+    -- The new list holds the same tuples, each as many times.
+    (perm : xs.Perm ys)
+    -- The tuples of each recovered authority come in the same order.
     (order : ∀ a : Address,
       xs.filter (fun t => decide (recoverAuthority t = some a)) =
       ys.filter (fun t => decide (recoverAuthority t = some a)))
+    -- No delegation code collides.
     (nc : ¬ DelegationCodesCollide s xs) {accessed paid : ExtTreeSet Address}
     {meter : StateGasMeter} (v : StateDelegations) :
+    -- The two orders give the same delegations.
     applyAuthorizations f c s accessed meter paid xs = .ok v ↔
       applyAuthorizations f c s accessed meter paid ys = .ok v := by
-  have g : ReorderInvariant xs
+  have g : ReorderInvariant f xs
       { state := s, accessed, refund := 0, meter, paidWrites := paid, delegated := ∅ } := by
     refine ⟨hc, hp, fun t mt k hk => ?_, fun t mt u mu he => ?_⟩
     · exact Classical.byContradiction fun hne =>
@@ -597,10 +633,12 @@ private theorem applyAuthorizations_of_perm {s : TransactionState}
 It holds with the meter of Glamsterdam, unless a delegation code collides under Keccak-256. -/
 theorem prepareFirstFrame_eq_ok_iff_of_perm {fork : Fork} {chainId : Nat} {msg : Message fork}
     {state : TransactionState}
-    -- Each code that the state holds is stored under its Keccak-256 hash.
+    -- Assumed of the state: each code it holds is stored under its Keccak-256 hash.
     (hashed : ∀ hash code, state.getCode hash = .ok code → keccak256 code = hash)
-    -- The state holds the code of every account, now and before the transaction.
-    (hc : HasCodes state) (hp : HasPreCodes state)
+    -- Assumed of it too: it holds the code of every account.
+    (hc : HasCodes state)
+    -- From Glamsterdam, it also holds the code of every account before the transaction.
+    (hp : .glamsterdam ≤ fork → HasPreCodes state)
     -- The two preparations start with the same substate and paid writes.
     (sub : Substate) (paid : ExtTreeSet Address) {xs ys : List Authorization}
     -- The new list holds the same tuples, each as many times.
@@ -611,7 +649,7 @@ theorem prepareFirstFrame_eq_ok_iff_of_perm {fork : Fork} {chainId : Nat} {msg :
       ys.filter (fun t => decide (recoverAuthority t = some a)))
     -- A frame, with its meter.
     (first : FirstFrame fork StateGasMeter) :
-    -- Two delegation codes collide, or the two orders prepare that frame together.
+    -- Two delegation codes collide, or one order prepares that frame exactly when the other does.
     DelegationCodesCollide state xs ∨
       (prepareFirstFrame chainId msg state sub xs paid = .ok first ↔
         prepareFirstFrame chainId msg state sub ys paid = .ok first) := by
@@ -630,10 +668,10 @@ theorem prepareFirstFrame_eq_ok_iff_of_perm_of_lt_glamsterdam {Meter : Type} [Ga
     {fork : Fork} {chainId : Nat} {msg : Message fork} {state : TransactionState}
     -- The fork comes before Glamsterdam.
     (hf : fork < .glamsterdam)
-    -- Each code that the state holds is stored under its Keccak-256 hash.
+    -- Assumed of the state: each code it holds is stored under its Keccak-256 hash.
     (hashed : ∀ hash code, state.getCode hash = .ok code → keccak256 code = hash)
-    -- The state holds the code of every account, now and before the transaction.
-    (hc : HasCodes state) (hp : HasPreCodes state)
+    -- Assumed of it too: it holds the code of every account.
+    (hc : HasCodes state)
     -- The two preparations start with the same substate and paid writes.
     (sub : Substate) (paid : ExtTreeSet Address) {xs ys : List Authorization}
     -- The new list holds the same tuples, each as many times.
@@ -644,13 +682,14 @@ theorem prepareFirstFrame_eq_ok_iff_of_perm_of_lt_glamsterdam {Meter : Type} [Ga
       ys.filter (fun t => decide (recoverAuthority t = some a)))
     -- A frame, with its meter.
     (first : FirstFrame fork Meter) :
-    -- Two delegation codes collide, or the two orders prepare that frame together.
+    -- Two delegation codes collide, or one order prepares that frame exactly when the other does.
     DelegationCodesCollide state xs ∨
       (prepareFirstFrame chainId msg state sub xs paid = .ok first ↔
         prepareFirstFrame chainId msg state sub ys paid = .ok first) := by
   by_cases nc : DelegationCodesCollide state xs
   · exact .inl nc
   refine .inr ?_
+  have hp : .glamsterdam ≤ fork → HasPreCodes state := fun h => absurd h (Nat.not_le_of_lt hf)
   -- The authorizations never read the meter, so they run as with the meter of Glamsterdam.
   let start : Meter := GasMeter.start msg.gas msg.reservoir
   have lift : ∀ auths : List Authorization, applyAuthorizations fork chainId state

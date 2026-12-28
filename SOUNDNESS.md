@@ -3922,12 +3922,13 @@ From Glamsterdam, it also assumes that every charge within the gas left succeeds
 `applyAuthorization_repeat` proves that an authorization applied again, right after it applies without error, changes nothing, at every fork and under every gas meter.
 `foldlM_applyAuthorization_append_cons_cons_self` proves that two equal authorizations next to each other, anywhere in a list, give the result of one.
 
-`prepareFirstFrame_eq_ok_iff_of_perm` (`Execution/Proofs/Transactions/AuthorizationOrder.lean`) proves that a new order of the authorizations prepares the same first frame, with the meter of Glamsterdam.
+`prepareFirstFrame_eq_ok_iff_of_perm` (`Execution/Proofs/Transactions/AuthorizationOrder.lean`) proves that, at every fork, a new order of the authorizations prepares the same first frame, with the meter of Glamsterdam.
 `prepareFirstFrame_eq_ok_iff_of_perm_of_lt_glamsterdam` proves it up to BPO5, with every meter.
 The new order must keep the tuples of each recovered authority in their order.
-Both assume that the state holds every code under its Keccak-256 hash, and the code of every account, now and before the transaction.
+Both assume that the state holds every code under its Keccak-256 hash, and the code of every account.
+From Glamsterdam, the first also assumes the code of every account before the transaction.
 The only exception is `DelegationCodesCollide`: two codes that the list sets, or one and the code that the state holds under its hash, are a Keccak-256 collision.
-`not_delegationCodesCollide_of_eq` shows that this case can fail: tuples that all set one code, which the state holds, give no collision.
+`not_delegationCodesCollide_of_eq` shows that the exception can be ruled out: tuples that all set one code, which the state holds, give no collision.
 
 ### Merkle Patricia Trie
 
