@@ -3928,7 +3928,7 @@ The new order must keep the tuples of each recovered authority in their order.
 Both assume that the state holds every code under its Keccak-256 hash, and the code of every account.
 From Glamsterdam, the first also assumes the code of every account before the transaction.
 The only exception is `DelegationCodesCollide`: two codes that the list sets, or one and the code that the state holds under its hash, are a Keccak-256 collision.
-`not_delegationCodesCollide_of_eq` shows that the exception can be ruled out: tuples that all set one code, which the state holds, give no collision.
+`not_delegationCodesCollide_of_eq` shows that the exception can be ruled out: tuples that all set one code give no collision, if the state holds no other code under its hash.
 
 ### Merkle Patricia Trie
 

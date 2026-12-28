@@ -13,6 +13,8 @@ A new order that keeps the tuples of each authority in their order prepares the 
 
 It assumes that the state holds each code under its hash, and the code of every account.
 
+From Glamsterdam it also assumes the code of every account before the transaction.
+
 The only exception is a Keccak-256 collision of a delegation code.
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
@@ -41,20 +43,19 @@ def DelegationCodesCollide (state : TransactionState) (auths : List Authorizatio
     ∃ code, state.getCode (keccak256 (delegationCode auth)) = .ok code ∧
       IsCollision keccak256 (code, delegationCode auth)
 
-/-- Authorizations that all set one code, which the state holds under its hash, collide nowhere. -/
+/-- Authorizations that all set one code collide nowhere, if the state holds no other code there. -/
 theorem not_delegationCodesCollide_of_eq {state : TransactionState} {auths : List Authorization}
     {code : ByteArray}
     -- Every authorization of the list sets the code `code`.
     (same : ∀ auth ∈ auths, delegationCode auth = code)
-    -- The state holds that code under its hash.
-    (held : state.getCode (keccak256 code) = .ok code) :
+    -- The state holds no other code under its hash.
+    (held : ∀ stored, state.getCode (keccak256 code) = .ok stored → stored = code) :
     -- No authorization of the list gives a collision.
     ¬ DelegationCodesCollide state auths := by
   rintro ⟨auth, mem, ⟨other, mem', distinct, -⟩ | ⟨stored, hstored, distinct, -⟩⟩
   · exact distinct (by rw [same auth mem, same other mem'])
-  · rw [same auth mem, held] at hstored
-    cases hstored
-    exact distinct (same auth mem).symm
+  · rw [same auth mem] at hstored distinct
+    exact distinct (held stored hstored)
 
 /-! ## Maps that two writes leave in either order -/
 
@@ -649,8 +650,9 @@ theorem prepareFirstFrame_eq_ok_iff_of_perm {fork : Fork} {chainId : Nat} {msg :
       ys.filter (fun t => decide (recoverAuthority t = some a)))
     -- A frame, with its meter.
     (first : FirstFrame fork StateGasMeter) :
-    -- Two delegation codes collide, or one order prepares that frame exactly when the other does.
+    -- A delegation code collides with another or with a code of the state.
     DelegationCodesCollide state xs ∨
+      -- Or one order prepares that frame exactly when the other does.
       (prepareFirstFrame chainId msg state sub xs paid = .ok first ↔
         prepareFirstFrame chainId msg state sub ys paid = .ok first) := by
   by_cases nc : DelegationCodesCollide state xs
@@ -682,8 +684,9 @@ theorem prepareFirstFrame_eq_ok_iff_of_perm_of_lt_glamsterdam {Meter : Type} [Ga
       ys.filter (fun t => decide (recoverAuthority t = some a)))
     -- A frame, with its meter.
     (first : FirstFrame fork Meter) :
-    -- Two delegation codes collide, or one order prepares that frame exactly when the other does.
+    -- A delegation code collides with another or with a code of the state.
     DelegationCodesCollide state xs ∨
+      -- Or one order prepares that frame exactly when the other does.
       (prepareFirstFrame chainId msg state sub xs paid = .ok first ↔
         prepareFirstFrame chainId msg state sub ys paid = .ok first) := by
   by_cases nc : DelegationCodesCollide state xs
