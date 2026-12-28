@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, from Tangerine Whistle, a transaction with at most 30,000,000 execution gas runs no frame deeper than 538, and one with at most 60,000,000 none deeper than 582.
   `processTransactionWith_inv_of_gasAtDepth_lt` (new, `Execution/Proofs/Transactions/Depth.lean`) bounds the depth by any `D` at which a frame of `gasAtDepth` holds less than 100 gas.
-  `gasAtDepth_thirtyMillion` and `gasAtDepth_sixtyMillion` (new, same file) give that bound at those depths, and 109 gas one level higher, so the bound gives no smaller depth.
+  `gasAtDepth_thirtyMillion` and `gasAtDepth_sixtyMillion` (new, same file) give that bound at those depths, and a bound of 109 gas one level up, so the bound gives no smaller depth.
   `processTransactionWith_inv_of_tangerineWhistle_depth` (same file) now follows from the new theorem; its statement does not change.
 - In Lean, shortening a successful `eth_feeHistory` request drops the same prefix of blocks from every column in a height-ordered view ([#7499](https://github.com/ethereum/EthLib/pull/7499)).
   Both next-block forecasts stay unchanged, and the reward column stays absent when no percentile is requested.
