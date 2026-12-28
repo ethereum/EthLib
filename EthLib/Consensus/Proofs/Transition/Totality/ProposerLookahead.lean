@@ -85,8 +85,11 @@ theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epo
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
-    -- No effective balance is above the cap of the draw.
-    (capped : ∀ validator ∈ state.validators.data,
+    -- No validator active at the epoch has an effective balance above the cap of the draw.
+    --
+    -- From Gloas the bound skips slashed validators, which the draw drops.
+    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch →
+      (.glamsterdam ≤ fork → validator.slashed = false) →
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- A validator active at the epoch is at the cap, and from Gloas it is not slashed.
     (full : ∃ validator ∈ state.validators.data, isActiveValidator validator epoch ∧
@@ -99,16 +102,28 @@ theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epo
   intro seed _ slot _
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega) epoch
   have lengthLe := length_getActiveValidatorIndices_le state epoch
-  -- Each candidate names a validator of the registry, at most at the cap of the draw.
+  have present : ∀ index ∈ (getActiveValidatorIndices state epoch).toArray,
+      index.toNat < state.validators.data.size := by
+    intro index member
+    obtain ⟨_, read, -⟩ := (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+      (List.mem_toArray.mp member)
+    exact (Array.getElem?_eq_some_iff.mp read).1
+  -- Each candidate names an active validator (unslashed from Gloas), at most at the draw cap.
   have known : ∀ index ∈ proposerCandidates state
       (getActiveValidatorIndices state epoch).toArray, ∃ validator,
       getValidator state index = .ok validator ∧
         validator.effectiveBalance.toNat ≤ drawCap preset fork := by
     intro index member
-    obtain ⟨validator, read, _⟩ := (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+    obtain ⟨validator, read, active⟩ := (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
       (List.mem_toArray.mp (mem_of_mem_proposerCandidates member))
+    have unslashed : .glamsterdam ≤ fork → validator.slashed = false := by
+      intro gloas
+      obtain ⟨other, readOther, slashedFalse⟩ := proposerCandidates_spec gloas present member
+      rw [read] at readOther
+      cases readOther
+      exact slashedFalse
     exact ⟨validator, by unfold getValidator; rw [read],
-      capped validator (Array.mem_of_getElem? read)⟩
+      capped validator (Array.mem_of_getElem? read) active unslashed⟩
   have full : ∃ index ∈ proposerCandidates state
       (getActiveValidatorIndices state epoch).toArray, ∃ validator,
       getValidator state index = .ok validator ∧
