@@ -188,7 +188,9 @@ The second part lists the words that the open messages saved, newest first.
 
 Of a step, it reads only the opcode, the stack, the current account and the kind of its result.
 
-Of the end of a message, it reads only whether the frame failed. -/
+Of the end of a message, it reads only whether the frame failed.
+
+It is meant for the trace of one run, where each end of a message follows the step that sent it. -/
 def transientReplay (entry : U256) (address : Address) (key : Bytes32) :
     List (RunEvent fork Meter) → U256 × List U256
   | [] => (entry, [])
@@ -211,9 +213,9 @@ def transientReplay (entry : U256) (address : Address) (key : Bytes32) :
     | old :: saved => (if child.error.isSome then old else prev.1, saved)
     | [] => prev
 
-/-- The trace of a run that ends with the frame `ended` replays each transient slot.
+/-- A trace, newest event first, of a run that ends with the frame `ended` replays each slot.
 
-The replay of a slot starts from its word in the state `state` that the run is sent from. -/
+The replay of a transient slot starts from its word in the state `state` the run is sent from. -/
 def ReplaysTransientStorage (state : TransactionState) (ended : Evm fork Meter)
     (trace : List (RunEvent fork Meter)) : Prop :=
   ∀ address key,
