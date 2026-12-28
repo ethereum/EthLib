@@ -132,10 +132,10 @@ private theorem suffix_filter_feeHistoryWindow (last : BlockRecord) (count : Nat
         Bool.false_eq_true, ↓reduceIte]
       exact congrArg (List.cons x) eq
 
-/-- In a valid view, canonical then pending records are in non-decreasing block-number order. -/
+/-- In a valid view, canonical then pending records have strictly increasing block numbers. -/
 theorem Valid.pairwise_number {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) :
     (v.canonical ++ v.pending.toList).Pairwise
-      fun a b => a.block.header.number ≤ b.block.header.number := by
+      fun a b => a.block.header.number < b.block.header.number := by
   have hpos : 0 < v.canonical.length := List.length_pos_iff.mpr v.nonempty
   have headNum : v.head.block.header.number =
       v.lowest.block.header.number + (v.canonical.length - 1) := by
@@ -186,7 +186,11 @@ theorem feeHistoryBlocks_of_le {v : ChainView} {last : BlockRecord} {small large
     simp [lo, hi]
   · simp [lo]
 
-/-- Shortening a successful fee-history request drops the same prefix from every column. -/
+/-- Shortening a successful fee-history request drops the same prefix from every column.
+
+The view must list its blocks in non-decreasing number order.
+
+The rewards stay absent with no percentile, and the oldest block moves past the dropped blocks. -/
 theorem feeHistory_of_le {v : ChainView} {newest : BlockParam} {ps : List Percentile}
     -- Take the shorter and longer counts, the resolved newest block, and the longer answer.
     {small large : Nat} {last : BlockRecord} {history : FeeHistory}
