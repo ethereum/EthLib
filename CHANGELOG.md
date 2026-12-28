@@ -13,8 +13,7 @@ Not yet released.
   When the base block resolves and has an active fork, both `simulateBlocks` and `simulate` keep their reply exactly when the plan exceeds `maxBlocks` or the two order checks give the same result.
   `explicitGapRequests` (new, `Execution/Proofs/Rpc/SimulateGaps.lean`) builds the rewritten requests, and `expandBlocks_planBlocks_explicitGapRequests`, `simulateBlocks_explicitGapRequests_iff` and `simulate_explicitGapRequests_iff` (all new, same file) state these properties.
   `length_expandBlocks` (new, `Execution/Proofs/Rpc/Simulate.lean`) counts one number and time per block of a plan, gap blocks included.
-  Both `simulateBlocks` and `simulate` return the same result exactly when `maxBlocks` masks both plans or their order checks agree.
-  `explicitGapRequests`, `count_planBlocks_explicitGapRequests`, `expandBlocks_planBlocks_explicitGapRequests`, `checkOrder_planBlocks_explicitGapRequests_iff`, `simulateBlocks_explicitGapRequests_iff` and `simulate_explicitGapRequests_iff` (all new, `Execution/Proofs/Rpc/SimulateGaps.lean`) state these properties.
+
 - In Lean, from Tangerine Whistle, a run of a transaction keeps an invariant needed only up to any depth at which the gas bound of a frame is below 100; with at most 30,000,000 execution gas that depth can be 538, and with 60,000,000 it can be 582 ([#7498](https://github.com/ethereum/EthLib/pull/7498)).
   `processTransactionWith_inv_of_gasAtDepth_lt` (new, `Execution/Proofs/Transactions/Depth.lean`) states it for any such depth `D`.
   `gasAtDepth_thirtyMillion_lt` and `gasAtDepth_sixtyMillion_lt` (new, same file) show that the bound is below 100 at depths 538 and 582.
