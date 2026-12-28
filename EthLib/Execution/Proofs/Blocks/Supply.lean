@@ -151,17 +151,24 @@ theorem stateTransition_supply_of_glamsterdam {chain : BlockChain}
 
 /-- A block that passes the transition meets its output checks on the body of its supply bound. -/
 private theorem stateTransition_supply_le_outputChecks {chain : BlockChain}
+    -- The block, the seal flag, and the state after the block.
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The block passes its transition, with the state `post` after it.
     (h : stateTransition chain block checkSeal = .ok post) :
+    -- There are hashes of recent blocks, an output of the body and roots.
     ∃ hashes output roots,
+      -- The body gives that output, from the state before the block.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         { preState := chain.state
           accountWrites := ∅
           storageWrites := ∅
           codeWrites := ∅
           storageClears := ∅ } = .ok output ∧
+      -- The chain gives those hashes of its recent blocks.
       recentHashes chain.recent = .ok hashes ∧
+      -- The output passes the checks against the header.
       firstFailure (outputChecks block.header output roots) = .ok () ∧
+      -- The supply after plus the fees of that body is at most before plus the created ether.
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
           output.toBodyOutput ≤ chain.state.supply + createdWei block := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
@@ -211,6 +218,8 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
 /-- From Dencun, a block lowers the supply by at least its blob fee, and adds the ether it creates.
 
 The blob fee is its blob gas used at its base fee per blob gas, by [EIP-4844][e4844].
+
+Unlike the bound on the fees that the header states, this holds from Glamsterdam too.
 
 The block must pass the transition. -/
 theorem stateTransition_supply_add_blobFee_le {chain : BlockChain}

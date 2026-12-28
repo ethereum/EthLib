@@ -170,7 +170,7 @@ theorem checkHeaderWithoutSeal_of_addBlock {fork parentFork : Fork} {chain : Blo
   exact ⟨hFork, hc⟩
 
 /-- Along blocks that follow each other on a chain, the configuration stays the same. -/
-private theorem config_eq_of_next {forks : Nat → Fork}
+theorem config_eq_of_next {forks : Nat → Fork}
     {blocks : (i : Nat) → Block (forks i) Transactions.Transaction}
     {chains : Nat → BlockChain} {posts : Nat → State.State} {k : Nat}
     (next : ∀ i < k, chains (i + 1) = (chains i).addBlock (blocks i) (posts i)) :

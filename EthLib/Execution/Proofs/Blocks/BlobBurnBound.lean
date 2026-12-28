@@ -7,19 +7,9 @@ public import EthLib.Execution.Proofs.Blocks.Supply
 /-!
 # Proofs: the blob fees burned along a run of blocks bound its excess blob gas
 
-Along blocks from Dencun that pass their transitions, the supply pays for every blob fee.
+From Dencun, the excess of a block is at most `45.02 * F` plus its past blob fees / 100 ETH.
 
-Those fees bound the excess blob gas of a block, whatever the number of blocks before it.
-
-With `F` the update fraction of the block, its excess is at most `45.02 * F` plus the fees over
-100 ETH.
-
-So an excess of `46 * F` needs about `98 * F` ETH of past blob fees, over 300M ETH on mainnet.
-
-Below that budget the blob base fee stays below `e^46` wei, about 95 ETH per unit of blob gas.
-
-The fee is `fake_exponential` of [EIP-4844][e4844] §Gas accounting, the excess follows
-[EIP-7918][e7918], and the blob schedules [EIP-7892][e7892].
+Sources: [EIP-4844][e4844] (fee), [EIP-7918][e7918] (excess), [EIP-7892][e7892] (schedules).
 
 [e4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
 [e7918]: https://eips.ethereum.org/EIPS/eip-7918#functions
@@ -39,7 +29,10 @@ open EthLib.Execution.Fees.BlobBaseFee
 
 The fraction and the max do not fall, and the max is at most twice the target.
 
-One block then adds at most half its blob gas, and at most an eighth of the fraction. -/
+Also, `8 * GAS_PER_BLOB * (max - target)` is at most the fraction.
+
+So a child adds at most half the blob gas used of its parent, and at most an eighth of its fraction.
+-/
 def BlobScheduleStep (prev next : BlobSchedule) : Prop :=
   prev.baseFeeUpdateFraction ≤ next.baseFeeUpdateFraction ∧ prev.max.toNat ≤ next.max.toNat ∧
     next.max.toNat ≤ 2 * next.target.toNat ∧
@@ -346,7 +339,9 @@ theorem excessBlobGas_le_of_blobBurn {forks : Nat → Fork}
 
 /-- Along blocks from Dencun, a supply budget keeps the excess of block `k` below `46 * F`.
 
-`F` is the update fraction of block `k`; at that excess the blob base fee is about 95 ETH. -/
+`F` is the update fraction of block `k`.
+
+At `46 * F`, the fee would be about `e^46` wei, or 95 ETH per unit of blob gas. -/
 theorem excessBlobGas_lt_of_supply_budget {forks : Nat → Fork}
     -- Every block is from Dencun.
     (dencun : ∀ i, .dencun ≤ forks i)
@@ -368,6 +363,8 @@ theorem excessBlobGas_lt_of_supply_budget {forks : Nat → Fork}
       (chainBlobSchedule (chains (i + 1)).config (forks (i + 1)) (blocks (i + 1)).header.number
         (blocks (i + 1)).header.timestamp.toNat (dencun (i + 1))))
     -- The first supply plus the created ether is below the supply at `k` plus `98 * F` ETH.
+    --
+    -- That is over 300M ETH on every mainnet blob schedule.
     --
     -- The consensus layer sets the withdrawals, so this is an assumption, met by any real supply.
     (budget : (chains 0).state.supply + ((List.range k).map fun i => createdWei (blocks i)).sum <
