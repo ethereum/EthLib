@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on mainnet at BPO1 and BPO2 activation, the parent blob fee forecast bounds the next canonical block blob gas price ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
+  `ChainView.Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo` (new, `Execution/Proofs/Rpc/Fees.lean`) proves this when parent blob gas used fits the forecast schedule limit.
 - In Lean, from Electra, each distinct attestation data value costs one entry in a block's attestation list ([#7539](https://github.com/ethereum/EthLib/pull/7539)).
   `exists_coversPool_iff` (new, `Consensus/Proofs/VotePacking.lean`) gives the exact capacity test for a pool of delivered aggregates with at most one aggregate per committee and data value.
   Each aggregate must name one committee that the state can read and have one bit per seat.
