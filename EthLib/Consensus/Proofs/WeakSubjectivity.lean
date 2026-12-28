@@ -21,9 +21,9 @@ On mainnet, the period is at most 3558 epochs in Electra and Fulu.
 
 From Gloas, it is at most 1658 epochs.
 
-From `2^23` ether of total active balance, the Electra and Fulu period is at least 3532 epochs.
+On mainnet, from `2^23` ether, the Electra and Fulu period is at least 3532 epochs.
 
-From Gloas, from `2^22` ether, it is at least 1348 epochs.
+On mainnet, from Gloas and from `2^22` ether, it is at least 1348 epochs.
 
 The Phase 0 weak subjectivity guide sets the decay, §Configs.
 
@@ -1058,7 +1058,9 @@ The Gloas beacon chain specification sets the quotients, §Configs, Validator cy
 
 The Electra beacon chain specification sets the floor of 128 ether, §Configs, Validator cycle.
 
-The Gloas weak subjectivity guide, §Calculating the Weak Subjectivity Period, lists 1348 epochs.
+The Gloas weak subjectivity guide lists 1348 epochs at `2^22` and `2^23` ether.
+
+Its table is in §Weak Subjectivity Period, Calculating the Weak Subjectivity Period.
 
 The Phase 0 beacon chain specification sets the withdrawability delay, §Configs, Time parameters.
 
