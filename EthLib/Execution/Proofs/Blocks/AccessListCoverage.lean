@@ -354,6 +354,27 @@ theorem namesKey_build {b : AccessListBuilder} {address : Address} {key : Bytes3
       ⟨Std.ExtTreeSet.mem_toList.mpr hread, ?_⟩, rfl⟩)
     simpa using hempty
 
+/-- Building the list preserves exactly the keys of each account. -/
+theorem namesKey_build_iff (b : AccessListBuilder) (a : Address) (k : Bytes32) :
+    BlockAccessList.NamesKey b.build a k ↔ b.NamesKey a k := by
+  refine ⟨?_, namesKey_build⟩
+  rintro ⟨row, mem, rfl, hk⟩
+  obtain ⟨x, r, hr, rfl⟩ := mem_build_iff.mp mem
+  refine ⟨r, hr, ?_⟩
+  -- The two filters keep nonempty changes and reads without changes.
+  simp only [AccountRecord.toChanges] at hk
+  rcases hk with changed | read
+  · obtain ⟨slot, hs, eq⟩ := List.mem_map.mp changed
+    obtain ⟨⟨key, values⟩, hv, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp hs)
+    cases U256.fromBeBytes_injective eq
+    obtain ⟨mem, ne⟩ := List.mem_filter.mp hv
+    have lookup := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp mem
+    left
+    simpa [Std.ExtTreeMap.getD_eq_getD_getElem?, lookup] using ne
+  · obtain ⟨key, h, eq⟩ := List.mem_map.mp (List.mem_mergeSort.mp read)
+    cases U256.fromBeBytes_injective eq
+    exact Or.inr (Std.ExtTreeSet.mem_toList.mp (List.mem_filter.mp h).1)
+
 /-- The list of a builder that covers a call covers the call. -/
 theorem Covers.build {b : AccessListBuilder} {tx : TransactionState} (h : b.Covers tx) :
     BlockAccessList.Covers b.build tx :=

@@ -4045,7 +4045,7 @@ They leave open two kinds of accounts that hold no contract.
 A creation can land on an account with nonce 0, and its code can then send the ether away.
 From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
 
-### Accounts in the block access list
+### Accounts and storage keys in the block access list
 
 From Glamsterdam until Hegotá, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
 `stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
@@ -4076,6 +4076,17 @@ The calls are the system calls at the start, the transactions, the withdrawals a
 So a block without transactions names its fee recipient only when another call accesses it (EIP-7928, Balance).
 The theorem trusts the reads and writes that the state of each call records.
 It does not show which accounts a given contract or transaction reads, such as the address that sends the system calls.
+
+From Glamsterdam, the built list names a storage key at an address exactly when a call of the body records a read or write of that key there.
+`ApplyBodyRun.namesKey_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) starts with a fresh builder and covers ordinary and frame transactions together from Hegotá.
+`ApplyBodyRun.AccessedKey` (same file) takes the final records of the two initial system calls, the transactions, the withdrawals and the calls to the request contracts.
+Each transaction passes its inclusion check and runs after the preceding transactions.
+Each request call runs after the preceding requests.
+
+A write counts as a read if it leaves the slot at its value from the start of the current block access index.
+A key with a recorded change appears among the changes even if a call also read it.
+A paid read in a reverted frame counts if the transaction's final state records it.
+The theorem does not show that the state tracker records every access of the EVM.
 
 ### The authorizations of EIP-7702
 
