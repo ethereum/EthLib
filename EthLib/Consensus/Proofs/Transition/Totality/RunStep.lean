@@ -727,14 +727,24 @@ theorem UpgradeReady.of_run
 
 /-- The bounds at the start of a run on mainnet, from a given epoch. -/
 def RunStart.mainnet (startEpoch : Nat) : RunStart :=
-  -- The balances plus the pending deposits are at most 36 million ETH.
+  -- The balances plus the pending deposits are at most 53 million ETH.
   --
-  -- The effective balances are at most as much.
+  -- That is near the most at which the run of `2.25 * 10^6` epochs still fits the budget.
+  --
+  -- The bound on the effective balances stays at 36 million ETH.
+  --
+  -- That leaves room in the budget for the validators that blocks add.
+  --
+  -- The bounds also accept effective balances up to 4/3 of the supply bound.
+  --
+  -- That is about 70.7 million ETH.
   --
   -- The registry load is at most `2^22`.
   --
-  -- Every score is zero.
-  { supply := 36 * 10 ^ 15, effective := 36 * 10 ^ 15, load := 2 ^ 22, scores := 0,
+  -- A score is at most `2^12`, which 1024 epochs of leak reach at the score bias of 4.
+  --
+  -- The 4: Altair beacon chain specification, §Configs, Inactivity penalties.
+  { supply := 53 * 10 ^ 15, effective := 36 * 10 ^ 15, load := 2 ^ 22, scores := 2 ^ 12,
     -- The end of the exit queue is at most `2^20` epochs past the given epoch.
     --
     -- So is every exit epoch that is set.
@@ -746,7 +756,7 @@ def RunStart.mainnet (startEpoch : Nat) : RunStart :=
     -- The carried exit churn and the slashed balances are each at most 36 million ETH.
     exitChurn := 36 * 10 ^ 15, slashed := 36 * 10 ^ 15 }
 
-/-- On mainnet the conditions hold for a supply of 36 million ETH and a budget of `2^57` Gwei.
+/-- On mainnet the conditions hold for a supply of 53 million ETH and a budget of `2^57` Gwei.
 
 The run crosses `2.25 * 10^6` epochs, from any epoch up to `2^40`. -/
 theorem runConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 40) :

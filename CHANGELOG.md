@@ -15,6 +15,11 @@ Not yet released.
   It composes `p256Verify_callData_eq_ok_valid_iff` with `verify_eq_verify_ecdsaScheme`, in a file of its own so that the other proofs of the precompile do not import the oracle and probability stack.
   No existing statement changes.
 
+- In Lean, `ChainView.ethCall_invalidParams_iff` (new, `Execution/Proofs/Rpc/Call.lean`) gives exactly when EthLib answers `eth_call` with `-32602` after reading the request ([#7497](https://github.com/ethereum/EthLib/pull/7497)).
+  The block must resolve, both blob checks must pass and the request must fail conversion to a transaction.
+  The theorem lists the fields and numbers that cause that failure.
+  `SOUNDNESS.md` also corrects the nonce rule: the call ignores the request nonce, but preparation rejects a sender whose nonce is `2^64 - 1`.
+
 - In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits and the requested slots, every entry but the last is a kept payload, and no kept payload lies between two consecutive entries ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
   `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no kept payload between two consecutive entries has the bid hash of the earlier one.
   `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (new, same file) gives the direction that passes without this hypothesis.
@@ -8248,6 +8253,25 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
+  For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
+  Migration: pass `fun validator member _ => capped validator member` for a bound over the whole registry, with one more `_` for `ProposersDrawEnd.of_atCap`.
+
+- In Lean, the mainnet limits of the theorems on slots and on chains of blocks are wider, since mainnet passed the old ones ([#7496](https://github.com/ethereum/EthLib/pull/7496)).
+  The blocks of slots 12557229 and 13677461 passed the old limit on slashings, and the finalized state of slot 15943680 held 44.9 million ETH, more than either theorem covered.
+  `RunStart.mainnet` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) allows 53 million ETH in balances and pending deposits, where it allowed 36 million, and inactivity scores up to `2^12`, where it allowed only zero.
+  `BlockLimits.mainnet` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) allows a block to deposit 200,000 ETH, where it allowed 10,000, and a `blockSlashingCount` of 131,088, where it allowed 1,024.
+  `BlockStep.mainnet` (same file) allows the chain to deposit 8 million ETH, where it allowed a million, with a larger reserve and larger whistle and slashed bounds.
+  `processSlotsAcross_exists_ok_mainnet` still covers 2,250,000 epochs and `processSlotsAcross_exists_ok_of_chain_mainnet` still covers 6,500, with the same hypotheses.
+  The facts that they return name the new, larger bounds, and a proof that unfolds one of the three definitions must use the new numbers.
+  So do `runHolds_altairWitnessState` and `processSlotsAcross_exists_ok_altairWitnessState` (`Consensus/Proofs/Transition/Totality/AltairWitness.lean`).
+  `idealAttestationRewards_ok_mainnet`, `Run.Honest.advanceSlotAcross_exists_ok_mainnet` and its form `…_of_noExitAtBoundary`, `processSlotsAcross_exists_ok_emptyGenesisState` and `processSlotsAcross_exists_ok_of_chain_altairWitnessState` keep their text and take the wider bounds.
+  `blockSlashingCount_le_mainnet` (new, same file) proves the limit on slashings for every mainnet block body, at any fork.
+  It follows from `blockSlashingCount_le` (new, `Consensus/Proofs/Transition/Totality/SlashedBlock.lean`), the same bound from the limits of any preset.
+  `BlockBounded.mainnet` (same file) no longer takes `slashings`, and its `deposits` reads `2 * 10^14` Gwei, where it read `10^13`.
+  To migrate, replace `BlockBounded.mainnet before deposits slashings` by `BlockBounded.mainnet before (deposits.trans (by decide))`.
+  `Preset.horizon_mainnet` (`Consensus/Proofs/Transition/Totality/Horizon.lean`) states the horizon from scores of `2^12`, where it stated it from zero.
 
 - In Lean, the call invariant of fast confirmation no longer assumes that early justified checkpoints read the call's source checkpoint ([#7477](https://github.com/ethereum/EthLib/pull/7477), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `MemberObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) drops `EarlyJustifiedReadsSource`, so each theorem that takes `CallObligations` assumes less.

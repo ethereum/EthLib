@@ -573,6 +573,28 @@ def blockSlashingCount (body : BeaconBlockBody preset fork) : Nat :=
     (body.attesterSlashings.data.toList.map fun slashing =>
       slashing.attestation1.attestingIndices.data.size).sum
 
+/-- The slashings of a body name at most the proposer slashings and signers that its types allow.
+
+That is the limit on proposer slashings, plus that on attester slashings times signers. -/
+theorem blockSlashingCount_le (body : BeaconBlockBody preset fork) :
+    blockSlashingCount body ≤ preset.MAX_PROPOSER_SLASHINGS.toNat +
+      (parameters preset fork).MAX_ATTESTER_SLASHINGS.toNat * maxAttesters preset fork := by
+  have proposers := body.proposerSlashings.size_le_limit
+  have attesters := body.attesterSlashings.size_le_limit
+  -- Each attester slashing names at most the limit of signers.
+  have names : (body.attesterSlashings.data.toList.map fun slashing =>
+      slashing.attestation1.attestingIndices.data.size).sum ≤
+        body.attesterSlashings.data.size * maxAttesters preset fork := by
+    have summed := List.sum_le_length_nsmul (body.attesterSlashings.data.toList.map fun slashing =>
+      slashing.attestation1.attestingIndices.data.size) (maxAttesters preset fork) (by
+        intro size member
+        obtain ⟨slashing, -, rfl⟩ := List.mem_map.mp member
+        exact slashing.attestation1.attestingIndices.size_le_limit)
+    simpa using summed
+  have total := names.trans (Nat.mul_le_mul_right _ attesters)
+  unfold blockSlashingCount
+  omega
+
 /-! ## The slashed balances against a count of the validators named -/
 
 section Counted

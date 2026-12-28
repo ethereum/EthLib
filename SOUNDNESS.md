@@ -11984,12 +11984,17 @@ The method specifies no error code for these rejections.
 EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1474.md#error-codes), as the fixtures expect.
 The blob checks run before the checks of the kind.
 So a request that fails one gets `-32000` even if its fields also conflict or it lacks a recipient.
-If both blob checks pass, conflicting fields, a kind 3 or 4 request without a recipient, a foreign chain or an oversized number give `-32602`.
-The conversion checks of `exists_toTransaction_eq_ok_iff` cover these causes, but no public theorem gives their `-32602` answer for a whole call.
-An inactive field is then rejected with `-32000`, after the checks of the kind and of the priority fee.
+`ethCall_invalidParams_iff` gives every case in which `ethCall` returns `-32602` after the node has read the request.
+The block must resolve and both blob checks must pass.
+Then the code means that fields conflict, a request of kind 3 or 4 lacks a recipient, the chain ID differs or a number does not fit in 256 bits.
+The numbers include the default gas limit and, when the request names a fee, the default fee cap: the base fee plus the priority fee.
+These codes describe EthLib's choice, since the method does not specify them for these errors.
+Once conversion succeeds, an inactive field is rejected with `-32000`, after the checks of the kind and of the priority fee.
 
 The gas limit must cover the intrinsic gas and, from Pectra, the floor of EIP-7623.
-The checks of the blobs, of the authorization list and of a sender with code do not run, and neither the nonce of the request nor that of the sender is checked.
+The transaction checks of the blobs, of the authorization list and of a sender with code do not run.
+The call ignores the nonce of the request.
+The sender's nonce after the block must be below `2^64 - 1` for the call to prepare (`prepareCall_nonce_lt`).
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
 The hashes that BLOCKHASH reads are those of the ancestors of the block.
 The view holds them on or off the canonical chain, or as headers of its history.
@@ -15149,7 +15154,7 @@ The source is debited before the target is credited, so the budget also covers e
 From Altair, the sync committee update succeeds (`processSyncCommitteeUpdates_ok`) under the assumptions of `SyncDrawable`, asked only when the next epoch starts a period.
 The draw of the committee must end at the seed of the next epoch (`SyncDrawEnds`).
 That is an assumption, not a bound that an epoch keeps.
-`SyncDrawEnds.of_atCap` meets it with one validator active in the next epoch at the largest effective balance of the draw (`drawCap`), and no validator above it.
+`SyncDrawEnds.of_atCap` meets it with one validator active in the next epoch at the largest effective balance of the draw (`drawCap`), and no validator active in that epoch above it.
 Before Electra that balance is 32 ETH, and from Electra it is the cap of a compounding validator, 2048 ETH.
 Such a validator may never join, or may exit.
 The draw accepts it on every pass over the candidates, so the committee fills within as many passes as members.
@@ -15826,20 +15831,21 @@ These theorems take the same positive quorum and at least two slots in an epoch,
 The advance applies no block, so the theorem covers a run of empty slots, with the upgrades on the way.
 The horizon is a number of epochs that the conditions of the run fix (`RunConditions`).
 It is at most the epochs in which the inactivity scores, which grow by the score bias, still fit with the largest cap (`Preset.horizon`).
-On mainnet, from scores of zero, that is 2251799 epochs, about 27 years, and the mainnet corollary uses `2.25 * 10^6`.
+On mainnet, from scores of at most `2^12`, that is 2250775 epochs, about 27 years, and the mainnet corollary uses `2.25 * 10^6`.
 The state at the start must keep the facts of a run (`RunHolds`).
 They are the invariant of the state transition, the shape of the state and the bounds of the start.
 They also include `JustifiedEarly`, and before Altair the facts that a block checked on each pending attestation.
-The run also takes three hypotheses on the states it reaches, which no bound gives.
+The run also takes four hypotheses on the states it reaches, which no bound gives.
 `SignersEarly`: in the first two epochs of the run, the signers of the previous epoch hold at most the active balance; a validator that signed and exits at the epoch boundary can break it, and from the third epoch no one has signed.
 `DrawsEnd`: each draw of a sync committee, of the proposers and of a payload committee ends, at the state it reads and under the bounds that the run proves there.
+`StatesSized`: each state from Gloas has a root, since the lists that Gloas makes progressive have no limit.
 `EpochLimitBeforeAltair`: a run that starts before Altair ends by an epoch at which the inactivity penalty fits, at least `9 * 10^6` on mainnet.
 `DrawsAtCap.drawsEnd` (`Proofs/Transition/Totality/RunHypotheses.lean`) meets `DrawsEnd` with `DrawsAtCap` and `DrawFits` at every fork, state by state: each draw meets a validator at the cap of its fork.
 From Electra, that form holds only for short runs.
 A run of empty slots finalizes nothing, so once finality is more than four epochs behind, every validator leaks.
 A validator stays at the cap of the draw only while its balance is at most 0.25 ETH below the cap.
 From a balance of 2048 ETH and a score of zero, the inactivity penalties alone take it below within 64 epochs of leak.
-Even a balance of 36 million ETH falls below within about `7.7 * 10^5` epochs.
+Even a balance of 53 million ETH, the mainnet limit on the supply at the start, falls below within about `9.3 * 10^5` epochs.
 Before Electra the cap is 32 ETH, so a balance far above it can keep the effective balance at the cap past the horizon; from Electra the cap is 2048 ETH and the leak exhausts any balance within the supply bound.
 So from Electra the runs that meet `DrawsAtCap` are far shorter than the horizon.
 `DrawsEnd` needs no validator at the cap: a draw accepts any balance at most the cap with probability at least `2^-b`, where a draw reads `b` bits, 8 before Electra and 16 from Electra.
@@ -15892,7 +15898,7 @@ What a block spends moves from the allowance into the start of the bounds (`RunS
 The conditions read the start raised by the whole allowance (`RunStart.chainTop`), so they hold at every block of the chain.
 The reserve covers the deposits and the load of one more block within the limits (`BlockStep.reserve`), and the whistle and slashed bounds cover its slashings.
 So a slashing in any such block succeeds when the penalty quotient is positive (`slashValidator_total_of_block`).
-On mainnet the allowance is a million ETH of deposits and a load rise of `2^24`.
+On mainnet the allowance is 8 million ETH of deposits and a load rise of `2^24`.
 The load of `2^14` a block stopped the corollary at 123 epochs; charged over the chain, it does not bind.
 The slashings need no allowance: the chain derives a bound on them from the supply potential (`supplyPotential`).
 It counts each validator that can still be slashed at the larger of its balance and its effective balance, and each slashed one through the slashings until its entry resets.
@@ -15902,15 +15908,34 @@ A whistleblower reward is at most the slashed effective balance over 512, so `51
 The potential without the slashed balances, plus T, stays within the supply bound so far, twice the budget and W.
 One budget covers the effective balances when the chain starts, the other what the upgrade to Electra queues.
 So `511 W` and `T - W` are at most the top of the potential over the chain (`RunStart.potentialTop`), and `BlockStep.Covers` asks the whistle and slashed bounds of the step to cover them, plus the slashings of one block.
-On mainnet that top is about 345 million ETH over 6,500 epochs, the whistle bound 778,000 ETH and the slashed bound 400 million ETH.
+On mainnet that top is about 369 million ETH over 6,500 epochs, the whistle bound 1,247,000 ETH and the slashed bound 640 million ETH.
 A block raises the effective balances by at most the Gwei of its deposits and deposit requests (`processBlock_effectiveBalanceSum_le_deposits`), and the supply bound counts those in full.
 So the hysteresis ratio needs no supply step for new validators, and the mainnet step charges a block 1 ETH, for its sync rewards.
 On mainnet each epoch charges about 62 ETH: 6 ETH of attestation rewards, 32 blocks of 1 ETH and about 24 ETH of issuance.
-The departures add 19 million ETH once, for a registry load of 37,781,504 at the top, and the cap of one block 70,315 ETH.
-At 6,500 epochs the supply bound at the top of the chain is about 57.1 million ETH, 57.3 million with the issuance, and the supply ratio uses about 53% of its room.
+The attestation rewards of validators that leave add at most 19 million ETH once, for a registry load of 37,781,504 at the top, and the cap of one block 70,315 ETH.
+At 6,500 epochs the supply bound at the top of the chain is about 81.8 million ETH, 81.9 million with the issuance, and the supply ratio uses about 76% of its room.
 The binding condition is now `effectiveStart`: with 16 joins of 32 ETH a block, the effective balances stay within the budget up to 6,597 epochs.
+The proof allows those joins at every fork, although from Fulu a block body must carry no such deposit.
 The corollary covers 6,500 epochs, and any number of slashings.
-From Electra one attester slashing may name `2048 * 64` validators; the limit of `2^10` names a block is only for the room within one block, and is far below what the protocol allows.
+The mainnet start allows 53 million ETH in balances and pending deposits, scores up to `2^12` and a registry load of `2^22` (`RunStart.mainnet`).
+Its `effective` field is 36 million ETH, but the effective balances may be higher.
+`RunBounded.effective` also accepts 4/3 of the supply bound, which is about 70.7 million ETH at the start.
+A block may deposit 200,000 ETH (`BlockLimits.mainnet`), and the chain 8 million ETH.
+The finalized mainnet state of slot 15943680, of root `0xfc804759f7a758efceb4282d6c10d6d85332dbb331f9ffd3b0d05af274773f46`, is within these bounds; its other facts were not checked.
+It held 44,876,845 ETH in balances and pending deposits, 44,617,527 ETH of effective balances and 2,427,732 validators and pending deposits, and its largest score was 20.
+No protocol rule implies these limits on ETH, so a chain can pass them; the corollary then says nothing about it.
+The run of empty slots reads the same start, and 53 million ETH is near the most at which its `2.25 * 10^6` epochs fit: about 420,000 ETH of room remain.
+The corollary holds at every fork for blocks within `BlockLimits.mainnet`.
+It also assumes that each block is accepted, and that the signers of an epoch hold at most the active stake; from Altair it asks this for each participation flag.
+After the last block, it assumes that the draws of the sync committee, the proposers and the payload committee end, and that states from Gloas have a root.
+If the last block is before Altair, the slots after it must end within `EpochLimitBeforeAltair`.
+Two of the limits are assumptions that the body types do not give: the Gwei of the deposits, and from Gloas the load.
+The load counts the legacy deposits (twice from Electra), the deposit requests and the consolidation requests.
+The allowances of the whole chain, 8 million ETH and a load of `2^24`, are assumptions too.
+The body types give the limit on the slashings at every fork (`blockSlashingCount_le_mainnet`), and before Gloas the other limits on a block (`blockLimits_mainnet_of_body`).
+The limit on the slashings counts the proposer slashings and the signers of the first attestation of each attester slashing (`blockSlashingCount`).
+At 131,088 it is the most that a body holds: from Electra at most one attester slashing of `2048 * 64` signers, and 16 proposer slashings.
+Mainnet comes near a quarter of it: the attester slashing of slot 12557229 has 32,895 signers in its first attestation, although it slashed at most two of them.
 Blocks carry attestations, so the chain takes `SignersAtEnds` in place of `SignersEarly`.
 The signers then hold at most the active balance at the end of every epoch, not only the first two.
 The theorem also assumes a positive inclusion delay, a positive withdrawal delay, and an increment at most the activation balance; mainnet meets all three.
