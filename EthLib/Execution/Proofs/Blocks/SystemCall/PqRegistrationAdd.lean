@@ -159,7 +159,7 @@ theorem appendedFrame_of_stored {child last : Evm .hegota Nat} {sub : Substate}
       post 2 = read 2 ∧ (post 3).toNat = (read 3).toNat + 1 ∧
       r.record post (read 3) = requestLog m.caller (m.calldata.extract 0 r.inputSize) := by
     rcases kind with rfl | rfl
-    · exact validator_after_add _ _ _ h.length h.fits
+    · exact validator_after_add _ _ _ (by rw [h.length]; decide) h.fits
     · exact builder_after_add _ _ _ h.length h.fits
   dsimp only at record
   refine ⟨clean, out, slots, ?_, ?_, ?_, ?_, ?_⟩
@@ -222,12 +222,14 @@ private theorem result_of_response
 theorem validator_reverts_of_zero_prefix (h : PaidCall validator m s paid)
     (zero : m.calldata.extract 48 80 = wordBytes 0) : RolledBack m s ss := by
   have dispatch := validator_zero_prefix (substate := paidSubstate m ss) (gas := m.gas)
-    h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
-    ((word_zero_iff_prefix_zero h.length).mpr zero) (Nat.le_trans (by decide) h.gas)
+    h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
+    ((word_zero_iff_prefix_zero (by rw [h.length]; decide)).mpr zero)
+    (Nat.le_trans (by decide) h.gas)
   obtain ⟨last, ran, err, out, _, logs⟩ :=
     dispatch.runFrame (runChild := processRunner .hegota m.gas)
       (at_startFrame h.code paid (paidSubstate m ss)) (Nat.le_refl _)
-  exact rolledBack_of_revert (h.result (h.plain (.inl rfl)) (h.pre (.inl rfl)) ran) err out logs
+  exact rolledBack_of_revert
+    (h.result h.nonzero (h.plain (.inl rfl)) (h.pre (.inl rfl)) ran) err out logs
 
 /-- The validator code checks the proof before appending the record. -/
 theorem validator_checks_proof
@@ -243,8 +245,8 @@ theorem validator_checks_proof
     ChecksProof validator m s paid ss verifier := by
   have start := at_startFrame h.code paid (paidSubstate m ss)
   obtain ⟨entry, steps, g, sub, hat, cost, le, logs⟩ :=
-    validator_dispatch h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
-      (mt (word_zero_iff_prefix_zero h.length).mp nonzero)
+    validator_dispatch h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
+      (mt (word_zero_iff_prefix_zero (by rw [h.length]; decide)).mp nonzero)
       (Nat.le_trans (by decide) h.gas) _ start
   obtain ⟨ready, prep, hr⟩ :=
     validator_input h.impure h.length (by have := h.gas; omega) entry hat
@@ -278,7 +280,7 @@ theorem builder_checks_proof
     ChecksProof builder m s paid ss verifier := by
   have start := at_startFrame h.code paid (paidSubstate m ss)
   obtain ⟨entry, steps, g, sub, hat, cost, le, logs⟩ :=
-    builder_dispatch h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
+    builder_dispatch h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
       (Nat.le_trans (by decide) h.gas) _ start
   obtain ⟨ready, prep, hr⟩ :=
     builder_input h.impure h.length (by have := h.gas; omega) entry hat

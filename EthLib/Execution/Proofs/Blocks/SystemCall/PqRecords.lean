@@ -126,8 +126,8 @@ private theorem slot_ne (k n : U256) (hl : 4 ≤ k.toNat) (hu : k.toNat + n.toNa
 theorem validator_after_add
     -- Take the sender, calldata and storage before the append.
     (caller : Address) (input : ByteArray) (read : U256 → U256)
-    -- The input is a full validator registration.
-    (hsize : input.size = 2394)
+    -- The input includes both threshold bytes.
+    (hsize : 130 ≤ input.size)
     -- None of the five record slots wraps around.
     (hbound : 4 + 5 * (read 3).toNat + 4 < 2 ^ 256) :
     -- Read the storage after all six writes.
@@ -160,6 +160,31 @@ theorem validator_after_add
       wordBytes_load 0 (by omega), wordBytes_load 32 (by omega), wordBytes_load 64 (by omega),
       wordBytes_load 96 (by omega)]
     simp [requestLog, ByteArray.append_assoc]
+
+/-- A consolidation stores the entire input and a zero sweep threshold at the old tail. -/
+theorem validator_after_consolidation
+    -- Take the sender, calldata and storage before the append.
+    (caller : Address) (input : ByteArray) (read : U256 → U256)
+    -- The input ends just before the threshold.
+    (hsize : input.size = 128)
+    -- None of the five record slots wraps around.
+    (hbound : 4 + 5 * (read 3).toNat + 4 < 2 ^ 256) :
+    -- Read the storage after all six writes.
+    let after := validatorAfterAdd caller input read
+    -- The head is unchanged.
+    after 2 = read 2 ∧
+    -- The tail advances without wraparound.
+    (after 3).toNat = (read 3).toNat + 1 ∧
+    -- The record holds the caller, the whole input and two zero threshold bytes.
+    validatorRecord after (read 3) =
+      requestLog caller (input ++ ByteArray.mk (Array.replicate 2 0)) := by
+  -- Zero padding leaves every CALLDATALOAD unchanged.
+  have hs : (input ++ ByteArray.mk (Array.replicate 2 0)).size = 130 := by
+    rw [ByteArray.size_append, hsize]
+    rfl
+  have h := validator_after_add caller _ read (Nat.le_of_eq hs.symm) hbound
+  rw [← hs, ByteArray.extract_zero_size] at h
+  simpa only [validatorAfterAdd, loadWord_append_zeros] using h
 
 /-- A builder append keeps the head, advances the tail and stores the bytes of the log. -/
 theorem builder_after_add
