@@ -3,6 +3,7 @@ module
 public import EthLib.Serialization.Ssz.Typed.ForkKind
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
+import EthLib.Serialization.Proofs.Ssz.Codec.Bounds
 
 /-!
 # Proofs: kinds that a fork chooses are lawful
@@ -198,6 +199,36 @@ theorem forkList_size_eq_zero_iff {list : ForkList switch fork α limit progress
   rw [SszType.size_eq_zero_iff_of_deserialize_empty deserialize_forkList_empty wrote]
   cases list
   simp [Array.size_eq_zero_iff]
+
+/-- From the switch on, a list of fixed-width elements takes that width for each element. -/
+theorem size_of_serialize_forkList_of_switch {width bound : Nat}
+    -- Each element serializes to `width` bytes.
+    (fixed : (desc α).fixedSize = some width)
+    -- The fork is at or after the switch.
+    (after : switch ≤ fork)
+    -- A list and its SSZ bytes.
+    {list : ForkList switch fork α limit (some bound)} {data : ByteArray}
+    -- Serialization succeeds with these bytes.
+    (wrote : SszType.serialize list = .ok data) :
+    -- The bytes are `width` for each element.
+    data.size = list.data.size * width := by
+  rw [SszType.serialize_ok_iff, desc_forkList_of_switch after] at wrote
+  have represented := representable_of_serialize _ _ _ wrote
+  generalize data.size = size at represented
+  cases represented with
+  | progressiveList each bounded =>
+    rename_i sizes
+    -- Each element takes exactly its fixed width.
+    have widths : ∀ value ∈ list.data.toList.map SszType.toValue,
+        fieldSize (desc α) (sizes value) = width := by
+      intro value member
+      obtain ⟨a, -, rfl⟩ := List.mem_map.mp member
+      obtain ⟨part, encoded, sized⟩ := (each _ member).serialize (LawfulSszType.fits a)
+      rw [fieldSize, offsetWidth_of_fixedSize fixed, ← sized]
+      exact serialize_size_of_wellFormed LawfulSszType.wellFormed (LawfulSszType.fits a) fixed
+        encoded
+    rw [List.map_congr_left widths]
+    simp [Function.comp_def, List.map_const', List.sum_replicate_nat]
 
 /-- A value with more elements than the limit at the fork does not decode. -/
 theorem ofValue_forkList_overLimit {elements : List Value} {bound : Nat}

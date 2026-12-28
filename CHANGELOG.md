@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a serialized full column sidecar has exactly 56 bytes plus 2048 per cell and 48 per proof ([#7482](https://github.com/ethereum/EthLib/pull/7482)).
+  `size_of_serialize_dataColumnSidecar` (new, `Consensus/Proofs/DataAvailability/Column.lean`) proves that length, and `size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` (new, same file) gives it from the bid commitments of a shape-valid sidecar.
+  `serialize_size_le_computeMaxDataColumnSidecarSize_iff` (new, same file) proves that such a sidecar fits `computeMaxDataColumnSidecarSize` exactly when its bid has at most `largestBlobLimit` commitments, if that largest size fits in 64 bits.
+  `bidCommitments_size_le_largestBlobLimit_of_serialize_size_le` (new, same file) gives the bound on the bid from the size alone, with no 64-bit condition.
+  `size_of_serialize_forkList_of_switch` (new, `Serialization/Proofs/Ssz/Typed/ForkKind.lean`) gives the size of a list of fixed-width elements from the fork that makes it progressive, and replaces a private copy in `Consensus/Proofs/DataAvailability/PartialSidecarSize.lean`.
+  No existing statement changes.
+
 - In Lean, every text that reads as an EIP-778 node record has at most 404 characters, and some text reaches 404 (`Networking/Proofs/Enr/Record.lean`) ([#7481](https://github.com/ethereum/EthLib/pull/7481)).
   `length_toText` (new) gives the exact text length from the byte length of the RLP encoding, and `length_le_of_fromText` (new) proves the bound.
   `exists_fromText_length_404` (new) shows the bound is reached: the decoder accepts a 300-byte record, and it checks no signature.
