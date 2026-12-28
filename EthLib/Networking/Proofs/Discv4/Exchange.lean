@@ -2,6 +2,10 @@ module
 
 public import EthLib.Networking.Discv4.Exchange
 public import Mathlib.Data.List.Induction
+import EthLib.Networking.Proofs.Discv4.Packet
+import EthLib.Serialization.Proofs.Rlp.Bound
+import EthLib.Serialization.Proofs.Rlp.Canonical
+import EthLib.Serialization.Proofs.Rlp.Scalar
 
 /-!
 # `Networking.Proofs.Discv4.Exchange`
@@ -304,5 +308,348 @@ theorem pongAt_of_step {node : LocalNode} {events : List Event} {now : Nat} {add
     simp only [Bool.and_eq_true, decide_eq_true_eq] at proof
     exact ⟨time, pongAt_of_run events recorded, proof.1, proof.2⟩
   · cases proof
+
+
+/-! ## Amplification bound for unproven addresses -/
+
+open EthLib.Serialization
+open EthLib.Serialization.Rlp (Item joinEncodings encode_list_ok encode_list_size
+  joinEncodings_cons_ok encode_scalar_size size_le_encode_bytes_size size_bigEndian
+  encode_bytes_size)
+
+/-- Joining a cons list adds the byte sizes of the head and tail encodings. -/
+private theorem join_cons_size {x : Item} {xs : List Item} {p : ByteArray}
+    (h : joinEncodings (x :: xs) = .ok p) :
+    ∃ a b, Rlp.encode x = .ok a ∧ joinEncodings xs = .ok b ∧ p.size = a.size + b.size := by
+  obtain ⟨a, b, ha, hb, rfl⟩ := joinEncodings_cons_ok x xs p h
+  exact ⟨a, b, ha, hb, ByteArray.size_append⟩
+
+/-- Joining the empty list produces zero bytes. -/
+private theorem join_nil_size {p : ByteArray} (h : joinEncodings [] = .ok p) : p.size = 0 := by
+  have empty : joinEncodings [] = .ok .empty := rfl
+  rw [empty] at h
+  cases h
+  rfl
+
+/-- Encoding a list adds its RLP length prefix to the joined element bytes. -/
+private theorem list_encode_size {items : List Item} {e : ByteArray}
+    (h : Rlp.encode (.list items) = .ok e) :
+    ∃ p, joinEncodings items = .ok p ∧
+      e.size = (if p.size < 56 then 1 else 1 + Base.ByteOrder.byteLength p.size) + p.size := by
+  obtain ⟨p, _, hj, -, -⟩ := encode_list_ok items e h
+  exact ⟨p, hj, encode_list_size items p e hj h⟩
+
+/-- A 32-bit integer at least `2^24` takes four big-endian bytes. -/
+private theorem byteLength_four {n : Nat} (lo : 2 ^ 24 ≤ n) (hi : n < 2 ^ 32) :
+    Base.ByteOrder.byteLength n = 4 :=
+  Base.ByteOrder.byteLength_eq_of_bounds (k := 3) (by simpa using lo) (by simpa using hi)
+
+/-- An RLP scalar at least `2^24` takes at least five bytes. -/
+private theorem scalar_size_ge_five {n : Nat} {e : ByteArray} (lo : 2 ^ 24 ≤ n)
+    (h : Rlp.encode (Item.scalar n) = .ok e) : 5 ≤ e.size := by
+  have hb : 4 ≤ Base.ByteOrder.byteLength n := by
+    have n0 : n ≠ 0 := by
+      rintro rfl
+      simp at lo
+    rw [Base.ByteOrder.byteLength_of_ne_zero n0]
+    have := (Nat.le_log2 n0).mpr lo
+    omega
+  by_cases hs : Base.ByteOrder.byteLength n < 56
+  · rw [encode_scalar_size n hs e h, ite_eq_right (by omega)]
+    omega
+  · have := size_le_encode_bytes_size _ e h
+    rw [size_bigEndian] at this
+    omega
+
+/-- The RLP encoding of zero is one byte. -/
+private theorem scalar_zero_size {e : ByteArray} (h : Rlp.encode (Item.scalar 0) = .ok e) :
+    e.size = 1 := by
+  rw [encode_scalar_size 0 (by decide) e h]
+  rfl
+
+/-- An RLP-encoded 16-bit port takes at most three bytes. -/
+private theorem port_encode_size_le {n : UInt16} {e : ByteArray}
+    (h : Rlp.encode (Item.scalar n.toNat) = .ok e) : e.size ≤ 3 :=
+  Rlp.encode_scalar_size_le (k := 2) (by have := n.toNat_lt; omega) (by decide) h
+
+/-- A Ping with expiration at least `2^24` takes at least 112 bytes plus its TCP port. -/
+private theorem ping_decode_size {bytes : ByteArray} {r : Received} {v x : Nat}
+    {fromEp toEp : Endpoint} {s : Option UInt64}
+    (h : decode bytes = .ok r) (hp : r.packet = .ping v fromEp toEp x s) (hx : 2 ^ 24 ≤ x) :
+    ∃ e, Rlp.encode (Item.scalar fromEp.tcpPort.toNat) = .ok e ∧ 112 + e.size ≤ bytes.size := by
+  obtain ⟨items, e, type, he, ho, hle⟩ := decode_size h
+  obtain ⟨-, extra, rfl, -, -⟩ := Packet.ofItems_eq_ok_iff.mp ho
+  rw [hp] at he
+  obtain ⟨p, hj, hs⟩ := list_encode_size he
+  have hj : joinEncodings (Item.scalar v :: fromEp.toItem :: toEp.toItem :: Item.scalar x ::
+      (Packet.enrSeqItems s ++ extra)) = .ok p := hj
+  obtain ⟨a1, p1, h1, hj, e1⟩ := join_cons_size hj
+  obtain ⟨a2, p2, h2, hj, e2⟩ := join_cons_size hj
+  obtain ⟨a3, p3, h3, hj, e3⟩ := join_cons_size hj
+  obtain ⟨a4, p4, h4, hj, e4⟩ := join_cons_size hj
+  have l1 := Rlp.one_le_encode_size _ _ h1
+  have l4 := scalar_size_ge_five hx h4
+  obtain ⟨q, qj, qs⟩ := list_encode_size
+    (items := [.bytes fromEp.ip, Item.scalar fromEp.udpPort.toNat,
+      Item.scalar fromEp.tcpPort.toNat])
+    h2
+  obtain ⟨b1, q1, g1, qj, d1⟩ := join_cons_size qj
+  obtain ⟨b2, q2, g2, qj, d2⟩ := join_cons_size qj
+  obtain ⟨b3, q3, g3, qj, d3⟩ := join_cons_size qj
+  have l3 := (Rlp.encode_list_size_gt
+    [.bytes toEp.ip, Item.scalar toEp.udpPort.toNat, Item.scalar toEp.tcpPort.toNat] a3 h3).1
+  simp only [List.length_cons, List.length_nil] at l3
+  have m1 := Rlp.one_le_encode_size _ _ g1
+  have m2 := Rlp.one_le_encode_size _ _ g2
+  refine ⟨b3, g3, ?_⟩
+  split at hs <;> split at qs <;> omega
+
+/-- An encoded Pong is at most 156 (IPv4) or 168 (IPv6) bytes plus its echoed TCP port. -/
+private theorem pong_encode_size_le {key : Fn} {address : Address} {tcp : UInt16}
+    {hash : Vector UInt8 32} {x : Nat} {s : Option UInt64} {answer e : ByteArray}
+    (h : encode key (.pong { ip := address.ip, udpPort := address.port, tcpPort := tcp }
+      hash x s) = .ok answer)
+    (he : Rlp.encode (Item.scalar tcp.toNat) = .ok e) (hx : x < 2 ^ 32)
+    (ip : address.ip.size = 4 ∨ address.ip.size = 16) :
+    answer.size ≤ (if address.ip.size = 4 then 156 else 168) + e.size := by
+  obtain ⟨d, hd, sz⟩ := encode_size h
+  obtain ⟨p, hj, hs⟩ := list_encode_size hd
+  have he3 := port_encode_size_le he
+  have hj : joinEncodings
+      (Endpoint.toItem { ip := address.ip, udpPort := address.port, tcpPort := tcp } ::
+        .bytes ⟨hash.toArray⟩ :: Item.scalar x :: Packet.enrSeqItems s) = .ok p := hj
+  obtain ⟨a1, p1, h1, hj, e1⟩ := join_cons_size hj
+  obtain ⟨a2, p2, h2, hj, e2⟩ := join_cons_size hj
+  obtain ⟨a3, p3, h3, hj, e3⟩ := join_cons_size hj
+  obtain ⟨q, qj, qs⟩ := list_encode_size
+    (items := [.bytes address.ip, Item.scalar address.port.toNat, Item.scalar tcp.toNat]) h1
+  obtain ⟨b1, q1, g1, qj, d1⟩ := join_cons_size qj
+  obtain ⟨b2, q2, g2, qj, d2⟩ := join_cons_size qj
+  obtain ⟨b3, q3, g3, qj, d3⟩ := join_cons_size qj
+  have d4 := join_nil_size qj
+  rw [he] at g3
+  cases g3
+  have m1 := (Rlp.encode_bytes_size_le _ _ g1).2 (by omega)
+  have m2 := port_encode_size_le g2
+  have m3 : (ByteArray.mk hash.toArray).size = 32 := hash.size_toArray
+  have m4 := (Rlp.encode_bytes_size_le _ _ h2).2 (by omega)
+  have m5 := Rlp.encode_scalar_size_le (k := 4) (by simpa using hx) (by decide) h3
+  have m6 : p3.size ≤ 9 := by
+    cases s with
+    | none =>
+      rw [join_nil_size hj]
+      omega
+    | some n =>
+      obtain ⟨c, c', k1, k2, k3⟩ := join_cons_size (x := Item.scalar n.toNat) (xs := []) hj
+      have := join_nil_size k2
+      have := Rlp.encode_scalar_size_le (k := 8) (by have := n.toNat_lt; simpa using this)
+        (by decide) k1
+      omega
+  have m7 : p.size < 256 → Base.ByteOrder.byteLength p.size ≤ 1 := fun h =>
+    Base.ByteOrder.byteLength_le_of_lt (k := 1) (by simpa using h)
+  rcases ip with ip | ip
+  · rw [ite_eq_left ip]
+    rw [ip] at m1
+    split at qs <;> split at hs <;> omega
+  · rw [ite_eq_right (by omega)]
+    rw [ip] at m1
+    split at qs <;> split at hs <;> omega
+
+/-- An unproven address receives a reply only to a fresh Ping, and that reply is its sole Pong. -/
+private theorem unproven_reply {node : LocalNode} {state : PeerState} {now : Nat}
+    {address : Address} {r : Received} {reply : Packet}
+    -- The sender has no endpoint proof at `address.ip`.
+    (unproven : proven now state (r.sender, address.ip) = false)
+    -- The node sends `reply` back.
+    (sent : reply ∈ (receive node now state address r).2) :
+    -- The packet is a fresh Ping, and `reply` is the sole matching Pong.
+    ∃ v f t x s, r.packet = .ping v f t x s ∧ now ≤ x ∧
+      (receive node now state address r).2 = [reply] ∧
+      reply = .pong { ip := address.ip, udpPort := address.port, tcpPort := f.tcpPort }
+        r.hash node.expiration node.enrSeq := by
+  by_cases ex : r.packet.expired now = true
+  · rw [receive_expired ex] at sent
+    exact absurd sent List.not_mem_nil
+  · cases hp : r.packet with
+    | ping v f t x s =>
+      have hx : now ≤ x := by
+        rw [hp] at ex
+        have : ¬ (decide (x < now) = true) := ex
+        simpa using this
+      rw [receive_ping hp hx] at sent ⊢
+      have eq := List.mem_singleton.mp sent
+      exact ⟨v, f, t, x, s, rfl, hx, by rw [eq], eq⟩
+    | pong t h x s =>
+      unfold receive at sent
+      rw [ite_eq_right ex, hp] at sent
+      dsimp only at sent
+      split at sent <;> exact absurd sent List.not_mem_nil
+    | findNode t x =>
+      unfold receive at sent
+      rw [ite_eq_right ex, hp] at sent
+      simp [unproven] at sent
+    | enrRequest x =>
+      unfold receive at sent
+      rw [ite_eq_right ex, hp] at sent
+      simp [unproven] at sent
+    | neighbors ns x =>
+      unfold receive at sent
+      rw [ite_eq_right ex, hp] at sent
+      exact absurd sent List.not_mem_nil
+    | enrResponse h x =>
+      unfold receive at sent
+      rw [ite_eq_right ex, hp] at sent
+      exact absurd sent List.not_mem_nil
+
+/-- An empty endpoint encodes in RLP to four bytes. -/
+private theorem empty_endpoint_encode_size {a : ByteArray}
+    (h : Rlp.encode (Endpoint.toItem { ip := .empty, udpPort := 0, tcpPort := 0 }) = .ok a) :
+    a.size = 4 := by
+  obtain ⟨q, qj, qs⟩ := list_encode_size
+    (items := [.bytes .empty, Item.scalar 0, Item.scalar 0]) h
+  obtain ⟨b1, q1, g1, qj, d1⟩ := join_cons_size qj
+  obtain ⟨b2, q2, g2, qj, d2⟩ := join_cons_size qj
+  obtain ⟨b3, q3, g3, qj, d3⟩ := join_cons_size qj
+  have d4 := join_nil_size qj
+  have m1 : b1.size = 1 := by
+    rw [encode_bytes_size .empty b1 g1]
+    rfl
+  have m2 := scalar_zero_size g2
+  have m3 := scalar_zero_size g3
+  rw [ite_eq_left (by omega)] at qs
+  omega
+
+/-- An unproven address draws at most one Pong, at most 44 (IPv4) or 56 (IPv6) bytes larger. -/
+theorem receive_unproven_reply_size {key : Fn} {node : LocalNode} {state : PeerState} {now : Nat}
+    {address : Address} {datagram : ByteArray} {r : Received} {reply : Packet}
+    -- `datagram` decodes to `r`.
+    (decoded : decode datagram = .ok r)
+    -- The sender has no endpoint proof at `address.ip`.
+    (unproven : proven now state (r.sender, address.ip) = false)
+    -- The address is IPv4 (4 bytes) or IPv6 (16 bytes).
+    (ipSize : address.ip.size = 4 ∨ address.ip.size = 16)
+    -- The clock is at least `2^24` so non-expired timestamps take at least 4 bytes.
+    (clockLarge : 2 ^ 24 ≤ now)
+    -- The node's expiration fits in 32 bits.
+    (expSmall : node.expiration < 2 ^ 32)
+    -- The node sends `reply` back.
+    (sent : reply ∈ (receive node now state address r).2) :
+    -- `reply` is the sole reply, a Pong, and its encoding exceeds `datagram` by at most 44 or 56 B.
+    (receive node now state address r).2 = [reply] ∧ reply.type = 0x02 ∧
+      ∀ answer, encode key reply = .ok answer →
+        answer.size ≤ datagram.size + (if address.ip.size = 4 then 44 else 56) ∧
+        113 * answer.size ≤ (if address.ip.size = 4 then 157 else 169) * datagram.size := by
+  obtain ⟨v, f, t, x, s, hp, fresh, one, rfl⟩ := unproven_reply unproven sent
+  refine ⟨one, rfl, fun answer ha => ?_⟩
+  obtain ⟨e, he, lo⟩ := ping_decode_size decoded hp (by omega)
+  have hi := pong_encode_size_le ha he expSmall ipSize
+  have := Rlp.one_le_encode_size _ _ he
+  split at hi
+  · rw [ite_eq_left ‹_›, ite_eq_left ‹_›]
+    omega
+  · rw [ite_eq_right ‹_›, ite_eq_right ‹_›]
+    omega
+
+/-- A 113-byte Ping with empty endpoints draws a 157-byte (IPv4) or 169-byte (IPv6) Pong. -/
+theorem receive_unproven_ping_witness {sender key : Fn} {node : LocalNode} {state : PeerState}
+    {now expiration : Nat} {address : Address} {seq : UInt64} {datagram : ByteArray}
+    {r : Received}
+    -- The address is IPv4 (4 bytes) or IPv6 (16 bytes) with a 2-byte port.
+    (ipSize : address.ip.size = 4 ∨ address.ip.size = 16) (portLarge : 256 ≤ address.port.toNat)
+    -- The Ping has not expired, and its timestamps take 4 bytes.
+    (clockLarge : 2 ^ 24 ≤ now) (fresh : now ≤ expiration) (expSmall : expiration < 2 ^ 32)
+    -- The node's expiration also takes 4 bytes.
+    (nodeExpLarge : 2 ^ 24 ≤ node.expiration) (nodeExpSmall : node.expiration < 2 ^ 32)
+    -- The node includes an 8-byte ENR sequence number in its Pong.
+    (hasSeq : node.enrSeq = some seq) (seqLarge : 2 ^ 56 ≤ seq.toNat)
+    -- `datagram` encodes the minimal Ping with empty endpoints and zero ports.
+    (encoded : encode sender
+      (.ping 4 { ip := .empty, udpPort := 0, tcpPort := 0 }
+        { ip := .empty, udpPort := 0, tcpPort := 0 } expiration none) = .ok datagram)
+    -- `r` carries that same minimal Ping packet.
+    (isPing : r.packet = .ping 4 { ip := .empty, udpPort := 0, tcpPort := 0 }
+      { ip := .empty, udpPort := 0, tcpPort := 0 } expiration none) :
+    -- The Ping is 113 bytes long and draws one Pong of 157 (IPv4) or 169 (IPv6) bytes.
+    datagram.size = 113 ∧
+      ∃ reply, (receive node now state address r).2 = [reply] ∧
+        ∀ answer, encode key reply = .ok answer →
+          answer.size = if address.ip.size = 4 then 157 else 169 := by
+  constructor
+  · obtain ⟨d, hd, sz⟩ := encode_size encoded
+    obtain ⟨p, hj, hs⟩ := list_encode_size hd
+    have hj : joinEncodings (Item.scalar 4 ::
+        Endpoint.toItem { ip := .empty, udpPort := 0, tcpPort := 0 } ::
+        Endpoint.toItem { ip := .empty, udpPort := 0, tcpPort := 0 } ::
+        [Item.scalar expiration]) = .ok p := hj
+    obtain ⟨a1, p1, h1, hj, e1⟩ := join_cons_size hj
+    obtain ⟨a2, p2, h2, hj, e2⟩ := join_cons_size hj
+    obtain ⟨a3, p3, h3, hj, e3⟩ := join_cons_size hj
+    obtain ⟨a4, p4, h4, hj, e4⟩ := join_cons_size hj
+    have e5 := join_nil_size hj
+    have l1 : a1.size = 1 := by
+      rw [encode_scalar_size 4 (by decide) a1 h1]
+      rfl
+    have l4 : a4.size = 5 := by
+      rw [encode_scalar_size expiration (by rw [byteLength_four (by omega) expSmall]; decide) a4 h4,
+        byteLength_four (by omega) expSmall, ite_eq_right (by omega)]
+    have l2 := empty_endpoint_encode_size h2
+    have l3 := empty_endpoint_encode_size h3
+    rw [ite_eq_left (by omega)] at hs
+    omega
+  · refine ⟨_, congrArg Prod.snd (receive_ping (node := node) (state := state) (address := address)
+      isPing fresh), fun answer ha => ?_⟩
+    obtain ⟨d, hd, sz⟩ := encode_size ha
+    obtain ⟨p, hj, hz⟩ := list_encode_size hd
+    rw [hasSeq] at hj
+    have hj : joinEncodings
+        (Endpoint.toItem { ip := address.ip, udpPort := address.port, tcpPort := 0 } ::
+          .bytes ⟨r.hash.toArray⟩ :: Item.scalar node.expiration :: [Item.scalar seq.toNat]) =
+        .ok p := hj
+    obtain ⟨a1, p1, h1, hj, e1⟩ := join_cons_size hj
+    obtain ⟨a2, p2, h2, hj, e2⟩ := join_cons_size hj
+    obtain ⟨a3, p3, h3, hj, e3⟩ := join_cons_size hj
+    obtain ⟨a4, p4, h4, hj, e4⟩ := join_cons_size hj
+    have e5 := join_nil_size hj
+    obtain ⟨q, qj, qs⟩ := list_encode_size
+      (items := [.bytes address.ip, Item.scalar address.port.toNat, Item.scalar 0]) h1
+    obtain ⟨b1, q1, g1, qj, d1⟩ := join_cons_size qj
+    obtain ⟨b2, q2, g2, qj, d2⟩ := join_cons_size qj
+    obtain ⟨b3, q3, g3, qj, d3⟩ := join_cons_size qj
+    have d4 := join_nil_size qj
+    have single : ∀ b : ByteArray, b.size ≠ 1 → Rlp.isSingleLowByte b = false := by
+      intro b hb
+      unfold Rlp.isSingleLowByte
+      exact dite_eq_right hb
+    have m0 : (ByteArray.mk r.hash.toArray).size = 32 := Vector.size_toArray _
+    have m2 : a2.size = 33 := by
+      rw [encode_bytes_size _ a2 h2, single _ (by omega), m0]
+      rfl
+    have m1 : b1.size = address.ip.size + 1 := by
+      rw [encode_bytes_size _ b1 g1, single _ (by omega), ite_eq_right (by decide),
+        ite_eq_left (by omega)]
+      omega
+    have bp : Base.ByteOrder.byteLength address.port.toNat = 2 :=
+      Base.ByteOrder.byteLength_eq_of_bounds (k := 1) (by simpa using portLarge)
+        (by have := address.port.toNat_lt; simpa using this)
+    have m3 : b2.size = 3 := by
+      rw [encode_scalar_size _ (by rw [bp]; decide) b2 g2, bp, ite_eq_right (by omega)]
+    have m4 := scalar_zero_size g3
+    have m5 : a3.size = 5 := by
+      rw [encode_scalar_size _ (by rw [byteLength_four nodeExpLarge nodeExpSmall]; decide) a3 h3,
+        byteLength_four nodeExpLarge nodeExpSmall, ite_eq_right (by omega)]
+    have bs : Base.ByteOrder.byteLength seq.toNat = 8 :=
+      Base.ByteOrder.byteLength_eq_of_bounds (k := 7) (by simpa using seqLarge)
+        (by have := seq.toNat_lt; simpa using this)
+    have m6 : a4.size = 9 := by
+      rw [encode_scalar_size _ (by rw [bs]; decide) a4 h4, bs, ite_eq_right (by omega)]
+    rw [ite_eq_left (by omega)] at qs
+    have bl : Base.ByteOrder.byteLength p.size = 1 :=
+      Base.ByteOrder.byteLength_eq_of_bounds (k := 0) (by simp; omega) (by simp; omega)
+    rw [ite_eq_right (by omega), bl] at hz
+    rcases ipSize with ip | ip
+    · rw [ite_eq_left ip]
+      omega
+    · rw [ite_eq_right (by omega)]
+      omega
 
 end EthLib.Networking.Discv4

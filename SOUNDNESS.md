@@ -4403,6 +4403,10 @@ That Pong carried the hash of the node's last Ping to that key at the IP address
 `receive_other` states that a packet changes only what the node keeps of its sender's key at its IP address.
 `acceptEnrResponse_eq_true_iff` states the check of an ENRResponse against its ENRRequest.
 `neighborsPackets_eq` states the Neighbors packets whole: the nodes in order, at most twelve to a packet, and one packet with no nodes for none.
+`receive_unproven_reply_size` bounds the byte amplification of an unproven address.
+With a 32-bit expiration and a clock of at least `2^24`, it draws at most one Pong.
+That Pong is at most 44 bytes larger for IPv4 or 56 bytes larger for IPv6, under 1.5 times.
+`receive_unproven_ping_witness` shows a 113-byte Ping attains 157 bytes for IPv4 and 169 for IPv6.
 
 Only the endpoint proof is a "must" in the source, and EthLib makes these "should" and "may" rules into rules of `receive`.
 An expired packet, whose expiration "lies in the past", is not processed, though the source says that it "may not be processed".
