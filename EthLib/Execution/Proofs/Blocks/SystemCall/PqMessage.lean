@@ -66,7 +66,7 @@ def builder : Registration :=
     record := builderRecord
     write := builderAfterAdd }
 
-/-- A direct call that moves value to installed devnet-1 code at Hegotá, before any check. -/
+/-- A direct call to installed devnet-1 code at Hegotá whose value transfer succeeds. -/
 structure DirectCall (r : Registration) (m : Message .hegota) (s paid : TransactionState) :
     Prop where
   target : m.target = some r.address
@@ -132,11 +132,6 @@ theorem DirectCall.storage (h : DirectCall r m s paid) (nonzero : m.value ≠ 0)
     storageOf paid m.currentTarget = storageOf s m.currentTarget :=
   funext fun k => TransactionState.getStorage_moveEther_of_nonceOrCode h.moved nonzero h.live
     _ (U256.toBeBytes k)
-
-/-- The transfer keeps the storage from which dispatch and the append read. -/
-theorem PaidCall.storage (h : PaidCall r m s paid) :
-    storageOf paid m.currentTarget = storageOf s m.currentTarget :=
-  h.toDirectCall.storage h.nonzero
 
 /-- Moving the value leaves code lookup unchanged. -/
 theorem DirectCall.lookup (h : DirectCall r m s paid) (a : Address) :
@@ -313,7 +308,7 @@ theorem PaidCall.verifier_reads {Meter : Type} [GasMeter Meter] [LawfulGasMeter 
   refine ⟨?_, ?_, verifier_logs hr read call.target call.static call.value hp⟩
   · rw [same.1, reads, h.current]
     exact isSome_of_getCode nonempty ((h.lookup r.address).trans h.installed)
-  · rw [← h.storage]
+  · rw [← h.storage h.nonzero]
     funext k
     unfold storageOf
     rw [same.2.1, reads]

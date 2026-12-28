@@ -176,7 +176,7 @@ private theorem finish {low : Evm .hegota Nat} {P Q : Evm .hegota Nat → Prop}
 theorem validator_reverts_of_zero_prefix (e : Entry m) (h : PaidCall validator m s paid)
     (zero : m.calldata.extract 48 80 = wordBytes 0) : RolledBack e s ss := by
   have dispatch := validator_zero_prefix (substate := paidSubstate m ss) (gas := m.gas)
-    h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
+    h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
     ((word_zero_iff_prefix_zero (by rw [h.length]; decide)).mpr zero)
     (Nat.le_trans (by decide) h.gas)
   obtain ⟨z, meter, ⟨err, out, -, logs⟩, ran⟩ := finish (e := e) (paid := paid) (ss := ss)

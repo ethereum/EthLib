@@ -13,9 +13,10 @@ Not yet released.
   `PqRegistrations.ConsolidationCall` (new, `Execution/Proofs/Blocks/SystemCall/PqConsolidation.lean`) specifies a direct call from a non-system address to the enabled Hegotá devnet-1 contract with one gas counter.
   With a zero marker and sufficient payment, the contract appends and logs the same 150 bytes (`PqRegistrations.consolidation_appends`, new, same file).
   This assumes a writable call, five record slots below `2^256` and at least 703,000 gas.
-  A nonzero marker or a positive payment below the fee reverts with at least 3,000 gas (`PqRegistrations.consolidation_reverts`, new, same file).
+  A positive payment with a nonzero marker or below the fee reverts with at least 3,000 gas (`PqRegistrations.consolidation_reverts`, new, same file).
+  `validator_consolidation_dispatch` (new, `Execution/Proofs/Blocks/SystemCall/PqDispatch.lean`), `spec_enqueue_validator` (new, `Execution/Proofs/Blocks/SystemCall/PqAppend.lean`) and `validator_after_consolidation` (new, `Execution/Proofs/Blocks/SystemCall/PqRecords.lean`) trace the 128-byte path, the shared enqueue block and the stored record.
   `PqRegistrations.DirectCall` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`) holds the call fields that `PaidCall` and `ConsolidationCall` share; both now extend it.
-  `PaidCall.lookup`, `PaidCall.plain`, `PaidCall.pre` and `PaidCall.result` move to `DirectCall`, and `DirectCall.result` takes the nonzero value as an argument.
+  `PaidCall.lookup`, `PaidCall.plain`, `PaidCall.pre`, `PaidCall.result` and `PaidCall.storage` move to `DirectCall`, and `DirectCall.result` and `DirectCall.storage` take the nonzero value as an argument.
   `PqRegistrations.word_zero_iff_prefix_zero` and `validator_after_add` now take a lower bound on the input size instead of the exact registration size.
 - In Lean on the PQ branch, from Glamsterdam, the built block access list names exactly the storage keys that the calls of the body record ([#7518](https://github.com/ethereum/EthLib/pull/7518)).
   `ApplyBodyRun.namesKey_build_iff` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) covers a body with both ordinary and frame transactions from Hegotá.

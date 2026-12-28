@@ -3458,14 +3458,15 @@ A [validator consolidation](https://github.com/ethereum/EIPs/blob/255a0b123e4494
 That slot condition is stronger than the contract's test against the inhibitor, and a zero-value call is not covered.
 The call uses one gas counter, permits state reads and has the standard precompile mapping.
 The contract checks a marker of 32 bytes between the two 48-byte keys.
-It checks neither key, nor the caller's authority, nor that the target differs from the source; the consensus layer does.
+[It checks](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request) neither key, nor the caller's authority, nor that the target differs from the source.
+The consensus transition (`Consensus/Transition/PqRegistrations.lean`) makes those checks.
 
 With a zero marker and at least the [fixed fee](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#shared) of 500,000,000,000,000 wei, the call succeeds without a child message (`PqRegistrations.consolidation_appends`).
 This assumes a writable call, room for all five slots without wraparound and at least 703,000 gas at entry.
 That gas is a proof bound, not the cost of the call.
 The head stays fixed and the tail advances once.
 The record at the old tail and the anonymous log both contain the caller's 20 bytes, the entire input and two zero threshold bytes.
-A nonzero marker or a positive payment below the fee reverts with at least 3,000 gas (`PqRegistrations.consolidation_reverts`).
+A positive payment with a nonzero marker or below the fee reverts with at least 3,000 gas (`PqRegistrations.consolidation_reverts`).
 The state reads as before the transfer and the failed frame retains only the logs present at byte zero.
 
 The proofs for [validator self-registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request) and [builder registration](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) start with a paid call to the installed devnet-1 bytecode.

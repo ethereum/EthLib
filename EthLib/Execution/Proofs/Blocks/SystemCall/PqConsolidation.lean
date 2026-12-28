@@ -76,7 +76,7 @@ theorem consolidation_appends
     (marker : m.calldata.extract 48 80 = wordBytes 0)
     -- The five slots of the new record fit without wraparound.
     (room : 4 + 5 * (storageOf s m.currentTarget 3).toNat + 4 < 2 ^ 256)
-    -- Allow 3000 gas for dispatch and at least 699900 for the enqueue block.
+    -- Allow 3000 gas for dispatch and 700000 for the stores, the memory growth and the log.
     (gas : 703000 ≤ m.gas) :
     -- Read the queue before the transfer.
     let read := storageOf s m.currentTarget

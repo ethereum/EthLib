@@ -222,7 +222,7 @@ private theorem result_of_response
 theorem validator_reverts_of_zero_prefix (h : PaidCall validator m s paid)
     (zero : m.calldata.extract 48 80 = wordBytes 0) : RolledBack m s ss := by
   have dispatch := validator_zero_prefix (substate := paidSubstate m ss) (gas := m.gas)
-    h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
+    h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
     ((word_zero_iff_prefix_zero (by rw [h.length]; decide)).mpr zero)
     (Nat.le_trans (by decide) h.gas)
   obtain ⟨last, ran, err, out, _, logs⟩ :=
@@ -245,7 +245,7 @@ theorem validator_checks_proof
     ChecksProof validator m s paid ss verifier := by
   have start := at_startFrame h.code paid (paidSubstate m ss)
   obtain ⟨entry, steps, g, sub, hat, cost, le, logs⟩ :=
-    validator_dispatch h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
+    validator_dispatch h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
       (mt (word_zero_iff_prefix_zero (by rw [h.length]; decide)).mp nonzero)
       (Nat.le_trans (by decide) h.gas) _ start
   obtain ⟨ready, prep, hr⟩ :=
@@ -280,7 +280,7 @@ theorem builder_checks_proof
     ChecksProof builder m s paid ss verifier := by
   have start := at_startFrame h.code paid (paidSubstate m ss)
   obtain ⟨entry, steps, g, sub, hat, cost, le, logs⟩ :=
-    builder_dispatch h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
+    builder_dispatch h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.fee h.length
       (Nat.le_trans (by decide) h.gas) _ start
   obtain ⟨ready, prep, hr⟩ :=
     builder_input h.impure h.length (by have := h.gas; omega) entry hat
