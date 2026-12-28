@@ -91,71 +91,9 @@ theorem getMaxPayloadGasLimit_walk_of_not_lower
   simp only [found, empty, notLower, ite_false]
   rfl
 
-end Store
+variable {blockHash : Hash32}
 
-/-- A fold that keeps the last match is `none` exactly when it starts there and nothing hashed.
-
-It reads the gas limit of each envelope whose payload has the block hash. -/
-private theorem foldl_lastMatch_eq_none {E : Type} {blockHash : Hash32}
-    {hash : E → Hash32} {limit : E → UInt64} :
-    ∀ (entries : List (Root × E)) (start : Option UInt64),
-      entries.foldl (fun found entry =>
-          if hash entry.2 == blockHash then some (limit entry.2) else found) start = none ↔
-        start = none ∧ ∀ entry ∈ entries, hash entry.2 ≠ blockHash
-  | [], start => by simp
-  | entry :: rest, start => by
-    rw [List.foldl_cons, foldl_lastMatch_eq_none rest]
-    by_cases same : hash entry.2 = blockHash <;> simp [same]
-
-/-- A fold that keeps the last match gives the limit of the last entry that matches.
-
-With no match it gives the value that it started with. -/
-private theorem foldl_lastMatch_eq_some_iff {E : Type} {blockHash : Hash32}
-    {hash : E → Hash32} {limit : E → UInt64} {gasLimit : UInt64} :
-    -- A list of entries and a value to start from.
-    ∀ (entries : List (Root × E)) (start : Option UInt64),
-      -- The fold from `start` gives `gasLimit`.
-      entries.foldl (fun found entry =>
-          if hash entry.2 == blockHash then some (limit entry.2) else found) start =
-          some gasLimit ↔
-        -- Some entry matches with that limit, and no entry after it matches.
-        (∃ before entry after, entries = before ++ entry :: after ∧ hash entry.2 = blockHash ∧
-          limit entry.2 = gasLimit ∧ ∀ later ∈ after, hash later.2 ≠ blockHash) ∨
-          -- Or no entry matches, and the fold started at `gasLimit`.
-          (start = some gasLimit ∧ ∀ entry ∈ entries, hash entry.2 ≠ blockHash)
-  | [], start => by simp
-  | first :: rest, start => by
-    rw [List.foldl_cons, foldl_lastMatch_eq_some_iff rest]
-    -- A split of the list puts the match first, or it splits the rest.
-    have split : (∃ before entry after, first :: rest = before ++ entry :: after ∧
-        hash entry.2 = blockHash ∧ limit entry.2 = gasLimit ∧
-          ∀ later ∈ after, hash later.2 ≠ blockHash) ↔
-        (hash first.2 = blockHash ∧ limit first.2 = gasLimit ∧
-          ∀ later ∈ rest, hash later.2 ≠ blockHash) ∨
-          ∃ before entry after, rest = before ++ entry :: after ∧ hash entry.2 = blockHash ∧
-            limit entry.2 = gasLimit ∧ ∀ later ∈ after, hash later.2 ≠ blockHash := by
-      constructor
-      · rintro ⟨before, entry, after, equal, hashed, value, fresh⟩
-        rcases List.cons_eq_append_iff.mp equal with ⟨rfl, same⟩ | ⟨tail, rfl, rest⟩
-        · obtain ⟨rfl, rfl⟩ := List.cons.inj same
-          exact .inl ⟨hashed, value, fresh⟩
-        · exact .inr ⟨tail, entry, after, rest, hashed, value, fresh⟩
-      · rintro (⟨hashed, value, fresh⟩ | ⟨before, entry, after, rfl, hashed, value, fresh⟩)
-        · exact ⟨[], first, rest, rfl, hashed, value, fresh⟩
-        · exact ⟨first :: before, entry, after, rfl, hashed, value, fresh⟩
-    rw [split]
-    by_cases same : hash first.2 = blockHash
-    · simp only [same, beq_self_eq_true, ite_true, Option.some.injEq, true_and, ne_eq,
-        not_true_eq_false, false_and, and_false, or_false, List.mem_cons, forall_eq_or_imp]
-      exact Or.comm
-    · simp only [beq_iff_eq, same, ite_false, false_and, false_or, List.mem_cons,
-        forall_eq_or_imp, ne_eq, not_false_eq_true, true_and]
-
-namespace Store
-
-variable {store : Store preset fork} {gloas : .glamsterdam ≤ fork} {blockHash : Hash32}
-
-/-- The store has no verified payload with a block hash exactly when no payload has that hash. -/
+/-- The lookup finds no gas limit for a block hash exactly when no payload of the store has it. -/
 theorem verifiedPayloadGasLimit_eq_none_iff :
     -- The lookup finds no gas limit for the block hash.
     store.verifiedPayloadGasLimit gloas blockHash = none ↔
@@ -164,40 +102,54 @@ theorem verifiedPayloadGasLimit_eq_none_iff :
         (store.payloads gloas)[root]? = some envelope →
         envelope.payload.blockHash ≠ blockHash := by
   unfold verifiedPayloadGasLimit
-  rw [Std.TreeMap.foldl_eq_foldl_toList,
-    foldl_lastMatch_eq_none (hash := fun envelope : ExecutionPayloadEnvelope preset fork =>
-      envelope.payload.blockHash) (limit := fun envelope => envelope.payload.gasLimit)]
-  simp only [true_and, Prod.forall, Std.TreeMap.mem_toList_iff_getElem?_eq_some]
+  rw [List.findSomeRev?_eq_findSome?_reverse, List.findSome?_eq_none_iff]
+  simp only [List.mem_reverse, Prod.forall, Std.TreeMap.mem_toList_iff_getElem?_eq_some,
+    beq_iff_eq, ite_eq_right_iff, reduceCtorEq, imp_false, ne_eq]
 
-/-- The lookup gives the gas limit of the last payload with the block hash, in order of block root.
-
-No payload after it, in the list of the store, has that block hash. -/
+/-- The lookup gives the gas limit of the payload with the hash and the greatest block root. -/
 theorem verifiedPayloadGasLimit_eq_some_iff {gasLimit : UInt64} :
     -- The lookup finds the gas limit `gasLimit` for the block hash.
     store.verifiedPayloadGasLimit gloas blockHash = some gasLimit ↔
-      -- The list of the payloads splits at an envelope whose payload has that hash and limit.
-      ∃ before entry after, (store.payloads gloas).toList = before ++ entry :: after ∧
-        entry.2.payload.blockHash = blockHash ∧ entry.2.payload.gasLimit = gasLimit ∧
-          -- No later envelope in the list has a payload with that hash.
-          ∀ later ∈ after, later.2.payload.blockHash ≠ blockHash := by
+      -- The store keeps, at the root `root`, a payload with that hash and limit.
+      ∃ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
+        (store.payloads gloas)[root]? = some envelope ∧
+        envelope.payload.blockHash = blockHash ∧ envelope.payload.gasLimit = gasLimit ∧
+        -- No payload that the store keeps at a greater root has that hash.
+        ∀ (later : Root) (other : ExecutionPayloadEnvelope preset fork),
+          compare root later = .lt → (store.payloads gloas)[later]? = some other →
+          other.payload.blockHash ≠ blockHash := by
+  have ordered := Std.TreeMap.ordered_keys_toList (t := store.payloads gloas)
   unfold verifiedPayloadGasLimit
-  rw [Std.TreeMap.foldl_eq_foldl_toList]
-  rw [foldl_lastMatch_eq_some_iff (hash := fun envelope : ExecutionPayloadEnvelope preset fork =>
-    envelope.payload.blockHash) (limit := fun envelope => envelope.payload.gasLimit)]
-  simp
-
-/-- A gas limit that the lookup finds is that of a payload the store keeps, with the block hash. -/
-theorem exists_of_verifiedPayloadGasLimit_eq_some {gasLimit : UInt64}
-    -- The lookup finds the gas limit `gasLimit` for the block hash.
-    (found : store.verifiedPayloadGasLimit gloas blockHash = some gasLimit) :
-    -- The store keeps, at some block root, an envelope whose payload has that hash and limit.
-    ∃ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
-      (store.payloads gloas)[root]? = some envelope ∧
-      envelope.payload.blockHash = blockHash ∧ envelope.payload.gasLimit = gasLimit := by
-  obtain ⟨before, ⟨root, envelope⟩, after, split, hashed, value, -⟩ :=
-    verifiedPayloadGasLimit_eq_some_iff.mp found
-  have mem : (root, envelope) ∈ (store.payloads gloas).toList := by simp [split]
-  exact ⟨root, envelope, Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp mem, hashed, value⟩
+  rw [List.findSomeRev?_eq_findSome?_reverse, List.findSome?_eq_some_iff]
+  constructor
+  · rintro ⟨first, ⟨root, envelope⟩, rest, split, hit, miss⟩
+    have whole :
+        (store.payloads gloas).toList = rest.reverse ++ (root, envelope) :: first.reverse := by
+      simpa using congrArg List.reverse split
+    simp only [beq_iff_eq, Option.ite_none_right_eq_some, Option.some.injEq] at hit
+    refine ⟨root, envelope, Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp (by simp [whole]),
+      hit.1, hit.2, fun later other lt found => ?_⟩
+    have mem := Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr found
+    rw [whole] at mem ordered
+    simp only [List.mem_append, List.mem_reverse, List.mem_cons, Prod.mk.injEq] at mem
+    rcases mem with before | ⟨rfl, rfl⟩ | after
+    · have back := (List.pairwise_append.mp ordered).2.2 _ (List.mem_reverse.mpr before) _
+        List.mem_cons_self
+      have self := Std.TransCmp.lt_trans lt back
+      simp [Std.ReflCmp.compare_self] at self
+    · simp [Std.ReflCmp.compare_self] at lt
+    · simpa using miss _ after
+  · rintro ⟨root, envelope, found, hashed, value, last⟩
+    obtain ⟨before, after, split⟩ :=
+      List.append_of_mem (Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr found)
+    refine ⟨after.reverse, (root, envelope), before.reverse, by simp [split],
+      by simp [hashed, value], fun ⟨later, other⟩ mem => ?_⟩
+    rw [List.mem_reverse] at mem
+    rw [split] at ordered
+    have lt := (List.pairwise_cons.mp (List.pairwise_append.mp ordered).2.1).1 _ mem
+    have kept : (store.payloads gloas)[later]? = some other :=
+      Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp (by rw [split]; simp [mem])
+    simp [last later other lt kept]
 
 end Store
 

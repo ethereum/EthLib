@@ -8883,7 +8883,8 @@ The subnet is checked only against the head state's count, as consensus-specs do
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/e75c6b02bfc5502a7319a587a47bbe0904556f26/specs/gloas/p2p-interface.md#execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
 A valid envelope on its own topic does not count, and the seen keys keep no payload.
-Two verified payloads may share a block hash, and consensus-specs then reads the last that the store took.
+EthLib's store drops a payload that the engine later finds invalid, and those built on it, while consensus-specs keeps them, so EthLib then ignores a bid on such a payload.
+Two verified payloads may share a block hash, and consensus-specs then reads the one whose block root entered the store last.
 EthLib's store keeps no such order, so it reads the one with the greatest block root.
 The execution layer computes the block hash from the header, gas limit included, so with an engine that checks the hash the two choices differ only when Keccak-256 collides.
 EthLib takes that check as an engine parameter (`isValidBlockHash`), and no theorem shows that two verified payloads with one hash have one gas limit.

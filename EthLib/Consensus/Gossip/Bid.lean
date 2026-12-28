@@ -118,14 +118,12 @@ def getBuilderBidLimit (state : BeaconState preset fork) (gloas : .glamsterdam â
 
 The store keys its payloads by block root, so two of them may share a block hash.
 
-This reads the last of them by block root.
-
-On a real chain the block hash commits to the gas limit. -/
+This reads the one with the greatest block root. -/
 def Store.verifiedPayloadGasLimit (store : Store preset fork) (gloas : .glamsterdam â‰¤ fork)
     (blockHash : Hash32) : Option UInt64 :=
-  (store.payloads gloas).foldl (fun found _ envelope =>
-    if envelope.payload.blockHash == blockHash then some envelope.payload.gasLimit else found)
-    none
+  -- The list of the store is in increasing order of block root, so the last match is read.
+  (store.payloads gloas).toList.findSomeRev? fun entry =>
+    if entry.2.payload.blockHash == blockHash then some entry.2.payload.gasLimit else none
 
 /-- From Gloas: whether execution requests ask a builder to exit, from its own address. -/
 def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
