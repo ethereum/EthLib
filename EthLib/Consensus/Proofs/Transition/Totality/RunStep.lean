@@ -729,15 +729,21 @@ theorem UpgradeReady.of_run
 def RunStart.mainnet (startEpoch : Nat) : RunStart :=
   -- The balances plus the pending deposits are at most 53 million ETH.
   --
-  -- The field `effective` leaves room in the budget for the validators that blocks add.
+  -- That is near the most at which the run of `2.25 * 10^6` epochs still fits the budget.
   --
-  -- The effective balances may be higher, since `RunBounded.effective` has a second case.
+  -- The bound on the effective balances stays at 36 million ETH.
   --
-  -- That case allows 4/3 of the supply bound, about 70.7 million ETH at the start.
+  -- That leaves room in the budget for the validators that blocks add.
+  --
+  -- The bounds also accept effective balances up to 4/3 of the supply bound.
+  --
+  -- That is about 70.7 million ETH.
   --
   -- The registry load is at most `2^22`.
   --
-  -- A score is at most `2^12`, the rise of 1024 epochs without finality.
+  -- A score is at most `2^12`, which 1024 epochs of leak reach at the score bias of 4.
+  --
+  -- The 4: Altair beacon chain specification, §Configs, Inactivity penalties.
   { supply := 53 * 10 ^ 15, effective := 36 * 10 ^ 15, load := 2 ^ 22, scores := 2 ^ 12,
     -- The end of the exit queue is at most `2^20` epochs past the given epoch.
     --

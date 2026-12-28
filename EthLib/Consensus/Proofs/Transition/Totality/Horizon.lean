@@ -133,7 +133,7 @@ theorem Preset.horizon_mainnet :
     2250000 ≤ Preset.mainnet.horizon Config.mainnet (2 ^ 12) := by
   decide
 
-/-- On minimal, from scores of zero, the horizon is at least `2.25 * 10^6` epochs too. -/
+/-- On minimal, from scores of zero, the horizon is at least `2.25 * 10^6` epochs. -/
 theorem Preset.horizon_minimal : 2250000 ≤ Preset.minimal.horizon Config.minimal 0 := by
   decide
 

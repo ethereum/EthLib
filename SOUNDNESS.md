@@ -15906,27 +15906,24 @@ On mainnet each epoch charges about 62 ETH: 6 ETH of attestation rewards, 32 blo
 The attestation rewards of validators that leave add at most 19 million ETH once, for a registry load of 37,781,504 at the top, and the cap of one block 70,315 ETH.
 At 6,500 epochs the supply bound at the top of the chain is about 81.8 million ETH, 81.9 million with the issuance, and the supply ratio uses about 76% of its room.
 The binding condition is now `effectiveStart`: with 16 joins of 32 ETH a block, the effective balances stay within the budget up to 6,597 epochs.
-The proof allows those joins at every fork, although no mainnet block has carried such a deposit since 8 May 2025, and from Fulu none may.
+The proof allows those joins at every fork, although from Fulu a block body must carry no such deposit.
 The corollary covers 6,500 epochs, and any number of slashings.
 The mainnet start allows 53 million ETH in balances and pending deposits, scores up to `2^12` and a registry load of `2^22` (`RunStart.mainnet`).
 Its `effective` field is 36 million ETH, but the effective balances may be higher.
 `RunBounded.effective` also accepts 4/3 of the supply bound, which is about 70.7 million ETH at the start.
 A block may deposit 200,000 ETH (`BlockLimits.mainnet`), and the chain 8 million ETH.
-The finalized mainnet state of slot 15943680 (2026-12-24) is within these bounds; its other facts were not checked.
+The finalized mainnet state of slot 15943680, of root `0xfc804759f7a758efceb4282d6c10d6d85332dbb331f9ffd3b0d05af274773f46`, is within these bounds; its other facts were not checked.
 It held 44,876,845 ETH in balances and pending deposits, 44,617,527 ETH of effective balances and 2,427,732 validators and pending deposits, and its largest score was 20.
-The largest reading of the balances and pending deposits was 45,659,516 ETH, at the end of 14 November 2026.
-From genesis to 2026-12-24, no block deposited more than 163,200 ETH, and 6,501 epochs in a row deposited at most about 4.84 million ETH.
-These readings come from the Xatu tables of canonical blocks and validator balances of ethPandaOps.
 No protocol rule implies these limits on ETH, so a chain can pass them; the corollary then says nothing about it.
-The balances and pending deposits grew by about 8 million ETH in 2026, so at the same pace they pass 53 million after about one more year.
-They have fallen since the middle of November, so that is a rough guide.
+The run of empty slots reads the same start, and 53 million ETH is near the most at which its `2.25 * 10^6` epochs fit: about 420,000 ETH of room remain.
 The corollary holds at every fork for blocks within `BlockLimits.mainnet`.
 It also assumes that each block is accepted, and that the signers of an epoch hold at most the active stake; from Altair it asks this for each participation flag.
 After the last block, it assumes that the draws of the sync committee, the proposers and the payload committee end, and that states from Gloas have a root.
 If the last block is before Altair, the slots after it must end within `EpochLimitBeforeAltair`.
-Two of the limits are assumptions on the blocks: the Gwei of the deposits, and from Gloas the load, a count of its legacy deposits, twice from Electra, its deposit requests and its consolidation requests.
+Two of the limits are assumptions that the body types do not give: the Gwei of the deposits, and from Gloas the load.
+The load counts the legacy deposits (twice from Electra), the deposit requests and the consolidation requests.
 The allowances of the whole chain, 8 million ETH and a load of `2^24`, are assumptions too.
-The body types give the other limits on a block, and before Gloas also the load (`blockLimits_mainnet_of_body`, `blockSlashingCount_le_mainnet`).
+The body types give the limit on the slashings at every fork (`blockSlashingCount_le_mainnet`), and before Gloas the other limits on a block (`blockLimits_mainnet_of_body`).
 The limit on the slashings counts the proposer slashings and the signers of the first attestation of each attester slashing (`blockSlashingCount`).
 At 131,088 it is the most that a body holds: from Electra at most one attester slashing of `2048 * 64` signers, and 16 proposer slashings.
 Mainnet comes near a quarter of it: the attester slashing of slot 12557229 has 32,895 signers in its first attestation, although it slashed at most two of them.
