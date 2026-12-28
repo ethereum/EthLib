@@ -7797,6 +7797,14 @@ Each unslashed active index is active (`mem_getActiveValidatorIndices_of_mem_uns
 
 Both premises use the same total, excess and margin.
 The two theorems differ in their other premises: `TargetCountBounds.of_remaining` also applies when the head state is further behind.
+`TargetCountBounds.iff_of_pulledUpHeadState` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCountStaleHead.lean`) states `TargetCountBounds` exactly as two stake tests, at any head.
+Every read succeeds when the caller's store is forward-reachable and the committee parameters fit.
+The pulled-up registry must also fit its limit, the current slot must not be 0, and the next epoch start and the active stake must fit in 64 bits.
+The honest test sums the suffix committees of the head and the activation deficit.
+The deficit holds the validators active in the pulled-up state but not in the head state.
+`activationDeficit_eq_sdiff_of_pulledUpHeadState` (same file) shows that those are the validators with no activation epoch in the head state.
+With `Store.mem_getActiveValidatorIndices_of_getPulledUpHeadState`, it follows that the deficit is empty within `MAX_SEED_LOOKAHEAD` epochs.
+The suffix committees are still those of the head state, so the limitations above on the committees that attest remain.
 The rule checks neither stake bound, and Assumption 2 of [arXiv 2405.00549v4, §3.2](https://arxiv.org/pdf/2405.00549v4#page=8) remains an assumption.
 
 `Execution.honestTargetVotes_of_byzantineStakeAtMost` takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.

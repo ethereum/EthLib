@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the bounds of a fast confirmation count hold exactly when two stake tests pass, at any head ([#7515](https://github.com/ethereum/EthLib/pull/7515)).
+  `TargetCountBounds.iff_of_pulledUpHeadState` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCountStaleHead.lean`) sums the head's suffix committees and the activation deficit for the honest test.
+  `activationDeficit_eq_sdiff_of_pulledUpHeadState` (new, same file) shows that the active validators of the pulled-up state with no activation epoch in the head state are those not active there.
+
 - In Lean, from Glamsterdam, an `SSTORE` step under `StateGasMeter` halts out of gas exactly when one of three checks fails ([#7514](https://github.com/ethereum/EthLib/pull/7514)).
   `step_sstore_of_glamsterdam` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) covers a frame that may write, to an account that exists.
   It halts when the gas left is at most the stipend or below the execution price.
