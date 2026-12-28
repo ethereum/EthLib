@@ -573,7 +573,9 @@ open EthLib.Base
 
 /-! ## The state root at the last pivot -/
 
-/-- Two states that agree on their held addresses and nonzero words have one state root. -/
+/-- States that agree where either holds an account or a nonzero word have one state root.
+
+Only the words at the accounts of the second state count. -/
 theorem stateRoot_eq_of_agreesOn (hash : ByteArray → Hash32) {state other : State}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop}
     -- The two states agree on the addresses `account` and the slots `slot`.
