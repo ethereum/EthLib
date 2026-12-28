@@ -389,8 +389,8 @@ theorem SyncDrawEnds.of_atCap
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
-    -- No active validator at the epoch has an effective balance above the cap.
-    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch = true →
+    -- No validator active in the epoch has an effective balance above the cap.
+    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch →
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- A validator active in the epoch is at the cap.
     (full : ∃ validator ∈ state.validators.data, isActiveValidator validator epoch ∧

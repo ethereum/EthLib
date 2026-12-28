@@ -198,8 +198,8 @@ theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
-    -- No active validator at the epoch has an effective balance above the cap of the draw.
-    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch = true →
+    -- No validator active in the epoch has an effective balance above the cap of the draw.
+    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch →
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- Each slot of the epoch has a member of its committees at the cap.
     (full : ∀ slot, computeEpochAtSlot preset slot = epoch → ∀ members,

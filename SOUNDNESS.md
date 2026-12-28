@@ -15150,7 +15150,7 @@ The source is debited before the target is credited, so the budget also covers e
 From Altair, the sync committee update succeeds (`processSyncCommitteeUpdates_ok`) under the assumptions of `SyncDrawable`, asked only when the next epoch starts a period.
 The draw of the committee must end at the seed of the next epoch (`SyncDrawEnds`).
 That is an assumption, not a bound that an epoch keeps.
-`SyncDrawEnds.of_atCap` meets it with one validator active in the next epoch at the largest effective balance of the draw (`drawCap`), and no active validator above it.
+`SyncDrawEnds.of_atCap` meets it with one validator active in the next epoch at the largest effective balance of the draw (`drawCap`), and no validator active in that epoch above it.
 Before Electra that balance is 32 ETH, and from Electra it is the cap of a compounding validator, 2048 ETH.
 Such a validator may never join, or may exit.
 The draw accepts it on every pass over the candidates, so the committee fills within as many passes as members.

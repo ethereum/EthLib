@@ -85,8 +85,10 @@ theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epo
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
-    -- No active validator (and from Gloas, unslashed) has an effective balance above the cap.
-    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch = true →
+    -- No validator active at the epoch has an effective balance above the cap of the draw.
+    --
+    -- From Gloas the bound skips slashed validators, which the draw drops.
+    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch →
       (.glamsterdam ≤ fork → validator.slashed = false) →
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- A validator active at the epoch is at the cap, and from Gloas it is not slashed.

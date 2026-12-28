@@ -8248,9 +8248,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) now cap only active validators ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
-  For proposers from Gloas, only unslashed active validators are capped.
-  Migration: add the active-validator (and, for `ProposersDrawEnd.of_atCap`, unslashed-from-Gloas) binder(s) when supplying the `capped` hypothesis, or ignore them if you already bound the whole registry.
+- In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
+  For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
+  Migration: pass `fun validator member _ => capped validator member` for a bound over the whole registry, with one more `_` for `ProposersDrawEnd.of_atCap`.
 
 - In Lean, the mainnet limits of the theorems on slots and on chains of blocks are wider, since mainnet passed the old ones ([#7496](https://github.com/ethereum/EthLib/pull/7496)).
   The blocks of slots 12557229 and 13677461 passed the old limit on slashings, and the finalized state of slot 15943680 held 44.9 million ETH, more than either theorem covered.
