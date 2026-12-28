@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, you can now tell which vouch ECRECOVER sees across EIP-8141 frames.
+  `ReachesRecovery.getVouchStorage` (new, `Execution/Proofs/Transactions/VouchRecovery.lean`) gives the last write to the account and key that still holds at the call, or the entry value if none survives.
+  From Hegotá, `ReachesRecovery.output` (new, same file) assumes successful recovery, gas for recovery and account access, and code that fails the EIP-8151 check.
+  A nonzero word keeps the recovered address and zero gives empty output.
+
 - In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions ([#7517](https://github.com/ethereum/EthLib/pull/7517)).
   For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
   `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes and the caller and the returned child together hold at least 700,100 execution gas.

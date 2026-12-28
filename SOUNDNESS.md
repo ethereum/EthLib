@@ -2920,6 +2920,18 @@ A failed frame ends with the vouch storage it started with, including the vouche
 At the closing frame, an unrolled batch has the vouch storage of its checkpoint (`vouchStorage_runFrames_of_batch_failure`).
 The next transaction starts without any vouches from the last one (`getVouchStorage_incorporateTxIntoBlock`).
 
+At an ECRECOVER call in an EIP-8141 message, the last surviving write to each account and key determines its value (`ReachesRecovery.getVouchStorage` in `Proofs/Transactions/VouchRecovery.lean`).
+The proof takes the executed frames and the path through the current message up to the call.
+A native write belongs to the sender and a VOUCH instruction writes to the account whose storage the code uses.
+A reverted child or frame loses its writes on return, and an unrolled batch restores the writes at its checkpoint.
+A rollback after the call cannot change what the call saw.
+A slot with no surviving write keeps its transaction entry value, which is zero after the previous transaction (`ReachesRecovery.getVouchStorage_next`).
+
+From Hegotá, `ReachesRecovery.output` assumes that recovery gives a signer and that the call can pay for recovery and the warm or cold access to the signer.
+The signer's raw code must be available, nonempty and distinct from an EIP-7702 delegation indicator.
+Then zero at the signer's key gives empty output, and any other value keeps the recovered address.
+The proof assumes the call is reached and makes no claim about which signatures recover a signer.
+
 A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
 So the block theorems assume `IndicatorsStored` only before the block.
 Along a run of blocks from Cancun, an account that holds an indicator keeps it and its key stays disabled, with `IndicatorsStored` assumed only before the first block (`holdsAlong_holdsIndicator`, `holdsAlong_ecdsaDisabled`).

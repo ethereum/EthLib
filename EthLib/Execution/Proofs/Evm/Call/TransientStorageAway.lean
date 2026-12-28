@@ -155,6 +155,30 @@ private theorem localWord_approveStep (store : LocalStore) {evm after : Evm fork
     (fun hi => by simp [localWord, localStore_modifyState store hi])
     (fun hb => by simp [localWord, localStore_modifyState store hb]) h
 
+/-- Changing an account leaves vouch storage alone. -/
+theorem vouchStorage_modifyState {tx tx' : TransactionState} {target : Address}
+    {f : Account → Except StateError Account} (h : tx.modifyState fork target f = .ok tx') :
+    tx'.vouchStorage = tx.vouchStorage :=
+  localStore_modifyState .vouch h
+
+/-- Depositing code keeps every vouch. -/
+theorem vouchStorage_setCode {tx tx' : TransactionState} {target : Address}
+    {code : ByteArray} (h : tx.setCode fork target code = .ok tx') :
+    tx'.vouchStorage = tx.vouchStorage :=
+  localStore_setCode .vouch h
+
+/-- A creation enters its init code with the same vouches. -/
+theorem vouchStorage_prepareCreation {target : Address} {tx tx' : TransactionState}
+    (h : prepareCreation fork tx target = .ok tx') : tx'.vouchStorage = tx.vouchStorage :=
+  localStore_prepareCreation .vouch h
+
+omit [GasMeter Meter] in
+/-- The transfer at the end of SELFDESTRUCT keeps every vouch. -/
+theorem vouchStorage_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    after.state.vouchStorage = evm.state.vouchStorage :=
+  localStore_finishSelfdestruct .vouch h
+
 /-! ## Steps -/
 
 /-- Each step of a frame at another account keeps the selected store of `address`.

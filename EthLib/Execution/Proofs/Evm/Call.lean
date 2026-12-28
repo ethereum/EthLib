@@ -97,6 +97,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Touched
 public import EthLib.Execution.Proofs.Evm.Call.TransferLog
 public import EthLib.Execution.Proofs.Evm.Call.TransientStorageAway
 public import EthLib.Execution.Proofs.Evm.Call.Unmarked
+public import EthLib.Execution.Proofs.Evm.Call.VouchTrace
 
 /-!
 # `EthLib.Execution.Proofs.Evm.Call`
