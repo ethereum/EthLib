@@ -14,7 +14,7 @@ So at every fork, each gas count of the body is within its bound.
 
 A block that passes its transition records its gas in 64 bits.
 
-Before Fusaka the proof bounds the gas limit of the block or its parent, and from Fusaka nothing.
+Before Fusaka the proof assumes a bound on the gas limit of the block or parent, from Fusaka none.
 
 [EIP-4844][e4844] asks for the bound on the blob gas.
 
@@ -502,7 +502,7 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
 Before Fusaka, that needs the gas limit of the block below `2^64`. -/
 theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State}
-    -- Before Fusaka, the gas limit of the block is below `2^64`.
+    -- Before Fusaka, assume the gas limit of the block below `2^64`.
     (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64)
     -- The block passes its transition on the chain, with the post-state `post`.
     (h : stateTransition chain block checkSeal = .ok post) :
