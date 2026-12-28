@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.BeaconApi.ChainEvents
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.ForkChoice.Network
+import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
 
 /-!
 # Proofs: the events of the fork choice
@@ -373,6 +374,155 @@ theorem chainEvents_ptc_root_at_fork {config : Config}
   obtain ⟨root, read, carried⟩ := dutiesResponse_ptc_root answer
   rw [ite_eq_left rfl, ← atFork] at read
   rw [carried, Except.ok.inj (read.symm.trans next)]
+
+/-- With one epoch of lookahead, the API reads the slot where the store stops its walk. -/
+private theorem dependentRoot_atDependentSlot {state : BeaconState preset fork} {epoch : Epoch}
+    {genesisRoot root : Root} {anchor : Slot} (lag : preset.MIN_SEED_LOOKAHEAD = 1)
+    (history : anchor.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
+    (read : dependentRoot state 1 epoch genesisRoot = .ok root) :
+    ∃ slot, computeShufflingDependentSlot preset epoch = .ok slot ∧ anchor ≤ slot ∧
+      getBlockRootAtSlot state slot = .ok root := by
+  -- The anchor bound excludes both cases where the API uses the supplied genesis root.
+  have late : 1 < epoch.toNat := by
+    by_contra h
+    rw [Nat.sub_eq_zero_of_le (by omega), Nat.zero_mul] at history
+    omega
+  have earlier : (1 : UInt64) < epoch := UInt64.lt_iff_toNat_lt.mpr late
+  have back : (epoch - 1).toNat = epoch.toNat - 1 :=
+    UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt earlier)
+  unfold dependentRoot at read
+  rw [ite_eq_right (by omega)] at read
+  obtain ⟨start, computed, read⟩ := bind_ok_iff.mp read
+  have started : computeStartSlotAtEpoch preset (epoch - 1) = .ok start :=
+    mapError_ok_iff.mp computed
+  have atStart := (computeStartSlotAtEpoch_ok_iff.mp started).2
+  rw [back] at atStart
+  have one : (1 : UInt64) ≤ start := UInt64.le_iff_toNat_le.mpr (by simp; omega)
+  have positive : start ≠ 0 := by intro h; simp [h] at one
+  rw [ite_eq_right positive] at read
+  refine ⟨start - 1, ?_, ?_, mapError_ok_iff.mp read⟩
+  · -- The store saturates both subtractions at zero.
+    have previous : Base.Uint64.saturatingSub start 1 = start - 1 := by
+      apply UInt64.toNat_inj.mp
+      rw [Base.Uint64.toNat_saturatingSub, UInt64.toNat_sub_of_le _ _ one]
+    simp only [computeShufflingDependentSlot, computeShufflingLookaheadStartSlot, lag,
+      show Base.Uint64.saturatingSub epoch 1 = epoch - 1 from ite_eq_left earlier, started,
+      bind, Except.bind, pure, Except.pure, previous]
+  · rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ one, UInt64.toNat_one]
+    omega
+
+/-- Within one fork, let a head event match the root of PTC duties for its epoch or the next.
+
+The store then finds that root from the duty block and from the head block.
+
+For each slot of the epoch, the head state gives the PTC that the duty state gives.
+
+The other case is a held block with a zero state root. -/
+theorem chainEvents_ptc_duties_of_matching_root {config : Config} {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {before after : Store preset fork} {genesisRoot dutyRoot : Root}
+    {dutyHeld dutyState : BeaconState preset fork} {dutySlot : Slot}
+    {epoch : Epoch} {indices : List ValidatorIndex} {envelope : ApiEnvelope}
+    {events : List ChainEvent} {event : HeadEvent}
+    -- The handlers build the store with one setting of the checks and a forward clock.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock after)
+    -- The anchor block is at or before the slot of its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The preset gives the store one epoch of lookahead.
+    (lag : preset.MIN_SEED_LOOKAHEAD = 1)
+    -- The API reads with a lag of one epoch only after the Gloas fork epoch.
+    (postFork : config.GLOAS_FORK_EPOCH < epoch)
+    -- The anchor state is in an epoch before the one that precedes the requested epoch.
+    (history : anchorState.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
+    -- The store still holds the state of the block used for the duties.
+    (held : after.blockStates[dutyRoot]? = some dutyHeld)
+    -- The node may advance that state through empty slots before answering.
+    (advanced : lookaheadState config checks dutyHeld dutySlot = .ok dutyState)
+    -- The API answers the request from that state.
+    (answer : dutiesResponse config dutyState .ptc epoch indices genesisRoot = .ok envelope)
+    -- The events of a change of the store.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- A head event among them.
+    (listed : .head event ∈ events)
+    -- The event carries the root of the answer for its own epoch or the next one.
+    (matchesRoot : (computeEpochAtSlot preset event.slot = epoch ∧
+      envelope.dependentRoot = some event.currentEpochDependentRoot) ∨
+      ((computeEpochAtSlot preset event.slot).toNat + 1 = epoch.toNat ∧
+        envelope.dependentRoot = some event.nextEpochDependentRoot)) :
+    -- The store and the API agree on the root and the head state gives the same committees.
+    (∃ (dependent : Root) (gloas : .glamsterdam ≤ fork) (headState : BeaconState preset fork),
+      -- From both blocks the store finds the root that the answer carries.
+      envelope.dependentRoot = some dependent ∧
+      after.getShufflingDependentRoot dutyRoot epoch = .ok dependent ∧
+      after.getShufflingDependentRoot event.block epoch = .ok dependent ∧
+      after.blockState event.block = .ok headState ∧
+      -- Each committee that the duty state gives a slot of the epoch, the head state gives too.
+      ∀ slot committee, computeEpochAtSlot preset slot = epoch →
+        getPtc config dutyState gloas slot = .ok committee →
+        getPtc config headState gloas slot = .ok committee) ∨
+    -- Or the store holds a block whose state root is zero.
+    ∃ (root : Root) (block : BeaconBlock preset fork),
+      after.blocks[root]? = some block ∧ block.stateRoot = Vector.replicate 32 0 := by
+  apply or_iff_not_imp_right.mpr
+  intro noZero
+  have nonzero := fun root block found zero => noZero ⟨root, block, found, zero⟩
+  have gloas : .glamsterdam ≤ fork := by
+    by_contra early
+    rw [dutiesResponse_ptc_of_lt_gloas (Nat.lt_of_not_ge early)] at answer
+    cases answer
+  obtain ⟨dependent, dutyRead, carried⟩ := dutiesResponse_ptc_root answer
+  have different : epoch ≠ config.GLOAS_FORK_EPOCH := (UInt64.ne_of_lt postFork).symm
+  rw [ite_eq_right different] at dutyRead
+  obtain ⟨head, previous, -, emitted⟩ := chainEvents_head_event made listed
+  obtain ⟨state, got, block, -, -, current, next, -⟩ := headEvent_spec emitted
+  -- The next-epoch field uses lag zero at the head epoch, hence lag one at its successor.
+  have headRead : dependentRoot state 1 epoch genesisRoot = .ok dependent := by
+    rw [carried] at matchesRoot
+    rcases matchesRoot with ⟨rfl, same⟩ | ⟨succ, same⟩
+    · rwa [Option.some.inj same]
+    · have room := succ.trans_lt epoch.toNat_lt
+      have eq : computeEpochAtSlot preset event.slot + 1 = epoch := by
+        apply UInt64.toNat_inj.mp
+        rw [UInt64.toNat_add]; simp; omega
+      rw [← eq, Option.some.inj same]
+      exact dependentRoot_succ_of_ok room next
+  obtain ⟨query, computed, later, read⟩ := dependentRoot_atDependentSlot lag history headRead
+  have stored := Store.blockState_ok_iff.mp got
+  -- The anchor state cannot read a past root at or after its own slot.
+  obtain ⟨headBlock, found, atSlot⟩ := headEvent_block emitted
+  have other : headBlock ≠ anchorBlock := by
+    intro same
+    obtain ⟨post, kept, anchored, -⟩ := reached.reachable.blockStatesFromParents found
+    have eq := (Option.some.inj (stored.symm.trans kept)).trans (anchored same)
+    rw [eq] at read
+    exact Nat.not_lt_of_ge (UInt64.le_iff_toNat_le.mp later) (getBlockRootAtSlot_ok_iff.mp read).1
+  have stateSlot := (reached.reachable.blockState_header found stored other).1.trans atSlot.symm
+  -- Walk from the head first to show that the store holds the root read by the duty state.
+  have walked := reached.reachable.blockState_history_ancestor anchorSlot nonzero stored read
+    later .pending
+  obtain ⟨node, walk, rooted⟩ := map_ok_iff.mp walked
+  obtain ⟨_, known, -⟩ := Store.getAncestor_le walk
+  obtain ⟨dependentSlot, slotOk, above, cached⟩ :=
+    dependentRoot_atDependentSlot lag history dutyRead
+  have dutyWalk := reached.reachable.lookahead_history_ancestor anchorSlot nonzero held
+    (rooted ▸ known) advanced cached above .pending
+  have duty : after.getShufflingDependentRoot dutyRoot epoch = .ok dependent :=
+    bind_ok_iff.mpr ⟨dependentSlot, mapError_ok_iff.mpr slotOk, dutyWalk⟩
+  have newHead : after.getShufflingDependentRoot head.root epoch = .ok dependent :=
+    bind_ok_iff.mpr ⟨query, mapError_ok_iff.mpr computed, walked⟩
+  rw [block]
+  refine ⟨dependent, gloas, state, carried, duty, newHead, got, ?_⟩
+  intro slot committee inEpoch assigned
+  -- The head is in the duty epoch or the previous one, so its window covers the slot.
+  have near : (getCurrentEpoch state).toNat = epoch.toNat ∨
+      (getCurrentEpoch state).toNat + 1 = epoch.toNat := by
+    rw [getCurrentEpoch, stateSlot]
+    exact matchesRoot.imp (fun h => congrArg UInt64.toNat h.1) (fun h => h.1)
+  rw [← inEpoch] at duty newHead
+  apply reached.getPtc_of_dependentRoot anchorSlot duty newHead held stored advanced
+    (lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.le_refl state.slot, rfl⟩)) assigned
+  · rw [inEpoch, lag, UInt64.toNat_one]; omega
+  · rw [inEpoch]; omega
 
 /-- A finalized event comes exactly when the finalized checkpoint changes. -/
 theorem chainEvents_finalized_iff {config : Config}

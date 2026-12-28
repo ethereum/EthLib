@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas and within one fork, when a head event matches the root of PTC duties for its own epoch or the next, after the Gloas fork epoch, the head state keeps each committee that the duty state gives ([#7478](https://github.com/ethereum/EthLib/pull/7478)).
+  `chainEvents_ptc_duties_of_matching_root` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) proves that the store then finds the answer's root from both the duty block and the head block.
+  For each slot of that epoch, the head state gives the payload timeliness committee that the duty state gives.
+  The other case is a held block with a zero state root, whose post-state would hash to zero.
+  The preset's `MIN_SEED_LOOKAHEAD` must be one epoch, and the anchor block must be no later than its state.
+  That state must be in an epoch before the one that precedes the duty epoch, so the duty epoch is at least the second after it.
+  No existing statement changes.
+
 - In Lean, from Gloas, a timely payload survives a dishonest or missing next proposal when the committees after a base hold little dishonest stake in the stores that count it ([#7476](https://github.com/ethereum/EthLib/pull/7476), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.payload_included_of_committees` (new, `Consensus/Proofs/ForkChoice/HonestShare.lean`) has the conclusion of `ProposalAt.payload_included_of_votes`.
   Its premises count the stake of the committee members after the base, not the votes that conflict with the block: each dishonest member counts as an opponent, whatever it votes.
