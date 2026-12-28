@@ -4430,7 +4430,8 @@ Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an
 Unless the node opens the packet under a session or challenge, it sends at most one 63-byte reply.
 That reply is at least 8 bytes shorter than the datagram.
 It assumes that every stored challenge packet is 63 bytes long.
-`challenge_packet_size_receivePacket` keeps that across a received packet, and `size_sendRequest_le` leaves the challenges unchanged, so it holds in every state reached from the empty one.
+`challenge_packet_size_receivePacket` keeps that across a received packet, and `size_sendRequest_le` leaves the challenges unchanged.
+Since the empty state stores no challenge, the assumption follows along any run of these two steps from it.
 `receiveHandshake_expired` states that a handshake packet that comes once its challenge has expired is ignored.
 `size_receivePacket_le` states that a received packet keeps at most `MAX_SESSIONS` sessions and `MAX_CHALLENGES` challenges, and `size_sendRequest_le` the same for a request.
 `putSession_full` states that a new session in a full cache takes the place of the least recently used one: no session has an earlier time of use.

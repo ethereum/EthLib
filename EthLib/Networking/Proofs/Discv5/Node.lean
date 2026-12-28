@@ -14,7 +14,7 @@ Properties of the session states of a discv5 node.
 - Without a session and a challenge at an endpoint, a message gets a new WHOAREYOU there.
 - A challenge expires after the handshake timeout, and then answers no handshake.
 - The session cache and the store of challenges stay within their bounds.
-- To an endpoint with no pending request, a packet that does not open gets one 63-byte reply.
+- To an endpoint with no pending request, a packet that does not open gets at most a 63-byte reply.
 - A WHOAREYOU that mirrors no pending request changes nothing and gets no answer.
 - A handshake packet with no stored challenge changes nothing.
 - A handshake that opens removes its challenge, so the same packet sent again at once is ignored.
@@ -762,7 +762,8 @@ theorem size_sendRequest_le {node : LocalNode} {rand : Randoms} {now : Nat} {sta
 
 The empty state stores no challenge, and a request leaves the store as it is.
 
-So every state reached from the empty state keeps its challenges at 63 bytes. -/
+With those two facts, this step keeps the challenges at 63 bytes along a run from the empty state.
+-/
 theorem challenge_packet_size_receivePacket {node : LocalNode} {rand : Randoms} {now : Nat}
     {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray}
     -- Every challenge already stored in `state` is 63 bytes long.
@@ -788,14 +789,11 @@ theorem challenge_packet_size_receivePacket {node : LocalNode} {rand : Randoms} 
         (fun new => new ▸ (Proofs.Discv5.Session.readWhoareyou_makeWhoareyou ‹_›).1)
         (sized k c)
 
-/-- To an endpoint with no pending request, a packet that the node does not open gets one reply.
+/-- To an endpoint with no pending request, an unopened packet gets at most one 63-byte reply.
 
-That reply is 63 bytes long, and at least 8 bytes shorter than the packet.
+It has 8 bytes fewer than the smallest decodable message packet, by [§Packet Encoding][wire].
 
-A WHOAREYOU packet has 63 bytes, and a message packet at least 71, by [§Packet Encoding][wire].
-
-So the reply is smaller than the packet that caused it, which is the defence against
-amplification of [§On Amplification and Replay][amplification].
+So it is smaller than its cause, the defence of [§On Amplification and Replay][amplification].
 
 [wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#packet-encoding
 [amplification]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-rationale.md#on-amplification-and-replay -/
@@ -1086,6 +1084,5 @@ theorem seal_nonce_distinct {node : LocalNode} {rand1 rand2 : Randoms} {peer : N
   intro h
   simp only [Except.map, Except.ok.injEq] at h
   exact counterNonce_ne differ _ _ h
-
 
 end EthLib.Networking.Discv5
