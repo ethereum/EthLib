@@ -7635,8 +7635,8 @@ Its weight hypothesis counts the votes whose node is neither in the chain nor in
 The second hypothesis asks nothing when the parent is older, since the store then extends no payload of it.
 For a parent of the previous slot, `Store.ancestor_getHead_of_boost_off_rival_of_gloas` and `Store.getHead_root_eq_iff_of_boost_off_rival_of_gloas` (`Consensus/Proofs/ForkChoice/ProposerBoost.lean`) drop votes on or below the rival payload node.
 That node weighs nothing in the slot, and those votes count for every ancestor of the parent, so they cannot move the head whatever their stake.
-By `Store.extend_eq_parentPayloadStatus_of_getHead`, a block of the slot on the other node of such a parent never has the head's root when the extended node is viable.
-`getHead_root_eq_of_proposal_of_gloas` and `getHead_root_eq_of_synchronous_proposal_of_gloas` still count them in their weight hypothesis.
+By `Store.extend_eq_parentPayloadStatus_of_getHead` (`Consensus/Proofs/ForkChoice/PayloadReveal.lean`), a block of the slot on the other node of such a parent never has the head's root when the extended node is viable.
+`getHead_root_eq_of_proposal_of_gloas` and `getHead_root_eq_of_synchronous_proposal_of_gloas` count them in their weight hypothesis.
 No witness covers the Gloas forms: the witness of the receiver hypotheses is before Bellatrix.
 
 From Gloas, `Execution.headAtDeadline_of_synchronous_proposal` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) gives the head root for a set of tracked honest voters.
