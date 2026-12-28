@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at the activations of BPO1 and BPO2, the fee history's blob base fee forecast is at least the blob gas price of the next block ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
+- In Lean, at the activations of BPO1 and BPO2, the fee history's blob base fee forecast is at least the blob base fee of the next block ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
   `ChainView.Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo` (new, `Execution/Proofs/Rpc/Fees.lean`) proves this on a chain with the blob schedules of the forks, such as mainnet, Hoodi and Sepolia, for a parent other than the lowest block.
 - In Lean, on mainnet at BPO1 and BPO2 activation, the parent blob fee forecast bounds the next canonical block blob gas price ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
 - In Lean, from Electra, each distinct attestation data value costs one entry in a block's attestation list ([#7539](https://github.com/ethereum/EthLib/pull/7539)).

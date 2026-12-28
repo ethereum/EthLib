@@ -337,13 +337,13 @@ private theorem div_le_of_cross {a b d e : Nat} (hd : 0 < d) (he : 0 < e)
     _ ≤ a * e / (e * d) := Nat.div_le_div_right h
     _ = a / d := by rw [Nat.mul_comm e d, Nat.mul_div_mul_right a d he]
 
-/-- Compare fake exponentials across update fractions when linear and quadratic ratios hold. -/
+/-- Compare fake exponentials when `d ≤ e`, `b * d ≤ a * e` and `b * b * d ≤ a * a * e`. -/
 private theorem fakeExponential_le_of_cross {a b d e : Nat} (hd : 0 < d) (he : 0 < e)
     (hde : d ≤ e) (h₁ : b * d ≤ a * e) (h₂ : b * b * d ≤ a * a * e) :
     Fees.BlobBaseFee.fakeExponential 1 b e he ≤ Fees.BlobBaseFee.fakeExponential 1 a d hd := by
   have first (x f : Nat) (hf : 0 < f) : Fees.BlobBaseFee.accum 1 x f 1 = x := by
     simp [Fees.BlobBaseFee.accum, Nat.mul_comm f x, Nat.mul_div_cancel x hf]
-  -- From the second term on, compare unscaled integers directly.
+  -- From the quadratic term on, compare the terms without the factors `d` and `e`.
   have tail (k : Nat) :
       Fees.BlobBaseFee.accum 1 b e (k + 2) ≤ Fees.BlobBaseFee.accum 1 a d (k + 2) := by
     induction k with
@@ -383,7 +383,7 @@ private theorem fakeExponential_le_of_cross {a b d e : Nat} (hd : 0 < d) (he : 0
     Fees.BlobBaseFee.fakeExponential_eq_partialSum ha]
   exact div_le_of_cross hd he (sums k)
 
-/-- Compare fake exponentials via a rational ratio `p / q` between their numerators. -/
+/-- Compare fake exponentials when `b / a ≤ p / q`, `p / q ≤ e / d` and `(p / q)^2 ≤ e / d`. -/
 private theorem fakeExponential_le_of_ratio {a b d e p q : Nat} (hd : 0 < d) (he : 0 < e)
     (hq : 0 < q) (hde : d ≤ e) (hr : b * q ≤ a * p)
     (h₁ : p * d ≤ q * e) (h₂ : p * p * d ≤ q * q * e) :
@@ -402,7 +402,7 @@ private theorem fakeExponential_le_of_ratio {a b d e p q : Nat} (hd : 0 < d) (he
       _ ≤ (a * a) * (q * q * e) := Nat.mul_le_mul_left _ h₂
       _ = a * a * e * (q * q) := by ac_rfl
 
-/-- At Fusaka to BPO1, shifting excess by at most one Fusaka target never raises the blob fee. -/
+/-- The BPO1 blob fee at up to one Fusaka target more excess is at most the Fusaka blob fee. -/
 private theorem fusaka_bpo1_fee_le {a b : Nat} (h : b ≤ a + 786432) :
     Fees.BlobBaseFee.fakeExponential 1 b 8346193 (by decide) ≤
       Fees.BlobBaseFee.fakeExponential 1 a 5007716 (by decide) := by
@@ -416,7 +416,7 @@ private theorem fusaka_bpo1_fee_le {a b : Nat} (h : b ≤ a + 786432) :
   · exact fakeExponential_le_of_ratio (p := 5) (q := 4) (by decide) (by decide) (by decide)
       (by decide) (by omega) (by decide) (by decide)
 
-/-- At BPO1 to BPO2, shifting excess by at most one BPO1 target never raises the blob fee. -/
+/-- The BPO2 blob fee at up to one BPO1 target more excess is at most the BPO1 blob fee. -/
 private theorem bpo1_bpo2_fee_le {a b : Nat} (h : b ≤ a + 1310720) :
     Fees.BlobBaseFee.fakeExponential 1 b 11684671 (by decide) ≤
       Fees.BlobBaseFee.fakeExponential 1 a 8346193 (by decide) := by
@@ -444,13 +444,14 @@ private theorem bpo1_bpo2_fee_le {a b : Nat} (h : b ≤ a + 1310720) :
   · exact fakeExponential_le_of_ratio (p := 13) (q := 11) (by decide) (by decide) (by decide)
       (by decide) (by omega) (by decide) (by decide)
 
-/-- Under a 2/3 target ratio, adding one target to the forecast excess covers excess plus used. -/
+/-- With a target of two thirds of the max, the excess plus one target covers excess plus use. -/
 private theorem add_le_calcExcessBlobGas_add_target (fork : Fork) (schedule : BlobSchedule)
     (excess used baseFee target : Nat)
     (ht : GAS_PER_BLOB * schedule.target.toNat = target)
     (hr : used * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat = used / 3)
     (hu : 2 * used ≤ 3 * target) :
-    excess + used ≤ Fees.BlobBaseFee.calcExcessBlobGas fork schedule excess used baseFee + target := by
+    excess + used ≤
+      Fees.BlobBaseFee.calcExcessBlobGas fork schedule excess used baseFee + target := by
   dsimp only [Fees.BlobBaseFee.calcExcessBlobGas]
   rw [ht, hr]
   split
@@ -499,11 +500,13 @@ private theorem bpo_blobGasPrice_le {forecast actual : Fork}
     · change used ≤ 1966080 at hu
       omega
 
-/-- At BPO1 and BPO2 activations, the parent forecast is at least the next block blob price.
+/-- At the BPO1 and BPO2 activations, the parent forecast is at least the next block's blob price.
 
-That holds on a chain with the blob schedules of the forks, as mainnet, Hoodi and Sepolia.
+That holds on a chain with the blob schedules of the forks, such as mainnet, Hoodi and Sepolia.
 
-At Fusaka, where the reserve rule of [EIP-7918][eip-7918] starts, the forecast can be below it.
+At Fusaka the next block follows the reserve price of [EIP-7918][eip-7918], unlike the forecast.
+
+There the forecast can be below the blob gas price of the next block.
 
 [eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#specification -/
 theorem Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo {v : ChainView} {checkSeal : Bool}
@@ -513,14 +516,14 @@ theorem Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo {v : ChainView} {checkSeal 
     (hSchedule : ∀ number time, v.config.blobScheduleAt number time = none)
     -- The canonical block at `i` is not the head.
     {i : Nat} (hi : i + 1 < v.canonical.length)
-    -- The parent forecast uses the pre-BPO fork while the next block activates BPO1 or BPO2.
+    -- The parent forecast is at Fusaka or BPO1, and the next block is at BPO1 or BPO2, in turn.
     (hForks : (v.canonical[i].feeHistoryFork v.config = .fusaka ∧
         v.canonical[i + 1].fork = .bpo1) ∨
       (v.canonical[i].feeHistoryFork v.config = .bpo1 ∧
         v.canonical[i + 1].fork = .bpo2))
     -- The parent is not the lowest block, so it passed its own state transition.
     (hParent : 0 < i) :
-    -- The next canonical block blob gas price is at most the parent history forecast.
+    -- The blob gas price of the next canonical block is at most the forecast of the parent.
     v.canonical[i + 1].blobGasPrice v.config ≤ v.canonical[i].nextBlobBaseFee v.config := by
   have hForecast : .dencun ≤ v.canonical[i].feeHistoryFork v.config := by
     rcases hForks with ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] <;> decide
