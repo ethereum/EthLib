@@ -43,6 +43,7 @@ public import EthLib.Networking.Proofs.Enr.V4
 public import EthLib.Networking.Proofs.Exports.ForkId
 public import EthLib.Networking.Proofs.Exports.Rlpx
 public import EthLib.Networking.Proofs.Gossip.Cache
+public import EthLib.Networking.Proofs.Gossip.ForwardBudget
 public import EthLib.Networking.Proofs.Gossip.Heartbeat
 public import EthLib.Networking.Proofs.Gossip.HeartbeatSettling
 public import EthLib.Networking.Proofs.Gossip.Membership
