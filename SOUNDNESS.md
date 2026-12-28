@@ -3518,6 +3518,19 @@ The failed frame retains the logs of the transfer, but the transaction call drop
 
 For both meters, the correctness of the verifier and the caller's authority to register the key lie outside these proofs.
 
+For each queue, `PqRegistrations.QueueRun.fifo` (`Execution/Proofs/Blocks/SystemCall/PqRegistrationFifo.lean`) relates successive storage updates to the bytes dequeued per block.
+The run starts with the head at or before the tail.
+Each block applies the writes of full-length registrations in order, then makes one system call with empty input.
+It excludes 128-byte validator consolidations, which append to the same validator queue.
+The initial records and each batch of writes must fit without wrapping a slot address modulo `2^256`.
+The theorem holds for every per-block limit; EIP-8483 sets 1,024 for the [validator](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#validators) and the [builder](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builders) contracts.
+
+Each call returns the oldest records up to that limit.
+The returned records followed by the remaining queue reproduce the initial records and all appends in order, including duplicates.
+When a call drains the queue, both pointers return to zero (`PqRegistrations.queuedRecords_afterSystemCall`).
+Old words may remain in storage, but each append writes the complete record before the tail advances.
+The run assumes these storage updates and makes no claim about which calls succeed or which registrations the consensus layer accepts.
+
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
 Both ask that the execution gas held under the state gas meter fit a word.

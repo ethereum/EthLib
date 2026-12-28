@@ -86,6 +86,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
 public import EthLib.Execution.Proofs.Blocks.SystemCall.LowGas
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqConsolidation
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrationAdd
+public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrationFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrations
 public import EthLib.Execution.Proofs.Blocks.SystemCall.PqStateGas
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
