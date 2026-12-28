@@ -104,6 +104,12 @@ Not yet released.
   `Evm.output_size_lt_of_runFrame` (new, `Execution/Proofs/Evm/Call/OutputSize.lean`) shows that a run of a frame keeps its output length below `2^256`.
   `Evm.processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that from Paris a static message returns the logs it started with, when its frame cannot approve payment from Hegotá.
 
+- In Lean on the PQ branch, both EIP-8483 registration queues deliver records in order across blocks.
+  `QueueRun.fifo` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationFifo.lean`) accounts for every record, including duplicates, in the returned bytes or the remaining queue.
+  It starts with ordered pointers and assumes that the initial records and each batch of successful appends fit in storage.
+  Each block takes up to 1,024 records per queue on Hegotá devnet-1.
+  Draining a queue resets both pointers, so reusing its slots returns only the new records.
+
 - In Lean on the PQ branch, a keyed account whose stored key names the leanSPHINCS verifier passes `VERIFY` only with a proof over the full 40-byte signature hash of EIP-8141 ([#7149](https://github.com/ethereum/EthLib/pull/7149)).
   `Execution.Transactions.checkFrameInclusion_keyedVerify_leanSphincs` (new, `Execution/Proofs/Transactions/LeanSphincsApproval.lean`) proves it for an included and processed transaction, with the key read from the account's storage after the earlier frames.
   `Execution.Transactions.checkFrameInclusion_provesKey_leanSphincs` (new, same file) proves that a matching key query at the leanSPHINCS verifier excludes the 32-byte hash.
