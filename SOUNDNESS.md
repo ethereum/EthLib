@@ -7584,7 +7584,7 @@ Their rejection does not undo earlier successful moves.
 `BlocksAdmitted` requires no carried operation to succeed.
 Synchrony and the validation proof alone do not discharge the remaining block-handler obligation.
 
-In a `forkChoice` execution, `UpToDate` requires the store clock to show the given time.
+`UpToDate` requires the store clock to show the given time.
 Every move that `Handles` permits at that time must leave the store unchanged.
 Checking block admission and each carried operation separately is stronger than checking only their combined effect.
 During the EIP-8560 pause, a standalone attester slashing adds no such obligation.
@@ -10951,7 +10951,7 @@ The raw handler `Store.onAttesterSlashing` still marks the validators common to 
 The replay step `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) still calls this handler directly.
 A caller that enforces the pause must exclude standalone slashings from replay during the pause.
 
-From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560, §Attester Slashings Outside Blocks).
+From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End and §Attester Slashings Outside Blocks).
 This check uses the store clock without the gossip allowance.
 It reads the store before the move, so a store whose clock lags behind the network can still process a standalone slashing after activation.
 `UpToDate` fixes the store clock to the given time, so at the times that `Prompt` checks, the store reads the epoch of that time.
@@ -10963,7 +10963,7 @@ It also preserves whether the store is up to date (`upToDate_insert_attesterSlas
 The list of equivocators stays unchanged unless the move processes a slashing from a block whose root the store holds.
 An admitted block from before activation can still supply that slashing during the pause.
 From Fulu, a block of the disabled epoch or later that the store newly validates carries no attester slashing (`validateOnBlock_attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
-So the block is from before activation, or the store did not import it through `onBlock`, as with the anchor.
+If no two blocks share a root, the block is then from before activation or was stored without `onBlock`, as the anchor is.
 The handler keeps every earlier mark (`Store.mem_equivocatingIndices_of_onAttesterSlashing`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.

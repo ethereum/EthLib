@@ -51,8 +51,14 @@ def StandaloneSlashingsOpen (config : Config) (store : Store preset fork) : Prop
 
 /-- From Fulu, a store that reads the disabled epoch or a later one is in the pause. -/
 theorem not_standaloneSlashingsOpen_of_le {config : Config} {store : Store preset fork}
-    {epoch : Epoch} (fulu : .fusaka ≤ fork) (read : store.getCurrentStoreEpoch config = .ok epoch)
+    {epoch : Epoch}
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The store reads this epoch.
+    (read : store.getCurrentStoreEpoch config = .ok epoch)
+    -- The epoch is the disabled one or later.
     (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch) :
+    -- Then the store cannot process standalone slashings.
     ¬ StandaloneSlashingsOpen config store := by
   intro allowed
   obtain ⟨_, found, early⟩ := allowed fulu
@@ -149,7 +155,9 @@ variable {config : Config} {anchorState : BeaconState preset fork}
 theorem handles_insert_attesterSlashing_iff {checks : SignatureChecks}
     {sources : BlockSources preset fork} {time : ℕ} {view : Set (Message preset fork)}
     {store after : Store preset fork} {slashing : AttesterSlashing preset fork}
+    -- The store cannot process standalone slashings.
     (closed : ¬ StandaloneSlashingsOpen config store) :
+    -- A move with the slashing added to the view is a move with the view alone.
     Handles config checks sources time (insert (.attesterSlashing slashing) view) store after ↔
       Handles config checks sources time view store after := by
   -- Both directions keep every other message, including a block that carries the slashing.

@@ -8380,7 +8380,8 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, from Fulu, an honest fork choice store stops processing standalone attester slashings when it reaches the configured epoch of EIP-8560 ([#7540](https://github.com/ethereum/EthLib/pull/7540)).
+- In Lean, from Fulu, an honest store of the fork choice network model ignores standalone attester slashings from the configured epoch of EIP-8560 ([#7540](https://github.com/ethereum/EthLib/pull/7540)).
+  The store handler and replay are unchanged.
   For `Handles.attesterSlashing` (`Consensus/Proofs/ForkChoice/Network.lean`), replace the view membership proof `mem` with `⟨mem, openProof⟩`.
   From Fulu, `openProof` proves the new predicate `StandaloneSlashingsOpen` by showing that the store reads an epoch below `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
   Before Fulu the predicate requires no clock read.

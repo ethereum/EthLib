@@ -116,7 +116,9 @@ variable {config checks sources} in
 /-- During the pause, a standalone slashing cannot keep a store from being up to date. -/
 theorem upToDate_insert_attesterSlashing_iff {time : ℕ} {view : Set (Message preset fork)}
     {store : Store preset fork} {slashing : AttesterSlashing preset fork}
+    -- The store cannot process standalone slashings.
     (closed : ¬ StandaloneSlashingsOpen config store) :
+    -- The store is up to date with the slashing added to the view iff with the view alone.
     UpToDate config checks sources time (insert (.attesterSlashing slashing) view) store ↔
       UpToDate config checks sources time view store := by
   simp only [UpToDate, handles_insert_attesterSlashing_iff closed]
