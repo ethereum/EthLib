@@ -182,20 +182,32 @@ class SetupRuntimeTests(unittest.TestCase):
         class LakeCallError(Exception):
             pass
 
-        def check_call(command: list[str], env: dict[str, str] | None = None, **_: Any) -> None:
-            self.assertEqual(command[0], "lake")
-            raise LakeCallError((env or os.environ).get("LAKE_RESTORE_ARTIFACTS"))
+        calls: list[tuple[list[str], str | None, dict[str, str] | None]] = []
 
-        # The build stops at its first call of Lake, which says what Lake was asked to do.
+        def check_call(
+            command: list[str], cwd: str | None = None, env: dict[str, str] | None = None
+        ) -> None:
+            calls.append((command, cwd, env))
+            raise LakeCallError
+
+        # The build stops at its first call of Lake, which records what Lake was asked to do.
         self.namespace["subprocess"] = SimpleNamespace(check_call=check_call)
         build = self.namespace["LakeThenBuild"](extensions=[], build_temp=self.root / "build")
-        # The link reads the objects, so Lake restores them even where the caller turned that off.
-        with patch.dict(os.environ, {"LAKE_RESTORE_ARTIFACTS": "false"}):
+        caller = {"LAKE_RESTORE_ARTIFACTS": "false", "ETHLIB_TEST_INHERITED": "kept"}
+        with patch.dict(os.environ, caller):
             os.environ.pop("ETHLIB_SKIP_LAKE", None)
-            with self.assertRaisesRegex(LakeCallError, "^true$"):
+            with self.assertRaises(LakeCallError):
                 build.run()
-            # Only the call of Lake sees the setting, not the rest of the build.
+            # The build's own environment keeps the caller's setting.
             self.assertEqual(os.environ["LAKE_RESTORE_ARTIFACTS"], "false")
+        [(command, cwd, env)] = calls
+        self.assertEqual(command, ["lake", "build", "Exports"])
+        self.assertEqual(cwd, str(self.root))
+        assert env is not None
+        # The link reads the objects, so Lake restores them even where the caller turned that off.
+        self.assertEqual(env["LAKE_RESTORE_ARTIFACTS"], "true")
+        # Lake still inherits the rest of the caller's environment, such as its `PATH`.
+        self.assertEqual(env["ETHLIB_TEST_INHERITED"], "kept")
 
     def test_skip_lake_env_controls_lake_invocation(self) -> None:
         should_run = self.namespace["_should_run_lake"]
