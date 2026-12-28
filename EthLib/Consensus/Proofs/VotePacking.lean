@@ -15,6 +15,8 @@ From Electra, [EIP-7549] lets committees with equal data share one entry.
 
 For compatible aggregates, the number of distinct data values gives the exact space needed.
 
+Which list a proposer chooses is not modelled.
+
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
 [gasper]: https://arxiv.org/pdf/2003.03052v3
 -/
@@ -144,7 +146,7 @@ structure JoinablePool (electra : .pectra ≤ fork) (state : BeaconState preset 
   /-- The bits of each group fit one attestation. -/
   fits : ∀ data ∈ pool.map (·.data),
     ((voteGroup pool data).map fun a => a.aggregationBits.bits.size).sum ≤ maxAttesters preset fork
-  /-- In committee order the signatures aggregate to a point other than infinity. -/
+  /-- In the proposer's committee order the signatures aggregate to a point other than infinity. -/
   signed : ∀ data ∈ pool.map (·.data), ∀ keyed,
     (voteGroup pool data).mapM (committeeOfAggregate electra) = .ok keyed →
     let ordered := keyed.mergeSort fun a b => a.1 ≤ b.1
@@ -294,8 +296,7 @@ theorem exists_coversPool_iff
       (pool.map (·.data)).dedup.length ≤ preset.MAX_ATTESTATIONS_ELECTRA.toNat := by
   constructor
   · rintro ⟨body, covers⟩
-    exact covers.distinctData_le_size.trans
-      (by simpa [parameters, electra] using body.size_le_limit)
+    exact covers.distinctData_le_size.trans (Attestations.size_le electra body)
   · intro room
     obtain ⟨body, covers, -⟩ := ready.exists_coversPool delivered room
     exact ⟨body, covers⟩
