@@ -28,32 +28,6 @@ namespace EthLib.Consensus
 
 open Base Serialization.Ssz Cryptography.Kzg Cryptography.Kzg.Constants
 
-/-- From the switch, a fork-chosen list of fixed-size elements takes their width for each. -/
-private theorem size_of_serialize_forkList {α : Type} [SszType α] [LawfulSszType α]
-    {width : Nat} (fixed : (SszType.desc α).fixedSize = some width) {switch fork : Fork}
-    {limit : Nat} (after : switch ≤ fork) {l : ForkList switch fork α limit (some limit)}
-    {bytes : ByteArray} (wrote : SszType.serialize l = .ok bytes) :
-    bytes.size = l.data.size * width := by
-  have shape : SszType.desc (ForkList switch fork α limit (some limit)) =
-      .progressiveList (SszType.desc α) (some limit) := by
-    simp [SszType.desc, after]
-  rw [SszType.serialize_ok_iff, shape] at wrote
-  have represented := representable_of_serialize _ _ _ wrote
-  generalize bytes.size = size at represented
-  cases represented with
-  | progressiveList each bounded =>
-    rename_i sizes
-    have widths : ∀ value ∈ l.data.toList.map SszType.toValue,
-        fieldSize (SszType.desc α) (sizes value) = width := by
-      intro value member
-      obtain ⟨a, -, rfl⟩ := List.mem_map.mp member
-      obtain ⟨part, encoded, sized⟩ := (each _ member).serialize (LawfulSszType.fits a)
-      rw [fieldSize, offsetWidth_of_fixedSize fixed, ← sized]
-      exact serialize_size_of_wellFormed LawfulSszType.wellFormed (LawfulSszType.fits a) fixed
-        encoded
-    rw [List.map_congr_left widths]
-    simp [Function.comp_def, List.sum_replicate]
-
 /-- From the switch, a fork-chosen bitlist takes a byte for each eight bits and the delimiter. -/
 private theorem size_of_serialize_forkBitlist {switch fork : Fork} {limit : Nat}
     (after : switch ≤ fork) {b : ForkBitlist switch fork limit (some limit)} {bytes : ByteArray}
@@ -96,8 +70,10 @@ private theorem size_of_serialize_partialSidecar {preset : Preset} {fork : Fork}
   simp only [List.zip_cons_cons, List.zip_nil_right, headWidth_cons, bodyWidth_cons_variable,
     headWidth_nil, bodyWidth_nil, Bool.false_eq_true, ↓reduceIte, bytesPerOffset] at size nameable
   have bitmapSize := size_of_serialize_forkBitlist gloas bitmapWrote
-  have cellsSize := size_of_serialize_forkList (width := BYTES_PER_CELL) rfl gloas cellsWrote
-  have proofsSize := size_of_serialize_forkList (width := BYTES_PER_PROOF) rfl gloas proofsWrote
+  have cellsSize :=
+    size_of_serialize_forkList_of_switch (width := BYTES_PER_CELL) rfl gloas cellsWrote
+  have proofsSize :=
+    size_of_serialize_forkList_of_switch (width := BYTES_PER_PROOF) rfl gloas proofsWrote
   omega
 
 /-- The fewest bytes of a partial sidecar at Gloas: three offsets and an empty bitmap. -/
@@ -237,8 +213,10 @@ theorem exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize {preset 
   obtain ⟨proofsBytes, proofsWrote⟩ := serialize_forkList_ok (width := BYTES_PER_PROOF) rfl
     (by decide) gloas sidecar.kzgProofs (by simp [sidecar]; omega)
   have bitmapSize := size_of_serialize_forkBitlist gloas bitmapWrote
-  have cellsSize := size_of_serialize_forkList (width := BYTES_PER_CELL) rfl gloas cellsWrote
-  have proofsSize := size_of_serialize_forkList (width := BYTES_PER_PROOF) rfl gloas proofsWrote
+  have cellsSize :=
+    size_of_serialize_forkList_of_switch (width := BYTES_PER_CELL) rfl gloas cellsWrote
+  have proofsSize :=
+    size_of_serialize_forkList_of_switch (width := BYTES_PER_PROOF) rfl gloas proofsWrote
   simp only [sidecar, Array.size_replicate] at bitmapSize cellsSize proofsSize
   -- An absent header puts no condition on the depth of its inclusion proof.
   have : LawfulSszType (PartialDataColumnSidecar preset fork) :=

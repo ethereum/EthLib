@@ -567,36 +567,9 @@ theorem size_le_computeMaxDataColumnSidecarSize {preset : Preset} {config : Conf
   rw [toNat_computeMaxDataColumnSidecarSize]
   exact Nat.le_min.mpr ⟨Nat.add_le_add_left more _, fits⟩
 
-/-- From the switch, a fork-chosen list of fixed-size elements takes their width per element. -/
-private theorem size_serialize_forkList_of_fixed {α : Type} [SszType α] [LawfulSszType α]
-    {width : Nat} (fixed : (SszType.desc α).fixedSize = some width)
-    {switch fork : Fork} {limit : Nat} (after : switch ≤ fork)
-    {l : ForkList switch fork α limit (some limit)} {data : ByteArray}
-    (encoded : SszType.serialize l = .ok data) :
-    data.size = l.data.size * width := by
-  have descShape : SszType.desc (ForkList switch fork α limit (some limit)) =
-      .progressiveList (SszType.desc α) (some limit) := by
-    simp [SszType.desc, after]
-  rw [SszType.serialize_ok_iff, descShape] at encoded
-  have represented := representable_of_serialize _ _ _ encoded
-  generalize data.size = size at represented
-  cases represented with
-  | progressiveList each bounded =>
-    rename_i sizes
-    have widths : ∀ value ∈ l.data.toList.map SszType.toValue,
-        fieldSize (SszType.desc α) (sizes value) = width := by
-      intro value member
-      obtain ⟨a, -, rfl⟩ := List.mem_map.mp member
-      obtain ⟨part, partWrote, sized⟩ := (each _ member).serialize (LawfulSszType.fits a)
-      rw [fieldSize, offsetWidth_of_fixedSize fixed, ← sized]
-      exact serialize_size_of_wellFormed LawfulSszType.wellFormed
-        (LawfulSszType.fits a) fixed partWrote
-    rw [List.map_congr_left widths]
-    simp [Function.comp_def, List.sum_replicate]
-
 open Cryptography.Kzg.Constants in
 /-- From Gloas, a serialized column sidecar has the exact size of its head, cells and proofs. -/
-theorem size_serialize_dataColumnSidecar_of_gloas {preset : Preset} {fork : Fork}
+theorem size_of_serialize_dataColumnSidecar {preset : Preset} {fork : Fork}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- A full column sidecar and its SSZ serialization.
@@ -646,30 +619,19 @@ theorem size_serialize_dataColumnSidecar_of_gloas {preset : Preset} {fork : Fork
     List.zip_cons_cons, List.zip_nil_right, headWidth_cons, bodyWidth_cons_inline,
     bodyWidth_cons_variable, headWidth_nil, bodyWidth_nil, Bool.false_eq_true, ↓reduceIte,
     bytesPerOffset] at size
-  have indexSer := indexWrote
-  rw [LawfulSszType.encode_eq] at indexSer
-  have indexSize : indexBytes.size = 8 :=
-    serialize_size_of_wellFormed LawfulSszType.wellFormed
-      (LawfulSszType.fits sidecar.index) rfl indexSer
-  have cellsSize := size_serialize_forkList_of_fixed (width := BYTES_PER_CELL) rfl gloas cellsWrote
+  have indexSize : indexBytes.size = 8 := SszType.serialize_size rfl indexWrote
+  have cellsSize :=
+    size_of_serialize_forkList_of_switch (width := BYTES_PER_CELL) rfl gloas cellsWrote
   have proofsSize :=
-    size_serialize_forkList_of_fixed (width := BYTES_PER_PROOF) rfl gloas proofsWrote
-  have slotSer := slotWrote
-  rw [LawfulSszType.encode_eq] at slotSer
-  have slotSize : slotBytes.size = 8 :=
-    serialize_size_of_wellFormed LawfulSszType.wellFormed
-      (LawfulSszType.fits (sidecar.slot gloas)) rfl slotSer
-  have rootSer := rootWrote
-  rw [LawfulSszType.encode_eq] at rootSer
-  have rootSize : rootBytes.size = 32 :=
-    serialize_size_of_wellFormed LawfulSszType.wellFormed
-      (LawfulSszType.fits (sidecar.beaconBlockRoot gloas)) rfl rootSer
+    size_of_serialize_forkList_of_switch (width := BYTES_PER_PROOF) rfl gloas proofsWrote
+  have slotSize : slotBytes.size = 8 := SszType.serialize_size rfl slotWrote
+  have rootSize : rootBytes.size = 32 := SszType.serialize_size rfl rootWrote
   have minSize : (SszType.desc (DataColumnSidecar preset .glamsterdam)).minSize = 56 := rfl
   omega
 
 open Cryptography.Kzg.Constants in
-/-- From Gloas, a shape-valid column sidecar has exact size determined by its bid commitments. -/
-theorem size_serialize_dataColumnSidecar_of_verifyDataColumnSidecar {preset : Preset}
+/-- From Gloas, a shape-valid column sidecar has a size set by the commitments of its bid. -/
+theorem size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar {preset : Preset}
     {config : Config} {fork : Fork}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -684,7 +646,7 @@ theorem size_serialize_dataColumnSidecar_of_verifyDataColumnSidecar {preset : Pr
     -- The byte count is the fixed head plus one cell and one proof per bid commitment.
     bytes.size = (SszType.desc (DataColumnSidecar preset .glamsterdam)).minSize +
       (bidCommitments gloas).data.size * (BYTES_PER_CELL + BYTES_PER_PROOF) := by
-  have exact := size_serialize_dataColumnSidecar_of_gloas gloas wrote
+  have exact := size_of_serialize_dataColumnSidecar gloas wrote
   obtain ⟨-, -, -, cellsCount, proofsCount⟩ := verifyDataColumnSidecar_eq_true_iff.mp shape
   have absent : ¬fork < .glamsterdam := not_lt_of_switch gloas
   have commitmentsEq : sidecar.commitments bidCommitments = bidCommitments gloas := by
@@ -694,8 +656,8 @@ theorem size_serialize_dataColumnSidecar_of_verifyDataColumnSidecar {preset : Pr
   rw [exact, cellsCount, proofsCount, Nat.mul_add, Nat.add_assoc]
 
 open Cryptography.Kzg.Constants in
-/-- From Gloas, a shape-valid column sidecar fits the max size iff its bid fits the blob limit. -/
-theorem size_serialize_dataColumnSidecar_le_max_iff {preset : Preset} {config : Config}
+/-- From Gloas, a shape-valid sidecar fits the largest size exactly when its bid fits the limit. -/
+theorem serialize_size_le_computeMaxDataColumnSidecarSize_iff {preset : Preset} {config : Config}
     {fork : Fork}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -707,18 +669,15 @@ theorem size_serialize_dataColumnSidecar_le_max_iff {preset : Preset} {config : 
     (wrote : SszType.serialize sidecar = .ok bytes)
     -- The sidecar passes the shape check against those bid commitments.
     (shape : verifyDataColumnSidecar preset config sidecar bidCommitments = true)
-    -- The configured largest sidecar size fits in 64 bits.
+    -- The largest size, before its cap at the largest 64-bit integer, fits in 64 bits.
     (fits : (SszType.desc (DataColumnSidecar preset .glamsterdam)).minSize +
       config.largestBlobLimit.toNat * (BYTES_PER_CELL + BYTES_PER_PROOF) ≤ UINT64_MAX.toNat) :
-    -- The serialized bytes fit the network size cap iff the bid stays within the blob limit.
+    -- The bytes fit the largest size exactly when the bid stays within the largest blob limit.
     bytes.size ≤ (computeMaxDataColumnSidecarSize preset config).toNat ↔
       (bidCommitments gloas).data.size ≤ config.largestBlobLimit.toNat := by
-  rw [size_serialize_dataColumnSidecar_of_verifyDataColumnSidecar gloas wrote shape,
+  rw [size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar gloas wrote shape,
     toNat_computeMaxDataColumnSidecarSize, Nat.min_eq_left fits]
-  have stepPos : 0 < BYTES_PER_CELL + BYTES_PER_PROOF := by decide
-  constructor <;> intro h
-  · exact Nat.le_of_mul_le_mul_right (Nat.le_of_add_le_add_left h) stepPos
-  · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _
+  exact Nat.add_le_add_iff_left.trans (Nat.mul_le_mul_right_iff (by decide))
 
 open Cryptography.Kzg.Constants in
 /-- The largest size of a partial sidecar, as a natural number, held to the largest 64-bit integer.
