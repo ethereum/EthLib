@@ -174,20 +174,26 @@ theorem DepositAccounting.perm {keys final : List BLSPubkey}
 theorem processPendingDeposits_accounting (early : fork < .pq)
     -- The fork is Electra or later.
     {electra : .pectra ≤ fork}
-    -- The pending deposits of the epoch take the state to its successor.
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after) :
     -- The epoch reads a prefix of the queue and leaves the rest.
     ∃ read rest : List PendingDeposit,
       (state.pendingDeposits electra).data.toList = read ++ rest ∧
       -- It postpones the deposits read whose validator exits and is not withdrawn.
       (after.pendingDeposits electra).data.toList = rest ++ read.filter (fun deposit =>
-        (depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption ==
-          some (true, false)) ∧
+        -- The validator of a deposit is the first with its key in the state before.
+        (state.validators.data.find? (·.pubkey == deposit.pubkey)).any fun validator =>
+          -- Its exit epoch is below the far future, and it is withdrawable after this epoch.
+          --
+          -- The far future: Phase 0 beacon chain specification, §Constants, Misc.
+          validator.exitEpoch.toNat < 2 ^ 64 - 1 &&
+            (getCurrentEpoch state).toNat < validator.withdrawableEpoch.toNat) ∧
       -- It applies the others in order, and each is credited or lost.
       ∃ credited lost,
         DepositAccounting config checks fork (validatorKeys state) (read.filter fun deposit =>
-            (depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption !=
-              some (true, false))
+            !(state.validators.data.find? (·.pubkey == deposit.pubkey)).any fun validator =>
+              validator.exitEpoch.toNat < 2 ^ 64 - 1 &&
+                (getCurrentEpoch state).toNat < validator.withdrawableEpoch.toNat)
           (validatorKeys after) credited lost ∧
         -- With one balance per validator, the credits give the increase in balances.
         (BalancesMatch state →
@@ -196,19 +202,21 @@ theorem processPendingDeposits_accounting (early : fork < .pq)
           balanceSum after + pendingAmount (after.pendingDeposits electra).data.toList +
               pendingAmount lost =
             balanceSum state + pendingAmount (state.pendingDeposits electra).data.toList) := by
-  obtain ⟨read, rest, next, pending, carried, split, queue, -, -, applies, rfl⟩ :=
-    processPendingDeposits_postponed early computed
+  obtain ⟨read, rest, next, pending, carried, split, queue, -, applies, rfl⟩ :=
+    processPendingDeposits_postponed_epochs early computed
   obtain ⟨credited, lost, account, sum⟩ := foldlM_applyPendingDeposit_accounting early applies
   refine ⟨read, rest, split, queue, credited, lost, account, fun holds => ⟨sum holds, ?_⟩⟩
   -- The deposits read are the applied ones and the postponed ones.
   have amounts := ((List.filter_append_perm (fun deposit =>
-    (depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption ==
-      some (true, false)) read).map (·.amount.toNat)).sum_nat
+    (state.validators.data.find? (·.pubkey == deposit.pubkey)).any fun validator =>
+      validator.exitEpoch.toNat < 2 ^ 64 - 1 &&
+        (getCurrentEpoch state).toNat < validator.withdrawableEpoch.toNat) read).map
+    (·.amount.toNat)).sum_nat
   have split' := (account.perm.map (·.amount.toNat)).sum_nat
   have raised := sum holds
   change balanceSum next + pendingAmount pending.data.toList + _ = _
   rw [split, queue]
-  simp only [pendingAmount, List.map_append, List.sum_append_nat, bne] at amounts split' raised ⊢
+  simp only [pendingAmount, List.map_append, List.sum_append_nat] at amounts split' raised ⊢
   omega
 
 end EthLib.Consensus
