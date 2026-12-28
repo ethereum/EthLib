@@ -142,7 +142,7 @@ private theorem VerifiedParent.withdrawals_eq_or_collision
 
 /-- For each block of a Gloas run on a full parent, an envelope verified at the parent's post-state.
 
-The opening state stands for the post-state of the block before the run.
+The opening state must be the state right after a block, before any slot processing.
 
 Slots keep the last post-state and every block replaces it. -/
 inductive VerifiedParents {first : BeaconState preset .glamsterdam} :
@@ -191,7 +191,7 @@ private theorem VerifiedParents.pending (selected : VerifiedParents run post par
   | @slot _ _ _ _ _ ok _ ih =>
     exact (payloadExpectedWithdrawals_advanceSlotAcross (Nat.le_refl _) (Nat.le_refl _) ok).trans ih
 
-/-- Execution accounts for all but the pending suffix, unless SHA-256 collides. -/
+/-- Opening and charged withdrawals are the executed then the ending ones, or SHA-256 collides. -/
 theorem VerifiedParents.withdrawal_accounting
     -- Assumed: each full parent has an envelope verified at its own post-state.
     (selected : VerifiedParents run post parents) :

@@ -15640,10 +15640,11 @@ The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
 
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates these charges to execution along a fixed Gloas run.
-Take the opening state as the post-state of the preceding block.
-The run cannot start at the upgrade to Gloas: its first block sits on a full parent, the last Fulu block, which has no envelope.
 The theorem assumes, for each block on a full parent, a signed envelope verified against that parent's post-state with the concrete execution engine.
 It holds for any such envelope.
+For a run with such a block, the assumption can hold only when the opening state directly follows a block, with no slot processing.
+From the upgrade to Gloas or from genesis, a run that contains a block has no such envelopes.
+The first payload would need a block hash equal to its parent hash.
 Slot steps keep that post-state for verification.
 A block on an empty parent takes no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
 
