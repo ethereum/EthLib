@@ -117,6 +117,11 @@ Not yet released.
   `Execution.Transactions.HasLeanSphincsProof` (new, same file) states what that query gives: the proof frame, its resolved claim, its gas, and the block's check accepting the key, the 40-byte hash and the signature.
   `Execution.Transactions.exists_executeFrame_of_verify` (new, `Execution/Proofs/Transactions/FrameVerify.lean`) proves that each `VERIFY` frame of a valid processed transaction succeeds on the state its earlier frames leave, with transient storage cleared.
 
+- In Lean on the PQ branch, an EIP-8141 contract verifier gives the same decision across changes to balances, storage, block number and timestamp.
+  `Execution.Transactions.proveClaim_eq_of_contractProof` (new, `Execution/Proofs/Transactions/ContractVerifier.lean`) fixes the fork from Hegotá, the verifier code, the resolved calldata, the execution gas limit and the standard precompiles.
+  Both states must supply code without delegation at the verifier and at each permitted precompile.
+  `Execution.Transactions.proveClaim_false_of_impure_first` (new, same file) proves that a verifier that starts with a forbidden instruction rejects the claim.
+
 - In Lean on the PQ branch, replacing proofs of an EIP-8141 frame transaction that its protocol verifiers accept keeps its inclusion and its whole output ([#7148](https://github.com/ethereum/EthLib/pull/7148)).
   `processFrameTransaction_ok_of_acceptedReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) proves that each new proof of the same claim and length gives the same state, payer, receipts, settlement and logs, when the original runs to an output.
   `processFrameTransaction_of_rejectedProtocolProof` (new, `Execution/Proofs/Transactions/FrameSubstitution.lean`) proves that, after the earlier proof frames ran, a proof frame at a protocol verifier makes the transaction invalid at that index when its limit misses the warm access charge or the verifier rejects its proof.

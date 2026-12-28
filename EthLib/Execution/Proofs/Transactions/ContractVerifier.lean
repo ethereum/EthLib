@@ -1,0 +1,616 @@
+module
+
+public import EthLib.Execution.Proofs.Transactions.ProofFrame
+import EthLib.Execution.Proofs.Transactions.Process
+import EthLib.Execution.Proofs.Evm.Call.Run
+import EthLib.Execution.Proofs.Evm.Call.Delegation
+import EthLib.Base.Proofs.ExceptRel
+
+/-!
+# Acceptance by a contract verifier
+
+Two [pure calls][pure] with the same code, input and gas agree on acceptance.
+
+[pure]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
+-/
+
+namespace EthLib.Execution.Transactions
+
+open EthLib.Base
+open EthLib.Execution.Evm
+open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.FrameTransactions
+
+variable {fork : Fork}
+
+/-- The call instruction can load the code of each permitted precompile without a delegation. -/
+@[expose] public def PrecompileCodeAvailable (fork : Fork) (s : TransactionState) : Prop :=
+  ∀ a, pureCallee fork a = true →
+    ∃ code, s.getAccountCode a = .ok code ∧ isDelegation fork code = false
+
+namespace ContractVerifier
+
+private abbrev Machine (fork : Fork) := Evm fork FrameGasMeter
+
+-- Each side maintains its own warm set and its own record of reads.
+private structure Ready (m : Message fork) (s : TransactionState)
+    (warmSet : Std.ExtTreeSet Address) : Prop where
+  pure : m.txEnv.pure = true
+  static : m.isStatic = true
+  zero : m.value = 0
+  depth : m.depth = 0
+  standard : m.txEnv.precompiles = some
+  available : PrecompileCodeAvailable fork s
+  warm : ∀ a, pureCallee fork a = true → a ∈ warmSet
+
+-- Only the local machine and calldata must agree.
+private structure Same (a b : Machine fork) : Prop where
+  left : Ready a.message a.state a.substate.accessedAddresses
+  right : Ready b.message b.state b.substate.accessedAddresses
+  input : a.message.calldata = b.message.calldata
+  eq : b = { a with message := b.message, state := b.state, substate := b.substate }
+
+variable {a b : Machine fork}
+
+private theorem bind_same {α β : Type} {R : β → β → Prop} {x : Except EvmError α}
+    {f g : α → Except EvmError β} (h : ∀ y, ExceptRel R (f y) (g y)) :
+    ExceptRel R (x >>= f) (x >>= g) := by
+  cases x with
+  | error => exact Eq.refl _
+  | ok y => exact h y
+
+private theorem topics (h : Same a b) (n : Nat) :
+    ExceptRel (fun x y => Same x.2 y.2) (popTopics a n) (popTopics b n) := by
+  induction n generalizing a b with
+  | zero => exact h
+  | succ n ih =>
+    rw [h.eq]
+    simp only [popTopics, popWord, bind_assoc, pure_bind]
+    refine bind_same (fun p => ?_)
+    apply ExceptRel.bind (ih (a := { a with stack := p.2 })
+      (b := { a with
+        stack := p.2, message := b.message, state := b.state,
+        substate := b.substate }) ⟨h.left, h.right, h.input, rfl⟩)
+    exact fun same _ _ => same
+
+-- Expand the local operations until both sides pop the same stack or pay the same charge.
+local macro "local_steps" h:ident : tactic =>
+  `(tactic| (
+    rw [($h).eq]
+    simp only [popWord, pushWord, chargeGasAndMemory, chargeGas, bind_assoc, pure_bind,
+      ($h).input, ($h).left.zero, ($h).right.zero, ($h).left.static, ($h).right.static, ite_true]
+    repeat' first
+      | exact Eq.refl _
+      | exact ExceptRel.ok_ok.mpr ⟨($h).left, ($h).right, ($h).input, rfl⟩
+      | refine bind_same (fun _ => ?_)
+      | split))
+
+private theorem ordinary {op : Op} {run : Machine fork → Except EvmError (Machine fork)}
+    (hf : .hegota ≤ fork) (h : Same a b) (admitOp : op.pureAdmitted = true)
+    (hr : instruction fork op = some run) :
+    ExceptRel Same (run a) (run b) := by
+  have hg : fork ≥ .glamsterdam := Nat.le_trans (by decide) hf
+  apply instruction_cases hr <;> intro group
+  · cases op <;> simp only [stackOnlyStep, hg, ite_true, reduceCtorEq] at group <;> cases group
+    all_goals
+      simp only [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN,
+        swapN, dupnStep, swapnStep, exchangeStep]
+      local_steps h
+  · cases op <;> simp only [controlFlowStep, reduceCtorEq] at group <;> cases group
+    all_goals
+      first
+      | exact ExceptRel.ok_ok.mpr ⟨h.left, h.right, h.input, by rw [h.eq]; rfl⟩
+      | simp only [jumpStep, jumpiStep, readFrame, jumpdestStep]
+        local_steps h
+  · cases op <;> simp only [memoryDataStep, reduceCtorEq] at group <;> cases group
+    all_goals
+      simp only [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, copyToMemory,
+        returndatacopyStep, readFrame]
+      local_steps h
+  · cases op <;> simp only [returnOpStep, reduceCtorEq] at group
+    all_goals (try split at group) <;> cases group
+    all_goals
+      simp only [returnStep, revertStep, haltWithOutput]
+      local_steps h
+  -- Only CALLVALUE survives among the environment reads.
+  · cases op <;> simp only [Op.pureAdmitted, environmentStep, reduceCtorEq] at admitOp group
+    all_goals cases group
+    unfold readFrame
+    local_steps h
+  · cases op <;> simp only [Op.pureAdmitted, accountStep, reduceCtorEq] at admitOp group
+  · cases op <;> simp only [Op.pureAdmitted, storageStep, reduceCtorEq] at admitOp group
+    cases group
+    simp only [sstoreStep, hg, h.left.static, h.right.static, and_self, ite_true]
+    exact Eq.refl _
+  · cases op <;> simp only [Op.pureAdmitted, transientStorageStep, reduceCtorEq] at admitOp group
+    split at group <;> cases group
+    unfold tstoreStep
+    local_steps h
+  · cases op <;> simp only [logOpStep, reduceCtorEq] at group
+    cases group
+    rename_i n
+    rw [h.eq]
+    simp only [logStep, popWord, chargeGasAndMemory, chargeGas, bind_assoc, pure_bind]
+    refine bind_same (fun p => bind_same (fun q => ?_))
+    apply ExceptRel.bind (topics (a := { a with stack := q.2 })
+      (b := { a with
+        stack := q.2, message := b.message, state := b.state, substate := b.substate })
+      ⟨h.left, h.right, h.input, rfl⟩ n)
+    intro x y same _ _
+    simp only [same.left.static, same.right.static, ite_true]
+    rw [same.eq]
+    exact bind_same (fun _ => Eq.refl _)
+  · cases op <;> simp only [selfdestructOpStep, reduceCtorEq] at group
+    cases group
+    simp only [selfdestructStep, hg, h.left.static, h.right.static, and_self, ite_true]
+    exact Eq.refl _
+  · cases op <;> simp only [Op.pureAdmitted, frameStep, hf, ite_true, reduceCtorEq] at admitOp group
+  · cases op <;> simp only [Op.pureAdmitted, setselfdelegateOpStep, reduceCtorEq] at admitOp group
+
+/-! ## Calls to precompiles -/
+
+-- Only the gas, output and error return to the verifier's local machine.
+private structure Returned (a b x y : Machine fork) : Prop where
+  gas : x.gas = y.gas
+  output : x.output = y.output
+  error : x.error = y.error
+  leftState : x.state = a.state
+  rightState : y.state = b.state
+  leftSub : x.substate = a.substate.child
+  rightSub : y.substate = b.substate.child
+
+private def child (a : Machine fork) (m : Message fork) :=
+  match m.target with
+  | some _ => processMessage (Meter := FrameGasMeter) fork m a.state a.substate.child
+  | none => processCreateMessage (Meter := FrameGasMeter) fork m a.state a.substate.child
+
+private theorem precompile {m n : Message fork} {addr : Address}
+    -- The fork permits a pure call to this address.
+    (hf : .hegota ≤ fork) (hp : pureCallee fork addr = true)
+    -- Both calls target that address.
+    (ht : m.target = some addr) (ht' : n.target = some addr)
+    -- Both execute at the target itself.
+    (hc : m.codeAddress = some addr) (hc' : n.codeAddress = some addr)
+    -- A static call sends zero value.
+    (hv : m.value = 0) (hv' : n.value = 0)
+    -- The transaction leaves the precompile at its own address.
+    (hm : m.txEnv.precompiles = some) (hm' : n.txEnv.precompiles = some)
+    -- Neither call disables precompiles.
+    (hd : m.disablePrecompiles = false) (hd' : n.disablePrecompiles = false)
+    -- The precompile receives the same bytes and gas.
+    (hi : m.calldata = n.calldata) (hg : m.gas = n.gas) (hr : m.reservoir = n.reservoir)
+    -- The callers may have unrelated states.
+    (a b : Machine fork) :
+    -- Both calls end and return the same gas, output and error.
+    ∃ x y, child a m = .ok x ∧ child b n = .ok y ∧ Returned a b x.val y.val := by
+  have paris : ¬fork < .paris := Nat.not_lt.mpr (Nat.le_trans (by decide) hf)
+  -- ECRECOVER is the only branch that can read the signer's code.
+  simp only [pureCallee, Bool.and_eq_true] at hp
+  have active := hp.1
+  have ne : addr.toU256.toNat ≠ 1 := by
+    intro he
+    simp [he, hf] at hp
+  have left := precompileAddress_of_precompiles hc (congrFun hm addr) active
+  have right := precompileAddress_of_precompiles hc' (congrFun hm' addr) active
+  simp only [child, ht, ht', processMessage_unfold, startState, paris, ite_false, hv, hv',
+    ne_eq, not_true_eq_false, and_false, pure_bind, hc, hc', Option.filter, hd, hd',
+    Bool.false_eq_true, left, right]
+  cases protocol : isProtocolVerifier fork addr
+  · simp only [Bool.false_eq_true, ite_false]
+    split <;> rename_i ha <;> split <;> rename_i hb
+    all_goals
+      simp only [startFrame, hv, hv', not_true_eq_false, and_false, ite_false,
+        runPrecompile, ne, hi, hg, hr] at ha hb
+      -- The same table entry and charge decide both calls.
+      split at ha <;> rename_i table <;> simp only [table] at hb
+      all_goals try (split at ha <;> rename_i charge <;> simp only [charge] at hb)
+      all_goals cases ha <;> cases hb
+      all_goals
+        try simp only [hg, hr]
+        exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  · simp only [ite_true, startFrame, hg, hr]
+    exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+private theorem incorporate (h : Same a b) {x y : Machine fork} (r : Returned a b x y) :
+    Same (incorporateChild fork a x) (incorporateChild fork b y) := by
+  rw [incorporateChild_eq, incorporateChild_eq]
+  simp only [r.error, r.gas, r.leftSub, r.rightSub, r.leftState, r.rightState]
+  split <;> exact ⟨h.left, h.right, h.input, by rw [h.eq]⟩
+
+private theorem resume (h : Same a b) {x y : Machine fork} (r : Returned a b x y)
+    (i j : U256) :
+    ExceptRel Same (resumeCall fork a 0 i j x) (resumeCall fork b 0 i j y) := by
+  have hi := incorporate h r
+  simp only [resumeCall, r.error, r.output, pushWord, bind_assoc, pure_bind]
+  rw [hi.eq]
+  split <;> exact bind_same (fun _ => ExceptRel.ok_ok.mpr ⟨hi.left, hi.right, hi.input, rfl⟩)
+
+-- Compare the two continuations on the actual results of their precompile calls.
+private inductive Paired : StepResult fork FrameGasMeter → StepResult fork FrameGasMeter → Prop
+  | next {a b : Machine fork} (h : Same a b) : Paired (.next a) (.next b)
+  | call {a b : Machine fork} {m n : Message fork}
+      {f g : Machine fork → Except EvmError (Machine fork)}
+      (results : ∃ x y, child a m = .ok x ∧ child b n = .ok y ∧ Returned a b x.val y.val)
+      (same : ∀ x y, Returned a b x y → ExceptRel Same (f x) (g y)) :
+      Paired (.child a m f) (.child b n g)
+
+private theorem Ready.record {m : Message fork} {s : TransactionState} {warm}
+    (r : Ready m s warm) (addr : Address) : Ready m (s.recordAccountRead addr) warm :=
+  { r with available := fun a ha => r.available a ha }
+
+private theorem finish
+    -- The two Hegotá callers agree on the local machine and the call operands.
+    (hf : .hegota ≤ fork) (h : Same a b) (c : CallOperands)
+    -- The target is permitted and the value is zero.
+    (hp : pureCallee fork c.address = true) (hz : c.value = 0)
+    -- The accounts may have different code, and both calls have paid the same costs.
+    (code code' : ByteArray) (gas growth : Nat) :
+    -- The two steps send messages with matching results.
+    ExceptRel Paired
+      (finishCall .staticcall c
+        { codeAddress := c.address, code, delegated := false, accessCost := 0 } gas 0 growth a)
+      (finishCall .staticcall c
+        { codeAddress := c.address, code := code', delegated := false, accessCost := 0 }
+        gas 0 growth b) := by
+  have callers : Same (callerFrame a growth) (callerFrame b growth) :=
+    ⟨h.left.record _, h.right.record _, h.input, by rw [h.eq]; rfl⟩
+  -- No balance can fall below the value of a STATICCALL.
+  have le (v : U256) : ¬ v < 0 := BitVec.not_lt_zero
+  have depth : ¬ 0 + 1 > STACK_DEPTH_LIMIT := by decide
+  simp only [finishCall, finishCallUsing, reduceCtorEq, false_and, ite_false, hz, le,
+    genericCall, callerFrame, recordAccountRead, h.left.depth, h.right.depth, depth]
+  apply ExceptRel.ok_ok.mpr
+  refine Paired.call ?_ (fun _ _ r => resume callers r _ _)
+  apply precompile hf hp
+  all_goals first | rfl | exact hz | exact h.left.standard | exact h.right.standard | rw [h.eq]; rfl
+
+private theorem access {addr : Address} (h : addr ∈ a.substate.accessedAddresses) :
+    accessAddress a addr = (.warm, a) := by
+  have inserted : a.substate.accessedAddresses.insert addr = a.substate.accessedAddresses := by
+    apply Std.ExtTreeSet.ext_mem
+    intro k
+    rw [Std.ExtTreeSet.mem_insert]
+    exact or_iff_right_of_imp (fun e => (Std.compare_eq_iff_eq.mp e) ▸ h)
+  unfold accessAddress
+  split
+  · simp only [inserted, AccessKind.of, h, ite_true]
+  · rfl
+
+private theorem direct {addr : Address} {code : ByteArray}
+    (hc : a.state.getAccountCode addr = .ok code) (hd : isDelegation fork code = false)
+    (known : Nat) :
+    accessDelegation (recordAccountRead a addr) addr known =
+      .ok ({ codeAddress := addr, code, delegated := false, accessCost := 0 },
+        recordAccountRead a addr) := by
+  have load : (recordAccountRead a addr).state.getAccountCode addr = .ok code := hc
+  simp only [accessDelegation, bindDelegation, load, Except.mapError, Base.ok_bind,
+    (delegatedAddress_eq_none_iff fork code).mpr hd, ite_self]
+  rfl
+
+private theorem keep (h : Same a b) {x y : Except EvmError (StepResult fork FrameGasMeter)}
+    (r : ExceptRel Paired x y) :
+    ExceptRel Paired (keepReads a .next x) (keepReads b .next y) := by
+  cases x <;> cases y <;> simp only [ExceptRel] at r
+  · cases r
+    simp only [keepReads]
+    split
+    · exact Eq.refl _
+    · exact Paired.next ⟨h.left, h.right, h.input, by rw [h.eq]; rfl⟩
+  · exact r
+
+private theorem operands (h : Same a b) :
+    ExceptRel (fun x y => x.1 = y.1 ∧ x.1.value = 0 ∧ Same x.2 y.2)
+      (popCallOperands .staticcall a) (popCallOperands .staticcall b) := by
+  rw [h.eq]
+  simp only [popCallOperands, popCallValue, CallKind.sendsValue, Bool.false_eq_true,
+    ite_false, popWord, bind_assoc, pure_bind, Base.ok_bind]
+  repeat' first
+    | exact ExceptRel.ok_ok.mpr ⟨rfl, rfl, h.left, h.right, h.input, rfl⟩
+    | refine bind_same (fun _ => ?_)
+
+private theorem staticcall (hf : .hegota ≤ fork) (h : Same a b) :
+    ExceptRel Paired (callStep .staticcall a) (callStep .staticcall b) := by
+  rw [callStep_eq, callStep_eq]
+  apply ExceptRel.bind (operands h)
+  rintro ⟨c, x⟩ ⟨_, y⟩ ⟨rfl, hz, same⟩ _ _
+  dsimp only at same hz
+  simp only [reduceCtorEq, false_and, and_false, ite_false, same.left.pure, same.right.pure,
+    true_and]
+  cases hp : pureCallee fork c.address with
+  | false => exact Eq.refl _
+  | true =>
+    -- A permitted precompile is warm even on the first call.
+    rw [access (a := x) (same.left.warm _ hp), access (a := y) (same.right.warm _ hp)]
+    have mem : y.memory = x.memory := by rw [same.eq]
+    have gas : y.gas = x.gas := by rw [same.eq]
+    simp only [Bool.not_true, Bool.false_eq_true, ite_false, checkGas, mem, gas]
+    refine bind_same (fun _ => ?_)
+    have read : Same (recordAccountRead x c.address) (recordAccountRead y c.address) :=
+      ⟨same.left.record _, same.right.record _, same.input, by rw [same.eq]; rfl⟩
+    -- Loading either account gives a direct call, even if its stored bytes differ.
+    obtain ⟨ca, ha, da⟩ := same.left.available _ hp
+    obtain ⟨cb, hb, db⟩ := same.right.available _ hp
+    apply keep read
+    rw [direct (a := x) ha da, direct (a := y) hb db]
+    simp only [Base.ok_bind]
+    apply keep read
+    simp only [payCall_eq, callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
+      reduceCtorEq, false_and, and_false, ite_false, chargeGas, recordAccountRead,
+      bind_assoc, pure_bind, gas]
+    refine bind_same (fun _ => ?_)
+    apply finish hf _ c hp hz
+    exact ⟨same.left.record _, same.right.record _, same.input, by rw [same.eq]⟩
+
+/-! ## Execution of the verifier -/
+
+private theorem message (hf : .hegota ≤ fork) (h : Same a b) {op : Op}
+    {run : Machine fork → Except EvmError (StepResult fork FrameGasMeter)}
+    (allowed : op.pureAdmitted = true) (hr : messageInstruction fork op = some run) :
+    ExceptRel Paired (run a) (run b) := by
+  have hg : fork ≥ .glamsterdam := Nat.le_trans (by decide) hf
+  have hc : .constantinople ≤ fork := Nat.le_trans (by decide) hf
+  have hb : .byzantium ≤ fork := Nat.le_trans (by decide) hf
+  cases op <;> simp only [Op.pureAdmitted, messageInstruction, callInstruction,
+    callInstructionFor, createInstruction, hc, hb, ite_true, HOrElse.hOrElse, OrElse.orElse,
+    Option.orElse, reduceCtorEq] at hr allowed
+  all_goals cases hr
+  all_goals first
+    | exact staticcall hf h
+    | simp only [createStep, createStepUsing, hg, h.left.static, h.right.static, and_self,
+        ite_true]
+      exact Eq.refl _
+
+private theorem steps (hf : .hegota ≤ fork) (h : Same a b) :
+    ExceptRel Paired (step fork a) (step fork b) := by
+  have pc : b.pc = a.pc := by rw [h.eq]
+  have code : b.code = a.code := by rw [h.eq]
+  simp only [step, stepWith, id, h.left.pure, h.right.pure, pc, code]
+  split
+  · rename_i hpc
+    cases hd : Op.ofByte fork a.code[a.pc] with
+    | none => exact Eq.refl _
+    | some op =>
+      dsimp only
+      split
+      · exact Eq.refl _
+      rename_i admitted
+      have hp : op.pureAdmitted = true := by simpa using admitted
+      cases hr : instruction (Meter := FrameGasMeter) fork op with
+      | some run =>
+        exact (ordinary hf h hp hr).map (f := StepResult.next) (g := StepResult.next)
+          (fun same => Paired.next same)
+      | none =>
+        cases hm : messageInstruction (Meter := FrameGasMeter) fork op with
+        | some run => exact message hf h hp hm
+        | none => exact Eq.refl _
+  · exact Paired.next (a := advance { a with running := false })
+      (b := advance { b with running := false }) ⟨h.left, h.right, h.input, by rw [h.eq]; rfl⟩
+
+private theorem run (hf : .hegota ≤ fork) (h : Same a b) {bound bound' : Nat}
+    (ha : GasMeter.gasHeld a.gas ≤ bound) (hb : GasMeter.gasHeld b.gas ≤ bound') :
+    ExceptRel Same
+      (runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) a ha)
+      (runFrame (step fork) (step_decreases fork) bound' (processRunner fork bound') b hb) := by
+  induction hm : measure a using Nat.strongRecOn generalizing a b with
+  | _ k ih =>
+  subst hm
+  have running : b.running = a.running := by rw [h.eq]
+  cases ra : a.running with
+  | false =>
+    rw [runFrame_of_running_eq_false ra, runFrame_of_running_eq_false (running.trans ra)]
+    exact h
+  | true =>
+    have rb := running.trans ra
+    have halt (err : EvmError) : Same (exceptionalHalt a err) (exceptionalHalt b err) :=
+      ⟨h.left, h.right, h.input, by rw [h.eq]; rfl⟩
+    have pair := steps hf h
+    cases sa : step fork a <;> cases sb : step fork b <;>
+      simp only [sa, sb, ExceptRel] at pair
+    · rename_i err _
+      subst pair
+      cases abort : err.aborts
+      · rw [runFrame_of_step_eq_error ra sa abort, runFrame_of_step_eq_error rb sb abort]
+        exact halt err
+      · rw [runFrame_of_step_eq_abort ra sa abort, runFrame_of_step_eq_abort rb sb abort]
+        exact Eq.refl _
+    cases pair with
+    | next same =>
+      rw [runFrame_of_step_eq_next ra sa, runFrame_of_step_eq_next rb sb]
+      exact ih _ (step_decreases fork ra sa) same _ _ rfl
+    | @call ca cb m n f g results same =>
+      -- The continuations resume on the results of the calls, with the same local state.
+      obtain ⟨x, y, hx, hy, r⟩ := results
+      have lower := step_decreases fork ra sa
+      have la := Nat.lt_of_lt_of_le lower.1 ha
+      have lb := Nat.lt_of_lt_of_le (step_decreases fork rb sb).1 hb
+      change processRunner fork bound ca m la = .ok x at hx
+      change processRunner fork bound' cb n lb = .ok y at hy
+      have pair := same _ _ r
+      cases u : f x.val <;> cases v : g y.val <;>
+        simp only [u, v, ExceptRel] at pair
+      · rename_i err _
+        subst pair
+        cases abort : err.aborts
+        · rw [runFrame_of_step_eq_child_error ra sa la hx u abort,
+            runFrame_of_step_eq_child_error rb sb lb hy v abort]
+          exact halt err
+        · rw [runFrame_of_step_eq_child_abort ra sa la hx u abort,
+            runFrame_of_step_eq_child_abort rb sb lb hy v abort]
+          exact Eq.refl _
+      rw [runFrame_of_step_eq_child ra sa la hx u, runFrame_of_step_eq_child rb sb lb hy v]
+      exact ih _ (lower.2 x.val _ x.property u) pair _ _ rfl
+
+/-! ## The proof frame -/
+
+end ContractVerifier
+
+/-- A proof frame at its transaction index with a direct contract verifier and available code. -/
+public structure ContractProof (fork : Fork) (env : FrameTxEnv) (index : Nat) (frame : Frame)
+    (start : FrameRun) (code : ByteArray) : Prop where
+  /-- The frame at the index determines whether the context is pure. -/
+  atIndex : env.tx.frames[index]? = some frame
+  /-- The frame is a proof frame. -/
+  proof : frame.mode = .proof
+  /-- The target is outside the protocol verifier set. -/
+  contract : isProtocolVerifier fork (env.tx.resolveTarget frame) = false
+  /-- A precompile cannot itself verify a claim. -/
+  ordinary : env.tx.resolveTarget frame ∉ precompileAddresses fork
+  /-- The account has a nonempty code hash. -/
+  nonempty : (start.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH
+  /-- The state supplies the verifier bytes at that hash. -/
+  load : start.state.getAccountCode (env.tx.resolveTarget frame) = .ok code
+  /-- The bytes encode neither kind of delegation indicator. -/
+  direct : isDelegation fork code = false
+
+namespace ContractVerifier
+
+variable {env : FrameTxEnv} {i : Nat} {frame : Frame} {s : FrameRun} {code : ByteArray}
+
+private theorem cold (hf : .hegota ≤ fork) (h : ContractProof fork env i frame s code) :
+    AccessKind.of (env.tx.resolveTarget frame) (proofFrameWarm fork) = .cold := by
+  have np : env.tx.resolveTarget frame ∉ protocolVerifierAddresses := by
+    intro mem
+    exact Bool.noConfusion (h.contract.symm.trans (isProtocolVerifier_eq_true_iff.mpr ⟨hf, mem⟩))
+  simp [AccessKind.of, proofFrameWarm, Std.ExtTreeSet.mem_insertMany_list, h.ordinary, np]
+
+private def initial (block : BlockEnvironment fork) (env : FrameTxEnv) (price i : Nat)
+    (frame : Frame) (start : FrameRun) (code : ByteArray) : Machine fork :=
+  let m := proofMessage fork block env price some i frame start code
+  startFrame m (start.state.recordAccountRead (env.tx.resolveTarget frame))
+    (proofSubstate fork env frame start) (GasMeter.start m.gas 0)
+
+private theorem ready (hf : .hegota ≤ fork) (h : ContractProof fork env i frame s code)
+    (available : PrecompileCodeAvailable fork s.state)
+    (block : BlockEnvironment fork) (price : Nat) :
+    let e := initial block env price i frame s code
+    Ready e.message e.state e.substate.accessedAddresses := by
+  refine ⟨?_, rfl, rfl, rfl, rfl, fun a ha => available a ha, ?_⟩
+  · apply (proofMessage_pure_iff hf).mpr
+    simp [h.atIndex, h.proof]
+  · intro a ha
+    simp only [pureCallee, Bool.and_eq_true] at ha
+    have active := mem_precompileAddresses_iff.mpr ha.1
+    simp [initial, startFrame, proofSubstate, proofFrameWarm, Std.ExtTreeSet.mem_insert,
+      Std.ExtTreeSet.mem_insertMany_list, active]
+
+private theorem held (block : BlockEnvironment fork) (price : Nat)
+    (env : FrameTxEnv) (i : Nat) (frame : Frame) (s : FrameRun) (code : ByteArray) :
+    GasMeter.gasHeld (initial block env price i frame s code).gas ≤
+      (proofMessage fork block env price some i frame s code).gas :=
+  Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)
+
+-- Project away the read record only after the actual verifier has run.
+private theorem acceptance
+    -- The block and gas price of this call.
+    (block : BlockEnvironment fork) (price : Nat)
+    -- The frame calls a contract verifier from Hegotá.
+    (hf : .hegota ≤ fork) (h : ContractProof fork env i frame s code) :
+    -- The entry charge is cold even when the transaction has already read the target.
+    let budget := frame.limits.execution.toNat
+    let cost := accountAccessCost fork .cold
+    let gas := (proofMessage fork block env price some i frame s code).gas
+    -- After the entry charge, acceptance depends only on whether the call ends in error.
+    (proveClaim fork block env price some i frame s).map Prod.fst =
+      if budget < cost then .ok false else
+        (runFrame (step fork) (step_decreases fork) gas (processRunner fork gas)
+          (initial block env price i frame s code) (held block price env i frame s code)).map
+          (fun e => e.error.isNone) := by
+  have nonempty : ((s.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+      (env.tx.resolveTarget frame)).codeHash ≠ State.EMPTY_CODE_HASH := h.nonempty
+  have load : (s.state.recordAccountRead (env.tx.resolveTarget frame)).getCode
+      ((s.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
+        (env.tx.resolveTarget frame)).codeHash = .ok code := h.load
+  have paris : ¬fork < .paris := Nat.not_lt.mpr (Nat.le_trans (by decide) hf)
+  simp only [proveClaim, cold hf h, h.contract, h.ordinary, nonempty, load, h.direct,
+    Bool.false_eq_true, ite_false, Except.mapError, Base.ok_bind]
+  split
+  · rfl
+  simp only [processMessage_unfold, startState, paris, ite_false, proofMessage,
+    Bool.false_eq_true, false_and, pure_bind, Option.filter, h.contract, precompileAddress,
+    Option.bind_some, isPrecompile_eq_false_of_not_mem_precompileAddresses h.ordinary]
+  split <;> rename_i result
+  all_goals
+    simp only [Bool.false_eq_true, false_and, ite_false] at result
+    refine Eq.trans ?_ (congrArg (fun x : Except EvmError (Machine fork) =>
+      x.map (fun e => e.error.isNone)) result.symm)
+    first
+    | rfl
+    | simp only [Except.map, bind, Except.bind, pure, Except.pure, rollbackOnError]
+      split <;> rfl
+
+private theorem project {x y : Except EvmError (Machine fork)} (r : ExceptRel Same x y) :
+    x.map (fun e => e.error.isNone) = y.map (fun e => e.error.isNone) := by
+  cases x <;> cases y <;> simp only [ExceptRel] at r
+  · cases r
+    rfl
+  rw [r.eq]
+  rfl
+
+end ContractVerifier
+
+open ContractVerifier
+
+/-- Contract proof frames agree on acceptance for the same code, calldata and execution gas. -/
+public theorem proveClaim_eq_of_contractProof
+    -- The block and gas price may differ.
+    {block block' : BlockEnvironment fork} {price price' : Nat}
+    -- The fork is the same and enforces the pure context.
+    (hf : .hegota ≤ fork)
+    -- Each frame can have its own transaction, position and starting state.
+    {env env' : FrameTxEnv} {i j : Nat} {f g : Frame} {s t : FrameRun} {code : ByteArray}
+    -- The first frame runs a direct contract verifier with available code.
+    (left : ContractProof fork env i f s code)
+    -- The second frame runs the same code, possibly at a different address.
+    (right : ContractProof fork env' j g t code)
+    -- The first state supplies code for each permitted precompile without delegation.
+    (pre : PrecompileCodeAvailable fork s.state)
+    -- The second state meets the same condition independently.
+    (pre' : PrecompileCodeAvailable fork t.state)
+    -- The resolved claim and proof give the same calldata.
+    (input : verifierInput env f = verifierInput env' g)
+    -- Both frames have the same execution limit.
+    (gas : f.limits.execution = g.limits.execution) :
+    -- Compare the decision or abort, leaving each run its own state and reads.
+    (proveClaim fork block env price some i f s).map Prod.fst =
+      (proveClaim fork block' env' price' some j g t).map Prod.fst := by
+  have same : Same (initial block env price i f s code) (initial block' env' price' j g t code) :=
+    ⟨ready hf left pre _ _, ready hf right pre' _ _, input, by
+      simp only [initial, startFrame, proofMessage, cold hf left, cold hf right, gas]⟩
+  have pair := run hf same (held block price env i f s code) (held block' price' env' j g t code)
+  rw [acceptance block price hf left, acceptance block' price' hf right]
+  split
+  · rw [ite_eq_left (by rwa [← gas])]
+  rw [ite_eq_right (by rwa [← gas])]
+  exact project pair
+
+/-- A contract verifier that starts with a forbidden instruction rejects the claim. -/
+public theorem proveClaim_false_of_impure_first
+    -- The block, frame, starting state and verifier code.
+    {block : BlockEnvironment fork} {price i : Nat} {env : FrameTxEnv} {f : Frame}
+    {s : FrameRun} {code : ByteArray} {op : Op}
+    -- The fork enforces the pure context.
+    (hf : .hegota ≤ fork)
+    -- The frame at this index calls a contract verifier.
+    (h : ContractProof fork env i f s code)
+    -- The code has a first byte.
+    (size : 0 < code.size)
+    -- That byte decodes at this fork.
+    (decode : Op.ofByte fork code[0] = some op)
+    -- The pure context forbids that opcode.
+    (forbidden : op.pureAdmitted = false) :
+    -- The frame rejects even if it cannot pay the entry charge.
+    (proveClaim fork block env price some i f s).map Prod.fst = .ok false := by
+  rw [acceptance block price hf h]
+  split
+  · rfl
+  let e := initial block env price i f s code
+  have pureCall : e.message.txEnv.pure = true := by
+    apply (proofMessage_pure_iff hf).mpr
+    simp [h.atIndex, h.proof]
+  -- The exceptional halt ends this frame without aborting the execution.
+  have pc : e.pc < e.code.size := size
+  have failed := step_eq_impure (evm := e) pc (op := op) decode pureCall forbidden
+  rw [runFrame_of_step_eq_error (evm := e) rfl failed (impureInstruction_aborts _)]
+  rfl
+
+end EthLib.Execution.Transactions

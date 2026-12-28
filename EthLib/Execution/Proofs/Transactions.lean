@@ -70,6 +70,7 @@ public import EthLib.Execution.Proofs.Transactions.Overrides
 public import EthLib.Execution.Proofs.Transactions.PrecompileDelegation
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
+public import EthLib.Execution.Proofs.Transactions.ContractVerifier
 public import EthLib.Execution.Proofs.Transactions.ProtocolVerifierSeparation
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.Refund
