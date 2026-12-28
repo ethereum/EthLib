@@ -8868,7 +8868,8 @@ A block whose bid builds on the other node of the head breaks it; a proposer dis
 Second, from a full parent the block carries the requests of the payload that the store holds.
 Other requests give a state other than the one that the attributes read.
 A proposer discharges it by copying the requests of the envelope that its store holds for the head.
-The honest block of `Consensus/Proofs/HonestBlockInput.lean` gives the root and the emptiness of its requests, not this equality.
+Both `HonestBlock` and `HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) require a matching request root on a full parent.
+Neither proves equality with the requests in the store.
 Third, the block hash and the parent block hash of the latest bid differ.
 A latest bid with equal hashes makes `isParentBlockFull` true on the empty parent, so the withdrawal step computes the withdrawals again.
 The bid check of each block rejects a bid with equal hashes, with `bidRepeatsParentHash`.
@@ -10086,17 +10087,20 @@ Its premises include the flag of each honest member of the other slots of that e
 `exists_counted_quorum_fork` states the same at every fork from Altair before PQ.
 From Gloas it also assumes that the registry at `z` has at most 2^40 keys, and it uses the fork forms of the guard and the margin.
 
-`stateBeforeOperations_honestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) runs the steps of an honest block before its operations, before Gloas.
+`stateBeforeOperations_honestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) runs the steps of an honest block before its operations at every fork.
 The honest block is at the slot of the state, names the proposer of that slot, and builds on the latest block header.
-Its RANDAO reveal is the proposer's signature of the epoch, and it repeats the vote on the deposit contract that the state holds.
-It carries as many deposits as the state expects, its attestations, an empty sync aggregate, and no other operation.
+Before PQ its RANDAO reveal is the proposer's signature of the epoch.
+Before Heze it repeats the vote on the deposit contract that the state holds and carries as many deposits as the state expects.
+From Altair until PQ it carries an empty sync aggregate.
+It carries attestations and omits optional operations such as slashings and exits.
 These are choices an honest proposer may make; it is not the block that the honest validator guide prescribes in every case.
 The proposer must hold the key and must not be slashed, and the state must hold no block at its slot yet.
-The execution part of the block must pass on the state after the header.
-That is an assumption: it covers the checks of the withdrawals and the payload against the state, and the answer of the execution layer, which builds the payload.
+Before Gloas the execution part of the block must pass on the state after the header.
+That assumption covers the checks of the withdrawals and the payload against the state, and the answer of the execution layer.
+From Gloas the withdrawals must pass after the parent step and the header.
 The encoding of a block body must be lawful, as it is for every preset with nonzero sizes, so that the body has a root.
 The mixes must span more than the seed lookahead plus two epochs, and the voting period must fit in 64 bits.
-The votes on the deposit contract must leave room for one more in the period.
+Before Heze the votes on the deposit contract must leave room for one more in the period.
 The steps then reach a state that names the proposer.
 From Altair, that is everything the attestations read; before Altair they also read the lists of pending attestations, which these steps keep but the theorem does not state.
 It has the same registry, checkpoints, block roots, flags, and committees of the previous and current epoch.
@@ -10148,8 +10152,24 @@ The committees of the recent epochs are kept, since the payload keeps the activi
 `getBlockStatements_eq_of_xmssPubkeys` shows that the statements of the proof of the block read the same values after the attestations.
 They read the shuffles of the recent epochs and the leanXMSS key at each position.
 The rest is as for `processBlock_honestBlock`: the attestations and the proof of the block pass, and each honest member of each committee holds the timely target flag.
-A full parent payload with requests at Gloas or Heze is outside these theorems, since the honest block excludes it there.
-From PQ the liveness theorems still assume that the parent payload carries no request (`ProposalConditions.complete`).
+
+At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`) covers a self-built block with honest attestations after a full parent with execution requests.
+`HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) requires the request root committed by a full parent under its fork rules.
+An empty parent still requires empty requests.
+`stateBeforeOperations_honestBlockWithRequests` assumes the parent step succeeds and the withdrawals pass after the header.
+The block theorem takes both assumptions and the same churn and balance bounds as the PQ theorem.
+The payment and reward bounds use the budget raised by the sum of the parent deposit amounts.
+
+The proposer must be unslashed.
+The proposer and honest validators must own their registered BLS keys, and each vote needs a nonzero sum of honest signing keys.
+The reveal and aggregate checks must use BLS.
+The requests preserve those keys at their indices and keep the current sync committee.
+Each sync committee key must belong to the registry, the committee must be nonempty and one increment must fit the largest balance cap.
+The empty sync aggregate then passes.
+For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.
+
+At Gloas a full parent with requests remains outside these block theorems.
+The liveness proofs still require empty parent requests through `HonestBlock` before PQ and `ProposalConditions.complete` from PQ.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
