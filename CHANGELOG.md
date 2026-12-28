@@ -14,6 +14,7 @@ Not yet released.
   Every word is unchanged, whatever the balance.
   Before the block, each code must match its hash and no account with nonce 0 may have the code hash of a delegation indicator.
   No existing statement changes.
+
 - In Lean, callers can account for withdrawals in execution blocks along a Gloas run ([#7536](https://github.com/ethereum/EthLib/pull/7536), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `VerifiedParents.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) takes a verified envelope for each full parent, checked on that parent's post-state with the concrete execution engine.
   The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
