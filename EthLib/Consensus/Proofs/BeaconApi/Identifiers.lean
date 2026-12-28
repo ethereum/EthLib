@@ -14,7 +14,9 @@ Each identifier reads back from its text, and a text that is no identifier gives
 
 The head that the API names is the head of the fork choice.
 
-A slot names the block at that slot on the chain of the head, and a slot with no block names none.
+A slot names the block at that slot on the chain of the head.
+
+A slot with no block on that chain names none.
 
 On a chain that holds the finalized block, every block at or below it counts as finalized.
 -/
@@ -173,7 +175,7 @@ theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot 
           exact ⟨head, node, block, rfl, ha, resolved, resolved ▸ hb, hs⟩
         · simp [hh, ha, hb, hs, Except.toOption] at resolved
 
-/-- From the parent of a canonical block to the block, only the two end slots name a block. -/
+/-- From the parent of a canonical block to the block, a slot names one of the two or none. -/
 theorem resolveBlockId_slot_of_parent {config : Config} {store : Store preset fork}
     {root : Root} {block parent : BeaconBlock preset fork} {slot : Slot}
     -- The slot of `block` names `root` on the chain of the head.
@@ -184,7 +186,7 @@ theorem resolveBlockId_slot_of_parent {config : Config} {store : Store preset fo
     (parentHeld : store.blocks[block.parentRoot]? = some parent)
     -- The queried slot lies between `parent` and `block`.
     (afterParent : parent.slot ≤ slot) (beforeChild : slot ≤ block.slot) :
-    -- The slot names `root`, the parent root, or nothing when no block was proposed in it.
+    -- The slot names `root`, the parent root, or none: no block of the chain lies between them.
     resolveBlockId config store (.slot slot) =
       if slot = block.slot then some root
       else if slot = parent.slot then some block.parentRoot else none := by
