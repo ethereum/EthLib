@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.State.Frame
 public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.SetKey
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.U256
 import EthLib.Execution.Proofs.Transactions.SetDelegate
 
@@ -453,22 +454,30 @@ The [set-key operation][set] checks both claims and writes the new key in two or
 
 variable {env : FrameTxEnv} {sender : Address}
 
-/-- Reading a slot after a sequence of writes returns the last word written there. -/
-private theorem writeKeyWords_storage {state written : TransactionState}
-    {words : List (Bytes32 × U256)} (ok : writeKeyWords sender state words = .ok written)
-    (slot : Bytes32) :
-    written.getStorage sender slot = words.foldl
+/-- Storage writes preserve the code hash and leave the last value written at each slot. -/
+private theorem writeKeyWords_reads {state written : TransactionState}
+    -- The sender committed a sequence of storage writes.
+    {words : List (Bytes32 × U256)} (ok : writeKeyWords sender state words = .ok written) :
+    -- Storage writes leave the account's code hash alone.
+    (written.getAccount sender).codeHash = (state.getAccount sender).codeHash ∧
+    -- Each slot holds its last write or, if untouched, its original value.
+    ∀ slot, written.getStorage sender slot = words.foldl
       (fun value item => if slot = item.1 then item.2 else value)
         (state.getStorage sender slot) := by
   induction words generalizing state with
-  | nil => cases ok; rfl
+  | nil => cases ok; exact ⟨rfl, fun _ => rfl⟩
   | cons item rest ih =>
     obtain ⟨key, value⟩ := item
     rw [writeKeyWords] at ok
     split at ok
     · cases ok
     · rename_i next hset
-      rw [ih ok, List.foldl_cons]
+      obtain ⟨code, storage⟩ := ih ok
+      constructor
+      · rw [code, TransactionState.getAccount, TransactionState.getAccountOptional_setStorage hset]
+        rfl
+      intro slot
+      rw [storage, List.foldl_cons]
       congr 1
       split
       · rename_i eq
@@ -477,6 +486,40 @@ private theorem writeKeyWords_storage {state written : TransactionState}
       · rename_i ne
         rw [TransactionState.getStorage_setStorage_of_ne hset (.inr ne)]
         rfl
+
+private theorem keySlot_ne_add_one : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 1).toBeBytes :=
+  fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 1) (U256.toBeBytes_inj eq)
+
+private theorem keySlot_ne_add_two : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
+  fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
+
+private theorem keySlot_add_one_ne_add_two : (KEY_SLOT + 1).toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
+  fun eq => (by decide : KEY_SLOT + 1 ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
+
+/-- Read the words after the storage writes, independently of how the sender obtained its code. -/
+private theorem getStorage_of_writeKeyWords
+    {state written : TransactionState} {verifier : Address} {key : ByteArray}
+    -- The sender wrote the packed key.
+    (ok : writeKeyWords sender state (keyWords verifier key) = .ok written)
+    (slot : Bytes32) :
+    -- The packed bytes begin with the verifier and the one-byte length.
+    let data := bytesOfVector verifier ++ (⟨#[key.size.toUInt8]⟩ : ByteArray) ++ key
+    -- Every other slot keeps its old value.
+    written.getStorage sender slot =
+      if slot = KEY_SLOT.toBeBytes then keyWord data 0
+      else if slot = (KEY_SLOT + 1).toBeBytes then keyWord data 32
+      else if 43 < key.size ∧ slot = (KEY_SLOT + 2).toBeBytes then keyWord data 64
+      else state.getStorage sender slot := by
+  dsimp only
+  rw [(writeKeyWords_reads ok).2]
+  by_cases long : 43 < key.size <;>
+    simp only [keyWords, long, ↓reduceIte, List.foldl_cons, List.foldl_nil, true_and, false_and]
+  all_goals
+    by_cases h0 : slot = KEY_SLOT.toBeBytes
+    · simp only [h0, keySlot_ne_add_one, keySlot_ne_add_two, ↓reduceIte]
+    · rw [ite_eq_right h0, ite_eq_right h0] <;>
+        by_cases h1 : slot = (KEY_SLOT + 1).toBeBytes <;>
+        simp only [h1, keySlot_add_one_ne_add_two, ↓reduceIte]
 
 /-- Set-key replaces the first two words and replaces the third only for a key over 43 bytes. -/
 theorem storeKey_storage {state written : TransactionState} {verifier : Address} {key : ByteArray}
@@ -492,36 +535,19 @@ theorem storeKey_storage {state written : TransactionState} {verifier : Address}
       else if slot = (KEY_SLOT + 1).toBeBytes then keyWord data 32
       else if 43 < key.size ∧ slot = (KEY_SLOT + 2).toBeBytes then keyWord data 64
       else state.getStorage sender slot := by
-  have words : written.getStorage sender slot = (keyWords verifier key).foldl
-      (fun value item => if slot = item.1 then item.2 else value)
-        (state.getStorage sender slot) := by
-    unfold storeKey at ok
-    split at ok
-    · split at ok
-      · cases ok
-      · rename_i next hcode
-        have nonempty : next.getAccount sender ≠ EMPTY_ACCOUNT := by
-          rw [(TransactionState.getAccount_setCode hcode).1]
-          exact fun eq => indicators _ (congrArg Account.codeHash eq)
-        rw [writeKeyWords_storage ok, TransactionState.getStorage_setCode_self hcode
-          (.inr nonempty)]
-    · exact writeKeyWords_storage ok slot
-  have diff01 : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 1).toBeBytes :=
-    fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 1) (U256.toBeBytes_inj eq)
-  have diff02 : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
-    fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
-  have diff12 : (KEY_SLOT + 1).toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
-    fun eq => (by decide : KEY_SLOT + 1 ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
-  dsimp only
-  rw [words]
-  by_cases long : 43 < key.size <;>
-    simp only [keyWords, long, ↓reduceIte, List.foldl_cons, List.foldl_nil, true_and, false_and]
-  all_goals
-    by_cases h0 : slot = KEY_SLOT.toBeBytes
-    · simp only [h0, diff01, diff02, ↓reduceIte]
-    · rw [ite_eq_right h0, ite_eq_right h0] <;>
-        by_cases h1 : slot = (KEY_SLOT + 1).toBeBytes <;>
-        simp only [h1, diff12, ↓reduceIte]
+  unfold storeKey at ok
+  split at ok
+  · split at ok
+    · cases ok
+    · rename_i next hcode
+      have nonempty : next.getAccount sender ≠ EMPTY_ACCOUNT := by
+        rw [(TransactionState.getAccount_setCode hcode).1]
+        exact fun eq => indicators _ (congrArg Account.codeHash eq)
+      -- An installation also preserves the slots outside the new key.
+      dsimp only
+      rw [getStorage_of_writeKeyWords ok, TransactionState.getStorage_setCode_self hcode
+        (.inr nonempty)]
+  · exact getStorage_of_writeKeyWords ok slot
 
 /-- A successful set-key frame proves both keys and writes precisely the proposed key. -/
 theorem executeSetKey_success {index : Nat} {frame : Frame} {run : FrameRun}
@@ -574,5 +600,179 @@ theorem executeSetKey_success {index : Nat} {frame : Frame} {run : FrameRun}
             exact ⟨_, stored⟩
         · cases writes
       · cases writes
+
+/-! ## Reading the new [account key][account] after set-key
+
+[account]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#account-key
+-/
+
+/-- Reading a packed word in big-endian order recovers each byte, including zero padding. -/
+private theorem getElem_keyWord (data : ByteArray) (offset i : Nat) (hi : i < 32) :
+    (keyWord data offset).toBeBytes[i] = byteAtOrZero data (offset + i) := by
+  rw [keyWord, U256.toBeBytes_fromBeBytes, Vector.getElem_ofFn]
+  rfl
+
+/-- The verifier and the length byte fill the first 21 bytes of the packed key. -/
+private theorem size_keyHeader (verifier : Address) (size : Nat) :
+    (bytesOfVector verifier ++ ByteArray.mk #[size.toUInt8]).size = 21 := by
+  rw [ByteArray.size_append, size_bytesOfVector]
+  rfl
+
+/-- The slice after the header recovers the key from the two or three words that contain it. -/
+private theorem extract_keyWords (verifier : Address) (key : ByteArray) (hi : key.size ≤ 64) :
+    let data := bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8] ++ key
+    let word := fun offset => bytesOfVector (keyWord data offset).toBeBytes
+    let first := word 0 ++ word 32
+    let packed := if 43 < key.size then first ++ word 64 else first
+    packed.extract 21 (21 + key.size) = key := by
+  intro data word first packed
+  have fits : 21 + key.size ≤ packed.size := by
+    unfold packed first word
+    split <;> simp only [ByteArray.size_append, size_bytesOfVector] <;> omega
+  apply eq_of_byteAtOrZero (by rw [ByteArray.size_extract, Nat.min_eq_left fits]; omega)
+  intro i
+  rw [byteAtOrZero_extract, Nat.min_eq_left fits]
+  split
+  · rename_i inside
+    -- Locate each byte in the first, second or third word.
+    have read (offset j : Nat) (hj : j < 32) :
+        byteAtOrZero (word offset) j = byteAtOrZero data (offset + j) := by
+      rw [byteAtOrZero_bytesOfVector _ hj, getElem_keyWord]
+    have bytes : byteAtOrZero packed (21 + i) = byteAtOrZero data (21 + i) := by
+      unfold packed first
+      have size (j : Nat) : (word j).size = 32 := size_bytesOfVector _
+      split <;> simp only [byteAtOrZero_append, ByteArray.size_append, size]
+      all_goals
+        repeat' split
+        all_goals rw [read _ _ (by omega)]; congr 1; omega
+    rw [bytes]
+    -- The 20-byte verifier and length byte precede the key.
+    unfold data
+    rw [byteAtOrZero_append, size_keyHeader, ite_eq_right (by omega),
+      Nat.add_sub_cancel_left]
+  · exact (byteAtOrZero_of_size_le (by omega)).symm
+
+/-- Checking a stored key tests exactly the written verifier and bytes if the reads fit. -/
+theorem checkAccountKey_of_storeKey
+    {state written : TransactionState} {verifier : Address} {key : ByteArray}
+    -- The commit returned this state.
+    (stored : storeKey fork state sender (keyWords verifier key) = .ok written)
+    -- The key length is in the range accepted by set-key.
+    (lo : 32 ≤ key.size) (hi : key.size ≤ 64)
+    -- The next check can use different claims, gas and warm slots.
+    (query : FrameTxEnv) (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
+    -- The key occupies up to three consecutive slots.
+    let slot0 := KEY_SLOT.toBeBytes
+    let slot1 := (KEY_SLOT + 1).toBeBytes
+    let slot2 := (KEY_SLOT + 2).toBeBytes
+    -- Only keys longer than 43 bytes require the third word.
+    let price := keyReadCost fork warm sender slot0 + keyReadCost fork warm sender slot1 +
+      (if 43 < key.size then keyReadCost fork warm sender slot2 else 0)
+    let check := checkAccountKey fork written query sender gas warm
+    -- Insufficient gas halts the check before it can return a truth value.
+    check.result = (if gas < price then none else some (provesKey query verifier key)) ∧
+    -- A check that can pay reads exactly the slots of the new key.
+    (price ≤ gas → check.slots = [slot0, slot1] ++ (if 43 < key.size then [slot2] else [])) := by
+  -- Only the written slots matter, even if installing the indicator changed the account.
+  obtain ⟨before, wrote⟩ : ∃ before,
+      writeKeyWords sender before (keyWords verifier key) = .ok written := by
+    unfold storeKey at stored
+    split at stored
+    · split at stored
+      · cases stored
+      · exact ⟨_, stored⟩
+    · exact ⟨_, stored⟩
+  let data := bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8] ++ key
+  have first : written.getStorage sender KEY_SLOT.toBeBytes = keyWord data 0 := by
+    simp only [getStorage_of_writeKeyWords wrote, ↓reduceIte, data]
+  have second : written.getStorage sender (KEY_SLOT + 1).toBeBytes = keyWord data 32 := by
+    simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_one, ↓reduceIte, data]
+  have third (long : 43 < key.size) :
+      written.getStorage sender (KEY_SLOT + 2).toBeBytes = keyWord data 64 := by
+    simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_two,
+      Ne.symm keySlot_add_one_ne_add_two, long, and_self, ↓reduceIte, data]
+  -- The first word recovers the verifier and the length without truncation.
+  have header := size_keyHeader verifier key.size
+  have address : (Vector.ofFn fun i : Fin 20 => (keyWord data 0).toBeBytes[i.val]) = verifier := by
+    apply Vector.ext
+    intro i bound
+    rw [Vector.getElem_ofFn, getElem_keyWord]
+    simp only [data, Nat.zero_add, byteAtOrZero_append, header, size_bytesOfVector,
+      bound, show i < 21 by omega, ↓reduceIte, byteAtOrZero_bytesOfVector _ bound]
+  have length : (keyWord data 0).toBeBytes[20].toNat = key.size := by
+    rw [getElem_keyWord]
+    simp only [data, byteAtOrZero_append, header, size_bytesOfVector]
+    change key.size.toUInt8.toNat = key.size
+    rw [Nat.toUInt8_eq, UInt8.toNat_ofNat_of_lt' (show key.size < 256 by omega)]
+  have slice := extract_keyWords verifier key hi
+  dsimp only at slice ⊢
+  unfold checkAccountKey
+  dsimp only
+  rw [first, second, length, address, ite_eq_right (by omega : ¬(key.size < 32 ∨ 64 < key.size))]
+  -- A short key leaves the old third word out of both the price and the claim.
+  by_cases long : 43 < key.size
+  case' pos =>
+    simp only [long, ↓reduceIte, third long, data] at slice ⊢
+    rw [slice]
+  case' neg =>
+    simp only [long, ↓reduceIte, Nat.add_zero, data] at slice ⊢
+    rw [slice]
+  all_goals
+    repeat' split
+    all_goals first | omega | exact ⟨rfl, fun _ => rfl⟩ | exact ⟨rfl, by omega⟩
+
+open EthLib.Cryptography.Hash.Keccak in
+/-- After set-key, the sender's code hash differs from the hash of empty code. -/
+private theorem codeHash_ne_empty_of_storeKey
+    {state written : TransactionState} {words : List (Bytes32 × U256)}
+    -- The sender committed the writes.
+    (stored : storeKey fork state sender words = .ok written)
+    -- Assumed on a first installation: the default indicator does not hash like empty code.
+    (install : (state.getAccount sender).codeHash = EMPTY_CODE_HASH →
+      keccak256 (ecdsaDisabledIndicator DEFAULT_ACCOUNT) ≠ EMPTY_CODE_HASH) :
+    -- The sender check takes the stored key path.
+    (written.getAccount sender).codeHash ≠ EMPTY_CODE_HASH := by
+  unfold storeKey at stored
+  split at stored
+  · rename_i empty
+    split at stored
+    · cases stored
+    · rename_i next hcode
+      rw [(writeKeyWords_reads stored).1, (TransactionState.getAccount_setCode hcode).1]
+      exact install empty
+  · rw [(writeKeyWords_reads stored).1]
+    assumption
+
+open EthLib.Cryptography.Hash.Keccak in
+/-- After set-key succeeds, the sender check reads the new verifier and key from storage. -/
+theorem senderKeyCheck_of_executeSetKey
+    {index : Nat} {frame : Frame} {run : FrameRun} {gas : Nat} {warm : Std.ExtTreeSet Address}
+    -- The set-key operation succeeded.
+    (success : (executeSetKey fork env index frame run gas warm).receipt.status = .success)
+    -- Assumed on a first installation: the default indicator does not hash like empty code.
+    (install : (run.state.getAccount env.tx.sender).codeHash = EMPTY_CODE_HASH →
+      keccak256 (ecdsaDisabledIndicator DEFAULT_ACCOUNT) ≠ EMPTY_CODE_HASH)
+    -- The next check has its own claims, execution gas and warm slots.
+    (query : FrameTxEnv) (budget : Nat) (slots : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
+    -- The committed key consists of all bytes after the selector and verifier.
+    ∃ h : 53 ≤ frame.data.size ∧ frame.data.size ≤ 85,
+      let verifier := setKeyVerifier frame.data h.1
+      let key := frame.data.extract 21 frame.data.size
+      let written := (executeSetKey fork env index frame run gas warm).run.state
+      let sender := env.tx.sender
+      let check := checkAccountKey fork written query sender budget slots
+      -- Each read costs its warm or cold price.
+      let cost := keyReadCost fork slots sender
+      let price := cost KEY_SLOT.toBeBytes + cost (KEY_SLOT + 1).toBeBytes +
+        (if 43 < key.size then cost (KEY_SLOT + 2).toBeBytes else 0)
+      -- The sender check reads storage, even on the first installation.
+      senderKeyCheck fork written query sender budget slots = check ∧
+      -- The check halts without enough gas, and otherwise tests the new key against the query.
+      check.result = (if budget < price then none else some (provesKey query verifier key)) := by
+  obtain ⟨h, _, _, _, stored⟩ := executeSetKey_success success
+  refine ⟨h, ?_, ?_⟩
+  · rw [senderKeyCheck, ite_eq_right (codeHash_ne_empty_of_storeKey stored install)]
+  · exact (checkAccountKey_of_storeKey stored (by rw [ByteArray.size_extract]; omega)
+      (by rw [ByteArray.size_extract]; omega) query budget slots).1
 
 end EthLib.Execution.Transactions

@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, callers can prove which key the native checks use after a successful EIP-8141 set-key operation ([#7519](https://github.com/ethereum/EthLib/pull/7519)).
+  `Execution.Transactions.checkAccountKey_of_storeKey` (new, `Execution/Proofs/Transactions/FrameKey.lean`) shows that the account key check then tests the written verifier and key, for every key of 32 to 64 bytes.
+  `Execution.Transactions.senderKeyCheck_of_executeSetKey` (new, same file) gives the result of the sender check for any query on the returned state.
+  On a first installation it assumes that the default indicator does not hash like empty code.
+  With enough gas the check tests the new key against the query's claims.
+  With less gas it returns no result.
+
 - In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions ([#7517](https://github.com/ethereum/EthLib/pull/7517)).
   For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
   `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes and the caller and the returned child together hold at least 700,100 execution gas.

@@ -2877,6 +2877,17 @@ The operation keeps the payer (`executeSetKey_payer`).
 Under `IndicatorsNotEmpty`, the commit of set-key never fails (`storeKey_isOk`).
 The agreement proof for the whole frame covers reads from pricing the writes, even on failure (`executeFrame_agrees` in `Proofs/Transactions/FrameNoninterference.lean`).
 
+With enough gas, the account key check on the state after the commit reads the new verifier and exactly the new key bytes (`checkAccountKey_of_storeKey`).
+That check itself needs no assumption about code hashes.
+The sender check on the returned state takes the same storage path (`senderKeyCheck_of_executeSetKey`).
+For a first installation, this theorem assumes that the default indicator and empty code have different Keccak-256 hashes.
+A rotation needs no such assumption.
+
+Hence a fresh query that proves only the old key after a change returns `some false` if it can pay for the reads.
+The price includes the third slot only for a new key longer than 43 bytes, even if the old third word remains in storage.
+One gas short, either check returns `none` even with a matching claim.
+These results concern the state before any intervening write or rollback.
+
 In a frame transaction, SSTORE and set-key share the [slot refill rule][refill8141].
 A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
 Every refill keeps the payer and sender approval, and credits the current frame either nothing or the whole amount (`FrameTxState.refillSlot_facts`).
