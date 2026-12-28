@@ -76,6 +76,13 @@ Not yet released.
   `Evm.output_size_lt_of_runFrame` (new, `Execution/Proofs/Evm/Call/OutputSize.lean`) shows that a run of a frame keeps its output length below `2^256`.
   `Evm.processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that from Paris a static message returns the logs it started with, when its frame cannot approve payment from Hegotá.
 
+- In Lean on the PQ branch, callers can prove which key the native checks use after a successful EIP-8141 set-key operation.
+  `checkAccountKey_of_storeKey` (new, `Execution/Proofs/Transactions/FrameKey.lean`) recovers the verifier and all 32 to 64 key bytes from the written slots.
+  `senderKeyCheck_of_executeSetKey` (new, same file) gives the result for any query on the returned state.
+  On first installation the default indicator must hash differently from empty code.
+  With enough gas the check tests the new key against the query's claims.
+  With less gas it halts.
+
 - In Lean on the PQ branch, a keyed account whose stored key names the leanSPHINCS verifier passes `VERIFY` only with a proof over the full 40-byte signature hash of EIP-8141 ([#7149](https://github.com/ethereum/EthLib/pull/7149)).
   `Execution.Transactions.checkFrameInclusion_keyedVerify_leanSphincs` (new, `Execution/Proofs/Transactions/LeanSphincsApproval.lean`) proves it for an included and processed transaction, with the key read from the account's storage after the earlier frames.
   `Execution.Transactions.checkFrameInclusion_provesKey_leanSphincs` (new, same file) proves that a matching key query at the leanSPHINCS verifier excludes the 32-byte hash.
