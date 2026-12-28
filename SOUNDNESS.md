@@ -15624,6 +15624,16 @@ The quorum is 60% of the active balance divided by the slots of an epoch, and th
 The theorems that release the payment at the end of the next epoch also need it to stay open until then.
 `Execution.slotPaymentReleasedOnce_or_cancelled_of_included_votes` covers the two ways in which it closes earlier: a delivered payload and a slashed proposer.
 
+On the PQ branch, `Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) keeps votes of the payload committee.
+It assumes partial synchrony.
+The receiver must be up to date at an event in the slot of the block, after each timely honest vote is due.
+Each such positive vote then stays recorded at every later event.
+The exception is a position for which a valid negative vote arrives later in that slot.
+The model places no rule on the votes of the committee, and the signature checks are a parameter.
+So the adversary can send that negative vote for every position, and the bound then gives nothing.
+Before PQ a block carries votes of the committee, recorded without the check of the current slot.
+A later block could then overwrite a position with no message of the view to record it, so the theorem is stated only from PQ.
+
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
 Assume that the full node of the block is viable.
