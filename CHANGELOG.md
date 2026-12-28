@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the header check at a slot from Capella to Fulu splits at the execution root that the header rebuilds ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
+  `isValidLightClientHeader_iff_getLcExecutionRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) shows that a header other than the empty one is valid exactly when the nodes in front of its block hash climb are zero, and the header rebuilds a root from which its last four nodes climb to the body root.
 - In Lean, Gloas light client bootstrap acceptance at a Capella-to-Fulu slot reduces to branch padding and an earlier bootstrap ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
   `LightClientBootstrap.toPreGloas` (new, `Consensus/Proofs/LightClient/GloasBootstrap.lean`) trims a Gloas or later bootstrap to a pre-Gloas fork carrying a supplied payload header.
   `initializeLightClientStore_gloas_iff_preGloas` and `inner_branch_of_initializeLightClientStore_gloas` (new, same file) characterize acceptance at a matching rebuilt payload root and recover the inner block-hash proof.
