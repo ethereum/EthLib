@@ -270,9 +270,9 @@ private theorem exists_votes_of_seats (da : Bool) (g : .glamsterdam ≤ f)
 
 end
 
-/-- From PQ, under partial synchrony, an up-to-date honest store keeps timely honest PTC votes.
+/-- From PQ, an up-to-date store under partial synchrony keeps honest payload committee votes.
 
-A position is excluded when a valid negative vote for it arrives later in the slot. -/
+Each vote must be timely, and a valid negative vote later in the slot excludes its position. -/
 theorem Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous {p : Preset} {f : Fork}
     -- The fork is from PQ on.
     (pq : .pq ≤ f) {g : .glamsterdam ≤ f}
@@ -282,7 +282,7 @@ theorem Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous {p : 
     {J : Set ValidatorIndex} (e : Execution (honestForkChoice c z a x b d τ) J)
     -- After time G the network bounds the delivery delay.
     {G Δ k n : ℕ} (sync : e.PartiallySynchronous G Δ)
-    -- Count the votes at or after the observation at k.
+    -- Read the receiver's store at n, at or after k.
     (later : k ≤ n)
     -- The honest receiver starts from a reachable store.
     {u : ValidatorIndex} (honest : u ∈ J) (start : Store.ReachableAt c x b (e.start u))
