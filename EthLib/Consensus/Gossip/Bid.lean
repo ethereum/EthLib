@@ -118,7 +118,9 @@ def getBuilderBidLimit (state : BeaconState preset fork) (gloas : .glamsterdam â
 
 The store keys its payloads by block root, so two of them may share a block hash.
 
-This reads the last of them by block root; the block hash commits to the gas limit. -/
+This reads the last of them by block root.
+
+On a real chain the block hash commits to the gas limit. -/
 def Store.verifiedPayloadGasLimit (store : Store preset fork) (gloas : .glamsterdam â‰¤ fork)
     (blockHash : Hash32) : Option UInt64 :=
   (store.payloads gloas).foldl (fun found _ envelope =>

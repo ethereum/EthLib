@@ -8885,7 +8885,8 @@ It reads the gas limit of the parent from that payload too (`Store.verifiedPaylo
 A valid envelope on its own topic does not count, and the seen keys keep no payload.
 Two verified payloads may share a block hash, and consensus-specs then reads the last that the store took.
 EthLib's store keeps no such order, so it reads the one with the greatest block root.
-The block hash commits to the gas limit, so the two choices differ only when Keccak-256 collides.
+The execution layer computes the block hash from the header, gas limit included, so with an engine that checks the hash the two choices differ only when Keccak-256 collides.
+EthLib takes that check as an engine parameter (`isValidBlockHash`), and no theorem shows that two verified payloads with one hash have one gas limit.
 `Store.verifiedPayloadGasLimit_eq_some_iff` and `Store.verifiedPayloadGasLimit_eq_none_iff` (`Consensus/Proofs/Gossip/PayloadGasLimits.lean`) state what the lookup finds.
 
 `isValidIndexedAttestation_of_computeOnChainAggregate` (`Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, the on-chain aggregate of network aggregates passes `isValidIndexedAttestation` with the BLS checks at a state when each of them passes it at that state.
