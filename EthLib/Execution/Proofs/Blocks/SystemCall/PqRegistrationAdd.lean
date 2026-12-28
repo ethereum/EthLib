@@ -125,7 +125,7 @@ private theorem ChecksProof.missing_code (h : ChecksProof r m s paid ss .empty)
     contradiction)).1
 
 /-- The postcondition of the append instructions before the outer message finishes. -/
-private def Stored (r : Registration) (m : Message .hegota) (child : Evm .hegota Nat)
+def Stored (r : Registration) (m : Message .hegota) (child : Evm .hegota Nat)
     (sub : Substate) (last : Evm .hegota Nat) : Prop :=
   last.error = none ∧ last.output = .empty ∧
     WritesStorage m.currentTarget
