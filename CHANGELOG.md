@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, cumulative blob fees burned along executed blocks bound excess blob gas across schedule changes ([#7530](https://github.com/ethereum/EthLib/pull/7530)).
+  `supply_add_blobBurn_le_of_run` (new, `Execution/Proofs/Blocks/BlobBurnBound.lean`) shows supply plus cumulative blob fees burned stays within opening supply plus created ether.
+  `excessBlobGas_le_of_blobBurn` and `excessBlobGas_lt_of_supply_budget` (new, same file) bound excess blob gas by cumulative burned blob fees and keep it below `46 * F` within the supply budget.
+
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.
