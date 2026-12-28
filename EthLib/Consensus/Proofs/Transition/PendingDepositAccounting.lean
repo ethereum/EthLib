@@ -5,11 +5,13 @@ public import EthLib.Consensus.Proofs.Transition.EpochPending
 /-!
 # Proofs: credits and losses of pending deposits
 
-From Electra, a pending deposit tests its key when the pass applies it, as [EIP-7251] specifies.
+From Electra, a pending deposit looks up its key when the pass applies it, as [EIP-7251] specifies.
 
 An earlier deposit in the same pass can turn a later one into a top-up.
 
 From Heze, a deposit to a new key with BLS withdrawal credentials is lost, as [EIP-8365] specifies.
+
+The results hold before PQ, where the registry holds the key of a deposit as it is.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-8365]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing
@@ -26,6 +28,8 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- The keys before, the applied deposits, the keys after, the credits and the losses, in order.
 
+It describes the forks before PQ, which look up the key of a deposit as it is.
+
 The fork decides the signature check, and whether the BLS credentials rule of Heze applies. -/
 inductive DepositAccounting (config : Config) (checks : SignatureChecks) (fork : Fork) :
     List BLSPubkey → List PendingDeposit → List BLSPubkey →
@@ -37,7 +41,7 @@ inductive DepositAccounting (config : Config) (checks : SignatureChecks) (fork :
       (known : deposit.pubkey ∈ keys)
       (tail : DepositAccounting config checks fork keys rest final credited lost) :
       DepositAccounting config checks fork keys (deposit :: rest) final (deposit :: credited) lost
-  /-- A valid deposit outside the BLS credentials rule adds its key before the next deposit. -/
+  /-- A valid deposit to a new key, outside the BLS credentials rule, adds its key at the end. -/
   | create {keys rest final credited lost} {deposit : PendingDeposit}
       (fresh : deposit.pubkey ∉ keys)
       (allowed : ¬(.hegota ≤ fork ∧
@@ -64,7 +68,7 @@ theorem foldlM_applyPendingDeposit_accounting (early : fork < .pq)
       -- The keys at the end are the keys of the resulting registry.
       DepositAccounting config checks fork (validatorKeys state) deposits (validatorKeys after)
         credited lost ∧
-      -- With one balance per validator, the credits give the exact increase.
+      -- With one balance per validator, the credits give the exact increase in balances.
       (BalancesMatch state → balanceSum after = balanceSum state + pendingAmount credited) := by
   induction deposits generalizing state with
   | nil =>
@@ -125,7 +129,7 @@ theorem DepositAccounting.unique
     (one : DepositAccounting config checks fork keys applied final credited lost)
     -- The second starts with the same keys and deposits.
     (two : DepositAccounting config checks fork keys applied final' credited' lost') :
-    -- The final registries have the same keys in the same order.
+    -- The final lists of keys are equal, in the same order.
     final = final' ∧
       -- The credits agree in order, including repeated deposits.
       credited = credited' ∧
@@ -155,11 +159,16 @@ theorem DepositAccounting.unique
       · simp [valid] at invalid
     | drop _ _ tail => simpa using ih tail
 
-private theorem DepositAccounting.amount {keys final : List BLSPubkey}
+/-- The credits and the losses together are the applied deposits, up to order. -/
+theorem DepositAccounting.perm {keys final : List BLSPubkey}
     {applied credited lost : List PendingDeposit}
     (account : DepositAccounting config checks fork keys applied final credited lost) :
-    pendingAmount applied = pendingAmount credited + pendingAmount lost := by
-  induction account <;> simp [pendingAmount] at * <;> omega
+    (credited ++ lost).Perm applied := by
+  induction account with
+  | nil => exact .nil
+  | topUp _ _ ih => exact ih.cons _
+  | create _ _ _ _ ih => exact ih.cons _
+  | drop _ _ _ ih => exact List.perm_middle.trans (ih.cons _)
 
 /-- Before PQ, a successful pass credits or loses each deposit that it applies, in order. -/
 theorem processPendingDeposits_accounting (early : fork < .pq)
@@ -167,7 +176,7 @@ theorem processPendingDeposits_accounting (early : fork < .pq)
     {electra : .pectra ≤ fork}
     -- The pending deposits of the epoch take the state to its successor.
     (computed : processPendingDeposits config checks state electra = .ok after) :
-    -- The epoch reads a prefix of the queue, before `rest`.
+    -- The epoch reads a prefix of the queue and leaves the rest.
     ∃ read rest : List PendingDeposit,
       (state.pendingDeposits electra).data.toList = read ++ rest ∧
       -- It postpones the deposits read whose validator exits and is not withdrawn.
@@ -183,7 +192,7 @@ theorem processPendingDeposits_accounting (early : fork < .pq)
         -- With one balance per validator, the credits give the increase in balances.
         (BalancesMatch state →
           balanceSum after = balanceSum state + pendingAmount credited ∧
-          -- The losses give the exact decrease in balances plus queued amounts.
+          -- The losses give the exact decrease in the sum of balances and queued amounts.
           balanceSum after + pendingAmount (after.pendingDeposits electra).data.toList +
               pendingAmount lost =
             balanceSum state + pendingAmount (state.pendingDeposits electra).data.toList) := by
@@ -195,7 +204,7 @@ theorem processPendingDeposits_accounting (early : fork < .pq)
   have amounts := ((List.filter_append_perm (fun deposit =>
     (depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption ==
       some (true, false)) read).map (·.amount.toNat)).sum_nat
-  have split' := account.amount
+  have split' := (account.perm.map (·.amount.toNat)).sum_nat
   have raised := sum holds
   change balanceSum next + pendingAmount pending.data.toList + _ = _
   rw [split, queue]

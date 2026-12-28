@@ -15185,7 +15185,7 @@ Signature validity here means acceptance by the supplied signature checks.
 The rule for `0x00` applies even to deposits queued before Heze, as [EIP-8365](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing) specifies.
 `DepositAccounting.unique` shows that the keys before and the applied deposits determine the credits and the losses.
 With one balance per validator at the start, the credits give the increase in balances.
-The losses then give the decrease in balances plus queued amounts.
+The losses then give the decrease in the sum of balances and queued amounts.
 
 From Electra, pending consolidations succeed when their source and target indices are in the registry, balances match the registry, and the sum of balances is below `2^64`.
 The current epoch plus one must fit in 64 bits.
