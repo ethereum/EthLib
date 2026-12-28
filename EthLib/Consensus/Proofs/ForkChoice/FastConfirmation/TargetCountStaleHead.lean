@@ -5,11 +5,13 @@ import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalTransport
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 
 /-!
-# Proofs: exact fast-confirmation margins for stale heads
+# Proofs: exact fast-confirmation margins at any head
 
-A pulled-up head state may activate validators whose activation epoch was unassigned at the head.
+A pulled-up head state may activate validators with no activation epoch in the head state.
 
-Adding that activation deficit to the active suffix committees yields the exact stake conditions.
+They are the activation deficit; new deposits count among them.
+
+The deficit and the suffix committees of the head give the exact stake conditions of a count.
 -/
 
 @[expose] public section
@@ -37,47 +39,6 @@ private theorem registryLifecycle_of_pull {E : Epoch} (held : s.blockState h = .
       (processSlots_ok_iff.mp (mapError_ok_iff.mp step)).2
   · cases pull
     exact RegistryLifecycle.refl _
-
-/-- Active validators with unassigned head activation are those missing from the head state. -/
-private theorem activationDeficit_eq_sdiff (life : RegistryLifecycle H S)
-    (small : S.RegistryWithinLimit) (E : Epoch) :
-    let A := (getActiveValidatorIndices S E).toFinset
-    A.filter (fun v => (activationEpochAt H v).toOption.getD FAR_FUTURE_EPOCH =
-      FAR_FUTURE_EPOCH) = A \ (getActiveValidatorIndices H E).toFinset := by
-  have hSmall : H.RegistryWithinLimit := Nat.le_trans life.size_le small
-  have far (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
-    apply UInt64.le_iff_toNat_le.mpr
-    have := e.toNat_lt
-    change _ ≤ 2 ^ 64 - 1
-    omega
-  intro A
-  ext v
-  rw [Finset.mem_filter, Finset.mem_sdiff]
-  refine and_congr_right fun mem => ?_
-  rw [List.mem_toFinset, mem_getActiveValidatorIndices_of_indexable hSmall.indexable]
-  obtain ⟨w, sw, active⟩ := (mem_getActiveValidatorIndices_of_indexable small.indexable).mp
-    (List.mem_toFinset.mp mem)
-  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
-  cases vh : H.validators.data[v.toNat]? with
-  | none => simp [activationEpochAt, getValidator, vh, Except.map, Except.toOption]
-  | some a =>
-    obtain ⟨b, sb, keep⟩ := life.validators _ _ vh
-    have eq := Option.some.inj (sw.symm.trans sb)
-    subst b
-    have bound : w.exitEpoch ≤ a.exitEpoch := by
-      by_cases unset : a.exitEpoch = FAR_FUTURE_EPOCH
-      · rw [unset]
-        exact far _
-      rw [keep.exitEpoch unset]
-      exact UInt64.le_refl _
-    have exit := UInt64.lt_of_lt_of_le active.2 bound
-    by_cases un : a.activationEpoch = FAR_FUTURE_EPOCH
-    · have neg := UInt64.not_le.mpr (UInt64.lt_of_lt_of_le exit (far _))
-      simp [activationEpochAt, getValidator, vh, Except.map, Except.toOption,
-        isActiveValidator, un, neg]
-    · have live : a.activationEpoch ≤ E := (keep.activationEpoch un) ▸ active.1
-      simp [activationEpochAt, getValidator, vh, Except.map, Except.toOption,
-        isActiveValidator, un, live, exit]
 
 /-- Every validator in a committee window inside one epoch is active in that epoch. -/
 private theorem active_of_window {a b : Slot} {E : Epoch}
@@ -149,22 +110,19 @@ private theorem epochWindows
     exact or_iff_not_imp_left.mpr (part live).mp
   · exact Or.rec (inY v) (inZ v)
 
-/-- The active prefix and the suffix plus deficit partition the pulled state's active set. -/
+/-- The honest validators outside the prefix are those in the suffix or the deficit. -/
 private theorem activePartition {E : Epoch} {D : Finset ValidatorIndex}
-    -- The pulled registry fits its index limit.
-    (small : S.RegistryWithinLimit)
     -- The pulled state is at epoch `E`.
     (epoch : getCurrentEpoch S = E)
     -- The deficit holds active validators outside both windows.
     (missing : D = (getActiveValidatorIndices S E).toFinset \ (Y.toList ++ Z.toList).toFinset)
     -- The prefix and suffix windows are disjoint.
     (sep : ∀ v ∈ Z, v ∉ Y) (J : Set ValidatorIndex) [DecidablePred (· ∈ J)] :
-    -- Restrict both windows to the validators active in the pulled state.
+    -- Restrict the suffix to the validators active in the pulled state.
     let A := (getActiveValidatorIndices S E).toFinset
     let U := ((unslashedActiveBalances S).map Prod.fst).toFinset
     let R := (A ∩ Z.toList.toFinset) ∪ D
-    -- Both stake tests use the same partition restricted to their own eligible indices.
-    A \ R = Store.activeMembers S Y ∧
+    -- The honest unslashed validators outside the prefix are those of `R`.
     {v ∈ U | v ∉ Y ∧ v ∈ J} = (R ∩ U).filter (· ∈ J) := by
   intro A U R
   have outside (v : ValidatorIndex) : v ∈ R ↔ v ∈ A ∧ v ∉ Y := by
@@ -173,17 +131,11 @@ private theorem activePartition {E : Epoch} {D : Finset ValidatorIndex}
     by_cases later : v ∈ Z
     · simp [later, sep v later]
     · simp [later]
-  constructor
-  · ext v
-    rw [Finset.mem_sdiff, outside, Store.mem_activeMembers, epoch,
-      ← mem_getActiveValidatorIndices_of_indexable small.indexable]
-    simp only [A, List.mem_toFinset]
-    tauto
-  · ext v
-    simp only [Finset.mem_filter, Finset.mem_inter, outside]
-    have subset : v ∈ U → v ∈ A := fun m => List.mem_toFinset.mpr (epoch ▸
-      mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances (List.mem_toFinset.mp m))
-    tauto
+  ext v
+  simp only [Finset.mem_filter, Finset.mem_inter, outside]
+  have subset : v ∈ U → v ∈ A := fun m => List.mem_toFinset.mpr (epoch ▸
+    mem_getActiveValidatorIndices_of_mem_unslashedActiveBalances (List.mem_toFinset.mp m))
+  tauto
 
 /-- Filtering a committee set by activity in the pulled state yields its active members. -/
 private theorem filter_activeMembers (inside : ∀ v ∈ Y, ∃ a, validatorAt S v = .ok a) :
@@ -298,7 +250,7 @@ private theorem targetCountBounds_iff_of_reads {z : SignatureChecks} {a : BlockS
 
 end
 
-/-- The activation deficit equals the active validators absent from the head state. -/
+/-- Active validators with no activation epoch in the head state are those inactive there. -/
 theorem activationDeficit_eq_sdiff_of_pulledUpHeadState
     {p : Preset} {f : Fork} {c : Config} {s : Store p f} {h : Root}
     {H S : BeaconState p f} {E : Epoch}
@@ -313,10 +265,44 @@ theorem activationDeficit_eq_sdiff_of_pulledUpHeadState
     -- Active validators in `S` with unassigned activation in `H` are exactly `A \ active(H, E)`.
     let A := (getActiveValidatorIndices S E).toFinset
     A.filter (fun v => (activationEpochAt H v).toOption.getD FAR_FUTURE_EPOCH =
-      FAR_FUTURE_EPOCH) = A \ (getActiveValidatorIndices H E).toFinset :=
-  activationDeficit_eq_sdiff (registryLifecycle_of_pull held pull epoch) small E
+      FAR_FUTURE_EPOCH) = A \ (getActiveValidatorIndices H E).toFinset := by
+  have life := registryLifecycle_of_pull held pull epoch
+  have hSmall : H.RegistryWithinLimit := Nat.le_trans life.size_le small
+  have far (e : Epoch) : e ≤ FAR_FUTURE_EPOCH := by
+    apply UInt64.le_iff_toNat_le.mpr
+    have := e.toNat_lt
+    change _ ≤ 2 ^ 64 - 1
+    omega
+  intro A
+  ext v
+  rw [Finset.mem_filter, Finset.mem_sdiff]
+  refine and_congr_right fun mem => ?_
+  rw [List.mem_toFinset, mem_getActiveValidatorIndices_of_indexable hSmall.indexable]
+  obtain ⟨w, sw, active⟩ := (mem_getActiveValidatorIndices_of_indexable small.indexable).mp
+    (List.mem_toFinset.mp mem)
+  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at active
+  cases vh : H.validators.data[v.toNat]? with
+  | none => simp [activationEpochAt, getValidator, vh, Except.map, Except.toOption]
+  | some a =>
+    obtain ⟨b, sb, keep⟩ := life.validators _ _ vh
+    have eq := Option.some.inj (sw.symm.trans sb)
+    subst b
+    have bound : w.exitEpoch ≤ a.exitEpoch := by
+      by_cases unset : a.exitEpoch = FAR_FUTURE_EPOCH
+      · rw [unset]
+        exact far _
+      rw [keep.exitEpoch unset]
+      exact UInt64.le_refl _
+    have exit := UInt64.lt_of_lt_of_le active.2 bound
+    by_cases un : a.activationEpoch = FAR_FUTURE_EPOCH
+    · have neg := UInt64.not_le.mpr (UInt64.lt_of_lt_of_le exit (far _))
+      simp [activationEpochAt, getValidator, vh, Except.map, Except.toOption,
+        isActiveValidator, un, neg]
+    · have live : a.activationEpoch ≤ E := (keep.activationEpoch un) ▸ active.1
+      simp [activationEpochAt, getValidator, vh, Except.map, Except.toOption,
+        isActiveValidator, un, live, exit]
 
-/-- Adding the activation deficit to the active suffix gives the exact stale-head margin test. -/
+/-- The bounds of a count hold exactly when the stake tests on the prefix and the rest pass. -/
 theorem TargetCountBounds.iff_of_pulledUpHeadState
     {p : Preset} {f : Fork} {c : Config} {z : SignatureChecks} {a : BlockSources p f}
     {x : BeaconState p f} {b : BeaconBlock p f} {d : Assignment p} {τ : UInt64}
@@ -352,8 +338,10 @@ theorem TargetCountBounds.iff_of_pulledUpHeadState
     let T := max I (W A)
     -- Prefix and suffix committee reads succeed and determine the exact margin test.
     ∃ Y Z, C l k = .ok Y ∧ C t (L + P - 1).toUInt64 = .ok Z ∧
+      -- The active members of the suffix committees and the deficit lie outside the prefix.
       let R := (A ∩ Z.toList.toFinset) ∪ D
-      let B := A \ R
+      -- The active members of the prefix committees are those of the slots so far.
+      let B := Store.activeMembers S Y
       let Q := if t = l then 0 else max I (W B)
       ∀ m, TargetCountBounds (e := e) m u n h ↔
         ByzantineStakeAtMost w B J β 100 ∧
@@ -365,7 +353,7 @@ theorem TargetCountBounds.iff_of_pulledUpHeadState
   have life := registryLifecycle_of_pull held pull storeEpoch
   have hSmall : H.RegistryWithinLimit := Nat.le_trans life.size_le small
   have dH : D = A \ (getActiveValidatorIndices H E).toFinset :=
-    activationDeficit_eq_sdiff life small E
+    activationDeficit_eq_sdiff_of_pulledUpHeadState held pull storeEpoch small
   have plus : 0 < P := fit.positive
   have lNat : l.toNat = L := UInt64.toNat_ofNat_of_lt' (show L < cap by omega)
   have start : computeStartSlotAtEpoch p (computeEpochAtSlot p t) = .ok l :=
@@ -389,7 +377,7 @@ theorem TargetCountBounds.iff_of_pulledUpHeadState
     exact dH
   refine ⟨Y, Z, hy, hz, ?_⟩
   intro R B Q
-  obtain ⟨members, honest⟩ := activePartition small epoch missed sep J
+  have honest := activePartition epoch missed sep J
   have inside : ∀ v ∈ Y, ∃ a, validatorAt S v = .ok a := by
     intro v mem
     have active : v ∈ (getActiveValidatorIndices H E).toFinset := by
@@ -408,12 +396,11 @@ theorem TargetCountBounds.iff_of_pulledUpHeadState
     exact eq
   have bounds := computeStartSlotAtEpoch_le_lt (UInt64.lt_iff_toNat_lt.mpr fit.positive) start
   obtain ⟨q, qOk, qNat⟩ := prefixWeight read hy inside bounds prev space
-  rw [← members] at qNat
   have qEq : q.toNat = Q := qNat
   intro m
   have iff := targetCountBounds_iff_of_reads e pull read slot start prev qOk hy m
   dsimp only at iff
-  rw [← members, honest, totalNat, qEq] at iff
+  rw [honest, totalNat, qEq] at iff
   exact iff
 
 end EthLib.Consensus.Models.Network
