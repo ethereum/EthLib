@@ -314,6 +314,205 @@ theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
   obtain ⟨-, new, -, -, got, -, -, -, -, reorg, -⟩ := chainEvents_spec made
   exact ⟨new, got, reorg event listed⟩
 
+/-- A common-ancestor walk from a descendant of a held block stops between their two slots. -/
+private theorem commonAncestorSlot_bounds_of_getAncestor {before after : Store preset fork}
+    {start reached : ForkChoiceNode} {newRoot floorRoot : Root}
+    {floorBlock : BeaconBlock preset fork}
+    -- The earlier store holds the floor block.
+    (floorRead : before.blocks[floorRoot]? = some floorBlock)
+    -- The floor block is an ancestor of the new head in the later store.
+    (newAbove : after.isAncestor { root := newRoot } { root := floorRoot } = .ok true)
+    -- Walking up from `start` in the earlier store reaches the floor block.
+    (walk : before.getAncestor start floorBlock.slot = .ok reached)
+    -- The reached node has the floor root.
+    (root : reached.root = floorRoot)
+    -- The fuel for the common-ancestor walk.
+    (fuel : Nat) {slot : Slot}
+    -- The common-ancestor walk succeeds with `slot`.
+    (computed : commonAncestorSlot before after { root := newRoot } fuel start.root = .ok slot) :
+    -- The returned slot lies between the floor block's slot and the starting block's slot.
+    floorBlock.slot ≤ slot ∧ ∀ initial : BeaconBlock preset fork,
+      before.blocks[start.root]? = some initial → slot ≤ initial.slot := by
+  have afterHeld : after.blocks.contains floorRoot = true := by
+    obtain ⟨_, found⟩ := Store.held_of_isAncestor newAbove
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, found]; rfl
+  revert root fuel slot computed
+  induction walk using Store.getAncestor_ok_induction with
+  | stop node block found _ =>
+    intro root fuel slot computed
+    change node.root = floorRoot at root
+    have same : block = floorBlock := Option.some.inj ((root ▸ found).symm.trans floorRead)
+    subst block
+    have sameSlot : floorBlock.slot = slot := by
+      cases fuel with
+      | zero =>
+        simpa [commonAncestorSlot, Store.block_ok_iff.mpr found, bind, Except.bind, pure,
+          Except.pure] using computed
+      | succ fuel =>
+        have test : isHeldAncestor after { root := newRoot } node.root = .ok true := by
+          unfold isHeldAncestor
+          simpa only [root, afterHeld, ↓reduceIte] using newAbove
+        simpa [commonAncestorSlot, Store.block_ok_iff.mpr found, test, bind, Except.bind, pure,
+          Except.pure] using computed
+    refine ⟨UInt64.le_of_eq sameSlot, fun initial initialRead => ?_⟩
+    have sameInitial := Option.some.inj (initialRead.symm.trans found)
+    exact UInt64.le_of_eq (sameSlot.symm.trans (congrArg BeaconBlock.slot sameInitial).symm)
+  | step node ancestor block parent found above parentFound lower walk ih =>
+    intro root fuel slot computed
+    have atStart (sameSlot : block.slot = slot) : floorBlock.slot ≤ slot ∧
+        ∀ initial : BeaconBlock preset fork, before.blocks[node.root]? = some initial →
+          slot ≤ initial.slot := by
+      refine ⟨sameSlot ▸ UInt64.le_of_lt (UInt64.not_le.mp above), ?_⟩
+      intro initial initialRead
+      have sameInitial := Option.some.inj (initialRead.symm.trans found)
+      exact UInt64.le_of_eq (sameSlot.symm.trans (congrArg BeaconBlock.slot sameInitial).symm)
+    cases fuel with
+    | zero =>
+      have sameSlot : block.slot = slot := by
+        simpa [commonAncestorSlot, Store.block_ok_iff.mpr found, bind, Except.bind, pure,
+          Except.pure] using computed
+      exact atStart sameSlot
+    | succ fuel =>
+      cases checked : isHeldAncestor after { root := newRoot } node.root with
+      | error _ =>
+        simp [commonAncestorSlot, Store.block_ok_iff.mpr found, checked, bind, Except.bind]
+          at computed
+      | ok yes =>
+        cases yes with
+        | false =>
+          have tail : commonAncestorSlot before after { root := newRoot } fuel block.parentRoot =
+              .ok slot := by
+            simpa [commonAncestorSlot, Store.block_ok_iff.mpr found, checked, bind, Except.bind,
+              pure, Except.pure] using computed
+          obtain ⟨floor, top⟩ := ih root fuel tail
+          refine ⟨floor, fun initial initialRead => ?_⟩
+          have sameInitial : initial = block := Option.some.inj (initialRead.symm.trans found)
+          subst initial
+          exact UInt64.le_trans (top parent parentFound) (UInt64.le_of_lt lower)
+        | true =>
+          have sameSlot : block.slot = slot := by
+            simpa [commonAncestorSlot, Store.block_ok_iff.mpr found, checked, bind, Except.bind,
+              pure, Except.pure] using computed
+          exact atStart sameSlot
+
+/-- A reorganization event reads its depth from the common-ancestor walk of the two stores. -/
+private theorem chainEvents_reorg_depth_eq {config : Config} {genesisRoot : Root}
+    {before after : Store preset fork} {events : List ChainEvent} {old new : ForkChoiceNode}
+    {oldBlock : BeaconBlock preset fork}
+    -- The events come with no error.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store has the head `new`.
+    (newHead : after.getHead config = .ok new)
+    -- The earlier store holds the old head block.
+    (held : before.blocks[old.root]? = some oldBlock)
+    -- The events hold a reorganization.
+    {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
+    -- The common-ancestor walk succeeds with some slot.
+    ∃ slot, commonAncestorSlot before after { root := new.root } (oldBlock.slot.toNat + 1)
+      old.root = .ok slot ∧
+      -- The depth is the slot of the old head block minus that slot.
+      event.depth = oldBlock.slot - slot := by
+  obtain ⟨changed, reorg⟩ := (chainEvents_reorg_iff made oldHead newHead).mp ⟨event, listed⟩
+  have notAnc := isHeldAncestor_eq_false_iff.mpr reorg
+  unfold chainEvents at made
+  simp only [oldHead, newHead, Store.block_ok_iff.mpr held, changed, notAnc,
+    Except.mapError, bind, Except.bind, pure, Except.pure, reduceCtorEq] at made
+  cases head : headEvent config after optimistic genesisRoot oldBlock.slot new with
+  | error _ => simp [head] at made
+  | ok _ =>
+    cases newRead : after.block new.root with
+    | error _ => simp [head, newRead] at made
+    | ok _ =>
+      cases found : commonAncestorSlot before after { root := new.root }
+          (oldBlock.slot.toNat + 1) old.root with
+      | error _ => simp [head, newRead, found] at made
+      | ok slot =>
+        refine ⟨slot, rfl, ?_⟩
+        -- A finalized checkpoint event may follow the reorganization; it is not one.
+        by_cases unchanged : before.finalizedCheckpoint = after.finalizedCheckpoint
+        · simp [head, newRead, found, unchanged] at made
+          subst events
+          simp only [List.mem_cons, List.not_mem_nil, or_false, false_or, reduceCtorEq,
+            ChainEvent.chainReorg.injEq] at listed
+          subst event
+          rfl
+        · cases checkpointRead : after.block after.finalizedCheckpoint.root with
+          | error _ => simp [head, newRead, found, unchanged, checkpointRead] at made
+          | ok _ =>
+            simp [head, newRead, found, unchanged, checkpointRead] at made
+            subst events
+            simp only [List.mem_cons, List.not_mem_nil, or_false, false_or, reduceCtorEq,
+              ChainEvent.chainReorg.injEq] at listed
+            subst event
+            rfl
+
+/-- A reorganization stays above every block of the earlier store from which both heads descend.
+
+Its depth is at most the slot distance from the old head block to that block. -/
+theorem chainEvents_reorg_depth_le_of_shared_ancestor {config : Config} {genesisRoot : Root}
+    {before after : Store preset fork} {events : List ChainEvent}
+    {old new : ForkChoiceNode} {floor : Root} {oldBlock floorBlock : BeaconBlock preset fork}
+    -- The events come with no error.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store has the head `new`.
+    (newHead : after.getHead config = .ok new)
+    -- The earlier store holds the old head block.
+    (heldOld : before.blocks[old.root]? = some oldBlock)
+    -- The earlier store holds the shared block.
+    (heldFloor : before.blocks[floor]? = some floorBlock)
+    -- The old head descends from the shared block in the earlier store.
+    (oldAbove : before.isAncestor { root := old.root } { root := floor } = .ok true)
+    -- The new head descends from the shared block in the later store.
+    (newAbove : after.isAncestor { root := new.root } { root := floor } = .ok true)
+    -- The events hold a reorganization.
+    {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
+    -- The depth is at most the slot distance from the old head to the shared block.
+    event.depth.toNat ≤ oldBlock.slot.toNat - floorBlock.slot.toNat := by
+  obtain ⟨reached, oldWalk, oldRoot⟩ := Store.getAncestor_of_isAncestor heldFloor oldAbove
+  obtain ⟨slot, ancestorSlot, depth⟩ :=
+    chainEvents_reorg_depth_eq made oldHead newHead heldOld listed
+  have bound := commonAncestorSlot_bounds_of_getAncestor heldFloor newAbove oldWalk oldRoot
+    _ ancestorSlot
+  rw [depth, UInt64.toNat_sub_of_le _ _ (bound.2 oldBlock heldOld)]
+  exact Nat.sub_le_sub_left (UInt64.le_iff_toNat_le.mp bound.1) _
+
+/-- A reorganization reaches back at most to a shared non-genesis finalized block.
+
+Each store needs a viable leaf; otherwise its head need not descend from the finalized block. -/
+theorem chainEvents_reorg_depth_le_of_finalized {config : Config} {genesisRoot : Root}
+    {before after : Store preset fork} {events : List ChainEvent}
+    {old new : ForkChoiceNode} {oldBlock floorBlock : BeaconBlock preset fork}
+    -- The events come with no error.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store has the head `new`.
+    (newHead : after.getHead config = .ok new)
+    -- The earlier store has at least one viable leaf.
+    (oldViable : before.getFilteredNodeTree config ≠ .ok [])
+    -- The later store has at least one viable leaf.
+    (newViable : after.getFilteredNodeTree config ≠ .ok [])
+    -- The shared finalized checkpoint is past genesis.
+    (nonGenesis : before.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
+    -- Both stores share the same finalized checkpoint.
+    (unchanged : before.finalizedCheckpoint = after.finalizedCheckpoint)
+    -- The earlier store holds the old head block.
+    (heldOld : before.blocks[old.root]? = some oldBlock)
+    -- The earlier store holds the finalized block.
+    (heldFloor : before.blocks[before.finalizedCheckpoint.root]? = some floorBlock)
+    -- The events hold a reorganization.
+    {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
+    -- The depth is at most the slot distance from the old head to the finalized block.
+    event.depth.toNat ≤ oldBlock.slot.toNat - floorBlock.slot.toNat := by
+  have oldAbove := Store.isAncestor_finalized_of_getHead oldHead oldViable nonGenesis
+  have newAbove := Store.isAncestor_finalized_of_getHead newHead newViable (unchanged ▸ nonGenesis)
+  rw [← unchanged] at newAbove
+  exact chainEvents_reorg_depth_le_of_shared_ancestor made oldHead newHead heldOld heldFloor
+    oldAbove newAbove listed
 
 /-- With at least two slots in an epoch, the epoch after that of any slot fits in 64 bits. -/
 theorem computeEpochAtSlot_succ_lt (slot : Slot) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
