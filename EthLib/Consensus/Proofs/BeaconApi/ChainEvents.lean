@@ -448,7 +448,7 @@ private theorem chainEvents_reorg_depth_eq {config : Config} {genesisRoot : Root
             subst event
             rfl
 
-/-- A reorganization stays above every held block from which both heads descend.
+/-- A reorganization stays above every block of the earlier store from which both heads descend.
 
 Its depth is at most the slot distance from the old head block to that block. -/
 theorem chainEvents_reorg_depth_le_of_shared_ancestor {config : Config} {genesisRoot : Root}
