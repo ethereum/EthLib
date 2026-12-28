@@ -61,7 +61,7 @@ private theorem sameCodes_of_approved {state state' : TransactionState} {view : 
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h)
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h) h
 
-/-- A protocol proof or a native `VERIFY` frame under both precompile maps. -/
+/-- A protocol proof, or a `VERIFY` frame whose target runs the default code under both maps. -/
 def NativeValidationFrame (fork : Fork) (env : FrameTxEnv) (pc1 pc2 : Address → Option Address)
     (s : TransactionState) (f : Frame) : Prop :=
   (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
@@ -358,7 +358,7 @@ private theorem runFrames_proof {be1 be2 : BlockEnvironment fork}
     nomatch (((l1 run1).2.1 rfl mode).symm.trans ok)
   | true => exact ⟨_, fun run => ⟨(l1 run).1 (by simp), (l2 run).1 (by simp)⟩⟩
 
-/-- After payment, only protocol proofs can succeed in this prefix. -/
+/-- After payment, replay preserves the payer, approvals, receipts and journal. -/
 private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
     -- The two blocks use the same verifiers.
     (hver : be1.verifiers = be2.verifiers) {env : FrameTxEnv}
@@ -623,7 +623,7 @@ theorem runFrames_append_of_error {be : BlockEnvironment fork} {env : FrameTxEnv
 /-! ## The escrow of the validation prefix -/
 
 /-- A prefix that sets a payer succeeds again at any escrow the payer covers. -/
-theorem runFrames_native_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
+theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)
     -- No frame of the prefix is in an atomic batch.
@@ -662,7 +662,7 @@ theorem runFrames_native_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List
   exact split
 
 /-- A verification in the prefix fails if the escrow exceeds the payer's initial balance. -/
-theorem runFrames_native_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
+theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)
     -- No frame of the prefix is in an atomic batch.
@@ -697,7 +697,7 @@ theorem runFrames_native_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List
     (fun f hf => (hshape f hf).elim (fun h => .inl h.1) (fun h => .inr h.1)) hnb bad
 
 /-- The largest escrow at a fixed blob price decides replay at every admitted base fee. -/
-theorem runFrames_native_all_baseFees_iff
+theorem runFrames_all_baseFees_iff
     -- Blocks carry a blob base fee from Dencun, before frame transactions start at Hegotá.
     (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
@@ -715,29 +715,21 @@ theorem runFrames_native_all_baseFees_iff
     -- The maximum gas is any positive number.
     --
     -- With no gas, the escrow is the blob fee, which the bound exceeds when the tip is nonzero.
-    --
+    (gas : 0 < maxGas)
     -- A blob fee above the maximum fee admits no base fee.
-    (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
-    -- Each block environment has the same verifiers and coinbase, and the fixed blob base fee.
-    --
-    -- The budget can admit more base fees than the chain reaches.
-    --
-    -- The prefix succeeds and the rest starts with the same approvals, receipts and journal.
-    --
-    -- The largest escrow is the maximum fee, less the gas budget's remainder at a zero tip.
-    --
-    -- That remainder is modulo the maximum gas.
+    (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
+    -- Every block environment with the same verifiers and coinbase, and the fixed blob base fee.
     (∀ (be2 : BlockEnvironment fork) fees,
       be1.verifiers = be2.verifiers → be1.coinbase = be2.coinbase →
       blobGasPriceOf be2 = blobBaseFee →
+      -- Its base fee is any that the budget admits, not only one that a chain reaches.
       frameFees env.tx maxGas (baseFeeOf be2) blobBaseFee = .ok fees → ∃ r2,
-        runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 pre 0
-          (.start env.tx s) = .ok r2 ∧
+        -- Past the prefix, the run goes on with the rest of the frames.
         runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 env.tx.frames 0
           (.start env.tx s) =
           runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 rest
-            pre.length { run := r2, batch := none, skip := false } ∧
-        r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal) ↔
+            pre.length { run := r2, batch := none, skip := false }) ↔
+      -- The largest escrow: the maximum fee, less the remainder modulo gas at a zero tip.
       env.tx.fees.maxFee - (if env.tx.fees.maxPriorityFeePerGas = 0 then
         (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) % maxGas else 0) ≤
           (s.getAccount P).balance.toNat := by
@@ -758,173 +750,15 @@ theorem runFrames_native_all_baseFees_iff
     rw [← worst]
     apply Nat.not_lt.mp
     intro short
-    obtain ⟨r2, ok, -⟩ := all be2 fees rfl rfl blobPrice (base ▸ admitted)
-    obtain ⟨_, _, bad, -⟩ := runFrames_native_escrow_replay_of_lt hframes hnb (be1 := be1)
+    obtain ⟨r2, past⟩ := all be2 fees rfl rfl blobPrice (base ▸ admitted)
+    obtain ⟨i, within, -, bad⟩ := runFrames_escrow_replay_of_lt hframes hnb (be1 := be1)
       (be2 := be2) rfl rfl fees.gasPrice pc2 hshape hrun hpayer short
-    nomatch ok.symm.trans bad
+    -- A failed `VERIFY` frame of the rest has an index of at least the length of the prefix.
+    have after := (runFrames_verifyFailed_index rest pre.length _ i (past.symm.trans bad)).1
+    omega
   · intro enough be2 fees hver hcb _ admitted
-    exact runFrames_native_escrow_replay_of_le hframes hnb hver hcb
-      fees.gasPrice pc2 hshape hrun hpayer
-      (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
-
-/-! ## Prefixes that verify only accounts without code -/
-
-/-- Every verification of a codeless target outside the two dispatch tables is native. -/
-private theorem nativeValidationFrame_of_empty {env : FrameTxEnv} {s : TransactionState}
-    {pc1 pc2 : Address → Option Address} {pre : List Frame}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The empty code hash suffices for the native branch.
-    : ∀ f ∈ pre, NativeValidationFrame fork env pc1 pc2 s f := by
-  intro f hf
-  rcases hshape f hf with proof | ⟨mode, pc, pc', verifier, empty⟩
-  · exact .inl proof
-  · exact .inr ⟨mode, pc, pc', verifier, .inl empty⟩
-
-/-- A transaction whose prefix sets a payer passes the prefix again at an escrow the payer covers.
-
-It keeps the approval context, the receipts and the journal at that point.
-
-The balance is the one before the frames run. -/
-theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
-    -- The transaction's frames are the prefix, then the rest.
-    (hframes : env.tx.frames = pre ++ rest)
-    -- No frame of the prefix is in an atomic batch.
-    (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
-    -- The second run can be in another block with the same verifiers and coinbase.
-    {be1 be2 : BlockEnvironment fork}
-    (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase)
-    -- It can also take another gas price and other precompiles.
-    {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
-    {s : TransactionState}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
-    {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
-    {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
-    (enough : c ≤ (s.getAccount P).balance.toNat) :
-    ∃ r2, runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
-        (.start env.tx s) =
-        runFrames fork be2 { env with maxCost := c } gp2 pc2 rest pre.length
-          ⟨r2, none, false⟩ ∧
-      r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal := by
-  obtain ⟨r2, -, past, same⟩ := runFrames_native_escrow_replay_of_le hframes hnb hver hcb gp2 pc2
-    (nativeValidationFrame_of_empty hshape) hrun hpayer enough
-  exact ⟨r2, past, same⟩
-
-/-- At an escrow above the payer's balance, a transaction fails at a `VERIFY` frame of its prefix.
-
-The prefix sets the payer, and the balance is the one before the frames run. -/
-theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
-    -- The transaction's frames are the prefix, then the rest.
-    (hframes : env.tx.frames = pre ++ rest)
-    -- No frame of the prefix is in an atomic batch.
-    (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
-    -- The second run can be in another block with the same verifiers and coinbase.
-    {be1 be2 : BlockEnvironment fork}
-    (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase)
-    -- It can also take another gas price and other precompiles.
-    {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
-    {s : TransactionState}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
-    {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
-    {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
-    (short : (s.getAccount P).balance.toNat < c) :
-    ∃ i < pre.length, runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
-      (.start env.tx s) = .error (.invalid (.verifyFailed i)) := by
-  obtain ⟨i, within, -, bad⟩ := runFrames_native_escrow_replay_of_lt hframes hnb hver hcb gp2 pc2
-    (nativeValidationFrame_of_empty hshape) hrun hpayer short
-  exact ⟨i, within, bad⟩
-
-/-- At a fixed blob base fee, a transaction passes its prefix at each base fee its budget admits.
-
-That holds exactly when the payer's balance before the frames run covers the largest escrow.
-
-Each block environment has the verifiers and coinbase of the first run, and any admitted base fee.
--/
-theorem runFrames_all_baseFees_iff
-    -- Blocks carry a blob base fee from Dencun; frame transactions start later, at Hegotá.
-    (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre rest : List Frame}
-    -- The transaction's frames are the prefix, then the rest.
-    (hframes : env.tx.frames = pre ++ rest)
-    -- No frame of the prefix is in an atomic batch.
-    (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
-    {be1 : BlockEnvironment fork} {gp1 : Nat} {pc1 : Address → Option Address}
-    (pc2 : Address → Option Address) {s : TransactionState}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
-    {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
-    {P : Address} (hpayer : r1.st.payer = some P) {maxGas blobBaseFee : Nat}
-    -- The maximum gas is any positive number.
-    --
-    -- With no gas, the escrow is the blob fee, which the bound exceeds when the tip is nonzero.
-    --
-    -- A blob fee above the maximum fee admits no base fee.
-    (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
-    -- Each block environment has the same verifiers and coinbase, and the fixed blob base fee.
-    --
-    -- Its base fee is any that the budget admits, not only one that a chain reaches.
-    --
-    -- Past the prefix, the run goes on with the rest of the frames.
-    --
-    -- The largest escrow is the maximum fee, less the gas budget's remainder at a zero tip.
-    --
-    -- That remainder is modulo the maximum gas.
-    (∀ (be2 : BlockEnvironment fork) fees,
-      be1.verifiers = be2.verifiers → be1.coinbase = be2.coinbase →
-      blobGasPriceOf be2 = blobBaseFee →
-      frameFees env.tx maxGas (baseFeeOf be2) blobBaseFee = .ok fees → ∃ r2,
-        runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 env.tx.frames 0
-          (.start env.tx s) =
-          runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 rest
-            pre.length ⟨r2, none, false⟩) ↔
-      env.tx.fees.maxFee - (if env.tx.fees.maxPriorityFeePerGas = 0 then
-        (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) % maxGas else 0) ≤
-          (s.getAccount P).balance.toNat := by
-  rw [← runFrames_native_all_baseFees_iff hfork hframes hnb pc2
-    (nativeValidationFrame_of_empty hshape) hrun hpayer gas blob]
-  constructor
-  · intro all be2 fees hver hcb price admitted
-    obtain ⟨r, past⟩ := all be2 fees hver hcb price admitted
-    have enough : fees.maxCost ≤ (s.getAccount P).balance.toNat := by
-      apply Nat.not_lt.mp
-      intro short
-      obtain ⟨i, within, bad⟩ := runFrames_escrow_replay_of_lt hframes hnb hver hcb fees.gasPrice
-        pc2 hshape hrun hpayer short
-      -- A failure of the suffix cannot have an index inside the prefix.
-      exact Nat.not_le.mpr within (runFrames_verifyFailed_index rest pre.length _ i
-        (past.symm.trans bad)).1
-    exact runFrames_native_escrow_replay_of_le hframes hnb hver hcb
-      fees.gasPrice pc2 (nativeValidationFrame_of_empty hshape) hrun hpayer enough
-  · intro all be2 fees hver hcb price admitted
-    obtain ⟨r2, -, past, -⟩ := all be2 fees hver hcb price admitted
+    obtain ⟨r2, -, past, -⟩ := runFrames_escrow_replay_of_le hframes hnb hver hcb fees.gasPrice
+      pc2 hshape hrun hpayer (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
     exact ⟨r2, past⟩
 
 end EthLib.Execution.Transactions
