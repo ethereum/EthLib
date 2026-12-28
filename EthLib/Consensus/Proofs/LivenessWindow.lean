@@ -576,9 +576,9 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     rw [proposerIs]
     exact honestProposer
   · -- The block steps read no state root, so the signed block is honest too.
-    obtain ⟨base, eth1, deposits, requests, noParentRequests⟩ := honestBlock'
+    obtain ⟨base, eth1, deposits, requests, beforePq⟩ := honestBlock'
     cases base
-    exact ⟨by constructor <;> assumption, eth1, deposits, requests, noParentRequests⟩
+    exact ⟨by constructor <;> assumption, eth1, deposits, requests, beforePq⟩
   · -- Each vote of the block is that of an honest member of a committee of the window.
     rintro ⟨index, data⟩ ⟨attestation, listed, sameData, indices, indicesOk, attesting⟩
     have listed' : attestation ∈ attestations := by

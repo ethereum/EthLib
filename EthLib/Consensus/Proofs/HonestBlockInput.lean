@@ -174,8 +174,8 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
       (block.body.executionRequests electra).consolidations.data = #[]
   /-- From Gloas to Heze it carries no request of the parent payload, a restriction of the model.
 
-  With the root above, a full parent must then have a payload with no request. -/
-  noParentRequests : ∀ gloas : .glamsterdam ≤ fork, fork < .pq →
+  With the root of the requests, a full parent must then have a payload with no request. -/
+  noParentRequestsBeforePq : ∀ gloas : .glamsterdam ≤ fork, fork < .pq →
     (block.body.parentExecutionRequests gloas).isEmpty gloas = true
 
 /-- From Fulu, an honest block carries no deposit of the deposit contract. -/
@@ -688,7 +688,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     by_cases gloas : .glamsterdam ≤ fork
     · obtain ⟨parented, ok, kept, inputs, weights, hash⟩ :=
         processParentExecutionPayload_honest gloas honest (if before : fork < .pq then
-          honest.noParentRequests gloas before
+          honest.noParentRequestsBeforePq gloas before
         else noParentRequests gloas (Nat.le_of_not_lt before))
       exact ⟨parented, by simp only [gloas, ↓reduceDIte]; exact ok, kept, inputs,
         fun _ => weights, fun _ => hash⟩

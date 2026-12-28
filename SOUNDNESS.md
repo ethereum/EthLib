@@ -10164,7 +10164,7 @@ The payment and reward bounds use the budget raised by the sum of the parent dep
 The proposer must be unslashed.
 The proposer and honest validators must own their registered BLS keys, and each vote needs a nonzero sum of honest signing keys.
 The reveal and aggregate checks must use BLS.
-The requests preserve those keys at their indices and keep the current sync committee.
+The proof shows that the requests keep those keys at their indices and keep the current sync committee.
 Each sync committee key must belong to the registry, the committee must be nonempty and one increment must fit the largest balance cap.
 The empty sync aggregate then passes.
 For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.

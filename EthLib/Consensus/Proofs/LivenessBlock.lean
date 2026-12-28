@@ -318,9 +318,9 @@ private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState 
   -- The block steps read no state root, so the signed block is honest too.
   have signedHonest : HonestBlock config state (key block.proposerIndex)
       (vrfSeed block.proposerIndex) { block with stateRoot := root } := by
-    obtain ⟨base, eth1, deposits, requests, noParentRequests⟩ := honestBlock
+    obtain ⟨base, eth1, deposits, requests, beforePq⟩ := honestBlock
     cases base
-    exact ⟨by constructor <;> assumption, eth1, deposits, requests, noParentRequests⟩
+    exact ⟨by constructor <;> assumption, eth1, deposits, requests, beforePq⟩
   exact ⟨after, engine, _, notDue, applied,
     ⟨honestProposer, signedHonest, votes, HonestXmssBlock.of_lt_pq before⟩, gathers⟩
 

@@ -8519,8 +8519,10 @@ Not yet released.
 
 - In Lean on the PQ branch, `HonestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) now extends `HonestBlockWithRequests` ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
   Its field `parentRequests` now only asks for no parent request when the block skips the parent payload.
+  The new field `noParentRequestsBeforePq` asks for none before PQ; together they say what the old field said.
+  A caller replaces `honest.parentRequests gloas (.inl before)` with `honest.noParentRequestsBeforePq gloas before`, and `(.inr skipped)` with `skipped`.
+  The anonymous constructor now takes the new structure first, then the four other fields.
   The new field `noParentRequests` asks for none before PQ; together they say what the old field said.
-  A caller replaces `honest.parentRequests gloas (.inl before)` with `honest.noParentRequests gloas before`, and `(.inr skipped)` with `skipped`.
 - In Lean on the PQ branch, escrow replay of the validation prefix of a frame transaction now covers `VERIFY` frames at keyed accounts ([#7523](https://github.com/ethereum/EthLib/pull/7523)).
   `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff` (`Execution/Proofs/Transactions/FrameReservation.lean`) take each prefix frame as `NativeValidationFrame` (new, same file).
   It admits a proof at a protocol verifier, or a `VERIFY` frame outside both precompile maps and the protocol verifiers.

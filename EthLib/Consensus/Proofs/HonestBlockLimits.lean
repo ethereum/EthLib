@@ -42,7 +42,7 @@ theorem HonestBlock.blockWithdrawalRequests_eq_nil
   split
   · rename_i gloas
     obtain ⟨-, withdrawals, -⟩ :=
-      ExecutionRequests.isEmpty_iff.mp (honest.noParentRequests gloas before)
+      ExecutionRequests.isEmpty_iff.mp (honest.noParentRequestsBeforePq gloas before)
     simp [withdrawals]
   · split
     · rename_i gloas electra
@@ -60,7 +60,7 @@ theorem HonestBlock.blockRequestCount_eq_zero
   · split
     · rename_i gloas
       obtain ⟨deposits, -, consolidations, -⟩ :=
-        ExecutionRequests.isEmpty_iff.mp (honest.noParentRequests gloas before)
+        ExecutionRequests.isEmpty_iff.mp (honest.noParentRequestsBeforePq gloas before)
       simp [deposits, consolidations]
     · rfl
 
@@ -83,7 +83,7 @@ theorem HonestBlock.blockDepositAmount_eq_zero_of_fusaka
   split
   · rename_i gloas
     obtain ⟨deposits, -⟩ :=
-      ExecutionRequests.isEmpty_iff.mp (honest.noParentRequests gloas before)
+      ExecutionRequests.isEmpty_iff.mp (honest.noParentRequestsBeforePq gloas before)
     simp [deposits]
   · rename_i gloas
     simp [(honest.requests ⟨electra, Nat.lt_of_not_le gloas⟩).1]

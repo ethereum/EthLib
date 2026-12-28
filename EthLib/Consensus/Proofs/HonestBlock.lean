@@ -29,9 +29,9 @@ The Phase 0 and Electra beacon chain specifications set the first two, §Max ope
 
 From Gloas the honest block builds its own payload.
 
-At Gloas its parent payload carries no request, a restriction of the model.
+From Gloas to Heze its parent payload carries no request, a restriction of the model.
 
-From Heze a full parent may carry requests if the parent step and withdrawals succeed.
+From Heze a full parent may carry requests, if the parent step and withdrawals pass.
 
 From PQ its proof merges proofs of the signatures of its attestations, and no sync aggregate runs.
 -/
@@ -2205,9 +2205,11 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
 
 /-- At Heze a self-built block with honest attestations passes after a full or empty parent.
 
-The parent payload and the withdrawals after it must pass, two assumptions.
+The parent payload and the withdrawals after it must pass, among other assumptions.
 
-Each honest member of each committee then holds the timely target flag of its target epoch. -/
+Each honest member of the committee of a vote then holds its timely target flag.
+
+That needs the state to hold the target root of the vote. -/
 theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset fork)]
     -- The sync committee has at least one member.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {budget scoreBound : Nat}
