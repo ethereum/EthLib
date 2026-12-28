@@ -641,11 +641,8 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
           e.isAncestor_of_le eventLt.le below, e.getBlockEpoch_of_le eventLt.le historicalOk,
           age, startOk, timeOk, historicalCover⟩
       · intro epoch epochOk rootOk
-        obtain ⟨k, kLe, origin, -, originOk, below, checked, originCover⟩ :=
-          inv.2.2 epoch (epochBefore epochOk) (readBefore rootOk)
-        exact ⟨k, kLe.trans eventLt.le, origin, rootOk,
-          e.getBlockEpoch_of_le eventLt.le originOk, e.isAncestor_of_le eventLt.le below,
-          checked, originCover⟩
+        exact TargetChecked.of_le eventLt.le
+          (inv.2.2 epoch (epochBefore epochOk) (readBefore rootOk))
 
 /-! ## The finalized reset of the confirmed root -/
 

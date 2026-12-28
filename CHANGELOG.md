@@ -8143,6 +8143,7 @@ Not yet released.
   So that theorem takes `earlier` after `nBound`: the call invariant at each earlier call.
   `ConfirmedCalls.segmentMembers_cover` (same file) and `Execution.segmentMembers_cover_of_run` (`ConfirmedCallStep.lean`, same folder) take `earlyReads` after `onChainAll`, since a segment need not come from a walk.
   `EarlyEpochReads` (new, `ConfirmedCalls.lean`) states it: each member's parent has `EarlyJustifiedReadsSource` against the call's current target.
+  `TargetChecked.of_le` (new, `CheckpointConsistency.lean`, same folder) keeps a target that a call checked at each later event of the caller.
   To keep an old use, derive `earlyReads` from the old obligations: `confirmedAll` gives the amounts that each member's obligations range over.
 
 - In Lean and in the Python bindings, `eth_simulateV1` runs a precompile again in a later block even when an earlier block set a delegation as its code ([#7464](https://github.com/ethereum/EthLib/pull/7464), [#7291](https://github.com/ethereum/EthLib/issues/7291)).
