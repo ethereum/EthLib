@@ -171,6 +171,8 @@ def EarlyEpochReads (u : ValidatorIndex) (n : ℕ) (head : Root) (members : List
     ((e.world n).state u).block block.parentRoot = .ok parent →
     ((e.world n).state u).getCurrentTarget config head = .ok target →
     -- Receivers justified strictly between the source's epoch and the target's read the source.
+    --
+    -- Or two honest stores collide by the limit.
     EarlyJustifiedReadsSource (e := e) block.parentRoot parent n limit checkpoint target
 
 /-- An assumption on a segment: up to the limit, each member's parent has the call-epoch read.
@@ -1053,8 +1055,9 @@ theorem justifiedRead_of_call
     {target : Checkpoint}
     -- The caller's current target for the head is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    -- Up to the limit, checkpoints justified after the source's epoch and before the target's
-    -- read the source, or two honest stores collide.
+    -- Checkpoints justified after the source's epoch and before the target's read the source.
+    --
+    -- Or two honest stores collide by the limit.
     (early : EarlyJustifiedReadsSource (e := e) parentRoot parent n limit
       after.currentEpochObservedJustifiedCheckpoint target)
     {last : ℕ}
@@ -2599,11 +2602,11 @@ private theorem noConflict_of_currentTarget
   Store.willNoConflictingCheckpointBeJustified_of_willCurrentTargetBeJustified
     (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) check
 
-/-- A root checked in an epoch has each honest justified checkpoint of that epoch on its chain.
+/-- A checked root's chain holds each up-to-date honest justified checkpoint of its epoch.
 
 The pin of the checking call names an honest signer of that checkpoint.
 
-An honest validator votes for one target in an epoch, so the signer voted for the checked target.
+A signer that voted by the check voted for the checked target: it votes once in an epoch.
 
 Otherwise it voted after the check, from a head above the checked origin. -/
 private theorem justified_of_targetChecked

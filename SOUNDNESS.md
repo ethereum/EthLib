@@ -7991,7 +7991,7 @@ So the run assumes neither.
 
 The first read comes from an earlier call of the same caller.
 In a walk the start is of the epoch before the call's or later, so the source is at most two epochs before the call.
-An epoch strictly between them then exists only when the source is exactly two before.
+An epoch strictly between them then exists only when the source is exactly two epochs before.
 The walk then starts from the root stored by the call before.
 Back through the calls of the call's epoch, that root descends from one that a call of the epoch between stored in that epoch.
 The call invariant of that call gives a block at or below its stored root whose target a call checked.
