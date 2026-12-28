@@ -156,16 +156,18 @@ def _transaction(root: Path, case: Case) -> None:
             transactions.check(fork, CHAIN_ID, tx)
     else:
         checked = transactions.check(fork, CHAIN_ID, tx)
-        sender = _hex(as_str(outcome, "sender"))
-        gas = int(as_str(outcome, "intrinsicGas"), 16)
+        expected_sender = _hex(as_str(outcome, "sender"))
+        expected_gas = int(as_str(outcome, "intrinsicGas"), 16)
         expected_hash = _hex(as_str(outcome, "hash"))
         tx_hash = transactions.tx_hash(fork, tx)
 
-        differences = []
-        if checked.sender != sender:
-            differences.append(f"sender expected 0x{sender.hex()} got 0x{checked.sender.hex()}")
-        if checked.intrinsic_gas != gas:
-            differences.append(f"intrinsicGas expected {gas} got {checked.intrinsic_gas}")
+        differences: list[str] = []
+        if checked.sender != expected_sender:
+            differences.append(
+                f"sender expected 0x{expected_sender.hex()} got 0x{checked.sender.hex()}"
+            )
+        if checked.intrinsic_gas != expected_gas:
+            differences.append(f"intrinsicGas expected {expected_gas} got {checked.intrinsic_gas}")
         if tx_hash != expected_hash:
             differences.append(f"hash expected 0x{expected_hash.hex()} got 0x{tx_hash.hex()}")
         if differences:
