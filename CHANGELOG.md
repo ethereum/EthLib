@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Tangerine Whistle, a run of a transaction keeps an invariant needed only up to any depth at which the gas bound of a frame is below 100; with at most 30,000,000 execution gas that depth can be 538, and with 60,000,000 it can be 582 ([#7498](https://github.com/ethereum/EthLib/pull/7498)).
+  `processTransactionWith_inv_of_gasAtDepth_lt` (new, `Execution/Proofs/Transactions/Depth.lean`) states it for any such depth `D`.
+  `gasAtDepth_thirtyMillion_lt` and `gasAtDepth_sixtyMillion_lt` (new, same file) show that the bound is below 100 at depths 538 and 582.
+  `hundred_le_gasAtDepth_thirtyMillion` and `hundred_le_gasAtDepth_sixtyMillion` (new, same file) show that it is still at least 100 one level up, so the bound gives no smaller depth.
+  `processTransactionWith_inv_of_tangerineWhistle_depth`, `processTransactionWith_inv_of_fusaka` (same file) and `processTransactionWith_inv_of_valid_memory` (`Execution/Proofs/Transactions/MemoryBound.lean`) now follow from the new theorem.
+  No existing statement changes.
+
 - In Lean, shortening a successful `eth_feeHistory` request drops the same prefix of blocks from every column in a height-ordered view ([#7499](https://github.com/ethereum/EthLib/pull/7499)).
   Both next-block forecasts stay unchanged, and the reward column stays absent when no percentile is requested.
   The oldest block of the longer answer is the number of the first dropped block, else that of the shorter one.

@@ -302,25 +302,17 @@ theorem processTransactionWith_inv_of_valid_memory {fork : Fork}
   have more : TX_MAX_GAS_LIMIT - (if fork < .glamsterdam then TX_BASE else TX_BASE_COST) <
       memoryGasCost ((if fork < .glamsterdam then 2939488 else 2940256) + 1) := by
     split <;> decide +kernel
-  refine processTransactionWith_inv_of_gasAtDepth (Nat.le_trans (by decide) hfork) inv f
-    (fun evm result s held above => keeps evm result s ?_ ?_ ?_) ends env block included tx
+  -- No frame is deeper than 501, since with `2^24` gas the bound at depth 501 is below 100.
+  refine processTransactionWith_inv_of_gasAtDepth_lt (Nat.le_trans (by decide) hfork)
+    (Nat.sub_le _ _) inv gasAtDepth_txMax_lt f
+    (fun evm result s deep held => keeps evm result s deep ?_ ?_) ends env block included tx
     precompiles {} authorize authorizes (allocateGas_execution_le_of_valid hfork valid) start run
-  · -- A frame below depth 501 has a level above it that held less than 100.
-    refine Nat.le_of_not_lt fun deep => ?_
-    rcases above with h | h
-    · omega
-    · have := gasAtDepth_anti TX_MAX_GAS_LIMIT (show 501 ≤ evm.message.depth - 1 by omega)
-      have := gasAtDepth_mono (Nat.sub_le TX_MAX_GAS_LIMIT
-        (if fork < .glamsterdam then TX_BASE else TX_BASE_COST)) (evm.message.depth - 1)
-      have := gasAtDepth_txMax_lt
-      omega
   · -- The price of the memory of the frame is at most its potential, which is within the budget.
-    exact size_le_of_memoryGasCost_le_of_lt more (Nat.le_trans (memoryGasCost_le_framePotential evm)
-      (Nat.le_trans held (gasAtDepth_anti _ (Nat.zero_le _))))
+    exact size_le_of_memoryGasCost_le_of_lt more
+      (Nat.le_trans (memoryGasCost_le_framePotential evm) held)
   · -- A range past the bound costs more than the frame holds with the price of its memory.
     intro cost ranges range hr hne past
-    exact chargeGasAndMemory_eq_error hr hne (Nat.lt_of_lt_of_le
-      (Nat.lt_of_le_of_lt (Nat.le_trans held (gasAtDepth_anti _ (Nat.zero_le _))) more)
+    exact chargeGasAndMemory_eq_error hr hne (Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt held more)
       (memoryGasCost_mono past))
 
 end EthLib.Execution.Transactions
