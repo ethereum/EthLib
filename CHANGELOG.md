@@ -8243,7 +8243,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the mainnet limits of the theorems on slots and on chains of blocks are wider, since mainnet passed the old ones.
+- In Lean, the mainnet limits of the theorems on slots and on chains of blocks are wider, since mainnet passed the old ones ([#7496](https://github.com/ethereum/EthLib/pull/7496)).
   Two mainnet blocks passed the old limit on slashings, and the finalized state of 24 December 2026 held 44.9 million ETH, more than either theorem covered.
   `RunStart.mainnet` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) allows 53 million ETH in balances and pending deposits, where it allowed 36 million, and inactivity scores up to `2^12`, where it allowed only zero.
   `BlockLimits.mainnet` (`Consensus/Proofs/Transition/Totality/ChainRun.lean`) allows a block to deposit 200,000 ETH, where it allowed 10,000, and a `blockSlashingCount` of 131,088, where it allowed 1,024.
