@@ -1,25 +1,15 @@
 module
 
-public import EthLib.Execution.Proofs.Blocks.AccessListComplete
-public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 import EthLib.Base.Proofs.ListChain
-import EthLib.Execution.Proofs.Blocks.SystemCall
+import EthLib.Execution.Proofs.Blocks.AccessListComplete
 
 /-!
 # Proofs: block access indices are at most the transaction count plus one
 
-EIP-7928 says that no block access index is higher than `len(transactions) + 1`.
+The list that a block body builds has every index at most the number of transactions plus one.
 
-The indices of each change list of an account strictly ascend.
-
-So each change list holds at most `len(transactions) + 2` entries.
-
-Both bounds hold for the list that a block body builds.
-
-From Glamsterdam, they hold for a list with the hash that an accepted block commits to.
-
-Otherwise that list and the one that the block built are a Keccak-256 collision.
+From Glamsterdam, so has a list with the hash in an accepted header, or else it is a collision.
 
 Source: [EIP-7928, State Transition Function][eip7928].
 
@@ -53,8 +43,9 @@ def ChangesLengthLe (bound : Nat) (bal : BlockAccessList) : Prop :=
     a.nonceChanges.length ≤ bound ∧
     a.codeChanges.length ≤ bound
 
-/-- A strictly ascending list bounded by `bound` has at most `bound + 1` items. -/
-private theorem length_le_of_isChain_lt_le {α : Type} {l : List α} {index : α → Nat} {bound : Nat}
+/-- A list whose indices strictly ascend and are at most `bound` has at most `bound + 1` items. -/
+private theorem length_le_of_isChain_lt_le {α : Type} {l : List α} {index : α → Nat}
+    {bound : Nat}
     (hc : isChain (· < ·) (l.map index) = true) (hle : ∀ x ∈ l, index x ≤ bound) :
     l.length ≤ bound + 1 := by
   have hnodup : (l.map index).Nodup :=
@@ -64,7 +55,8 @@ private theorem length_le_of_isChain_lt_le {α : Type} {l : List α} {index : α
     exact List.mem_range.mpr (Nat.lt_succ_of_le (hle y hy))
   simpa using hnodup.length_le_of_subset hsub
 
-/-- A checked block access list with indices at most `bound` has bounded change lists. -/
+/-- A list that passes the order check of each account, with indices at most `bound`, has change
+lists of at most `bound + 1` entries. -/
 theorem changesLengthLe_of_indicesLe {bal : BlockAccessList} {bound : Nat}
     -- Every account in the list passes the order check of an account.
     (hcheck : ∀ a ∈ bal, checkAccount a = .ok ())
@@ -137,7 +129,7 @@ private theorem BuilderIndicesLe.join {bound : Nat} {body body' : BodyState}
     split at hv <;> (try split at hv) <;>
       first | (subst_vars; exact h.pos) | exact h.code address j v hv
 
-/-- Every index in a built list is bounded by `bound` when the builder's indices are. -/
+/-- Every index in a built list is at most `bound` when every index of the builder is. -/
 private theorem BuilderIndicesLe.build {bound : Nat} {b : AccessListBuilder}
     (h : BuilderIndicesLe bound b) : b.build.IndicesLe bound := by
   intro a ha
@@ -164,13 +156,13 @@ private theorem BuilderIndicesLe.build {bound : Nat} {b : AccessListBuilder}
 
 variable {fork : Fork}
 
-/-- Every index in the list built by a block body is at most `transactions.length + 1`. -/
+/-- Every index in the list built by a block body is at most the number of transactions plus one. -/
 theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnvironment fork}
     -- The block, the state before the body, and the output of the body.
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     -- The body runs from `start` and gives `output`.
     (h : applyBody config env block start = .ok output) :
-    -- Every block access index in the built list is at most `block.transactions.length + 1`.
+    -- Every block access index in the built list is at most the number of transactions plus one.
     output.body.accessListBuilder.build.IndicesLe (block.transactions.length + 1) := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   have hinit : BuilderIndicesLe (block.transactions.length + 1)
@@ -189,7 +181,7 @@ theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnviro
     · obtain ⟨_, _, joined⟩ := second hp
       exact hmid.join joined
     · exact noSecond hp ▸ hmid
-  -- Each transaction records at its own position, at most `transactions.length`.
+  -- Each transaction records at its own position, at most the number of transactions.
   have htxs : BuilderIndicesLe (block.transactions.length + 1) run.txs.body.accessListBuilder :=
     foldlM_ok_invariant_of_mem
       (fun out : BodyOutput fork =>
@@ -205,7 +197,7 @@ theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnviro
       (b := { body := run.started, gas := .zero, cumulativeGasUsed := 0, receipts := []
               logs := [], transactionResults := [] })
       hstarted run.txsOk
-  -- The withdrawals and the requests record at position `transactions.length + 1`.
+  -- The withdrawals and the requests record at the number of transactions plus one.
   have hpost : (UInt32.ofNat (block.transactions.length + 1)).toNat ≤
       block.transactions.length + 1 := by
     rw [UInt32.toNat_ofNat']
@@ -234,13 +226,13 @@ theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnviro
       exact hwithdrawn
   exact hreq.build
 
-/-- Every change list in the list built by a body has at most `transactions.length + 2` entries. -/
+/-- Every change list built by a body has at most the number of transactions plus two entries. -/
 theorem applyBody_accessList_changesLengthLe {config : ChainConfig} {env : BlockEnvironment fork}
     -- The block, the state before the body, and the output of the body.
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     -- The body runs from `start` and gives `output`.
     (h : applyBody config env block start = .ok output) :
-    -- Every change list in the built list has at most `block.transactions.length + 2` entries.
+    -- Every change list in the built list has at most the number of transactions plus two entries.
     output.body.accessListBuilder.build.ChangesLengthLe (block.transactions.length + 2) :=
   BlockAccessList.changesLengthLe_of_indicesLe
     (fun a ha => by
@@ -248,46 +240,30 @@ theorem applyBody_accessList_changesLengthLe {config : ChainConfig} {env : Block
       exact checkAccount_toChanges address record)
     (applyBody_accessList_indicesLe h)
 
-/-- From Glamsterdam, a list with the hash in the header of an accepted block has bounded indices.
+/-- From Glamsterdam, a list with the hash in an accepted header obeys both bounds.
+
+Its indices are at most the number of transactions plus one, and its change lists hold at most
+that number plus two entries.
 
 Otherwise it and the list that the block built are a Keccak-256 collision. -/
-theorem stateTransition_accessList_indicesLe {chain : BlockChain} {post : State.State}
-    -- The block, the seal flag, and a block access list.
-    {block : Block fork Transaction} {checkSeal : Bool} {bal : BlockAccessList}
+theorem stateTransition_accessList_indicesLe_changesLengthLe {chain : BlockChain}
+    -- The state after the block, the block, the seal flag, and a block access list.
+    {post : State.State} {block : Block fork Transaction} {checkSeal : Bool} {bal : BlockAccessList}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
     -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post)
     -- The list has the hash in the header.
     (hbal : BlockAccessList.hash bal = .ok (block.header.blockAccessListHash hFork)) :
-    -- Case 1: every block access index in the list is at most `block.transactions.length + 1`.
-    bal.IndicesLe (block.transactions.length + 1) ∨
+    -- Case 1: every index in the list is at most the number of transactions plus one,
+    bal.IndicesLe (block.transactions.length + 1) ∧
+        -- and every change list in it has at most that number plus two entries.
+        bal.ChangesLengthLe (block.transactions.length + 2) ∨
       -- Case 2: the list and the one that the block built are a Keccak-256 collision.
       CollidesWithBuilt chain block bal := by
   obtain ⟨hashes, output, hhashes, hbody, hhash⟩ := stateTransition_accessList hFork h
   rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcol⟩
-  · exact .inl (applyBody_accessList_indicesLe hbody)
-  · exact .inr ⟨hashes, output, bytes, built, hhashes, hbody, hbytes, hbuilt, hcol⟩
-
-/-- From Glamsterdam, a list with the hash in the header of an accepted block has short changes.
-
-Otherwise it and the list that the block built are a Keccak-256 collision. -/
-theorem stateTransition_accessList_changesLengthLe {chain : BlockChain} {post : State.State}
-    -- The block, the seal flag, and a block access list.
-    {block : Block fork Transaction} {checkSeal : Bool} {bal : BlockAccessList}
-    -- The fork is Glamsterdam or later.
-    (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition.
-    (h : stateTransition chain block checkSeal = .ok post)
-    -- The list has the hash in the header.
-    (hbal : BlockAccessList.hash bal = .ok (block.header.blockAccessListHash hFork)) :
-    -- Case 1: every change list in the list has at most `block.transactions.length + 2` entries.
-    bal.ChangesLengthLe (block.transactions.length + 2) ∨
-      -- Case 2: the list and the one that the block built are a Keccak-256 collision.
-      CollidesWithBuilt chain block bal := by
-  obtain ⟨hashes, output, hhashes, hbody, hhash⟩ := stateTransition_accessList hFork h
-  rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcol⟩
-  · exact .inl (applyBody_accessList_changesLengthLe hbody)
+  · exact .inl ⟨applyBody_accessList_indicesLe hbody, applyBody_accessList_changesLengthLe hbody⟩
   · exact .inr ⟨hashes, output, bytes, built, hhashes, hbody, hbytes, hbuilt, hcol⟩
 
 end EthLib.Execution.Blocks
