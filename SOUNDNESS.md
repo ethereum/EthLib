@@ -11298,6 +11298,7 @@ A structure that is not that of the fork, or a timestamp not above the head's, g
 When the update applies a valid head, attributes whose fields fit no structure of the version give `-38003` (`forkchoiceUpdatedCall_eq_error_of_attributes`, with `payloadAttributesOfVersion_eq_error_iff` and `payloadAttributesOfJson_wrong_fields`), and when it applies none they are not read (`forkchoiceUpdatedCall_of_no_head`).
 Version 1 names no code for a wrong structure, and the model gives it `-38003`, the answer of its step 9 for invalid attributes.
 The OpenRPC description of the method makes the payload attributes optional, and a request without them reads as one with `null` (`forkchoiceUpdatedParams_eq_ok_iff`).
+`payloadAttributesOfJson_four_to_three` shows that keeping the five shared fields of any accepted V4 attributes object yields a valid V3 object with identical field values.
 
 `executionEngine_accepts_iff` (`Proofs/ExecutionEngine.lean`) states when the execution engine accepts a payload request of the beacon chain.
 The request lists must be well formed, and the payload must have a block at the active fork of the chain, which must be before Glamsterdam.

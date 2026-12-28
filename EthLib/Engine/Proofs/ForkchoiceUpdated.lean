@@ -1054,6 +1054,146 @@ theorem forkchoiceUpdatedCall_four_of_null {stateJson custody : Lean.Json}
       forkchoiceUpdatedCall config transition 3 tree finalized (.arr #[stateJson, .null]) := by
   rw [forkchoiceUpdatedCall_custody decoded, forkchoiceUpdatedCall_of_null]
 
+/-- A key listed in an exact field set has a lookup entry. -/
+private theorem lookup_of_hasExactly {fs : List (String × Lean.Json)} {keys : List String}
+    {key : String} (exactFields : hasExactly fs keys = true) (keyListed : key ∈ keys) :
+    ∃ value, fs.lookup key = some value := by
+  have each := (Bool.and_eq_true_iff.mp exactFields).2
+  have there := List.all_eq_true.mp each key keyListed
+  obtain ⟨p, hp, same⟩ := List.any_eq_true.mp there
+  cases found : fs.lookup key with
+  | some value => exact ⟨value, rfl⟩
+  | none =>
+    have missing := List.lookup_eq_none_iff.mp found p hp
+    have equal : p.1 = key := by simpa using same
+    simp [equal] at missing
+
+/-- Every field returned by `fields` has a non-null JSON value. -/
+private theorem isNull_eq_false_of_fields {wire : Lean.Json} {fs : List (String × Lean.Json)}
+    {key : String} {v : Lean.Json}
+    (decoded : fields "payloadAttributes" wire = .ok fs) (lk : fs.lookup key = some v) :
+    v.isNull = false := by
+  obtain ⟨front, rest, rfl, _⟩ := List.lookup_eq_some_iff.mp lk
+  have mem : (key, v) ∈ front ++ (key, v) :: rest := by simp
+  cases wire <;> try cases decoded
+  rename_i tree
+  have eq : tree.toList.filter (fun entry => !entry.2.isNull) = front ++ (key, v) :: rest :=
+    Except.ok.inj decoded
+  rw [← eq] at mem
+  simpa using (List.mem_filter.mp mem).2
+
+/-- Keeping the five shared fields of an accepted V4 payload attributes object decodes as V3. -/
+theorem payloadAttributesOfJson_four_to_three {wire : Lean.Json} {upper : Bool}
+    {src : PayloadAttributes .glamsterdam}
+    -- The raw JSON object decodes as version 4 payload attributes.
+    (accepted : payloadAttributesOfJson 4 wire upper = .ok src) :
+    -- The raw object has decoded fields `fs` and a V3 projection `low`.
+    ∃ (fs : List (String × Lean.Json)) (low : PayloadAttributes .dencun),
+      -- `fs` are the non-null fields of `wire`.
+      fields "payloadAttributes" wire = .ok fs ∧
+      -- Keeping only the five V3 fields decodes as `low` under version 3.
+      payloadAttributesOfJson 3
+        (Lean.Json.mkObj (attributesFieldsV3.map fun key => (key, (fs.lookup key).getD .null)))
+        upper = .ok low ∧
+      -- The timestamp matches.
+      low.timestamp = src.timestamp ∧
+      -- The RANDAO mix matches.
+      low.prevRandao = src.prevRandao ∧
+      -- The suggested fee recipient matches.
+      low.suggestedFeeRecipient = src.suggestedFeeRecipient ∧
+      -- The withdrawals match.
+      low.withdrawals (by decide) = src.withdrawals (by decide) ∧
+      -- The parent beacon block root matches.
+      low.parentBeaconBlockRoot (by decide) = src.parentBeaconBlockRoot (by decide) := by
+  unfold payloadAttributesOfJson at accepted
+  obtain ⟨fs, decoded, accepted⟩ := Base.bind_ok_iff.mp accepted
+  have fieldsOk : fields "payloadAttributes" wire = .ok fs := Base.mapError_ok_iff.mp decoded
+  rw [show attributesFields 4 = attributesFieldsV4 by rfl] at accepted
+  have gate : hasExactly fs attributesFieldsV4 = true := by
+    by_cases good : hasExactly fs attributesFieldsV4 = true
+    · exact good
+    · simp [good, Json.invalid, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at accepted
+  obtain ⟨t, ht⟩ := lookup_of_hasExactly gate (key := "timestamp") (by decide)
+  obtain ⟨r, hr⟩ := lookup_of_hasExactly gate (key := "prevRandao") (by decide)
+  obtain ⟨f, hf⟩ := lookup_of_hasExactly gate (key := "suggestedFeeRecipient") (by decide)
+  obtain ⟨w, hw⟩ := lookup_of_hasExactly gate (key := "withdrawals") (by decide)
+  obtain ⟨p, hp⟩ := lookup_of_hasExactly gate (key := "parentBeaconBlockRoot") (by decide)
+  let pairs := [("timestamp", t), ("prevRandao", r), ("suggestedFeeRecipient", f),
+    ("withdrawals", w), ("parentBeaconBlockRoot", p)]
+  have distinct : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by
+    simp [pairs, List.pairwise_cons]
+  have present : ∀ entry ∈ pairs, entry.2.isNull = false := by
+    intro e mem
+    simp only [pairs, List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl | rfl | rfl
+    · exact isNull_eq_false_of_fields fieldsOk ht
+    · exact isNull_eq_false_of_fields fieldsOk hr
+    · exact isNull_eq_false_of_fields fieldsOk hf
+    · exact isNull_eq_false_of_fields fieldsOk hw
+    · exact isNull_eq_false_of_fields fieldsOk hp
+  obtain ⟨small, smallOk, perm⟩ := fields_mkObj "payloadAttributes" distinct present
+  have reduced : hasExactly small attributesFieldsV3 = true := hasExactly_of_perm perm
+  have lookupSmall k := lookup_of_perm perm distinct k
+  let proj := Lean.Json.mkObj pairs
+  have projection : proj =
+      Lean.Json.mkObj (attributesFieldsV3.map fun key => (key, (fs.lookup key).getD .null)) := by
+    simp [proj, pairs, attributesFieldsV3, attributesFieldsV2, attributesFieldsV1, ht, hr, hf, hw,
+      hp]
+  let low : PayloadAttributes .dencun :=
+    { timestamp := src.timestamp, prevRandao := src.prevRandao,
+      suggestedFeeRecipient := src.suggestedFeeRecipient,
+      withdrawals := fun _ => src.withdrawals (by decide),
+      parentBeaconBlockRoot := fun _ => src.parentBeaconBlockRoot (by decide),
+      slotNumber := fun h => absurd h (by decide), targetGasLimit := fun h => absurd h (by decide) }
+  refine ⟨fs, low, fieldsOk, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  rw [← projection]
+  have decodedFields (key : String) : small.lookup key = pairs.lookup key := lookupSmall key
+  have tsmall : small.lookup "timestamp" = some t := by simp [decodedFields, pairs, List.lookup]
+  have rsmall : small.lookup "prevRandao" = some r := by simp [decodedFields, pairs, List.lookup]
+  have fsmall : small.lookup "suggestedFeeRecipient" = some f := by
+    simp [decodedFields, pairs, List.lookup]
+  have wsmall : small.lookup "withdrawals" = some w := by simp [decodedFields, pairs, List.lookup]
+  have psmall : small.lookup "parentBeaconBlockRoot" = some p := by
+    simp [decodedFields, pairs, List.lookup]
+  have ssmall : small.lookup "slotNumber" = none := by simp [decodedFields, pairs, List.lookup]
+  have gsmall : small.lookup "targetGasLimit" = none := by simp [decodedFields, pairs, List.lookup]
+  obtain ⟨s, hs⟩ := lookup_of_hasExactly gate (key := "slotNumber") (by decide)
+  obtain ⟨g, hg⟩ := lookup_of_hasExactly gate (key := "targetGasLimit") (by decide)
+  have smallLift : liftM (fields "payloadAttributes" proj) =
+      (Except.ok small : Json.Decode _) := by
+    change (fields "payloadAttributes" (Lean.Json.mkObj pairs)).mapError EngineError.invalidParams =
+      .ok small
+    rw [smallOk]
+    rfl
+  unfold payloadAttributesOfJson
+  rw [smallLift, show attributesFields 3 = attributesFieldsV3 by rfl]
+  simp only [bind, Except.bind, reduced, ↓reduceIte] at accepted ⊢
+  simp only [gate, ↓reduceIte, field, optionalField, ht, hr, hf, hw, hp, hs, hg, liftM,
+    pure, Except.pure] at accepted
+  simp only [field, optionalField, tsmall, rsmall, fsmall, wsmall, psmall, ssmall, gsmall,
+    liftM, pure, Except.pure]
+  simp only [Functor.map, MonadLift.monadLift, MonadLiftT.monadLift, Except.map,
+    Json.lift, Except.mapError] at accepted ⊢
+  cases htime : uint64 "timestamp" t (upper := upper) <;>
+    simp [htime] at accepted ⊢
+  cases hprev : fixedBytes "prevRandao" 32 r (upper := upper) <;> simp [hprev] at accepted ⊢
+  cases hfee : address "suggestedFeeRecipient" f <;> simp [hfee] at accepted ⊢
+  cases hwithdrawals : array "withdrawals" (Execution.Rpc.withdrawal (upper := upper)) w <;>
+    simp [hwithdrawals] at accepted ⊢
+  cases hroot : fixedBytes "parentBeaconBlockRoot" 32 p (upper := upper) <;>
+    simp [hroot] at accepted ⊢
+  all_goals cases hslot : uint64 "slotNumber" s (upper := upper)
+  all_goals cases hgas : uint64 "targetGasLimit" g (upper := upper)
+  all_goals simp [hslot, hgas, Json.sinceOfOption,
+    show Fork.shapella ≤ attributesForkOfVersion 4 by decide,
+    show Fork.dencun ≤ attributesForkOfVersion 4 by decide,
+    show Fork.glamsterdam ≤ attributesForkOfVersion 4 by decide,
+    show Fork.shapella ≤ attributesForkOfVersion 3 by decide,
+    show Fork.dencun ≤ attributesForkOfVersion 3 by decide,
+    show ¬ Fork.glamsterdam ≤ attributesForkOfVersion 3 by decide, pure, Except.pure] at accepted ⊢
+  cases accepted
+  rfl
+
 /-- Attributes without exactly the fields of a version of their structure do not decode at it. -/
 theorem payloadAttributesOfJson_wrong_fields {v : Nat} {j : Lean.Json} {upper : Bool}
     {fs : List (String × Lean.Json)} (hf : fields "payloadAttributes" j = .ok fs)

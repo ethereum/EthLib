@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, keeping the five shared fields of an accepted Engine API V4 payload attributes object decodes as V3 (`Engine/Proofs/ForkchoiceUpdated.lean`) ([#7488](https://github.com/ethereum/EthLib/pull/7488)).
+  `payloadAttributesOfJson_four_to_three` (new) proves the projection for both hex-case settings.
+  No existing statement changes.
+
 - In Lean, from Gloas, the sweep pays a funded, withdrawable builder at least its balance once the sweeps of a run have visited as many builders as the last registry holds ([#7484](https://github.com/ethereum/EthLib/pull/7484)).
   Some block then records a withdrawal to the address of the builder, of at least its balance at the start of the run (`Run.builderSwept_of_round`, new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
   The builder must have a balance and be withdrawable at the start, the builder debt invariant must hold there, and the run stays within one fork.
