@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Tangerine Whistle, a run of a transaction has no frame deeper than any depth at which the gas bound of a frame is below 100; with at most 30,000,000 execution gas that depth is 538, and with 60,000,000 it is 582 ([#7498](https://github.com/ethereum/EthLib/pull/7498)).
+- In Lean, from Tangerine Whistle, a run of a transaction keeps an invariant needed only up to any depth at which the gas bound of a frame is below 100; with at most 30,000,000 execution gas that depth can be 538, and with 60,000,000 it can be 582 ([#7498](https://github.com/ethereum/EthLib/pull/7498)).
   `processTransactionWith_inv_of_gasAtDepth_lt` (new, `Execution/Proofs/Transactions/Depth.lean`) states it for any such depth `D`.
   `gasAtDepth_thirtyMillion_lt` and `gasAtDepth_sixtyMillion_lt` (new, same file) show that the bound is below 100 at depths 538 and 582.
   `hundred_le_gasAtDepth_thirtyMillion` and `hundred_le_gasAtDepth_sixtyMillion` (new, same file) show that it is still at least 100 one level up, so the bound gives no smaller depth.
