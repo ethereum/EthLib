@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.HeadsFromVotes
-import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalTransport
 import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 
@@ -55,30 +54,38 @@ def HonestVotersLead (store : Store preset fork) (state : BeaconState preset for
 
 The last slot of the committees is `high`. -/
 def HonestVotersCarry (config : Config) (anchorBlock : BeaconBlock preset fork)
-    (gloas : .glamsterdam ≤ fork) (s : Store preset fork) (J : Set ValidatorIndex)
+    (gloas : .glamsterdam ≤ fork) (store : Store preset fork) (J : Set ValidatorIndex)
     (base root : Root) (baseBlock block : BeaconBlock preset fork) (high : Slot)
     (voters : Finset ValidatorIndex) (astray : Set ValidatorIndex) : Prop :=
   -- The parent root of the anchor names no block there.
-  s.blocks[anchorBlock.parentRoot]? = none ∧
+  store.blocks[anchorBlock.parentRoot]? = none ∧
   -- The store holds the base, and the block is the base or descends from it.
-  s.blocks[base]? = some baseBlock ∧ s.isAncestor { root } { root := base } = .ok true ∧
+  store.blocks[base]? = some baseBlock ∧ store.isAncestor { root } { root := base } = .ok true ∧
   -- The rest reads the justified state and the head.
-  ∀ justified head, s.checkpointState s.justifiedCheckpoint = .ok justified →
-    s.getHead config = .ok head →
+  ∀ justified head, store.checkpointState store.justifiedCheckpoint = .ok justified →
+    store.getHead config = .ok head →
     -- Each position of the registry fits a validator index.
     justified.RegistryIndexable ∧
     -- By the slot of the block, only astray honest validators vote against it below the base.
     (∀ w ∈ J, w.toNat ∈ Store.voters justified → w ∉ astray →
-      ∀ message, s.latestMessages[w]? = some message → message.slot gloas ≤ block.slot →
-      ∀ node, s.latestNode w = some node →
-      ∀ lower : s.ParentsBelow, (Store.nodeTree lower).Ancestor (some base, none) node →
+      ∀ message, store.latestMessages[w]? = some message → message.slot gloas ≤ block.slot →
+      ∀ node, store.latestNode w = some node →
+      ∀ lower : store.ParentsBelow, (Store.nodeTree lower).Ancestor (some base, none) node →
         (Store.nodeTree lower).Ancestor node (some root, none) ∨
           (Store.nodeTree lower).Ancestor (some root, none) node) ∧
     -- The voters outweigh the committees of the slots after the base.
-    HonestVotersLead s justified J head.root (baseBlock.slot + 1) high voters astray
-      (s.boostScoreOfGloas config gloas)
+    HonestVotersLead store justified J head.root (baseBlock.slot + 1) high voters astray
+      (store.boostScoreOfGloas config gloas)
 
 /-! ## Counting -/
+
+/-- A slot at most one epoch after another is in the same epoch or the next. -/
+private theorem epoch_le_add_one_of_le_add {a b : Slot}
+    (le : a.toNat ≤ b.toNat + preset.SLOTS_PER_EPOCH.toNat) :
+    (computeEpochAtSlot preset a).toNat ≤ (computeEpochAtSlot preset b).toNat + 1 := by
+  simp only [computeEpochAtSlot, UInt64.toNat_div]
+  have step := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat) le
+  rwa [Nat.add_div_right _ preset.slotsPerEpoch_toNat_pos] at step
 
 /-- Counted opponents from the committees, with the boost, weigh less than the honest voters. -/
 private theorem HonestVotersLead.stake_lt {store : Store preset fork}
@@ -216,8 +223,7 @@ private theorem mem_committees_of_supporter {members : Std.TreeSet ValidatorInde
     have epochLe : attestation.data.target.epoch.toNat ≤
         (computeEpochAtSlot preset high).toNat := by
       rw [origin.targetEpoch]
-      simp only [computeEpochAtSlot, UInt64.toNat_div]
-      exact Nat.div_le_div_right (by omega)
+      exact epoch_le_of_slot_le _ _ (by omega)
     exact absurd far (by omega)
   have membership := Execution.votersInHeadWindow_of_newlyActive anchored start anchorSlot
     preset.slotsPerEpoch_toNat_pos minLookahead maxLookahead ring newVoters
@@ -228,11 +234,8 @@ private theorem mem_committees_of_supporter {members : Std.TreeSet ValidatorInde
     simp [Store.getCurrentStoreEpoch, slotOk, bind, Except.bind, pure, Except.pure]
   have horizon : (computeEpochAtSlot preset current).toNat ≤
       (computeEpochAtSlot preset baseBlock.slot).toNat + 2 := by
-    simp only [computeEpochAtSlot, UInt64.toNat_div] at near ⊢
-    have positive := preset.slotsPerEpoch_toNat_pos
-    have step := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat)
-      (show current.toNat ≤ high.toNat + preset.SLOTS_PER_EPOCH.toNat by omega)
-    rw [Nat.add_div_right _ positive] at step
+    have step := epoch_le_add_one_of_le_add (preset := preset) (a := current) (b := high)
+      (by have := preset.slotsPerEpoch_toNat_pos; omega)
     omega
   have descends : ((e.world k).state u).isAncestor { root := head.root } { root := base } =
       .ok true := by
@@ -486,21 +489,20 @@ theorem ProposalAt.payload_included_of_committees
     refine stakeAgainstNodeBelow_add_lt anchored start anchorSlot gloas minLookahead maxLookahead
       ring agree hu early.le ready baseFound headOk
       (baseCovers _ lo (by omega) u hu k head rfl ready headOk) slotOk afterOk
-      (subChecked_ok_iff.mpr (by simp only [UInt64.toNat_one]; omega)) (near.trans' ?_) lower
+      (subChecked_ok_iff.mpr (by simp only [UInt64.toNat_one]; omega))
+      (near.trans' (epoch_le_of_slot_le _ _ (by omega))) lower
       ((Store.isAncestor_iff_of_gloas (lower := lower) gloas baseFound above).mp rfl) indexable
       (fun w hw counted off message found le node latest =>
         quiet w hw counted off message found le node latest lower)
       (fun w _ _ message found late => ?_) lead
-    · simp only [computeEpochAtSlot, UInt64.toNat_div]
-      exact Nat.div_le_div_right (by omega)
     -- The store counts no vote from the slot between yet.
-    · obtain ⟨attestation, rfl, origin⟩ := (forward k u hu).votesHaveOrigins found
-      obtain ⟨_, currentOk, past⟩ := origin.past
-      rw [slotOk, Except.ok.injEq] at currentOk
-      subst currentOk
-      change block.slot < attestation.data.slot at late
-      rw [UInt64.lt_iff_toNat_lt] at late past
-      omega
+    obtain ⟨attestation, rfl, origin⟩ := (forward k u hu).votesHaveOrigins found
+    obtain ⟨_, currentOk, past⟩ := origin.past
+    rw [slotOk, Except.ok.injEq] at currentOk
+    subst currentOk
+    change block.slot < attestation.data.slot at late
+    rw [UInt64.lt_iff_toNat_lt] at late past
+    omega
   -- The proposer held the block at the start of that slot, and still holds it.
   have ready : UpToDate config checks sources (e.world n).time ((e.world n).view v)
       ((e.world n).state v) := by
@@ -618,12 +620,9 @@ theorem ProposalAt.payload_included_of_committees
       (some root, some false)) (Finset.filter_subset _ _)
     (fun members membersOk i mem => mem_committees_of_supporter anchored start anchorSlot gloas
       minLookahead maxLookahead ring agree honest proposal.atTime.le ready found headOk
-      throughBlock proposal.currentSlot votedOk highOk (by
-        simp only [computeEpochAtSlot, UInt64.toNat_div]
-        have positive := preset.slotsPerEpoch_toNat_pos
-        have step := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat)
-          (show voted.toNat ≤ block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat by omega)
-        rwa [Nat.add_div_right _ positive] at step) lower membersOk (by simp) pending mem)
+      throughBlock proposal.currentSlot votedOk highOk
+      (epoch_le_add_one_of_le_add (by have := preset.slotsPerEpoch_toNat_pos; omega)) lower
+      membersOk (by simp) pending mem)
     (fun i mem hi => by_contra fun off => ?_)
   · rw [weight_withBoost]
     unfold weight
