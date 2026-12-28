@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, permuting an EIP-7702 authorization list while preserving per-authority order preserves successful first call frames ([#7542](https://github.com/ethereum/EthLib/pull/7542)).
+  `prepareFirstFrame_eq_ok_iff_of_perm` (new, `Execution/Proofs/Transactions/AuthorizationOrder.lean`) proves this equivalence under Keccak-256 non-collision of delegation codes.
 - In Lean, at the activations of BPO1 and BPO2, the fee history's blob base fee forecast is at least the blob base fee of the next block ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
   `ChainView.Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo` (new, `Execution/Proofs/Rpc/Fees.lean`) proves this on a chain that sets no blob schedule of its own, such as mainnet, Hoodi and Sepolia.
 
