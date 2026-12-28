@@ -180,7 +180,8 @@ private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withd
         exact getValidatorsSweepWithdrawals_loop_registry visits _ _ _ _ inside rest
 
 /-- The balance of a builder left after some withdrawals is its balance less their total for it.
--/
+
+The difference stops at zero when they take more. -/
 theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ fork}
     {index : BuilderIndex} {withdrawals : Array Withdrawal} {left : Gwei}
     (computed : getBuilderBalanceAfterWithdrawals state gloas index withdrawals = .ok left) :

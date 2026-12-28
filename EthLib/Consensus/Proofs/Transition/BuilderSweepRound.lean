@@ -553,11 +553,21 @@ private theorem Step.pays_or_missed {gloas : .glamsterdam ≤ fork}
   have computed := run.processedOk
   have result : run.processed = after := same.symm
   rw [result] at computed
-  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk, withdrawnOk,
-    biddedOk, votedFrame, operatedOk, syncedFrame, grows, size⟩ :=
+  obtain ⟨parented, headed, withdrawn, bidded, voted, operated, payload, parentOk, headedOk,
+    withdrawnOk, biddedOk, votedFrame, operatedOk, syncedFrame, grows, size⟩ :=
     processBlock_gloas_steps gloas computed
-  obtain ⟨startKept, startEq, recorded⟩ :=
+  obtain ⟨startKept, startEq⟩ :=
     nextWithdrawalBuilderIndex_processBlock computed parentOk headedOk withdrawnOk
+  have recorded : after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals := by
+    obtain ⟨_, _, _, other, parentOk', headedOk', withdrawnOk', -, -, recorded⟩ :=
+      payloadExpectedWithdrawals_processBlock gloas computed
+    obtain rfl := Except.ok.inj (parentOk.symm.trans parentOk')
+    obtain rfl := Except.ok.inj (headedOk.symm.trans headedOk')
+    -- From Gloas, the withdrawals read no payload, so both runs give the same state.
+    have irrelevant : ∀ one two : Until .glamsterdam fork (ExecutionPayload preset fork),
+        one = two := fun _ _ => funext fun early => absurd early (Nat.not_lt.mpr gloas)
+    rw [irrelevant other payload] at withdrawnOk'
+    rwa [Except.ok.inj (withdrawnOk.symm.trans withdrawnOk')]
   have fullIff := isParentBlockFull_iff_of_processBlock computed parentOk headedOk
   -- The builder is still funded and withdrawable when the withdrawals run.
   have settled := (covered.headed parentOk headedOk).1

@@ -543,10 +543,8 @@ theorem nextWithdrawalBuilderIndex_processBlock
       processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn) :
     -- The start stays before the withdrawals and after them.
     headed.nextWithdrawalBuilderIndex = before.nextWithdrawalBuilderIndex ∧
-      after.nextWithdrawalBuilderIndex = withdrawn.nextWithdrawalBuilderIndex ∧
-      -- The block records the withdrawals of that step for the next payload.
-      after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals := by
-  obtain ⟨run, exec, head, header, -, recorded, start, -⟩ :=
+      after.nextWithdrawalBuilderIndex = withdrawn.nextWithdrawalBuilderIndex := by
+  obtain ⟨run, exec, head, header, -, -, start, -⟩ :=
     ledgerKept_block (Nat.le_trans (by decide) gloas) ok
   obtain rfl := Except.ok.inj (parentedOk.symm.trans (run.parentedOk gloas))
   obtain rfl := Except.ok.inj (headedOk.symm.trans run.headedOk)
@@ -558,7 +556,7 @@ theorem nextWithdrawalBuilderIndex_processBlock
     rw [irrelevant payload]
     exact exec.withdrawnOk _
   obtain rfl := Except.ok.inj (withdrawnOk.symm.trans other)
-  exact ⟨(head.trans header).2.2.2, start, recorded⟩
+  exact ⟨(head.trans header).2.2.2, start⟩
 
 /-- From Gloas, the withdrawals of a block find a full parent exactly when its bid builds on it. -/
 theorem isParentBlockFull_iff_of_processBlock
