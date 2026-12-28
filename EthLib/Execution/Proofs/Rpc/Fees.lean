@@ -99,6 +99,142 @@ theorem feeHistory_length {v : ChainView} {count : Nat} {newest : BlockParam}
   obtain ⟨-, last, -, rfl⟩ := feeHistory_eq_ok.mp hok
   simp
 
+/-- Filtering a height-ordered list below `last` by a window keeps a suffix of the list. -/
+private theorem suffix_filter_feeHistoryWindow (last : BlockRecord) (count : Nat) :
+    ∀ xs : List BlockRecord,
+      xs.Pairwise (fun a b => a.block.header.number ≤ b.block.header.number) →
+      (∀ r ∈ xs, r.block.header.number ≤ last.block.header.number) →
+      ∃ dropped, xs = dropped ++ xs.filter (fun r =>
+        r.block.header.number ≤ last.block.header.number &&
+        last.block.header.number < r.block.header.number + count)
+  | [], _, _ => ⟨[], rfl⟩
+  | x :: xs, ordered, upper => by
+    obtain ⟨before, rest⟩ := List.pairwise_cons.mp ordered
+    have upTail (r : BlockRecord) (hr : r ∈ xs) := upper r (List.mem_cons_of_mem x hr)
+    by_cases hx : last.block.header.number < x.block.header.number + count
+    · have all : (x :: xs).filter (fun r =>
+          r.block.header.number ≤ last.block.header.number &&
+          last.block.header.number < r.block.header.number + count) = x :: xs := by
+        apply List.filter_eq_self.mpr
+        intro r hr
+        have le := upper r hr
+        have large : last.block.header.number < r.block.header.number + count := by
+          rcases List.mem_cons.mp hr with rfl | hr
+          · exact hx
+          · exact Nat.lt_of_lt_of_le hx (Nat.add_le_add_right (before r hr) _)
+        simp [le, large]
+      exact ⟨[], by simp [all]⟩
+    · obtain ⟨dropped, eq⟩ := suffix_filter_feeHistoryWindow last count xs rest upTail
+      refine ⟨x :: dropped, ?_⟩
+      simp only [List.cons_append, List.filter_cons,
+        show (x.block.header.number ≤ last.block.header.number &&
+          last.block.header.number < x.block.header.number + count) = false by simp [hx],
+        Bool.false_eq_true, ↓reduceIte]
+      exact congrArg (List.cons x) eq
+
+/-- In a valid view, canonical then pending records have strictly increasing block numbers. -/
+theorem Valid.pairwise_number {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) :
+    (v.canonical ++ v.pending.toList).Pairwise
+      fun a b => a.block.header.number < b.block.header.number := by
+  have hpos : 0 < v.canonical.length := List.length_pos_iff.mpr v.nonempty
+  have headNum : v.head.block.header.number =
+      v.lowest.block.header.number + (v.canonical.length - 1) := by
+    rw [v.head_eq_getElem]; exact hv.number _ _
+  have belowHead : ∀ a ∈ v.canonical, a.block.header.number ≤ v.head.block.header.number := by
+    intro a ha
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    rw [hv.number i hi, headNum]; omega
+  refine List.pairwise_append.mpr ⟨?_, ?_, ?_⟩
+  · refine List.pairwise_iff_getElem.mpr fun i j hi hj hij => ?_
+    rw [hv.number i hi, hv.number j hj]; omega
+  · cases h : v.pending <;> simp
+  · intro a ha b hb
+    cases h : v.pending with
+    | none => simp [h] at hb
+    | some p =>
+      simp [h] at hb
+      have := (hv.pending p h).2.2.1
+      have := belowHead a ha
+      rw [hb]
+      omega
+
+/-- Shortening a fee-history block count drops a prefix of the blocks in a height-ordered view. -/
+theorem feeHistoryBlocks_of_le {v : ChainView} {last : BlockRecord} {small large : Nat}
+    -- The shorter request asks for at most as many blocks as the longer one.
+    (le : small ≤ large)
+    -- Canonical and pending records are listed in non-decreasing block-number order.
+    (ordered : (v.canonical ++ v.pending.toList).Pairwise
+      fun a b => a.block.header.number ≤ b.block.header.number) :
+    -- The longer range is some dropped prefix followed by the shorter range.
+    ∃ dropped, v.feeHistoryBlocks large last = dropped ++ v.feeHistoryBlocks small last := by
+  have orderedLarge := ordered.filter (fun r =>
+    r.block.header.number ≤ last.block.header.number &&
+    last.block.header.number < r.block.header.number + large)
+  have upper (r : BlockRecord) (hr : r ∈ v.feeHistoryBlocks large last) :
+      r.block.header.number ≤ last.block.header.number := by
+    have selected := (List.mem_filter.mp hr).2
+    simp only [Bool.and_eq_true_iff, decide_eq_true_eq] at selected
+    exact selected.1
+  obtain ⟨dropped, eq⟩ := suffix_filter_feeHistoryWindow last small _ orderedLarge upper
+  refine ⟨dropped, eq.trans (congrArg (dropped ++ ·) ?_)⟩
+  change ((v.canonical ++ v.pending.toList).filter _).filter _ = _
+  rw [List.filter_filter]
+  apply List.filter_congr
+  intro r _
+  by_cases lo : last.block.header.number < r.block.header.number + small
+  · have hi : last.block.header.number < r.block.header.number + large := by omega
+    simp [lo, hi]
+  · simp [lo]
+
+/-- Shortening a successful fee-history request drops the same prefix from every column.
+
+The view must list its blocks in non-decreasing number order.
+
+The rewards stay absent with no percentile, and the oldest block moves past the dropped blocks. -/
+theorem feeHistory_of_le {v : ChainView} {newest : BlockParam} {ps : List Percentile}
+    -- Take the shorter and longer counts, the resolved newest block, and the longer answer.
+    {small large : Nat} {last : BlockRecord} {history : FeeHistory}
+    -- The shorter request asks for at most as many blocks as the longer one.
+    (le : small ≤ large)
+    -- The view resolves the newest block parameter to `last`.
+    (resolved : v.resolve newest = .ok (some last))
+    -- The longer fee-history request succeeds with `history`.
+    (wide : v.feeHistory large newest ps = .ok history)
+    -- Canonical and pending records are listed in non-decreasing block-number order.
+    (ordered : (v.canonical ++ v.pending.toList).Pairwise
+      fun a b => a.block.header.number ≤ b.block.header.number) :
+    -- The shorter request succeeds, and drops one prefix `dropped` from every column.
+    ∃ narrow, v.feeHistory small newest ps = .ok narrow ∧
+      ∃ dropped : List BlockRecord,
+        -- The longer block range is `dropped` followed by the shorter range.
+        v.feeHistoryBlocks large last = dropped ++ v.feeHistoryBlocks small last ∧
+        -- The base-fee column is the rows of `dropped`, then the shorter column with its forecast.
+        history.baseFeePerGas = dropped.map (·.baseFee) ++ narrow.baseFeePerGas ∧
+        -- The blob-base-fee column is the same rows, then the shorter column with its forecast.
+        history.baseFeePerBlobGas =
+          dropped.map (·.blobGasPrice v.config) ++ narrow.baseFeePerBlobGas ∧
+        -- The gas-used-ratio column is the same rows, then the shorter column.
+        history.gasUsedRatio =
+          dropped.map (fun r => (r.block.header.gasUsed, r.block.header.gasLimit)) ++
+            narrow.gasUsedRatio ∧
+        -- The blob-gas-used-ratio column is the same rows, then the shorter column.
+        history.blobGasUsedRatio =
+          dropped.map (·.blobGasRatio v.config) ++ narrow.blobGasUsedRatio ∧
+        -- The reward column is the same rows, then the shorter column, or absent in both.
+        history.reward = narrow.reward.map (dropped.map (·.rewards ps) ++ ·) ∧
+        -- The oldest block of the longer answer is the first of `dropped`, else the shorter one's.
+        history.oldestBlock =
+          (dropped.head?.map (·.block.header.number)).getD narrow.oldestBlock := by
+  obtain ⟨inc, lastBlock, hr, rfl⟩ := feeHistory_eq_ok.mp wide
+  rw [resolved] at hr
+  cases hr
+  obtain ⟨dropped, decomp⟩ := feeHistoryBlocks_of_le (last := last) le ordered
+  refine ⟨_, feeHistory_eq_ok.mpr ⟨inc, last, resolved, rfl⟩, dropped, decomp, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
+  all_goals simp only [decomp, List.map_append, List.append_assoc]
+  · by_cases hp : ps.isEmpty <;> simp [hp]
+  · cases dropped <;> simp
+
 /-- `eth_baseFee` gives the last base fee of the history of the head alone, with no percentile. -/
 theorem baseFee_eq_feeHistory (v : ChainView) :
     (v.feeHistory 1 (.tag .latest) []).map (·.baseFeePerGas.getLast?) = .ok (some v.baseFee) := by

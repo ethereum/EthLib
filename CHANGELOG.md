@@ -9,10 +9,17 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `p256Verify_callData_eq_ok_valid_iff_verify_ecdsaScheme` (new, `Execution/Proofs/Evm/Precompiles/P256Verify/Security.lean`) relates P256VERIFY to the security game of P-256 ECDSA ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean, `p256Verify_callData_eq_ok_valid_iff_verify_ecdsaScheme` (new, `Execution/Proofs/Evm/Precompiles/P256Verify/Security.lean`) relates P256VERIFY to the security game of P-256 ECDSA ([#7505](https://github.com/ethereum/EthLib/pull/7505)).
   A call on the digest of a message returns the word 1 exactly when it has enough gas and the verification of `Secp256r1.Security.ecdsaScheme` accepts the message.
   The key's coordinates must also lie below `p`, and `r` and `s` below `n`.
   It composes `p256Verify_callData_eq_ok_valid_iff` with `verify_eq_verify_ecdsaScheme`, in a file of its own so that the other proofs of the precompile do not import the oracle and probability stack.
+  No existing statement changes.
+
+- In Lean, shortening a successful `eth_feeHistory` request drops the same prefix of blocks from every column in a height-ordered view ([#7499](https://github.com/ethereum/EthLib/pull/7499)).
+  Both next-block forecasts stay unchanged, and the reward column stays absent when no percentile is requested.
+  The oldest block of the longer answer is the number of the first dropped block, else that of the shorter one.
+  `ChainView.feeHistoryBlocks_of_le` and `ChainView.feeHistory_of_le` (both new, `Execution/Proofs/Rpc/Fees.lean`) state the block-range decomposition and column agreement.
+  Every valid view lists its canonical and pending block numbers in strictly increasing order (`ChainView.Valid.pairwise_number`, new, same file).
   No existing statement changes.
 
 - In Lean, `ChainView.ethCall_invalidParams_iff` (new, `Execution/Proofs/Rpc/Call.lean`) gives exactly when EthLib answers `eth_call` with `-32602` after reading the request ([#7497](https://github.com/ethereum/EthLib/pull/7497)).
