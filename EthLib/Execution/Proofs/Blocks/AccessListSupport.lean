@@ -13,12 +13,12 @@ So a block without transactions names its fee recipient only when another call a
 
 Sources are EIP-7928, [Scope and Inclusion][scope], [Balance][balance] and [Storage][storage].
 
-For frame transactions, sources are EIP-8141, [Protocol Verifiers][verifiers] and [Vouch][vouch].
+For the keys of frame transactions, sources are EIP-8141, [Set-key][setkey] and [Vouch][vouch].
 
 [storage]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#storage
 [scope]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
 [balance]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#balance-balance_changes
-[verifiers]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#protocol-verifiers
+[setkey]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
 [vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
 -/
 
@@ -516,7 +516,7 @@ private theorem not_accessesKey_withdrawalState {s : BlockState} {ws : List With
   · simp [ok.2 a keys hk] at mem
   · simp [ok.1] at hs
 
-/-- The body records this key in a start call, a transaction or a request call. -/
+/-- A start call, a transaction or a request call of the body records a read or write of the key. -/
 def ApplyBodyRun.AccessedKey {cfg : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState}
     (run : ApplyBodyRun cfg env block start {}) (hf : .glamsterdam ≤ fork)

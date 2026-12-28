@@ -4078,7 +4078,7 @@ The theorem trusts the reads and writes that the state of each call records.
 It does not show which accounts a given contract or transaction reads, such as the address that sends the system calls.
 
 From Glamsterdam, the built list names a storage key at an address exactly when a call of the body records a read or write of that key there.
-`ApplyBodyRun.namesKey_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) starts with a fresh builder and covers ordinary and frame transactions together from Hegotá.
+`ApplyBodyRun.namesKey_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) covers a body run without overrides, with ordinary and frame transactions together from Hegotá.
 `ApplyBodyRun.AccessedKey` (same file) takes the final records of the two initial system calls, the transactions and the calls to the request contracts.
 The withdrawals record no storage key.
 Each transaction passes its inclusion check and runs after the preceding transactions.
