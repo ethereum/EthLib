@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, no honest validator is marked slashed in a counted state of an honest node of the fork choice model ([#7513](https://github.com/ethereum/EthLib/pull/7513)).
+  `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) show that no new block an honest store accepts carries a slashing of an honest validator.
+  `Execution.honestCountedStatesUnslashed` (new, same file) derives `HonestCountedStatesUnslashed` for every horizon.
+  It assumes a positive slot duration, and that every honest node starts from one anchor with no honest validator slashed.
+  The proposer half also assumes `HonestProposesOnce` (new, same file): an honest validator proposes at most one block in every slot.
+  It also assumes `UnforgedSlashingHeaders` (new, same file): the adversary forges no header of an honest proposer.
+
 - In Lean, the bounds of a fast confirmation count hold exactly when two stake tests pass, at any head ([#7515](https://github.com/ethereum/EthLib/pull/7515)).
   `TargetCountBounds.iff_of_pulledUpHeadState` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCountStaleHead.lean`) sums the head's suffix committees and the activation deficit for the honest test.
   `activationDeficit_eq_sdiff_of_pulledUpHeadState` (new, same file) shows that the active validators of the pulled-up state with no activation epoch in the head state are those not active there.
