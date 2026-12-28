@@ -8001,6 +8001,13 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `SnapRanges.receive` (new, `Execution/Network/SnapFlatRange.lean`) checks decoded AccountRange and StorageRanges replies at one trusted pivot and builds a flat part under the supplied hashes.
+  It takes the storage roots from the checked accounts in request order.
+  `verifyRange_of_verifyAccountRange` and `verifyRange_of_verifyStorageRanges` (new, `Execution/Proofs/Network/SnapRangeBinding.lean`) give the underlying trie checks for accepted replies other than `noState`.
+  `RangeCollides` and `RangeAnswer.CoversSlotHash` (new, `Execution/Proofs/Network/SnapRangePart.lean`) name the range collision and the covered slot hashes, which `CollidesInRange` and `RangeAnswer.CoversSlot` now use.
+  Every account and slot that the part supplies or the checks cover agrees with a flat state of that root, unless the range search returns a Keccak-256 collision (`SnapRanges.accounts_of_receive` and `SnapRanges.storage_of_receive`, new, `Execution/Proofs/Network/SnapFlatRange.lean`).
+  Writing the part keeps omitted slots (`FlatState.slot_writePart`, new, `Execution/Proofs/Network/SnapFlatState.lean`) ([#7537](https://github.com/ethereum/EthLib/pull/7537)).
+
 - Building the Python package from source now works with Lake's artifact cache on (`LAKE_ARTIFACT_CACHE=true`), so builders no longer need to turn the cache off ([#7479](https://github.com/ethereum/EthLib/pull/7479)).
 
 - In Lean, `trieNodesReply` (new, `Execution/Network/Snap.lean`) builds a snap/1 TrieNodes reply from the nodes a peer can read ([#7424](https://github.com/ethereum/EthLib/pull/7424)).

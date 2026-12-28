@@ -502,6 +502,29 @@ private theorem storage_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.Lawful
   · intro acc a slots other
     rw [getElem?_write, Std.ExtTreeMap.getD_eq_getD_getElem?]
 
+/-- Writing a flat part keeps omitted slots and deletes a slot only for an explicit zero. -/
+theorem slot_writePart (held part : FlatState) (hash key : Hash32) :
+    ((held.writePart part).storage.getD hash ∅)[key]? =
+      match (part.storage.getD hash ∅)[key]? with
+      | some word => if word = 0 then none else some word
+      | none => (held.storage.getD hash ∅)[key]? := by
+  rw [Std.ExtTreeMap.getD_eq_getD_getElem?, writePart]
+  simp only [storage_foldl]
+  simp only [Std.ExtTreeMap.getD_eq_getD_getElem?]
+  cases supplied : part.storage[hash]? with
+  | none => simp
+  | some slots =>
+    -- Dropping the last slot leaves the same lookup as an empty map.
+    have drop (merged : Slots) :
+        ((if merged.isEmpty then none else some merged).getD ∅)[key]? = merged[key]? := by
+      split
+      · rename_i empty
+        rw [Std.ExtTreeMap.isEmpty_iff.mp empty]
+        rfl
+      · rfl
+    simp only [drop, Option.getD_some, BlockState.getElem?_applySlots]
+    cases slots[key]? <;> rfl
+
 /-- A download keeps the storage of an omitted address, and what is left at a supplied one. -/
 private theorem storage_writePart (state part : State) (address : Address) :
     -- The storage at the address after the download.
@@ -781,7 +804,7 @@ theorem stateRoot_ofState (state : State) :
       have inside := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
       simp only [← same a inside, hashed, encoded, bind, Except.bind, Except.mapError]
       rfl
-    rw [stateRoot, State.stateRoot_eq keccak256, ordinary]
+    rw [stateRoot, trieEntries, State.stateRoot_eq keccak256, ordinary]
     rw [mapM_eq_ok_map (g := fun p : Hash32 × Account =>
       ((⟨p.1.toArray⟩ : ByteArray), value p.1 p.2))]
     · exact root_of_hashed_keys (toList_underHashes_perm apart accounts) value
