@@ -302,7 +302,7 @@ theorem processTransactionWith_inv_of_valid_memory {fork : Fork}
   have more : TX_MAX_GAS_LIMIT - (if fork < .glamsterdam then TX_BASE else TX_BASE_COST) <
       memoryGasCost ((if fork < .glamsterdam then 2939488 else 2940256) + 1) := by
     split <;> decide +kernel
-  -- No frame is deeper than 501, since the bound at depth 501 is below 100.
+  -- No frame is deeper than 501, since with `2^24` gas the bound at depth 501 is below 100.
   refine processTransactionWith_inv_of_gasAtDepth_lt (Nat.le_trans (by decide) hfork)
     (Nat.sub_le _ _) inv gasAtDepth_txMax_lt f
     (fun evm result s deep held => keeps evm result s deep ?_ ?_) ends env block included tx

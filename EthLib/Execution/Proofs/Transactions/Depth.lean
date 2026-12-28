@@ -23,8 +23,6 @@ So from Fusaka no frame that runs code is deeper than 501.
 
 From Tangerine Whistle, with at most 63,200,327,684 execution gas, no frame is deeper than 1023.
 
-With at most 30,000,000 it is 538, and with at most 60,000,000 it is 582.
-
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 -/
@@ -336,14 +334,20 @@ theorem gasAtDepth_txMax_lt : gasAtDepth TX_MAX_GAS_LIMIT 501 < 100 := by
   rw [gasAtDepth_add _ 500 1, e20]
   decide
 
-/-- With 30,000,000 gas, the bound at depth 537 is 109 gas, and at depth 538 only 9. -/
-theorem gasAtDepth_thirtyMillion :
-    gasAtDepth 30000000 537 = 109 ∧ gasAtDepth 30000000 538 = 9 := by
+/-- With 30,000,000 gas, the bound at depth 538 is below 100: it is 9. -/
+theorem gasAtDepth_thirtyMillion_lt : gasAtDepth 30000000 538 < 100 := by
   decide +kernel
 
-/-- With 60,000,000 gas, the bound at depth 581 is 109 gas, and at depth 582 only 9. -/
-theorem gasAtDepth_sixtyMillion :
-    gasAtDepth 60000000 581 = 109 ∧ gasAtDepth 60000000 582 = 9 := by
+/-- With 30,000,000 gas, the bound one level up, at depth 537, is still at least 100: it is 109. -/
+theorem hundred_le_gasAtDepth_thirtyMillion : 100 ≤ gasAtDepth 30000000 537 := by
+  decide +kernel
+
+/-- With 60,000,000 gas, the bound at depth 582 is below 100: it is 9. -/
+theorem gasAtDepth_sixtyMillion_lt : gasAtDepth 60000000 582 < 100 := by
+  decide +kernel
+
+/-- With 60,000,000 gas, the bound one level up, at depth 581, is still at least 100: it is 109. -/
+theorem hundred_le_gasAtDepth_sixtyMillion : 100 ≤ gasAtDepth 60000000 581 := by
   decide +kernel
 
 /-- From Tangerine Whistle, a run of a transaction keeps an invariant given a gas bound by depth. -/
@@ -419,7 +423,7 @@ This holds when the message gets at most `G₀` execution gas, with a bound belo
 
 That is too little to call, so no frame goes deeper.
 
-The least such `D` is 538 at 30,000,000 gas, and 582 at 60,000,000. -/
+For example, the least such `D` is 538 at 30,000,000 gas, and 582 at 60,000,000. -/
 theorem processTransactionWith_inv_of_gasAtDepth_lt {fork : Fork}
     -- The fork is Tangerine Whistle or later.
     (hfork : .tangerineWhistle ≤ fork)

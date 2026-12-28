@@ -14912,8 +14912,9 @@ From Tangerine Whistle, the same frame bound holds with the gas of the transacti
 So the depth bound grows with that gas.
 Up to 63,200,327,684 execution gas it is still at most 1023, by the rule of all but one 64th of EIP-150.
 So the depth check of a call or a creation never fires (`processTransactionWith_inv_of_tangerineWhistle_depth`).
-The same bound gives depth 538 at 30,000,000 execution gas and 582 at 60,000,000 (`processTransactionWith_inv_of_gasAtDepth_lt`, with `gasAtDepth_thirtyMillion` and `gasAtDepth_sixtyMillion`).
-Those two numbers are the least that this bound gives, since one level up, at depth 537 or 581, the bound is still 109 gas.
+For example, the same bound gives depth 538 at 30,000,000 execution gas and 582 at 60,000,000 (`processTransactionWith_inv_of_gasAtDepth_lt`, with `gasAtDepth_thirtyMillion_lt` and `gasAtDepth_sixtyMillion_lt`).
+Those two numbers are the least that this bound gives, since one level up, at depth 537 or 581, the bound is still 109 gas (`hundred_le_gasAtDepth_thirtyMillion`, `hundred_le_gasAtDepth_sixtyMillion`).
+They are upper bounds: the bound charges each level only 100 gas, so no theorem shows that a run reaches them.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
 Before Tangerine Whistle a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
 At every fork, a step of a running frame still gives the message it sends less gas than the frame holds (`step_decreases`, `Evm/Interpreter.lean`).
