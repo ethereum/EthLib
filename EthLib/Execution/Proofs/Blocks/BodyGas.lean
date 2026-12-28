@@ -512,7 +512,8 @@ theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block f
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
         -- The body of the block applies on the state of the chain, with the output `output`.
         applyBody chain.config (blockEnvironment chain.config hashes block.header) block
-          ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+          { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
+            storageClears := ∅ } = .ok output ∧
         -- Each receipt of that output has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
   by_cases early : fork < .fusaka
