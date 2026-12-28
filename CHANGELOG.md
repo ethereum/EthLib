@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, `processPendingDeposits_accounting` (new, `Consensus/Proofs/Transition/PendingDepositAccounting.lean`) tells credits from losses in a successful pass before PQ ([#7525](https://github.com/ethereum/EthLib/pull/7525)).
+  `DepositAccounting` (new, same file) classifies each applied deposit using the keys left by the preceding deposits.
+  `DepositAccounting.unique` (new, same file) shows that this classification is unique, and `DepositAccounting.perm` (new, same file) that the credits and the losses make up the applied deposits.
+  From Heze, a deposit with `0x00` credentials to an absent key loses its amount, but it tops up any validator with that key, even one that a deposit earlier in the same pass created.
+  `foldlM_applyPendingDeposit_accounting` (new, same file) gives the same classification for any successful fold of deposits before PQ.
+  With one balance per validator, the credits give the increase in balances, and the losses give the decrease in the sum of balances and queued amounts.
 - In Lean on the PQ branch, a 128-byte EIP-8483 validator consolidation can succeed without a verifier call ([#7521](https://github.com/ethereum/EthLib/pull/7521)).
   `PqRegistrations.ConsolidationCall` (new, `Execution/Proofs/Blocks/SystemCall/PqConsolidation.lean`) specifies a direct call from a non-system address to the enabled Hegotá devnet-1 contract with one gas counter.
   With a zero marker and sufficient payment, the contract appends and logs the same 150 bytes (`PqRegistrations.consolidation_appends`, new, same file).

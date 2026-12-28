@@ -15177,6 +15177,16 @@ Before Electra, registry updates need a ceiling for the first activation epoch a
 The ceiling plus the registry size and the withdrawability delay must be below `2^64`.
 Each ejection raises the ceiling by at most one, and activation leaves the exit epochs unchanged.
 
+Before PQ, `processPendingDeposits_accounting` (`Consensus/Proofs/Transition/PendingDepositAccounting.lean`) classifies each deposit that a successful pass applies, in order.
+A deposit to a key in the registry tops up its validator, even if a deposit earlier in the same pass created that validator.
+For an absent key, the amount is lost if the signature check rejects the deposit or, from Heze, if the withdrawal credentials start with `0x00`.
+Otherwise the deposit adds the validator and its balance.
+Signature validity here means acceptance by the supplied signature checks.
+The rule for `0x00` applies even to deposits queued before Heze, as [EIP-8365](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing) specifies.
+`DepositAccounting.unique` shows that the keys before and the applied deposits determine the credits and the losses.
+With one balance per validator at the start, the credits give the increase in balances.
+The losses then give the decrease in the sum of balances and queued amounts.
+
 From Electra, pending consolidations succeed when their source and target indices are in the registry, balances match the registry, and the sum of balances is below `2^64`.
 The current epoch plus one must fit in 64 bits.
 The source is debited before the target is credited, so the budget also covers equal source and target indices.
