@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, gossip accepts an honest payload attestation message when the chain of the head has the shuffling dependent root of the duty.
+- In Lean, from Gloas, gossip accepts an honest payload attestation message when the chain of the head has the shuffling dependent root of the duty ([#7504](https://github.com/ethereum/EthLib/pull/7504)).
   `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that the topic accepts it exactly when no valid one of the validator was seen for the slot, and the gossip clock check considers the slot current, allowing the maximum clock disparity at both ends.
   It takes one store at one fork, and a validator that found the slot in the state of its duty and signed under that state.
   The slot is in the window of committees of the head state, and that state holds the key of the validator at its index.
