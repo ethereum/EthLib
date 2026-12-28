@@ -10,19 +10,15 @@ public import EthLib.Execution.Proofs.State.Tracker
 
 From Glamsterdam, an SSTORE step halts out of gas exactly when one of three checks fails.
 
-The execution gas left must be above the call stipend of [EIP-2200][eip2200].
+The gas left, not the reservoir ([EIP-8037][e8037s]), must exceed the stipend ([EIP-2200][e2200]).
 
-[EIP-8037][eip8037-pre] applies that check to the execution gas left only, not to the reservoir.
+Then the gas left must pay the execution price.
 
-Then the execution gas left must pay the execution price.
+Last, the gas left and the reservoir must pay both prices, state gas included ([EIP-8037][e8037]).
 
-Last, the execution gas left and the reservoir must pay the execution price and the state gas.
-
-[EIP-8037][eip8037] draws state gas from the reservoir first, then from the gas left.
-
-[eip2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
-[eip8037-pre]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#pre-state-and-post-state-gas-validation
-[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[e2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
+[e8037s]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#pre-state-and-post-state-gas-validation
+[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
 
 @[expose] public section
@@ -34,11 +30,10 @@ set_option autoImplicit false
 open Base State GasCosts
 
 /-- A state gas refill costs at most the call stipend even for a cold key and takes no state gas. -/
-private theorem sstoreCost_le_stipend_of_refill {f : Fork} (hf : .glamsterdam ≤ f)
-    (o c v : U256) (access : AccessKind)
+private theorem sstoreCost_le_stipend_of_refill {f : Fork} (o c v : U256) (access : AccessKind)
     (h : sstoreStateRefill f o c v ≠ 0) :
     sstoreCost f o c v access ≤ CALL_STIPEND ∧ sstoreStateGas f o c v = 0 := by
-  obtain ⟨-, ho, hc, -⟩ := sstoreStateRefill_ne_zero h
+  obtain ⟨hf, ho, hc, -⟩ := sstoreStateRefill_ne_zero h
   have ne : o ≠ c := by
     rw [ho]
     exact Ne.symm hc
@@ -190,7 +185,7 @@ theorem step_sstore_of_glamsterdam {f : Fork}
   have calcStep := sstoreStep_eq_bill hf stack dyn low write
   dsimp only at calcStep
   have be : f ≥ .berlin := Nat.le_trans (by decide) hf
-  have safe := sstoreCost_le_stipend_of_refill hf o c v h.1
+  have safe := sstoreCost_le_stipend_of_refill (f := f) o c v h.1
   rcases stateGasMeter_charge_cases x.gas p d (sstoreStateRefill f o c v) safe low with
     ⟨short, fail⟩ | ⟨enough, u, paid, held⟩
   · rw [fail] at calcStep

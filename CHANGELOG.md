@@ -10,7 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Glamsterdam, an `SSTORE` step under `StateGasMeter` halts out of gas exactly when one of three checks fails ([#7514](https://github.com/ethereum/EthLib/pull/7514)).
-  `step_sstore_of_glamsterdam` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) halts it when the gas left is at most the stipend, below the execution price, or with the reservoir below the execution price and the state gas.
+  `step_sstore_of_glamsterdam` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) covers a frame that may write, to an account that exists.
+  It halts when the gas left is at most the stipend or below the execution price.
+  It also halts when the gas left and the reservoir are below the execution price plus the state gas.
   Otherwise the step writes the slot, adds the refund and takes the execution price from the gas held.
 
 - In Lean, the weak subjectivity period has lower bounds for any configuration, in Electra and Fulu and from Gloas ([#7512](https://github.com/ethereum/EthLib/pull/7512)).
