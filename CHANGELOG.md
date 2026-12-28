@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a complete snap/2 download computes the state root in the last header unless a hash collides ([#7503](https://github.com/ethereum/EthLib/pull/7503)).
+  `stateRoot_snapSync_of_rangeDownload` (new, `Execution/Proofs/Network/SnapDownload.lean`) takes the conditions of `agreesOn_snapSync_of_rangeDownload`.
+  The downloads must cover every account held by the node or the last pivot.
+  At each account of the last pivot, they must cover every slot with a nonzero word in either state.
+  If the pivot never moved, the node computes the root that it trusts at the first pivot.
+
 - In Lean, replacing any prefix of each gap in `eth_simulateV1` with explicit empty requests keeps the numbers and times of all blocks, gap blocks included ([#7502](https://github.com/ethereum/EthLib/pull/7502)).
   When the base block resolves and has an active fork, both `simulateBlocks` and `simulate` keep their reply exactly when the plan exceeds `maxBlocks` or the two order checks give the same result.
   `explicitGapRequests` (new, `Execution/Proofs/Rpc/SimulateGaps.lean`) builds the rewritten requests, and `expandBlocks_planBlocks_explicitGapRequests`, `simulateBlocks_explicitGapRequests_iff` and `simulate_explicitGapRequests_iff` (all new, same file) state these properties.
@@ -8103,7 +8109,7 @@ Not yet released.
   Each part must be one of the state at the block whose list the node applied last (`State.PartOf`, new, `Execution/Proofs/State/Agreement.lean`).
   The first part must be one of the state at the first pivot.
   The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
-  Two states that agree at every address and at every slot of each account of the second have the same state root (`stateRoot_eq_of_agreesOn`, new, `Execution/Proofs/Network/SnapSync.lean`).
+  Two states have the same state root if they agree at each address where either holds an account, and at each key of the second's accounts where either holds a nonzero word (`stateRoot_eq_of_agreesOn`, new, `Execution/Proofs/Network/SnapSync.lean`).
   No existing statement changes.
 
 - In C and Python, `catch_up` (new, `ethlib.execution.network.snap`) applies the block access lists of a snap/2 answer to a state, as `catchUp` does in Lean ([#7327](https://github.com/ethereum/EthLib/pull/7327)).

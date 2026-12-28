@@ -15,7 +15,9 @@ The node may take several answers at one pivot and none at the next.
 
 Checked ByteCodes answers and the lists give the codes that the node holds and their hashes.
 
-Sources: [EIP-8189][eip8189], steps 3 to 6, and [snap][snap], steps 2 to 4.
+With full coverage, the node computes the state root in the last header.
+
+Sources: [EIP-8189][eip8189], steps 3 to 7, and [snap][snap], steps 2 to 5.
 
 [eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
@@ -390,5 +392,106 @@ theorem agreesOn_snapSync_of_rangeDownload
     (download.partOf checked (getStorage_eq_zero_of_emptyAccountsHoldNoStorage empty)).resolve_right
       fun collision =>
         intact ⟨i + 1, (List.getElem?_eq_some_iff.mp atBlock).1, pivot, steps, collision⟩
+
+/-- From Glamsterdam, checked snap/2 downloads give the last header's state root, or a collision.
+
+They cover each account of the node or the last pivot, and each word nonzero in either state there.
+
+If the pivot never moved, the node computes the root that it trusts at the first pivot. -/
+theorem stateRoot_snapSync_of_rangeDownload
+    -- The first pivot and the last one, the blocks after the first, and what the node takes in.
+    {first last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
+    {held : State} {moves : List (BlockAccessList × State)}
+    -- The addresses and the slots that the node downloads after `i` blocks.
+    {account : Nat → Address → Prop} {slot : Nat → Address → Bytes32 → Prop}
+    -- The initial root and the collision cases of the ranges checked at each pivot.
+    {root : Hash32} {collision : Nat → State → Prop}
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRunTo first blocks last)
+    -- The next four are assumed of the state of the first pivot, as on mainnet.
+    --
+    -- No account there is empty.
+    (noEmpty : first.state.NoEmptyAccount)
+    -- No empty or absent account there holds a word of storage other than 0.
+    (noStorage : EmptyAccountsHoldNoStorage
+      { preState := first.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- Each code read there has its hash.
+    (hcode : ∀ hash code,
+      (TransactionState.ofBlock
+        { preState := first.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getCode hash = .ok code →
+        keccak256 code = hash)
+    -- No account with nonce 0 there has the code hash of a delegation indicator.
+    (hdelegations : DelegationsHaveNonce (.ofBlock
+      { preState := first.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }))
+    -- Each block is from Glamsterdam or later, and has one list, with the hash in its header.
+    (hbals : List.Forall₂ (fun move entry => ∃ hFork : .glamsterdam ≤ entry.1,
+      BlockAccessList.hash move.1 = .ok (entry.2.header.blockAccessListHash hFork)) moves blocks)
+    -- Assumed of each block: a wiped account had a nonzero nonce, a code or no storage before it.
+    (hwipes : ∀ i fork (block : Block fork Transaction) before,
+      blocks[i]? = some ⟨fork, block⟩ →
+      ChainRunTo first (blocks.take i) before →
+      ∀ hashes output, recentHashes before.recent = .ok hashes →
+        applyBody before.config (blockEnvironment before.config hashes block.header) block
+          { preState := before.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+            storageClears := ∅ } = .ok output →
+        ∀ address ∈ output.block.storageClears, WipeAllowed before.state address)
+    -- Assumed: the root that the node trusts is that of its first pivot.
+    (hroot : stateRoot keccak256 first.state = .ok root)
+    -- The initial ranges pass at that root.
+    (start : RangeDownload root held (account 0) (slot 0) (collision 0))
+    -- Each later part passes at the root of its own header.
+    (parts : ∀ i bal part entry, moves[i]? = some (bal, part) → blocks[i]? = some entry →
+      RangeDownload entry.2.header.stateRoot part (account (i + 1)) (slot (i + 1))
+        (collision (i + 1)))
+    -- EthLib applies every entry of a list, so the node takes a slot's account no later than it.
+    (owned : ∀ i ≤ blocks.length, ∀ address key, slot i address key →
+      ∃ j ≤ i, account j address)
+    -- The downloads cover each address where the node or the last pivot holds an account.
+    (accounts : ∀ address,
+      address ∈ (snapSync held moves).accounts ∨ address ∈ last.state.accounts →
+        ∃ i ≤ blocks.length, account i address)
+    -- At each account of the last pivot, they cover each slot nonzero in either state.
+    (slots : ∀ address ∈ last.state.accounts, ∀ key,
+      (snapSync held moves).getStorage address key ≠ 0 ∨
+        last.state.getStorage address key ≠ 0 →
+        ∃ i ≤ blocks.length, slot i address key) :
+    -- The node computes the state root in the last header, the trusted root if there is none,
+    stateRoot keccak256 (snapSync held moves) =
+        .ok ((blocks.getLast?.map (·.2.header.stateRoot)).getD root) ∨
+      -- or, at a position `i` of the run with the block `block`,
+      (∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        -- the list given for that block is `bal`,
+        (moves.map Prod.fst)[i]? = some bal ∧
+        -- the blocks before it lead from the first pivot to `before`,
+        ChainRunTo first (blocks.take i) before ∧
+        -- and that list and the one that the block built on `before` are a Keccak-256 collision,
+        CollidesWithBuilt before block bal) ∨
+      -- or the first `i` blocks lead to a pivot where a download was checked,
+      ∃ i ≤ blocks.length, ∃ pivot, ChainRunTo first (blocks.take i) pivot ∧
+        -- and a range checked there gives a Keccak-256 collision in that state.
+        collision i pivot.state := by
+  -- Keep the two collision cases at the positions where the checks took place.
+  refine (agreesOn_snapSync_of_rangeDownload run noEmpty noStorage hcode hdelegations hbals
+    hwipes hroot start parts owned).imp_left fun agrees => ?_
+  rw [stateRoot_eq_of_agreesOn keccak256 agrees accounts slots]
+  cases finalBlock : blocks.getLast? with
+  | none =>
+    -- Without a block the last pivot is the first one.
+    rw [List.getLast?_eq_none_iff] at finalBlock
+    subst finalBlock
+    cases run
+    exact hroot
+  | some entry =>
+    -- The last transition leaves no later block to change the state.
+    obtain ⟨fork, block⟩ := entry
+    rw [List.getLast?_eq_getElem?] at finalBlock
+    obtain ⟨_, _, _, _, transition, tail⟩ := run.exists_split finalBlock
+    rw [List.drop_eq_nil_of_le (by omega)] at tail
+    cases tail
+    exact (of_stateTransition transition).2
 
 end EthLib.Execution.Network

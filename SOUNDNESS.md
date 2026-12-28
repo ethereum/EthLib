@@ -16345,12 +16345,17 @@ A list holds an entry even for an address with no state change ([EIP-7928](https
 So the node can lose a slot that it holds at an account that it lacks, even when the list only reads the account.
 A node that leaves out the entries at the accounts that the download has not reached yet is not covered.
 
-Outside a collision, take a node that downloaded every address and every slot of each account of the last pivot.
+Outside a collision, a download that covers every account and nonzero word passes the comparison of step 7 of the EIP, step 5 of snap (`stateRoot_snapSync_of_rangeDownload`, `Execution/Proofs/Network/SnapDownload.lean`).
+The theorem takes the same conditions on the first pivot, blocks, lists, wipes and downloads as `agreesOn_snapSync_of_rangeDownload` below.
+The downloads must cover each address where the node or the last pivot holds an account.
 An address that an AccountRange answer proves absent counts as downloaded there, with all its slots.
-Its state root is then that of the last pivot (`stateRoot_eq_of_agreesOn`, `Execution/Proofs/Network/SnapSync.lean`).
+At each account of the last pivot, they must cover each slot with a nonzero word in either state.
+All other keys there read as zero on both sides, so the state root of the node is that of the last pivot (`stateRoot_eq_of_agreesOn`, `Execution/Proofs/Network/SnapSync.lean`).
 The transition of the last block checks that root against its header (`of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`).
-So the comparison of step 7 of the EIP passes, if the pivot moved at least once.
-No single theorem joins these three steps.
+If the pivot never moved, the node computes the root that it trusts at the first pivot.
+The only other cases are two collisions.
+One is in a range check, at the pivot where it took place.
+The other is between a supplied list and the one that its block built.
 The codes are not covered, since a state root holds only their hashes.
 With the right accounts and words, the code of each account is enough to go on from the last pivot (`chainRun_iff_of_agreesOn`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 Both states must hold the code of each account, and each of their codes must match its hash.
