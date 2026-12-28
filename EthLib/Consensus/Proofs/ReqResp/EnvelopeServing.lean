@@ -27,9 +27,9 @@ Its slots increase, and each bid builds on the payload of the block before it, o
 
 Along a chain from Gloas, take verified envelopes in the limits and the requested slots.
 
-They pass the check when all but the last are kept, and no kept payload lies between two of them.
+They pass the check when all but the last are kept, and no kept payload lies between neighbours.
 
-With distinct hashes, no other selection passes.
+If no kept payload between neighbours repeats a hash, no other increasing selection passes.
 
 By root, a node answers with held envelopes at requested roots, which passes the check by root.
 
@@ -515,7 +515,9 @@ private theorem chainHashesKept_advanceSlotAcross {s t : ForkedBeaconState prese
 
 /-- From Gloas, a block raises the slot and sets the latest block hash by what its bid builds on.
 
-The hash becomes the block hash of the bid before when the bid builds on it, and stays otherwise. -/
+The hash becomes the block hash of the bid before when the bid builds on it, and stays otherwise.
+
+It is then not the block hash of the new bid. -/
 private theorem latestBlockHash_of_stateTransitionAcross {f f' : Fork} {s : BeaconState preset f}
     {t : BeaconState preset f'}
     -- Both states are at Gloas or later.
@@ -533,7 +535,9 @@ private theorem latestBlockHash_of_stateTransitionAcross {f f' : Fork} {s : Beac
     -- Otherwise the latest block hash stays.
     ((b.message.body.signedExecutionPayloadBid g').message.parentBlockHash ≠
         (s.latestExecutionPayloadBid g).blockHash →
-      t.latestBlockHash g' = s.latestBlockHash g) := by
+      t.latestBlockHash g' = s.latestBlockHash g) ∧
+    -- After the block, the latest block hash is not the block hash of the latest bid.
+    t.latestBlockHash g' ≠ (t.latestExecutionPayloadBid g').blockHash := by
   obtain ⟨m, hm, ha⟩ := stateTransitionAcross_ok h
   obtain ⟨run, rfl⟩ := applySignedBlock_steps ha
   obtain ⟨slt, hadv⟩ := processSlotsAcross_ok_iff.mp hm
@@ -547,7 +551,7 @@ private theorem latestBlockHash_of_stateTransitionAcross {f f' : Fork} {s : Beac
   obtain ⟨_, hash, bid⟩ := hk g
   have post := latestBlockHash_processBlock g' run.processedOk
   have last := latestExecutionPayloadBid_processBlock g' run.processedOk
-  refine ⟨?_, fun full => ?_, fun empty => ?_⟩
+  refine ⟨?_, fun full => ?_, fun empty => ?_, ?_⟩
   · change s.slot < run.processed.slot
     rw [(frame_processBlock run.processedOk).slot]
     exact hslot
@@ -557,10 +561,15 @@ private theorem latestBlockHash_of_stateTransitionAcross {f f' : Fork} {s : Beac
     rw [post, last, ← hash]
     exact (latestBlockHash_of_parentEmpty_processBlock g' run.processedOk
       (fun e => empty (e.trans bid))).symm
+  · change run.processed.latestBlockHash g' ≠ (run.processed.latestExecutionPayloadBid g').blockHash
+    rw [post]
+    exact (blockHash_ne_parentBlockHash_processBlock g' run.processedOk).symm
 
 /-- A pointer set at kept steps and kept otherwise holds a value until the next kept step.
 
-Conversely, with distinct values, a pointer at a value comes from its kept step with none after. -/
+Conversely, a pointer that reaches the value of an earlier step got it at that step.
+
+That step is then kept, and no kept step after it has the same value. -/
 private theorem pointer_walk {α : Type} {n : Nat} {pointer value : Nat → α} {kept : Nat → Prop}
     -- At a kept step the pointer moves to the value of that step.
     (onKept : ∀ i < n, kept i → pointer (i + 1) = value i)
@@ -568,9 +577,10 @@ private theorem pointer_walk {α : Type} {n : Nat} {pointer value : Nat → α} 
     (onSkipped : ∀ i < n, ¬ kept i → pointer (i + 1) = pointer i) :
     -- After a kept step, the pointer holds its value until the next kept step.
     (∀ a b, a < b → b ≤ n → kept a → (∀ j, a < j → j < b → ¬ kept j) → pointer b = value a) ∧
-    -- A pointer at a value distinct from the start and from other kept values comes from its step.
-    (∀ a, pointer 0 ≠ value a → (∀ j < n, kept j → value j = value a → j = a) → ∀ b ≤ n,
-      pointer b = value a → kept a ∧ ∀ j, a < j → j < b → ¬ kept j) := by
+    -- A pointer at the value of step `a`, repeated by no kept step since, got it at `a`.
+    (∀ a b, a < b → b ≤ n → pointer a ≠ value a →
+      (∀ j, a < j → j < b → kept j → value j ≠ value a) → pointer b = value a →
+        kept a ∧ ∀ j, a < j → j < b → ¬ kept j) := by
   constructor
   · intro a b
     induction b with
@@ -584,24 +594,29 @@ private theorem pointer_walk {α : Type} {n : Nat} {pointer value : Nat → α} 
         exact ih c (by omega) ka fun j h1 h2 => gap j h1 (by omega)
       · obtain rfl : a = b := by omega
         exact onKept a (by omega) ka
-  · intro a start distinct b
+  · intro a b
     induction b with
     | zero =>
-      intro _ h
-      exact absurd h start
+      intro h
+      omega
     | succ b ih =>
-      intro le h
+      intro lt le moved distinct h
       by_cases kb : kept b
       · rw [onKept b (by omega) kb] at h
-        obtain rfl := distinct b (by omega) kb h
-        exact ⟨kb, fun j h1 h2 => by omega⟩
+        rcases Nat.lt_or_ge a b with c | c
+        · exact absurd h (distinct b c (by omega) kb)
+        · obtain rfl : a = b := by omega
+          exact ⟨kb, fun j h1 h2 => by omega⟩
       · rw [onSkipped b (by omega) kb] at h
-        obtain ⟨ka, gap⟩ := ih (by omega) h
-        refine ⟨ka, fun j h1 h2 => ?_⟩
-        rcases Nat.lt_or_ge j b with c | c
-        · exact gap j h1 c
-        · obtain rfl : j = b := by omega
-          exact kb
+        rcases Nat.lt_or_ge a b with c | c
+        · obtain ⟨ka, gap⟩ := ih c (by omega) moved (fun j h1 h2 => distinct j h1 (by omega)) h
+          refine ⟨ka, fun j h1 h2 => ?_⟩
+          rcases Nat.lt_or_ge j b with d | d
+          · exact gap j h1 d
+          · obtain rfl : j = b := by omega
+            exact kb
+        · obtain rfl : a = b := by omega
+          exact absurd h moved
 
 /-- Along a chain from Gloas, verified envelopes pass the range check iff they fit and link.
 
@@ -701,7 +716,7 @@ private theorem valid_iff_links_of_chain
   · rintro ⟨a, d, e⟩
     exact ⟨by omega, by omega, by omega, d, e⟩
 
-/-- From Gloas, verified envelopes along a chain pass the range check when they form a run. -/
+/-- From Gloas, verified envelopes along a chain pass the range check when they keep no gap. -/
 theorem isValidExecutionPayloadEnvelopesByRangeResponse_of_chain
     -- A chain of `n` transitions from Gloas on.
     {n : Nat} {f : Nat → Fork} (gloas : ∀ i, .glamsterdam ≤ f i)
@@ -744,13 +759,13 @@ theorem isValidExecutionPayloadEnvelopesByRangeResponse_of_chain
     (pointer := fun i => (state i).latestBlockHash (gloas i))
     (value := fun i => ((state i).latestExecutionPayloadBid (gloas i)).blockHash)
     (fun i h k => (step i h).2.1 ((kept_iff i).mp k).2)
-    (fun i h k => (step i h).2.2 fun e => k ((kept_iff i).mpr ⟨h, e⟩))
+    (fun i h k => (step i h).2.2.1 fun e => k ((kept_iff i).mpr ⟨h, e⟩))
   refine (valid_iff_links_of_chain gloas chain inc verified).mpr ⟨fits, inRange, fun k h => ?_⟩
   have lt := List.pairwise_iff_getElem.mp inc k (k + 1) (Nat.lt_of_succ_lt h) h
     (Nat.lt_succ_self k)
   exact walk.1 _ _ lt (verified _ (List.getElem_mem h)).1 (run k h).1 (run k h).2
 
-/-- From Gloas, verified envelopes along a chain pass the range check iff they form a run. -/
+/-- From Gloas, verified envelopes along a chain pass the range check iff they keep no gap. -/
 theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain
     -- A chain of `n` transitions from Gloas on.
     {n : Nat} {f : Nat → Fork} (gloas : ∀ i, .glamsterdam ≤ f i)
@@ -776,14 +791,14 @@ theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain
     (verified : ∀ i ∈ served, i ≤ n ∧
       ∃ el, verifyExecutionPayloadEnvelope config checks el (state i) (gloas i)
         (envelope i) = .ok ())
-    -- No served bid hash is the latest block hash of state 0, nor that of another kept index.
-    --
-    -- The model gives execution block hashes no collision resistance, so this stands for it.
-    (distinct : ∀ i ∈ served,
-      (state 0).latestBlockHash (gloas 0) ≠
-        ((state i).latestExecutionPayloadBid (gloas i)).blockHash ∧
-      ∀ j, kept j → ((state j).latestExecutionPayloadBid (gloas j)).blockHash =
-        ((state i).latestExecutionPayloadBid (gloas i)).blockHash → j = i) :
+    -- The first state names two different hashes, as every state after a block does.
+    (start : (state 0).latestBlockHash (gloas 0) ≠
+      ((state 0).latestExecutionPayloadBid (gloas 0)).blockHash)
+    -- No kept index between consecutive entries has the bid hash of the earlier one (assumed).
+    (distinct : ∀ k (h : k + 1 < served.length), ∀ j, served[k]'(Nat.lt_of_succ_lt h) < j →
+      j < served[k + 1]'h → kept j →
+        ((state j).latestExecutionPayloadBid (gloas j)).blockHash ≠
+          ((state served[k]).latestExecutionPayloadBid (gloas _)).blockHash) :
     -- The selection passes the range check iff:
     isValidExecutionPayloadEnvelopesByRangeResponse config fork request
         (served.map fun i => ResponseEnvelope.ofSigned (gloas i) (envelope i)) = true ↔
@@ -804,11 +819,19 @@ theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain
     (pointer := fun i => (state i).latestBlockHash (gloas i))
     (value := fun i => ((state i).latestExecutionPayloadBid (gloas i)).blockHash)
     (fun i h k => (step i h).2.1 ((kept_iff i).mp k).2)
-    (fun i h k => (step i h).2.2 fun e => k ((kept_iff i).mpr ⟨h, e⟩))
+    (fun i h k => (step i h).2.2.1 fun e => k ((kept_iff i).mpr ⟨h, e⟩))
   obtain ⟨fits, inRange, links⟩ := (valid_iff_links_of_chain gloas chain inc verified).mp valid
   refine ⟨fits, inRange, fun k h => ?_⟩
-  have unique := distinct _ (List.getElem_mem (Nat.lt_of_succ_lt h))
-  exact walk.2 _ unique.1 (fun j _ => unique.2 j) _ (verified _ (List.getElem_mem h)).1
-    (links k h)
+  have lt := List.pairwise_iff_getElem.mp inc k (k + 1) (Nat.lt_of_succ_lt h) h
+    (Nat.lt_succ_self k)
+  -- The latest block hash of each state is not the block hash of its own bid.
+  have moved : ∀ i ≤ n, (state i).latestBlockHash (gloas i) ≠
+      ((state i).latestExecutionPayloadBid (gloas i)).blockHash := by
+    intro i le
+    cases i with
+    | zero => exact start
+    | succ i => exact (step i (by omega)).2.2.2
+  exact walk.2 _ _ lt (verified _ (List.getElem_mem h)).1
+    (moved _ (by have := (verified _ (List.getElem_mem h)).1; omega)) (distinct k h) (links k h)
 
 end EthLib.Consensus.Proofs.ReqResp.EnvelopeServing

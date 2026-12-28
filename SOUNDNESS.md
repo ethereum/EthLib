@@ -6246,14 +6246,15 @@ So nothing justifies the comparison of those three fields at the anchor.
 A range answer carries only the four fields that a block fixes.
 So no theorem says that the rest of the served envelope, or its signature, is the one that the store holds.
 
-`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states which envelopes of a chain from Gloas the check accepts.
+`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states which envelopes of a chain from Gloas pass the check.
 The chain is built by the state transition, and each envelope passes its check on the state after its block.
-A strictly increasing selection passes exactly when it fits the limits and the requested slots, and no entry but the last is a skipped payload.
-No kept payload of the chain may lie between two consecutive entries.
-So the check rejects a skipped payload only when it is not the last entry, and accepts an answer that leaves out kept payloads before its first entry or after its last.
-Reading these facts back from a passing selection assumes that no selected bid hash is the latest block hash of the first state, or the bid hash of another kept payload of the chain.
-EthLib gives execution block hashes no collision resistance, so this hypothesis stands for it.
-`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` shows without it that such a selection passes.
+A strictly increasing selection passes when it fits the limits and the requested slots, every entry but the last is a payload of the chain, and no kept payload lies between two consecutive entries.
+`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (same file) shows that no other selection passes, under an assumption.
+No kept payload between two consecutive entries may have the bid hash of the earlier entry.
+EthLib does not derive this from the hash of an execution block, so the theorem assumes it.
+It also asks that the latest block hash of the first state differ from the block hash of its bid, as in every state after a block.
+Under these hypotheses, the check rejects a skipped payload that is not the last entry.
+It accepts a skipped payload as the last entry, and an answer that leaves out kept payloads before its first entry or after its last.
 
 ### Backfilling payload envelopes below the anchor
 
