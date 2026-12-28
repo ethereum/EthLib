@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, in a valid view whose pre-Paris forks activate by block, the raw block of every canonical block after the lowest decodes back under the chain's number-based fork lookup ([#7508](https://github.com/ethereum/EthLib/pull/7508)).
-  `ChainView.Valid.decode_rawBlock` (new, `Execution/Proofs/Rpc/Raw.lean`) discharges the ommer-fork premise of `BlockRecord.decode_rawBlock` from the block's state transition.
-  `ChainView.Valid.decode_rawBlock_mainnet` (new, same file) proves that mainnet meets the pre-Paris activation condition, so the decode back needs no caller premise on mainnet.
+- In Lean, in a valid view whose forks before Paris activate by block number, the raw block of every canonical block after the lowest decodes back, with each ommer at the fork of its number ([#7508](https://github.com/ethereum/EthLib/pull/7508)).
+  `ChainView.Valid.decode_rawBlock` (new, `Execution/Proofs/Rpc/Raw.lean`) discharges the ommer premise of `BlockRecord.decode_rawBlock` from the state transition of the block.
+  `ChainConfig.mainnet_block_of_lt_paris` (new, `Base/Proofs/ChainConfig/Networks.lean`) shows that mainnet meets the condition.
+  `ChainConfig.activeFork_of_le_time` (new, `Base/Proofs/ChainConfig/Basic.lean`) keeps the active fork at an earlier timestamp, for a fork that activates by block number.
 
 - In Lean, over any run of a gossipsub router between two heartbeats, the router sends a peer IWANTs and answers to its IWANTs only within its limits ([#7507](https://github.com/ethereum/EthLib/pull/7507)).
   `steps_gossip_budget` (new, `Networking/Proofs/Gossip/Steps.lean`) bounds the IWANTs, the IDs that they ask for and the answers by what the peer has left of each limit.

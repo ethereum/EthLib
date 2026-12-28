@@ -151,6 +151,17 @@ theorem activeFork_mono {n' t' : Nat} (h : config.activeFork n t = some f) (hn :
   | none => simp [activeFork_eq_none_iff.mp h' f a ha] at hr'
   | some f' => exact ⟨f', rfl, (activeFork_eq_some_iff.mp h').2 f a ha hr'⟩
 
+/-- A fork that activates only by block number stays active at an earlier timestamp. -/
+theorem activeFork_of_le_time {t' : Nat} (h : config.activeFork n t = some f) (ht : t' ≤ t)
+    (hf : ∀ a, (f, a) ∈ config.activations → ∃ k, a = .block k) :
+    config.activeFork n t' = some f := by
+  obtain ⟨⟨a, ha, hr⟩, hmax⟩ := activeFork_eq_some_iff.mp h
+  refine activeFork_eq_some_iff.mpr ⟨⟨a, ha, ?_⟩, fun g b hb hrb => hmax g b hb ?_⟩
+  · obtain ⟨k, rfl⟩ := hf a ha
+    simpa [Activation.reached] using hr
+  -- An activation reached at the earlier timestamp is reached at the later one.
+  · exact Activation.reached_mono (Nat.le_refl n) ht hrb
+
 /-- A fork that activates only where a later fork activates too is never active. -/
 theorem activeFork_ne_of_shadowed {g : Fork} (hlt : f < g)
     (hf : ∀ a, (f, a) ∈ config.activations → (g, a) ∈ config.activations) :

@@ -11765,8 +11765,8 @@ The bytes of a transaction hash to the hash that names it in the request (`kecca
 In a valid view, the raw header that the getter returns hashes to the hash that the node keeps for its block, and decodes back to the header (`Valid.rawHeader_eq_ok`, `Valid.rawHeader`).
 The header and block objects report that hash (`getObjVal_hash_headerObject`, `getObjVal_blockJson`), so the raw header hashes to the hash of the block object (`Valid.hash_blockByNumber_rawHeader`).
 The raw block decodes back to the block, with each transaction as its item in a body, when each ommer is at the fork that the decoder gives its own number (`decode_rawBlock`).
-In a valid view whose pre-Paris forks activate by block, every canonical block after the lowest meets that condition under the chain's number-based fork lookup (`Valid.decode_rawBlock`).
-Mainnet meets that activation condition (`Valid.decode_rawBlock_mainnet`).
+In a valid view whose forks before Paris activate by block number, every canonical block after the lowest meets that condition, with the fork that the chain activates at each number (`Valid.decode_rawBlock`).
+Mainnet activates its forks before Paris by block number (`mainnet_block_of_lt_paris`).
 The lowest block, side blocks and the pending block are inputs of the view, so no state transition checks their ommers.
 In a valid view, the raw receipts of a canonical block after the lowest have the receipts root of its header (`Valid.rawReceipts_eq_ok`, `Valid.rawReceipts_root`).
 The receipts of the lowest block, of side blocks and of the pending block are inputs of the view, so no theorem ties them to a header.
