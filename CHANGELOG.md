@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, each distinct attestation data value costs one entry in a block's attestation list ([#7539](https://github.com/ethereum/EthLib/pull/7539)).
+  `exists_coversPool_iff` (new, `Consensus/Proofs/VotePacking.lean`) gives the exact capacity test for a pool of delivered aggregates with at most one aggregate per committee and data value.
+  Each aggregate must name one committee that the state can read and have one bit per seat.
+  For each data value the committees must differ, the combined bits must fit and the signatures must aggregate to a point other than infinity.
+  `JoinablePool.exists_coversPool` (new, same file) gives a list of minimum size that keeps every vote and its voters.
+  `CoversPool.distinctData_le_size` (new, same file) shows that any list covering a pool has an entry per distinct data value.
+
 - In Lean, from Spurious Dragon, no successful block adds an address with nonce 0, the empty code hash and nonzero storage ([#7538](https://github.com/ethereum/EthLib/pull/7538)).
   `plain_storage_stateTransition` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) shows that if one word at such an address is nonzero after the block, the address had nonce 0 and the empty code hash before it.
   Every word is unchanged, whatever the balance.

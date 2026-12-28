@@ -86,11 +86,11 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1508 | 101 |
-| altair | 1528 | 103 |
-| bellatrix | 1537 | 103 |
-| shapella | 1548 | 103 |
-| dencun | 1560 | 103 |
+| phase0 | 1509 | 101 |
+| altair | 1529 | 103 |
+| bellatrix | 1538 | 103 |
+| shapella | 1549 | 103 |
+| dencun | 1561 | 103 |
 | pectra | 1587 | 103 |
 | fusaka | 1596 | 103 |
 | glamsterdam | 1708 | 113 |
@@ -7236,7 +7236,24 @@ The proposer's block body must hold its result for a group that contains the cov
 Before Electra the group is that aggregate alone, and the result is the aggregate itself.
 From Electra the result joins the received aggregates of the group, which must have the same data and distinct committees, each with one bit per seat.
 An error or an aggregate signature at infinity gives no result.
-This inclusion is an assumption on the proposer: the theorem does not show that the block has room for the result.
+`VoteCoverage.included` assumes that the proposer includes the result, and does not use the capacity result below.
+
+From Electra, `exists_coversPool_iff` (`Consensus/Proofs/VotePacking.lean`) gives the exact space needed for a pool of delivered aggregates.
+Each aggregate must name one committee that the state can read, with one bit per seat.
+The committee index is not checked against the slot's committee count.
+Group the aggregates by equal `AttestationData`, including the slot and head.
+Within each group the committees must differ, so the pool holds at most one aggregate per committee and data value.
+The combined bits of each group must fit one attestation.
+The signatures in committee order must aggregate successfully to a point other than infinity.
+
+Under these conditions one bounded list, with one joined entry per group, can cover the pool exactly when the number of groups is at most `MAX_ATTESTATIONS_ELECTRA`.
+Each entry of the minimum list keeps its group's data and exactly the voters that the state reads from the group.
+Gloas makes the list progressive but keeps this limit ([consensus-specs v1.7.3, Gloas `Attestations`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#modified-attestations)).
+On mainnet a slot has at most 64 committees ([`MAX_COMMITTEES_PER_SLOT`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#L589)).
+When each has at most `MAX_VALIDATORS_PER_COMMITTEE` members, the bits of all of them fit one entry for the same data.
+The limit is 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)), so eight distinct data values fit, but nine cannot fit even with a common target.
+This proves that a list exists under the stated conditions.
+It does not show that the aggregates arrive, that a proposer chooses the list or that a block containing it passes validation.
 
 The latest header at the start of the run must predate the proposal slot.
 A state in the run must record that slot in its latest header.
