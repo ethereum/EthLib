@@ -1106,7 +1106,7 @@ private theorem blsValidatorIndices_processBlock {engine : ExecutionEngine prese
 
 variable {first last : ForkedBeaconState preset}
 
-/-- At Heze each initial BLS index converts at most once, or keeps BLS credentials at the end. -/
+/-- At Heze the initial BLS indices are the changed ones, each once, plus the final ones. -/
 theorem Run.blsValidatorIndices_partition (run : Run config checks first last)
     (heze : .hegota ≤ first.fork) (early : last.fork < .pq) :
     (blsValidatorIndices first.state).val =

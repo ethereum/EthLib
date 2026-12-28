@@ -11138,6 +11138,7 @@ A top-up keeps the credentials of the validator it credits.
 Each index occurs once across both groups, so a converted validator cannot return to the BLS set.
 The final count plus the number of changes equals the initial count, even if the registry grew.
 Acceptance uses the signature checks supplied to the run.
+The run stops before PQ, whose upgrade and registrations the proof does not follow.
 
 ### Engine API
 
