@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a state in which no empty or absent account holds storage reads 0 at every slot of an address without an account.
+- In Lean, a state in which no empty or absent account holds storage reads 0 at every slot of an address without an account ([#7490](https://github.com/ethereum/EthLib/pull/7490)).
   `getStorage_eq_zero_of_emptyAccountsHoldNoStorage` (new, `Execution/Proofs/Transactions/Refund.lean`) gives that from `EmptyAccountsHoldNoStorage` on the block state with no writes.
   It is the storage hypothesis of `chainRun_iff_of_stateRoot` (`Execution/Proofs/Blocks/ReadsAlike.lean`), so `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) now discharges it after each block from Paris.
   The same lemma replaces a private copy in `Execution/Proofs/Network/SnapDownload.lean`.
