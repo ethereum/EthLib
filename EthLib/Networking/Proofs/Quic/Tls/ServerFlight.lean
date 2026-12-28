@@ -5,9 +5,11 @@ public import EthLib.Networking.Proofs.Quic.Tls.Agreement
 /-!
 # Proof: a client accepts the server's TLS flight
 
-A fresh client that accepts the server's ServerHello accepts the rest of the server's flight.
+The server answers a fresh client with its whole flight and no HelloRetryRequest.
 
-It accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify in turn.
+Each message fits the input bound, and the client's policy authenticates the server's chain.
+
+A client that accepts the ServerHello then accepts the next four messages in turn.
 
 The server's Finished then passes the client's check.
 
@@ -254,7 +256,7 @@ private theorem publicKeyMatches_fields {key : Vector UInt8 32} {spki : ByteArra
         simpa [hs, hp] using accepted
       exact hsame.symm
 
-/-- A validated server certificate uses the configured signing key. -/
+/-- The leaf a client authenticates in a validated server's chain matches its signing key. -/
 theorem authenticated_publicKeyMatches {config clientConfig : Config} {expected : ByteArray}
     {peer : Libp2p.Tls.AuthenticatedPeer}
     (valid : validateConfig config = .ok ())
@@ -899,7 +901,8 @@ theorem serverFlight_accepted_of_start
       obtain ⟨afterCv, cvAccepted, cvPhase, cvTranscript, cvHello, cvRetry,
         cvNegotiated, cvPeerChain, cvRequest⟩ := clientCertificateVerify_step
         (clientValid := clientValidUnit) (serverValid := serverValidUnit)
-        certPhase certHelloSaved offeredRead authenticated certPeerChain transcriptEq hcertificateVerifyEmission
+        certPhase certHelloSaved offeredRead authenticated certPeerChain transcriptEq
+        hcertificateVerifyEmission
         (serverOutput_small cv (by simp [serverOutput]))
       have stepCv :
           clientStep clientConfig expected afterCert.state cv = .ok afterCv := cvAccepted

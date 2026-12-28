@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, after fresh TLS starts and the client accepts the first ServerHello of a server flight without a HelloRetryRequest, the client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify, and the server's Finished passes the client's check ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
-  `serverFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) has the hypotheses of `handshake_agree_of_start`, and assumes that each message fits the handshake message bound and that the client's policy authenticates the server's chain.
+- In Lean, after fresh TLS starts, if the server answers with its whole flight and no HelloRetryRequest, and the client accepts its ServerHello, the client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify, and the server's Finished passes the client's check ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
+  `serverFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) also assumes that each message fits the handshake message bound and that the client's policy authenticates the server's chain.
+  The client then waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
   It models each side reading the other's bytes unchanged, and does not cover the client's full step on Finished or the client's own flight.
   No existing statement changes.
 
