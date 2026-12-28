@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Blocks.Block
 public import EthLib.Execution.Proofs.Blocks.Header
 public import EthLib.Execution.Proofs.Blocks.TypedRoots
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
+import EthLib.Base.Proofs.ChainConfig.Basic
+import EthLib.Execution.Proofs.Blocks.Ommers
 
 /-!
 # Proofs: the raw getters
@@ -179,6 +181,38 @@ theorem Valid.rawReceipts_eq_ok {v : ChainView} {checkSeal : Bool} (hv : v.Valid
   obtain ⟨raws', hraws', hroot⟩ := hv.rawReceipts_root hi
   obtain rfl : raws = raws' := Except.ok.inj (hraws.symm.trans hraws')
   exact hroot
+
+/-- In a valid view, the raw block of a canonical block after the lowest decodes back.
+
+It gives its body items, with each ommer at the fork that the chain activates at its number.
+
+This needs every fork before Paris to activate by block number, as on mainnet. -/
+theorem Valid.decode_rawBlock {v : ChainView} {checkSeal : Bool}
+    -- The view is valid.
+    (hv : v.Valid checkSeal)
+    -- Every fork of the chain before Paris activates by block number.
+    (hcfg : ∀ g a, (g, a) ∈ v.config.activations → g < .paris → ∃ k, a = .block k)
+    -- A canonical block index after the lowest block of the view.
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The raw block bytes returned for that canonical block.
+    {raw : ByteArray} (h : v.canonical[i + 1].rawBlock = .ok raw) :
+    -- Its body items encode and decode back under the block-number fork lookup of the chain.
+    ∃ items, bodyItems v.canonical[i + 1].block = .ok items ∧
+      Block.decode (fun n => (v.config.activeFork n 0).getD .frontier) raw = .ok items := by
+  obtain ⟨hst, -⟩ := hv.follows i hi
+  obtain ⟨run, -⟩ := stateTransition_steps hst
+  refine BlockRecord.decode_rawBlock _ ?_ h
+  intro ommer hm
+  by_cases hp : v.canonical[i + 1].fork < .paris
+  · obtain ⟨hact, hlt⟩ := validateOmmers_activeFork (checkBlock_validateOmmers hp run.checksOk)
+      ommer hm
+    have hz : v.config.activeFork ommer.2.number 0 = some ommer.1 :=
+      ChainConfig.activeFork_of_le_time hact (Nat.zero_le _) (hcfg _ · · hlt)
+    show ommer.1 = (v.config.activeFork ommer.2.number 0).getD .frontier
+    rw [hz]
+    rfl
+  · rw [(checkBlock_paris hp run.checksOk).1] at hm
+    cases hm
 
 end ChainView
 

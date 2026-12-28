@@ -47,6 +47,19 @@ theorem mainnet_activeFork_ne_consensus (h : mainnet.activeFork n t = some f) :
   revert hf
   cases f <;> decide
 
+/-- Every fork of mainnet before Paris activates by block number. -/
+theorem mainnet_block_of_lt_paris :
+    ∀ g a, (g, a) ∈ mainnet.activations → g < .paris → ∃ k, a = .block k := by
+  intro g a hm hlt
+  have hall : mainnet.activations.all
+      (fun (g, a) => !decide (g < .paris) || a matches .block _) = true := by
+    decide
+  cases a with
+  | block k => exact ⟨k, rfl⟩
+  | time _ =>
+    have h := List.all_eq_true.mp hall _ hm
+    simp [hlt] at h
+
 /-- Mainnet sets no blob schedule of its own, so each fork keeps the blob schedule of its EIPs. -/
 theorem mainnet_blobScheduleAt (n t : Nat) : mainnet.blobScheduleAt n t = none := rfl
 
