@@ -16345,14 +16345,14 @@ A list holds an entry even for an address with no state change ([EIP-7928](https
 So the node can lose a slot that it holds at an account that it lacks, even when the list only reads the account.
 A node that leaves out the entries at the accounts that the download has not reached yet is not covered.
 
-Outside a collision, an honest download passes the comparison of step 7 of the EIP, step 5 of snap (`stateRoot_snapSync_of_rangeDownload`, `Execution/Proofs/Network/SnapDownload.lean`).
+Outside a collision, a download that covers every account and nonzero word passes the comparison of step 7 of the EIP, step 5 of snap (`stateRoot_snapSync_of_rangeDownload`, `Execution/Proofs/Network/SnapDownload.lean`).
 The theorem takes the same conditions on the first pivot, blocks, lists, wipes and downloads as `agreesOn_snapSync_of_rangeDownload` below.
 The downloads must cover each address where the node or the last pivot holds an account.
 An address that an AccountRange answer proves absent counts as downloaded there, with all its slots.
 At each account of the last pivot, they must cover each slot with a nonzero word in either state.
 All other keys there read as zero on both sides, so the state root of the node is that of the last pivot (`stateRoot_eq_of_agreesOn`, `Execution/Proofs/Network/SnapSync.lean`).
 The transition of the last block checks that root against its header (`of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`).
-If the pivot never moved, the last header is that of the first pivot, and its root is the one that the node trusts.
+If the pivot never moved, the node computes the root that it trusts at the first pivot.
 The only other cases are two collisions.
 One is in a range check, at the pivot where it took place.
 The other is between a supplied list and the one that its block built.

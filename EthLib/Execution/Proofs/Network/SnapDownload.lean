@@ -395,9 +395,9 @@ theorem agreesOn_snapSync_of_rangeDownload
 
 /-- From Glamsterdam, checked snap/2 downloads give the last header's state root, or a collision.
 
-They must cover each account of the node or the last pivot, and each nonzero word at the latter.
+They cover each account of the node or the last pivot, and each word nonzero in either state there.
 
-If the pivot never moved, the last header is that of the first pivot, with the trusted root. -/
+If the pivot never moved, the node computes the root that it trusts at the first pivot. -/
 theorem stateRoot_snapSync_of_rangeDownload
     -- The first pivot and the last one, the blocks after the first, and what the node takes in.
     {first last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}

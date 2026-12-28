@@ -8108,7 +8108,7 @@ Not yet released.
   Each part must be one of the state at the block whose list the node applied last (`State.PartOf`, new, `Execution/Proofs/State/Agreement.lean`).
   The first part must be one of the state at the first pivot.
   The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
-  Two states that agree at every address and at every slot of each account of the second have the same state root (`stateRoot_eq_of_agreesOn`, new, `Execution/Proofs/Network/SnapSync.lean`).
+  Two states have the same state root if they agree at each address where either holds an account, and at each key of the second's accounts where either holds a nonzero word (`stateRoot_eq_of_agreesOn`, new, `Execution/Proofs/Network/SnapSync.lean`).
   No existing statement changes.
 
 - In C and Python, `catch_up` (new, `ethlib.execution.network.snap`) applies the block access lists of a snap/2 answer to a state, as `catchUp` does in Lean ([#7327](https://github.com/ethereum/EthLib/pull/7327)).
@@ -8271,10 +8271,6 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
-
-- In Lean, `stateRoot_eq_of_agreesOn` (`Execution/Proofs/Network/SnapSync.lean`) needs agreement only at the addresses that either state holds, and at each key of the second state's accounts where either state holds a nonzero word ([#7503](https://github.com/ethereum/EthLib/pull/7503)).
-  A snap/2 download checks finitely many addresses and keys, so only the new form fits it.
-  Migration: pass `fun address _ => accounts address` and `fun address held key _ => slots address held key`.
 
 - In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
   For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
