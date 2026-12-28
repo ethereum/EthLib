@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Trace
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Finset.Range
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.Requests
@@ -920,6 +922,272 @@ theorem getExpectedWithdrawals_address_of_chainSteps
   · have atN := getValidator_eq_ok_iff.mp located
     rw [named, read] at atN
     rw [pays, ← Option.some.inj atN, sameAddress]
+
+/-! ## BLS withdrawal credentials at Heze
+
+[EIP-8365][eip] closes the registry to new validators with BLS withdrawal credentials.
+
+[eip]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing
+-/
+
+/-- The registry positions whose withdrawal credentials start with the BLS prefix. -/
+def blsValidatorIndices (s : BeaconState preset fork) : Finset Nat :=
+  (Finset.range s.validators.data.size).filter fun i =>
+    s.validators.data[i]?.any (fun v => v.withdrawalCredentials[0] == BLS_WITHDRAWAL_PREFIX[0])
+
+/-- A BLS index holds a validator with the prefix `0x00`. -/
+theorem mem_blsValidatorIndices {s : BeaconState preset fork} {i : Nat} :
+    i ∈ blsValidatorIndices s ↔
+      ∃ v, s.validators.data[i]? = some v ∧
+        v.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] := by
+  simp only [blsValidatorIndices, Finset.mem_filter, Finset.mem_range, Option.any_eq_true,
+    beq_iff_eq]
+  exact and_iff_right_of_imp fun ⟨_, found, _⟩ => (Array.getElem?_eq_some_iff.mp found).1
+
+/-- The indices of the BLS-to-execution changes in an accepted block, in order. -/
+def Step.blsChangeIndices {x y : ForkedBeaconState preset} : Step config checks x y → List Nat
+  | .slot _ => []
+  | .block _ signed _ _ =>
+    signed.message.body.credentialChanges.toList.map (·.message.validatorIndex.toNat)
+
+variable {s t : BeaconState preset fork}
+
+/-- Without signed changes, only an append could add a BLS index. -/
+private theorem CredentialMoves.bls_eq
+    (moves : CredentialMoves (fun _ _ _ => False) s t)
+    (inside : ∀ i ∈ blsValidatorIndices t, i < s.validators.data.size) :
+    blsValidatorIndices s = blsValidatorIndices t := by
+  ext i
+  by_cases bound : i < s.validators.data.size
+  · obtain ⟨w, read, move⟩ := moves i s.validators.data[i] (Array.getElem?_eq_getElem bound)
+    simp only [mem_blsValidatorIndices, Array.getElem?_eq_getElem bound, read, Option.some.injEq,
+      exists_eq_left']
+    rcases move with same | ⟨eth1, compound⟩ | ⟨-, _, impossible, -⟩
+    · rw [same]
+    · simp [eth1, compound, Ne.symm bls_prefix_ne_eth1_prefix,
+        Ne.symm bls_prefix_ne_compounding_prefix]
+    · exact impossible.elim
+  · exact iff_of_false (fun h => bound (Finset.mem_range.mp (Finset.mem_filter.mp h).1))
+      (fun h => bound (inside i h))
+
+private theorem CredentialMoves.bls_eq_of_size
+    (moves : CredentialMoves (fun _ _ _ => False) s t)
+    (size : t.validators.data.size = s.validators.data.size) :
+    blsValidatorIndices s = blsValidatorIndices t :=
+  moves.bls_eq fun _ h => size ▸ Finset.mem_range.mp (Finset.mem_filter.mp h).1
+
+/-- From Heze a pending deposit keeps the BLS indices, even when it adds a validator. -/
+private theorem blsValidatorIndices_applyPendingDeposit (heze : .hegota ≤ fork)
+    {deposit : PendingDeposit} (ok : applyPendingDeposit config checks s deposit = .ok t) :
+    blsValidatorIndices s = blsValidatorIndices t := by
+  apply CredentialMoves.bls_eq (.of_applyPendingDeposit ok)
+  intro i member
+  obtain ⟨_, read, bls⟩ := mem_blsValidatorIndices.mp member
+  exact (Array.getElem?_eq_some_iff.mp (applyPendingDeposit_blsValidator heze ok read bls)).1
+
+private theorem blsValidatorIndices_of_data (same : t.validators.data = s.validators.data) :
+    blsValidatorIndices s = blsValidatorIndices t := by
+  unfold blsValidatorIndices
+  rw [same]
+
+/-- From Heze an epoch keeps exactly the indices with BLS withdrawal credentials. -/
+theorem blsValidatorIndices_processEpoch (heze : .hegota ≤ fork)
+    (ok : processEpoch config checks s = .ok t) :
+    blsValidatorIndices s = blsValidatorIndices t := by
+  apply (processEpoch_trace ok).transport (fun a b => blsValidatorIndices a = blsValidatorIndices b)
+    (fun _ => rfl) (fun a b => a.trans b)
+  intro stage _ a b action
+  have edge := EpochStage.action_cases.mp action
+  cases stage
+  case registry =>
+    exact CredentialMoves.bls_eq_of_size (.of_processRegistryUpdates edge)
+      (sameSizes_processRegistryUpdates edge).1
+  case effectiveBalances =>
+    exact CredentialMoves.bls_eq_of_size (.of_processEffectiveBalanceUpdates edge)
+      (sameSizes_processEffectiveBalanceUpdates edge).1
+  case pendingDeposits =>
+    -- Only this stage can extend the registry.
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · exact processPendingDeposits_of (fun x y => blsValidatorIndices x = blsValidatorIndices y)
+        (fun _ => rfl) (fun x y => x.trans y)
+        (fun h => blsValidatorIndices_applyPendingDeposit heze h) (fun _ _ _ => rfl) edge
+    · rw [edge]
+  all_goals exact blsValidatorIndices_of_data (congrArg (·.data)
+    (edge.validators_eq ⟨nofun, nofun, nofun⟩))
+
+private theorem blsValidatorIndices_advanceSlot (heze : .hegota ≤ fork)
+    (ok : advanceSlot config checks s = .ok t) :
+    blsValidatorIndices s = blsValidatorIndices t := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have cached : blsValidatorIndices s = blsValidatorIndices run.cached := by
+    obtain ⟨_, same⟩ := processSlot_ok run.cachedOk
+    rw [same]
+    rfl
+  refine cached.trans ?_
+  change blsValidatorIndices run.cached = blsValidatorIndices run.epoched
+  obtain ⟨_, epoch⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
+  · exact blsValidatorIndices_processEpoch heze epoch
+  · rw [same]
+
+private theorem blsValidatorIndices_change {signed : SignedBLSToExecutionChange}
+    (ok : processBlsToExecutionChange config checks s signed = .ok t) :
+    (blsValidatorIndices s).val =
+      signed.message.validatorIndex.toNat ::ₘ (blsValidatorIndices t).val := by
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have member : signed.message.validatorIndex.toNat ∈ blsValidatorIndices s :=
+    mem_blsValidatorIndices.mpr ⟨_, getValidator_eq_ok_iff.mp run.validatorOk, run.blsPrefix⟩
+  -- The write changes the prefix at the named index and leaves every other position alone.
+  have erased : blsValidatorIndices run.result =
+      (blsValidatorIndices s).erase signed.message.validatorIndex.toNat := by
+    obtain ⟨inside, same⟩ := setValidator_ok run.nextOk
+    ext i
+    rw [Finset.mem_erase, mem_blsValidatorIndices, mem_blsValidatorIndices]
+    by_cases eq : signed.message.validatorIndex.toNat = i
+    · subst i
+      simp [BlsToExecutionChangeRun.result, same, BeaconState.putValidator,
+        Serialization.Ssz.RootedForkList.data_set, inside, eth1WithdrawalCredentials_prefix,
+        Ne.symm bls_prefix_ne_eth1_prefix]
+    · simp [BlsToExecutionChangeRun.result, same, BeaconState.putValidator,
+        Serialization.Ssz.RootedForkList.data_set, eq, Ne.symm eq]
+  rw [erased, Finset.erase_val, Multiset.cons_erase (show _ ∈ (blsValidatorIndices s).val
+    from member)]
+
+private theorem blsValidatorIndices_changes {items : List SignedBLSToExecutionChange}
+    (ok : items.foldlM (processBlsToExecutionChange config checks) s = .ok t) :
+    (blsValidatorIndices s).val =
+      ↑(items.map (·.message.validatorIndex.toNat)) + (blsValidatorIndices t).val := by
+  induction items generalizing s with
+  | nil =>
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ok
+    simp [ok]
+  | cons item items ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at ok
+    obtain ⟨_, first, rest⟩ := ok
+    rw [blsValidatorIndices_change first, ih rest, List.map_cons, ← Multiset.cons_coe,
+      Multiset.cons_add]
+
+private theorem blsValidatorIndices_processBlock {engine : ExecutionEngine preset fork}
+    {block : BeaconBlock preset fork} (heze : .hegota ≤ fork) (early : fork < .pq)
+    (ok : processBlock config checks engine s block = .ok t) :
+    (blsValidatorIndices s).val =
+      ↑(block.body.credentialChanges.toList.map (·.message.validatorIndex.toNat)) +
+        (blsValidatorIndices t).val := by
+  obtain ⟨blockRun, rfl⟩ := processBlock_ok ok
+  have started := OperationsInput.of_run blockRun.input
+  have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide : Fork.glamsterdam ≤ .hegota) heze
+  obtain ⟨ops, operated⟩ := processOperations_steps_of_gloas gloas blockRun.operatedOk
+  -- A parent payload can switch execution credentials to compounding, preserving BLS membership.
+  have input := CredentialMoves.bls_eq_of_size (.of_operationsInput started)
+    started.validators_size_eq
+  have keep {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
+      {a b : BeaconState preset fork} {items : List α}
+      (each : ∀ x item y, f x item = .ok y → blsValidatorIndices x = blsValidatorIndices y)
+      (folded : items.foldlM f a = .ok b) : blsValidatorIndices a = blsValidatorIndices b :=
+    foldlM_ok_rel (fun x y => blsValidatorIndices x = blsValidatorIndices y)
+      (fun _ => rfl) (fun x y => x.trans y) each folded
+  have proposers := keep (fun _ _ _ h => CredentialMoves.bls_eq_of_size
+    (.of_processProposerSlashing h) (sameSizes_processProposerSlashing h).1) ops.proposerSlashedOk
+  have attesters := keep (fun _ _ _ h => CredentialMoves.bls_eq_of_size
+    (.of_processAttesterSlashing h) (sameSizes_processAttesterSlashing h).1) ops.attesterSlashedOk
+  have votes := keep (fun _ _ _ h => blsValidatorIndices_of_data
+    (congrArg (·.data) (processAttestation_registry h).1)) ops.attestedOk
+  have exits := keep (fun _ _ _ h => CredentialMoves.bls_eq_of_size
+    (.of_initiateValidatorExit (processVoluntaryExit_initiates h))
+    (sameSizes_processVoluntaryExit h).1) ops.exitedOk
+  -- The payload votes and sync aggregate leave the registry unchanged.
+  have altair : .altair ≤ fork := Nat.le_trans (by decide : Fork.altair ≤ .hegota) heze
+  obtain ⟨_, synced⟩ := processSyncAggregate_eq (blockRun.syncedOk ⟨altair, early⟩)
+  have tail : blsValidatorIndices blockRun.result = blsValidatorIndices ops.changed := by
+    apply blsValidatorIndices_of_data
+    rw [BlockRun.result, synced, operated, ops.result_eq_changed]
+  rw [input, proposers, attesters, votes, exits, tail]
+  exact blsValidatorIndices_changes ops.changedOk
+
+variable {first last : ForkedBeaconState preset}
+
+/-- At Heze the initial BLS indices are the changed ones, each once, plus the final ones. -/
+theorem Run.blsValidatorIndices_partition (run : Run config checks first last)
+    (heze : .hegota ≤ first.fork) (early : last.fork < .pq) :
+    (blsValidatorIndices first.state).val =
+      ↑(run.stepList Step.blsChangeIndices) + (blsValidatorIndices last.state).val := by
+  induction run with
+  | nil => simp [Run.stepList]
+  | @snoc middle last pre step ih =>
+    have reached : .hegota ≤ middle.fork :=
+      Nat.le_trans heze (fork_le_of_chainSteps pre.chainSteps)
+    rw [ih (Nat.lt_of_le_of_lt step.chainStep.fork_le early), Run.stepList,
+      ← Multiset.coe_add, Multiset.add_assoc]
+    cases step with
+    | slot ok =>
+      -- Heze is the last fork before PQ, so no upgrade can run here.
+      obtain ⟨advanced, slot, upgrades⟩ := bind_ok_iff.mp ok
+      have stays : last.fork ≤ middle.fork :=
+        Nat.le_trans (show last.fork ≤ .hegota from Nat.le_of_lt_succ early) reached
+      obtain rfl := processUpgrades_eq_of_fork_le (forked := ⟨middle.fork, advanced⟩) upgrades stays
+      simp only [Step.blsChangeIndices, Multiset.coe_nil, Multiset.zero_add,
+        blsValidatorIndices_advanceSlot reached slot]
+    | block engine signed due ok =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      exact congrArg (_ + ·) (blsValidatorIndices_processBlock reached early blockRun.processedOk)
+
+/-- At Heze the final BLS indices are the initial ones that no BLS-to-execution change names. -/
+theorem Run.mem_blsValidatorIndices_last_iff
+    -- A run of slots and accepted blocks.
+    (run : Run config checks first last)
+    -- The deposit guard applies from the start.
+    (heze : .hegota ≤ first.fork)
+    -- The run ends before the upgrade to PQ.
+    (early : last.fork < .pq) (i : Nat) :
+    -- The index keeps BLS credentials exactly when it had them and no block changed it.
+    i ∈ blsValidatorIndices last.state ↔
+      i ∈ blsValidatorIndices first.state ∧ i ∉ run.stepList Step.blsChangeIndices := by
+  have partition := run.blsValidatorIndices_partition heze early
+  have covers : i ∈ blsValidatorIndices first.state ↔
+      i ∈ run.stepList Step.blsChangeIndices ∨ i ∈ blsValidatorIndices last.state := by
+    rw [← Finset.mem_val, partition, Multiset.mem_add, Multiset.mem_coe, Finset.mem_val]
+  -- The initial set has no repetitions, so a converted index cannot also be final.
+  have unique := (blsValidatorIndices first.state).nodup
+  rw [partition] at unique
+  have apart : i ∈ run.stepList Step.blsChangeIndices → i ∉ blsValidatorIndices last.state :=
+    Multiset.disjoint_left.mp (Multiset.disjoint_of_nodup_add unique)
+  exact ⟨fun h => ⟨covers.mpr (.inr h), fun changed => apart changed h⟩,
+    fun ⟨h, kept⟩ => (covers.mp h).resolve_left kept⟩
+
+/-- At Heze the BLS-to-execution changes name exactly the BLS indices that the run loses. -/
+theorem Run.mem_blsChangeIndices_iff
+    -- A run of slots and accepted blocks.
+    (run : Run config checks first last)
+    -- The deposit guard applies from the start.
+    (heze : .hegota ≤ first.fork)
+    -- The run ends before the upgrade to PQ.
+    (early : last.fork < .pq) (i : Nat) :
+    -- A block changed the index exactly when it had BLS credentials and lost them.
+    i ∈ run.stepList Step.blsChangeIndices ↔
+      i ∈ blsValidatorIndices first.state ∧ i ∉ blsValidatorIndices last.state := by
+  have covers : i ∈ blsValidatorIndices first.state ↔
+      i ∈ run.stepList Step.blsChangeIndices ∨ i ∈ blsValidatorIndices last.state := by
+    rw [← Finset.mem_val, run.blsValidatorIndices_partition heze early, Multiset.mem_add,
+      Multiset.mem_coe, Finset.mem_val]
+  rw [run.mem_blsValidatorIndices_last_iff heze early, not_and_or, not_not]
+  exact ⟨fun h => ⟨covers.mpr (.inl h), .inr h⟩,
+    fun ⟨h, gone⟩ => gone.resolve_left (not_not.mpr h)⟩
+
+/-- No two accepted BLS-to-execution changes within Heze name the same validator. -/
+theorem Run.blsChangeIndices_nodup (run : Run config checks first last)
+    (heze : .hegota ≤ first.fork) (early : last.fork < .pq) :
+    (run.stepList Step.blsChangeIndices).Nodup := by
+  have unique := (blsValidatorIndices first.state).nodup
+  rw [run.blsValidatorIndices_partition heze early] at unique
+  exact Multiset.coe_nodup.mp (Multiset.nodup_add.mp unique).1
+
+/-- Within Heze the BLS population falls by the number of accepted changes. -/
+theorem Run.card_blsValidatorIndices_add_changes (run : Run config checks first last)
+    (heze : .hegota ≤ first.fork) (early : last.fork < .pq) :
+    (blsValidatorIndices last.state).card + (run.stepList Step.blsChangeIndices).length =
+      (blsValidatorIndices first.state).card := by
+  rw [Finset.card_def, Finset.card_def, run.blsValidatorIndices_partition heze early,
+    Multiset.card_add, Multiset.coe_card, Nat.add_comm]
 
 end WithdrawalCredentials
 
