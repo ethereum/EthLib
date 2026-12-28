@@ -17,6 +17,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalAnch
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalCoverage
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalSigners
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestHeads
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestUnslashed
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.IncludedVotes
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Indicators
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginDrift

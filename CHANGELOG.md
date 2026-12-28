@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an honest validator that follows the protocol is never slashed in any counted or checkpoint state of an honest node ([#7513](https://github.com/ethereum/EthLib/pull/7513)).
-  `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) show that no newly accepted block carries a slashing of an honest validator.
+- In Lean, no honest validator is marked slashed in a counted or checkpoint state of an honest node of the fork choice model ([#7513](https://github.com/ethereum/EthLib/pull/7513)).
+  `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) show that no new block an honest store accepts carries a slashing of an honest validator.
   `Execution.honestCountedStatesUnslashed` and `Execution.checkpointState_unslashed_honest` (new, same file) derive `HonestCountedStatesUnslashed` for every horizon and the same bound for checkpoint states.
+  They assume that every honest node starts from one anchor with no honest validator slashed.
+  The proposer half also assumes `HonestProposesOnce` and `UnforgedSlashingHeaders` (new, same file): an honest validator proposes at most one block in every slot, and the adversary forges no header of an honest proposer.
   They assume every honest node starts from one anchor with no honest validator slashed.
   They also assume honest validators send at most one block per slot and honest block headers cannot be forged.
 - In Lean, the bounds of a fast confirmation count hold exactly when two stake tests pass, at any head ([#7515](https://github.com/ethereum/EthLib/pull/7515)).

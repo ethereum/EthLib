@@ -8125,14 +8125,17 @@ The order comes from `ConfirmedCalls.observed_epoch_le_justified_of_finality`, a
 It assumes `RunDriftReserve` of the source and the excess, an assumption on the runs from the source.
 For every state that a run reaches from the source, with an epoch at most four after the source's and no honest validator slashed, it bounds the sum of three terms by the excess.
 A run alone could slash honest validators, since it can carry any block that honest keys could sign; `HonestCountedStatesUnslashed` gives the condition for a receiver's justified state, a held block state with empty slots processed.
-`Execution.honestCountedStatesUnslashed` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) derives `HonestCountedStatesUnslashed` for every horizon.
-It assumes one anchor with no honest validator slashed, at most one block per slot per honest validator, and unforgeable honest block headers.
-`Execution.checkpointState_unslashed_honest` (same file) gives the same bound for every checkpoint state of an honest node, from `Execution.no_proposerSlashing_of_honest_onBlock` and `Execution.no_attesterSlashing_of_honest_onBlock`.
 The first is three times the fall of the unslashed active stake of any set of honest validators.
 The second is the rise of the active stake, summed position by position over the later state's registry.
 The third is the rise of the proposer score.
 A window weighs at most its source weight plus that rise, whether it covers a whole epoch or reads its committees, and the two honest sets of the margin fall by at most the fall of their union.
 The falls count honest validators only, since Byzantine validators can slash themselves and drop any amount of stake in one epoch.
+`Execution.honestCountedStatesUnslashed` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) derives `HonestCountedStatesUnslashed` for every horizon, and `Execution.checkpointState_unslashed_honest` gives the same bound for every checkpoint state of an honest node.
+Both rest on `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock`, and assume one anchor with no honest validator slashed.
+The attester half needs nothing more: the model reads the votes of an attester slashing as statements of their validators, and honest validators never sign two slashable votes.
+The model signs no block, so the proposer half takes two assumptions on the run.
+`HonestProposesOnce` says that an honest validator proposes at most one block in every slot.
+`UnforgedSlashingHeaders` says that each header naming an honest validator, in a proposer slashing of a new block that an honest store accepts, is the header of a block that validator sent; it stands in for the signature of the proposer, as `UnforgedProposals` does.
 Before Gloas, `runDriftReserve_of_guard` derives `RunDriftReserve` from the direct-safety guard at the source, apart from one assumption described below.
 `runDriftReserve_of_within` in the same file splits it into two assumptions on the same runs.
 `RunFallWithin` bounds the falls of the unslashed active balances of any set of honest validators, each counted alone.
