@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, callers can prove which key the native checks use after a successful EIP-8141 set-key operation ([#7519](https://github.com/ethereum/EthLib/pull/7519)).
+  `Execution.Transactions.checkAccountKey_of_storeKey` (new, `Execution/Proofs/Transactions/FrameKey.lean`) recovers the verifier and all 32 to 64 key bytes from the written slots.
+  `Execution.Transactions.senderKeyCheck_of_executeSetKey` (new, same file) gives the result for any query on the returned state.
+  On first installation the default indicator must hash differently from empty code.
+  With enough gas the check tests the new key against the query's claims.
+  With less gas it halts.
 - In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions ([#7517](https://github.com/ethereum/EthLib/pull/7517)).
   For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
   `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes and the caller and the returned child together hold at least 700,100 execution gas.
@@ -75,13 +81,6 @@ Not yet released.
   These proofs cover paid calls to the installed Hegotá contracts with one gas counter.
   `Evm.output_size_lt_of_runFrame` (new, `Execution/Proofs/Evm/Call/OutputSize.lean`) shows that a run of a frame keeps its output length below `2^256`.
   `Evm.processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that from Paris a static message returns the logs it started with, when its frame cannot approve payment from Hegotá.
-
-- In Lean on the PQ branch, callers can prove which key the native checks use after a successful EIP-8141 set-key operation.
-  `checkAccountKey_of_storeKey` (new, `Execution/Proofs/Transactions/FrameKey.lean`) recovers the verifier and all 32 to 64 key bytes from the written slots.
-  `senderKeyCheck_of_executeSetKey` (new, same file) gives the result for any query on the returned state.
-  On first installation the default indicator must hash differently from empty code.
-  With enough gas the check tests the new key against the query's claims.
-  With less gas it halts.
 
 - In Lean on the PQ branch, a keyed account whose stored key names the leanSPHINCS verifier passes `VERIFY` only with a proof over the full 40-byte signature hash of EIP-8141 ([#7149](https://github.com/ethereum/EthLib/pull/7149)).
   `Execution.Transactions.checkFrameInclusion_keyedVerify_leanSphincs` (new, `Execution/Proofs/Transactions/LeanSphincsApproval.lean`) proves it for an included and processed transaction, with the key read from the account's storage after the earlier frames.

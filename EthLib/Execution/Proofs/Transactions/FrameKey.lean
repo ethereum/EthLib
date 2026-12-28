@@ -612,6 +612,12 @@ private theorem getElem_keyWord (data : ByteArray) (offset i : Nat) (hi : i < 32
   rw [keyWord, U256.toBeBytes_fromBeBytes, Vector.getElem_ofFn]
   rfl
 
+/-- The verifier and the length byte fill the first 21 bytes of the packed key. -/
+private theorem size_keyHeader (verifier : Address) (size : Nat) :
+    (bytesOfVector verifier ++ ByteArray.mk #[size.toUInt8]).size = 21 := by
+  rw [ByteArray.size_append, size_bytesOfVector]
+  rfl
+
 /-- The slice after the header recovers the key from the two or three words that contain it. -/
 private theorem extract_keyWords (verifier : Address) (key : ByteArray) (hi : key.size ≤ 64) :
     let data := bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8] ++ key
@@ -641,11 +647,8 @@ private theorem extract_keyWords (verifier : Address) (key : ByteArray) (hi : ke
         all_goals rw [read _ _ (by omega)]; congr 1; omega
     rw [bytes]
     -- The 20-byte verifier and length byte precede the key.
-    have header : (bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8]).size = 21 := by
-      rw [ByteArray.size_append, size_bytesOfVector]
-      rfl
     unfold data
-    rw [byteAtOrZero_append, header, ite_eq_right (by omega),
+    rw [byteAtOrZero_append, size_keyHeader, ite_eq_right (by omega),
       Nat.add_sub_cancel_left]
   · exact (byteAtOrZero_of_size_le (by omega)).symm
 
@@ -688,9 +691,7 @@ theorem checkAccountKey_of_storeKey
     simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_two,
       Ne.symm keySlot_add_one_ne_add_two, long, and_self, ↓reduceIte, data]
   -- The first word recovers the verifier and the length without truncation.
-  have header : (bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8]).size = 21 := by
-    rw [ByteArray.size_append, size_bytesOfVector]
-    rfl
+  have header := size_keyHeader verifier key.size
   have address : (Vector.ofFn fun i : Fin 20 => (keyWord data 0).toBeBytes[i.val]) = verifier := by
     apply Vector.ext
     intro i bound
