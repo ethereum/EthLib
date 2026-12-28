@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Dencun, the blob fees burned along a run of blocks bound the excess blob gas of each block, whatever the number of blocks ([#7530](https://github.com/ethereum/EthLib/pull/7530)).
+  `stateTransition_supply_add_blobFee_le` (new, `Execution/Proofs/Blocks/Supply.lean`) shows that the supply pays for the blob fee of a block, and `supply_add_blobBurn_le_of_run` (new, `Execution/Proofs/Blocks/BlobBurnBound.lean`) adds this up along a run.
+  `BlobScheduleStep` (new, same file) states when the blob schedule of a block can follow that of its parent.
+  `blobScheduleStep_blobSchedule` (new, same file) shows it for the schedules of the forks.
+  `excessBlobGas_le_of_blobBurn` (new, same file) bounds the excess by `45.02 * F` plus the past blob fees divided by 100 ETH, for `F` the update fraction.
+  `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
+  `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
+
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.
