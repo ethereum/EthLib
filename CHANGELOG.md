@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a gossipsub peer gets IWANTs, asked IDs and IWANT answers only within the limits of the router, over any run of the router between two heartbeats ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean, a gossipsub peer gets IWANTs, asked IDs and IWANT answers only within the limits of the router, over any run of the router between two heartbeats ([#7507](https://github.com/ethereum/EthLib/pull/7507)).
   `steps_gossip_budget` (new, `Networking/Proofs/Gossip/Steps.lean`) bounds the three totals by what the peer has left of each limit.
   `steps_answers_budget` (new, same file) keeps the limit of answers with one message across heartbeats, while its ID counts as seen.
   It also shows that, once the message has left the message cache, no answer with a message of that ID comes in that time.
