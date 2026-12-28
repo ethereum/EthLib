@@ -1912,6 +1912,13 @@ Not yet released.
   `toRecordedRoot_le_of_contains`, `toRecordedRoot_conflicting_postForkRoots`, `toRecordedRoot_conflicting_finalized`, `checkpointWeights_epoch_lt_of_split` and `exists_forkedSets_of_split` (new) discharge parts of the premises of the forked accountable safety theorem.
   `header_binding` (`Consensus/Proofs/DirectSafety/Hashes.lean`) is now public.
 
+- In Lean, `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) covers an honest voter who votes again in a later epoch before the proposal ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  Each later voter and the proposer must be up to date with the block in the slot after the first votes.
+  In each store the selected active, unslashed stake must cover the empty node's weight including any boost, if that node is viable.
+  The head must go through the block, with its full node viable and no intervening child.
+  The later votes still support the full node and the honest proposer extends the payload.
+  The theorem without later duties keeps its statement.
+
 - In Lean, `ProposalAt.extendsPayload_of_skipped_slots` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) proves when an honest proposer extends a timely, available payload after one or more skipped slots ([#6515](https://github.com/ethereum/EthLib/issues/6515)).
   The proposer must be up to date with the block in the slot after the first skipped slot.
   The selected voters of the first skipped slot must have no committee duty in a later epoch before the proposal.

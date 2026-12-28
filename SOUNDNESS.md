@@ -15891,6 +15891,27 @@ The proposal names the block at slot 100 as its parent and builds on the block h
 This result still assumes the ancestry of the pending node and the votes of the payload committee in the voters' stores.
 For one skipped slot, the proposal itself supplies the up-to-date event (`ProposalAt.extendsPayload_of_skipped_slot`).
 
+`ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) allows the selected voters to vote again in later epochs before the proposal.
+The conditions on the first votes and the proposer stay the same except for the restriction on later duties.
+Consider each earlier event at which a selected voter may sign such a later vote.
+The voter must have been up to date with the block in the slot after the first skipped slot, by that event.
+At the event it holds neither the anchor's parent nor a child of the block.
+Its head goes through the pending node, the full node is viable, and the same selected voters are active and unslashed in its justified state.
+Their stake there must cover the weight of the empty node, including any boost, if that node is viable.
+
+For example, with eight slots per epoch, a validator can vote in both slots 15 and 16 for a block at slot 14.
+At slot 15 the two payload committee majorities give the first vote index 1.
+At slot 16 the voter counts the delivered votes from slot 15, and the full node wins even on a weight tie.
+The voter therefore signs index 1 again.
+Suppose the vote from slot 16 passes the committee check and the proposer reads its target checkpoint on the block.
+By the proposal at slot 17, that vote has replaced the vote from slot 15 and still supports the full node.
+The proposal names the block at slot 14 and extends its payload.
+
+In general, the latest vote carries the first vote's data or comes from a later duty at a strictly earlier event than the read (`VoteAt.latest_after_receipt`, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`).
+Induction on those signing events gives support for the full node even after several replacements.
+The result does not force the head through the block.
+A viable empty node heavier than the full node wins before the status tiebreaker applies.
+
 `ProposalAt.payload_included_of_next_slot_votes` (`Consensus/Proofs/ForkChoice/BuilderRevealNextSlot.lean`) covers a dishonest or missing proposal in the slot after the block.
 For example, take a block at slot 100 with a timely payload, honest votes at the deadline of slot 101 and an honest proposal at slot 102.
 The proposer of slot 101 may build on the block without its payload, send two blocks or send none.
@@ -15998,7 +16019,6 @@ No theorem states these remaining cases of reveal safety:
 - A dishonest or missing proposal in the next slot without assumed heads through the block or through an ancestor of it.
   `isAncestor_on_honest_heads_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs no assumed heads when the base of each store is its justified block, with a stake lead over the conflicts below that block.
   No theorem combines it with this case.
-- Several skipped slots after the block when a selected voter has a duty in a later epoch before the proposal.
 - Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
   `ProposalAt.payload_included_of_committees` covers only the proposal two slots after the block, and assumes heads through the block or an ancestor of it.

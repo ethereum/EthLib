@@ -249,52 +249,18 @@ theorem VoteAt.latestNode_at_proposal {anchor : Store preset fork}
       -- If the vote supports a node, the proposer counts that node for this validator.
       ∀ node, ((e.world n).state v).getSupportedNode (LatestMessage.ofAttestation a) = .ok node →
         ((e.world n).state v).latestNode w = some node.toModel := by
-  -- The deadline leaves time for the vote to arrive before the following slot starts.
-  have clock := mapError_ok_iff.mp current
-  rw [e.genesisTimeMs_eq_of_honest start honest proposal.genesis honest j] at clock
-  obtain ⟨_, beginOk, began⟩ := slotStart_le_of_slotAtTime clock (UInt64.le_refl _)
-  obtain ⟨_, _, prevOk, dueOk, -⟩ := id deadline
-  have inside := fits.due_lt_slot receiptOk prevOk beginOk dueOk
-  have late := (fits.before_boundary receiptOk prevOk beginOk deadline).le.trans
-    (began.trans ready.1.le)
-  have slots := Store.slotDuration_pos current
-  obtain ⟨dataSlot, dataEpoch, -⟩ :=
-    vote.data_head anchored anchorSlot start hwJ deadline dueOk inside
-  -- The proposer cannot have evidence of an honest voter's equivocation.
-  have empty := Store.getForkchoiceStore_equivocatingIndices anchored
-  have counted (l : ℕ) : w ∉ ((e.world l).state v).equivocatingIndices := fun mem =>
-    e.equivocatingIndices_honest slots (fun u hu x hx => by simp [start u hu, empty] at hx)
-      l honest w mem hwJ
-  -- Once the proposer records the vote, the rank of the latest vote can only increase or stay.
-  rcases vote.recorded_at_next_slot (last := time) sync anchored start hwJ honest committees
-      dataSlot receiptOk current late ready (counted j) later
-      ((e.monotone_time later).trans proposal.atTime.le) held notFuture checkpoint with
-    ⟨m, read, rank⟩ | collision
-  swap
-  · exact (agree collision).elim
-  -- The latest vote was signed for an assigned slot strictly before the proposal.
-  obtain ⟨b, msg, seen, rfl, signedBy, origin⟩ :=
-    e.exists_signed_origin_of_latestMessages anchored start honest read
-  obtain ⟨_, _, _, assigned, -⟩ :=
-    e.exists_maySign_of_signed (e.view_subset_sent n v seen) signedBy hwJ
-  obtain ⟨_, curr, past⟩ := origin.past
-  rw [proposal.currentSlot, Except.ok.injEq] at curr
-  subst curr
-  rw [LatestMessage.ofAttestation_rank_of_gloas gloas,
-    LatestMessage.ofAttestation_rank_of_gloas gloas, dataSlot] at rank
-  -- A replacement would require a duty in a later epoch.
-  have latest : ((e.world n).state v).latestMessages[w]? =
-      some (LatestMessage.ofAttestation a) := by
-    rw [read, Option.some.injEq]
-    by_contra other
-    have strict := e.duty_epoch_lt_of_ne slots anchored start honest hwJ vote dataEpoch
-      seen signedBy read rank le_rfl read other
-    rw [dataEpoch, getLatestMessageEpoch_of_gloas gloas] at strict
-    change computeEpochAtSlot preset slot < computeEpochAtSlot preset b.data.slot at strict
-    rw [free _ strict past] at assigned
+  obtain ⟨dataSlot, counted, b, read, -, past, same | ⟨strict, _, _, _, assigned, -⟩⟩ :=
+    vote.latest_after_receipt anchored start anchorSlot honest proposal.currentSlot
+      proposal.atTime.le gloas receiptOk later current ready sync fits agree deadline hwJ
+      committees held notFuture checkpoint
+  · have eq : LatestMessage.ofAttestation b = LatestMessage.ofAttestation a := by
+      unfold LatestMessage.ofAttestation
+      rw [same]
+    rw [eq] at read
+    refine ⟨dataSlot, fun node supported => ?_⟩
+    simp [Store.latestNode, counted, read, supported, Except.toOption]
+  · rw [free _ strict past] at assigned
     contradiction
-  refine ⟨dataSlot, fun node supported => ?_⟩
-  simp [Store.latestNode, counted n, latest, supported, Except.toOption]
 
 /-- A counted honest vote from after a slot supports a root on all earlier honest heads. -/
 theorem latestNode_of_later_slot {anchor : Store preset fork}
@@ -1307,6 +1273,181 @@ variable {anchor : Store preset fork}
 include anchored start anchorSlot honest proposal unknown succ tree fullIn through sync fits agree
   deadline votes stateOk active margin
 
+/-- After skipped slots enough honest stake keeps the payload even if backers vote again. -/
+theorem ProposalAt.extendsPayload_of_skipped_slots_with_revotes
+    -- The slot after the first skipped slot is `receipt`.
+    {receipt : Slot} (receiptOk : Uint64.addChecked skip 1 = .ok receipt)
+    -- Event `j` is no later than the proposal.
+    {j : ℕ} (later : j ≤ n)
+    -- The proposer is in the slot after the vote at that event.
+    (current : ((e.world j).state v).getCurrentSlot config = .ok receipt)
+    -- Its store is up to date.
+    (ready : UpToDate config checks sources (e.world j).time ((e.world j).view v)
+      ((e.world j).state v))
+    -- The proposer already holds the block at that event.
+    (delivered : ((e.world j).state v).blocks[root]? = some block)
+    -- The proposer holds no child of the block in any intervening slot.
+    (noChild : ∀ (r : Root) (b : BeaconBlock preset fork),
+      ((e.world n).state v).blocks[r]? = some b → b.parentRoot = root → b.slot < next →
+        b.slot ≤ block.slot)
+    -- Consider each later duty that allows a selected voter to sign before the proposal.
+    (revotes : ∀ k < n, ∀ w ∈ backers, ∀ data : AttestationData,
+      MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs w
+        (e.world k).time ((e.world k).view w) ((e.world k).state w) data →
+      computeEpochAtSlot preset skip < computeEpochAtSlot preset data.slot → data.slot < next →
+      let s := (e.world k).state w
+      -- By then the voter was up to date with the block at some event in the receipt slot.
+      (∃ j ≤ k, ((e.world j).state w).getCurrentSlot config = .ok receipt ∧
+        UpToDate config checks sources (e.world j).time ((e.world j).view w)
+          ((e.world j).state w) ∧ ((e.world j).state w).blocks[root]? = some block) ∧
+      -- At signing it knows neither the anchor's parent nor a child of the block.
+      s.blocks[anchorBlock.parentRoot]? = none ∧
+      (∀ (r : Root) (b : BeaconBlock preset fork), s.blocks[r]? = some b → b.parentRoot ≠ root) ∧
+      -- Its head goes through the pending node of the block.
+      (∀ h, s.getHead config = .ok h → s.isAncestor h { root } = .ok true) ∧
+      -- The full node is viable.
+      ∃ ns st, s.getFilteredNodeTree config = .ok ns ∧ { root, payloadStatus := .full } ∈ ns ∧
+        -- The backers are active and unslashed in this store's justified state.
+        s.checkpointState s.justifiedCheckpoint = .ok st ∧
+        backers.image UInt64.toNat ⊆ Store.voters st ∧
+        -- Their stake covers the empty weight in this store, including any boost.
+        ({ root, payloadStatus := .empty } ∈ ns →
+          ∀ lower : s.ParentsBelow,
+            weight (Store.voters st).insertNone
+              (boostStake (balanceAt st) (s.boostScoreOfGloas config gloas))
+              ((Store.nodeView lower ns).withBoost (s.boostedNode config gloas))
+              (some root, some false) ≤ stake (balanceAt st) (backers.image UInt64.toNat))) :
+    -- Every such duty names the original block and signals its payload.
+    (∀ k < n, ∀ w ∈ backers, ∀ data : AttestationData,
+      MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs w
+        (e.world k).time ((e.world k).view w) ((e.world k).state w) data →
+      computeEpochAtSlot preset skip < computeEpochAtSlot preset data.slot → data.slot < next →
+      data.beaconBlockRoot = root ∧ data.index = 1) ∧
+    -- At proposal time each selected voter's latest vote supports the full node.
+    (∀ w ∈ backers, ((e.world n).state v).latestNode w = some (some root, some true)) ∧
+      -- The proposal names the block as its parent.
+      signed.message.parentRoot = root ∧
+        -- The proposed bid builds on the block hash of the parent bid.
+        (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (block.body.signedExecutionPayloadBid gloas).message.blockHash := by
+  classical
+  have found := e.blocks_of_le later delivered
+  have reach := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) n
+  have lower := reach.parentsBelow anchorSlot unknown
+  have byProposal := e.currentSlot_le_of_time_le start honest honest (e.monotone_time later)
+    (by rw [proposal.atTime]; exact proposal.upToDate) current proposal.currentSlot
+  have first := (Uint64.addChecked_ok_iff.mp succ).2
+  have second := (Uint64.addChecked_ok_iff.mp receiptOk).2
+  simp only [UInt64.toNat_one] at first second
+  have gap := UInt64.ne_of_lt (UInt64.lt_of_lt_of_le
+    (show skip < receipt from UInt64.lt_iff_toNat_lt.mpr (by omega)) byProposal)
+  -- The first deadline is inside its slot, as is every later deadline with the same offset.
+  obtain ⟨_, proposalOk, -⟩ := proposal.atStart
+  obtain ⟨_, beginOk, -, -⟩ := exists_timeAtSlotMs_of_le byProposal proposalOk
+  obtain ⟨_, _, prevOk, dueOk, -⟩ := id deadline
+  have inside := fits.due_lt_slot receiptOk prevOk beginOk dueOk
+  have earlier : block.slot < skip := UInt64.lt_iff_toNat_lt.mpr (by omega)
+  let signals (k : ℕ) : Prop := ∀ w ∈ backers, ∀ data : AttestationData,
+      MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs w
+        (e.world k).time ((e.world k).view w) ((e.world k).state w) data →
+      computeEpochAtSlot preset skip < computeEpochAtSlot preset data.slot → data.slot < next →
+      data.beaconBlockRoot = root ∧ data.index = 1
+  -- For a receiver at event m, only signing events strictly before m can supply a replacement.
+  have support (m : ℕ) (bound : m ≤ n) (u : ValidatorIndex) (hu : u ∈ J)
+      {slot : Slot} (now : ((e.world m).state u).getCurrentSlot config = .ok slot)
+      (limit : slot ≤ next) {j : ℕ} (after : j ≤ m)
+      (clock : ((e.world j).state u).getCurrentSlot config = .ok receipt)
+      (fixed : UpToDate config checks sources (e.world j).time ((e.world j).view u)
+        ((e.world j).state u))
+      (received : ((e.world j).state u).blocks[root]? = some block)
+      (prior : ∀ k < m, signals k) (w) (hw : w ∈ backers) :
+      ((e.world m).state u).latestNode w = some (some root, some true) := by
+    obtain ⟨hwJ, c, k, a, i, vote, committees, checkpoint, absent, held, missed, above, ns,
+      tv, av, filtered, viable, times, timely, data, available⟩ := votes w hw
+    -- With no child in the skipped slot, the duty vote names the block with index 1.
+    obtain ⟨h, -, voted, -, cases⟩ := vote.head_full_of_timely anchored start anchorSlot hwJ
+      deadline dueOk inside absent held succ times timely data available filtered viable above
+    obtain ⟨rfl, index⟩ := cases.resolve_right (by
+      rintro ⟨child, childFound, atGap, parentEq, -⟩
+      exact missed _ _ childFound parentEq atGap)
+    change a.data.beaconBlockRoot = root at voted
+    -- At receipt the receiver agrees with the proposer along the target checkpoint walk.
+    have bounded := (e.monotone_time bound).trans proposal.atTime.le
+    have same := (e.blocksAgree_or_collision time).resolve_right agree
+    obtain ⟨_, _, boundary, target, le, -⟩ := Store.isAncestor_of_getCheckpointBlock checkpoint
+    have atReceipt := e.reachable_of_start (start u hu ▸ Store.Reachable.anchor anchored) j
+    have targetRead := Store.getCheckpointBlock_of_same_blocks atReceipt
+      (same v honest u hu n j proposal.atTime.le ((e.monotone_time after).trans bounded))
+      boundary (UInt64.le_trans (reach.anchorSlot_le anchorSlot target) le)
+      ⟨block, received⟩ checkpoint
+    obtain ⟨-, counted, b, read, floor, past, origin⟩ :=
+      vote.latest_after_receipt anchored start anchorSlot hu now bounded gloas receiptOk after
+        clock fixed sync fits agree deadline hwJ committees (voted ▸ received)
+        (UInt64.le_of_lt earlier) (by rwa [voted])
+    -- The latest vote carries either the first data or the data of an earlier signing event.
+    have fields : b.data.beaconBlockRoot = root ∧ b.data.index = 1 := by
+      rcases origin with eq | ⟨strict, l, before, duty⟩
+      · rw [eq]
+        exact ⟨voted, index⟩
+      exact prior l before w hw b.data duty strict (UInt64.lt_of_lt_of_le past limit)
+    -- Both votes are later than the block, so index 1 supports its full node.
+    have known : ((e.world m).state u).blocks[b.data.beaconBlockRoot]? = some block := by
+      rw [fields.1]
+      exact e.blocks_of_le after received
+    have supported := Store.getSupportedNode_of_lt_slot (message := LatestMessage.ofAttestation b)
+      gloas known (UInt64.lt_of_lt_of_le earlier floor)
+    have present : (LatestMessage.ofAttestation b).payloadPresent gloas = true := by
+      simp [LatestMessage.ofAttestation, fields.2]
+    simp [Store.latestNode, counted, read, supported, Except.toOption, present,
+      ForkChoiceNode.toModel, PayloadStatus.toStatus,
+      show (LatestMessage.ofAttestation b).root = root from fields.1]
+  -- Induct on the signing event, since a replacement can itself depend on earlier replacements.
+  suffices repeated : ∀ k < n, signals k by
+    have finalVotes := support n le_rfl v honest proposal.currentSlot (UInt64.le_refl next)
+      later current ready delivered repeated
+    refine ⟨repeated, finalVotes, proposal.extendsPayload_of_full found lower noChild ?_⟩
+    intro head headOk
+    exact Store.isAncestor_full_getHead_of_backers lower gloas found succ proposal.currentSlot
+      gap stateOk tree fullIn active finalVotes (fun empty => margin empty lower) headOk
+      (through head headOk)
+  intro k
+  induction k using Nat.strong_induction_on with
+  | ind k ih =>
+    intro before w hw data duty strict past
+    obtain ⟨⟨j, after, clock, fixed, received⟩, absent, missed, above, ns, st, filtered, viable,
+      justified, counted, covers⟩ := revotes k before w hw data duty strict past
+    obtain ⟨_, _, due, genesis, updated, honestData, -⟩ := duty
+    have now := getCurrentSlot_of_attestationDeadline genesis updated.1 due dueOk inside
+    have hwJ := (votes w hw).1
+    have here := e.reachable_of_start (start w hwJ ▸ Store.Reachable.anchor anchored) k
+    have below := here.parentsBelow anchorSlot absent
+    have held := e.blocks_of_le after received
+    -- The selected stake supports the full node in the signing store, even on a weight tie.
+    have backing := support k before.le w hwJ now (UInt64.le_of_lt past) after clock fixed
+      received (fun l lt => ih l lt (lt.trans before))
+    obtain ⟨head, entry, _, _, headOk, known, -, -, made⟩ := honestData
+    have different : skip ≠ data.slot := fun eq => (UInt64.ne_of_lt strict)
+      (congrArg (computeEpochAtSlot preset) eq)
+    have full := Store.isAncestor_full_getHead_of_backers below gloas held succ now different
+      justified filtered viable counted backing (fun empty => covers empty below) headOk
+      (above head headOk)
+    -- The walk cannot enter the full node from a child, so it starts there.
+    obtain ⟨_, _, walk⟩ := (Store.isAncestor_full_iff gloas).mp full
+    obtain rfl : head = { root, payloadStatus := .full } := by
+      rcases (Store.getAncestor_climbs (lower := below) walk).2.1 with eq |
+        ⟨_, _, _, read, -, child, -⟩
+      · exact eq.symm
+      exact (missed _ _ read child).elim
+    obtain rfl : entry = block := Option.some.inj (known.symm.trans held)
+    -- The signing rule assigns index 1 to this older full head.
+    obtain ⟨index, -, slotEq, named, -⟩ := getAttestationData_eq_ok_iff.mp made
+    have lt : skip < data.slot := UInt64.not_le.mp fun le =>
+      not_epoch_lt_of_lt_next receiptOk (UInt64.lt_of_le_of_lt le
+        (UInt64.lt_iff_toNat_lt.mpr (by omega))) strict
+    rw [← slotEq, attestationDataIndex_of_glamsterdam_of_ne gloas
+      (UInt64.ne_of_lt (UInt64.lt_trans earlier lt))] at index
+    exact ⟨named, (Except.ok.inj index).symm⟩
+
 /-- Enough votes from the first skipped slot make the proposer extend the payload. -/
 theorem ProposalAt.extendsPayload_of_skipped_slots
     -- The slot after the first skipped slot is `receipt`.
@@ -1334,69 +1475,12 @@ theorem ProposalAt.extendsPayload_of_skipped_slots
         -- The proposed bid builds on the block hash of the parent bid.
         (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
           (block.body.signedExecutionPayloadBid gloas).message.blockHash := by
-  classical
-  have found := e.blocks_of_le later delivered
-  have reach := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) n
-  have lower := reach.parentsBelow anchorSlot unknown
-  have byProposal := e.currentSlot_le_of_time_le start honest honest (e.monotone_time later)
-    (by rw [proposal.atTime]; exact proposal.upToDate) current proposal.currentSlot
-  have first := (Uint64.addChecked_ok_iff.mp succ).2
-  have second := (Uint64.addChecked_ok_iff.mp receiptOk).2
-  simp only [UInt64.toNat_one] at first second
-  have gap := UInt64.ne_of_lt (UInt64.lt_of_lt_of_le
-    (show skip < receipt from UInt64.lt_iff_toNat_lt.mpr (by omega)) byProposal)
-  have support (w) (hw : w ∈ backers) :
-      ((e.world n).state v).latestNode w = some (some root, some true) := by
-    obtain ⟨hwJ, c, k, a, i, vote, committees, checkpoint, absent, held, missed, above, ns,
-      tv, av, filtered, viable, times, timely, data, available⟩ := votes w hw
-    -- The receipt slot starts no later than the proposal.
-    obtain ⟨_, proposalOk, -⟩ := proposal.atStart
-    obtain ⟨_, beginOk, -, -⟩ := exists_timeAtSlotMs_of_le byProposal proposalOk
-    obtain ⟨_, _, prevOk, dueOk, -⟩ := id deadline
-    have inside := fits.due_lt_slot receiptOk prevOk beginOk dueOk
-    -- With no child in the skipped slot, the duty vote names the block with index 1.
-    obtain ⟨h, -, voted, -, cases⟩ := vote.head_full_of_timely anchored start anchorSlot hwJ
-      deadline dueOk inside absent held succ times timely data available filtered viable above
-    obtain ⟨rfl, index⟩ := cases.resolve_right (by
-      rintro ⟨child, childFound, atGap, parentEq, -⟩
-      exact missed _ _ childFound parentEq atGap)
-    change a.data.beaconBlockRoot = root at voted
-    have earlier : block.slot < skip := UInt64.lt_iff_toNat_lt.mpr (by omega)
-    have known : ((e.world n).state v).blocks[a.data.beaconBlockRoot]? = some block := voted ▸ found
-    -- The proposer already held the block at receipt, so it read the same target then.
-    obtain ⟨_, _, boundary, target, le, -⟩ := Store.isAncestor_of_getCheckpointBlock checkpoint
-    have atReceipt := e.reachable_of_start (start v honest ▸ Store.Reachable.anchor anchored) j
-    have targetRead := Store.getCheckpointBlock_of_same_blocks atReceipt
-      (fun _ _ _ left right => Option.some.inj (left.symm.trans (e.blocks_of_le later right)))
-      boundary (UInt64.le_trans (reach.anchorSlot_le anchorSlot target) le)
-      ⟨block, delivered⟩ checkpoint
-    obtain ⟨dataSlot, latest⟩ := vote.latestNode_at_proposal anchored start anchorSlot honest
-      proposal gloas receiptOk later current ready sync fits agree deadline hwJ committees
-      (free w hw) (voted ▸ delivered) (UInt64.le_of_lt earlier) (by rwa [voted])
-    -- The block predates the vote, so index 1 contributes its weight to the full node.
-    have supported := Store.getSupportedNode_of_lt_slot (message := LatestMessage.ofAttestation a)
-      gloas known (by change block.slot < a.data.slot; rwa [dataSlot])
-    have present : (LatestMessage.ofAttestation a).payloadPresent gloas = true := by
-      simp [LatestMessage.ofAttestation, index]
-    rw [latest _ supported]
-    simp [present, ForkChoiceNode.toModel, PayloadStatus.toStatus,
-      show (LatestMessage.ofAttestation a).root = root from voted]
-  refine ⟨support, proposal.extendsPayload_of_full found lower noChild ?_⟩
-  intro head headOk
-  -- At the proposal the two nodes have their ordinary weights, and full wins a tie.
-  refine Store.isAncestor_full_getHead_of_empty_weight_le lower gloas found succ
-    proposal.currentSlot gap stateOk tree fullIn ?_ headOk (through head headOk)
-  intro emptyIn
-  refine (margin emptyIn lower).trans ?_
-  rw [weight_withBoost]
-  refine Nat.le_trans ?_ (Nat.le_add_right _ _)
-  apply stake_mono
-  intro j member
-  refine Finset.mem_filter.mpr ⟨active member, (some root, some true), ?_, .refl _⟩
-  show ((e.world n).state v).latestNode j.toUInt64 = _
-  obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp member
-  rw [show w.toNat.toUInt64 = w from UInt64.ofNat_toNat]
-  exact support w hw
+  refine (proposal.extendsPayload_of_skipped_slots_with_revotes anchored start anchorSlot honest
+    unknown succ tree fullIn through sync fits agree deadline votes stateOk active margin receiptOk
+    later current ready delivered noChild ?_).2
+  rintro k _ w hw data ⟨_, assigned, -⟩ strict past
+  rw [free w hw _ strict past] at assigned
+  contradiction
 
 include found nextOk skipped in
 /-- After one skipped slot, enough honest votes for a full node make the proposer extend it. -/

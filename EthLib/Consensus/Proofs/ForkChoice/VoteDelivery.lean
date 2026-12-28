@@ -1457,6 +1457,104 @@ theorem VoteAt.slot_le_of_latest_rank
     (UInt64.le_of_eq dataSlot.symm)
   rwa [sameData] at floor
 
+/-- After receipt the latest vote carries the same data or comes from a later duty. -/
+theorem VoteAt.latest_after_receipt {anchor : Store preset fork}
+    -- The anchor state and block give the anchor store.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- All honest validators start there.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The receiver is honest.
+    {v : ValidatorIndex} (honest : v ∈ J) {slot next : Slot} {time n : ℕ}
+    -- The receiver reads its current slot at the endpoint.
+    (now : ((e.world n).state v).getCurrentSlot config = .ok next)
+    -- The endpoint is within the collision bound.
+    (bounded : (e.world n).time ≤ time)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The slot after the vote is `receipt`.
+    {receipt : Slot} (receiptOk : Uint64.addChecked slot 1 = .ok receipt)
+    -- Event `j` is no later than the endpoint.
+    {j : ℕ} (later : j ≤ n)
+    -- The receiver is in the slot after the vote at that event.
+    (current : ((e.world j).state v).getCurrentSlot config = .ok receipt)
+    -- Its store is up to date.
+    (ready : UpToDate config checks sources (e.world j).time ((e.world j).view v)
+      ((e.world j).state v))
+    -- The execution is synchronous with delay Δ.
+    {Δ : ℕ} (sync : e.Synchronous Δ)
+    -- The delay fits between the attestation deadline and the next slot.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Honest stores have no block collision through the endpoint time.
+    (agree : ¬ HonestCollision (e := e) time)
+    -- The duty slot has this attestation deadline.
+    {d : ℕ} (deadline : IsAttestationDeadline fork config genesisTimeMs slot d)
+    -- The voter is honest.
+    {w : ValidatorIndex} (hwJ : w ∈ J) {c : CommitteeIndex} {k : ℕ}
+    {a : Attestation preset fork} {i : IndexedAttestation preset fork}
+    -- The voter sends this attestation at that deadline.
+    (vote : VoteAt e w slot c d k a i)
+    -- The vote passes the committee check in its target state.
+    (committees : VoteCommittees (config := config) (checks := checks) ((e.world k).state w) a)
+    {block : BeaconBlock preset fork}
+    -- The receiver holds the voted block at receipt.
+    (held : ((e.world j).state v).blocks[a.data.beaconBlockRoot]? = some block)
+    -- The voted block is no later than the duty slot.
+    (notFuture : block.slot ≤ slot)
+    -- The receiver reads the vote's target checkpoint on its block at receipt.
+    (checkpoint : ((e.world j).state v).getCheckpointBlock a.data.beaconBlockRoot
+      a.data.target.epoch = .ok a.data.target.root) :
+    -- The attestation names the duty slot.
+    a.data.slot = slot ∧
+      -- The receiver does not mark the voter as an equivocator.
+      w ∉ ((e.world n).state v).equivocatingIndices ∧
+      -- Its latest vote lies between the duty slot and the current slot, the latter excluded.
+      ∃ b : Attestation preset fork,
+        ((e.world n).state v).latestMessages[w]? = some (LatestMessage.ofAttestation b) ∧
+        slot ≤ b.data.slot ∧ b.data.slot < next ∧
+        -- It carries the duty data or comes from a later epoch at an earlier signing event.
+        (b.data = a.data ∨
+          computeEpochAtSlot preset slot < computeEpochAtSlot preset b.data.slot ∧
+          ∃ l < n, MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs w
+            (e.world l).time ((e.world l).view w) ((e.world l).state w) b.data) := by
+  -- The deadline leaves time for the vote to arrive before the following slot starts.
+  have clock := mapError_ok_iff.mp current
+  rw [e.genesisTimeMs_eq_of_honest start hwJ vote.genesis honest j] at clock
+  obtain ⟨_, beginOk, began⟩ := slotStart_le_of_slotAtTime clock (UInt64.le_refl _)
+  obtain ⟨_, _, prevOk, dueOk, -⟩ := id deadline
+  have inside := fits.due_lt_slot receiptOk prevOk beginOk dueOk
+  have late := (fits.before_boundary receiptOk prevOk beginOk deadline).le.trans
+    (began.trans ready.1.le)
+  have slots := Store.slotDuration_pos current
+  obtain ⟨dataSlot, dataEpoch, -⟩ :=
+    vote.data_head anchored anchorSlot start hwJ deadline dueOk inside
+  -- The receiver cannot have evidence of an honest voter's equivocation.
+  have empty := Store.getForkchoiceStore_equivocatingIndices anchored
+  have counted (l : ℕ) : w ∉ ((e.world l).state v).equivocatingIndices := fun mem =>
+    e.equivocatingIndices_honest slots (fun u hu x hx => by simp [start u hu, empty] at hx)
+      l honest w mem hwJ
+  -- After receipt, the rank of the latest vote cannot decrease.
+  rcases vote.recorded_at_next_slot (last := time) sync anchored start hwJ honest committees
+      dataSlot receiptOk current late ready (counted j) later
+      ((e.monotone_time later).trans bounded) held notFuture checkpoint with
+    ⟨m, read, rank⟩ | collision
+  swap
+  · exact (agree collision).elim
+  obtain ⟨b, rfl, past, epoch, ⟨_, sent, signed⟩, duty⟩ :=
+    e.exists_maySign_of_latestMessages anchored start honest hwJ read now
+  rw [LatestMessage.ofAttestation_rank_of_gloas gloas,
+    LatestMessage.ofAttestation_rank_of_gloas gloas, dataSlot] at rank
+  refine ⟨dataSlot, counted n, b, read, rank, past, ?_⟩
+  -- At equal target epochs the honest voter signed the same data.
+  have le : computeEpochAtSlot preset slot ≤ computeEpochAtSlot preset b.data.slot :=
+    UInt64.le_iff_toNat_le.mpr (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp rank))
+  rcases UInt64.lt_or_eq_of_le le with lt | eq
+  · exact .inr ⟨lt, duty⟩
+  obtain ⟨sentA, signedA⟩ := vote.signed_sent anchored start hwJ
+  exact .inl (e.data_eq_of_signed_of_target_epoch slots sent sentA signed signedA hwJ
+    (by rw [epoch, dataEpoch, eq]))
+
 section LatestSigned
 
 /-! ## The latest vote of an honest duty at the next slot -/
