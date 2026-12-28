@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the sweep pays a funded, withdrawable builder at least its balance once the sweeps of a run have visited as many builders as the last registry holds ([#7484](https://github.com/ethereum/EthLib/pull/7484)).
+  Some block then records a withdrawal to the address of the builder, of at least its balance at the start of the run (`Run.builderSwept_of_round`, new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
+  The builder must have a balance and be withdrawable at the start, the builder debt invariant must hold there, and the run stays within one fork.
+  The theorem also assumes a positive payment quorum, at least two slots in an epoch, and at most `2^40` entries in each registry at the end of the run.
+  `Step.buildersVisited` (new, same file) counts the visits of a block.
+  `nextWithdrawalBuilderIndex_advanceSlot` and `nextWithdrawalBuilderIndex_processBlock` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) show that a slot keeps the start of the sweep of builders, and that from Gloas only the withdrawal step of a block moves it.
+  `isParentBlockFull_iff_of_processBlock` (new, same file) shows that the withdrawals of a block find a full parent exactly when its bid builds on that parent.
+  `getBuilderBalanceAfterWithdrawals_ok` and `getExpectedWithdrawals_builder` (`Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) are now public.
+  The second now also fixes the count of the sweep and places its withdrawals among the expected ones.
+  No existing public statement changes.
+
 - In Lean, from Gloas, a serialized full column sidecar has exactly 56 bytes plus 2048 per cell and 48 per proof ([#7482](https://github.com/ethereum/EthLib/pull/7482)).
   `size_of_serialize_dataColumnSidecar` (new, `Consensus/Proofs/DataAvailability/Column.lean`) proves that length, and `size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` (new, same file) gives it from the bid commitments of a shape-valid sidecar.
   `serialize_size_le_computeMaxDataColumnSidecarSize_iff` (new, same file) proves that such a sidecar fits `computeMaxDataColumnSidecarSize` exactly when its bid has at most `largestBlobLimit` commitments, if that largest size fits in 64 bits.

@@ -65,26 +65,30 @@ def Step.chargedWithdrawals {x y : ForkedBeaconState preset} :
     -- Before Capella, a block charges none.
     else []
 
-/-- The second state keeps the next withdrawal index, the recorded withdrawals and the bid. -/
+/-- The second state keeps the next withdrawal index, the recorded withdrawals and the bid.
+
+It also keeps the start of the next sweep of builders. -/
 private def LedgerKept (s t : BeaconState preset fork) : Prop :=
   t.nextWithdrawalIndex = s.nextWithdrawalIndex ∧
     t.payloadExpectedWithdrawals = s.payloadExpectedWithdrawals ∧
-    t.latestExecutionPayloadBid = s.latestExecutionPayloadBid
+    t.latestExecutionPayloadBid = s.latestExecutionPayloadBid ∧
+    t.nextWithdrawalBuilderIndex = s.nextWithdrawalBuilderIndex
 
 namespace LedgerKept
 
 variable {s t u : BeaconState preset fork}
 
 /-- Keeping the withdrawal fields is reflexive. -/
-private theorem refl (s : BeaconState preset fork) : LedgerKept s s := ⟨rfl, rfl, rfl⟩
+private theorem refl (s : BeaconState preset fork) : LedgerKept s s := ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Keeping the withdrawal fields is transitive. -/
 private theorem trans (one : LedgerKept s t) (two : LedgerKept t u) : LedgerKept s u :=
-  ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩
+  ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.1.trans one.2.2.1,
+    two.2.2.2.trans one.2.2.2⟩
 
 /-- A step that writes only what the registry mutators write keeps the withdrawal fields. -/
 private theorem of_writes (step : WritesRegistry s t) : LedgerKept s t :=
-  step.keeps fun _ _ => ⟨rfl, rfl, rfl⟩
+  step.keeps fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Epoch frame laws for withdrawal-field preservation. -/
 private theorem laws : EpochFrameLaws (@LedgerKept preset fork) where
@@ -95,18 +99,18 @@ private theorem laws : EpochFrameLaws (@LedgerKept preset fork) where
   decreaseBalance ok := of_writes (writesRegistry_decreaseBalance ok)
   initiateValidatorExit ok := of_writes (writesRegistry_initiateValidatorExit ok)
   addValidatorToRegistry added _ := of_writes (writesRegistry_addValidatorToRegistry added)
-  eth1DataVotes _ _ := ⟨rfl, rfl, rfl⟩
-  inactivityScores _ _ := ⟨rfl, rfl, rfl⟩
-  slashings _ _ := ⟨rfl, rfl, rfl⟩
-  randaoMixes _ _ := ⟨rfl, rfl, rfl⟩
-  historicalRoots _ _ := ⟨rfl, rfl, rfl⟩
-  historicalSummaries _ _ := ⟨rfl, rfl, rfl⟩
-  participationRecords _ := ⟨rfl, rfl, rfl⟩
-  pendingDeposits _ _ _ := ⟨rfl, rfl, rfl⟩
-  pendingConsolidations _ _ := ⟨rfl, rfl, rfl⟩
-  syncCommittees _ _ _ := ⟨rfl, rfl, rfl⟩
-  proposerLookahead _ _ := ⟨rfl, rfl, rfl⟩
-  ptcWindow _ _ := ⟨rfl, rfl, rfl⟩
+  eth1DataVotes _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  inactivityScores _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  slashings _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  randaoMixes _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  historicalRoots _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  historicalSummaries _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  participationRecords _ := ⟨rfl, rfl, rfl, rfl⟩
+  pendingDeposits _ _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  pendingConsolidations _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  syncCommittees _ _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  proposerLookahead _ _ := ⟨rfl, rfl, rfl, rfl⟩
+  ptcWindow _ _ := ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Processing an attestation keeps the withdrawal fields. -/
 private theorem attestation {x : Attestation preset fork} {p : Slot}
@@ -116,12 +120,12 @@ private theorem attestation {x : Attestation preset fork} {p : Slot}
     obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
     have last : LedgerKept run.raised run.result := by
       rw [run.result_writes]
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
     have flags : ∀ (current : Bool) (participation : EpochParticipation preset fork),
         LedgerKept s (setEpochParticipation s current participation) := by
       intro current participation
       rw [setEpochParticipation_eq]
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
     exact (flags _ _).trans ((of_writes (writesRegistry_increaseBalance run.raisedOk)).trans last)
   obtain ⟨_, _, _, _, _, recorded, _⟩ :=
     processAttestation_records (Nat.lt_of_not_le altair) ok
@@ -129,7 +133,7 @@ private theorem attestation {x : Attestation preset fork} {p : Slot}
   split at kept <;>
   · obtain ⟨_, rest⟩ := kept
     rw [← rest]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Processing the parent execution payload keeps the withdrawal fields. -/
 private theorem parent {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
@@ -145,7 +149,7 @@ private theorem parent {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody p
     foldlM_ok_rel LedgerKept refl (fun one two => one.trans two) each ok
   have first : LedgerKept s settled := by
     rw [settleParentPayment_eq settledOk]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   exact first.trans <|
     (fold (fun _ _ _ ok => of_writes (writesRegistry_processDepositRequest ok)) depositsOk).trans <|
     (fold (fun _ _ _ ok => of_writes (writesRegistry_processWithdrawalRequest ok))
@@ -154,10 +158,10 @@ private theorem parent {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody p
       consolidationsOk).trans <|
     (fold (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
-      exact ⟨rfl, rfl, rfl⟩) buildersOk).trans <|
+      exact ⟨rfl, rfl, rfl, rfl⟩) buildersOk).trans <|
     (fold (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
-      exact ⟨rfl, rfl, rfl⟩) exitsOk).trans ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩) exitsOk).trans ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Every epoch stage keeps the withdrawal fields. -/
 private theorem edge {k : EpochStage} (ok : EpochStage.action config checks k s = .ok t) :
@@ -169,26 +173,27 @@ private theorem edge {k : EpochStage} (ok : EpochStage.action config checks k s 
   cases k
   case justification =>
     rw [processJustificationAndFinalization_eq edge]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   case payments =>
     simp only [EpochStage.Edge] at edge
     split at edge
     · rw [processBuilderPendingPayments_eq edge]
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
     · exact edge ▸ refl _
   case participation =>
     simp only [EpochStage.Edge] at edge
     split at edge
     · cases edge
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
     · simp only [processParticipationRecordUpdates] at edge
       cases edge
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
   case pendingDeposits =>
     simp only [EpochStage.Edge] at edge
     split at edge
     · exact processPendingDeposits_of LedgerKept refl (fun one two => one.trans two)
-        (fun ok => of_writes (writesRegistry_applyPendingDeposit ok)) (fun _ _ _ => ⟨rfl, rfl, rfl⟩)
+        (fun ok => of_writes (writesRegistry_applyPendingDeposit ok))
+        (fun _ _ _ => ⟨rfl, rfl, rfl, rfl⟩)
         edge
     · exact edge ▸ refl _
   all_goals simp at ordinary
@@ -199,14 +204,14 @@ private theorem slot (ok : advanceSlot config checks s = .ok t) : LedgerKept s t
   have one : LedgerKept s run.cached := by
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     rw [cachedEq]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   have two : LedgerKept run.cached run.epoched := by
     obtain ⟨_, ok⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
     · exact (processEpoch_trace ok).transport LedgerKept refl (fun a b => a.trans b)
         (fun _ _ _ _ ok => edge ok)
     · rw [same]
       exact refl _
-  exact one.trans (two.trans ⟨rfl, rfl, rfl⟩)
+  exact one.trans (two.trans ⟨rfl, rfl, rfl, rfl⟩)
 
 /-- Processing block operations keeps the withdrawal fields. -/
 private theorem operations {body : BeaconBlockBody preset fork} {p : Slot}
@@ -400,6 +405,77 @@ private theorem LedgerKept.pays {s t : BeaconState preset fork} (same : LedgerKe
     (capella : .shapella ≤ fork) : ChargesIndices s t capella #[] :=
   ⟨by rw [same.1]; rfl, fun i w read => by simp at read⟩
 
+/-- Around its withdrawal step, a block keeps the withdrawal fields, except the bid after it. -/
+private theorem ledgerKept_block
+    -- The execution engine, pre-state, post-state and accepted block.
+    {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
+    {block : BeaconBlock preset fork}
+    -- The fork is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- Processing the block succeeds.
+    (ok : processBlock config checks engine s block = .ok t) :
+    -- The steps before the operations, and the execution part among them.
+    ∃ (run : StateBeforeOperationsRun config checks engine s block)
+      (exec : BlockExecutionRun config checks engine run.headed block.body
+        (Nat.le_trans (by decide) capella)),
+      -- The steps up to the header keep the fields.
+      LedgerKept s run.parented ∧ LedgerKept run.parented run.headed ∧
+      -- The steps after the withdrawals keep all but the bid.
+      t.nextWithdrawalIndex = exec.withdrawn.nextWithdrawalIndex ∧
+      t.payloadExpectedWithdrawals = exec.withdrawn.payloadExpectedWithdrawals ∧
+      t.nextWithdrawalBuilderIndex = exec.withdrawn.nextWithdrawalBuilderIndex ∧
+      -- The withdrawal step finds a full parent exactly when the bid builds on its payload.
+      ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull run.headed gloas = true ↔
+        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (s.latestExecutionPayloadBid gloas).blockHash := by
+  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) capella
+  obtain ⟨input, last, started, operated, synced, -, -, -⟩ :=
+    processBlock_parts_of (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
+      (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) ok
+  have tail : LedgerKept last t := by
+    split at synced
+    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · cases synced
+      exact .refl _
+  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain ⟨_, -, headed⟩ := processBlockHeader_eq run.headedOk
+  have header : LedgerKept run.parented run.headed := by rw [headed]; exact ⟨rfl, rfl, rfl, rfl⟩
+  have head : LedgerKept s run.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact .parent (run.parentedOk gloas)
+    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
+      exact .refl _
+  have vote : LedgerKept run.executed run.voted := by
+    obtain ⟨revealed, eq⟩ := processRandao_eq run.revealedOk
+    have one : LedgerKept run.executed run.revealed := by rw [eq]; exact ⟨rfl, rfl, rfl, rfl⟩
+    refine one.trans ?_
+    have voted := run.votedOk
+    unfold processEth1Data at voted
+    simp only at voted
+    split at voted
+    · obtain ⟨_, -, voted⟩ := bind_ok_iff.mp voted
+      split at voted
+      · rw [← Except.ok.inj voted]
+        exact ⟨rfl, rfl, rfl, rfl⟩
+      · rw [← Except.ok.inj voted]
+        exact ⟨rfl, rfl, rfl, rfl⟩
+    · cases voted
+  obtain ⟨exec, execEq⟩ := processBlockExecution_ok (run.executedOk bellatrix)
+  have rest : LedgerKept run.executed t := vote.trans ((LedgerKept.operations operated).trans tail)
+  refine ⟨run, exec, head, header, by rw [rest.1, execEq], by rw [rest.2.1, execEq],
+    by rw [rest.2.2.2, execEq], fun gloas => ?_⟩
+  have bid := (head.trans header).2.2.1
+  simp only [isParentBlockFull, beq_iff_eq, bid]
+  refine ⟨fun known => ?_, fun full => ?_⟩
+  · obtain ⟨checked, -⟩ := processExecutionPayloadBid_ok (exec.bidOk gloas)
+    have builds := (checkExecutionPayloadBid_ok_iff.mp checked).2.2.2.2.1
+    rw [(payloadInputs_processWithdrawals (exec.withdrawnOk capella)).latestBlockHash,
+      known] at builds
+    exact builds
+  · rw [headed]
+    exact (latestBlockHash_of_parentFull (run.parentedOk gloas) full :)
+
 /-- The ledger law of one accepted block, from Capella on. -/
 private theorem chargesIndices_block
     -- The execution engine, pre-state, post-state and accepted block.
@@ -421,76 +497,89 @@ private theorem chargesIndices_block
       ((block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
           (s.latestExecutionPayloadBid gloas).blockHash → ChargesIndices s t capella #[] ∧
         t.payloadExpectedWithdrawals gloas = s.payloadExpectedWithdrawals gloas) := by
-  have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) capella
-  obtain ⟨input, last, started, operated, synced, -, -, -⟩ :=
-    processBlock_parts_of (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
-      (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial) ok
-  have tail : LedgerKept last t := by
-    split at synced
-    · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact ⟨rfl, rfl, rfl⟩
-    · cases synced
-      exact .refl _
-  obtain ⟨run, rfl⟩ := started.exists_run
-  obtain ⟨_, -, headed⟩ := processBlockHeader_eq run.headedOk
-  have header : LedgerKept run.parented run.headed := by rw [headed]; exact ⟨rfl, rfl, rfl⟩
-  have head : LedgerKept s run.parented := by
-    by_cases gloas : .glamsterdam ≤ fork
-    · exact .parent (run.parentedOk gloas)
-    · rw [run.parentedBefore (Nat.lt_of_not_le gloas)]
-      exact .refl _
-  have vote : LedgerKept run.executed run.voted := by
-    obtain ⟨revealed, eq⟩ := processRandao_eq run.revealedOk
-    have one : LedgerKept run.executed run.revealed := by rw [eq]; exact ⟨rfl, rfl, rfl⟩
-    refine one.trans ?_
-    have voted := run.votedOk
-    unfold processEth1Data at voted
-    simp only at voted
-    split at voted
-    · obtain ⟨_, -, voted⟩ := bind_ok_iff.mp voted
-      split at voted
-      · rw [← Except.ok.inj voted]
-        exact ⟨rfl, rfl, rfl⟩
-      · rw [← Except.ok.inj voted]
-        exact ⟨rfl, rfl, rfl⟩
-    · cases voted
-  obtain ⟨exec, execEq⟩ := processBlockExecution_ok (run.executedOk bellatrix)
-  have after : exec.withdrawn.nextWithdrawalIndex = run.executed.nextWithdrawalIndex ∧
-      exec.withdrawn.payloadExpectedWithdrawals = run.executed.payloadExpectedWithdrawals := by
-    rw [execEq]
-    exact ⟨rfl, rfl⟩
-  have rest : LedgerKept run.executed t := vote.trans ((LedgerKept.operations operated).trans tail)
+  obtain ⟨run, exec, head, header, index, recorded', -, fullIff⟩ := ledgerKept_block capella ok
   have join {ws : Array Withdrawal} (paid : ChargesIndices run.headed exec.withdrawn capella ws) :
       ChargesIndices s t capella ws := by
     unfold ChargesIndices at paid ⊢
-    rw [rest.1, ← after.1, ← (head.trans header).1]
+    rw [index, ← (head.trans header).1]
     exact paid
   have moved := exec.withdrawnOk capella
-  have kept : exec.withdrawn.latestBlockHash = run.headed.latestBlockHash :=
-    (payloadInputs_processWithdrawals moved).latestBlockHash
   refine ⟨fun during => ?_, fun gloas => ?_⟩
   · obtain ⟨expected, found, same, applied⟩ := processWithdrawals_expected during.2 moved
     rw [same]
     exact join (chargesIndices_apply found applied).1
-  have hash : run.headed.latestBlockHash = run.parented.latestBlockHash := by rw [headed]
-  have bid := (head.trans header).2.2
   refine ⟨fun full => ?_, fun empty => ?_⟩
-  · have known : isParentBlockFull run.headed gloas = true := by
-      simp only [isParentBlockFull, beq_iff_eq]
-      rw [bid, hash]
-      exact latestBlockHash_of_parentFull (run.parentedOk gloas) full
+  · have known := (fullIff gloas).mpr full
     obtain ⟨expected, found, applied, recorded⟩ := processWithdrawals_recorded gloas known moved
-    rw [rest.2.1, ← after.2, recorded]
+    rw [recorded', recorded]
     exact join (chargesIndices_apply found applied).1
   · obtain (⟨-, same⟩ | ⟨known, -⟩) := (processWithdrawals_eq_ok_iff_of_le gloas).mp moved
     · refine ⟨join (LedgerKept.pays (by rw [same]; exact .refl _) capella), ?_⟩
-      rw [rest.2.1, ← after.2, same, (head.trans header).2.1]
-    · exfalso
-      obtain ⟨checked, -⟩ := processExecutionPayloadBid_ok (exec.bidOk gloas)
-      have builds := (checkExecutionPayloadBid_ok_iff.mp checked).2.2.2.2.1
-      simp only [isParentBlockFull, beq_iff_eq] at known
-      rw [kept, known, bid] at builds
-      exact empty builds
+      rw [recorded', same, (head.trans header).2.1]
+    · exact absurd ((fullIff gloas).mp known) empty
+
+/-- A slot keeps the start of the next sweep of builders. -/
+theorem nextWithdrawalBuilderIndex_advanceSlot {before after : BeaconState preset fork}
+    (ok : advanceSlot config checks before = .ok after) :
+    after.nextWithdrawalBuilderIndex = before.nextWithdrawalBuilderIndex :=
+  (LedgerKept.slot ok).2.2.2
+
+/-- From Gloas, only the withdrawal step of a block moves the start of the sweep of builders. -/
+theorem nextWithdrawalBuilderIndex_processBlock
+    -- The execution engine, the block, and the states before and after its steps.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {before parented headed withdrawn after : BeaconState preset fork}
+    -- The fork is Gloas or later, and the payload argument of the withdrawals.
+    {gloas : .glamsterdam ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- Processing the block succeeds.
+    (ok : processBlock config checks engine before block = .ok after)
+    -- The parent payload takes `before` to `parented`.
+    (parentedOk :
+      processParentExecutionPayload config checks before gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
+    (headedOk : processBlockHeader parented block = .ok headed)
+    -- The withdrawals take `headed` to `withdrawn`.
+    (withdrawnOk :
+      processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn) :
+    -- The start stays before the withdrawals and after them.
+    headed.nextWithdrawalBuilderIndex = before.nextWithdrawalBuilderIndex ∧
+      after.nextWithdrawalBuilderIndex = withdrawn.nextWithdrawalBuilderIndex := by
+  obtain ⟨run, exec, head, header, -, -, start, -⟩ :=
+    ledgerKept_block (Nat.le_trans (by decide) gloas) ok
+  obtain rfl := Except.ok.inj (parentedOk.symm.trans (run.parentedOk gloas))
+  obtain rfl := Except.ok.inj (headedOk.symm.trans run.headedOk)
+  -- From Gloas, the withdrawals read no payload, so both runs give the same state.
+  have irrelevant : ∀ one two : Until .glamsterdam fork (ExecutionPayload preset fork), one = two :=
+    fun _ _ => funext fun early => absurd early (Nat.not_lt.mpr gloas)
+  have other : processWithdrawals run.headed (Nat.le_trans (by decide) gloas) payload =
+      .ok exec.withdrawn := by
+    rw [irrelevant payload]
+    exact exec.withdrawnOk _
+  obtain rfl := Except.ok.inj (withdrawnOk.symm.trans other)
+  exact ⟨(head.trans header).2.2.2, start⟩
+
+/-- From Gloas, the withdrawals of a block find a full parent exactly when its bid builds on it. -/
+theorem isParentBlockFull_iff_of_processBlock
+    -- The execution engine, the block, and the states before and after its steps.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {before parented headed after : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Processing the block succeeds.
+    (ok : processBlock config checks engine before block = .ok after)
+    -- The parent payload takes `before` to `parented`.
+    (parentedOk :
+      processParentExecutionPayload config checks before gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
+    (headedOk : processBlockHeader parented block = .ok headed) :
+    -- The state after the header reads the parent as full exactly when the bid builds on it.
+    isParentBlockFull headed gloas = true ↔
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (before.latestExecutionPayloadBid gloas).blockHash := by
+  obtain ⟨run, -, -, -, -, -, -, full⟩ := ledgerKept_block (Nat.le_trans (by decide) gloas) ok
+  obtain rfl := Except.ok.inj (parentedOk.symm.trans (run.parentedOk gloas))
+  obtain rfl := Except.ok.inj (headedOk.symm.trans run.headedOk)
+  exact full gloas
 
 /-- Converting array-indexed withdrawal payment into a consecutive list range. -/
 private theorem ChargesIndices.list {s t : BeaconState preset fork} {capella : .shapella ≤ fork}
