@@ -977,7 +977,7 @@ private theorem CredentialMoves.bls_eq_of_size
   moves.bls_eq fun _ h => size ▸ Finset.mem_range.mp (Finset.mem_filter.mp h).1
 
 /-- From Heze a pending deposit keeps the BLS indices, even when it adds a validator. -/
-theorem blsValidatorIndices_applyPendingDeposit (heze : .hegota ≤ fork)
+private theorem blsValidatorIndices_applyPendingDeposit (heze : .hegota ≤ fork)
     {deposit : PendingDeposit} (ok : applyPendingDeposit config checks s deposit = .ok t) :
     blsValidatorIndices s = blsValidatorIndices t := by
   apply CredentialMoves.bls_eq (.of_applyPendingDeposit ok)
@@ -1106,7 +1106,7 @@ private theorem blsValidatorIndices_processBlock {engine : ExecutionEngine prese
 
 variable {first last : ForkedBeaconState preset}
 
-/-- At Heze each initial BLS index converts once or keeps BLS credentials throughout the run. -/
+/-- At Heze each initial BLS index converts at most once, or keeps BLS credentials at the end. -/
 theorem Run.blsValidatorIndices_partition (run : Run config checks first last)
     (heze : .hegota ≤ first.fork) (early : last.fork < .pq) :
     (blsValidatorIndices first.state).val =
@@ -1131,20 +1131,17 @@ theorem Run.blsValidatorIndices_partition (run : Run config checks first last)
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       exact congrArg (_ + ·) (blsValidatorIndices_processBlock reached early blockRun.processedOk)
 
-/-- At Heze the BLS set loses exactly the indices named by BLS-to-execution changes. -/
-theorem Run.blsValidatorIndices_iff
+/-- At Heze the final BLS indices are the initial ones that no BLS-to-execution change names. -/
+theorem Run.mem_blsValidatorIndices_last_iff
     -- A run of slots and accepted blocks.
     (run : Run config checks first last)
     -- The deposit guard applies from the start.
     (heze : .hegota ≤ first.fork)
     -- The run ends before the upgrade to PQ.
     (early : last.fork < .pq) (i : Nat) :
-    -- The final BLS indices are the initial ones that no block changed.
-    (i ∈ blsValidatorIndices last.state ↔
-      i ∈ blsValidatorIndices first.state ∧ i ∉ run.stepList Step.blsChangeIndices) ∧
-    -- The changes name exactly the missing indices.
-    (i ∈ run.stepList Step.blsChangeIndices ↔
-      i ∈ blsValidatorIndices first.state ∧ i ∉ blsValidatorIndices last.state) := by
+    -- The index keeps BLS credentials exactly when it had them and no block changed it.
+    i ∈ blsValidatorIndices last.state ↔
+      i ∈ blsValidatorIndices first.state ∧ i ∉ run.stepList Step.blsChangeIndices := by
   have partition := run.blsValidatorIndices_partition heze early
   have covers : i ∈ blsValidatorIndices first.state ↔
       i ∈ run.stepList Step.blsChangeIndices ∨ i ∈ blsValidatorIndices last.state := by
@@ -1154,9 +1151,27 @@ theorem Run.blsValidatorIndices_iff
   rw [partition] at unique
   have apart : i ∈ run.stepList Step.blsChangeIndices → i ∉ blsValidatorIndices last.state :=
     Multiset.disjoint_left.mp (Multiset.disjoint_of_nodup_add unique)
-  exact ⟨⟨fun h => ⟨covers.mpr (.inr h), fun changed => apart changed h⟩,
-    fun ⟨h, kept⟩ => (covers.mp h).resolve_left kept⟩,
-    ⟨fun h => ⟨covers.mpr (.inl h), apart h⟩, fun ⟨h, gone⟩ => (covers.mp h).resolve_right gone⟩⟩
+  exact ⟨fun h => ⟨covers.mpr (.inr h), fun changed => apart changed h⟩,
+    fun ⟨h, kept⟩ => (covers.mp h).resolve_left kept⟩
+
+/-- At Heze the BLS-to-execution changes name exactly the BLS indices that the run loses. -/
+theorem Run.mem_blsChangeIndices_iff
+    -- A run of slots and accepted blocks.
+    (run : Run config checks first last)
+    -- The deposit guard applies from the start.
+    (heze : .hegota ≤ first.fork)
+    -- The run ends before the upgrade to PQ.
+    (early : last.fork < .pq) (i : Nat) :
+    -- A block changed the index exactly when it had BLS credentials and lost them.
+    i ∈ run.stepList Step.blsChangeIndices ↔
+      i ∈ blsValidatorIndices first.state ∧ i ∉ blsValidatorIndices last.state := by
+  have covers : i ∈ blsValidatorIndices first.state ↔
+      i ∈ run.stepList Step.blsChangeIndices ∨ i ∈ blsValidatorIndices last.state := by
+    rw [← Finset.mem_val, run.blsValidatorIndices_partition heze early, Multiset.mem_add,
+      Multiset.mem_coe, Finset.mem_val]
+  rw [run.mem_blsValidatorIndices_last_iff heze early, not_and_or, not_not]
+  exact ⟨fun h => ⟨covers.mpr (.inl h), .inr h⟩,
+    fun ⟨h, gone⟩ => gone.resolve_left (not_not.mpr h)⟩
 
 /-- No two accepted BLS-to-execution changes within Heze name the same validator. -/
 theorem Run.blsChangeIndices_nodup (run : Run config checks first last)
@@ -1173,12 +1188,6 @@ theorem Run.card_blsValidatorIndices_add_changes (run : Run config checks first 
       (blsValidatorIndices first.state).card := by
   rw [Finset.card_def, Finset.card_def, run.blsValidatorIndices_partition heze early,
     Multiset.card_add, Multiset.coe_card, Nat.add_comm]
-
-/-- The number of validators with BLS withdrawal credentials cannot grow within Heze. -/
-theorem Run.card_blsValidatorIndices_le (run : Run config checks first last)
-    (heze : .hegota ≤ first.fork) (early : last.fork < .pq) :
-    (blsValidatorIndices last.state).card ≤ (blsValidatorIndices first.state).card :=
-  Nat.le.intro (run.card_blsValidatorIndices_add_changes heze early)
 
 end WithdrawalCredentials
 

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, callers can track every validator index with `0x00` withdrawal credentials through a run that stays in Heze ([#7534](https://github.com/ethereum/EthLib/pull/7534)).
+  `Run.blsValidatorIndices_partition` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) splits the initial indices between the accepted BLS-to-execution changes and the final indices, even when the registry grows.
+  `Run.mem_blsValidatorIndices_last_iff` (new, same file) shows that the final indices are exactly the initial ones that no change names.
+  `Run.mem_blsChangeIndices_iff` (new, same file) shows that the changes name exactly the lost ones.
+  `Run.blsChangeIndices_nodup` (new, same file) shows that no index converts twice, and `Run.card_blsValidatorIndices_add_changes` (new, same file) gives the exact decrease.
+  `blsValidatorIndices_processEpoch` (new, same file) shows that an epoch from Heze keeps the indices.
 - In Lean on the PQ branch, at Heze a self-built block with honest attestations passes after a parent payload with execution requests ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
   `processBlock_honestBlock_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) assumes that the parent payload and the withdrawals after it pass, and raises the budget by the parent deposit amounts.
   For each vote whose target root is that of the state, each honest member of its committee then holds the timely target flag after the sync aggregate.
@@ -57,11 +63,6 @@ Not yet released.
   `PqRegistrations.Reverted` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`) and `AppendedFrame` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) state the two outcomes of a frame under any meter, and `RolledBack` and `Appended` now use them with the same meaning.
   Both meters share `PaidCall.plain`, `PaidCall.pre`, `PaidCall.verifier_reads`, `Registration.code_size_ne_zero` and `reverted_of_revert` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`), and `appendedFrame_of_stored` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`).
   `PqRegistrations.supportedCode_validator`, `supportedCode_builder` and `Stored` are now public, and so is `hasNonceOrCode_foldlM_applyAuthorization` (`Execution/Proofs/Transactions/StateGasUsed.lean`).
-
-- In Lean on the PQ branch, callers can track every validator index with `0x00` withdrawal credentials through a run that stays in Heze.
-  `Run.blsValidatorIndices_iff` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) shows that the final indices are exactly the initial ones that no accepted BLS-to-execution change names.
-  `Run.blsChangeIndices_nodup` (new, same file) shows that no index converts twice.
-  `Run.card_blsValidatorIndices_add_changes` and `Run.card_blsValidatorIndices_le` (new, same file) give the exact decrease and the population bound even when the registry grows.
 
 - In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.

@@ -11129,8 +11129,8 @@ A possible strengthening is to carry the bound in the state, for example as a li
 
 ### BLS withdrawal credentials at Heze
 
-For a run that starts at Heze and ends before PQ, every validator index with `0x00` withdrawal credentials at the end already had them at the start.
-The count includes validators with this prefix even after they exit.
+For a run that starts at Heze and ends before PQ, the validator indices with `0x00` withdrawal credentials at the end are those at the start that no accepted BLS-to-execution change names.
+The set includes validators with this prefix even after they exit or are withdrawn.
 Under [EIP-8365](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing), a pending deposit can add a validator only with another prefix.
 A top-up keeps the credentials of the validator it credits.
 
