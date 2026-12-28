@@ -401,6 +401,26 @@ An empty account has nonce 0, no code and balance 0. -/
 def EmptyAccountsHoldNoStorage (block : BlockState) : Prop :=
   (TransactionState.ofBlock block).EmptyAccountsHoldNoStorage
 
+/-- An address without an account in the state before a block reads 0 at every slot.
+
+This is the storage hypothesis of `chainRun_iff_of_stateRoot`, for a state with no writes. -/
+theorem getStorage_eq_zero_of_emptyAccountsHoldNoStorage {state : State}
+    -- No empty or absent account of the state holds a word of storage other than 0.
+    (empty : EmptyAccountsHoldNoStorage
+      { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- Take any address and slot.
+    (address : Address) (key : Bytes32)
+    -- The state holds no account at `address`.
+    (absent : state.getAccountOptional address = none) :
+    -- The word at that slot is 0.
+    state.getStorage address key = 0 := by
+  refine empty address ?_ key
+  unfold TransactionState.EmptyAt TransactionState.getAccount
+  simp only [TransactionState.getAccountOptional, TransactionState.ofBlock,
+    Std.ExtTreeMap.getElem?_empty, absent, Option.getD_none]
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- A rebuildable block state holds no storage at an empty account. -/
 theorem _root_.EthLib.Execution.State.Rebuildable.emptyAccountsHoldNoStorage {block : BlockState}
     (empty : Rebuildable block) : EmptyAccountsHoldNoStorage block :=

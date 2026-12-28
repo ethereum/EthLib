@@ -267,18 +267,6 @@ theorem hasCodes_snapSync_iff_of_codeDownload
 
 /-! ## Along a run of blocks -/
 
-/-- An address without an account reads zero at every slot. -/
-private theorem getStorage_eq_zero_of_absent {state : State}
-    (empty : EmptyAccountsHoldNoStorage
-      { preState := state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
-        storageClears := ∅ }) (address : Address) (key : Bytes32)
-    (absent : state.getAccountOptional address = none) : state.getStorage address key = 0 := by
-  refine empty address ?_ key
-  unfold TransactionState.EmptyAt TransactionState.getAccount
-  simp only [TransactionState.getAccountOptional, TransactionState.ofBlock,
-    Std.ExtTreeMap.getElem?_empty, absent, Option.getD_none]
-  exact ⟨rfl, rfl, rfl⟩
-
 /-- The pivot after a move has the root of its header, and only zero words at empty accounts. -/
 private theorem pivot_of_move
     -- The run through the block at position i, and the moves of the node.
@@ -391,14 +379,16 @@ theorem agreesOn_snapSync_of_rangeDownload
   -- Outside the range collisions, each checked download is a part at its own pivot.
   rw [← or_assoc]
   refine Classical.or_iff_not_imp_right.mpr fun intact => ?_
-  have initial := (start.partOf hroot (getStorage_eq_zero_of_absent noStorage)).resolve_right
-    fun found => intact ⟨0, Nat.zero_le _, first, .nil _, found⟩
+  have initial :=
+    (start.partOf hroot (getStorage_eq_zero_of_emptyAccountsHoldNoStorage noStorage)).resolve_right
+      fun found => intact ⟨0, Nat.zero_le _, first, .nil _, found⟩
   refine agreesOn_snapSync run noEmpty noStorage hcode hdelegations hbals hwipes initial ?_ owned
   intro i bal part pivot found steps
   obtain ⟨entry, atBlock, checked, empty⟩ := pivot_of_move noStorage hbals found steps
   have download := parts i bal part entry found atBlock
-  exact (download.partOf checked (getStorage_eq_zero_of_absent empty)).resolve_right
-    fun collision =>
-      intact ⟨i + 1, (List.getElem?_eq_some_iff.mp atBlock).1, pivot, steps, collision⟩
+  exact
+    (download.partOf checked (getStorage_eq_zero_of_emptyAccountsHoldNoStorage empty)).resolve_right
+      fun collision =>
+        intact ⟨i + 1, (List.getElem?_eq_some_iff.mp atBlock).1, pivot, steps, collision⟩
 
 end EthLib.Execution.Network
