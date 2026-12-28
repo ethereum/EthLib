@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- Within one fork, for a duty epoch after the Gloas fork epoch, a matching head event preserves each committee read from the duty state.
+- Within one fork, for a duty epoch after the Gloas fork epoch, a matching head event preserves each committee read from the duty state ([#7478](https://github.com/ethereum/EthLib/pull/7478)).
   `chainEvents_ptc_duties_of_matching_root` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) proves that a match gives the same root in both walks of one store and the same payload committees for that epoch wherever the duty state gives them, or a held block has a zero state root.
   The seed lookahead must be one epoch and the dependent slot must be at or after the anchor state's slot.
   No existing statement changes.
