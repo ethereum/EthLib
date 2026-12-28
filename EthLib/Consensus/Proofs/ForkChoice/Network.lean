@@ -41,14 +41,15 @@ inductive Message (preset : Preset) (fork : Fork)
 
 /-- From Fulu, a standalone attester slashing needs a store epoch before the pause.
 
-EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End.
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, gives the epoch rule.
 
-EIP-8560, §Attester Slashings Outside Blocks. -/
+Its §Attester Slashings Outside Blocks forbids the handler during the pause. -/
 def StandaloneSlashingsOpen (config : Config) (store : Store preset fork) : Prop :=
+  -- Before Fulu it reads no clock; unlike the topic, it adds no gossip allowance.
   .fusaka ≤ fork → ∃ epoch, store.getCurrentStoreEpoch config = .ok epoch ∧
     epoch < config.ATTESTER_SLASHINGS_DISABLED_EPOCH
 
-/-- The pause includes the first disabled epoch of the store. -/
+/-- From Fulu, a store that reads the disabled epoch or a later one is in the pause. -/
 theorem not_standaloneSlashingsOpen_of_le {config : Config} {store : Store preset fork}
     {epoch : Epoch} (fulu : .fusaka ≤ fork) (read : store.getCurrentStoreEpoch config = .ok epoch)
     (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch) :

@@ -8380,11 +8380,12 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, from Fulu, an honest fork choice store stops processing standalone attester slashings when it reaches the configured epoch of EIP-8560.
+- In Lean, from Fulu, an honest fork choice store stops processing standalone attester slashings when it reaches the configured epoch of EIP-8560 ([#7540](https://github.com/ethereum/EthLib/pull/7540)).
   For `Handles.attesterSlashing` (`Consensus/Proofs/ForkChoice/Network.lean`), replace the view membership proof `mem` with `⟨mem, openProof⟩`.
   From Fulu, `openProof` proves the new predicate `StandaloneSlashingsOpen` by showing that the store reads an epoch below `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
   Before Fulu the predicate requires no clock read.
-  `not_standaloneSlashingsOpen_of_le` and `handles_insert_attesterSlashing_iff` (new, same file) show that a standalone slashing adds no move during the pause.
+  `not_standaloneSlashingsOpen_of_le` (new, same file) shows that from Fulu a store reading that epoch or a later one is in the pause.
+  `handles_insert_attesterSlashing_iff` (new, same file) shows that a standalone slashing adds no move during the pause.
   `upToDate_insert_attesterSlashing_iff` (new, `Consensus/Proofs/ForkChoice/HonestDuties.lean`) shows that it cannot prevent `UpToDate`.
   This affects the readiness checks in `Prompt`, `MaySign` and `VoteAt`, and the premise of `BlocksAdmitted`.
   `MaySign` still checks the validator's votes in the full view.
