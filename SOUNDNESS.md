@@ -8125,6 +8125,9 @@ The order comes from `ConfirmedCalls.observed_epoch_le_justified_of_finality`, a
 It assumes `RunDriftReserve` of the source and the excess, an assumption on the runs from the source.
 For every state that a run reaches from the source, with an epoch at most four after the source's and no honest validator slashed, it bounds the sum of three terms by the excess.
 A run alone could slash honest validators, since it can carry any block that honest keys could sign; `HonestCountedStatesUnslashed` gives the condition for a receiver's justified state, a held block state with empty slots processed.
+`Execution.honestCountedStatesUnslashed` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) derives `HonestCountedStatesUnslashed` for every horizon.
+It assumes one anchor with no honest validator slashed, at most one block per slot per honest validator, and unforgeable honest block headers.
+`Execution.checkpointState_unslashed_honest` (same file) gives the same bound for every checkpoint state of an honest node, from `Execution.no_proposerSlashing_of_honest_onBlock` and `Execution.no_attesterSlashing_of_honest_onBlock`.
 The first is three times the fall of the unslashed active stake of any set of honest validators.
 The second is the rise of the active stake, summed position by position over the later state's registry.
 The third is the rise of the proposer score.
