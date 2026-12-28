@@ -661,10 +661,11 @@ theorem checkAccountKey_of_storeKey
     (lo : 32 ≤ key.size) (hi : key.size ≤ 64)
     -- The next check can use different claims, gas and warm slots.
     (query : FrameTxEnv) (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
-    -- Only keys longer than 43 bytes require the third word.
+    -- The key occupies up to three consecutive slots.
     let slot0 := KEY_SLOT.toBeBytes
     let slot1 := (KEY_SLOT + 1).toBeBytes
     let slot2 := (KEY_SLOT + 2).toBeBytes
+    -- Only keys longer than 43 bytes require the third word.
     let price := keyReadCost fork warm sender slot0 + keyReadCost fork warm sender slot1 +
       (if 43 < key.size then keyReadCost fork warm sender slot2 else 0)
     let check := checkAccountKey fork written query sender gas warm
@@ -726,7 +727,7 @@ private theorem codeHash_ne_empty_of_storeKey
     {state written : TransactionState} {words : List (Bytes32 × U256)}
     -- The sender committed the writes.
     (stored : storeKey fork state sender words = .ok written)
-    -- Only installation needs the hash of the default indicator to differ from that of empty code.
+    -- Assumed on a first installation: the default indicator does not hash like empty code.
     (install : (state.getAccount sender).codeHash = EMPTY_CODE_HASH →
       keccak256 (ecdsaDisabledIndicator DEFAULT_ACCOUNT) ≠ EMPTY_CODE_HASH) :
     -- The sender check takes the stored key path.
@@ -748,7 +749,7 @@ theorem senderKeyCheck_of_executeSetKey
     {index : Nat} {frame : Frame} {run : FrameRun} {gas : Nat} {warm : Std.ExtTreeSet Address}
     -- The set-key operation succeeded.
     (success : (executeSetKey fork env index frame run gas warm).receipt.status = .success)
-    -- On a first installation, the default indicator must hash differently from empty code.
+    -- Assumed on a first installation: the default indicator does not hash like empty code.
     (install : (run.state.getAccount env.tx.sender).codeHash = EMPTY_CODE_HASH →
       keccak256 (ecdsaDisabledIndicator DEFAULT_ACCOUNT) ≠ EMPTY_CODE_HASH)
     -- The next check has its own claims, execution gas and warm slots.
@@ -764,14 +765,12 @@ theorem senderKeyCheck_of_executeSetKey
       let cost := keyReadCost fork slots sender
       let price := cost KEY_SLOT.toBeBytes + cost (KEY_SLOT + 1).toBeBytes +
         (if 43 < key.size then cost (KEY_SLOT + 2).toBeBytes else 0)
-      -- The installing transaction proves this key.
-      provesKey env verifier key = true ∧
       -- The sender check reads storage, even on the first installation.
       senderKeyCheck fork written query sender budget slots = check ∧
       -- With enough gas, the result depends only on the new key and the query.
       check.result = (if budget < price then none else some (provesKey query verifier key)) := by
-  obtain ⟨h, _, proved, reads, stored⟩ := executeSetKey_success success
-  refine ⟨h, proved, ?_, ?_⟩
+  obtain ⟨h, _, _, _, stored⟩ := executeSetKey_success success
+  refine ⟨h, ?_, ?_⟩
   · rw [senderKeyCheck, ite_eq_right (codeHash_ne_empty_of_storeKey stored install)]
   · exact (checkAccountKey_of_storeKey stored (by rw [ByteArray.size_extract]; omega)
       (by rw [ByteArray.size_extract]; omega) query budget slots).1
