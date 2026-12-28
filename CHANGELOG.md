@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the chain view that the RPC export builds is valid, and its raw blocks stay the input RLP after access-list pruning ([#7532](https://github.com/ethereum/EthLib/pull/7532)).
+  `valid_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves the view follows the state transition, and `ChainView.Valid.pruneAccessLists` (new, `Execution/Proofs/Rpc/AccessList.lean`) keeps any valid view valid after pruning.
+  `rawBlock_pruneAccessLists_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) returns the input bytes at the height of each input block.
+  `blockByNumber_size_pruneAccessLists_of_viewOf` (new, same file) shows that the block getter succeeds there, the lowest block included, with the length of those bytes as `size`.
+  `blockJson_of_rawBlock` (`Execution/Proofs/Rpc/Block.lean`) is now public.
+
 - In Lean, from Dencun, the blob fees burned along a run of blocks bound the excess blob gas of each block, whatever the number of blocks ([#7530](https://github.com/ethereum/EthLib/pull/7530)).
   `stateTransition_supply_add_blobFee_le` (new, `Execution/Proofs/Blocks/Supply.lean`) shows that the supply pays for the blob fee of a block, and `supply_add_blobBurn_le_of_run` (new, `Execution/Proofs/Blocks/BlobBurnBound.lean`) adds this up along a run.
   `BlobScheduleStep` (new, same file) states when the blob schedule of a block can follow that of its parent.

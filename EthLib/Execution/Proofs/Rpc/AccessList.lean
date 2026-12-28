@@ -459,6 +459,59 @@ theorem Valid.rawBlockAccessList_hash {v : ChainView} {checkSeal : Bool} (hv : v
   obtain rfl : raw = encoded := Except.ok.inj (he.symm.trans hencoded)
   exact Except.ok.inj hhash
 
+/-- Pruning access lists at some block numbers keeps a view valid, with the same seal check. -/
+theorem Valid.pruneAccessLists {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
+    (numbers : List Nat) : (v.pruneAccessLists numbers).Valid checkSeal := by
+  let prune := fun r : BlockRecord =>
+    if r.block.header.number ∈ numbers then { r with accessList := none } else r
+  -- Pruning changes only the retained access list of a record.
+  have either (r : BlockRecord) : prune r = r ∨ prune r = { r with accessList := none } := by
+    unfold prune
+    split <;> simp
+  have post (r : BlockRecord) : (prune r).postState = r.postState := by
+    rcases either r with e | e <;> rw [e]
+  have recent : BlockRecord.recent ∘ prune = BlockRecord.recent := by
+    funext r
+    simp only [Function.comp_apply, prune]
+    split <;> rfl
+  have low : (v.pruneAccessLists numbers).lowest = prune v.lowest := List.head_map _
+  have top : (v.pruneAccessLists numbers).head = prune v.head := List.getLast_map _
+  refine { hash := ?_, fork := ?_, history := ?_, lowest := ?_, follows := ?_, pending := ?_ }
+  · intro a ha
+    change a ∈ v.canonical.map prune ++ v.side.map prune at ha
+    rw [← List.map_append] at ha
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ha
+    rcases either r with e | e <;> rw [e] <;> exact hv.hash r hr
+  · intro a ha
+    change a ∈ (v.pruneAccessLists numbers).lowest :: v.side.map prune at ha
+    rw [low, ← List.map_cons] at ha
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ha
+    rcases either r with e | e <;> rw [e] <;> exact hv.fork r hr
+  · rw [low]
+    rcases either v.lowest with e | e <;> rw [e] <;> exact hv.history
+  · rw [low]
+    rcases either v.lowest with e | e <;> rw [e] <;> exact hv.lowest
+  · intro i hi
+    have hi' : i + 1 < v.canonical.length := by simpa [ChainView.pruneAccessLists] using hi
+    obtain ⟨hs, result, hr, hreceipts, hlogs, hbal⟩ := hv.follows i hi'
+    have canonical : (v.pruneAccessLists numbers).canonical = v.canonical.map prune := rfl
+    have chain : (v.pruneAccessLists numbers).chainAt i (by omega) = v.chainAt i (by omega) := by
+      unfold ChainView.chainAt
+      simp only [canonical, List.getElem_map, post, ← List.map_take, List.map_map, recent]
+      rfl
+    have next : (v.pruneAccessLists numbers).canonical[i + 1] = prune v.canonical[i + 1] :=
+      List.getElem_map ..
+    rw [chain, next]
+    rcases either v.canonical[i + 1] with e | e <;> rw [e]
+    · exact ⟨hs, result, hr, hreceipts, hlogs, hbal⟩
+    · exact ⟨hs, result, hr, hreceipts, hlogs, fun bal hb => by cases hb⟩
+  · intro p hp
+    change v.pending.map prune = some p at hp
+    obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp hp
+    rw [top]
+    rcases either q with e | e <;> rcases either v.head with e' | e' <;> rw [e, e'] <;>
+      exact hv.pending q hq
+
 end ChainView
 
 end EthLib.Execution.Rpc
