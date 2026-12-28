@@ -9,8 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, for EIP-8141 frame transactions, any frame-local receipt relation lifts through skips, indexed state-gas refunds, and atomic-batch rollback to settlement ([#7544](https://github.com/ethereum/EthLib/pull/7544)).
-  `processFrameTransaction_receipts_forall₂` (new, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) proves `List.Forall₂` over the settled receipts and frames.
+- In Lean on the PQ branch, a relation between each EIP-8141 frame and its receipt holds for the settled receipts ([#7544](https://github.com/ethereum/EthLib/pull/7544)).
+  It needs the executed and skipped frames to meet it, and the state-gas refills and batch rollbacks to keep it.
+  `Execution.Transactions.processFrameTransaction_receipts_forall₂` (new, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) states it with `List.Forall₂`.
+  `Execution.Transactions.executeFrame_run_receipts` (new, same file) proves that a frame leaves the receipts of the earlier frames unchanged.
+  The receipt gas bounds in `Execution/Proofs/Transactions/FrameGasBound.lean` now follow from the theorem on settled receipts, instead of their own walk of the frame loop.
 
 - In Lean on the PQ branch, callers can track every validator index with `0x00` withdrawal credentials through a run that stays in Heze ([#7534](https://github.com/ethereum/EthLib/pull/7534)).
   `Run.blsValidatorIndices_partition` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) splits the initial indices between the accepted BLS-to-execution changes and the final indices, even when the registry grows.
