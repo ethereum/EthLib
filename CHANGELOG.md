@@ -13,7 +13,7 @@ Not yet released.
   `le_computeWeakSubjectivityPeriodElectra` (new, `Consensus/Proofs/WeakSubjectivity.lean`) gives at least the delay plus `Q / 20` epochs from `Q m` of total active balance, for the churn quotient `Q` and the minimum churn `m`.
   `le_computeWeakSubjectivityPeriodElectra_mainnet` (same file) now follows from it; its statement does not change.
   `le_computeWeakSubjectivityPeriodGloas` (new, same file) gives at least the delay plus `10 Qe Qc / (200 (Qe + Qc))` epochs from `Qe m` of total active balance, for the exit and consolidation churn quotients `Qe` and `Qc`.
-  `le_computeWeakSubjectivityPeriodGloas_mainnet` (new, same file) gives at least 1348 epochs on mainnet from `2^22` ether, checked by the kernel.
+  `le_computeWeakSubjectivityPeriodGloas_mainnet` (new, same file) gives at least 1348 epochs on mainnet from `2^22` ether.
   No existing statement changes.
 - In Lean, full-message gossipsub forwards to any one peer from a decoded RPC fit within the received wire byte count and decode back at the same payload cap, before stream length prefixes ([#7511](https://github.com/ethereum/EthLib/pull/7511)).
   `forwardRpcs_size_sum_le` (new, `Networking/Proofs/Gossip/ForwardBudget.lean`) proves the bound with a positive `seen_ttl`.
