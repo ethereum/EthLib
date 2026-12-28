@@ -6866,7 +6866,7 @@ From `2^23` ether of total active balance, `le_computeWeakSubjectivityPeriodElec
 `computeWeakSubjectivityPeriodGloas_le` bounds the Gloas period by a function of the parameters alone when the activation floor covers the rounding losses.
 At the mainnet parameters, `computeWeakSubjectivityPeriodGloas_le_mainnet` gives at most 1658 epochs, and a Python test reaches that bound.
 Its state is not one that a chain can reach: one validator holds about 1.4 billion ether.
-`le_computeWeakSubjectivityPeriodGloas` bounds the Gloas period below for any parameters: from `Qe m` of total active balance, for the exit churn quotient `Qe`, the period is at least the delay plus `10 Qe Qc / (200 (Qe + Qc))` epochs, for the consolidation churn quotient `Qc`.
+`le_computeWeakSubjectivityPeriodGloas` bounds the Gloas period below for any parameters: from `Qe m` of total active balance, for the exit and consolidation churn quotients `Qe` and `Qc`, the period is at least the delay plus `10 Qe Qc / (200 (Qe + Qc))` epochs.
 From `2^22` ether of total active balance, `le_computeWeakSubjectivityPeriodGloas_mainnet` gives at least 1348 epochs.
 Since `2 * 1658 < 3532`, every Gloas period is at most half the Electra period of any state with at least `2^23` ether, as EIP-8061 expects.
 `computeWeakSubjectivityPeriodPhase0_le` bounds the Phase 0 period by the withdrawal delay plus the longer of two terms, `160 N / (600 delta)` and `230 N / (600 Delta)`.
