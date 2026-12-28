@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Transactions.Burn
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules
 public import EthLib.Execution.Proofs.Transactions.Codes
+public import EthLib.Execution.Proofs.Transactions.ContractVerifier
 public import EthLib.Execution.Proofs.Transactions.Created
 public import EthLib.Execution.Proofs.Transactions.DefaultVerify
 public import EthLib.Execution.Proofs.Transactions.DeleteMarked
@@ -70,7 +71,6 @@ public import EthLib.Execution.Proofs.Transactions.Overrides
 public import EthLib.Execution.Proofs.Transactions.PrecompileDelegation
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
-public import EthLib.Execution.Proofs.Transactions.ContractVerifier
 public import EthLib.Execution.Proofs.Transactions.ProtocolVerifierSeparation
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.Refund

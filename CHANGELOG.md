@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, an EIP-8141 contract verifier decides alike in any block and state, given the same code, calldata and gas limit ([#7528](https://github.com/ethereum/EthLib/pull/7528)).
+  `Execution.Transactions.proveClaim_eq_of_contractProof` (new, `Execution/Proofs/Transactions/ContractVerifier.lean`) fixes the fork from Hegotá, the verifier code, the resolved calldata, the execution gas limit and the standard precompiles.
+  `Execution.Transactions.ContractProof` and `Execution.Transactions.PrecompileCodeAvailable` (new, same file) state that both states supply code without delegation at the verifier and at each permitted precompile.
+  `Execution.Transactions.proveClaim_false_of_impure_first` (new, same file) proves that a verifier that starts with a forbidden instruction rejects the claim.
 - In Lean on the PQ branch, `processPendingDeposits_accounting` (new, `Consensus/Proofs/Transition/PendingDepositAccounting.lean`) tells credits from losses in a successful pass before PQ ([#7525](https://github.com/ethereum/EthLib/pull/7525)).
   `DepositAccounting` (new, same file) classifies each applied deposit using the keys left by the preceding deposits.
   `DepositAccounting.unique` (new, same file) shows that this classification is unique, and `DepositAccounting.perm` (new, same file) that the credits and the losses make up the applied deposits.
@@ -116,11 +120,6 @@ Not yet released.
   `Execution.Transactions.checkFrameInclusion_provesKey_leanSphincs` (new, same file) proves that a matching key query at the leanSPHINCS verifier excludes the 32-byte hash.
   `Execution.Transactions.HasLeanSphincsProof` (new, same file) states what that query gives: the proof frame, its resolved claim, its gas, and the block's check accepting the key, the 40-byte hash and the signature.
   `Execution.Transactions.exists_executeFrame_of_verify` (new, `Execution/Proofs/Transactions/FrameVerify.lean`) proves that each `VERIFY` frame of a valid processed transaction succeeds on the state its earlier frames leave, with transient storage cleared.
-
-- In Lean on the PQ branch, an EIP-8141 contract verifier gives the same decision across changes to balances, storage, block number and timestamp.
-  `Execution.Transactions.proveClaim_eq_of_contractProof` (new, `Execution/Proofs/Transactions/ContractVerifier.lean`) fixes the fork from Hegotá, the verifier code, the resolved calldata, the execution gas limit and the standard precompiles.
-  Both states must supply code without delegation at the verifier and at each permitted precompile.
-  `Execution.Transactions.proveClaim_false_of_impure_first` (new, same file) proves that a verifier that starts with a forbidden instruction rejects the claim.
 
 - In Lean on the PQ branch, replacing proofs of an EIP-8141 frame transaction that its protocol verifiers accept keeps its inclusion and its whole output ([#7148](https://github.com/ethereum/EthLib/pull/7148)).
   `processFrameTransaction_ok_of_acceptedReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) proves that each new proof of the same claim and length gives the same state, payer, receipts, settlement and logs, when the original runs to an output.

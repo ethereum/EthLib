@@ -3784,7 +3784,7 @@ It ends two nonces above the transaction.
 
 At the same fork from Hegotá, two EIP-8141 contract verifiers agree on acceptance when they run the same code with the same calldata and execution gas limit.
 The calldata consists of the resolved claim with both length bytes, followed by the proof.
-Balances, storage, block number, timestamp and the record of earlier reads may all differ.
+The block, the gas price, the transaction, the frame index, the verifier address, balances, storage and the record of earlier reads may all differ.
 
 `proveClaim_eq_of_contractProof` in `Execution/Proofs/Transactions/ContractVerifier.lean` compares the decisions of `proveClaim` with the standard precompiles.
 If either run aborts, both abort with the same error.
@@ -3792,7 +3792,7 @@ The theorem leaves each run its own record of reads and says nothing about the c
 
 `ContractProof` requires a proof frame at the given transaction index and a target outside the protocol verifier and precompile sets.
 The target's code hash must differ from the hash of empty code, and the state must supply the verifier code.
-The [pure context][pureVerifier8141] permits a `STATICCALL` only to an active precompile other than `ECRECOVER`, which reads state from Hegotá.
+The [pure context][pureVerifier8141] permits a `STATICCALL` only to an active precompile other than `ECRECOVER`, which reads state from Hegotá by [EIP-8151][ecrecover8151].
 The call checks for delegation before it runs the precompile.
 So `PrecompileCodeAvailable` requires each state to supply code, possibly empty, at every permitted precompile.
 The code there may differ between runs.
@@ -3802,6 +3802,7 @@ A verifier that starts with a forbidden instruction such as `TIMESTAMP` rejects 
 If the frame can pay the entry charge, the instruction halts the call exceptionally.
 
 [pureVerifier8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
+[ecrecover8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#modified-ecrecover-behavior
 
 ### Replacing unsigned proof bytes
 
