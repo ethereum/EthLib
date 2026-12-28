@@ -11127,6 +11127,18 @@ The payload then skips the entry of that key and reads one more entry of `i` tha
 The key `i` then ends below the floor, by the amount of that entry.
 A possible strengthening is to carry the bound in the state, for example as a limit on the index of each deposit request, and to derive the premise from it.
 
+### BLS withdrawal credentials at Heze
+
+For a run that starts at Heze and ends before PQ, every validator index with `0x00` withdrawal credentials at the end already had them at the start.
+The count includes validators with this prefix even after they exit.
+Under [EIP-8365](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing), a pending deposit can add a validator only with another prefix.
+A top-up keeps the credentials of the validator it credits.
+
+`Run.blsValidatorIndices_partition` (`Consensus/Proofs/Transition/WithdrawalCredentials.lean`) splits the initial indices into those named by BLS-to-execution changes in accepted blocks and those that still have BLS credentials.
+Each index occurs once across both groups, so a converted validator cannot return to the BLS set.
+The final count plus the number of changes equals the initial count, even if the registry grew.
+Acceptance uses the signature checks supplied to the run.
+
 ### Engine API
 
 The Engine API is the interface through which the consensus layer drives the execution layer.

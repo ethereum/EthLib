@@ -58,6 +58,11 @@ Not yet released.
   Both meters share `PaidCall.plain`, `PaidCall.pre`, `PaidCall.verifier_reads`, `Registration.code_size_ne_zero` and `reverted_of_revert` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`), and `appendedFrame_of_stored` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`).
   `PqRegistrations.supportedCode_validator`, `supportedCode_builder` and `Stored` are now public, and so is `hasNonceOrCode_foldlM_applyAuthorization` (`Execution/Proofs/Transactions/StateGasUsed.lean`).
 
+- In Lean on the PQ branch, callers can track every validator index with `0x00` withdrawal credentials through a run that stays in Heze.
+  `Run.blsValidatorIndices_iff` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) shows that the final indices are exactly the initial ones that no accepted BLS-to-execution change names.
+  `Run.blsChangeIndices_nodup` (new, same file) shows that no index converts twice.
+  `Run.card_blsValidatorIndices_add_changes` and `Run.card_blsValidatorIndices_le` (new, same file) give the exact decrease and the population bound even when the registry grows.
+
 - In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.
   Of the distinct registrations of Heze, they use only that no two share a key.
