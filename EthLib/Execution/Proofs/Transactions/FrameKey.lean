@@ -744,7 +744,7 @@ private theorem codeHash_ne_empty_of_storeKey
     assumption
 
 open EthLib.Cryptography.Hash.Keccak in
-/-- After set-key succeeds, both native checks use the new verifier and key. -/
+/-- After set-key succeeds, the sender check reads the new verifier and key from storage. -/
 theorem senderKeyCheck_of_executeSetKey
     {index : Nat} {frame : Frame} {run : FrameRun} {gas : Nat} {warm : Std.ExtTreeSet Address}
     -- The set-key operation succeeded.
@@ -767,7 +767,7 @@ theorem senderKeyCheck_of_executeSetKey
         (if 43 < key.size then cost (KEY_SLOT + 2).toBeBytes else 0)
       -- The sender check reads storage, even on the first installation.
       senderKeyCheck fork written query sender budget slots = check ∧
-      -- With enough gas, the result depends only on the new key and the query.
+      -- The check halts without enough gas, and otherwise tests the new key against the query.
       check.result = (if budget < price then none else some (provesKey query verifier key)) := by
   obtain ⟨h, _, _, _, stored⟩ := executeSetKey_success success
   refine ⟨h, ?_, ?_⟩

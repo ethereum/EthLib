@@ -2877,7 +2877,7 @@ The operation keeps the payer (`executeSetKey_payer`).
 Under `IndicatorsNotEmpty`, the commit of set-key never fails (`storeKey_isOk`).
 The agreement proof for the whole frame covers reads from pricing the writes, even on failure (`executeFrame_agrees` in `Proofs/Transactions/FrameNoninterference.lean`).
 
-With enough gas, the account key check on the returned state reads the new verifier and exactly the new key bytes (`checkAccountKey_of_storeKey`).
+With enough gas, the account key check on the state after the commit reads the new verifier and exactly the new key bytes (`checkAccountKey_of_storeKey`).
 That check itself needs no assumption about code hashes.
 The sender check on the returned state takes the same storage path (`senderKeyCheck_of_executeSetKey`).
 For a first installation, this theorem assumes that the default indicator and empty code have different Keccak-256 hashes.
