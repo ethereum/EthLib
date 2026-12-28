@@ -193,7 +193,7 @@ theorem validator_after_consolidation
     after 2 = read 2 ∧
     -- The tail advances without wraparound.
     (after 3).toNat = (read 3).toNat + 1 ∧
-    -- The threshold occupies the last two bytes of the record.
+    -- The record holds the caller, the whole input and two zero threshold bytes.
     validatorRecord after (read 3) =
       requestLog caller (input ++ ByteArray.mk (Array.replicate 2 0)) := by
   -- Zero padding leaves every CALLDATALOAD unchanged.

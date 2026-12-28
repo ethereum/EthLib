@@ -7,6 +7,10 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqMessage
 
 The [devnet-1 contract][code] takes the [128-byte path][add] without a verifier call.
 
+A paid call with a zero marker appends and logs one record.
+
+A short payment or a nonzero marker reverts.
+
 [code]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/src/pq_validator_registrations/main.eas
 [add]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request
 -/
@@ -37,7 +41,7 @@ structure ConsolidationCall (m : Message .hegota) (s paid : TransactionState) : 
   -- Debiting the sender cannot delete its account and storage.
   live : (s.getAccount m.caller).nonce ≠ 0 ∨
     (s.getAccount m.caller).codeHash ≠ State.EMPTY_CODE_HASH
-  length : m.calldata.size = 128
+  length : m.calldata.size = VALIDATOR_PQ_CONSOLIDATION_REQUEST_SIZE
   openQueue : storageOf s m.currentTarget 0 = 0
 
 variable {m : Message .hegota} {s paid : TransactionState} {ss : Substate}
@@ -89,13 +93,13 @@ theorem consolidation_appends
     (h : ConsolidationCall m s paid)
     -- The frame may write storage and emit logs.
     (writable : m.isStatic = false)
-    -- The caller pays at least the devnet-1 fee in wei.
+    -- The fixed fee of EIP-8483, 0.0005 ETH in wei.
     (fee : 500000000000000 ≤ m.value.toNat)
     -- The marker between the two 48-byte keys is zero.
     (marker : m.calldata.extract 48 80 = wordBytes 0)
     -- The five slots of the new record fit without wraparound.
     (room : 4 + 5 * (storageOf s m.currentTarget 3).toNat + 4 < 2 ^ 256)
-    -- Allow 3000 gas for dispatch and 700000 for the six stores and the log.
+    -- Allow 3000 gas for dispatch and at least 699900 for the enqueue block.
     (gas : 703000 ≤ m.gas) :
     -- Read the queue before the transfer.
     let read := storageOf s m.currentTarget
@@ -113,7 +117,8 @@ theorem consolidation_appends
       -- The tail advances once without wrapping.
       (post 3).toNat = (read 3).toNat + 1 ∧
       -- The dequeue reads all 150 bytes at the old tail.
-      validatorRecord post (read 3) = bytes ∧ bytes.size = 150 ∧
+      validatorRecord post (read 3) = bytes ∧
+      bytes.size = VALIDATOR_PQ_REGISTRATION_RECORD_SIZE ∧
       -- One anonymous log with those bytes follows the transfer logs.
       last.substate.logs = (paidSubstate m ss).logs.push {
         address := m.currentTarget, topics := [], data := bytes } := by
@@ -156,9 +161,9 @@ theorem consolidation_appends
 theorem consolidation_reverts
     -- The call transfers a nonzero amount to the enabled validator contract.
     (h : ConsolidationCall m s paid)
-    -- This includes a payment of 499999999999999 wei, one wei below the fee.
+    -- The payment is below the fee, or the marker between the two keys is nonzero.
     (bad : m.value.toNat < 500000000000000 ∨ m.calldata.extract 48 80 ≠ wordBytes 0)
-    -- The entry checks and revert require no gas for writes.
+    -- Dispatch and the empty revert fit in 3000 gas.
     (gas : 3000 ≤ m.gas) :
     -- The state reads as before the transfer and the frame keeps only its entry logs.
     RolledBack m s ss := by

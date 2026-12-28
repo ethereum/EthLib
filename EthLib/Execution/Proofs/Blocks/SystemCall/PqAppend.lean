@@ -7,6 +7,8 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRecords
 
 The EIP-8483 [validator][v] and [builder][b] contracts log the record without the signature.
 
+A validator consolidation logs its 128 bytes and two zero threshold bytes.
+
 [v]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request
 [b]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract
 -/
@@ -105,7 +107,10 @@ local macro "log_code" : tactic => `(tactic| evm_code [hc.bytes, hl, ne_eq, Nat.
   not_false_eq_true, ADD_LOG_NUMBER, Nat.add_assoc])
 
 /-- Only a consolidation needs new memory for the log, first one word and then four more. -/
-private theorem log_growth {size n : Nat} (hn : n ≤ 130)
+private theorem log_growth {size n : Nat}
+    -- The copy has at most 130 bytes.
+    (hn : n ≤ 130)
+    -- Memory already covers the log, or a consolidation starts with empty memory.
     (hmem : 150 ≤ size ∨ size = 0 ∧ n = 130) :
     ∃ a b x y, extendMemory size [(0, 32)] = { cost := a, expandBy := x } ∧
       extendMemory (size + x) [(20#256, BitVec.ofNat 256 n)] =
@@ -135,7 +140,7 @@ private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     -- The copy reads the payload with zero padding.
     (hn : n ≤ 130) (hcopy : bufferBytes message.calldata 0 n = payload)
-    -- A consolidation starts with empty memory.
+    -- The verifier input already covers the log, or a consolidation starts with empty memory.
     (hmem : 150 ≤ memory.size ∨ memory.size = 0 ∧ n = 130)
     -- The budget includes the final store at Hegotá prices.
     (hgas : 130000 ≤ gas) :
@@ -294,11 +299,11 @@ theorem spec_enqueue_validator {payload : ByteArray}
     (hstatic : message.isStatic = false) (hpure : message.txEnv.pure = false)
     -- The contract account exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    -- A consolidation copies two zeros past the end of the input.
+    -- The 130-byte copy, zero-padded past the input, is the payload.
     (hcopy : bufferBytes message.calldata 0 130 = payload)
     -- Only the verifier path has already expanded memory.
     (hmem : 150 ≤ memory.size ∨ memory.size = 0)
-    -- This budget includes six stores at Hegotá prices.
+    -- This budget includes six stores at Hegotá prices and the memory growth of a consolidation.
     (hgas : 699900 ≤ gas) :
     -- The two high bytes hold the threshold, zero for a consolidation.
     Spec .hegota (At VALIDATOR_CODE message 307

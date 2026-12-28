@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a 128-byte EIP-8483 validator consolidation can succeed without a verifier call ([#7521](https://github.com/ethereum/EthLib/pull/7521)).
+  `PqRegistrations.ConsolidationCall` (new, `Execution/Proofs/Blocks/SystemCall/PqConsolidation.lean`) specifies a direct call from a non-system address to the enabled Hegotá devnet-1 contract with one gas counter.
+  With a zero marker and sufficient payment, the contract appends and logs the same 150 bytes (`PqRegistrations.consolidation_appends`, new, same file).
+  This assumes a writable call, five record slots below `2^256` and at least 703,000 gas.
+  A nonzero marker or a positive payment below the fee reverts with at least 3,000 gas (`PqRegistrations.consolidation_reverts`, new, same file).
 - In Lean on the PQ branch, from Glamsterdam, the built block access list names exactly the storage keys that the calls of the body record ([#7518](https://github.com/ethereum/EthLib/pull/7518)).
   `ApplyBodyRun.namesKey_build_iff` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) covers a body with both ordinary and frame transactions from Hegotá.
   `AccessListBuilder.namesKey_build_recordCall_iff` (new, same file) states which keys one call adds.
@@ -78,12 +83,6 @@ Not yet released.
 - In Lean on the PQ branch, the preset committee bounds and a `2^40`-key cap give the shuffle room and committees of late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).
   `Preset.PqContinuationCommitteesFit` (new, `Consensus/Proofs/PlausibleLiveness.lean`) states the PQ committee bounds, which mainnet and minimal meet; `shuffleRoom_of_size_le_of_pq` and `committees_of_size_le_of_pq` (new, same file) derive both from them.
   `plausible_liveness_beacon_pq_late_of_steps` (new, `Consensus/Proofs/PlausibleLivenessPqLate.lean`) takes a continuation without the `shuffleRoom` and `committees` fields, as `PqLateContinuationSteps`, and assumes the preset bounds in their place.
-
-- In Lean on the PQ branch, a 128-byte EIP-8483 validator consolidation can succeed without a verifier call.
-  `PqRegistrations.ConsolidationCall` (new, `Execution/Proofs/Blocks/SystemCall/PqConsolidation.lean`) specifies a direct call from a non-system address to the enabled Hegotá devnet-1 contract with one gas counter.
-  With a zero marker and sufficient payment, the contract appends and logs the same 150 bytes (`PqRegistrations.consolidation_appends`, new, same file).
-  This requires a writable call, room for one record and at least 703,000 gas.
-  A nonzero marker or a positive payment below the fee reverts with at least 3,000 gas (`PqRegistrations.consolidation_reverts`, new, same file).
 
 - In Lean on the PQ branch, EIP-8483 validator self-registration and builder registration require a successful proof of possession check ([#7150](https://github.com/ethereum/EthLib/pull/7150)).
   `PqRegistrations.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.

@@ -48,7 +48,7 @@ def Dispatched (code : ByteArray) (message : Message .hegota) (pc gas : Nat)
   ∃ g ss, At code message pc [] .empty g (checkedState message state) ss .empty evm ∧
     gas ≤ g + 3000 ∧ g ≤ gas ∧ ss.logs = substate.logs
 
-/-- Both validator paths check the caller and inhibitor before loading the fee. -/
+/-- Every user path checks the caller and inhibitor, then pushes the fixed fee. -/
 private theorem validator_entry
     -- The caller takes the user path.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
@@ -61,7 +61,7 @@ private theorem validator_entry
     -- The fixed fee is on the stack at CALLDATASIZE.
     Hoare .hegota (At VALIDATOR_CODE message 0 [] .empty gas state substate .empty)
       fun evm => ∃ g ss,
-        -- Even a cold load leaves room for both size checks.
+        -- The entry spends at most 2500 gas, a cold load included, and leaves the logs alone.
         (gas ≤ g + 2500 ∧ g ≤ gas) ∧ ss.logs = substate.logs ∧
         -- Only the inhibitor has been read.
         At VALIDATOR_CODE message 75 [500000000000000#256] .empty g
@@ -219,7 +219,7 @@ theorem validator_zero_prefix
   rintro evm ⟨herr, hout, hst, logs⟩
   exact ⟨herr, hout, hst, logs.trans hl⟩
 
-/-- A short validator request either reverts or reaches the enqueue block with threshold zero. -/
+/-- A 128-byte validator request either reverts or reaches the enqueue block with threshold zero. -/
 theorem validator_consolidation_dispatch {Q : Evm .hegota Nat → Prop}
     -- An ordinary caller can read the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hpure : message.txEnv.pure = false)
@@ -239,7 +239,7 @@ theorem validator_consolidation_dispatch {Q : Evm .hegota Nat → Prop}
     (no : message.value.toNat < 500000000000000 ∨
       message.calldata.extract 48 80 ≠ wordBytes 0 →
       ∀ evm, Rejected (checkedState message state) substate evm → Q evm) :
-    -- No step between byte zero and the stop sends a message.
+    -- From byte zero the frame stops in one of the two outcomes.
     Spec .hegota (At VALIDATOR_CODE message 0 [] .empty gas state substate .empty) Q := by
   have hfork : EthLib.Base.Fork.shapella ≤ .hegota := by decide
   refine Spec.seq (validator_entry hcaller hpure hopen hgas)
