@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits, lies in the slot range, and skips no kept payload before its last entry ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
+  `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no selected bid hash is the first latest block hash or another kept bid hash.
+  `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (new, same file) gives the direction that passes without that hypothesis.
+  `advanceSlotsAcross_slot` moves from `Consensus/Proofs/Transition/Totality/ChainBlock.lean` to `Consensus/Proofs/Transition/ForkBoundary.lean`.
 - In Lean, from Gloas, a selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the caps, lies in the slot range and skips no kept payload ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
   `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` and `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assume distinct bid block hashes for the reverse direction.
 - In Lean, each discv4 packet from a sender with no endpoint proof draws at most one Pong ([#7492](https://github.com/ethereum/EthLib/pull/7492)).

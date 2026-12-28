@@ -6178,9 +6178,6 @@ With the slot of Gloas instead, a range that starts before Gloas gets ResourceUn
 `ResponseEnvelope.ofBlock` (`Consensus/ReqResp/Validity.lean`) reads these values from a block.
 EthLib reads the block and not the envelope, since the builder of a skipped payload may never reveal it.
 `ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) shows that an envelope that passes its check on the state after its block has the same values.
-`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` shows that the honest filtered response from any Gloas chain passes the range check.
-`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` characterizes accepted selections of verified envelopes with distinct bid hashes.
-A selection passes exactly when it fits the caps, lies in the slot range, and skips no kept payload.
 
 `chainPayloads` keeps a payload when the bid of the next block names its hash as the parent hash.
 It keeps the payload of the head when the head is full.
@@ -6248,6 +6245,15 @@ The store links the anchor state to the anchor block only by its state root, not
 So nothing justifies the comparison of those three fields at the anchor.
 A range answer carries only the four fields that a block fixes.
 So no theorem says that the rest of the served envelope, or its signature, is the one that the store holds.
+
+`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states which envelopes of a chain from Gloas the check accepts.
+The chain is built by the state transition, and each envelope passes its check on the state after its block.
+A strictly increasing selection passes exactly when it fits the limits and the requested slots, and no entry but the last is a skipped payload.
+No payload of the chain may lie between two entries.
+So the check finds a skipped payload only before the last entry, and accepts an answer that leaves out payloads before its first entry or after its last.
+Reading these facts back from a passing selection assumes that no selected bid hash is the latest block hash of the first state, or the bid hash of another payload of the chain.
+EthLib gives execution block hashes no collision resistance, so this hypothesis stands for it.
+`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` shows without it that such a selection passes.
 
 ### Backfilling payload envelopes below the anchor
 

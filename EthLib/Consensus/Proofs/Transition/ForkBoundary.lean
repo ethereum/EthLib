@@ -386,6 +386,24 @@ theorem processUpgrades_slot {forked after : ForkedBeaconState preset}
   processUpgrades_induction (property := fun state => state.state.slot = forked.state.slot)
     (fun same stepOk => (upgradeFrame_upgradeNext stepOk).slot.trans same) rfl computed
 
+/-- A run of slots ends that many slots after its first state. -/
+theorem advanceSlotsAcross_slot :
+    ∀ (count : Nat) {forked next : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok next →
+      next.state.slot.toNat = forked.state.slot.toNat + count
+  | 0, forked, next, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    rfl
+  | count + 1, forked, next, computed => by
+    obtain ⟨reached, reachedOk, rest⟩ := bind_ok_iff.mp computed
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp reachedOk
+    have reachedSlot : reached.state.slot.toNat = forked.state.slot.toNat + 1 := by
+      rw [processUpgrades_slot upgraded]
+      exact advanceSlot_slot advancedOk
+    rw [advanceSlotsAcross_slot count rest, reachedSlot]
+    omega
+
 /-- The upgrades due at a slot keep the number of validators. -/
 theorem processUpgrades_validators_size {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after) :
