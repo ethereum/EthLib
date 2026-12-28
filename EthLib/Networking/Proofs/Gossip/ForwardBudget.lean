@@ -15,7 +15,7 @@ Each forwarded RPC also decodes back from its own bytes at the same payload cap.
 
 The bound needs the validator never to accept a publish with empty data.
 
-A message without a data field re-encodes with an empty one, two bytes longer than received.
+A message without a data field re-encodes with an empty one: a key byte and a zero length.
 -/
 
 @[expose] public section
@@ -38,7 +38,7 @@ def forwardRpcs (o : RouterOutput) (q : PeerId) : List Rpc :=
 /-- Count one key byte, the varint for the length, and the payload itself. -/
 private def framedSize (n : Nat) : Nat := 1 + (encodeAux n maxLength).length + n
 
-/-- Only length-delimited values can contribute bytes to a forward. -/
+/-- The framed size of a length-delimited value, and zero for any other value. -/
 private def chargedSize : Value → Nat
   | .len b => framedSize b.size
   | _ => 0
@@ -321,10 +321,10 @@ private theorem msg_bound {b : ByteArray} {m : Message}
       exact Nat.le_trans (msg_cost _) (Nat.le_trans (Nat.add_le_add (data_bound hd hp)
         (topic_bound ht he)) (Nat.le_trans (fields_bound rs) (parsed_bound hr)))
 
-/-- The router sends each full message in an RPC of its own. -/
+/-- The RPC that carries one message alone. -/
 private def forwardRpc (m : Message) : Rpc := { publish := [m] }
 
-/-- The size of the forward RPC of a message, or zero for empty data, which is never forwarded. -/
+/-- The size of the forward RPC of a message, and zero for a message with empty data. -/
 private def forwardSize (m : Message) : Nat :=
   if m.data = .empty then 0 else (forwardRpc m).encode.size
 
@@ -381,7 +381,7 @@ private theorem nodup_map_snd_filter (q : PeerId) {xs : List (PeerId × Message)
   intro a b hab ha hb he
   exact hab (Prod.ext ((eq_of_beq ha).trans (eq_of_beq hb).symm) he)
 
-/-- A duplicate-free subset has weighted sum at most that of the superset. -/
+/-- A duplicate-free list within another weighs at most it, each weight at most the other. -/
 private theorem sum_map_le_of_nodup_subset {α : Type} {xs ys : List α} {f g : α → Nat}
     (hd : xs.Nodup) (h : ∀ x ∈ xs, x ∈ ys ∧ f x ≤ g x) :
     (xs.map f).sum ≤ (ys.map g).sum := by
@@ -445,7 +445,7 @@ theorem forwardRpcs_size_sum_le
     (hdis : ∀ t, ∀ q ∈ peersOf s.mesh t, q ∉ s.explicit)
     -- Client choices, backoff times, peer standing, and message identifiers.
     (c : ClientChoices) (b pb : Nat) (st : PeerId → Standing) (mid : Message → MessageId)
-    -- The validator, time, sender, and chosen recipient.
+    -- The validator, the time, the sender, and any peer `q`.
     (v : Message → ValidationResult) (now : Nat) (src q : PeerId)
     -- The validator never accepts a publish with empty data.
     (hn : ∀ m ∈ rpc.publish, v m = .accept → m.data ≠ ByteArray.empty) :
@@ -467,7 +467,7 @@ theorem decodeRpc_encode_of_mem_forwardRpcs
     (s : RouterState) (p : GossipsubParameters)
     -- Client choices, backoff times, peer standing, and message identifiers.
     (c : ClientChoices) (b pb : Nat) (st : PeerId → Standing) (mid : Message → MessageId)
-    -- The validator, time, sender, and chosen recipient.
+    -- The validator, the time, the sender, and any peer `q`.
     (v : Message → ValidationResult) (now : Nat) (src q : PeerId)
     -- The validator never accepts a publish with empty data.
     (hn : ∀ m ∈ rpc.publish, v m = .accept → m.data ≠ ByteArray.empty)
