@@ -8344,7 +8344,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean and in the Python bindings, from Gloas, the bid topic finds the parent payload of a bid in the fork choice store ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+- In Lean and in the Python bindings, from Gloas, the bid topic finds the parent payload of a bid in the fork choice store ([#7524](https://github.com/ethereum/EthLib/pull/7524)).
   `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, with "bid's parent block hash is not a verified execution payload".
   It reads the gas limit of the parent from that payload, through `Store.verifiedPayloadGasLimit` (new, same file).
   A valid envelope on its topic no longer makes its payload known to the bid topic.
