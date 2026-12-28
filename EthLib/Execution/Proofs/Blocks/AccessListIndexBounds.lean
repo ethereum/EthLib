@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Blocks.AccessListComplete
 
 The list that a block body builds has every index at most the number of transactions plus one.
 
-From Glamsterdam, so has a list with the hash in an accepted header, or else it is a collision.
+From Glamsterdam, so has a list with the hash in an accepted header, or it collides with that one.
 
 Source: [EIP-7928, State Transition Function][eip7928].
 
@@ -55,7 +55,7 @@ private theorem length_le_of_isChain_lt_le {α : Type} {l : List α} {index : α
     exact List.mem_range.mpr (Nat.lt_succ_of_le (hle y hy))
   simpa using hnodup.length_le_of_subset hsub
 
-/-- Ordered change lists with indices at most `bound` hold at most `bound + 1` entries each. -/
+/-- Checked accounts with indices at most `bound` have at most `bound + 1` changes per list. -/
 theorem changesLengthLe_of_indicesLe {bal : BlockAccessList} {bound : Nat}
     -- Every account in the list passes the order check of an account.
     (hcheck : ∀ a ∈ bal, checkAccount a = .ok ())
