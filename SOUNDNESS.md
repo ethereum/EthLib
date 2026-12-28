@@ -15151,11 +15151,11 @@ A chain whose genesis allocates such an account still reaches the case.
 [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
 From Spurious Dragon, no successful block adds an address with nonce 0, the empty code hash and nonzero storage (`plain_storage_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-If the block leaves such an address, it had nonce 0 and the empty code hash before the block.
+If an address has nonce 0, the empty code hash and a nonzero word after the block, it had nonce 0 and the empty code hash before it.
 Every word of its storage is unchanged, whatever its balance.
 [EIP-8253](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8253.md#account-list) says that only a creation before EIP-161 or a genesis makes such an account.
 
-Before Dencun, SELFDESTRUCT can delete an older contract.
+Before Dencun, SELFDESTRUCT can delete an older contract ([EIP-6780](https://eips.ethereum.org/EIPS/eip-6780#motivation)).
 A later transfer can fund the address again, but [deletion erases every word](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L914-L919).
 From Dencun, SELFDESTRUCT deletes only an account that the same transaction created ([EIP-6780](https://eips.ethereum.org/EIPS/eip-6780#specification)).
 An account with a nonce above 0 or a code before the block then has one of them after it (`hasNonceOrCode_stateTransition`, same file).

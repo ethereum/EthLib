@@ -18,6 +18,8 @@ It also needs that the block wipes no storage of an account that had nonce 0, no
 
 From Dencun, each block keeps such codes and delegations, and a nonzero nonce or code.
 
+From Spurious Dragon, a block adds no address with nonzero storage but no nonce or code.
+
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
 [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
@@ -274,7 +276,9 @@ private def CodesFit (tx : TransactionState) : Prop :=
 private structure FitStep (fork : Fork) (before after : TransactionState) : Prop where
   /-- After the step, each code read has its hash, and each delegation comes with a nonce. -/
   codes : CodesFit after
-  /-- Before Dencun, trace an account with no nonce or code back only if some storage remains. -/
+  /-- An account left with no nonce or code had none, and its storage stays or is wiped whole.
+
+  Before Dencun, this holds only for an account that keeps a nonzero word. -/
   plain : ∀ address, ¬HasNonceOrCode after address →
     (.dencun ≤ fork ∨ after.getStorage address ≠ fun _ => 0) →
     ¬HasNonceOrCode before address ∧ KeptOrWiped address before after
@@ -358,7 +362,7 @@ private theorem FitStep.transaction {env : BlockEnvironment fork} {block : Block
     (hfork : .spuriousDragon ≤ fork)
     -- The block state meets the code and delegation conditions.
     (fits : CodesFit (.ofBlock block))
-    -- The inclusion check excludes a sender at the maximum nonce.
+    -- The nonce of the sender is below the maximum nonce.
     (guard : ((TransactionState.ofBlock block).getAccount inc.sender).nonce ≠ MAX_NONCE)
     -- The transaction runs to completion.
     (ran : processTransaction env block inc tx = .ok out) :
@@ -374,7 +378,7 @@ private theorem FitStep.transaction {env : BlockEnvironment fork} {block : Block
   have valid := processMessageCall_rebuildState hfork
     (message := { message with reservoir := (allocateGas fork tx inc.intrinsicGas).reservoir })
     bought caller target called
-  -- Before Paris, a fee of 0 can delete an empty beneficiary.
+  -- Before Paris, a fee of 0 can delete an empty beneficiary, which wipes its storage.
   obtain ⟨-, -, -, -, -, codes⟩ := settleGas_accounts paid inc.sender
   have payment : FitStep fork output.state settled := .of_same ⟨valid.code, valid.delegations⟩ codes
     (fun a => ⟨(settleGas_accounts paid a).2.1, (settleGas_accounts paid a).2.2.1⟩)
@@ -531,7 +535,9 @@ A [deletion at transaction end][deletion] removes all storage, even for an older
 [e161]: https://eips.ethereum.org/EIPS/eip-161#specification
 [deletion]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L914-L919 -/
 
-/-- From Spurious Dragon, a block adds no address with storage but no nonce or code. -/
+/-- From Spurious Dragon, a successful block adds no address with storage but no nonce or code.
+
+If such an address holds a nonzero word after the block, its storage is unchanged. -/
 theorem plain_storage_stateTransition {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State} {address : Address}
     -- The fork is Spurious Dragon or later.

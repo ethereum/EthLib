@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Spurious Dragon, no successful block adds an address with nonce 0, the empty code hash and nonzero storage ([#7538](https://github.com/ethereum/EthLib/pull/7538)).
+  `plain_storage_stateTransition` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) shows that if one word at such an address is nonzero after the block, the address had nonce 0 and the empty code hash before it.
+  Every word is unchanged, whatever the balance.
+  Before the block, each code must match its hash and no account with nonce 0 may have the code hash of a delegation indicator.
+  No existing statement changes.
 - In Lean, callers can account for withdrawals in execution blocks along a Gloas run ([#7536](https://github.com/ethereum/EthLib/pull/7536), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `VerifiedParents.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) takes a verified envelope for each full parent, checked on that parent's post-state with the concrete execution engine.
   The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
@@ -836,11 +841,6 @@ Not yet released.
   `AccessListBuilder.mem_build_iff` (new, `Execution/Proofs/Blocks/AccessListBuilder.lean`) says that an entry is in the built list exactly when it is that of a record.
   `AccessListBuilder.toChanges_mem_build` follows from it, and moves there from `Execution/Proofs/Blocks/AccessListCoverage.lean`.
   No existing statement changes.
-
-- In Lean, from Spurious Dragon, no successful block adds an address with nonce 0, the empty code hash and nonzero storage.
-  If one word at such an address is nonzero after the block, the address had nonce 0 and the empty code hash before it.
-  Every word is unchanged, whatever the balance (`plain_storage_stateTransition`, new, `Execution/Proofs/Blocks/BodyFollow.lean`).
-  Before the block, each code must match its hash and no account with nonce 0 may have the code hash of a delegation indicator.
 
 - In Lean, from Dencun, no block adds an account to those that hold storage with nonce 0 and no code, the accounts that EIP-8253 lists ([#7312](https://github.com/ethereum/EthLib/pull/7312)).
   Two theorems give this fact together.
