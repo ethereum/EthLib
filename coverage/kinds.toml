@@ -42,6 +42,7 @@ refinement = [
   "EthLib.Consensus.Proofs.ForkChoice.HeadsFromVotes",
   "EthLib.Consensus.Proofs.ForkChoice.HonestDuties",
   "EthLib.Consensus.Proofs.ForkChoice.HonestProposal",
+  "EthLib.Consensus.Proofs.ForkChoice.HonestShare",
   "EthLib.Consensus.Proofs.ForkChoice.HonestVotes",
   "EthLib.Consensus.Proofs.ForkChoice.Network",
   "EthLib.Consensus.Proofs.ForkChoice.Optimistic",
