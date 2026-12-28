@@ -88,8 +88,7 @@ private theorem kept_selfdestruct (h : selfdestructStep fork f = .ok g) : sameSl
   · obtain ⟨error, rfl⟩ := halted
     exact of_static (hpaid.trans (staticStep_exceptionalHalt _ _))
 
-
--- An instruction is TSTORE, or it keeps every transient word, and TLOAD runs its own step.
+-- The step of an instruction is TSTORE or keeps every transient word; TLOAD runs its own step.
 private theorem slot_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hr : instruction fork op = some run) (h : run f = .ok g) :
@@ -128,7 +127,7 @@ private theorem slot_instruction {op : Op}
     subst hf
     exact other (kept_selfdestruct h) nofun nofun
 
--- A call or a creation names no opcode of transient storage.
+-- No opcode of transient storage sends a call or a creation.
 private theorem not_transient_of_messageInstruction {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     (hm : messageInstruction fork op = some run) : op ≠ .tstore ∧ op ≠ .tload := by
@@ -171,7 +170,7 @@ private theorem kept_create {two : CreateKind}
       · exact (modified hi).trans rfl
     · exact (modified rest.2).trans rfl
 
--- A step that sends a message leaves the transient storage to the frame that sends it.
+-- A step that sends a message keeps the transient storage in the frame that sends it.
 private theorem kept_child {caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (s : step fork f = .ok (.child caller message resume)) :
@@ -187,15 +186,16 @@ private theorem kept_child {caller : Evm fork Meter} {message : Message fork}
 
 The second part lists the words that the open messages saved, newest first.
 
-It reads only the opcode, the stack and the account of a step, the kind of its result, and the
-error of a frame that ends a message. -/
+Of a step, it reads only the opcode, the stack, the current account and the kind of its result.
+
+Of the end of a message, it reads only whether the frame failed. -/
 def transientReplay (entry : U256) (address : Address) (key : Bytes32) :
     List (RunEvent fork Meter) → U256 × List U256
   | [] => (entry, [])
   | .step evm result :: earlier =>
     let prev := transientReplay entry address key earlier
     match result, evm.stack.val with
-    -- EIP-1153: TSTORE writes its value at its key in the storage of the current account.
+    -- EIP-1153: TSTORE writes its value at its key in the transient storage of the current account.
     | .ok (.next _), slot :: value :: _ =>
       if (∃ h : evm.pc < evm.code.size, Op.ofByte fork evm.code[evm.pc] = some .tstore) ∧
           evm.message.currentTarget = address ∧ U256.toBeBytes slot = key then
@@ -294,7 +294,7 @@ private theorem slot_next (s : step fork f = .ok (.next g))
     rw [replay_keep fun ⟨h, _⟩ => absurd h (Nat.not_lt.mpr past)]
     exact start
   · cases he
-    -- The opcode that the step runs is TSTORE exactly when the replay sees TSTORE.
+    -- When the replay sees TSTORE, the step runs TSTORE.
     have decodes : (∃ h : f.pc < f.code.size, Op.ofByte fork f.code[f.pc] = some .tstore) →
         op = .tstore := fun ⟨_, d⟩ => Option.some.inj (dec.symm.trans d)
     rcases slot_instruction hr hrun with ⟨rfl, h⟩ | ⟨ne, kept, -⟩
@@ -345,7 +345,7 @@ private def AllAgree (l : Trace fork Meter) : Prop :=
 private def Ready (l : Trace fork Meter) (u : TransactionState) : Prop :=
   AllAgree t a k l ∧ u.getTransientStorage a k = (replayed t a k l).1
 
--- A frame run from the trace `l` to `p` keeps the saved words, and holds the word on no error.
+-- A frame run from the trace `l` to `p` keeps the saved words, and holds the word with no error.
 private def FrameEnd (l : Trace fork Meter) (f : Evm fork Meter) (p : Trace fork Meter) : Prop :=
   AllAgree t a k p ∧ (replayed t a k p).2 = (replayed t a k l).2 ∧
     (f.error = none → f.state.getTransientStorage a k = (replayed t a k p).1)
@@ -476,11 +476,11 @@ private theorem precompile_cases {Meter : Type} (fork : Fork) {α : Type}
     {g : (after : Evm fork Meter) → x = some after → α}
     -- Handle no frame.
     {b : x = none → α}
-    -- The precompile branch satisfies P.
+    -- The match on `x` satisfies `P`.
     (P : α → Prop) (h : P (match (generalizing := false) eq : x with
       | some after => g after eq
       | none => b eq)) :
-    -- Identify the result that gives P.
+    -- So `P` holds for the branch that `x` selects.
     (∃ after h, P (g after h)) ∨ ∃ h, P (b h) := by
   rcases x with _ | _
   · exact .inr ⟨rfl, h⟩
@@ -601,10 +601,12 @@ theorem processMessage_transientStorage_replay
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- The run of the message returns that frame.
     (run : processMessage fork message state substate meter held = .ok ended) :
-    -- The observer that records each event, newest first, sees a trace that replays every slot.
+    -- The observer that records each event, newest first, sees the same end with a trace.
     ∃ trace, processMessageWith (M := StateT (List (RunEvent fork Meter)) (Except EvmError)) fork
         (fun event => modify (List.cons event)) message state substate meter held [] =
-          .ok (ended, trace) ∧ ReplaysTransientStorage state ended.val trace := by
+          .ok (ended, trace) ∧
+      -- That trace replays every transient slot.
+      ReplaysTransientStorage state ended.val trace := by
   have h := processMessageWith_modify (σ := List (RunEvent fork Meter)) List.cons message state
     substate meter held []
   rw [run] at h
@@ -623,10 +625,12 @@ theorem processCreateMessage_transientStorage_replay
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     -- The run of the creation returns that frame.
     (run : processCreateMessage fork message state substate meter held = .ok ended) :
-    -- The observer that records each event, newest first, sees a trace that replays every slot.
+    -- The observer that records each event, newest first, sees the same end with a trace.
     ∃ trace, processCreateMessageWith (M := StateT (List (RunEvent fork Meter)) (Except EvmError))
         fork (fun event => modify (List.cons event)) message state substate meter held [] =
-          .ok (ended, trace) ∧ ReplaysTransientStorage state ended.val trace := by
+          .ok (ended, trace) ∧
+      -- That trace replays every transient slot.
+      ReplaysTransientStorage state ended.val trace := by
   have h := processCreateMessageWith_modify (σ := List (RunEvent fork Meter)) List.cons message
     state substate meter held []
   rw [run] at h
