@@ -16542,7 +16542,8 @@ So after a list, the storage root that a node got in a range can be out of date.
 At one trusted pivot, `SnapRanges.receive` (`Execution/Network/SnapFlatRange.lean`) builds a flat part directly from decoded AccountRange and StorageRanges replies.
 The caller matches the requests and supplies the starting hashes.
 The receiver checks the accounts against the pivot root.
-When the storage reply supplies ranges or a proof, the AccountRange reply must include every account named in GetStorageRanges.
+When the storage reply supplies ranges or a proof, EthLib chooses to require every account named in GetStorageRanges in the AccountRange reply.
+Snap allows a request for accounts of earlier replies, which this receiver does not take.
 The receiver checks the slots against the storage roots of those accounts in request order.
 If the request repeats an account, the receiver keeps its first range.
 That range is complete whenever another range follows it.
@@ -16560,7 +16561,8 @@ A proof alone can establish absence from the starting hash on.
 For storage it covers the first requested account, from the starting hash for one account and from the zero hash for several.
 A partial range covers through its last hash, and a range that reaches the end covers the rest of the trie.
 The reply covers no slots for an account hash that occurs only after the last returned range.
-Writing the part keeps omitted accounts, as the union of the two account maps, and omitted slots, even where the reply proves absence (`FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).
+Writing the part keeps omitted accounts by its definition, a union of the two account maps.
+It also keeps omitted slots, even where the reply proves absence (`FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).
 So a stale value there can survive the write.
 The agreement concerns the part at this pivot and says nothing about code availability.
 No theorem yet feeds this part into `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`), whose parts are indexed by address and slot key.

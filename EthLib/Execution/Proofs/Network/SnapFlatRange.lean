@@ -308,13 +308,13 @@ def rangeIndex (r : SnapRanges) (hash : Hash32) : Nat :=
 /-- The covered slot hashes of an account, in its first range.
 
 An earlier range covers all hashes, and the last covers only its checked interval. -/
-def CoversSlot (r : SnapRanges) (answer : RangeAnswer) (hash key : Hash32) : Prop :=
+def CoversSlot (r : SnapRanges) (answer : RangeAnswer) (hash slotHash : Hash32) : Prop :=
   -- The account has a range in the reply.
   (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]?.map Prod.fst = some hash ∧
-    answer.CoversSlotHash r.storageAccounts r.slotOrigin r.slotRanges (r.rangeIndex hash) key
+    answer.CoversSlotHash r.storageAccounts r.slotOrigin r.slotRanges (r.rangeIndex hash) slotHash
 
 /-- A collision in the storage trie at the first returned range for this account. -/
-def SlotCollision (r : SnapRanges) (flat : FlatState) (hash key : Hash32) : Prop :=
+def SlotCollision (r : SnapRanges) (flat : FlatState) (hash slotHash : Hash32) : Prop :=
   ∃ range digest data,
     (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]? = some (hash, range) ∧
     FlatState.storageRoot (flat.storage.getD hash ∅) = .ok digest ∧
@@ -322,7 +322,7 @@ def SlotCollision (r : SnapRanges) (flat : FlatState) (hash key : Hash32) : Prop
     RangeCollides data digest
       (if r.storageAccounts.length = 1 then r.slotOrigin else Vector.replicate 32 0)
       (slotEntries range)
-      (if r.rangeIndex hash + 1 < r.slotRanges.length then [] else r.slotProof) key
+      (if r.rangeIndex hash + 1 < r.slotRanges.length then [] else r.slotProof) slotHash
 
 /-- A covered or supplied slot holds exactly the nonzero word, or the search finds a collision. -/
 private theorem slot_at {slots words : Slots} {digest start key : Hash32}
@@ -376,15 +376,15 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
     -- The reference state has the trusted root.
     (built : flat.stateRoot = .ok pivot)
     -- Both replies passed and gave this part.
-    (got : r.receive pivot = .ok (a, s, part)) (hash key : Hash32)
+    (got : r.receive pivot = .ok (a, s, part)) (hash slotHash : Hash32)
     -- The check covers this slot hash or the part holds a word there.
-    (inside : r.CoversSlot s hash key ∨ (part.storage.getD hash ∅)[key]? ≠ none) :
+    (inside : r.CoversSlot s hash slotHash ∨ (part.storage.getD hash ∅)[slotHash]? ≠ none) :
     -- The part holds the word exactly when it is nonzero.
-    (part.storage.getD hash ∅)[key]? =
-      (let word := (flat.storage.getD hash ∅).getD key 0
+    (part.storage.getD hash ∅)[slotHash]? =
+      (let word := (flat.storage.getD hash ∅).getD slotHash 0
        if word = 0 then none else some word) ∨
     -- A collision can occur in the check of the account or of its slots.
-    r.AccountCollision flat pivot hash ∨ r.SlotCollision flat hash key := by
+    r.AccountCollision flat pivot hash ∨ r.SlotCollision flat hash slotHash := by
   obtain ⟨checked, accounts, roots, read, matched, verified, slots, -, -⟩ := received got
   obtain ⟨lookup, all⟩ := decodeByHash_lookup slots hash
   -- Select the first range for this hash in request order.
@@ -434,7 +434,7 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
         -- The last range takes its bounds from the answer, all others start at zero.
         have bounds : (RangeAnswer.ofMore more).Covers
             (if r.storageAccounts.length = 1 then r.slotOrigin else Vector.replicate 32 0)
-            ((slotEntries range).getLast?.map Prod.fst) key ∨ words[key]? ≠ none := by
+            ((slotEntries range).getLast?.map Prod.fst) slotHash ∨ words[slotHash]? ≠ none := by
           refine inside.imp_left ?_
           rintro ⟨-, covered⟩
           split at last

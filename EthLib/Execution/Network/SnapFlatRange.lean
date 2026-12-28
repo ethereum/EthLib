@@ -26,7 +26,9 @@ open EthLib.Serialization.Rlp
 
 /-- An AccountRange reply and a StorageRanges reply for accounts in it.
 
-Each account of the storage request must be in this AccountRange reply, even an unanswered one. -/
+EthLib chooses to take every requested storage root from this AccountRange reply.
+
+So each account of the storage request must be in it, even an unanswered one. -/
 structure SnapRanges where
   /-- The starting account hash. -/
   accountOrigin : Hash32
@@ -74,7 +76,9 @@ def slotRanges (r : SnapRanges) : List (List (RangeEntry ByteArray)) :=
 def slotEntries (slots : List (RangeEntry ByteArray)) : List (Hash32 × ByteArray) :=
   slots.map fun slot => (slot.hash, slot.data)
 
-/-- Check both replies at the pivot root and return their two answers and the flat part.
+/-- Check the accounts at the pivot root and the slots at their storage roots.
+
+Return the two answers and the flat part.
 
 For accounts alone, pass no slots and no slot proof.
 
