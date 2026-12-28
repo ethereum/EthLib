@@ -246,9 +246,6 @@ The read is the source's block at the source's epoch, on the justified block's o
 Two honest stores may collide instead. -/
 def EarlyJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fork)
     (call last : Nat) (checkpoint target : Checkpoint) : Prop :=
-  -- Under the call-step premises, a walk of the rule proves this, up to the evidence alternatives.
-  --
-  -- Another segment of a call's head chain assumes it.
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) epoch,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →

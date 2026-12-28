@@ -162,9 +162,7 @@ def CallObligations [DecidablePred (· ∈ J)] (margin limit : ℕ) (u : Validat
 
 The read is of the justified checkpoints between the source's epoch and the target's.
 
-Under the call-step premises, a segment that a walk of the rule accepted has it.
-
-That holds up to the existing evidence alternatives, so `walkMembers_cover` does not assume it. -/
+A walk of the rule proves it under the call-step premises, unless a collision or evidence holds. -/
 def EarlyEpochReads (u : ValidatorIndex) (n : ℕ) (head : Root) (members : List Root)
     (checkpoint : Checkpoint) (limit : ℕ) : Prop :=
   -- Take a member, its block, its parent's block and the call's current target.
@@ -1055,7 +1053,8 @@ theorem justifiedRead_of_call
     {target : Checkpoint}
     -- The caller's current target for the head is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
-    -- Up to the limit, justified checkpoints before the target's epoch read the source.
+    -- Up to the limit, checkpoints justified after the source's epoch and before the target's
+    -- read the source, or two honest stores collide.
     (early : EarlyJustifiedReadsSource (e := e) parentRoot parent n limit
       after.currentEpochObservedJustifiedCheckpoint target)
     {last : ℕ}
