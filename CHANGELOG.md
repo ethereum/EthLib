@@ -14,10 +14,11 @@ Not yet released.
   `Store.getHead_root_eq_iff_of_boost_off_rival_of_gloas` (new) shows that a boosted leaf has the head's root exactly when it builds on the parent node the store extends, for a parent of the previous slot whose extended node is viable.
   `Store.extend_eq_parentPayloadStatus_of_getHead` (new, `Consensus/Proofs/ForkChoice/PayloadReveal.lean`) gives the forward direction without the boost, and `Models.ForkChoice.weight_withBoost_lt_of_conflicting_off` (new, `Consensus/Proofs/Models/ForkChoice/LmdGhost.lean`) is the model step.
   No existing statement changes.
-  `Store.stakeAgainstNodeOffRival`, `Store.ancestor_getHead_of_boost_off_rival_of_gloas` and `Store.getHead_root_eq_iff_of_boost_off_rival_of_gloas` (all new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) show a boosted leaf block is the head exactly when it builds on the parent payload node the store extends.
+
 - In Lean, a discv5 node sends at most one 63-byte reply to a datagram that it cannot open from an endpoint with no pending request ([#7491](https://github.com/ethereum/EthLib/pull/7491)).
   That reply is at least 8 bytes shorter than the datagram.
   `receivePacket_unsolicited_reply`, `challenge_packet_size_receivePacket` and `getElem?_putChallenge_of_some` (all new, `Networking/Proofs/Discv5/Node.lean`) use `Packet.size_encode` (new, `Networking/Proofs/Discv5/Packet.lean`).
+  No existing statement changes.
 
 - In Lean, from Gloas, the two bounds on the weight of a builder payment now share one proof of how advancing a slot affects the payment and the participation flags of its epoch ([#7495](https://github.com/ethereum/EthLib/pull/7495)).
   This saves 108 lines in `Consensus/Proofs/PaymentWeight.lean`.
