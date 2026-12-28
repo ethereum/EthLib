@@ -555,6 +555,21 @@ theorem Packet.eq_of_decode {destId : NodeId} {p q : Packet} {bytes : ByteArray}
   subst hm
   rfl
 
+/-- The byte size of an encoded packet is 39 plus its authdata and message sizes. -/
+theorem Packet.size_encode {destId : NodeId} {p : Packet} {bytes : ByteArray}
+    -- `p` encodes for `destId` to `bytes`.
+    (he : p.encode destId = .ok bytes) :
+    -- The 16-byte masking IV and 23-byte static header add 39 bytes to the authdata and message.
+    bytes.size = 39 + p.header.authdata.encode.length + p.message.size := by
+  obtain ⟨hb, hh, hbytes, -⟩ := Packet.encode_eq_ok he
+  obtain ⟨hlen, -⟩ := Header.encode_size_field [] hh
+  rw [hbytes]
+  simp only [ByteArray.size, List.size_toArray, List.length_append, Vector.length_toList,
+    Array.length_toList, length_mask, hlen]
+  change 16 + (23 + p.header.authdata.encode.length) + p.message.data.size =
+    39 + p.header.authdata.encode.length + p.message.data.size
+  omega
+
 /-- A destination reads the additional data of a decoded packet from its bytes and masking IV.
 
 It is the first 16 bytes, then the unmasked bytes up to the end of the authdata.

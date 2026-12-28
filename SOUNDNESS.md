@@ -4426,6 +4426,11 @@ Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an
 `receivePacket_resend` (`Networking/Proofs/Discv5/Node.lean`) states that while a challenge is pending, a message that no session opens gets the same WHOAREYOU, byte for byte.
 `receiveMessage_resend` states that a second such message before the challenge expires gets the WHOAREYOU of the first.
 `receivePacket_endpoint` states that a message from an endpoint with no session and no challenge gets a new WHOAREYOU, whatever the peer holds at other endpoints.
+`receivePacket_unsolicited_reply` bounds replies to an endpoint with no pending request.
+Unless the node opens the packet under a session or challenge, it sends at most one 63-byte reply.
+That reply is at least 8 bytes shorter than the datagram.
+`challenges_size_of_receivePacket` and `challenges_size_of_sendRequest` keep stored challenges at 63 bytes.
+`receivePacket_empty_message_whoareyou` shows the 71-byte packet and 63-byte reply are attained.
 `receiveHandshake_expired` states that a handshake packet that comes once its challenge has expired is ignored.
 `size_receivePacket_le` states that a received packet keeps at most `MAX_SESSIONS` sessions and `MAX_CHALLENGES` challenges, and `size_sendRequest_le` the same for a request.
 `putSession_full` states that a new session in a full cache takes the place of the least recently used one: no session has an earlier time of use.
