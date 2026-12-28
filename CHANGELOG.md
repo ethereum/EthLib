@@ -8005,7 +8005,7 @@ Not yet released.
   It takes the storage roots from the checked accounts in request order.
   `verifyRange_of_verifyAccountRange` and `verifyRange_of_verifyStorageRanges` (new, `Execution/Proofs/Network/SnapRangeBinding.lean`) give the underlying trie checks for accepted replies other than `noState`.
   Every account and slot that the part supplies or the checks cover agrees with a flat state of that root, unless the range search returns a Keccak-256 collision (`SnapRanges.accounts_of_receive` and `SnapRanges.storage_of_receive`, new, `Execution/Proofs/Network/SnapFlatRange.lean`).
-  Writing the part keeps omitted accounts and slots (`FlatState.accounts_writePart` and `FlatState.slot_writePart`, new, `Execution/Proofs/Network/SnapFlatState.lean`).
+  Writing the part keeps omitted slots (`FlatState.slot_writePart`, new, `Execution/Proofs/Network/SnapFlatState.lean`) ([#7537](https://github.com/ethereum/EthLib/pull/7537)).
 
 - Building the Python package from source now works with Lake's artifact cache on (`LAKE_ARTIFACT_CACHE=true`), so builders no longer need to turn the cache off ([#7479](https://github.com/ethereum/EthLib/pull/7479)).
 

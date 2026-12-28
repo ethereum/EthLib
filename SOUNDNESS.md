@@ -16558,9 +16558,10 @@ An account reply with no accounts or proof and a storage reply with no ranges or
 A proof alone can establish absence from the starting hash on, for the first requested account in the case of storage.
 A partial range covers through its last hash, and a range that reaches the end covers the rest of the trie.
 The reply covers no slots for an account hash that occurs only after the last returned range.
-Writing the part keeps omitted accounts and slots, even where the reply proves absence (`FlatState.accounts_writePart` and `FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).
+Writing the part keeps omitted accounts, as the union of the two account maps, and omitted slots, even where the reply proves absence (`FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).
 So a stale value there can survive the write.
 The agreement concerns the part at this pivot and says nothing about code availability.
+No theorem yet feeds this part into `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`), whose parts are indexed by address and slot key.
 
 For step 7 of [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm), `FlatState.stateRoot` (`Execution/Network/SnapFlatState.lean`) computes the root that the node compares with the last header.
 It recomputes each account's storage root from the nonzero words and uses the hashes as trie keys at both levels.

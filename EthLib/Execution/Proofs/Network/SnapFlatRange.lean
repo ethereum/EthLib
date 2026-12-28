@@ -32,12 +32,12 @@ private abbrev Accounts := Std.ExtTreeMap Hash32 (Account × Hash32)
 private abbrev Slots := Std.ExtTreeMap Hash32 U256
 
 /-- A successful read takes the value at the first occurrence of the hash. -/
-private theorem readMap_lookup {α β : Type} {decode : α → Except RlpError β}
+private theorem decodeByHash_lookup {α β : Type} {decode : α → Except RlpError β}
     {entries : List (Hash32 × α)} {table : Std.ExtTreeMap Hash32 β}
-    (read : readMap decode entries = .ok table) (key : Hash32) :
+    (read : decodeByHash decode entries = .ok table) (key : Hash32) :
     table[key]? = ((entries.find? fun e => e.1 = key).bind fun e => (decode e.2).toOption) ∧
     ∀ e ∈ entries, ∃ value, decode e.2 = .ok value := by
-  unfold readMap at read
+  unfold decodeByHash at read
   induction entries generalizing table with
   | nil =>
     cases read
@@ -58,15 +58,15 @@ private theorem received {r : SnapRanges} {pivot : Hash32} {a s : RangeAnswer} {
     -- The receiver accepted both replies.
     (got : r.receive pivot = .ok (a, s, part)) :
     -- The account check ran at the pivot.
-    verifyAccountRange pivot r.origin r.accounts r.accountProof = .ok a ∧
+    verifyAccountRange pivot r.accountOrigin r.accounts r.accountProof = .ok a ∧
     -- The accounts supplied the roots of the storage check.
     ∃ (accounts : Accounts) (roots : List Hash32),
-      readMap ofSlimAccount (r.accounts.map fun e => (e.hash, e.data)) = .ok accounts ∧
-      r.targets.mapM (fun hash => accounts[hash]?.map Prod.snd) = some roots ∧
-      verifyStorageRanges roots r.start r.slots r.slotProof = .ok s ∧
+      decodeByHash ofSlimAccount (r.accounts.map fun e => (e.hash, e.data)) = .ok accounts ∧
+      r.storageAccounts.mapM (fun hash => accounts[hash]?.map Prod.snd) = some roots ∧
+      verifyStorageRanges roots r.slotOrigin r.slots r.slotProof = .ok s ∧
       -- The part holds the decoded entries.
-      readMap (fun slots => readMap Codec.decode (slotEntries slots))
-        (r.targets.zip r.ranges) = .ok part.storage ∧
+      decodeByHash (fun slots => decodeByHash Codec.decode (slotEntries slots))
+        (r.storageAccounts.zip r.slotRanges) = .ok part.storage ∧
       part.accounts = accounts.map (fun _ pair => pair.1) ∧ part.code = ∅ := by
   unfold receive at got
   obtain ⟨_, checked, rest⟩ := bind_ok_iff.mp got
@@ -119,12 +119,6 @@ private theorem covers_of_mem {root' start key : Hash32} {entries : List (Hash32
     exact List.le_refl _
   · exact List.le_of_lt (List.pairwise_iff_getElem.mp order i _ hi last (by omega))
 
-/-- The range search returns two different trie nodes with one Keccak-256 hash. -/
-def Collision (data : List (ByteArray × ByteArray)) (digest start : Hash32)
-    (entries : List (Hash32 × ByteArray)) (proof : List ByteArray) (key : Hash32) : Prop :=
-  ∃ pair, findRangeCollision keccak256 { secured := false, data } digest start entries proof key =
-    some pair ∧ IsCollision keccak256 pair
-
 /-- A covered hash has the same bytes in the range and the flat trie, or the search succeeds. -/
 private theorem bytes_of_check {data : List (ByteArray × ByteArray)} {digest start key : Hash32}
     {entries : List (Hash32 × ByteArray)} {proof : List ByteArray} {more : Bool}
@@ -141,7 +135,7 @@ private theorem bytes_of_check {data : List (ByteArray × ByteArray)} {digest st
     (data.find? fun e => e.1 = ⟨key.toArray⟩).map Prod.snd =
       (entries.find? fun e => e.1 = key).map Prod.snd ∨
     -- Otherwise the search returns a collision at this key.
-    Collision data digest start entries proof key := by
+    RangeCollides data digest start entries proof key := by
   obtain ⟨_, lower, upper⟩ := inside.elim id (covers_of_mem checked)
   have bound : more = false ∨ entries.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩ := by
@@ -222,7 +216,7 @@ private theorem decode_full {item : Item} {bytes : ByteArray}
 
 /-- A collision at the account hash in the plain state trie. -/
 def AccountCollision (r : SnapRanges) (flat : FlatState) (pivot hash : Hash32) : Prop :=
-  ∃ data, flat.trieEntries = .ok data ∧ Collision data pivot r.origin
+  ∃ data, flat.trieEntries = .ok data ∧ RangeCollides data pivot r.accountOrigin
     (r.accounts.filterMap fun e => (fullAccount e.data).map fun value => (e.hash, value))
     r.accountProof hash
 
@@ -232,11 +226,11 @@ private theorem account_at {r : SnapRanges} {flat : FlatState} {pivot hash : Has
     -- The reference state has the trusted root.
     (built : flat.stateRoot = .ok pivot)
     -- The reply passed its account check.
-    (checked : verifyAccountRange pivot r.origin r.accounts r.accountProof = .ok a)
+    (checked : verifyAccountRange pivot r.accountOrigin r.accounts r.accountProof = .ok a)
     -- The receiver decoded the accounts with their storage roots.
-    (read : readMap ofSlimAccount (r.accounts.map fun e => (e.hash, e.data)) = .ok accounts)
+    (read : decodeByHash ofSlimAccount (r.accounts.map fun e => (e.hash, e.data)) = .ok accounts)
     -- The hash is covered or has a supplied account.
-    (inside : a.Covers r.origin (r.accounts.getLast?.map (·.hash)) hash ∨
+    (inside : a.Covers r.accountOrigin (r.accounts.getLast?.map (·.hash)) hash ∨
       accounts[hash]? ≠ none) :
     -- The account and its storage root agree, or both accounts are absent.
     (match accounts[hash]? with
@@ -245,11 +239,11 @@ private theorem account_at {r : SnapRanges} {flat : FlatState} {pivot hash : Has
     | none => flat.accounts[hash]? = none) ∨
     -- A disagreement supplies the collision at this hash.
     r.AccountCollision flat pivot hash := by
-  have lookup := (readMap_lookup read hash).1
+  have lookup := (decodeByHash_lookup read hash).1
   rw [List.find?_map, Option.bind_map] at lookup
   change accounts[hash]? = ((r.accounts.find? fun e => e.hash = hash).bind
     fun e => (ofSlimAccount e.data).toOption) at lookup
-  have mem : a.Covers r.origin (r.accounts.getLast?.map (·.hash)) hash ∨
+  have mem : a.Covers r.accountOrigin (r.accounts.getLast?.map (·.hash)) hash ∨
       hash ∈ r.accounts.map RangeEntry.hash := by
     refine inside.imp_right fun present => ?_
     rw [lookup] at present
@@ -292,7 +286,7 @@ theorem accounts_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Ha
     -- Both replies passed and gave this part.
     (got : r.receive pivot = .ok (a, s, part)) (hash : Hash32)
     -- The check covers this hash or the part holds an account there.
-    (inside : a.Covers r.origin (r.accounts.getLast?.map (·.hash)) hash ∨
+    (inside : a.Covers r.accountOrigin (r.accounts.getLast?.map (·.hash)) hash ∨
       part.accounts[hash]? ≠ none) :
     -- Both maps agree, even on absence, or the search returns a collision.
     part.accounts[hash]? = flat.accounts[hash]? ∨ r.AccountCollision flat pivot hash := by
@@ -308,29 +302,26 @@ theorem accounts_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Ha
 /-! ## Slots -/
 
 /-- The position of the first returned range for an account, or the length of the paired list. -/
-def index (r : SnapRanges) (hash : Hash32) : Nat :=
-  (r.targets.zip r.ranges).findIdx fun e => e.1 = hash
+def rangeIndex (r : SnapRanges) (hash : Hash32) : Nat :=
+  (r.storageAccounts.zip r.slotRanges).findIdx fun e => e.1 = hash
 
-/-- Each range starts at zero unless GetStorageRanges named a single account. -/
-def first (r : SnapRanges) : Hash32 :=
-  if r.targets.length = 1 then r.start else Vector.replicate 32 0
-
-/-- The covered slot hashes of an account.
+/-- The covered slot hashes of an account, in its first range.
 
 An earlier range covers all hashes, and the last covers only its checked interval. -/
 def CoversSlot (r : SnapRanges) (answer : RangeAnswer) (hash key : Hash32) : Prop :=
-  answer ≠ .noState ∧
-  ∃ range, (r.targets.zip r.ranges)[r.index hash]? = some (hash, range) ∧
-    (r.index hash + 1 < r.ranges.length ∨
-      answer.Covers r.first (range.getLast?.map (·.hash)) key)
+  -- The account has a range in the reply.
+  (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]?.map Prod.fst = some hash ∧
+    answer.CoversSlotHash r.storageAccounts r.slotOrigin r.slotRanges (r.rangeIndex hash) key
 
 /-- A collision in the storage trie at the first returned range for this account. -/
 def SlotCollision (r : SnapRanges) (flat : FlatState) (hash key : Hash32) : Prop :=
-  ∃ range digest data, (r.targets.zip r.ranges)[r.index hash]? = some (hash, range) ∧
+  ∃ range digest data, (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]? = some (hash, range) ∧
     FlatState.storageRoot (flat.storage.getD hash ∅) = .ok digest ∧
     storageEntries (flat.storage.getD hash ∅) = .ok data ∧
-    Collision data digest r.first (slotEntries range)
-      (if r.index hash + 1 < r.ranges.length then [] else r.slotProof) key
+    RangeCollides data digest
+      (if r.storageAccounts.length = 1 then r.slotOrigin else Vector.replicate 32 0)
+      (slotEntries range)
+      (if r.rangeIndex hash + 1 < r.slotRanges.length then [] else r.slotProof) key
 
 /-- A word in a storage trie is nonzero, and an absent word reads as zero. -/
 private theorem slot_at {slots words : Slots} {digest start key : Hash32}
@@ -340,17 +331,17 @@ private theorem slot_at {slots words : Slots} {digest start key : Hash32}
     -- The range passed its check against this root.
     (checked : verifyRange keccak256 digest start entries proof = .ok more)
     -- The receiver decoded the words of this range.
-    (read : readMap Codec.decode entries = .ok words)
+    (read : decodeByHash Codec.decode entries = .ok words)
     -- The check covers the key or the part holds a word.
     (inside : (RangeAnswer.ofMore more).Covers start (entries.getLast?.map Prod.fst) key ∨
       words[key]? ≠ none) :
     -- The part holds exactly the nonzero words here, unless the search finds a collision.
     words[key]? = (if slots.getD key 0 = 0 then none else some (slots.getD key 0)) ∨
-    ∃ data, storageEntries slots = .ok data ∧ Collision data digest start entries proof key := by
+    ∃ data, storageEntries slots = .ok data ∧ RangeCollides data digest start entries proof key := by
   unfold FlatState.storageRoot at stored
   obtain ⟨data, made, trie⟩ := bind_ok_iff.mp stored
   rw [mapError_ok_iff] at made
-  have lookup := (readMap_lookup read key).1
+  have lookup := (decodeByHash_lookup read key).1
   have mem : words[key]? ≠ none → key ∈ entries.map Prod.fst := by
     rw [lookup]
     intro present
@@ -393,14 +384,14 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
     -- A collision can occur in the check of the account or of its slots.
     r.AccountCollision flat pivot hash ∨ r.SlotCollision flat hash key := by
   obtain ⟨checked, accounts, roots, read, matched, verified, slots, -, -⟩ := received got
-  obtain ⟨lookup, all⟩ := readMap_lookup slots hash
+  obtain ⟨lookup, all⟩ := decodeByHash_lookup slots hash
   -- Select the first range for this hash in request order.
-  cases found : (r.targets.zip r.ranges).find? (fun e => e.1 = hash) with
+  cases found : (r.storageAccounts.zip r.slotRanges).find? (fun e => e.1 = hash) with
   | none =>
     rw [found, Option.bind_none] at lookup
     rw [List.find?_eq_getElem?_findIdx] at found
-    rcases inside with ⟨_, range, atIndex, _⟩ | present
-    · cases found.symm.trans atIndex
+    rcases inside with ⟨atIndex, -⟩ | present
+    · simp [rangeIndex, found] at atIndex
     · exact absurd (by simp [Std.ExtTreeMap.getD_eq_getD_getElem?, lookup]) present
   | some pair =>
     obtain ⟨other, range⟩ := pair
@@ -413,19 +404,19 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
       rfl
     rw [held] at inside ⊢
     rw [List.find?_eq_getElem?_findIdx] at found
-    change (r.targets.zip r.ranges)[r.index hash]? = some (hash, range) at found
+    change (r.storageAccounts.zip r.slotRanges)[r.rangeIndex hash]? = some (hash, range) at found
     obtain ⟨target, selected⟩ := List.getElem?_zip_eq_some.mp found
     -- The root at this position came from this account in the checked reply.
-    have atRoot := mapM_some_getElem? matched (r.index hash)
+    have atRoot := mapM_some_getElem? matched (r.rangeIndex hash)
     rw [target, Option.bind_some] at atRoot
     have existsRoot := (List.getElem?_eq_some_iff.mp target).1
-    have valid : r.index hash < roots.length := by rwa [mapM_some_length matched]
+    have valid : r.rangeIndex hash < roots.length := by rwa [mapM_some_length matched]
     rw [List.getElem?_eq_getElem valid] at atRoot
     cases account : accounts[hash]? with
     | none => rw [account] at atRoot; cases atRoot
     | some pair =>
       obtain ⟨acc, digest⟩ := pair
-      have rootAt : roots[r.index hash]? = some digest := by
+      have rootAt : roots[r.rangeIndex hash]? = some digest := by
         rw [List.getElem?_eq_getElem valid, atRoot, account]
         rfl
       rcases account_at built checked read (hash := hash) (.inr (by rw [account]; simp)) with
@@ -434,22 +425,23 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
         have state : s ≠ .noState := by
           rintro rfl
           obtain ⟨empty, noProof⟩ := verifyStorageRanges_eq_ok_noState_iff.mp verified
-          simp [targets, empty, noProof] at target
+          simp [storageAccounts, empty, noProof] at target
         obtain ⟨more, ok, last⟩ := verifyRange_of_verifyStorageRanges verified state
-          (show r.ranges = _ from rfl) selected rootAt
+          (show r.slotRanges = _ from rfl) selected rootAt
         rw [mapM_some_length matched] at ok last
         -- The last range takes its bounds from the answer, all others start at zero.
-        have bounds : (RangeAnswer.ofMore more).Covers r.first
+        have bounds : (RangeAnswer.ofMore more).Covers
+            (if r.storageAccounts.length = 1 then r.slotOrigin else Vector.replicate 32 0)
             ((slotEntries range).getLast?.map Prod.fst) key ∨ words[key]? ≠ none := by
           refine inside.imp_left ?_
-          rintro ⟨_, other, indexEq, covered⟩
-          cases found.symm.trans indexEq
+          rintro ⟨-, covered⟩
           split at last
-          · rw [first, ite_eq_right last.1, last.2]
+          · rw [ite_eq_right last.1, last.2]
             exact ⟨by decide, zeroHash_path_le _, .inl rfl⟩
-          · rw [last]
-            simpa [slotEntries, Option.map_map, Function.comp_def] using
-              covered.resolve_left (by assumption)
+          · rename_i whole
+            obtain ⟨-, covers⟩ := covered.resolve_left fun earlier => whole earlier.2
+            rw [last]
+            simpa [selected, slotEntries, Option.map_map, Function.comp_def] using covers
         refine (slot_at agree.2 ok decoded bounds).imp_right ?_
         rintro ⟨data, made, collision⟩
         exact .inr ⟨range, digest, data, found, agree.2, made, collision⟩

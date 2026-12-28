@@ -58,15 +58,22 @@ def wordAt? (range : List (RangeEntry ByteArray)) (key : Bytes32) : Option U256 
   (range.find? fun entry => entry.hash = keccak256 ⟨key.toArray⟩).bind fun entry =>
     (Codec.decode entry.data : Except RlpError U256).toOption
 
+/-- The range search at one hash returns two trie nodes with one Keccak-256 hash.
+
+`data` holds the keys and the values of the plain trie, whose keys are already hashes. -/
+def RangeCollides (data : List (ByteArray × ByteArray)) (root' start : Hash32)
+    (entries : List (Hash32 × ByteArray)) (proof : List ByteArray) (hash : Hash32) : Prop :=
+  ∃ pair, findRangeCollision keccak256 { secured := false, data } root' start entries proof hash =
+    some pair ∧ IsCollision keccak256 pair
+
 /-- A Keccak-256 collision that the check of a range can meet at one key.
 
 `data` holds the keys and the values of the secured trie. -/
 def CollidesInRange (data : List (ByteArray × ByteArray)) (root' start : Hash32)
     (entries : List (Hash32 × ByteArray)) (proof : List ByteArray) (key : ByteArray) : Prop :=
   -- The range search returns two trie nodes with one hash, one of the range and one of the trie.
-  (∃ pair, findRangeCollision keccak256
-      { secured := false, data := data.map fun entry => (⟨(keccak256 entry.1).toArray⟩, entry.2) }
-      root' start entries proof (keccak256 key) = some pair ∧ IsCollision keccak256 pair) ∨
+  RangeCollides (data.map fun entry => (⟨(keccak256 entry.1).toArray⟩, entry.2)) root' start
+      entries proof (keccak256 key) ∨
     -- Or the key search returns two keys with one hash, among the key and those of the trie.
     ∃ pair, findKeyCollision keccak256 (key :: data.map Prod.fst) = some pair ∧
       IsCollision keccak256 pair
@@ -230,17 +237,22 @@ theorem partOf_of_verifyAccountRange
 
 /-! ## Slots -/
 
-/-- The slot keys that the range at place `index` of a StorageRanges answer covers.
+/-- The slot hashes that the range at place `index` of a StorageRanges answer covers.
 
-An account with no range in the answer has no covered key. -/
-def RangeAnswer.CoversSlot (answer : RangeAnswer) (roots : List Hash32) (start : Hash32)
-    (ranges : List (List (RangeEntry ByteArray))) (index : Nat) (key : Bytes32) : Prop :=
+An account with no range in the answer has no covered hash. -/
+def RangeAnswer.CoversSlotHash (answer : RangeAnswer) (roots : List Hash32) (start : Hash32)
+    (ranges : List (List (RangeEntry ByteArray))) (index : Nat) (hash : Hash32) : Prop :=
   -- By GetStorageRanges (0x02), each range but the last is a whole storage, so it covers every key.
   (answer ≠ .noState ∧ index + 1 < ranges.length) ∨
     -- In EthLib's reading of GetStorageRanges (0x02), a request for several accounts starts at 0.
     (index + 1 = ranges.length ∧
       answer.Covers (if roots.length = 1 then start else Vector.replicate 32 0)
-        ((ranges[index]?.bind List.getLast?).map (·.hash)) (keccak256 ⟨key.toArray⟩))
+        ((ranges[index]?.bind List.getLast?).map (·.hash)) hash)
+
+/-- The slot keys that the range at place `index` of a StorageRanges answer covers, by their hash. -/
+def RangeAnswer.CoversSlot (answer : RangeAnswer) (roots : List Hash32) (start : Hash32)
+    (ranges : List (List (RangeEntry ByteArray))) (index : Nat) (key : Bytes32) : Prop :=
+  answer.CoversSlotHash roots start ranges index (keccak256 ⟨key.toArray⟩)
 
 /-- What a node takes from one range of an accepted StorageRanges answer is a part of the state.
 

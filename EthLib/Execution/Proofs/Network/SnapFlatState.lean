@@ -502,11 +502,6 @@ private theorem storage_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.Lawful
   · intro acc a slots other
     rw [getElem?_write, Std.ExtTreeMap.getD_eq_getD_getElem?]
 
-/-- Writing a flat part replaces supplied accounts and keeps every omitted account. -/
-theorem accounts_writePart (held part : FlatState) (hash : Hash32) :
-    (held.writePart part).accounts[hash]? = part.accounts[hash]?.or held.accounts[hash]? := by
-  exact Std.ExtTreeMap.getElem?_union
-
 /-- Writing a flat part keeps omitted slots and deletes a slot only for an explicit zero. -/
 theorem slot_writePart (held part : FlatState) (hash key : Hash32) :
     ((held.writePart part).storage.getD hash ∅)[key]? =
