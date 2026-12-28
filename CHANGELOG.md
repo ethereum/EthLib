@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits, lies in the slot range, and skips no kept payload before its last entry ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
-  `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no selected bid hash is the first latest block hash or another kept bid hash.
+- In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits and the requested slots, every entry but the last is a kept payload, and no kept payload lies between two entries ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
+  `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no selected bid hash is the latest block hash of the first state or another kept bid hash.
   `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (new, same file) gives the direction that passes without that hypothesis.
   `advanceSlotsAcross_slot` moves from `Consensus/Proofs/Transition/Totality/ChainBlock.lean` to `Consensus/Proofs/Transition/ForkBoundary.lean`.
 - In Lean, from Gloas, a selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the caps, lies in the slot range and skips no kept payload ([#7494](https://github.com/ethereum/EthLib/pull/7494)).

@@ -6249,9 +6249,9 @@ So no theorem says that the rest of the served envelope, or its signature, is th
 `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states which envelopes of a chain from Gloas the check accepts.
 The chain is built by the state transition, and each envelope passes its check on the state after its block.
 A strictly increasing selection passes exactly when it fits the limits and the requested slots, and no entry but the last is a skipped payload.
-No payload of the chain may lie between two entries.
-So the check finds a skipped payload only before the last entry, and accepts an answer that leaves out payloads before its first entry or after its last.
-Reading these facts back from a passing selection assumes that no selected bid hash is the latest block hash of the first state, or the bid hash of another payload of the chain.
+No kept payload of the chain may lie between two consecutive entries.
+So the check rejects a skipped payload only when it is not the last entry, and accepts an answer that leaves out kept payloads before its first entry or after its last.
+Reading these facts back from a passing selection assumes that no selected bid hash is the latest block hash of the first state, or the bid hash of another kept payload of the chain.
 EthLib gives execution block hashes no collision resistance, so this hypothesis stands for it.
 `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` shows without it that such a selection passes.
 
