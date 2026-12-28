@@ -15394,7 +15394,8 @@ The theorem assumes a positive payment quorum, at least two slots in an epoch, a
 At the first state it assumes the builder debt invariant (`BuilderDebtCovered`).
 Not every state meets it.
 `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves it at the end of a run from genesis, under the same assumptions on the preset and the registries.
-No theorem states that the execution layer credits the withdrawal.
+`VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates the charges to execution, assuming a verified envelope for each full parent.
+No theorem shows that a later block pays the withdrawals still pending.
 A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
 
 A queued builder withdrawal also carries the builder flag.
@@ -15637,6 +15638,26 @@ In `Run.chargedWithdrawals_of_taken` the matching withdrawals form a sublist of 
 For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position` fixes the block, the offset and the withdrawal index instead.
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
+
+`VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates these charges to execution along a fixed Gloas run.
+The theorem assumes, for each block on a full parent, a signed envelope verified against that parent's post-state with the concrete execution engine.
+It holds for any such envelope.
+For a run with such a block, the assumption can hold only when the opening state directly follows a block, with no slot processing.
+From the upgrade to Gloas or from genesis, a run that contains a block has no such envelopes.
+The first payload would need a block hash equal to its parent hash.
+Slot steps keep that post-state for verification.
+A block on an empty parent takes no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
+
+Start with the opening expected withdrawals and append all the charges of the run.
+This gives the withdrawals of the selected execution blocks in order, followed by the expected withdrawals at the end.
+The equality keeps the indices, recipients and amounts even when two entries pay the same address.
+The only alternative is a SHA-256 collision between the SSZ computations for a selected payload's withdrawals and the withdrawals expected after that same beacon block.
+
+In either case, `VerifiedParent.executed` (same file) gives a successful block transition on the execution chain supplied for that envelope.
+Each address gains the sum of its amounts in that block times `10^9` wei between the end of transactions and the end of withdrawals.
+Later system calls can change the balance.
+The theorem does not connect the execution chains across blocks or prove builder solvency.
+It gives no guarantee that a later block selects a payload to pay the pending suffix.
 
 `Execution.sameSlot_of_headAtDeadline` (`Consensus/Proofs/ForkChoice/ProposerPayment.lean`) derives the same-slot vote premise in the network model.
 Take honest validators assigned to a committee of the slot, whose up-to-date stores head the block at the attestation deadline of the slot.
