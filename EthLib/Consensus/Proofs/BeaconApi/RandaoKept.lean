@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.BeaconApi.StateQueries
-public import EthLib.Consensus.Proofs.Transition.MixesKept
+public import EthLib.Consensus.Proofs.Transition.RunKept
 
 /-!
 # Proofs: the RANDAO answer of a past epoch stays fixed through the state transition
@@ -21,53 +21,6 @@ open Base
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
-
-/-- One slot keeps the mix of each epoch up to the current one, still held after the slot. -/
-private theorem advanceSlot_read (computed : advanceSlot config checks state = .ok after)
-    {epoch : Epoch} (reached : epoch.toNat ≤ (getCurrentEpoch state).toNat)
-    (near : (getCurrentEpoch after).toNat <
-      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    readCircular after.randaoMixes.elements epoch =
-      readCircular state.randaoMixes.elements epoch := by
-  have kept := mixesKeptBut_advanceSlot computed
-  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
-  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  have cachedMixes : run.cached.randaoMixes = state.randaoMixes := by rw [cachedEq]
-  obtain ⟨boundary, -⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
-  · -- At the end of an epoch, the slot writes the entry of the next epoch, after the given one.
-    have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
-    have reachedNext : (getCurrentEpoch run.result).toNat =
-        (getCurrentEpoch state).toNat + 1 := by
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      exact epochs
-    exact kept.read_of_lt (by omega) near
-  · -- Within an epoch, the slot writes no mix.
-    show readCircular run.epoched.randaoMixes.elements epoch = _
-    rw [same, cachedMixes]
-
-/-- A run of slots keeps the mix of each epoch up to the current one, still held at its end. -/
-private theorem advanceSlots_read :
-    ∀ (count : Nat) {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → ∀ {epoch : Epoch},
-      epoch.toNat ≤ (getCurrentEpoch state).toNat →
-      (getCurrentEpoch after).toNat < epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat →
-      readCircular after.randaoMixes.elements epoch =
-        readCircular state.randaoMixes.elements epoch
-  | 0, _, _, computed, _, _, _ => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    rw [computed]
-  | count + 1, state, after, computed, epoch, reached, near => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨middle, first, rest⟩ := computed
-    -- The current epoch never moves back along the run.
-    have before : (getCurrentEpoch state).toNat ≤ (getCurrentEpoch middle).toNat := by
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot first]
-      exact Nat.div_le_div_right (Nat.le_succ _)
-    have later : (getCurrentEpoch middle).toNat ≤ (getCurrentEpoch after).toNat := by
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlots_slot count rest]
-      exact Nat.div_le_div_right (Nat.le_add_right _ _)
-    rw [advanceSlots_read count rest (by omega) near]
-    exact advanceSlot_read first reached (by omega)
 
 /-- Two states that hold an epoch alike and read the same mix for it answer alike. -/
 private theorem stateRandao_congr {epoch : Epoch}
@@ -98,7 +51,11 @@ theorem stateRandao_processSlots {slot : Slot}
     omega
   apply stateRandao_congr
   · rw [held, heldState]
-  · exact advanceSlots_read _ run reachedNat near.2
+  · -- The run writes only the mixes of the epochs after the current one, within one ring length.
+    refine readCircular_randaoMixes_processSlots computed epoch fun written low high same => ?_
+    have same := congrArg UInt64.toNat same
+    rw [UInt64.toNat_mod, UInt64.toNat_mod] at same
+    exact Nat.mod_ne_of_sub_lt (by omega) (by omega) same
 
 /-- The state transition keeps the RANDAO answer of each epoch up to the current one.
 

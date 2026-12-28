@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, slot steps alone keep the beacon committees of one more epoch than a run with blocks: up to `MIN_SEED_LOOKAHEAD + 1` epochs after the start ([#7509](https://github.com/ethereum/EthLib/pull/7509)).
+  `readCircular_randaoMixes_processSlots` (new, `Consensus/Proofs/Transition/RunKept.lean`) proves that they write RANDAO mixes only at the epochs after the start that they reach, so never the mix of the start epoch.
+  `committeesKept_processSlots` (new, same file) keeps the committees of each such epoch whose activity is fixed, while the run ends before the seed's mix is written again.
+  `stateRandao_processSlots` (`Consensus/Proofs/BeaconApi/RandaoKept.lean`) now follows from the first theorem, with no change to its statement.
+
 - In Lean, every block access index in a block access list built by a block body is at most `transactions.length + 1`, so every change list holds at most `transactions.length + 2` entries ([#7510](https://github.com/ethereum/EthLib/pull/7510)).
   `BlockAccessList.IndicesLe`, `BlockAccessList.ChangesLengthLe`, `BlockAccessList.changesLengthLe_of_indicesLe`, `applyBody_accessList_indicesLe` and `applyBody_accessList_changesLengthLe` (all new, `Execution/Proofs/Blocks/AccessListIndexBounds.lean`) prove both bounds for every body.
   `stateTransition_accessList_indicesLe_changesLengthLe` (new, same file) carries both bounds from Glamsterdam to any list with the hash in the header of an accepted block, or else names a Keccak-256 collision between that list and the one that the block built.
