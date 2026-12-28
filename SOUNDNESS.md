@@ -11469,7 +11469,7 @@ The reader takes a reading where its sources leave a choice:
 - An entry under a name that no fork of EthLib has is ignored, and so is an entry of Shanghai, since blob schedules start at Cancun.
   No EIP names the execution side of Glamsterdam, so the reader takes `amsterdam` from the Hoodi genesis file, which gives that key.
   No EIP names the execution side of Hegotá either, so the reader and writer take `bogotaTime` from the [Hegotá devnet-0 genesis file](https://github.com/ethpandaops/hegota-devnets/blob/932e19dda3e72d6db196b9fec68432c4b2d73ff0/network-configs/devnet-0/metadata/genesis.json#L19-L47).
-  Its entry under `blobSchedule` has the name `bogota` when present.
+  Its entry under `blobSchedule` has the name `bogota` when present, since EIP-7840 names each entry after its fork.
   That devnet gives Hegotá no entry, so Hegotá keeps the blob schedule of BPO2.
 
 ### Execution JSON-RPC API

@@ -169,6 +169,15 @@ def test_bogota_time_from_base() -> None:
     assert chain.execution_blob_schedule(base, file, 0, BOGOTA_TIME) == (1, 2, 3)
 
 
+def test_bogota_time_replaces_base() -> None:
+    """The bogotaTime of the file replaces the time of Hegotá in the base."""
+    base = {**BASE, "activations": [["paris", "block", 0], ["hegota", "time", BOGOTA_TIME - 2]]}
+    file = copy.deepcopy(HEGOTA_FILE)
+    file["blobSchedule"]["bogota"] = {"target": 1, "max": 2, "baseFeeUpdateFraction": 3}
+    assert chain.execution_blob_schedule(base, file, 0, BOGOTA_TIME - 1) == (14, 21, 11684671)
+    assert chain.execution_blob_schedule(base, file, 0, BOGOTA_TIME) == (1, 2, 3)
+
+
 @pytest.mark.parametrize(
     ("file", "code", "fault"),
     [
