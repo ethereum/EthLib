@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a reorganization event stays above a shared non-genesis finalized checkpoint (`chainEvents_reorg_depth_le_of_finalized`, new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) ([#7483](https://github.com/ethereum/EthLib/pull/7483)).
+  When both stores have viable heads and share a non-genesis finalized checkpoint, the depth stays within the old head's slot distance to that block.
 - In Lean, the IPv4 text reader accepts text as a four-byte address exactly when the text is that address in dotted decimal, each byte without a leading zero (`parseIpv4_eq_some_iff`, new, `Networking/Proofs/Encoding/IpAddress.lean`) ([#7480](https://github.com/ethereum/EthLib/pull/7480)).
   No existing statement changes.
 
