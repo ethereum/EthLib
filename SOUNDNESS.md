@@ -11980,12 +11980,17 @@ The method specifies no error code for these rejections.
 EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1474.md#error-codes), as the fixtures expect.
 The blob checks run before the checks of the kind.
 So a request that fails one gets `-32000` even if its fields also conflict or it lacks a recipient.
-If both blob checks pass, conflicting fields, a kind 3 or 4 request without a recipient, a foreign chain or an oversized number give `-32602`.
-The conversion checks of `exists_toTransaction_eq_ok_iff` cover these causes, but no public theorem gives their `-32602` answer for a whole call.
+`ethCall_invalidParams_iff` gives every case in which `ethCall` returns `-32602` after the node has read the request.
+The block must resolve and both blob checks must pass.
+Then the code means that fields conflict, a request of kind 3 or 4 lacks a recipient, the chain ID differs or a number does not fit in 256 bits.
+The numbers include the gas limit and fee cap the node supplies by default.
+These codes describe EthLib's choice, since the method does not specify them for these errors.
 An inactive field is then rejected with `-32000`, after the checks of the kind and of the priority fee.
 
 The gas limit must cover the intrinsic gas and, from Pectra, the floor of EIP-7623.
-The checks of the blobs, of the authorization list and of a sender with code do not run, and neither the nonce of the request nor that of the sender is checked.
+The transaction checks of the blobs, of the authorization list and of a sender with code do not run.
+The call ignores the nonce of the request.
+The sender's nonce must be below `2^64 - 1` for the call to prepare (`prepareCallIn_nonce_lt`).
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
 The hashes that BLOCKHASH reads are those of the ancestors of the block.
 The view holds them on or off the canonical chain, or as headers of its history.

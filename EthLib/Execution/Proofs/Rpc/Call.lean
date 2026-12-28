@@ -743,6 +743,144 @@ private theorem ethCall_eq {v : ChainView} {tx : GenericTransaction} {p : BlockP
   rcases v.prepareCall tx p c with e | s <;> simp only [bind, Except.bind]
   rcases s.run with e | o <;> rfl
 
+/-- Only preparation can give the code for invalid parameters. -/
+private theorem invalidParams_iff_prepareCall {v : ChainView} {tx : GenericTransaction}
+    {p : BlockParam} {c : CallChoices} :
+    (∃ e, v.ethCall tx p c = .error e ∧ e.code = -32602) ↔
+      ∃ e, v.prepareCall tx p c = .error e ∧ e.code = -32602 := by
+  rw [ethCall_eq]
+  cases v.prepareCall tx p c with
+  | error => simp [bind, Except.bind]
+  | ok s =>
+    -- Neither an abort nor an error of the message gives this code.
+    simp only [bind, Except.bind, reduceCtorEq, false_and, exists_false, iff_false]
+    cases s.run with
+    | error e => cases e <;> simp [Except.mapError, abortError, unknownHashError,
+        callInternalError, internalError, prunedHistoryUnavailable, ErrorCode.toRpcError]
+    | ok o =>
+      simp only [Except.mapError, callAnswer]
+      split
+      · simp
+      · simp [revertError, executionReverted]
+      · simp only [Except.error.injEq, exists_eq_left']
+        unfold haltError
+        split <;> decide
+
+/-- Once both blob checks pass, only conversion can give the code for invalid parameters. -/
+private theorem invalidParams_iff_conversion
+    -- Take the request, environment, state and choices of the node.
+    (tx : GenericTransaction) (ce : CallEnvironment) (r : BlockRecord) (c : CallChoices)
+    -- The request gives no empty list of hashes.
+    (hashes : tx.blobVersionedHashes ≠ some [])
+    -- A blob fee cap comes with hashes.
+    (fee : tx.maxFeePerBlobGas.isSome → tx.blobVersionedHashes.isSome) :
+    -- Preparation answers with invalid parameters exactly when conversion fails.
+    (∃ e, prepareCallIn tx ce r.postState c = .error e ∧ e.code = -32602) ↔
+      ¬ ∃ t, { tx with type := none }.toTransaction ce.blockEnv.chainId
+        -- Use the nonce of the sender and the gas limit of the call.
+        (r.account (tx.sender.getD c.sender)).nonce.toNat
+        (tx.gas.getD (c.gasLimit.getD ce.blockEnv.gasLimit))
+        -- No fee gives a cap of zero.
+        (if tx.namesFee then tx.maxFeePerGas.getD
+          (baseFeeOf ce.blockEnv + tx.maxPriorityFeePerGas.getD 0) else 0) = .ok t := by
+  have paired : ¬ (tx.maxFeePerBlobGas.isSome ∧ tx.blobVersionedHashes.isNone) :=
+    fun h => Option.isSome_iff_ne_none.mp (fee h.1) (Option.isNone_iff_eq_none.mp h.2)
+  -- The change of base fee when no fee is named affects neither chain ID nor gas limit.
+  have named : { tx with type := none }.namesFee = tx.namesFee := rfl
+  have check {P : Prop} [Decidable P] (h : P) (e : RpcError) : ensure P e = .ok () :=
+    ensure_ok_iff.mpr h
+  cases hfee : tx.namesFee <;>
+    simp only [prepareCallIn, check hashes, check paired, ok_bind, getAccount_ofBlock,
+      named, hfee, Bool.false_eq_true, ↓reduceIte]
+  all_goals
+    generalize ht : GenericTransaction.toTransaction _ _ _ _ _ = converted
+    cases converted with
+    | error e => simp [bind, Except.bind, toTransaction_error ht]
+    | ok t =>
+      -- Every later check has its own code, including the two balance checks.
+      simp only [Except.ok.injEq, exists_eq', not_true_eq_false, iff_false]
+      rintro ⟨e, failed, code⟩
+      simp only [bind, Except.bind] at failed
+      repeat' (split at failed)
+      all_goals simp only [pure, Except.pure, reduceCtorEq, Except.error.injEq] at failed
+      all_goals subst e
+      all_goals first
+        | obtain rfl := eq_of_ensure_eq_error (by assumption)
+          exact absurd code (by decide)
+        | obtain ⟨s, -, rfl⟩ := mapError_eq_error (by assumption)
+          first
+            | exact absurd code (by decide)
+            | cases s <;> simp [callInternalError, internalError, insufficientFunds,
+                ErrorCode.toRpcError] at code
+
+/-- Exactly when EthLib answers a decoded `eth_call` request with code `-32602`. -/
+theorem ethCall_invalidParams_iff
+    -- Take the view, request, block parameter and choices of the node.
+    {v : ChainView} {tx : GenericTransaction} {p : BlockParam} {c : CallChoices} :
+    -- The call answers with the code for invalid parameters exactly in the cases below.
+    (∃ e, v.ethCall tx p c = .error e ∧ e.code = -32602) ↔
+      -- The parameter names a block.
+      ∃ r, v.resolve p = .ok (some r) ∧
+        -- The list of hashes, if given, is not empty.
+        tx.blobVersionedHashes ≠ some [] ∧
+        -- A blob fee cap comes with hashes.
+        (tx.maxFeePerBlobGas.isSome → tx.blobVersionedHashes.isSome) ∧
+        -- At least one of these errors occurs in the environment of the call.
+        (let env := (c.environment v r).blockEnv
+         -- A gas price conflicts with a fee cap, a priority fee, blobs or authorizations.
+         (tx.gasPrice.isSome ∧ (tx.maxFeePerGas.isSome ∨ tx.maxPriorityFeePerGas.isSome ∨
+           tx.blobVersionedHashes.isSome ∨ tx.authorizationList.isSome)) ∨
+         -- Authorizations conflict with blobs.
+         (tx.authorizationList.isSome ∧ tx.blobVersionedHashes.isSome) ∨
+         -- A request with blobs or authorizations lacks a recipient.
+         ((tx.blobVersionedHashes.isSome ∨ tx.authorizationList.isSome) ∧ tx.to = none) ∨
+         -- The request names another chain.
+         (∃ id, tx.chainId = some id ∧ id ≠ env.chainId.toNat) ∨
+         -- The gas limit of the call does not fit in a word.
+         2 ^ 256 ≤ tx.gas.getD (c.gasLimit.getD env.gasLimit) ∨
+         -- The value does not fit.
+         2 ^ 256 ≤ tx.value.getD 0 ∨
+         -- The gas price does not fit.
+         2 ^ 256 ≤ tx.gasPrice.getD 0 ∨
+         -- The priority fee does not fit.
+         2 ^ 256 ≤ tx.maxPriorityFeePerGas.getD 0 ∨
+         -- The blob fee cap does not fit.
+         2 ^ 256 ≤ tx.maxFeePerBlobGas.getD 0 ∨
+         -- The fee cap, by default the base fee plus the priority fee, does not fit.
+         (tx.namesFee = true ∧
+           2 ^ 256 ≤ tx.maxFeePerGas.getD (baseFeeOf env + tx.maxPriorityFeePerGas.getD 0))) := by
+  rw [invalidParams_iff_prepareCall]
+  -- Resolution and the two blob checks take precedence over conversion.
+  cases hr : v.resolve p with
+  | error e => simp [prepareCall, ofBlock, hr, bind, Except.bind, resolve_error hr]
+  | ok record =>
+    cases record with
+    | none => simp [prepareCall, ofBlock, hr, bind, Except.bind, throw_eq_error,
+        unknownResourceError, resourceNotFound, ErrorCode.toRpcError]
+    | some r =>
+      simp only [Except.ok.injEq, Option.some.injEq, exists_eq_left']
+      by_cases hashes : tx.blobVersionedHashes = some []
+      · simp [prepareCall_emptyBlobHashes hr hashes, hashes, callRuleError, invalidInput,
+          ErrorCode.toRpcError]
+      by_cases fee : tx.maxFeePerBlobGas.isSome → tx.blobVersionedHashes.isSome
+      case neg =>
+        obtain ⟨cap, absent⟩ := not_imp.mp fee
+        have missing := Option.not_isSome_iff_eq_none.mp absent
+        simp [prepareCall_blobFeeWithoutHashes hr cap missing, cap, missing, callRuleError,
+          invalidInput, ErrorCode.toRpcError]
+      simp only [hashes, ne_eq, not_false_eq_true, true_and, prepareCall, ofBlock, hr,
+        ok_bind]
+      rw [invalidParams_iff_conversion tx _ r c hashes fee, exists_toTransaction_eq_ok_iff]
+      -- The nonce comes from the account, so it fits even for an authorization request.
+      have small := (r.account (tx.sender.getD c.sender)).nonce.toNat_lt
+      have fits : (r.account (tx.sender.getD c.sender)).nonce.toNat < 2 ^ 256 := by omega
+      -- With the type dropped, the highest fork required by a field decides the kind.
+      simp only [GenericTransaction.kind, Option.some.injEq, exists_eq_left', fits, small,
+        true_and, implies_true, and_true, GenericTransaction.inferredKind]
+      -- Compare each kind's checks with the list of errors.
+      simp only [Option.isSome_iff_ne_none, Bool.or_eq_true] at fee ⊢
+      grind only
+
 /-- A call gives a setup and an output exactly when it prepares and its message runs to them. -/
 theorem runCall_eq_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
     {c : CallChoices} {s : CallSetup} {o : Transactions.CallOutput} :
