@@ -632,6 +632,59 @@ theorem weight_withBoost_lt_of_conflicting {p c c' b : β} {score : ℕ} (hc : T
     exact Nat.le_add_left _ _
   omega
 
+open scoped Classical in
+/-- With the boost on `b`, a child towards `b` outweighs each sibling, off a node `q` beside `b`.
+
+Votes on `q` or below it do not count, when `q` hangs off the chain of `b` and is not that sibling.
+
+The other conflicting votes must weigh less than the score of the boost. -/
+theorem weight_withBoost_lt_of_conflicting_off {p c c' b q : β} {score : ℕ}
+    -- `c` and `c'` are distinct children of `p`, and `c` lies towards `b`.
+    (hc : T.IsChild c p) (hc' : T.IsChild c' p) (hne : c' ≠ c) (hcb : T.Ancestor c b)
+    -- The sibling `c'` is not `q`.
+    (hq : c' ≠ q)
+    -- The conflicting votes outside the subtree of `q` weigh less than the score.
+    (light : stake w {v ∈ conflicting T V G.latest b |
+      ¬ ∃ m, G.latest v = some m ∧ T.Ancestor q m} < score)
+    -- The parent of `q` is in the chain of `b`, and `q` is not.
+    (top : T.Ancestor (T.parent q) b) (qb : ¬ T.Ancestor q b) :
+    -- Then the sibling weighs strictly less than the child towards `b`, with the boost.
+    weight V.insertNone (boostStake w score) (G.withBoost (some b)) c' <
+      weight V.insertNone (boostStake w score) (G.withBoost (some b)) c := by
+  classical
+  have away : ¬ T.Ancestor c' b := fun h => hc.disjoint hc' hne.symm hcb h
+  -- No message in the subtree of the sibling is in the chain of `b`, in its subtree or under `q`.
+  have off : ∀ {m}, T.Ancestor c' m → (¬T.Ancestor m b ∧ ¬T.Ancestor b m) ∧
+      ¬ T.Ancestor q m := fun hm =>
+    ⟨⟨fun hmb => away (hm.trans hmb), fun hbm => hc.disjoint hc' hne.symm (hcb.trans hbm) hm⟩,
+      fun hqm => by
+        rcases hm.total hqm with h | h
+        · rcases h.eq_or_parent with e | e
+          · exact hq e
+          · exact away (e.trans top)
+        · rcases h.eq_or_parent with e | e
+          · exact hq e.symm
+          · rw [hc'.2] at e
+            exact qb (e.trans (hc.ancestor.trans hcb))⟩
+  -- So the sibling gets no boost, and its supporters all conflict with `b` outside `q`.
+  have sibling : weight V.insertNone (boostStake w score) (G.withBoost (some b)) c' ≤
+      stake w {v ∈ conflicting T V G.latest b | ¬ ∃ m, G.latest v = some m ∧
+        T.Ancestor q m} := by
+    rw [weight_withBoost,
+      ite_eq_right fun ⟨m, hm, hc'm⟩ => (off (Option.some.inj hm ▸ hc'm)).1.1 (.refl _),
+      Nat.add_zero]
+    refine stake_mono fun v hv => ?_
+    simp only [supporters, conflicting, Finset.mem_filter] at hv ⊢
+    obtain ⟨hv, m, hm, hc'm⟩ := hv
+    refine ⟨⟨hv, m, hm, (off hc'm).1⟩, fun ⟨m', hm', under⟩ => (off hc'm).2 ?_⟩
+    rw [hm, Option.some.injEq] at hm'
+    exact hm' ▸ under
+  -- The child towards `b` gets the boost.
+  have towards : score ≤ weight V.insertNone (boostStake w score) (G.withBoost (some b)) c := by
+    rw [weight_withBoost, ite_eq_left ⟨b, rfl, hcb⟩]
+    exact Nat.le_add_left _ _
+  omega
+
 /-- The boost keeps LMD-GHOST in the boosted block's subtree, against light conflicting votes. -/
 theorem ancestor_ghost_withBoost {a b : β} {score : ℕ}
     -- The block `b` is in the view.
