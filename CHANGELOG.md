@@ -7780,7 +7780,7 @@ Not yet released.
 
 ### Additions
 
-- Building the Python package from source now works with Lake's artifact cache on (`LAKE_ARTIFACT_CACHE=true`), so builders need no longer turn the cache off.
+- Building the Python package from source now works with Lake's artifact cache on (`LAKE_ARTIFACT_CACHE=true`), so builders need no longer turn the cache off ([#7479](https://github.com/ethereum/EthLib/pull/7479)).
 
 - In Lean, `trieNodesReply` (new, `Execution/Network/Snap.lean`) builds a snap/1 TrieNodes reply from the nodes a peer can read ([#7424](https://github.com/ethereum/EthLib/pull/7424)).
   A missing account path empties the reply, as the source requires, even past the byte limit.
