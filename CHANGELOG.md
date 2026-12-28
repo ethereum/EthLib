@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, gossip accepts an honest payload attestation message when the chain of the head has the shuffling dependent root of the duty ([#7504](https://github.com/ethereum/EthLib/pull/7504)).
-  `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that the topic accepts it exactly when no valid one of the validator was seen for the slot, and the gossip clock check considers the slot current, allowing the maximum clock disparity at both ends.
-  It takes one store at one fork, and a validator that found the slot in the state of its duty and signed under that state.
-  The slot is in the window of committees of the head state, and that state holds the key of the validator at its index.
+- In Lean, from Gloas, when the chain of the head has the shuffling dependent root of the duty, gossip accepts an honest payload attestation message exactly when it is new and on time ([#7504](https://github.com/ethereum/EthLib/pull/7504)).
+  `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (new, `Consensus/Proofs/HonestPtcSeat.lean`) states it with two checks.
+  No valid message of the validator was seen for the slot, and the clock is in the slot, up to the maximum gossip clock disparity at both ends.
+  It takes a store that the handlers build from an anchor at one fork, and a validator that found the slot in the state of its duty and signed under that state.
+  The epoch of the slot is at most the seed lookahead after the epoch of the head state and at most one epoch before it, and that state holds the key of the validator at its index.
   The store holds the block that the message names, at the slot of the message.
 
 - In Lean, from Glamsterdam, a complete snap/2 download computes the state root in the last header unless a hash collides ([#7503](https://github.com/ethereum/EthLib/pull/7503)).
