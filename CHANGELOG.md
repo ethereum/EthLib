@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, shortening a successful `eth_feeHistory` request drops the same prefix of blocks from every column in a height-ordered view ([#7499](https://github.com/ethereum/EthLib/pull/7499)).
+  Both next-block forecasts and the reward omission rule stay unchanged.
+  `ChainView.feeHistoryBlocks_of_le` and `ChainView.feeHistory_of_le` (both new, `Execution/Proofs/Rpc/Fees.lean`) state the block-range decomposition and column agreement.
+  No existing statement changes.
+
 - In Lean, `ChainView.ethCall_invalidParams_iff` (new, `Execution/Proofs/Rpc/Call.lean`) gives exactly when EthLib answers `eth_call` with `-32602` after reading the request ([#7497](https://github.com/ethereum/EthLib/pull/7497)).
   The block must resolve, both blob checks must pass and the request must fail conversion to a transaction.
   The theorem lists the fields and numbers that cause that failure.
