@@ -224,7 +224,9 @@ open scoped Classical in
 
 The rival node is the payload node of the parent that the block does not build on.
 
-A vote on the rival or below it does not count; every other conflicting vote does. -/
+A vote on the rival or below it does not count; every other conflicting vote does.
+
+It is meaningful when the store holds the block and a parent of the previous slot. -/
 noncomputable def stakeAgainstNodeOffRival (lower : store.ParentsBelow)
     (state : BeaconState preset fork) (root : Root) : ℕ :=
   stake (balanceAt state)
@@ -404,7 +406,7 @@ theorem isPreviousSlotPayloadDecision_eq_true {node : ForkChoiceNode}
   refine ⟨fun pending => by simp [pending] at status, block, next, rfl, nextOk, ?_⟩
   simp [same]
 
-/-- From Gloas, the boost keeps the head under a viable boosted block if each rival child loses. -/
+/-- From Gloas, the boost keeps the head under a viable boosted block if each sibling loses. -/
 private theorem ancestor_getHead_of_boost_of_siblings_of_gloas
     -- The nodes, the head, the boosted root, its block and the boost score, with parents below.
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
@@ -683,7 +685,7 @@ theorem getHead_root_eq_of_boost_of_gloas
 
 /-! ## Votes on the rival payload node of a previous-slot parent -/
 
-/-- A boosted Gloas block keeps the head in its subtree even against arbitrary rival-payload votes.
+/-- A boosted Gloas block keeps the head in its subtree, whatever the votes under the rival node.
 
 The parent must be of the previous slot, where the rival payload node weighs zero. -/
 theorem ancestor_getHead_of_boost_off_rival_of_gloas

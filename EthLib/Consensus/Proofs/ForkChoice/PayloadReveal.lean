@@ -280,8 +280,10 @@ The parent must be of the previous slot and the extended node viable.
 
 Then a block on the other node never has the head's root. -/
 theorem extend_eq_parentPayloadStatus_of_getHead
-    -- Parents lie strictly below their children, and the fork is Gloas or later.
-    (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
+    -- Each known block sits at a later slot than its known parent.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     -- The filtered nodes, head, block root, block, parent and payload decision.
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block parent : BeaconBlock preset fork} {extend : Bool}
