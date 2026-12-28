@@ -15150,15 +15150,18 @@ A creation reaches one only through a spent nonce of its deployer, or a preimage
 A chain whose genesis allocates such an account still reaches the case.
 [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
-From Dencun, two theorems show that no block adds an account to those that hold storage with nonce 0 and no code.
-An account with a nonce above 0 or a code before the block has one of them after it (`hasNonceOrCode_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-An account that the block leaves with neither keeps the storage that it had, or loses it whole (`keptOrWiped_stateTransition`, same file).
+From Spurious Dragon, no successful block adds an address with nonce 0, the empty code hash and nonzero storage (`plain_storage_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+If an address has nonce 0, the empty code hash and a nonzero word after the block, it had nonce 0 and the empty code hash before it.
+Every word of its storage is unchanged, whatever its balance.
 [EIP-8253](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8253.md#account-list) says that only a creation before EIP-161 or a genesis makes such an account.
-No theorem about whole blocks covers the blocks between EIP-161 and Dencun.
-Before Dencun, SELFDESTRUCT deletes the account that runs it, with its nonce and its code ([EIP-6780](https://eips.ethereum.org/EIPS/eip-6780#motivation)).
+
+Before Dencun, SELFDESTRUCT can delete an older contract ([EIP-6780](https://eips.ethereum.org/EIPS/eip-6780#motivation)).
+A later transfer can fund the address again, but [deletion erases every word](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L914-L919).
 From Dencun, SELFDESTRUCT deletes only an account that the same transaction created ([EIP-6780](https://eips.ethereum.org/EIPS/eip-6780#specification)).
-The proof of the theorem on storage goes through the first one, so it starts at Dencun too.
-`hasNonceOrCode_stateTransition` and `keptOrWiped_stateTransition` have a premise on the state before the block.
+An account with a nonce above 0 or a code before the block then has one of them after it (`hasNonceOrCode_stateTransition`, same file).
+An account that the block leaves with neither keeps the storage that it had, or loses it whole (`keptOrWiped_stateTransition`, same file).
+
+All three theorems have a premise on the state before the block.
 Each code matches its hash, and no account with nonce 0 has the code hash of a delegation indicator.
 This premise comes from the proof, which reads the rebuild property of each call (`RebuildEnd`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 Mainnet meets both parts.
@@ -16192,8 +16195,9 @@ Each of them raises its nonce, so none of the 28 becomes empty and is deleted as
 The count comes from a scan of the whole state at Spurious Dragon and a later check of each account found ([`methodology.md`](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/assets/eip-8253/methodology.md) of EIP-8253).
 The storage of the 28 was read at mainnet block 26,178,891 ([`methodology.md`, Devnet prestate](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/assets/eip-8253/methodology.md#devnet-prestate)).
 EIP-8253 argues that no block after the scan adds such an account.
-From Dencun, two theorems prove it, on a state whose codes match their hashes and with no delegation at nonce 0 (`hasNonceOrCode_stateTransition` and `keptOrWiped_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-Between Spurious Dragon and Dencun, the count of 28 rests on the argument of EIP-8253 alone.
+From Spurious Dragon, `plain_storage_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`) proves that no such address is new.
+It assumes that each code matches its hash before the block and that no account at nonce 0 has the code hash of a delegation indicator.
+The theorem does not count the accounts or rule out a wipe.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
 
