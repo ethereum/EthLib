@@ -754,48 +754,57 @@ private theorem slotsPerEpoch_le_of_processEpoch {fork : Fork} (fulu : .fusaka �
     (show 0 < epoch.toNat by omega)
   omega
 
-/-- From Gloas, one slot keeps the weight of the payment of a slot and its marked voters.
+/-- From Gloas, the payment of the block at a slot, or the payment of no bid outside the window. -/
+private def slotPayment {fork : Fork} (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (slot : Slot) : BuilderPendingPayment :=
+  match slotPaymentPosition state slot with
+  | some position => paymentAt state gloas position.toNat
+  | none => .empty
 
-Else that weight is zero: at a new epoch it leaves the window, or comes in empty. -/
-private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
+private theorem weightAt_eq_slotPayment {fork : Fork} (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (slot : Slot) :
+    weightAt state gloas slot = (slotPayment state gloas slot).weight.toNat := by
+  unfold weightAt slotPayment
+  split <;> rfl
+
+/-- From Gloas, one slot empties the payment of a slot, or keeps it and adds no flag for its epoch.
+
+Each byte of flags after the slot was there before, or it is zero at a new index of the registry. -/
+private theorem slot_payment_flags {fork : Fork} (gloas : .glamsterdam ≤ fork)
     {state after : BeaconState preset fork}
+    -- Advance the state by one slot and track the payment for `slot`.
     (computed : advanceSlot config checks state = .ok after) (slot : Slot) :
-    weightAt after gloas slot = 0 ∨ (weightAt after gloas slot = weightAt state gloas slot ∧
-      ∀ v, Marked state slot v → Marked after slot v) := by
-  have grows := advanceSlot_registryGrows computed
+    -- The payment is empty: its slot left the window, or belongs to the new epoch.
+    slotPayment after gloas slot = .empty ∨
+      -- Otherwise the payment stays and the flags follow it across the window.
+      (slotPayment after gloas slot = slotPayment state gloas slot ∧
+        -- Each flag byte of its epoch after the slot was there before, or is zero at a new index.
+        ∀ (altair : .altair ≤ fork) current, paymentSide after slot = some current →
+          ∃ prior, paymentSide state slot = some prior ∧
+            ∀ (i : Nat) flags, (recentParticipation after altair current).data[i]? = some flags →
+              (recentParticipation state altair prior).data[i]? = some flags ∨
+                flags = 0 ∧ state.validators.data.size ≤ i) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := builderFrame_processSlot run.cachedOk
   obtain ⟨cachedPrevious, cachedCurrent⟩ := processSlot_participation run.cachedOk
   have cachedValidators : run.cached.validators = state.validators := by
     obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
     rw [cachedEq]
-  have nextNat := run.next_toNat
   have positive := preset.slotsPerEpoch_toNat_pos
-  have nextOffset : (run.next % preset.SLOTS_PER_EPOCH).toNat =
-      (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat := by
-    rw [UInt64.toNat_mod, nextNat]
   rcases processEpochIfLastSlot_cases run.epochedOk with ⟨boundary, epochedOk⟩ | ⟨inside, same⟩
   swap
   · -- Inside an epoch, the slot keeps the epoch, the payments and the flags.
-    have notLast : ¬preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
-      intro divides
-      apply inside
-      apply UInt64.toNat_inj.mp
-      rw [nextOffset, Nat.mod_eq_zero_of_dvd divides]
-      rfl
     have epoch : getCurrentEpoch run.result = getCurrentEpoch state := by
       apply UInt64.toNat_inj.mp
       rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      change run.next.toNat / _ = _
-      rw [nextNat, Nat.succ_div]
-      simp [notLast]
+      exact nextSlot_epoch_of_inside run.next_toNat inside
     have located : slotPaymentPosition run.result slot = slotPaymentPosition state slot :=
       slotPaymentPosition_congr_epoch
         (by simpa only [getCurrentEpoch_toNat] using congrArg UInt64.toNat epoch) slot
-    refine .inr ⟨?_, fun v held altair current sideAt => ?_⟩
-    · simp only [weightAt, located, paymentAt, same, cachedFrame.payments]
+    refine .inr ⟨?_, fun altair current sideAt => ?_⟩
+    · simp only [slotPayment, located, paymentAt, same, cachedFrame.payments]
     · rw [paymentSide_congr epoch] at sideAt
-      obtain ⟨flagged, inside⟩ := held altair current sideAt
+      refine ⟨current, sideAt, fun i flags found => .inl ?_⟩
       have read : recentParticipation run.result altair current =
           recentParticipation state altair current := by
         change recentParticipation run.epoched altair current = _
@@ -803,21 +812,13 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
         cases current
         · exact congrFun cachedPrevious altair
         · exact congrFun cachedCurrent altair
-      refine ⟨by rw [read]; exact flagged, ?_⟩
-      change v.toNat < run.epoched.validators.data.size
-      rw [same, cachedValidators]
-      exact inside
+      rw [read] at found
+      exact found
   -- At a new epoch, the payments move down a half and the flags of the epoch become previous.
-  have divides : preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
-    apply Nat.dvd_of_mod_eq_zero
-    rw [← nextOffset, boundary]
-    rfl
   have bound := slotsPerEpoch_le_of_processEpoch (Nat.le_trans (by decide) gloas) epochedOk
   have epochNext : (getCurrentEpoch run.result).toNat = (getCurrentEpoch state).toNat + 1 := by
     rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-    change run.next.toNat / _ = _
-    rw [nextNat, Nat.succ_div]
-    simp [divides]
+    exact nextSlot_epoch_of_boundary run.next_toNat boundary
   have previousNext := getPreviousEpoch_toNat run.result
   obtain ⟨pending, paid, -, pendingFrame, paidOk, paidFrame⟩ :=
     processEpoch_builderSplit (gloas := gloas) epochedOk
@@ -838,9 +839,8 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
         some (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH) := by
       unfold slotPaymentPosition
       simp [current]
-    simp only [weightAt, located, second, read,
+    simp only [slotPayment, located, second, read,
       paymentAt_shiftPayments_late shifted (Nat.le_add_right _ _)]
-    rfl
   by_cases previous : computeEpochAtSlot preset slot = getPreviousEpoch run.result
   swap
   · -- A slot of an older epoch has left the window.
@@ -848,7 +848,7 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
     have located : slotPaymentPosition run.result slot = none := by
       unfold slotPaymentPosition
       simp [current, previous]
-    simp only [weightAt, located]
+    simp only [slotPayment, located]
   -- A slot of the ending epoch keeps its payment, now in the first half.
   right
   have ending : computeEpochAtSlot preset slot = getCurrentEpoch state := by
@@ -865,8 +865,8 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
       some (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH) := by
     unfold slotPaymentPosition
     simp [ending]
-  refine ⟨?_, fun v held altair epoch sideAt => ?_⟩
-  · simp only [weightAt, located, locatedBefore, second, read, UInt64.toNat_mod,
+  refine ⟨?_, fun altair epoch sideAt => ?_⟩
+  · simp only [slotPayment, located, locatedBefore, second, read, UInt64.toNat_mod,
       paymentAt_shiftPayments_early shifted offset, pendingRead, Nat.add_comm]
   have sideAfter : paymentSide run.result slot = some false := by
     unfold paymentSide
@@ -876,8 +876,7 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
     simp [ending]
   rw [sideAfter, Option.some.injEq] at sideAt
   subst sideAt
-  obtain ⟨flagged, inside⟩ := held altair true sideBefore
-  refine ⟨fun zero => ?_, Nat.lt_of_lt_of_le inside grows⟩
+  refine ⟨true, sideBefore, fun i flags found => ?_⟩
   have epochedAltair := epochedOk
   rw [processEpoch_of_altair altair] at epochedAltair
   obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split epochedAltair
@@ -886,14 +885,33 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
   have headGrows := head.registryGrows
   rw [justifiedValidators, cachedValidators] at headGrows
   -- The rotation makes the flags of the ending epoch previous, and keeps the old positions.
-  rcases (tail.flags altair v.toNat 0).1 zero with rotated | ⟨-, late⟩
-  · rcases (head.flags altair v.toNat 0).2 rotated with old | ⟨-, late⟩
+  rcases (tail.flags altair i flags).1 found with rotated | ⟨zero, late⟩
+  · rcases (head.flags altair i flags).2 rotated with old | ⟨zero, late⟩
     · rw [justifiedCurrent, cachedCurrent] at old
-      exact flagged old
+      exact .inl old
     · rw [justifiedValidators, cachedValidators] at late
-      omega
-  · change rooted.validators.data.size ≤ v.toNat at late
-    omega
+      exact .inr ⟨zero, late⟩
+  · exact .inr ⟨zero, Nat.le_trans headGrows late⟩
+
+/-- From Gloas, one slot keeps the weight of the payment of a slot and its marked voters.
+
+Else that weight is zero: at a new epoch it leaves the window, or comes in empty. -/
+private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork}
+    (computed : advanceSlot config checks state = .ok after) (slot : Slot) :
+    weightAt after gloas slot = 0 ∨ (weightAt after gloas slot = weightAt state gloas slot ∧
+      ∀ v, Marked state slot v → Marked after slot v) := by
+  rw [weightAt_eq_slotPayment, weightAt_eq_slotPayment state]
+  rcases slot_payment_flags gloas computed slot with empty | ⟨same, kept⟩
+  · left
+    rw [empty]
+    rfl
+  refine .inr ⟨by rw [same], fun v held altair current sideAt => ?_⟩
+  obtain ⟨prior, side, read⟩ := kept altair current sideAt
+  obtain ⟨flagged, inside⟩ := held altair prior side
+  refine ⟨fun zero => ?_, Nat.lt_of_lt_of_le inside (advanceSlot_registryGrows computed)⟩
+  -- The index was already in the registry, so its zero cannot be new.
+  exact (read v.toNat 0 zero).elim flagged fun late => Nat.not_le_of_lt inside late.2
 
 /-- One step adds weight to a slot only by its same-slot voters, and keeps the others marked. -/
 private theorem step_weight
@@ -1044,19 +1062,6 @@ theorem Run.slotPaymentWeight_le {x y : ForkedBeaconState preset}
     rfl
 
 /-! ## The lower bound: payments and voters -/
-
-/-- From Gloas, the payment of the block at a slot, or the payment of no bid outside the window. -/
-private def slotPayment {fork : Fork} (state : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (slot : Slot) : BuilderPendingPayment :=
-  match slotPaymentPosition state slot with
-  | some position => paymentAt state gloas position.toNat
-  | none => .empty
-
-private theorem weightAt_eq_slotPayment {fork : Fork} (state : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (slot : Slot) :
-    weightAt state gloas slot = (slotPayment state gloas slot).weight.toNat := by
-  unfold weightAt slotPayment
-  split <;> rfl
 
 private theorem slotPaymentAmount_eq (forked : ForkedBeaconState preset) (slot : Slot)
     (gloas : .glamsterdam ≤ forked.fork) :
@@ -1741,126 +1746,13 @@ private theorem slot_payment {fork : Fork} (gloas : .glamsterdam ≤ fork)
     (computed : advanceSlot config checks state = .ok after) (slot : Slot) :
     slotPayment after gloas slot = .empty ∨ (slotPayment after gloas slot =
       slotPayment state gloas slot ∧ ∀ v, Voted after slot v → Voted state slot v) := by
-  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
-  have cachedFrame := builderFrame_processSlot run.cachedOk
-  obtain ⟨cachedPrevious, cachedCurrent⟩ := processSlot_participation run.cachedOk
-  have nextNat := run.next_toNat
-  have positive := preset.slotsPerEpoch_toNat_pos
-  have nextOffset : (run.next % preset.SLOTS_PER_EPOCH).toNat =
-      (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat := by
-    rw [UInt64.toNat_mod, nextNat]
-  rcases processEpochIfLastSlot_cases run.epochedOk with ⟨boundary, epochedOk⟩ | ⟨inside, same⟩
-  swap
-  · -- Inside an epoch, the slot keeps the epoch, the payments and the flags.
-    have notLast : ¬preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
-      intro divides
-      apply inside
-      apply UInt64.toNat_inj.mp
-      rw [nextOffset, Nat.mod_eq_zero_of_dvd divides]
-      rfl
-    have epoch : getCurrentEpoch run.result = getCurrentEpoch state := by
-      apply UInt64.toNat_inj.mp
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-      change run.next.toNat / _ = _
-      rw [nextNat, Nat.succ_div]
-      simp [notLast]
-    have located : slotPaymentPosition run.result slot = slotPaymentPosition state slot :=
-      slotPaymentPosition_congr_epoch
-        (by simpa only [getCurrentEpoch_toNat] using congrArg UInt64.toNat epoch) slot
-    refine .inr ⟨?_, fun v ⟨altair, current, flags, sideAt, found, nonzero⟩ => ?_⟩
-    · simp only [slotPayment, located, paymentAt, same, cachedFrame.payments]
-    · rw [paymentSide_congr epoch] at sideAt
-      have read : recentParticipation run.result altair current =
-          recentParticipation state altair current := by
-        change recentParticipation run.epoched altair current = _
-        rw [same]
-        cases current
-        · exact congrFun cachedPrevious altair
-        · exact congrFun cachedCurrent altair
-      rw [read] at found
-      exact ⟨altair, current, flags, sideAt, found, nonzero⟩
-  -- At a new epoch, the payments move down a half and the flags of the epoch become previous.
-  have divides : preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
-    apply Nat.dvd_of_mod_eq_zero
-    rw [← nextOffset, boundary]
-    rfl
-  have bound := slotsPerEpoch_le_of_processEpoch (Nat.le_trans (by decide) gloas) epochedOk
-  have epochNext : (getCurrentEpoch run.result).toNat = (getCurrentEpoch state).toNat + 1 := by
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
-    change run.next.toNat / _ = _
-    rw [nextNat, Nat.succ_div]
-    simp [divides]
-  have previousNext := getPreviousEpoch_toNat run.result
-  obtain ⟨pending, paid, -, pendingFrame, paidOk, paidFrame⟩ :=
-    processEpoch_builderSplit (gloas := gloas) epochedOk
-  obtain ⟨-, -, -, shifted⟩ := processBuilderPendingPayments_spec paidOk
-  have read : ∀ k, paymentAt run.result gloas k = paymentAt paid gloas k := fun k =>
-    paidFrame.paymentAt gloas k
-  have pendingRead : ∀ k, paymentAt pending gloas k = paymentAt state gloas k := fun k =>
-    (pendingFrame.paymentAt gloas k).trans (cachedFrame.paymentAt gloas k)
-  have offset := Nat.mod_lt slot.toNat positive
-  -- With two epochs of slots in 64 bits, a position of the second half does not wrap.
-  have second : (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH).toNat =
-      preset.SLOTS_PER_EPOCH.toNat + slot.toNat % preset.SLOTS_PER_EPOCH.toNat := by
-    rw [UInt64.toNat_add, UInt64.toNat_mod, Nat.mod_eq_of_lt (by omega)]
-  by_cases current : computeEpochAtSlot preset slot = getCurrentEpoch run.result
-  · -- A slot of the new epoch has the empty payment of the second half.
-    left
-    have located : slotPaymentPosition run.result slot =
-        some (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH) := by
-      unfold slotPaymentPosition
-      simp [current]
-    simp only [slotPayment, located, second, read,
-      paymentAt_shiftPayments_late shifted (Nat.le_add_right _ _)]
-  by_cases previous : computeEpochAtSlot preset slot = getPreviousEpoch run.result
-  swap
-  · -- A slot of an older epoch has left the window.
-    left
-    have located : slotPaymentPosition run.result slot = none := by
-      unfold slotPaymentPosition
-      simp [current, previous]
-    simp only [slotPayment, located]
-  -- A slot of the ending epoch keeps its payment, now in the first half.
-  right
-  have ending : computeEpochAtSlot preset slot = getCurrentEpoch state := by
-    apply UInt64.toNat_inj.mp
-    rw [previous, previousNext, epochNext]
-    rfl
-  have distinct : getPreviousEpoch run.result ≠ getCurrentEpoch run.result := fun same => by
-    have := congrArg UInt64.toNat same
-    omega
-  have located : slotPaymentPosition run.result slot = some (slot % preset.SLOTS_PER_EPOCH) := by
-    unfold slotPaymentPosition
-    simp [previous, distinct]
-  have locatedBefore : slotPaymentPosition state slot =
-      some (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH) := by
-    unfold slotPaymentPosition
-    simp [ending]
-  refine ⟨?_, fun v ⟨altair, epoch, flags, sideAt, found, nonzero⟩ => ?_⟩
-  · simp only [slotPayment, located, locatedBefore, second, read, UInt64.toNat_mod,
-      paymentAt_shiftPayments_early shifted offset, pendingRead, Nat.add_comm]
-  have sideAfter : paymentSide run.result slot = some false := by
-    unfold paymentSide
-    simp [previous, distinct]
-  have sideBefore : paymentSide state slot = some true := by
-    unfold paymentSide
-    simp [ending]
-  change paymentSide run.result slot = some epoch at sideAt
-  rw [sideAfter, Option.some.injEq] at sideAt
-  subst sideAt
-  refine ⟨altair, true, flags, sideBefore, ?_, nonzero⟩
-  have epochedAltair := epochedOk
-  rw [processEpoch_of_altair altair] at epochedAltair
-  obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split epochedAltair
-  obtain ⟨-, -, -, -, -, -, -, -, -, justifiedCurrent⟩ :=
-    processJustificationAndFinalization_keeps justifiedOk
-  -- The rotation makes the flags of the ending epoch previous, and keeps the old positions.
-  rcases (tail.flags altair v.toNat flags).1 found with rotated | ⟨zero, -⟩
-  · rcases (head.flags altair v.toNat flags).2 rotated with old | ⟨zero, -⟩
-    · rw [justifiedCurrent, cachedCurrent] at old
-      exact old
-    · exact absurd zero nonzero
-  · exact absurd zero nonzero
+  rcases slot_payment_flags gloas computed slot with empty | ⟨same, kept⟩
+  · exact .inl empty
+  refine .inr ⟨same, fun v ⟨altair, current, flags, sideAt, found, nonzero⟩ => ?_⟩
+  obtain ⟨prior, side, read⟩ := kept altair current sideAt
+  -- A nonzero byte cannot come from a new index.
+  exact ⟨altair, prior, flags, side, (read v.toNat flags found).resolve_right
+    (fun new => nonzero new.1), nonzero⟩
 
 /-- From Gloas, a step after a slot empties its payment, or keeps its amount.
 
