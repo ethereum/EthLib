@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the inherited bound of the forms of accountable safety over two runs is zero when every exit already assigned at `x` falls at or before the first epoch of the window ([#6869](https://github.com/ethereum/EthLib/pull/6869), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, a caller of the forms of accountable safety over two runs can take the inherited bound as zero when no exit already assigned at `x` falls in the epochs that bound counts ([#6869](https://github.com/ethereum/EthLib/pull/6869), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `RunWindowChurnBounds.toRunWindowQueueBounds` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives that zero bound, with at least two slots per epoch.
-  Its premise has the shape of the `settled` premise of `exitCarryExcess_le_of_settled`.
+  It asks that each exit already assigned at `x` falls at or before `lo` or after `hi + 1`.
   `RunWindowChurnBounds` (new, same file) holds the caller bounds other than the inherited and slashed ones, and `RunWindowQueueBounds` now extends it.
   The projections of `RunWindowQueueBounds` other than `inheritedExits` move to `RunWindowChurnBounds`; no theorem statement changes.
   `RunWindowChurnBounds.toRunWindowQueueBounds` (new, same file) gives the inherited field as zero under that premise.

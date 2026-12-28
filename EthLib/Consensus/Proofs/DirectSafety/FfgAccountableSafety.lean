@@ -545,24 +545,23 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
-/-- **When every exit assigned at `x` falls at or before `lo`, the inherited bound is zero.**
+/-- **When no exit assigned at `x` falls after `lo` and by `hi + 1`, the inherited bound is zero.**
 
-The window counts only exits set at `x` for an epoch after `lo`, and none is left.
-
-So `x` can be an earlier common state of two branches, before their window. -/
+The window counts only exits set at `x` for an epoch after `lo` and by `hi + 1`. -/
 theorem RunWindowChurnBounds.toRunWindowQueueBounds {x last : ForkedBeaconState preset}
     {tail : Run config checks x last} {lo hi exitCap cap big rise : Nat}
     -- The run after `x` meets the churn bounds of the window and its rise bound.
     (bounds : RunWindowChurnBounds config checks tail lo hi exitCap cap big rise)
     -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- Every exit already assigned at `x` falls at or before `lo`.
+    -- Every exit already assigned at `x` falls at or before `lo`, or after `hi + 1`.
     (settled : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
-      v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ lo) :
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        v.exitEpoch.toNat ≤ lo ∨ hi + 1 < v.exitEpoch.toNat) :
     -- The run meets the caller bounds other than the slashed one, with `0` as the inherited bound.
     RunWindowQueueBounds config checks tail lo hi exitCap cap big 0 rise :=
   { bounds with
-    inheritedExits := fun {u _} _ _ _ epoch recent low _ => by
+    inheritedExits := fun {u _} _ _ _ epoch recent low up => by
       have below := getCurrentEpoch_succ_lt_farFuture twoSlots u.state
       have previous := getPreviousEpoch_toNat u.state
       have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
@@ -571,7 +570,7 @@ theorem RunWindowChurnBounds.toRunWindowQueueBounds {x last : ForkedBeaconState 
       have next : (epoch + 1).toNat = epoch.toNat + 1 := by
         rw [Uint64.toNat_add_of_lt (by simp; omega)]
         rfl
-      -- An exit at the epoch after `epoch` is neither unassigned nor at or before `lo`.
+      -- No exit of `x` is at the epoch after `epoch`: the assigned ones fall outside the window.
       rw [Finset.filter_false_of_mem, stake_empty]
       rintro i - ⟨old, found, exit⟩
       by_cases far : old.exitEpoch = FAR_FUTURE_EPOCH
