@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, a timely payload survives a dishonest or missing next proposal when the committees hold little dishonest stake ([#MMMM](https://github.com/ethereum/EthLib/pull/MMMM), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, from Gloas, a timely payload survives a dishonest or missing next proposal when the committees hold little dishonest stake ([#7476](https://github.com/ethereum/EthLib/pull/7476), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.payload_included_of_committees` (new, `Consensus/Proofs/ForkChoice/HonestShare.lean`) has the conclusion of `ProposalAt.payload_included_of_votes`.
   Its premises count the stake of the committees after the base, not the dishonest votes against the block: each dishonest member counts as an opponent, whatever it votes.
   The honest voters must outweigh those members, the honest members in a named set, and the proposer boost (`HonestVotersLead` and `HonestVotersCarry`, new, same file).
