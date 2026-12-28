@@ -38,7 +38,7 @@ structure VerifiedParent (preset : Preset) (config : Config) (checks : Signature
   verified : verifyExecutionPayloadEnvelope config checks (executionEngine chain) post
     (by decide) signed = .ok ()
 
-/-- The withdrawal lists of the payload and its post-state give the SSZ binding exception. -/
+/-- The roots of the payload's withdrawals and of the expected ones hide a SHA-256 collision. -/
 def VerifiedParent.WithdrawalCollision (parent : VerifiedParent preset config checks) : Prop :=
   let payload := parent.signed.message.payload.withdrawals (by decide)
   let expected := parent.post.payloadExpectedWithdrawals (by decide)
@@ -49,7 +49,7 @@ def VerifiedParent.WithdrawalCollision (parent : VerifiedParent preset config ch
     ∃ x y, findMessageCollision left.messages right.messages = some (x, y) ∧
       x ∈ left.messages ∧ y ∈ right.messages ∧ MessageCollision x y
 
-/-- The block of a verified parent credits each address between transactions and requests. -/
+/-- The envelope's engine request builds this block, which passes the chain's transition. -/
 def VerifiedParent.Executed (parent : VerifiedParent preset config checks)
     (block : Block .glamsterdam Execution.Transactions.Transaction) : Prop :=
   let envelope := parent.signed.message
@@ -140,7 +140,7 @@ private theorem VerifiedParent.withdrawals_eq_or_collision
     rw [paid.2.1, same]
   · exact .inr collision
 
-/-- The verified parent envelopes selected by the blocks of one Gloas run, in order.
+/-- For each block of a Gloas run on a full parent, an envelope verified at the parent's post-state.
 
 The opening state stands for the post-state of the block before the run.
 
@@ -167,7 +167,7 @@ inductive VerifiedParents {first : BeaconState preset .glamsterdam} :
       VerifiedParents pre post parents →
       (Step.block engine signed due ok).onFullParent = false →
       VerifiedParents (.snoc pre (.block engine signed due ok)) after parents
-  /-- A block on a full parent selects an envelope verified at the last block's post-state. -/
+  /-- A block on a full parent takes an envelope verified at the last block's post-state. -/
   | full {before after parents engine signed due}
       {pre : Run config checks { fork := .glamsterdam, state := first }
         { fork := .glamsterdam, state := before }}
@@ -191,9 +191,9 @@ private theorem VerifiedParents.pending (selected : VerifiedParents run post par
   | @slot _ _ _ _ _ ok _ ih =>
     exact (payloadExpectedWithdrawals_advanceSlotAcross (Nat.le_refl _) (Nat.le_refl _) ok).trans ih
 
-/-- Execution accounts for all but the pending suffix, unless two SSZ inputs collide. -/
+/-- Execution accounts for all but the pending suffix, unless SHA-256 collides. -/
 theorem VerifiedParents.withdrawal_accounting
-    -- Each full parent has an envelope verified at its own post-state.
+    -- Assumed: each full parent has an envelope verified at its own post-state.
     (selected : VerifiedParents run post parents) :
     -- Each selected parent executes one block, with credits at the withdrawal step.
     ∃ blocks, List.Forall₂ VerifiedParent.Executed parents blocks ∧

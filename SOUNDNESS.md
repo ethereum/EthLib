@@ -15394,7 +15394,8 @@ The theorem assumes a positive payment quorum, at least two slots in an epoch, a
 At the first state it assumes the builder debt invariant (`BuilderDebtCovered`).
 Not every state meets it.
 `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves it at the end of a run from genesis, under the same assumptions on the preset and the registries.
-The sweep theorem alone does not imply that a payload ever credits the withdrawal.
+`VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates the charges to execution, assuming a verified envelope for each full parent.
+No theorem shows that a later block pays the withdrawals still pending.
 A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
 
 A queued builder withdrawal also carries the builder flag.
@@ -15640,9 +15641,11 @@ While payloads are missing, the state keeps the charged withdrawals for the next
 
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates these charges to execution along a fixed Gloas run.
 Take the opening state as the post-state of the preceding block.
-Each block on a full parent selects one signed envelope verified against that parent's post-state with the concrete execution engine.
+The run cannot start at the upgrade to Gloas: its first block sits on a full parent, the last Fulu block, which has no envelope.
+The theorem assumes, for each block on a full parent, a signed envelope verified against that parent's post-state with the concrete execution engine.
+It holds for any such envelope.
 Slot steps keep that post-state for verification.
-A block on an empty parent selects no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
+A block on an empty parent takes no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
 
 Start with the opening expected withdrawals and append all the charges of the run.
 This gives the withdrawals of the selected execution blocks in order, followed by the expected withdrawals at the end.

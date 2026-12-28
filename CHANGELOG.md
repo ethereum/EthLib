@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can account for withdrawals in execution blocks along a Gloas run ([#7536](https://github.com/ethereum/EthLib/pull/7536), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `VerifiedParents.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) takes a verified envelope for each full parent, checked on that parent's post-state with the concrete execution engine.
+  The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
+  The only exception is a SHA-256 collision between the two SSZ computations for a selected parent.
+  `VerifiedParent.executed` (new, same file) gives each address's credit at the withdrawal step, before later system calls.
+
 - In Lean, from Gloas, the header check at a slot from Capella to Fulu splits at the execution root that the header rebuilds ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
   `isValidLightClientHeader_iff_getLcExecutionRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) shows that a header other than the empty one is valid exactly when the nodes in front of its block hash climb are zero, and the header rebuilds a root from which its last four nodes climb to the body root.
 
@@ -863,12 +869,6 @@ Not yet released.
   `emptyAccountsHoldNoStorage_stateTransition` (new, `Execution/Proofs/Blocks/EmptyStorage.lean`) shows it from Paris for storage.
   If no empty or absent account holds a word other than 0 before a block, none does after it.
   No existing statement changes.
-
-- In Lean, callers can account for withdrawals in execution blocks along a Gloas run.
-  `VerifiedParents.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) takes a verified envelope for each full parent, checked on that parent's post-state with the concrete execution engine.
-  The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
-  The only exception is a SHA-256 collision between the two SSZ computations for a selected parent.
-  `VerifiedParent.executed` (new, same file) gives each address's credit at the withdrawal step, before later system calls.
 
 - In Lean, `Run.chargedWithdrawal_of_queue_position` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) locates where a run charges an entry of the initial queue of builder withdrawals ([#7350](https://github.com/ethereum/EthLib/pull/7350), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   It names the block, the offset in the list that the block records for the next payload, and the withdrawal index.
