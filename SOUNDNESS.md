@@ -15446,10 +15446,25 @@ A block on an empty parent visits none.
 By the definition of the sweep, it visits at most `MAX_BUILDERS_PER_WITHDRAWALS_SWEEP` builders, and at most the whole registry.
 It stops early once the queued builder withdrawals, the pending partial withdrawals and its own reach `MAX_WITHDRAWALS_PER_PAYLOAD - 1` in total.
 If the first two already do, it visits no builder.
-No theorem bounds the number of blocks that a round takes.
 
-The theorem assumes a positive payment quorum, at least two slots in an epoch, and at most `2^40` entries in each registry of the last state.
-At the first state it assumes the builder debt invariant (`BuilderDebtCovered`).
+On the mainnet preset, suppose the run starts with at least seven builders and `Q` queued builder withdrawals.
+Let `F` count the blocks that build on full parents and `E` the epoch boundaries crossed.
+Use the final registry size `N` to allow for new builders.
+Then `6 * F >= N + Q + 32 * E` suffices for a round.
+Under the same conditions on the builder, `Run.builderSwept_of_fullParentCount` (same file) gives the same withdrawal guarantee.
+The sweep can reach the builder sooner.
+
+Of the 15 places before the validator sweep, partial withdrawals take at most eight.
+Each visit uses at most one place, and the sweep can visit at least seven positions unless the list fills first.
+So for each block on a full parent, the number of queued entries charged plus the number of visits is at least seven.
+A block on a full parent can queue one payment before withdrawals, and an epoch boundary can queue up to 32 (`Step.queuedBuilderWithdrawals_length_le`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
+So six times `F` plus the final queue length is at most the number of visits plus `Q + 32 * E` (`Run.six_mul_fullParentCount_le`, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
+There is no guarantee that enough blocks will build on full parents.
+
+The round theorem assumes a positive payment quorum and at least two slots per epoch.
+The mainnet preset meets both conditions.
+Both sweep theorems require at most `2^40` entries in each of the final validator and builder registries.
+They assume the builder debt invariant (`BuilderDebtCovered`) at the first state.
 Not every state meets it.
 `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves it at the end of a run from genesis, under the same assumptions on the preset and the registries.
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates the charges to execution, assuming a verified envelope for each full parent.

@@ -1000,36 +1000,44 @@ private def QueueMoves (before after : BeaconState preset fork) (gloas : .glamst
     ∃ paid, paid <+: charged ∧ List.Forall₂ PaysBuilderPendingWithdrawal paid
       (((before.builderPendingWithdrawals gloas).data.toList ++ more).take read)
 
-/-- A slot appends to the queue of builder withdrawals, and reads none. -/
-private theorem queueMoves_slot {gloas : .glamsterdam ≤ fork}
+/-- A slot appends at most one epoch of payments at a boundary and none inside an epoch. -/
+private theorem advanceSlot_queue {gloas : .glamsterdam ≤ fork}
     {before after : BeaconState preset fork}
     (computed : advanceSlot config checks before = .ok after) :
-    QueueMoves before after gloas 0 ((after.builderPendingWithdrawals gloas).data.toList.drop
-      (before.builderPendingWithdrawals gloas).data.size) [] := by
-  suffices appended : ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
-      (before.builderPendingWithdrawals gloas).data.toList ++ more by
-    obtain ⟨more, queue⟩ := appended
-    exact ⟨by simp [queue], [], List.nil_prefix, by simp⟩
-  obtain ⟨_, cached, -, -, cachedFrame, ⟨-, rfl⟩ | ⟨-, pending, paid, -, early, paidOk, late⟩⟩ :=
+    ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
+      (before.builderPendingWithdrawals gloas).data.toList ++ more ∧
+      more.length ≤ preset.SLOTS_PER_EPOCH.toNat *
+        ((getCurrentEpoch after).toNat - (getCurrentEpoch before).toNat) := by
+  obtain ⟨next, cached, sum, -, cachedFrame, ⟨-, rfl⟩ |
+    ⟨boundary, pending, paid, -, early, paidOk, late⟩⟩ :=
     advanceSlot_builderSplit (gloas := gloas) computed
-  · exact ⟨[], by simp [cachedFrame.withdrawals]⟩
+  · exact ⟨[], by simp [cachedFrame.withdrawals], Nat.zero_le _⟩
   · obtain ⟨quorum, -, queue, -⟩ := processBuilderPendingPayments_spec paidOk
     rw [early.withdrawals, cachedFrame.withdrawals] at queue
-    refine ⟨releasedPayments (pending.builderPendingPayments gloas).elements.toList
-      preset.SLOTS_PER_EPOCH.toNat quorum, ?_⟩
     rw [congrFun late.withdrawals gloas]
-    exact queue
+    refine ⟨_, queue, ?_⟩
+    -- Only the first half of the window can reach the queue at this boundary.
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, late.slot]
+    simp only [nextSlot_epoch_of_boundary (preset := preset) sum boundary, Nat.add_sub_cancel_left,
+      Nat.mul_one, releasedPayments, List.length_map]
+    exact Nat.le_trans (List.length_filter_le ..) (List.length_take_le ..)
 
-/-- The payload of a parent appends to the queue of builder withdrawals. -/
+/-- Only a full parent can append a withdrawal, and it appends at most one. -/
 private theorem processParentExecutionPayload_queue {gloas : .glamsterdam ≤ fork}
+    -- The parent payload step succeeds.
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- The new entries follow the old queue.
     ∃ more, (after.builderPendingWithdrawals gloas).data.toList =
-      (state.builderPendingWithdrawals gloas).data.toList ++ more := by
+      (state.builderPendingWithdrawals gloas).data.toList ++ more ∧
+      -- Only the payment of the parent can join it.
+      more.length ≤ (decide ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (state.latestExecutionPayloadBid gloas).blockHash)).toNat := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    ⟨full, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
       buildersOk, exitsOk, -, rfl⟩
-  · exact ⟨[], (List.append_nil _).symm⟩
+  · exact ⟨[], (List.append_nil _).symm, Nat.zero_le _⟩
+  rw [decide_eq_true full, Bool.toNat_true]
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
   obtain ⟨-, -, withdrawals, -⟩ := builderRequests_paymentFields buildersOk exitsOk
   have kept := congrFun (withdrawals.trans frame.withdrawals) gloas
@@ -1038,11 +1046,14 @@ private theorem processParentExecutionPayload_queue {gloas : .glamsterdam ≤ fo
   unfold settleParentPayment at settledOk
   split at settledOk
   · obtain ⟨_, -, queued⟩ := settleBuilderPayment_spec (liftAccessor_ok.mp settledOk)
-    exact ⟨_, queued⟩
-  · dsimp only at settledOk
+    refine ⟨_, queued, ?_⟩
+    dsimp only
+    split <;> simp
+  · -- An older parent can append its payment directly.
+    dsimp only at settledOk
     split at settledOk <;> cases settledOk
-    · exact ⟨_, Array.toList_push ..⟩
-    · exact ⟨[], (List.append_nil _).symm⟩
+    · exact ⟨_, Array.toList_push .., Nat.le_refl _⟩
+    · exact ⟨[], (List.append_nil _).symm, Nat.zero_le _⟩
 
 /-- On a full parent, a block reads up to its limit from the front of the queue.
 
@@ -1071,7 +1082,7 @@ private theorem queueMoves_block {gloas : .glamsterdam ≤ fork}
     processBlock_gloas_steps gloas computed
   obtain ⟨_, _, withdrawn', _, parentOk', headedOk', withdrawnOk', -, -, recorded⟩ :=
     payloadExpectedWithdrawals_processBlock gloas computed
-  obtain ⟨more, appended⟩ := processParentExecutionPayload_queue parentOk
+  obtain ⟨more, appended, -⟩ := processParentExecutionPayload_queue parentOk
   refine ⟨parented, parentOk, ?_⟩
   rw [show (parented.builderPendingWithdrawals gloas).data.toList.drop
     (before.builderPendingWithdrawals gloas).data.size = more by simp [appended]]
@@ -1150,8 +1161,10 @@ private theorem Step.queueMoves
   | slot ok =>
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
     cases processUpgrades_eq_of_fork_le upgraded (Nat.le_refl _)
-    simpa [Step.onFullParent, Step.queuedBuilderWithdrawals, Step.chargedWithdrawals, gloas] using
-      queueMoves_slot (gloas := gloas) advancedOk
+    obtain ⟨more, queue, -⟩ := advanceSlot_queue (gloas := gloas) advancedOk
+    simp only [Step.onFullParent, Step.queuedBuilderWithdrawals, Step.chargedWithdrawals, gloas,
+      and_self, ↓reduceDIte, Bool.toNat_false, Nat.mul_zero]
+    exact ⟨by simp [queue], [], List.nil_prefix, by simp⟩
   | block engine signed due ok =>
     obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
     have capella : Base.Fork.shapella ≤ _ := Nat.le_trans (by decide) gloas
@@ -1164,6 +1177,30 @@ private theorem Step.queueMoves
       simpa [builds] using full builds
     · rename_i skips
       simpa [skips] using empty skips
+
+/-- A step queues at most one parent payment or one epoch of payments. -/
+theorem Step.queuedBuilderWithdrawals_length_le
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The step stays within that fork.
+    {before after : BeaconState preset fork}
+    (step : Step config checks { fork, state := before } { fork, state := after }) :
+    -- Only a full parent or an epoch boundary can add entries.
+    step.queuedBuilderWithdrawals.length ≤ step.onFullParent.toNat +
+      preset.SLOTS_PER_EPOCH.toNat *
+        ((getCurrentEpoch after).toNat - (getCurrentEpoch before).toNat) := by
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+    cases processUpgrades_eq_of_fork_le upgraded (Nat.le_refl _)
+    obtain ⟨more, queue, bound⟩ := advanceSlot_queue (gloas := gloas) advancedOk
+    simpa [Step.queuedBuilderWithdrawals, Step.onFullParent, gloas, queue] using bound
+  | block engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    obtain ⟨_, parentOk, -⟩ := queueMoves_block (gloas := gloas) blockRun.processedOk
+    obtain ⟨more, queue, bound⟩ := processParentExecutionPayload_queue parentOk
+    apply Nat.le_trans _ (Nat.le_add_right _ _)
+    simpa [Step.queuedBuilderWithdrawals, Step.onFullParent, gloas, parentOk, queue] using bound
 
 /-- What one step within a fork, Gloas or later, does to the queue of builder withdrawals.
 
