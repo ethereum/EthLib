@@ -431,6 +431,29 @@ theorem Run.last_mem {first last : ForkedBeaconState preset}
   | nil => exact List.mem_singleton_self _
   | snoc pre _ => exact List.mem_append_right _ (List.mem_singleton_self _)
 
+/-- A run splits at each of its states into a prefix and a suffix whose append is the run. -/
+theorem Run.exists_append_of_mem_states {first last : ForkedBeaconState preset}
+    (run : Run config checks first last) {middle : ForkedBeaconState preset}
+    -- The splitting state is one of the states visited by the run.
+    (member : middle ∈ run.states) :
+    -- There are a prefix to that state and a suffix from it that compose back to the run.
+    ∃ (pre : Run config checks first middle) (post : Run config checks middle last),
+      run = pre.append post := by
+  induction run with
+  | nil =>
+    rw [Run.states, List.mem_singleton] at member
+    subst member
+    exact ⟨.nil, .nil, rfl⟩
+  | @snoc prior after pre step ih =>
+    rw [Run.states, List.mem_append, List.mem_singleton] at member
+    rcases member with earlier | here
+    · obtain ⟨prefixRun, suffixRun, split⟩ := ih earlier
+      refine ⟨prefixRun, suffixRun.snoc step, ?_⟩
+      rw [split]
+      rfl
+    · subst here
+      exact ⟨pre.snoc step, .nil, rfl⟩
+
 /-- The state before a step of a run is one of the states of the run. -/
 theorem Run.mem_states_of_contains {first last before after : ForkedBeaconState preset}
     {run : Run config checks first last} {step : Step config checks before after}

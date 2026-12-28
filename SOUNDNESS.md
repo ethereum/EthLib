@@ -9952,7 +9952,9 @@ Those are the validators that already exit at that epoch at `x`, the cap `MAX_PE
 No churn bounds the first part: with `x` the state of the weight it holds the whole slack, so the bound says something only for an `x` from before those exits were queued.
 The `_of_run` theorems and `slack_le_of_mem_justifyingBalances` take the state of the weight before Gloas, at least two slots per epoch, a seed lookahead of at least one epoch, the cap `cap` on the consolidation churn at each site of the run and the bound `big` on each charge.
 The caller supplies the run from `x`: the weights come from any chain of steps, whose blocks need not be validated, while a run takes validated blocks with no upgrade due.
-No theorem gives a run to the state of a weight, even when the chain comes from a run, since `Run.chainSteps` goes only one way; a caller with only the chain cannot yet discharge this premise.
+When the weight comes from a state of a run from `x`, `Run.exists_append_of_mem_states` (`Consensus/Proofs/Transition/ChainRoots.lean`) splits the run there.
+`stake_sdiff_activeSetAt_le_of_rates_mem_states` and `stake_sdiff_activeSetAt_le_of_mem_states` (`Consensus/Proofs/Transition/FfgSlackChurn.lean`) then bound the slack from whole-run churn and charge bounds.
+A caller with only a chain of steps still cannot produce a run, since `Run.chainSteps` goes only one way.
 `stake_sdiff_getActiveValidatorIndices_le_of_run` gives that bound for any epoch and the next one, when the next one is not the far future; `churnTerm_le` follows from it.
 `slack_le_of_mem_justifyingBalances_of_rates`, `stake_sdiff_activeSetAt_le_of_rates` and `stake_sdiff_getActiveValidatorIndices_le_of_rates` (same files) give the same bounds for a run from Electra that ends at any fork, Gloas included, with a cap `exitCap` on the exit churn in place of `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`; `Run.departureAllowance` takes that cap.
 They take that the exit churn at the start of each step of the run is at most `exitCap`.

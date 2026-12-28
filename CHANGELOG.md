@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a run from Electra bounds the Casper FFG slack at each of its states using churn and charge bounds over the whole run ([#7526](https://github.com/ethereum/EthLib/pull/7526)).
+  `Run.exists_append_of_mem_states` (new, `Consensus/Proofs/Transition/ChainRoots.lean`) splits a run at any of its states into a prefix and a suffix whose append is the run.
+  `stake_sdiff_activeSetAt_le_of_rates_mem_states` and `stake_sdiff_activeSetAt_le_of_mem_states` (new, `Consensus/Proofs/Transition/FfgSlackChurn.lean`) discharge the prefix-run premise for states of a run, with and without the pre-Gloas restriction.
+
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.
