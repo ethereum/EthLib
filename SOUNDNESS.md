@@ -8643,8 +8643,9 @@ That state is the state after a block of the store, perhaps after empty slots.
 The epoch of the slot must be at most the seed lookahead after the epoch of the head state, and at most one epoch before it.
 The head state must hold the public key of the signer as the key of the validator.
 The store must hold the block that the message names, at the slot of the message.
+The anchor block must be at or before the slot of the anchor state.
 That theorem does not show that this block has the dependent root of the duty, or that the handler counts the message.
-Its dependent root is the one of the fork choice, at the slot before the lookahead of the epoch starts.
+The dependent root in that theorem is the one of the fork choice, at the slot before the lookahead of the epoch starts.
 For the Gloas fork epoch, the PTC duties endpoint of the Beacon API names the root at the slot before that epoch instead.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.

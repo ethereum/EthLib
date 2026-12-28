@@ -26,7 +26,7 @@ The epoch of the slot is at most the last epoch of the lookahead of that state.
 
 When all three states are at one fork, the member can sign under the state of its duty.
 
-In a store at one fork, gossip then takes the message under a head with the root of the duty.
+In a store at one fork, one shuffling dependent root lets the handler and gossip take the message.
 -/
 
 @[expose] public section
@@ -274,6 +274,8 @@ theorem Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignme
   exact signed
 
 /-- From Gloas, gossip checks an honest payload vote under a head with the root of its duty.
+
+The chain of the head has the shuffling dependent root of the duty.
 
 It accepts the vote exactly when it is new and on time. -/
 theorem Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment
