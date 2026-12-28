@@ -365,7 +365,11 @@ theorem decode_encode {key : Fn} {p : Packet} {packet : ByteArray} (h : encode k
   simp only [hrec, hitem, Except.mapError, bind, Except.bind, Item.toItems,
     Packet.ofItems_fields, pure, Except.pure]
 
-/-- An encoded discv4 packet adds 98 header bytes to its RLP payload. -/
+/-- An encoded discv4 packet adds 98 header bytes to its RLP payload.
+
+The header is a 32-byte hash, a 65-byte signature and a 1-byte type, in [§Wire Protocol][wire].
+
+[wire]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#wire-protocol -/
 theorem encode_size {key : Fn} {p : Packet} {packet : ByteArray}
     -- The node signs and encodes `p` to `packet`.
     (he : encode key p = .ok packet) :
@@ -386,7 +390,9 @@ theorem encode_size {key : Fn} {p : Packet} {packet : ByteArray}
     change _ = 98 + data.data.size
     omega
 
-/-- A decoded discv4 packet is at least 98 bytes plus the size of its RLP payload. -/
+/-- A decoded discv4 packet is at least 98 bytes plus the size of its RLP payload.
+
+Any bytes after the RLP list are ignored, as EIP-8 asks, so the bound is not an equality. -/
 theorem decode_size {bytes : ByteArray} {r : Received}
     -- `bytes` decodes to `r`.
     (hd : decode bytes = .ok r) :
