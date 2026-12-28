@@ -389,11 +389,7 @@ theorem readCircular_randaoMixes_processSlots {slot : Slot}
 
 /-- Slot steps alone keep the committees of each epoch up to one past `MIN_SEED_LOOKAHEAD`.
 
-That is one epoch more than a run with blocks keeps, since the start epoch's mix stays.
-
-The epoch must also be within the activity that the start state fixes.
-
-The run must end before the mix that the seed of the epoch reads is written again. -/
+That is one epoch more than a run with blocks keeps, since the start epoch's mix stays. -/
 theorem committeesKept_processSlots {slot : Slot} {epoch : Epoch}
     -- The state `after` follows `state` by advancing slots alone.
     (computed : processSlots config checks state slot = .ok after)

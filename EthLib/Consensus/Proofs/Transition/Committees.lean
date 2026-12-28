@@ -55,9 +55,9 @@ theorem ActiveKept.mono {post : Base.Fork} {bound lower : Epoch}
 
 /-- The fixed epoch of a state: the steps below keep the active validators of each epoch up to it.
 
-The committees of an epoch are fixed only up to the current epoch plus `MIN_SEED_LOOKAHEAD`.
+Blocks fix the committees of an epoch only up to the current epoch plus `MIN_SEED_LOOKAHEAD`.
 
-That bound comes from the RANDAO mix that their seed reads. -/
+That bound comes from the RANDAO mix that their seed reads; slot steps alone keep one epoch more. -/
 def activityFixedEpoch (state : BeaconState preset fork) : Epoch :=
   -- The fixed epoch is the current epoch plus `MAX_SEED_LOOKAHEAD`, capped at the largest epoch.
   --
