@@ -785,7 +785,7 @@ private theorem invalidParams_iff_conversion
           (baseFeeOf ce.blockEnv + tx.maxPriorityFeePerGas.getD 0) else 0) = .ok t := by
   have paired : ¬ (tx.maxFeePerBlobGas.isSome ∧ tx.blobVersionedHashes.isNone) :=
     fun h => Option.isSome_iff_ne_none.mp (fee h.1) (Option.isNone_iff_eq_none.mp h.2)
-  -- The change of base fee when no fee is named affects neither chain ID nor gas limit.
+  -- Dropping the type keeps whether the request names a fee.
   have named : { tx with type := none }.namesFee = tx.namesFee := rfl
   have check {P : Prop} [Decidable P] (h : P) (e : RpcError) : ensure P e = .ok () :=
     ensure_ok_iff.mpr h
@@ -819,13 +819,13 @@ theorem ethCall_invalidParams_iff
     {v : ChainView} {tx : GenericTransaction} {p : BlockParam} {c : CallChoices} :
     -- The call answers with the code for invalid parameters exactly in the cases below.
     (∃ e, v.ethCall tx p c = .error e ∧ e.code = -32602) ↔
-      -- The parameter names a block.
+      -- The parameter resolves to a block of the view.
       ∃ r, v.resolve p = .ok (some r) ∧
         -- The list of hashes, if given, is not empty.
         tx.blobVersionedHashes ≠ some [] ∧
         -- A blob fee cap comes with hashes.
         (tx.maxFeePerBlobGas.isSome → tx.blobVersionedHashes.isSome) ∧
-        -- At least one of these errors occurs in the environment of the call.
+        -- At least one of these errors occurs, with the block environment the node chose.
         (let env := (c.environment v r).blockEnv
          -- A gas price conflicts with a fee cap, a priority fee, blobs or authorizations.
          (tx.gasPrice.isSome ∧ (tx.maxFeePerGas.isSome ∨ tx.maxPriorityFeePerGas.isSome ∨
@@ -846,7 +846,7 @@ theorem ethCall_invalidParams_iff
          2 ^ 256 ≤ tx.maxPriorityFeePerGas.getD 0 ∨
          -- The blob fee cap does not fit.
          2 ^ 256 ≤ tx.maxFeePerBlobGas.getD 0 ∨
-         -- The fee cap, by default the base fee plus the priority fee, does not fit.
+         -- A fee is named, and the fee cap, by default base fee plus priority fee, does not fit.
          (tx.namesFee = true ∧
            2 ^ 256 ≤ tx.maxFeePerGas.getD (baseFeeOf env + tx.maxPriorityFeePerGas.getD 0))) := by
   rw [invalidParams_iff_prepareCall]

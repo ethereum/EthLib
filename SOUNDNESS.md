@@ -11983,14 +11983,14 @@ So a request that fails one gets `-32000` even if its fields also conflict or it
 `ethCall_invalidParams_iff` gives every case in which `ethCall` returns `-32602` after the node has read the request.
 The block must resolve and both blob checks must pass.
 Then the code means that fields conflict, a request of kind 3 or 4 lacks a recipient, the chain ID differs or a number does not fit in 256 bits.
-The numbers include the gas limit and fee cap the node supplies by default.
+The numbers include the default gas limit and, when the request names a fee, the default fee cap: the base fee plus the priority fee.
 These codes describe EthLib's choice, since the method does not specify them for these errors.
-An inactive field is then rejected with `-32000`, after the checks of the kind and of the priority fee.
+Once conversion succeeds, an inactive field is rejected with `-32000`, after the checks of the kind and of the priority fee.
 
 The gas limit must cover the intrinsic gas and, from Pectra, the floor of EIP-7623.
 The transaction checks of the blobs, of the authorization list and of a sender with code do not run.
 The call ignores the nonce of the request.
-The sender's nonce must be below `2^64 - 1` for the call to prepare (`prepareCallIn_nonce_lt`).
+The sender's nonce after the block must be below `2^64 - 1` for the call to prepare (`prepareCall_nonce_lt`).
 The default gas limit is that of the block, which may exceed the cap of EIP-7825.
 The hashes that BLOCKHASH reads are those of the ancestors of the block.
 The view holds them on or off the canonical chain, or as headers of its history.

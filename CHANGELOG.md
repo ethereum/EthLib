@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, `ChainView.ethCall_invalidParams_iff` (new, `Execution/Proofs/Rpc/Call.lean`) gives exactly when EthLib answers `eth_call` with `-32602` after reading the request ([#7497](https://github.com/ethereum/EthLib/pull/7497)).
   The block must resolve, both blob checks must pass and the request must fail conversion to a transaction.
   The theorem lists the fields and numbers that cause that failure.
+  `SOUNDNESS.md` also corrects the nonce rule: the call ignores the request nonce, but preparation rejects a sender whose nonce is `2^64 - 1`.
 
 - In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits and the requested slots, every entry but the last is a kept payload, and no kept payload lies between two consecutive entries ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
   `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no kept payload between two consecutive entries has the bid hash of the earlier one.
