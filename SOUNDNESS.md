@@ -2892,7 +2892,18 @@ In a frame transaction, SSTORE and set-key share the [slot refill rule][refill81
 A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
 Every refill keeps the payer and sender approval, and credits the current frame either nothing or the whole amount (`FrameTxState.refillSlot_facts`).
 
-The escrow replay theorems of `Proofs/Transactions/FrameReservation.lean` cover a prefix whose `VERIFY` frames run at accounts without code, not at keyed accounts.
+Suppose a prefix of a frame transaction succeeds and sets a payer.
+The replay theorems in `Proofs/Transactions/FrameReservation.lean` allow protocol proofs and native `VERIFY` frames outside atomic batches.
+A verification can target a keyed account or an account without code, outside the protocol verifiers and the precompiles of both runs.
+Both runs start from the same state and use the same verifiers and coinbase.
+
+If the payer's initial balance covers the new escrow, the prefix succeeds again with the same payer, approval context, receipts and journal (`runFrames_escrow_replay_of_le`).
+This includes the gas charged for each read of a key slot.
+The remaining frames can still fail.
+If the balance falls short, the prefix and the transaction fail at the same `VERIFY` frame inside the prefix (`runFrames_escrow_replay_of_lt`).
+Fix a positive maximum gas and a blob base fee for which the total blob charge fits the budget.
+Then the run passes the prefix at every admitted base fee exactly when the balance covers the largest escrow (`runFrames_all_baseFees_iff`).
+These results make no claim about wallet code or mempool admission.
 
 [refill8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills
 [setkey8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation

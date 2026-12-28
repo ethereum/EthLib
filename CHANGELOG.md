@@ -8484,6 +8484,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, escrow replay of the validation prefix of a frame transaction now covers `VERIFY` frames at keyed accounts ([#7523](https://github.com/ethereum/EthLib/pull/7523)).
+  `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff` (`Execution/Proofs/Transactions/FrameReservation.lean`) take each prefix frame as `NativeValidationFrame` (new, same file).
+  It admits a proof at a protocol verifier, or a `VERIFY` frame outside both precompile maps and the protocol verifiers.
+  The target of that `VERIFY` frame has no code or is a keyed account.
+  A caller with the old hypothesis `h` passes `fun f hf => (h f hf).imp id fun ⟨m, p1, p2, v, e⟩ => ⟨m, p1, p2, v, .inl e⟩`.
+  The first two theorems now also give the run of the prefix alone.
+  It succeeds when the payer covers the new escrow, and otherwise fails at the same `VERIFY` frame as the transaction.
+  A caller that destructures the result adds one pattern: `⟨r2, -, past, same⟩` for the first, `⟨i, within, -, bad⟩` for the second.
+  The third keeps its conclusion: the same least balance.
+
 - On the PQ branch, client configuration files now use `bogotaTime` for Hegotá and `blobSchedule.bogota` for its optional blob schedule ([#7520](https://github.com/ethereum/EthLib/pull/7520)).
   The reader used to ignore both keys.
   It now refuses a `bogotaTime` that is not a natural number below `2^64`, or that breaks the order of the forks.

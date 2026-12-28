@@ -13,10 +13,11 @@ When that prefix sets a payer, the run passes it at an escrow exactly when the p
 
 At a fixed blob base fee, the largest escrow over the admitted base fees decides every block.
 
-Sources: [EIP-8141, validation prefix][prefix] and [EIP-8141, fee budget][budget].
+EIP-8141 defines the [validation prefix][prefix], [account key][key] and [fee budget][budget].
 
-[prefix]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#validation-prefix-and-execution-body
-[budget]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#fee-budget
+[key]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#account-key
+[prefix]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#validation-prefix-and-execution-body
+[budget]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#fee-budget
 -/
 
 @[expose] public section
@@ -32,15 +33,16 @@ variable {fork : Fork}
 
 /-! ## Codes -/
 
-/-- Whether every account has the same code hash in both states. -/
+/-- Both states return the same code hashes and the same code for each hash. -/
 private def SameCodes (a b : TransactionState) : Prop :=
-  ∀ x, (b.getAccount x).codeHash = (a.getAccount x).codeHash
+  (∀ x, (b.getAccount x).codeHash = (a.getAccount x).codeHash) ∧ b.getCode = a.getCode
 
 /-- A change of one account that keeps its code hash keeps every code hash. -/
 private theorem sameCodes_modifyState {s s' : TransactionState} {address : Address}
     {f : Account → Except StateError Account}
     (hf : ∀ acc acc', f acc = .ok acc' → acc'.codeHash = acc.codeHash)
     (h : s.modifyState fork address f = .ok s') : SameCodes s s' := by
+  refine ⟨?_, TransactionState.getCode_modifyState h⟩
   obtain ⟨acc, hfa, hself, hother⟩ := TransactionState.modifyState_eq_ok h
   intro x
   by_cases hx : x = address
@@ -49,24 +51,35 @@ private theorem sameCodes_modifyState {s s' : TransactionState} {address : Addre
     exact hf _ _ hfa
   · rw [hother x hx]
 
-/-- An accepted approval keeps every code hash. -/
+/-- An accepted approval keeps all code hashes and the code table. -/
 private theorem sameCodes_of_approved {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     SameCodes state state' :=
-  rel_of_approved (P := SameCodes) (fun _ _ => rfl) (fun hab hbc x => (hbc x).trans (hab x))
+  rel_of_approved (P := SameCodes) (fun _ => ⟨fun _ => rfl, rfl⟩)
+    (fun hab hbc => ⟨fun x => (hbc.1 x).trans (hab.1 x), hbc.2.trans hab.2⟩)
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h)
     (fun h => sameCodes_modifyState (fun _ _ e => by cases e; rfl) h) h
 
-/-- Whether both runs use a protocol verifier or the `VERIFY` default code of a codeless account. -/
-private def Shape (fork : Fork) (env : FrameTxEnv) (pc1 pc2 : Address → Option Address)
+/-- A protocol proof, or a `VERIFY` frame whose target runs the default code under both maps. -/
+def NativeValidationFrame (fork : Fork) (env : FrameTxEnv) (pc1 pc2 : Address → Option Address)
     (s : TransactionState) (f : Frame) : Prop :=
   (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
     (f.mode = .verify ∧
       frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
       frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
       isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-      (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH)
+      ((s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH ∨
+        isKeyedAccount fork s (env.tx.resolveTarget f) = true))
+
+/-- An unchanged code hash and code table preserve native dispatch. -/
+private theorem SameCodes.native {a b : TransactionState} {x : Address}
+    (same : SameCodes a b)
+    (code : (a.getAccount x).codeHash = EMPTY_CODE_HASH ∨ isKeyedAccount fork a x = true) :
+    (b.getAccount x).codeHash = EMPTY_CODE_HASH ∨ isKeyedAccount fork b x = true := by
+  unfold isKeyedAccount TransactionState.getAccountCode at *
+  rw [same.1 x, same.2]
+  exact code
 
 /-- What the loop records after a frame. -/
 private def after (o : FrameOutcome) : FrameRun :=
@@ -115,29 +128,63 @@ private abbrev withEscrow (env : FrameTxEnv) (c : Nat) : FrameTxEnv := { env wit
 /-- The balance of an account, as a number. -/
 private def funds (s : TransactionState) (x : Address) : Nat := (s.getAccount x).balance.toNat
 
-/-- An approval of the default `VERIFY` code holds at another escrow that the payer covers.
+/-- A payment approval leaves execution approved, even if the sender approved it earlier. -/
+private theorem senderApproved_of_payment {state state' : TransactionState} {view : FrameView}
+    {pool pool' scope : Nat} {st st' : FrameTxState} {frame : Frame}
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
+    (hf : view.frame? = some frame) (pay : scope.testBit 0 = true) :
+    st'.senderApproved = true := by
+  obtain ⟨-, -, order, -⟩ := attemptApproval_approved_payment h hf pay
+  rcases order with earlier | now
+  · simp only [attemptApproval, Id.run, hf, pay, earlier, ↓reduceIte] at h
+    repeat' split at h
+    all_goals cases h <;> first | rfl | exact earlier
+  · exact (attemptApproval_approved_execution h hf now).2.2.2
 
-At a larger escrow, it is refused.
+/-- A native verification that approved reaches the same approval step at any escrow. -/
+private theorem verifyApproval_withMaxCost {state state' : TransactionState} {env : FrameTxEnv}
+    {i pool pool' : Nat} {rs : List FrameReceipt} {st st' : FrameTxState} {f : Frame}
+    {empty : Bool} {check : KeyCheck}
+    -- The first verification approved.
+    (h : verifyApproval fork state { env, index := i, receipts := rs } pool st f empty check =
+      .approved state' pool' st') (c : Nat) :
+    -- Changing the escrow keeps the claim and the result of the key check.
+    let view : FrameView := { env := withEscrow env c, index := i, receipts := rs }
+    verifyApproval fork state view pool st f empty check =
+      attemptApproval fork state view pool st (f.flags.toNat % 4) := by
+  dsimp only
+  cases empty
+  · -- The stored key passed, including the charge for each read.
+    simp only [verifyApproval, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    split at h <;> first | cases h | rfl
+  · -- An account without code uses the same claim at either escrow.
+    obtain ⟨scope, data, claim, -⟩ := defaultVerifyCode_eq_approved_iff.mp h
+    simp only [verifyApproval, defaultVerifyCode, scope, data, ne_eq, not_true_eq_false,
+      ↓reduceIte]
+    exact ite_eq_left claim
 
-An approval without payment holds at another escrow at any state, and keeps the state. -/
-private theorem defaultVerifyCode_escrow {state state' : TransactionState} {env : FrameTxEnv}
+/-- Only payment depends on the escrow, and the payer must cover it in full. -/
+private theorem verifyApproval_escrow {state state' : TransactionState} {env : FrameTxEnv}
+    -- The new escrow, the frame position and the approval context.
     {c i : Nat} {rs : List FrameReceipt} {pool pool' : Nat} {st st' : FrameTxState} {f : Frame}
-    (h : defaultVerifyCode fork state ⟨env, i, rs⟩ pool st f = .approved state' pool' st') :
-    (st'.payer = st.payer ∧ state' = state ∧ ∀ other : TransactionState,
-      defaultVerifyCode fork other ⟨withEscrow env c, i, rs⟩ pool st f =
-        .approved other pool' st') ∨
-    (st.payer = none ∧ ∃ t, st'.payer = some t ∧ env.maxCost ≤ funds state t ∧
-      (c ≤ funds state t → ∃ s2,
-        defaultVerifyCode fork state ⟨withEscrow env c, i, rs⟩ pool st f = .approved s2 pool' st') ∧
-      (funds state t < c →
-        defaultVerifyCode fork state ⟨withEscrow env c, i, rs⟩ pool st f = .refused)) := by
-  obtain ⟨scopeNonzero, dataEmpty, claim, approval⟩ := defaultVerifyCode_eq_approved_iff.mp h
-  have replay {other result : TransactionState}
-      (ha : attemptApproval fork other ⟨withEscrow env c, i, rs⟩ pool st (f.flags.toNat % 4) =
-        .approved result pool' st') :
-      defaultVerifyCode fork other ⟨withEscrow env c, i, rs⟩ pool st f =
-        .approved result pool' st' :=
-    defaultVerifyCode_eq_approved_iff.mpr ⟨scopeNonzero, dataEmpty, claim, ha⟩
+    {empty : Bool} {check : KeyCheck}
+    -- Verification at the original escrow granted the requested scope.
+    (h : verifyApproval fork state { env, index := i, receipts := rs } pool st f empty check =
+      .approved state' pool' st') :
+    -- Without payment the same approval succeeds and keeps the state.
+    let view : FrameView := { env := withEscrow env c, index := i, receipts := rs }
+    let code := verifyApproval fork state view pool st f empty check
+    (st'.payer = st.payer ∧ state' = state ∧ code = .approved state pool' st') ∨
+    -- Payment completes both approvals and selects a payer.
+    (st'.senderApproved = true ∧ ∃ t, st'.payer = some t ∧
+      -- A balance that covers the new escrow gives the same approvals.
+      (c ≤ funds state t → ∃ s2, code = .approved s2 pool' st') ∧
+      -- A lower balance causes a refusal.
+      (funds state t < c → code = .refused)) := by
+  dsimp only
+  rw [verifyApproval_withMaxCost h c]
+  have approval : attemptApproval fork state ⟨env, i, rs⟩ pool st (f.flags.toNat % 4) =
+      .approved state' pool' st' := (verifyApproval_withMaxCost h env.maxCost).symm.trans h
   cases frame : (⟨env, i, rs⟩ : FrameView).frame? with
   | none =>
     unfold attemptApproval at approval
@@ -147,26 +194,27 @@ private theorem defaultVerifyCode_escrow {state state' : TransactionState} {env 
     cases pay : (f.flags.toNat % 4).testBit 0 with
     | false =>
       obtain ⟨same, -, rfl⟩ := attemptApproval_approved_noPayment approval pay
-      exact .inl ⟨rfl, same, fun s =>
-        replay (attemptApproval_withMaxCost_of_noPayment approval pay c s)⟩
+      exact .inl ⟨rfl, same, attemptApproval_withMaxCost_of_noPayment approval pay c state⟩
     | true =>
-      obtain ⟨-, unpaid, -, solvent, payer, -⟩ :=
-        attemptApproval_approved_payment approval frame pay
-      refine .inr ⟨unpaid, _, payer, solvent, fun enough => ?_, fun short => ?_⟩
-      · obtain ⟨s2, ha⟩ := attemptApproval_withMaxCost_of_le approval frame pay enough
-        exact ⟨s2, replay ha⟩
-      · exact defaultVerifyCode_eq_refused_iff.mpr (.inr (.inr (.inr
-          (attemptApproval_eq_refused_of_balance_lt pool st frame pay short))))
+      obtain ⟨-, -, -, -, payer, -⟩ := attemptApproval_approved_payment approval frame pay
+      exact .inr ⟨senderApproved_of_payment approval frame pay, _, payer,
+        fun enough => attemptApproval_withMaxCost_of_le approval frame pay enough,
+        fun short => attemptApproval_eq_refused_of_balance_lt pool st frame pay short⟩
 
-/-- What the loop holds after a `VERIFY` frame whose default code approved. -/
+/-- What the loop holds after a native verification, including any paid key reads. -/
 private def granted (be : BlockEnvironment fork) (env : FrameTxEnv) (f : Frame) (run : FrameRun)
-    (state : TransactionState) (pool : Nat) (st : FrameTxState) : FrameRun :=
-  let base : FrameRun := { run with state := { run.state with transientStorage := ∅ } }
+    (check : KeyCheck) (state : TransactionState) (pool : Nat) (st : FrameTxState) : FrameRun :=
   let t := env.tx.resolveTarget f
-  after ⟨⟨.success, ⟨accountAccessCost fork (AccessKind.of t (frameWarm fork be base)),
-      f.limits.state.toNat - pool⟩, []⟩, 0,
-    { state := state, st := st, receipts := run.receipts,
-      journal := { run.journal with warmAddresses := (frameWarm fork be base).insert t } }⟩
+  after {
+    receipt := { status := .success, logs := [], gasUsed := {
+      execution := f.limits.execution.toNat - check.gasLeft
+      state := f.limits.state.toNat - pool } }
+    refund := 0
+    run := {
+      state := check.record state t, st, receipts := run.receipts
+      journal := { run.journal with
+        warmAddresses := (frameWarm fork be run).insert t
+        warmKeys := check.warmKeys run.journal.warmKeys t } } }
 
 /-- Each outcome of the default `VERIFY` code fixes one step of the frame loop. -/
 private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv} {gp i : Nat}
@@ -180,14 +228,20 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
     (hpre : frameHasPrecompile fork pc (env.tx.resolveTarget f) = false)
     -- The target is outside the protocol verifiers.
     (hnp : isProtocolVerifier fork (env.tx.resolveTarget f) = false)
-    -- The target has no code.
-    (hcode : (run.state.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH) :
+    -- The target has no code or holds the indicator for the default code.
+    (hcode : (run.state.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH ∨
+      isKeyedAccount fork run.state (env.tx.resolveTarget f) = true) :
     -- The frame starts with empty transient storage.
     let base : FrameRun := { run with state := { run.state with transientStorage := ∅ } }
     let t := env.tx.resolveTarget f
-    -- The default code sees the state after the target read.
-    let code := defaultVerifyCode fork (base.state.recordAccountRead t) ⟨env, i, run.receipts⟩
-      f.limits.state.toNat run.st f
+    -- Only a keyed target needs storage reads after the target read.
+    let state := base.state.recordAccountRead t
+    let empty := (state.getAccount t).codeHash == EMPTY_CODE_HASH
+    let access := accountAccessCost fork (AccessKind.of t (frameWarm fork be base))
+    let check := verifyKeyCheck fork state env f t empty (f.limits.execution.toNat - access)
+      run.journal.warmKeys
+    let view : FrameView := { env, index := i, receipts := run.receipts }
+    let code := verifyApproval fork state view f.limits.state.toNat run.st f empty check
     -- A successful run paid for access and obtained approval.
     (∀ r, runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ = .ok r →
       accountAccessCost fork (AccessKind.of t (frameWarm fork be base)) ≤ f.limits.execution.toNat ∧
@@ -197,11 +251,11 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
       (∀ state pool st, code = .approved state pool st →
         runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ =
           runFrames fork be env gp pc rest (i + 1)
-            ⟨granted be env f run state pool st, none, false⟩) ∧
+            { run := granted be env f run check state pool st, batch := none, skip := false }) ∧
       -- Refusal invalidates the transaction at this frame.
       (code = .refused → runFrames fork be env gp pc (f :: rest) i ⟨run, none, false⟩ =
         .error (.invalid (.verifyFailed i)))) := by
-  intro base t code
+  intro base t read empty access check view code
   have loop := runFrames_step (be := be) (env := env) (gp := gp) (pc := pc) (i := i) (run := run)
     rest (.inr mode) nb
   have notProof : ¬ f.mode = .proof := by rw [mode]; decide
@@ -214,22 +268,28 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
       (AccessKind.of t (frameWarm fork be base)) ≤ f.limits.execution.toNat →
       (∀ state pool st, code = .approved state pool st → ∃ o,
         executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .success ∧
-          after o = granted be env f run state pool st) ∧
+          after o = granted be env f run check state pool st) ∧
       (code = .refused → ∃ o,
         executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .failure) ∧
       (code = .halted → ∃ o,
         executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .failure) ∧
       ∀ e, code = .aborted e → executeFrame fork be env gp pc i f base = .error (.state e) := by
     intro cost
-    have exec := executeFrame_eq_of_defaultVerify (blockEnv := be) (env := env)
-      (gasPrice := gp) (precompiles := pc) (index := i) (run := base) mode hpre hnp hcode cost
+    have native : (read.getAccount t).codeHash = EMPTY_CODE_HASH ∨
+        isKeyedAccount fork read t = true := hcode
+    have paid := Nat.not_lt.mpr cost
+    dsimp only [read, t, base] at native paid ⊢
     refine ⟨fun state pool st h => ?_, fun h => ?_, fun h => ?_, fun e h => ?_⟩
-    -- Each outcome of the code fixes the outcome of the frame; an abort closes by rewriting.
-    all_goals rw [exec, show defaultVerifyCode fork (base.state.recordAccountRead t)
-      ⟨env, i, run.receipts⟩ f.limits.state.toNat run.st f = _ from h]
+    -- Dispatch and entry are fixed, so only the approval outcome remains.
+    all_goals
+      dsimp only [code, view, check, access, empty, read, t, base] at h
+      unfold executeFrame
+      simp only [mode, reduceCtorEq, ↓reduceIte, paid, hpre, hnp, Bool.not_false, native,
+        and_self, h]
     · exact ⟨_, rfl, rfl, rfl⟩
     · exact ⟨_, rfl, rfl⟩
     · exact ⟨_, rfl, rfl⟩
+    · rfl
   refine ⟨fun r ok => ?_, fun cost => ⟨fun state pool st h => ?_, fun h => ?_⟩⟩
   · have fails : ∀ o, executeFrame fork be env gp pc i f base = .ok o →
         o.receipt.status ≠ .failure := fun o ran bad =>
@@ -298,109 +358,55 @@ private theorem runFrames_proof {be1 be2 : BlockEnvironment fork}
     nomatch (((l1 run1).2.1 rfl mode).symm.trans ok)
   | true => exact ⟨_, fun run => ⟨(l1 run).1 (by simp), (l2 run).1 (by simp)⟩⟩
 
-/-- A granted approval keeps every code hash. -/
-private theorem sameCodes_granted {s0 : TransactionState} {run : FrameRun} {env env' : FrameTxEnv}
-    {be : BlockEnvironment fork} {f : Frame} {rs : List FrameReceipt} {t : Address}
-    {i pool pool' : Nat} {st st' : FrameTxState} {state : TransactionState}
-    (codes : SameCodes s0 run.state)
-    (h : defaultVerifyCode fork
-      (({ run.state with transientStorage := ∅ } : TransactionState).recordAccountRead t)
-      ⟨env, i, rs⟩ pool st f = .approved state pool' st') :
-    SameCodes s0 (granted be env' f run state pool' st').state := by
-  intro x
-  obtain ⟨scope, grant⟩ := defaultVerifyCode_approved h
-  show (state.getAccount x).codeHash = _
-  rw [sameCodes_of_approved grant x, TransactionState.getAccount_recordAccountRead]
-  exact codes x
-
 /-- After payment, replay preserves the payer, approvals, receipts and journal. -/
 private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
-    -- Both blocks use the same verifiers.
-    (hver : be1.verifiers = be2.verifiers)
-    -- The same beneficiary starts warm.
-    (hcb : be1.coinbase = be2.coinbase) {env : FrameTxEnv}
+    -- The two blocks use the same verifiers.
+    (hver : be1.verifiers = be2.verifiers) {env : FrameTxEnv}
     (c : Nat) {gp1 gp2 : Nat} {pc1 pc2 : Address → Option Address} (s0 : TransactionState) :
-    ∀ (frames : List Frame) (i : Nat) (run1 run2 r1 : FrameRun),
+    -- The remaining frames of the prefix start at index i.
+    ∀ (frames : List Frame) (i : Nat) (run r1 : FrameRun),
       -- No frame belongs to an atomic batch.
       (∀ f ∈ frames, f.flags.atomicBatch = false) →
-      -- Both maps leave verification to the same default code or protocol verifier.
-      (∀ f ∈ frames, Shape fork env pc1 pc2 s0 f) →
-      -- The runs agree on approvals, receipts and journal.
-      run2.st = run1.st → run2.receipts = run1.receipts → run2.journal = run1.journal →
-      -- The first run already has a payer.
-      run1.st.payer.isSome = true →
-      -- Neither run has changed an account's code hash.
-      SameCodes s0 run1.state → SameCodes s0 run2.state →
+      -- Both maps select the protocol verifier or the native default code.
+      (∀ f ∈ frames, NativeValidationFrame fork env pc1 pc2 s0 f) →
+      -- The first run has both approvals.
+      run.st.senderApproved = true → run.st.payer.isSome = true →
+      -- The first run still reads the initial code.
+      SameCodes s0 run.state →
       -- The first run succeeds.
-      runFrames fork be1 env gp1 pc1 frames i ⟨run1, none, false⟩ = .ok r1 →
+      runFrames fork be1 env gp1 pc1 frames i { run, batch := none, skip := false } = .ok r1 →
       -- The payer stays the same.
-      r1.st.payer = run1.st.payer ∧ ∃ r2,
-        -- The replay succeeds with the same approvals, receipts and journal.
-        runFrames fork be2 (withEscrow env c) gp2 pc2 frames i ⟨run2, none, false⟩ = .ok r2 ∧
-          r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal
-  | [], i, run1, run2, r1, _, _, h1, h2, h3, _, _, _, ok => by
+      r1.st.payer = run.st.payer ∧ ∀ state, ∃ r2,
+        -- The replay succeeds even though the payer's balance can differ.
+        runFrames fork be2 (withEscrow env c) gp2 pc2 frames i
+          { run := { run with state }, batch := none, skip := false } = .ok r2 ∧
+        -- It preserves the approvals, receipts and journal.
+        r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal
+  | [], i, run, r1, _, _, _, _, _, ok => by
     rw [runFrames] at ok
     cases ok
-    exact ⟨rfl, run2, (by rw [runFrames]), h1, h2, h3⟩
-  | f :: rest, i, run1, run2, r1, hnb, hsh, h1, h2, h3, paid, k1, k2, ok => by
+    exact ⟨rfl, fun state => ⟨{ run with state }, by rw [runFrames], rfl, rfl, rfl⟩⟩
+  | f :: rest, i, run, r1, hnb, hsh, sender, paid, codes, ok => by
     have nb := hnb f List.mem_cons_self
-    have hnb' := fun g hg => hnb g (List.mem_cons_of_mem f hg)
-    have hsh' := fun g hg => hsh g (List.mem_cons_of_mem f hg)
-    obtain ⟨state2, st2, rs2, j2⟩ := run2
-    dsimp only at h1 h2 h3 k2
-    subst h1 h2 h3
-    rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre1, hpre2, hnp, hcode⟩
+    rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre, -, hnp, hcode⟩
     · obtain ⟨receipt, steps⟩ := runFrames_proof (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver c rest
         mode nb hp ok
-      obtain ⟨e1, -⟩ := steps run1
-      obtain ⟨-, e2⟩ := steps ⟨state2, run1.st, run1.receipts, run1.journal⟩
-      rw [e1] at ok
-      rw [e2]
-      refine runFrames_paid hver hcb c s0 rest (i + 1) (after ⟨receipt, 0,
-        { run1 with state := { run1.state with transientStorage := ∅ } }⟩)
-        _ r1 hnb' hsh' ?_ ?_ ?_ ?_ ?_ ?_ ok
-      · rfl
-      · rfl
-      · rfl
-      · exact paid
-      · exact k1
-      · exact k2
-    · have v1 := runFrames_verify (be := be1) (env := env) (gp := gp1) (pc := pc1) (i := i)
-        (run := run1) rest mode nb hpre1 hnp ((k1 _).trans hcode)
-      have v2 := runFrames_verify (be := be2) (env := withEscrow env c) (gp := gp2) (pc := pc2)
-        (i := i) (run := ⟨state2, run1.st, run1.receipts, run1.journal⟩) rest mode nb
-        hpre2 hnp ((k2 _).trans hcode)
-      obtain ⟨cost, state, pool, st, code⟩ := v1.1 r1 ok
-      have e1 := (v1.2 cost).1 state pool st code
-      have warm : ∀ a b : TransactionState,
-          frameWarm fork be2 ⟨a, run1.st, run1.receipts, run1.journal⟩ =
-            frameWarm fork be1 ⟨b, run1.st, run1.receipts, run1.journal⟩ := fun _ _ => by
-        unfold frameWarm
-        rw [hcb]
-      rcases defaultVerifyCode_escrow (c := c) code with ⟨same, -, again⟩ | ⟨unpaid, -⟩
-      · have cost2 := v2.2 (by
-          rw [warm _ { run1.state with transientStorage := ∅ }]
-          exact cost)
-        have e2 := cost2.1 _ _ _ (again _)
-        rw [e1] at ok
-        rw [e2, ← same]
-        refine runFrames_paid hver hcb c s0 rest (i + 1)
-          (granted be1 env f run1 state pool st) _ r1 hnb' hsh' ?_ ?_ ?_ ?_ ?_ ?_ ok
-        · rfl
-        · unfold granted after
-          dsimp only
-          rw [warm _ { run1.state with transientStorage := ∅ }]
-        · unfold granted after
-          dsimp only
-          rw [warm _ { run1.state with transientStorage := ∅ }]
-        · show st.payer.isSome = true
-          rw [same]
-          exact paid
-        · exact sameCodes_granted k1 code
-        · exact sameCodes_granted (run := ⟨state2, run1.st, run1.receipts, run1.journal⟩) k2
-            (again _)
-      · rw [unpaid] at paid
-        cases paid
+      rw [(steps run).1] at ok
+      obtain ⟨payer, again⟩ := runFrames_paid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver c s0
+        rest (i + 1) (after ⟨receipt, 0,
+          { run with state := { run.state with transientStorage := ∅ } }⟩) r1
+        (fun g hg => hnb g (List.mem_cons_of_mem f hg))
+        (fun g hg => hsh g (List.mem_cons_of_mem f hg)) sender paid codes ok
+      refine ⟨payer, fun state => ?_⟩
+      rw [(steps { run with state }).2]
+      exact again { state with transientStorage := ∅ }
+    · -- A further native verification would have to repeat an approval.
+      have v := runFrames_verify (be := be1) (env := env) (gp := gp1) (pc := pc1) (i := i)
+        (run := run) rest mode nb hpre hnp (codes.native hcode)
+      obtain ⟨-, _, _, _, code⟩ := v.1 r1 ok
+      obtain ⟨scope, approval⟩ := verifyApproval_approved code
+      rw [attemptApproval_eq_refused_of_complete _ _ _ scope sender paid] at approval
+      cases approval
 
 /-- Both runs agree up to payment, where the payer's initial balance determines the outcome. -/
 private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
@@ -409,17 +415,20 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
     -- The same beneficiary starts warm.
     (hcb : be1.coinbase = be2.coinbase) {env : FrameTxEnv}
     (c : Nat) {gp1 gp2 : Nat} {pc1 pc2 : Address → Option Address} (s0 : TransactionState) :
+    -- The remaining frames of the prefix start at index i.
     ∀ (frames : List Frame) (i : Nat) (run r1 : FrameRun),
       -- No frame belongs to an atomic batch.
       (∀ f ∈ frames, f.flags.atomicBatch = false) →
-      -- Both maps leave verification to the same default code or protocol verifier.
-      (∀ f ∈ frames, Shape fork env pc1 pc2 s0 f) →
+      -- Both maps select the protocol verifier or the native default code.
+      (∀ f ∈ frames, NativeValidationFrame fork env pc1 pc2 s0 f) →
       -- No payer has approved yet.
       run.st.payer = none →
       -- Every account still has its initial value.
       (∀ x, run.state.getAccount x = s0.getAccount x) →
+      -- Keyed dispatch also reads the code at that hash.
+      run.state.getCode = s0.getCode →
       -- The first run succeeds.
-      runFrames fork be1 env gp1 pc1 frames i ⟨run, none, false⟩ = .ok r1 →
+      runFrames fork be1 env gp1 pc1 frames i { run, batch := none, skip := false } = .ok r1 →
       -- The first run selects P as payer.
       ∀ P, r1.st.payer = some P →
         -- The replay agrees if P can cover the new escrow.
@@ -430,94 +439,76 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
         (funds s0 P < c → ∃ j,
           runFrames fork be2 (withEscrow env c) gp2 pc2 frames i ⟨run, none, false⟩ =
             .error (.invalid (.verifyFailed j)))
-  | [], i, run, r1, _, _, unpaid, _, ok, P, payer => by
+  | [], i, run, r1, _, _, unpaid, _, _, ok, P, payer => by
     rw [runFrames] at ok
     cases ok
     rw [unpaid] at payer
     cases payer
-  | f :: rest, i, run, r1, hnb, hsh, unpaid, same, ok, P, payer => by
+  | f :: rest, i, run, r1, hnb, hsh, unpaid, same, table, ok, P, payer => by
     have nb := hnb f List.mem_cons_self
     have hnb' := fun g hg => hnb g (List.mem_cons_of_mem f hg)
     have hsh' := fun g hg => hsh g (List.mem_cons_of_mem f hg)
-    have codes : SameCodes s0 run.state := fun x => congrArg Account.codeHash (same x)
+    have codes : SameCodes s0 run.state := ⟨fun x => congrArg Account.codeHash (same x), table⟩
     rcases hsh f List.mem_cons_self with ⟨mode, hp⟩ | ⟨mode, hpre1, hpre2, hnp, hcode⟩
     · obtain ⟨receipt, steps⟩ := runFrames_proof (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver c rest
         mode nb hp ok
       obtain ⟨e1, e2⟩ := steps run
       rw [e1] at ok
       rw [e2]
-      refine runFrames_unpaid hver hcb c s0 rest (i + 1) _ r1 hnb' hsh' ?_ ?_ ok P payer
+      refine runFrames_unpaid hver hcb c s0 rest (i + 1) _ r1 hnb' hsh' ?_ ?_ ?_ ok P payer
       · exact unpaid
       · exact same
+      · exact table
     · have v1 := runFrames_verify (be := be1) (env := env) (gp := gp1) (pc := pc1) (i := i)
-        (run := run) rest mode nb hpre1 hnp ((codes _).trans hcode)
+        (run := run) rest mode nb hpre1 hnp (codes.native hcode)
       have v2 := runFrames_verify (be := be2) (env := withEscrow env c) (gp := gp2) (pc := pc2)
-        (i := i) (run := run) rest mode nb hpre2 hnp ((codes _).trans hcode)
+        (i := i) (run := run) rest mode nb hpre2 hnp (codes.native hcode)
       have warm : ∀ a : FrameRun, frameWarm fork be2 a = frameWarm fork be1 a := fun _ => by
         unfold frameWarm
         rw [hcb]
-      have next : ∀ state pool st, granted be2 (withEscrow env c) f run state pool st =
-          granted be1 env f run state pool st := fun _ _ _ => by
+      have next : ∀ check state pool st, granted be2 (withEscrow env c) f run check state pool st =
+          granted be1 env f run check state pool st := fun _ _ _ _ => by
         unfold granted
         dsimp only
         rw [warm]
       obtain ⟨cost, state, pool, st, code⟩ := v1.1 r1 ok
-      have e1 := (v1.2 cost).1 state pool st code
-      have cost2 := v2.2 (by rw [warm]; exact cost)
-      rw [e1] at ok
-      rcases defaultVerifyCode_escrow (c := c) code with
-        ⟨keep, eq, again⟩ | ⟨-, t, pays, -, more, less⟩
-      · -- An execution-only approval keeps the accounts.
-        have e2 := cost2.1 _ _ _ (again _)
-        rw [e2, next, ← eq]
-        refine runFrames_unpaid hver hcb c s0 rest (i + 1) _ r1 hnb' hsh' ?_ ?_ ok P payer
+      rw [(v1.2 cost).1 state pool st code] at ok
+      -- Escrow does not enter the key check, so the same slots cost the same gas.
+      have checkEq : ∀ s t empty gas keys,
+          verifyKeyCheck fork s (withEscrow env c) f t empty gas keys =
+          verifyKeyCheck fork s env f t empty gas keys := fun _ _ _ _ _ => rfl
+      dsimp only at v2
+      simp only [warm, checkEq] at v2
+      have cost2 := v2.2 cost
+      rcases verifyApproval_escrow (c := c) code with
+        ⟨keep, eq, again⟩ | ⟨sender, t, pays, more, less⟩
+      · -- Execution approval records reads and warms keys, but changes no account or code.
+        subst state
+        rw [cost2.1 _ _ _ again, next]
+        refine runFrames_unpaid hver hcb c s0 rest (i + 1) _ r1 hnb' hsh' ?_ ?_ ?_ ok P payer
         · exact keep.trans unpaid
-        · intro x
-          show state.getAccount x = _
-          rw [eq, TransactionState.getAccount_recordAccountRead]
-          exact same x
-      · -- The payer approved.
-        have later : ∀ s2, defaultVerifyCode fork
-            (({ run.state with transientStorage := ∅ } : TransactionState).recordAccountRead
-              (env.tx.resolveTarget f)) ⟨withEscrow env c, i, run.receipts⟩
-              f.limits.state.toNat run.st f = .approved s2 pool st →
-            r1.st.payer = st.payer ∧ ∃ r2,
-              runFrames fork be2 (withEscrow env c) gp2 pc2 rest (i + 1)
-                ⟨granted be1 env f run s2 pool st, none, false⟩ = .ok r2 ∧
-                r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal := by
-          intro s2 code2
-          refine runFrames_paid hver hcb c s0 rest (i + 1)
-            (granted be1 env f run state pool st) _ r1 hnb' hsh' ?_ ?_ ?_ ?_ ?_ ?_ ok
-          · rfl
-          · rfl
-          · rfl
-          · show st.payer.isSome = true
-            rw [pays]
-            rfl
-          · exact sameCodes_granted codes code
-          · exact sameCodes_granted codes code2
-        have who : r1.st.payer = st.payer := (runFrames_paid (be2 := be2) (gp2 := gp2) (pc2 := pc2)
-          hver hcb env.maxCost s0 rest (i + 1)
-          (granted be1 env f run state pool st) (granted be1 env f run state pool st)
-          r1 hnb' hsh' rfl rfl rfl (by
-            show st.payer.isSome = true
-            rw [pays]
-            rfl) (sameCodes_granted codes code) (sameCodes_granted codes code) ok).1
-        have eq : t = P := by
-          rw [payer, pays] at who
-          exact (Option.some.inj who).symm
-        subst P
+        · exact same
+        · exact table
+      · -- After payment the states can differ, but only protocol proofs can still succeed here.
+        obtain ⟨_, grant⟩ := verifyApproval_approved code
+        have kept := sameCodes_of_approved grant
+        have initial : SameCodes s0 state :=
+          ⟨fun x => (kept.1 x).trans (codes.1 x), kept.2.trans table⟩
+        have paid : st.payer.isSome = true := by rw [pays]; rfl
+        obtain ⟨who, later⟩ := runFrames_paid (be2 := be2) (gp2 := gp2) (pc2 := pc2)
+          hver c s0 rest (i + 1) (granted be1 env f run _ state pool st) r1 hnb' hsh'
+          sender paid initial ok
+        change r1.st.payer = st.payer at who
+        rw [payer, pays] at who
+        cases Option.some.inj who
         have bal : funds (({ run.state with transientStorage := ∅ } :
-            TransactionState).recordAccountRead (env.tx.resolveTarget f)) t = funds s0 t := by
-          unfold funds
-          rw [TransactionState.getAccount_recordAccountRead]
-          exact congrArg (fun a : Account => a.balance.toNat) (same t)
+            TransactionState).recordAccountRead (env.tx.resolveTarget f)) P = funds s0 P :=
+          congrArg (fun a : Account => a.balance.toNat) (same P)
         rw [bal] at more less
         refine ⟨fun enough => ?_, fun short => ⟨i, cost2.2 (less short)⟩⟩
         obtain ⟨s2, code2⟩ := more enough
-        have e2 := cost2.1 _ _ _ code2
-        rw [e2, next]
-        exact (later s2 code2).2
+        rw [cost2.1 _ _ _ code2, next]
+        exact later ((granted be1 env f run _ s2 pool st).state)
 
 /-! ## Splitting a run after its prefix -/
 
@@ -631,93 +622,83 @@ theorem runFrames_append_of_error {be : BlockEnvironment fork} {env : FrameTxEnv
 
 /-! ## The escrow of the validation prefix -/
 
-/-- A transaction whose prefix sets a payer passes the prefix again at an escrow the payer covers.
-
-It keeps the approval context, the receipts and the journal at that point.
-
-The balance is the one before the frames run. -/
+/-- A prefix that sets a payer succeeds again at any escrow its initial balance covers. -/
 theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)
     -- No frame of the prefix is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
-    -- The second run can be in another block with the same verifiers and coinbase.
     {be1 be2 : BlockEnvironment fork}
+    -- Both blocks have the same verifiers and coinbase.
     (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase)
-    -- It can also take another gas price and other precompiles.
+    -- The replay can use another gas price and another precompile map.
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
+    -- Both maps select the protocol verifier or the native default code.
+    (hshape : ∀ f ∈ pre, NativeValidationFrame fork env pc1 pc2 s f)
+    -- The first run of the prefix succeeds.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
+    -- It records a payer.
     {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
+    -- The initial balance covers the new escrow.
     (enough : c ≤ (s.getAccount P).balance.toNat) :
-    ∃ r2, runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
+    -- The prefix succeeds at the new escrow.
+    ∃ r2, runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0 (.start env.tx s) = .ok r2 ∧
+      -- The remaining frames start from this result and can still fail.
+      runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
         (.start env.tx s) =
         runFrames fork be2 { env with maxCost := c } gp2 pc2 rest pre.length
-          ⟨r2, none, false⟩ ∧
+          { run := r2, batch := none, skip := false } ∧
+      -- The approvals, receipts and journal agree at the boundary.
       r2.st = r1.st ∧ r2.receipts = r1.receipts ∧ r2.journal = r1.journal := by
   obtain ⟨r2, ok, same⟩ := (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s
-    pre 0 (FrameLoop.start env.tx s).run r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).1 enough
+    pre 0 (FrameLoop.start env.tx s).run r1 hnb hshape rfl (fun _ => rfl) rfl hrun P hpayer).1
+    enough
   have split := runFrames_append_of_ok rest
     (fun f hf => (hshape f hf).elim (fun h => .inl h.1) (fun h => .inr h.1)) hnb ok
-  refine ⟨r2, ?_, same⟩
+  refine ⟨r2, ok, ?_, same⟩
   rw [show ({ env with maxCost := c } : FrameTxEnv).tx.frames = pre ++ rest from hframes,
     ← Nat.zero_add pre.length]
   exact split
 
-/-- At an escrow above the payer's balance, a transaction fails at a `VERIFY` frame of its prefix.
-
-The prefix sets the payer, and the balance is the one before the frames run. -/
+/-- A verification in the prefix fails if the escrow exceeds the payer's initial balance. -/
 theorem runFrames_escrow_replay_of_lt {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)
     -- No frame of the prefix is in an atomic batch.
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
-    -- The second run can be in another block with the same verifiers and coinbase.
     {be1 be2 : BlockEnvironment fork}
+    -- Both blocks have the same verifiers and coinbase.
     (hver : be1.verifiers = be2.verifiers) (hcb : be1.coinbase = be2.coinbase)
-    -- It can also take another gas price and other precompiles.
+    -- The replay can use another gas price and another precompile map.
     {gp1 : Nat} (gp2 : Nat) {pc1 : Address → Option Address} (pc2 : Address → Option Address)
     {s : TransactionState}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
+    -- Both maps select the protocol verifier or the native default code.
+    (hshape : ∀ f ∈ pre, NativeValidationFrame fork env pc1 pc2 s f)
+    -- The first run of the prefix succeeds.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
+    -- It records a payer.
     {P : Address} (hpayer : r1.st.payer = some P) {c : Nat}
+    -- The initial balance falls short of the new escrow.
     (short : (s.getAccount P).balance.toNat < c) :
-    ∃ i < pre.length, runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
-      (.start env.tx s) = .error (.invalid (.verifyFailed i)) := by
+    -- A verification fails within the prefix.
+    ∃ i < pre.length, runFrames fork be2 { env with maxCost := c } gp2 pc2 pre 0
+        (.start env.tx s) = .error (.invalid (.verifyFailed i)) ∧
+      -- The transaction reports that same failure.
+      runFrames fork be2 { env with maxCost := c } gp2 pc2 env.tx.frames 0
+        (.start env.tx s) = .error (.invalid (.verifyFailed i)) := by
   obtain ⟨i, bad⟩ := (runFrames_unpaid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver hcb c s pre 0
-    (FrameLoop.start env.tx s).run r1 hnb hshape rfl (fun _ => rfl) hrun P hpayer).2
+    (FrameLoop.start env.tx s).run r1 hnb hshape rfl (fun _ => rfl) rfl hrun P hpayer).2
     short
   have within := (runFrames_verifyFailed_index pre 0 _ i bad).2
-  refine ⟨i, by omega, ?_⟩
+  refine ⟨i, by omega, bad, ?_⟩
   rw [show ({ env with maxCost := c } : FrameTxEnv).tx.frames = pre ++ rest from hframes]
   exact runFrames_append_of_error rest
     (fun f hf => (hshape f hf).elim (fun h => .inl h.1) (fun h => .inr h.1)) hnb bad
 
-/-- At a fixed blob base fee, a transaction passes its prefix at each base fee its budget admits.
-
-That holds exactly when the payer's balance before the frames run covers the largest escrow.
-
-Each block environment has the verifiers and coinbase of the first run, and any admitted base fee.
--/
+/-- The largest escrow at a fixed blob price decides replay at every admitted base fee. -/
 theorem runFrames_all_baseFees_iff
-    -- Blocks carry a blob base fee from Dencun; frame transactions start later, at Hegotá.
+    -- Blocks carry a blob base fee from Dencun, before frame transactions start at Hegotá.
     (hfork : Fork.dencun ≤ fork) {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)
@@ -725,40 +706,30 @@ theorem runFrames_all_baseFees_iff
     (hnb : ∀ f ∈ pre, f.flags.atomicBatch = false)
     {be1 : BlockEnvironment fork} {gp1 : Nat} {pc1 : Address → Option Address}
     (pc2 : Address → Option Address) {s : TransactionState}
-    -- In both runs, a proof at a protocol verifier or a `VERIFY` frame at an account without code.
-    (hshape : ∀ f ∈ pre,
-      (f.mode = .proof ∧ isProtocolVerifier fork (env.tx.resolveTarget f) = true) ∨
-      (f.mode = .verify ∧
-        frameHasPrecompile fork pc1 (env.tx.resolveTarget f) = false ∧
-        frameHasPrecompile fork pc2 (env.tx.resolveTarget f) = false ∧
-        isProtocolVerifier fork (env.tx.resolveTarget f) = false ∧
-        (s.getAccount (env.tx.resolveTarget f)).codeHash = EMPTY_CODE_HASH))
-    -- The prefix runs to `r1` and sets the payer; the transaction's run passes through `r1`.
+    -- Both maps select the protocol verifier or the native default code.
+    (hshape : ∀ f ∈ pre, NativeValidationFrame fork env pc1 pc2 s f)
+    -- The first run of the prefix succeeds.
     {r1 : FrameRun} (hrun : runFrames fork be1 env gp1 pc1 pre 0 (.start env.tx s) = .ok r1)
+    -- It records a payer.
     {P : Address} (hpayer : r1.st.payer = some P) {maxGas blobBaseFee : Nat}
     -- The maximum gas is any positive number.
     --
     -- With no gas, the escrow is the blob fee, which the bound exceeds when the tip is nonzero.
-    --
+    (gas : 0 < maxGas)
     -- A blob fee above the maximum fee admits no base fee.
-    (gas : 0 < maxGas) (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
-    -- Each block environment has the same verifiers and coinbase, and the fixed blob base fee.
-    --
-    -- Its base fee is any that the budget admits, not only one that a chain reaches.
-    --
-    -- Past the prefix, the run goes on with the rest of the frames.
-    --
-    -- The largest escrow is the maximum fee, less the gas budget's remainder at a zero tip.
-    --
-    -- That remainder is modulo the maximum gas.
+    (blob : frameBlobGas env.tx * blobBaseFee ≤ env.tx.fees.maxFee) :
+    -- Every block environment with the same verifiers and coinbase, and the fixed blob base fee.
     (∀ (be2 : BlockEnvironment fork) fees,
       be1.verifiers = be2.verifiers → be1.coinbase = be2.coinbase →
       blobGasPriceOf be2 = blobBaseFee →
+      -- Its base fee is any that the budget admits, not only one that a chain reaches.
       frameFees env.tx maxGas (baseFeeOf be2) blobBaseFee = .ok fees → ∃ r2,
+        -- Past the prefix, the run goes on with the rest of the frames.
         runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 env.tx.frames 0
           (.start env.tx s) =
           runFrames fork be2 { env with maxCost := fees.maxCost } fees.gasPrice pc2 rest
-            pre.length ⟨r2, none, false⟩) ↔
+            pre.length { run := r2, batch := none, skip := false }) ↔
+      -- The largest escrow: the maximum fee, less the remainder modulo gas at a zero tip.
       env.tx.fees.maxFee - (if env.tx.fees.maxPriorityFeePerGas = 0 then
         (env.tx.fees.maxFee - frameBlobGas env.tx * blobBaseFee) % maxGas else 0) ≤
           (s.getAccount P).balance.toNat := by
@@ -780,13 +751,13 @@ theorem runFrames_all_baseFees_iff
     apply Nat.not_lt.mp
     intro short
     obtain ⟨r2, past⟩ := all be2 fees rfl rfl blobPrice (base ▸ admitted)
-    obtain ⟨i, within, bad⟩ := runFrames_escrow_replay_of_lt hframes hnb (be1 := be1) (be2 := be2)
-      rfl rfl fees.gasPrice pc2 hshape hrun hpayer short
+    obtain ⟨i, within, -, bad⟩ := runFrames_escrow_replay_of_lt hframes hnb (be1 := be1)
+      (be2 := be2) rfl rfl fees.gasPrice pc2 hshape hrun hpayer short
     -- A failed `VERIFY` frame of the rest has an index of at least the length of the prefix.
     have after := (runFrames_verifyFailed_index rest pre.length _ i (past.symm.trans bad)).1
     omega
   · intro enough be2 fees hver hcb _ admitted
-    obtain ⟨r2, past, -⟩ := runFrames_escrow_replay_of_le hframes hnb hver hcb fees.gasPrice
+    obtain ⟨r2, -, past, -⟩ := runFrames_escrow_replay_of_le hframes hnb hver hcb fees.gasPrice
       pc2 hshape hrun hpayer (Nat.le_trans (maxCost_le_maxFee_sub_mod admitted) enough)
     exact ⟨r2, past⟩
 
