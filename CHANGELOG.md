@@ -14,6 +14,7 @@ Not yet released.
   `Execution.honestCountedStatesUnslashed` (new, same file) derives `HonestCountedStatesUnslashed` for every horizon.
   It assumes a positive slot duration, and that every honest node starts from one anchor with no honest validator slashed.
   The proposer half also assumes `HonestProposesOnce` (new, same file): an honest validator proposes at most one block in every slot.
+  It also assumes `UnforgedSlashingHeaders` (new, same file): the adversary forges no header of an honest proposer.
   It also assumes `UnforgedSlashingHeaders` (same file): the adversary forges no header of an honest proposer.
   `Execution.honestCountedStatesUnslashed` and `Execution.checkpointState_unslashed_honest` (new, same file) derive `HonestCountedStatesUnslashed` for every horizon and the same bound for checkpoint states.
   They assume that every honest node starts from one anchor with no honest validator slashed.

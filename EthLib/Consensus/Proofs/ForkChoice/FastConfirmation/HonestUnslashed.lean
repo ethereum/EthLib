@@ -13,12 +13,13 @@ No new block accepted by an honest store carries a slashing of an honest validat
 
 For attester slashings, the honest votes of the model suffice.
 
-For proposer slashings, the proof assumes that an honest validator proposes at most one block in
-every slot, and that the adversary forges no header of an honest proposer.
+For proposer slashings, it assumes that an honest validator proposes one block in a slot at most.
+
+It also assumes that the adversary forges no header of an honest proposer.
 
 So no honest validator is marked slashed in a counted state of an honest node.
 
-That needs every honest node to start from one anchor with no honest validator slashed.
+It needs a positive slot duration, and one anchor with no honest validator slashed.
 -/
 
 @[expose] public section
@@ -124,9 +125,10 @@ def HonestProposesOnce
 
 Take a new block that an honest store accepts, and a proposer slashing in it.
 
-Each header of the slashing that names an honest validator is the header of a block it sent.
+Each header of the slashing that names an honest validator is the header of a block it sends.
 
-The block transition runs the signature check of that header with the key of the validator. -/
+With signature checks on, the block transition checks that header against the key of the validator.
+-/
 def UnforgedSlashingHeaders
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) : Prop :=
@@ -190,7 +192,7 @@ theorem Execution.no_proposerSlashing_of_honest_onBlock
     (fresh : ((e.world n).state u).blocks.contains root = false)
     -- That store accepts the block.
     (added : ((e.world n).state u).onBlock config checks sources signed = .ok after) :
-    -- No proposer slashing in the block names an honest validator.
+    -- No proposer slashing in the block names an honest validator as its proposer.
     ∀ slashing ∈ signed.message.body.proposerSlashings.data,
       slashing.signedHeader1.message.proposerIndex ∉ J := by
   obtain ⟨run⟩ := Store.onBlock_run rooted (by simp [fresh]) added
