@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, an EIP-8141 contract verifier decides alike in any block and state, given the same code, calldata and gas limit ([#7528](https://github.com/ethereum/EthLib/pull/7528)).
+- In Lean on the PQ branch, an EIP-8141 contract verifier decides alike in any block and in any state that supplies the same code, given the same calldata and gas limit ([#7528](https://github.com/ethereum/EthLib/pull/7528)).
   `Execution.Transactions.proveClaim_eq_of_contractProof` (new, `Execution/Proofs/Transactions/ContractVerifier.lean`) fixes the fork from Hegotá, the verifier code, the resolved calldata, the execution gas limit and the standard precompiles.
-  `Execution.Transactions.ContractProof` and `Execution.Transactions.PrecompileCodeAvailable` (new, same file) state that both states supply code without delegation at the verifier and at each permitted precompile.
+  `Execution.Transactions.ContractProof` and `Execution.Transactions.PrecompileCodeAvailable` (new, same file) state that the frame is a proof frame whose target is neither a protocol verifier nor a precompile, and that both states supply code without delegation at the verifier and at each permitted precompile.
   `Execution.Transactions.proveClaim_false_of_impure_first` (new, same file) proves that a verifier that starts with a forbidden instruction rejects the claim.
 - In Lean on the PQ branch, `processPendingDeposits_accounting` (new, `Consensus/Proofs/Transition/PendingDepositAccounting.lean`) tells credits from losses in a successful pass before PQ ([#7525](https://github.com/ethereum/EthLib/pull/7525)).
   `DepositAccounting` (new, same file) classifies each applied deposit using the keys left by the preceding deposits.

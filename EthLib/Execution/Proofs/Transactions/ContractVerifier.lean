@@ -9,9 +9,9 @@ import EthLib.Execution.Proofs.Transactions.Process
 /-!
 # Acceptance by a contract verifier
 
-At one fork, two [pure calls][pure] with the same code, input and gas agree on acceptance.
+From Hegotá, two [pure calls][pure] with the same code, input and gas agree on acceptance.
 
-The gas is the execution limit of the frame, and the precompiles are the standard ones.
+Both run at one fork with the standard precompiles; the gas is the execution limit of the frame.
 
 [pure]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
 -/
@@ -455,7 +455,7 @@ public structure ContractProof (fork : Fork) (env : FrameTxEnv) (index : Nat) (f
   proof : frame.mode = .proof
   /-- The target is outside the protocol verifier set. -/
   contract : isProtocolVerifier fork (env.tx.resolveTarget frame) = false
-  /-- A precompile cannot itself verify a claim. -/
+  /-- The target is not an active precompile. -/
   ordinary : env.tx.resolveTarget frame ∉ precompileAddresses fork
   /-- Its code hash is not the hash of empty code. -/
   nonempty :
