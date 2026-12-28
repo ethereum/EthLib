@@ -73,6 +73,14 @@ theorem bind {s : γ → γ' → Prop} {x : Except ε α} {y : Except ε β}
     | error _ => exact absurd h id
     | ok b => exact hk h rfl rfl
 
+/-- Two runs of the same first part, each followed by a rest, agree when the rests agree. -/
+theorem bind_same {r : β → γ → Prop} {x : Except ε α} {k : α → Except ε β}
+    {k' : α → Except ε γ} (h : ∀ a, x = .ok a → ExceptRel r (k a) (k' a)) :
+    ExceptRel r (x >>= k) (x >>= k') := by
+  cases x with
+  | error e => rfl
+  | ok a => exact h a rfl
+
 /-- Folding a list from two related values, with steps that keep the relation, keeps it. -/
 theorem foldlM {g : α → γ → Except ε α} {g' : β → γ → Except ε β} :
     ∀ {l : List γ}, (∀ x ∈ l, ∀ {a b}, r a b → ExceptRel r (g a x) (g' b x)) →

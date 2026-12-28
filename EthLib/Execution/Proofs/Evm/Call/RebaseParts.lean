@@ -302,14 +302,6 @@ theorem popTopics_rebaseTop (e : Evm fork StateGasMeter) (n : Nat) :
 
 /-! ## Two runs of the rest of an instruction -/
 
-/-- Two runs of the same first part, each followed by a rest, agree when the rests agree. -/
-theorem ExceptRel.bind_same {α β γ : Type} {r : β → γ → Prop} {x : Except EvmError α}
-    {k : α → Except EvmError β} {k' : α → Except EvmError γ}
-    (h : ∀ a, x = .ok a → ExceptRel r (k a) (k' a)) : ExceptRel r (x >>= k) (x >>= k') := by
-  cases x with
-  | error e => rfl
-  | ok a => exact h a rfl
-
 /-- The rest of an instruction that keeps its reads agrees on the rebased frame.
 
 The rest of the fresh run must fail with no revert. -/
