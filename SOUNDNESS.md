@@ -8130,12 +8130,14 @@ The second is the rise of the active stake, summed position by position over the
 The third is the rise of the proposer score.
 A window weighs at most its source weight plus that rise, whether it covers a whole epoch or reads its committees, and the two honest sets of the margin fall by at most the fall of their union.
 The falls count honest validators only, since Byzantine validators can slash themselves and drop any amount of stake in one epoch.
-`Execution.honestCountedStatesUnslashed` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) derives `HonestCountedStatesUnslashed` for every horizon, and `Execution.checkpointState_unslashed_honest` gives the same bound for every checkpoint state of an honest node.
-Both rest on `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock`, and assume one anchor with no honest validator slashed.
-The attester half needs nothing more: the model reads the votes of an attester slashing as statements of their validators, and honest validators never sign two slashable votes.
-The model signs no block, so the proposer half takes two assumptions on the run.
+`Execution.honestCountedStatesUnslashed` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) derives `HonestCountedStatesUnslashed` for every horizon.
+It rests on `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock`, and assumes one anchor with no honest validator slashed.
+The attester half needs only a positive slot duration.
+The model reads the votes of an attester slashing as statements of their validators, and honest validators never sign two slashable votes.
+The proposer half takes two assumptions: one on the run, since the model does not limit honest proposals, and one on the adversary, since the model signs no block.
 `HonestProposesOnce` says that an honest validator proposes at most one block in every slot.
-`UnforgedSlashingHeaders` says that each header naming an honest validator, in a proposer slashing of a new block that an honest store accepts, is the header of a block that validator sent; it stands in for the signature of the proposer, as `UnforgedProposals` does.
+`UnforgedSlashingHeaders` takes a proposer slashing in a new block that an honest store accepts.
+Each of its headers that names an honest validator is the header of a block that validator sent; it stands in for the signature of the proposer, as `UnforgedProposals` does.
 Before Gloas, `runDriftReserve_of_guard` derives `RunDriftReserve` from the direct-safety guard at the source, apart from one assumption described below.
 `runDriftReserve_of_within` in the same file splits it into two assumptions on the same runs.
 `RunFallWithin` bounds the falls of the unslashed active balances of any set of honest validators, each counted alone.

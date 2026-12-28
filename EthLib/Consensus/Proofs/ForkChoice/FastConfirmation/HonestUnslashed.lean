@@ -3,7 +3,6 @@ module
 public import EthLib.Consensus.Proofs.DirectSafety.Execution
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
 import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
-import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
 import EthLib.Consensus.Proofs.Transition.SlashedNames
 
@@ -14,11 +13,12 @@ No new block accepted by an honest store carries a slashing of an honest validat
 
 For attester slashings, the honest votes of the model suffice.
 
-For proposer slashings, it assumes that honest validators propose at most one block in every slot.
+For proposer slashings, the proof assumes that an honest validator proposes at most one block in
+every slot, and that the adversary forges no header of an honest proposer.
 
-It also assumes that the adversary forges no header of an honest proposer.
+So no honest validator is marked slashed in a counted state of an honest node.
 
-So no honest validator is marked slashed in a counted or checkpoint state, from a clean anchor.
+That needs every honest node to start from one anchor with no honest validator slashed.
 -/
 
 @[expose] public section
@@ -53,7 +53,8 @@ private theorem slashedFlagAt_stateTransition {engine : ExecutionEngine preset f
       (∃ sl ∈ signed.message.body.proposerSlashings.data,
         sl.signedHeader1.message.proposerIndex = v) ∨
       ∃ sl ∈ signed.message.body.attesterSlashings.data,
-        v ∈ sl.attestation1.attestingIndices.data ∧ v ∈ sl.attestation2.attestingIndices.data := by
+        v ∈ sl.attestation1.attestingIndices.data ∧
+          v ∈ sl.attestation2.attestingIndices.data := by
   obtain ⟨run, rfl⟩ := stateTransition_steps moved
   rcases processBlock_slashed_of_slashed run.block.processedOk marked with
     before | ⟨sl, member, equal⟩ | ⟨sl, member, i, named, equal⟩
@@ -75,13 +76,16 @@ private theorem slashings_checked_of_stateTransition {engine : ExecutionEngine p
     {after : BeaconState preset fork}
     -- The state transition succeeds with validation enabled.
     (moved : stateTransition config checks engine pre signed true = .ok after) :
-    -- Each proposer slashing passed its run and each attester slashing holds slashable data.
+    -- Each proposer slashing passes its checks in some state.
+    --
+    -- Each attester slashing holds slashable data.
     (∀ sl ∈ signed.message.body.proposerSlashings.data, ∃ state : BeaconState preset fork,
       Nonempty (ProposerSlashingRun config checks state sl)) ∧
     ∀ sl ∈ signed.message.body.attesterSlashings.data,
       isSlashableAttestationData sl.attestation1.data sl.attestation2.data = true := by
   obtain ⟨run, -⟩ := stateTransition_steps moved
-  obtain ⟨input, _, _, _, -, proposers, attesters, -⟩ := processBlock_folds run.block.processedOk
+  obtain ⟨input, _, _, _, -, proposers, attesters, -⟩ :=
+    processBlock_folds run.block.processedOk
   refine ⟨fun sl member => ?_, fun sl member => ?_⟩
   · obtain ⟨_, _, state, _, -, -, ok⟩ :=
       foldlM_ok_of_mem (Array.mem_toList_iff.mpr member) proposers
@@ -107,7 +111,7 @@ private theorem blockHeader_slot_proposerIndex {block : BeaconBlock preset fork}
 
 Two blocks that it sends with itself as proposer, for one slot, carry one message.
 
-It is the rule against proposer slashings of the phase 0 honest validator guide. -/
+It is the rule an honest proposer follows to avoid a proposer slashing. -/
 def HonestProposesOnce
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) : Prop :=
@@ -122,7 +126,7 @@ Take a new block that an honest store accepts, and a proposer slashing in it.
 
 Each header of the slashing that names an honest validator is the header of a block it sent.
 
-The store checked the signature of that header under the key of the validator. -/
+The block transition runs the signature check of that header with the key of the validator. -/
 def UnforgedSlashingHeaders
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) : Prop :=
@@ -230,7 +234,7 @@ private theorem Execution.blockStates_unslashed_honest
     -- Node `u` holds `state` for `root` at event `n`.
     (found : ((e.world n).state u).blockStates[root]? = some state) :
     -- No honest validator is marked slashed in `state`.
-    ∀ v ∈ J, slashedFlagAt state v.toNat ≠ some true := by
+    ∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false := by
   induction n generalizing root state with
   | zero =>
     intro v hv
@@ -241,14 +245,14 @@ private theorem Execution.blockStates_unslashed_honest
     by_cases same : compare anchorRoot root = .eq
     · simp only [same, ↓reduceIte, Option.some.injEq] at start
       subst start
-      exact (slashedFlagAt_getD_eq_false_iff _ _).mp (clean v hv)
+      exact clean v hv
     · simp [same] at start
   | succ n ih =>
     intro v hv
     rcases e.state_succ n u with same | ⟨-, moved⟩
     · exact ih (same ▸ found) v hv
     · have keep : ((e.world (n + 1)).state u).blockStates = ((e.world n).state u).blockStates →
-          slashedFlagAt state v.toNat ≠ some true :=
+          (slashedFlagAt state v.toNat).getD false = false :=
         fun same => ih (same ▸ found) v hv
       cases moved with
       | tick _ _ ok => exact keep (Store.onTick_frame ok).2.2.2
@@ -259,6 +263,7 @@ private theorem Execution.blockStates_unslashed_honest
           by_cases here : compare blockRoot root = .eq
           · simp only [here, ↓reduceIte, Option.some.injEq] at found
             subst found
+            rw [slashedFlagAt_getD_eq_false_iff]
             intro marked
             obtain ⟨pre, parent, transition⟩ := run.parentState
             have sent := e.view_subset_sent n u mem
@@ -269,7 +274,7 @@ private theorem Execution.blockStates_unslashed_honest
               freshBool added
             rcases slashedFlagAt_stateTransition transition v marked with
               before | ⟨sl, member, equal⟩ | ⟨sl, member, both⟩
-            · exact ih parent v hv before
+            · simpa [before] using ih parent v hv
             · exact noProposer sl member (equal ▸ hv)
             · exact noAttester sl member v hv both
           · simp only [here, ↓reduceIte] at found
@@ -299,53 +304,16 @@ theorem Execution.honestCountedStatesUnslashed
     (once : HonestProposesOnce e)
     -- An assumption on the adversary: it forges no header of an honest proposer.
     (unforged : UnforgedSlashingHeaders e)
-    -- The bound holds for every time horizon.
+    -- The time horizon.
     (last : Nat) :
-    -- No honest validator is marked slashed in any counted state through `last`.
+    -- No honest validator is marked slashed in a counted state of an honest node through `last`.
     HonestCountedStatesUnslashed (e := e) last := by
   intro w hw k state _ counted v hv
-  obtain ⟨root, base, found, rfl | ⟨_, _, _, _, _, _, _, ok⟩⟩ := counted
-  · exact (slashedFlagAt_getD_eq_false_iff _ _).mpr
-      (e.blockStates_unslashed_honest slots anchorStore anchored clean once unforged k hw
-        found v hv)
-  · rw [slashedFlagAt_processSlots ok v.toNat]
-    exact (slashedFlagAt_getD_eq_false_iff _ _).mpr
-      (e.blockStates_unslashed_honest slots anchorStore anchored clean once unforged k hw
-        found v hv)
-
-/-- No honest validator is marked slashed in any checkpoint state of an honest node. -/
-theorem Execution.checkpointState_unslashed_honest
-    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
-      genesisTimeMs) J)
-    -- A slot lasts a positive time.
-    (slots : 0 < config.SLOT_DURATION_MS)
-    {anchor : Store preset fork}
-    -- The anchor state and block build `anchor`.
-    (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest node starts from `anchor`.
-    (anchored : ∀ u ∈ J, e.start u = anchor)
-    -- No honest validator is slashed in the anchor state.
-    (clean : ∀ v ∈ J, (slashedFlagAt anchorState v.toNat).getD false = false)
-    -- An assumption on the run: an honest validator proposes at most one block in every slot.
-    (once : HonestProposesOnce e)
-    -- An assumption on the adversary: it forges no header of an honest proposer.
-    (unforged : UnforgedSlashingHeaders e)
-    {u : ValidatorIndex}
-    -- Node `u` is honest.
-    (hu : u ∈ J) {n : Nat} {checkpoint : Checkpoint} {state : BeaconState preset fork}
-    -- Node `u` holds `state` for `checkpoint` at event `n`.
-    (read : ((e.world n).state u).checkpointState checkpoint = .ok state) :
-    -- No honest validator is marked slashed in that checkpoint state.
-    ∀ v ∈ J, (slashedFlagAt state v.toNat).getD false = false := by
-  intro v hv
-  obtain ⟨base, slot, found, -, advanced⟩ :=
-    e.checkpointStates_fixedChecks anchorStore anchored hu (Store.checkpointState_ok_iff.mp read)
-  have fine := (slashedFlagAt_getD_eq_false_iff _ _).mpr
-    (e.blockStates_unslashed_honest slots anchorStore anchored clean once unforged n hu
-      found v hv)
-  rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, ok⟩ | ⟨-, rfl⟩
-  · rw [slashedFlagAt_processSlots ok v.toNat]
-    exact fine
+  obtain ⟨root, base, found, rest⟩ := counted
+  have fine := e.blockStates_unslashed_honest slots anchorStore anchored clean once unforged k hw
+    found v hv
+  rcases rest with rfl | ⟨_, _, _, _, _, _, _, ok⟩
   · exact fine
+  · rwa [slashedFlagAt_processSlots ok v.toNat]
 
 end EthLib.Consensus.Models.Network
