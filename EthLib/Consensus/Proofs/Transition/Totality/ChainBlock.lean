@@ -220,24 +220,6 @@ theorem ChainHolds.of_advanceSlotsAcross {start : RunStart} {step : BlockStep}
 
 /-! ## The bounds across one block -/
 
-/-- A run of slots ends that many slots after its first state. -/
-theorem advanceSlotsAcross_slot :
-    ∀ (count : Nat) {forked next : ForkedBeaconState preset},
-      advanceSlotsAcross config checks count forked = .ok next →
-      next.state.slot.toNat = forked.state.slot.toNat + count
-  | 0, forked, next, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    rfl
-  | count + 1, forked, next, computed => by
-    obtain ⟨reached, reachedOk, rest⟩ := bind_ok_iff.mp computed
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp reachedOk
-    have reachedSlot : reached.state.slot.toNat = forked.state.slot.toNat + 1 := by
-      rw [processUpgrades_slot upgraded]
-      exact advanceSlot_slot advancedOk
-    rw [advanceSlotsAcross_slot count rest, reachedSlot]
-    omega
-
 /-- Each withdrawal request costs at most the cap in increments, plus one. -/
 private theorem partialExitCost_le {fork : Fork} (cap : Nat) (body : BeaconBlockBody preset fork) :
     partialExitCost preset cap body ≤ (blockWithdrawalRequests body).length *

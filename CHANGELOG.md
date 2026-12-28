@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits and the requested slots, every entry but the last is a kept payload, and no kept payload lies between two consecutive entries ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
+  `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no kept payload between two consecutive entries has the bid hash of the earlier one.
+  `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (new, same file) gives the direction that passes without this hypothesis.
+  `advanceSlotsAcross_slot` moves from `Consensus/Proofs/Transition/Totality/ChainBlock.lean` to `Consensus/Proofs/Transition/ForkBoundary.lean`.
+  No existing statement changes.
+
 - In Lean, each discv4 packet from a sender with no endpoint proof draws at most one Pong ([#7492](https://github.com/ethereum/EthLib/pull/7492)).
   That Pong is at most 44 bytes (IPv4) or 56 bytes (IPv6) larger than the packet, a factor under 1.5.
   `receive_unproven_eq_pong` (new, `Networking/Proofs/Discv4/Exchange.lean`) states the one Pong, for a Ping that has not expired.

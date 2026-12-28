@@ -2,10 +2,14 @@ module
 
 public import EthLib.Consensus.Proofs.ReqResp.Serving
 public import EthLib.Consensus.ReqResp.EnvelopeServing
+public import EthLib.Consensus.Transition.ForkBoundary
 public import EthLib.Consensus.Transition.StateTransition
 import EthLib.Consensus.Proofs.Containers.Block
 import EthLib.Consensus.Proofs.ReqResp.ResponseReads
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
+import EthLib.Consensus.Proofs.ReqResp.Validity
+import EthLib.Consensus.Proofs.Transition.BlockRoots
+import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.Slot
 
 /-!
@@ -20,6 +24,12 @@ A node serves the payloads of its chain in the requested slots, up to the limits
 That answer is a valid response when two facts hold of the chain.
 
 Its slots increase, and each bid builds on the payload of the block before it, or on what it does.
+
+Along a chain from Gloas, take verified envelopes in the limits and the requested slots.
+
+They pass the check when all but the last are kept, and no kept payload lies between neighbours.
+
+If no kept payload between neighbours has the bid hash of the earlier one, no other passes.
 
 By root, a node answers with held envelopes at requested roots, which passes the check by root.
 
@@ -459,5 +469,375 @@ theorem verifyBackfilledExecutionPayloadEnvelopeSignature_ok_iff :
       by_cases early : builder.depositEpoch < computeEpochAtSlot preset block.slot
       · simp [early, bind_ok_iff, liftSsz_ok, ensure_ok_iff, exists_and_left]
       · simp [early, pure, Except.pure]
+
+/-! ## Range responses across a Gloas chain -/
+
+/-- From Gloas, `t` keeps the latest block hash of `s` and the block hash of the bid of `s`. -/
+private def ChainHashesKept (s t : ForkedBeaconState preset) : Prop :=
+  ∀ g : .glamsterdam ≤ s.fork, ∃ g' : .glamsterdam ≤ t.fork,
+    t.state.latestBlockHash g' = s.state.latestBlockHash g ∧
+    (t.state.latestExecutionPayloadBid g').blockHash =
+      (s.state.latestExecutionPayloadBid g).blockHash
+
+/-- A state keeps its own hashes. -/
+private theorem ChainHashesKept.refl (s : ForkedBeaconState preset) : ChainHashesKept s s :=
+  fun g => ⟨g, rfl, rfl⟩
+
+/-- Keeping the hashes passes along two steps. -/
+private theorem ChainHashesKept.trans {s m t : ForkedBeaconState preset}
+    (a : ChainHashesKept s m) (b : ChainHashesKept m t) : ChainHashesKept s t := by
+  intro g
+  obtain ⟨g1, h1, h2⟩ := a g
+  obtain ⟨g2, h3, h4⟩ := b g1
+  exact ⟨g2, h3.trans h1, h4.trans h2⟩
+
+/-- A fork upgrade from Gloas keeps both hashes. -/
+private theorem chainHashesKept_upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (h : upgradeNext config checks pre = .ok post) : ChainHashesKept pre post.val := by
+  obtain ⟨fork, s⟩ := pre
+  intro g
+  cases fork <;> first
+    | (dsimp only at g; exact absurd g (by decide))
+    | cases h
+
+/-- One slot, with the upgrades due at it, keeps both hashes. -/
+private theorem chainHashesKept_advanceSlotAcross {s t : ForkedBeaconState preset}
+    (h : advanceSlotAcross config checks s = .ok t) : ChainHashesKept s t := by
+  obtain ⟨m, hm, hu⟩ := bind_ok_iff.mp h
+  have one : ChainHashesKept s ⟨s.fork, m⟩ := by
+    intro g
+    obtain ⟨c, hc, -, -, -, hh, hb, -⟩ := advanceSlot_cachedRoots hm
+    obtain ⟨_, rfl⟩ := processSlot_ok hc
+    exact ⟨g, congrFun hh g, by rw [congrFun hb g]⟩
+  exact processUpgrades_induction (property := fun x => ChainHashesKept s x)
+    (fun held step => held.trans (chainHashesKept_upgradeNext step)) one hu
+
+/-- From Gloas, a block raises the slot and sets the latest block hash by what its bid builds on.
+
+The hash becomes the block hash of the bid before when the bid builds on it, and stays otherwise.
+
+A bid that does not build on the bid before builds on the latest block hash before. -/
+private theorem latestBlockHash_of_stateTransitionAcross {f f' : Fork} {s : BeaconState preset f}
+    {t : BeaconState preset f'}
+    -- Both states are at Gloas or later.
+    (g : .glamsterdam ≤ f) (g' : .glamsterdam ≤ f')
+    -- The execution engine and signed block of the step.
+    {engine : ExecutionEngine preset f'} {b : SignedBeaconBlock preset f'}
+    -- The transition across forks applies `b` to `s` and produces `t`.
+    (h : stateTransitionAcross config checks engine ⟨f, s⟩ b true = .ok t) :
+    -- The slot rises.
+    s.slot < t.slot ∧
+    -- When the bid of `b` builds on the bid of `s`, the latest block hash becomes that bid's hash.
+    ((b.message.body.signedExecutionPayloadBid g').message.parentBlockHash =
+        (s.latestExecutionPayloadBid g).blockHash →
+      t.latestBlockHash g' = (s.latestExecutionPayloadBid g).blockHash) ∧
+    -- Otherwise the latest block hash stays.
+    ((b.message.body.signedExecutionPayloadBid g').message.parentBlockHash ≠
+        (s.latestExecutionPayloadBid g).blockHash →
+      t.latestBlockHash g' = s.latestBlockHash g) ∧
+    -- A bid that does not build on the bid of `s` builds on the latest block hash of `s`.
+    ((b.message.body.signedExecutionPayloadBid g').message.parentBlockHash ≠
+        (s.latestExecutionPayloadBid g).blockHash →
+      (b.message.body.signedExecutionPayloadBid g').message.parentBlockHash =
+        s.latestBlockHash g) := by
+  obtain ⟨m, hm, ha⟩ := stateTransitionAcross_ok h
+  obtain ⟨run, rfl⟩ := applySignedBlock_steps ha
+  obtain ⟨slt, hadv⟩ := processSlotsAcross_ok_iff.mp hm
+  have hslot : s.slot < m.slot := by
+    have reached := advanceSlotsAcross_slot _ hadv
+    have later := UInt64.lt_iff_toNat_lt.mp slt
+    dsimp only at reached later
+    exact UInt64.lt_iff_toNat_lt.mpr (by omega)
+  have hk := relation_of_advanceSlotsAcross ChainHashesKept ChainHashesKept.refl
+    ChainHashesKept.trans chainHashesKept_advanceSlotAcross hadv
+  obtain ⟨_, hash, bid⟩ := hk g
+  have post := latestBlockHash_processBlock g' run.processedOk
+  have last := latestExecutionPayloadBid_processBlock g' run.processedOk
+  refine ⟨?_, fun full => ?_, fun empty => ?_, fun empty => ?_⟩
+  · change s.slot < run.processed.slot
+    rw [(frame_processBlock run.processedOk).slot]
+    exact hslot
+  · change run.processed.latestBlockHash g' = _
+    rw [post, last, full]
+  · change run.processed.latestBlockHash g' = _
+    rw [post, last, ← hash]
+    exact (latestBlockHash_of_parentEmpty_processBlock g' run.processedOk
+      (fun e => empty (e.trans bid))).symm
+  · exact (latestBlockHash_of_parentEmpty_processBlock g' run.processedOk
+      (fun e => empty (e.trans bid))).symm.trans hash
+
+/-- A pointer set at kept steps and kept otherwise holds a value until the next kept step.
+
+Conversely, a pointer that reaches the value of an earlier step got it at that step.
+
+That step is then kept, and no kept step after it has the same value. -/
+private theorem pointer_walk {α : Type} {n : Nat} {pointer value : Nat → α} {kept : Nat → Prop}
+    -- At a kept step the pointer moves to the value of that step.
+    (onKept : ∀ i < n, kept i → pointer (i + 1) = value i)
+    -- At another step it stays.
+    (onSkipped : ∀ i < n, ¬ kept i → pointer (i + 1) = pointer i) :
+    -- After a kept step, the pointer holds its value until the next kept step.
+    (∀ a b, a < b → b ≤ n → kept a → (∀ j, a < j → j < b → ¬ kept j) → pointer b = value a) ∧
+    -- A pointer at the value of step `a`, repeated by no kept step since, got it at `a`.
+    (∀ a b, a < b → b ≤ n → (pointer a ≠ value a ∨ kept a) →
+      (∀ j, a < j → j < b → kept j → value j ≠ value a) → pointer b = value a →
+        kept a ∧ ∀ j, a < j → j < b → ¬ kept j) := by
+  constructor
+  · intro a b
+    induction b with
+    | zero =>
+      intro h
+      omega
+    | succ b ih =>
+      intro lt le ka gap
+      rcases Nat.lt_or_ge a b with c | c
+      · rw [onSkipped b (by omega) (gap b c (by omega))]
+        exact ih c (by omega) ka fun j h1 h2 => gap j h1 (by omega)
+      · obtain rfl : a = b := by omega
+        exact onKept a (by omega) ka
+  · intro a b
+    induction b with
+    | zero =>
+      intro h
+      omega
+    | succ b ih =>
+      intro lt le moved distinct h
+      by_cases kb : kept b
+      · rw [onKept b (by omega) kb] at h
+        rcases Nat.lt_or_ge a b with c | c
+        · exact absurd h (distinct b c (by omega) kb)
+        · obtain rfl : a = b := by omega
+          exact ⟨kb, fun j h1 h2 => by omega⟩
+      · rw [onSkipped b (by omega) kb] at h
+        rcases Nat.lt_or_ge a b with c | c
+        · obtain ⟨ka, gap⟩ := ih c (by omega) moved (fun j h1 h2 => distinct j h1 (by omega)) h
+          refine ⟨ka, fun j h1 h2 => ?_⟩
+          rcases Nat.lt_or_ge j b with d | d
+          · exact gap j h1 d
+          · obtain rfl : j = b := by omega
+            exact kb
+        · obtain rfl : a = b := by omega
+          exact moved.elim (absurd h) (absurd · kb)
+
+/-- Along a chain from Gloas, verified envelopes pass the range check iff they fit and link.
+
+They fit when they keep to the limits and to the requested slots.
+
+They link when the latest block hash after each entry's successor is the bid hash of the entry. -/
+private theorem valid_iff_links_of_chain
+    -- A chain of `n` transitions from Gloas on.
+    {n : Nat} {f : Nat → Fork} (gloas : ∀ i, .glamsterdam ≤ f i)
+    -- The states, blocks and execution engines of the chain.
+    {state : ∀ i, BeaconState preset (f i)} {block : ∀ i, SignedBeaconBlock preset (f i)}
+    {engine : ∀ i, ExecutionEngine preset (f i)}
+    -- Each state `i + 1` follows state `i` by the state transition across forks on block `i + 1`.
+    (chain : ∀ i < n, stateTransitionAcross config checks (engine (i + 1)) ⟨f i, state i⟩
+      (block (i + 1)) true = .ok (state (i + 1)))
+    -- The envelopes, request fork and range request.
+    {envelope : ∀ i, SignedExecutionPayloadEnvelope preset (f i)}
+    {fork : Fork} {request : ExecutionPayloadEnvelopesByRangeRequest}
+    -- `served` is a strictly increasing list of chain indices.
+    {served : List Nat} (inc : served.Pairwise (· < ·))
+    -- Every served index lies in the chain and has a verified envelope.
+    (verified : ∀ i ∈ served, i ≤ n ∧
+      ∃ el, verifyExecutionPayloadEnvelope config checks el (state i) (gloas i)
+        (envelope i) = .ok ()) :
+    -- The selection passes the range check iff:
+    isValidExecutionPayloadEnvelopesByRangeResponse config fork request
+        (served.map fun i => ResponseEnvelope.ofSigned (gloas i) (envelope i)) = true ↔
+      -- it fits the count, the block limit of the fork and the payload limit,
+      served.length ≤ min request.count.toNat (min (config.maxRequestBlocks fork).toNat
+          config.MAX_REQUEST_PAYLOADS.toNat) ∧
+      -- every entry lies in the requested slots,
+      (∀ i ∈ served, InCountRange request.startSlot request.count (state i).slot) ∧
+      -- and the latest block hash after each next entry is the bid hash of the entry before.
+      ∀ k (h : k + 1 < served.length),
+        (state served[k + 1]).latestBlockHash (gloas _) =
+          ((state served[k]).latestExecutionPayloadBid (gloas _)).blockHash := by
+  -- A verified envelope reads its slot and both hashes from the state after its block.
+  have read : ∀ i ∈ served,
+      (ResponseEnvelope.ofSigned (gloas i) (envelope i)).slot = (state i).slot ∧
+      (ResponseEnvelope.ofSigned (gloas i) (envelope i)).parentHash =
+        (state i).latestBlockHash (gloas i) ∧
+      (ResponseEnvelope.ofSigned (gloas i) (envelope i)).blockHash =
+        ((state i).latestExecutionPayloadBid (gloas i)).blockHash := by
+    intro i mem
+    obtain ⟨el, h⟩ := (verified i mem).2
+    obtain ⟨-, -, -, -, -, -, hash, -, slot, parent, -⟩ :=
+      verifyExecutionPayloadEnvelope_ok_iff.mp h
+    exact ⟨slot, parent, hash⟩
+  -- The slots rise along the chain.
+  have slots : ∀ a b, a < b → b ≤ n → (state a).slot < (state b).slot := by
+    intro a b
+    induction b with
+    | zero =>
+      intro h
+      omega
+    | succ b ih =>
+      intro lt le
+      have up := (latestBlockHash_of_stateTransitionAcross (gloas b) (gloas (b + 1))
+        (chain b (by omega))).1
+      rcases Nat.lt_or_ge a b with c | c
+      · exact UInt64.lt_trans (ih c (by omega)) up
+      · obtain rfl : a = b := by omega
+        exact up
+  rw [Validity.isValidExecutionPayloadEnvelopesByRangeResponse_iff]
+  simp only [List.length_map, List.getElem_map]
+  have range : (∀ x ∈ served.map fun i => ResponseEnvelope.ofSigned (gloas i) (envelope i),
+        request.startSlot.toNat ≤ x.slot.toNat ∧
+          x.slot.toNat < request.startSlot.toNat + request.count.toNat) ↔
+      ∀ i ∈ served, InCountRange request.startSlot request.count (state i).slot := by
+    constructor
+    · intro h i mem
+      have := h _ (List.mem_map_of_mem mem)
+      rwa [(read i mem).1] at this
+    · intro h x hx
+      obtain ⟨i, mem, rfl⟩ := List.mem_map.mp hx
+      rw [(read i mem).1]
+      exact h i mem
+  have links : (∀ k (h : k + 1 < served.length),
+        (ResponseEnvelope.ofSigned (gloas _) (envelope served[k])).slot <
+            (ResponseEnvelope.ofSigned (gloas _) (envelope served[k + 1])).slot ∧
+          (ResponseEnvelope.ofSigned (gloas _) (envelope served[k + 1])).parentHash =
+            (ResponseEnvelope.ofSigned (gloas _) (envelope served[k])).blockHash) ↔
+      ∀ k (h : k + 1 < served.length),
+        (state served[k + 1]).latestBlockHash (gloas _) =
+          ((state served[k]).latestExecutionPayloadBid (gloas _)).blockHash := by
+    refine forall_congr' fun k => forall_congr' fun h => ?_
+    have r1 := read _ (List.getElem_mem (Nat.lt_of_succ_lt h))
+    have r2 := read _ (List.getElem_mem h)
+    rw [r1.1, r2.1, r2.2.1, r1.2.2]
+    exact and_iff_right (slots _ _
+      (List.pairwise_iff_getElem.mp inc k (k + 1) _ h (Nat.lt_succ_self k))
+      (verified _ (List.getElem_mem h)).1)
+  rw [range, links]
+  constructor
+  · rintro ⟨a, b, c, d, e⟩
+    exact ⟨by omega, d, e⟩
+  · rintro ⟨a, d, e⟩
+    exact ⟨by omega, by omega, by omega, d, e⟩
+
+/-- From Gloas, verified envelopes of a chain pass the range check when they fit and skip none.
+
+They fit the limits and slots, all but the last are kept, and no kept payload lies between two. -/
+theorem isValidExecutionPayloadEnvelopesByRangeResponse_of_chain
+    -- A chain of `n` transitions from Gloas on.
+    {n : Nat} {f : Nat → Fork} (gloas : ∀ i, .glamsterdam ≤ f i)
+    -- The states, blocks and execution engines of the chain.
+    {state : ∀ i, BeaconState preset (f i)} {block : ∀ i, SignedBeaconBlock preset (f i)}
+    {engine : ∀ i, ExecutionEngine preset (f i)}
+    -- Each state `i + 1` follows state `i` by the state transition across forks on block `i + 1`.
+    (chain : ∀ i < n, stateTransitionAcross config checks (engine (i + 1)) ⟨f i, state i⟩
+      (block (i + 1)) true = .ok (state (i + 1)))
+    -- `kept` marks the indices whose payload is kept by the next block.
+    {kept : Nat → Prop}
+    -- `kept i` holds iff `i < n` and block `i + 1` builds its bid on the block hash of bid `i`.
+    (kept_iff : ∀ i, kept i ↔ i < n ∧
+      ((block (i + 1)).message.body.signedExecutionPayloadBid
+        (gloas (i + 1))).message.parentBlockHash =
+        ((state i).latestExecutionPayloadBid (gloas i)).blockHash)
+    -- The envelopes, request fork and range request.
+    {envelope : ∀ i, SignedExecutionPayloadEnvelope preset (f i)}
+    {fork : Fork} {request : ExecutionPayloadEnvelopesByRangeRequest}
+    -- `served` is a strictly increasing list of chain indices.
+    {served : List Nat} (inc : served.Pairwise (· < ·))
+    -- Every served index lies in the chain and has a verified envelope.
+    (verified : ∀ i ∈ served, i ≤ n ∧
+      ∃ el, verifyExecutionPayloadEnvelope config checks el (state i) (gloas i)
+        (envelope i) = .ok ())
+    -- The selection fits the count, the block limit of the fork and the payload limit.
+    (fits : served.length ≤ min request.count.toNat (min (config.maxRequestBlocks fork).toNat
+      config.MAX_REQUEST_PAYLOADS.toNat))
+    -- Every entry lies in the requested slots.
+    (inRange : ∀ i ∈ served, InCountRange request.startSlot request.count (state i).slot)
+    -- Every entry but the last is kept, and no kept index lies between consecutive entries.
+    (run : ∀ k (h : k + 1 < served.length), kept (served[k]'(Nat.lt_of_succ_lt h)) ∧
+      ∀ j, served[k]'(Nat.lt_of_succ_lt h) < j → j < served[k + 1]'h → ¬ kept j) :
+    -- The selection passes the range check.
+    isValidExecutionPayloadEnvelopesByRangeResponse config fork request
+      (served.map fun i => ResponseEnvelope.ofSigned (gloas i) (envelope i)) = true := by
+  have step := fun i (h : i < n) =>
+    latestBlockHash_of_stateTransitionAcross (gloas i) (gloas (i + 1)) (chain i h)
+  have walk := pointer_walk (kept := kept)
+    (pointer := fun i => (state i).latestBlockHash (gloas i))
+    (value := fun i => ((state i).latestExecutionPayloadBid (gloas i)).blockHash)
+    (fun i h k => (step i h).2.1 ((kept_iff i).mp k).2)
+    (fun i h k => (step i h).2.2.1 fun e => k ((kept_iff i).mpr ⟨h, e⟩))
+  refine (valid_iff_links_of_chain gloas chain inc verified).mpr ⟨fits, inRange, fun k h => ?_⟩
+  have lt := List.pairwise_iff_getElem.mp inc k (k + 1) (Nat.lt_of_succ_lt h) h
+    (Nat.lt_succ_self k)
+  exact walk.1 _ _ lt (verified _ (List.getElem_mem h)).1 (run k h).1 (run k h).2
+
+/-- From Gloas, verified envelopes of a chain pass the range check iff they fit and skip none.
+
+This assumes that no kept payload between neighbours has the bid hash of the earlier one. -/
+theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain
+    -- A chain of `n` transitions from Gloas on.
+    {n : Nat} {f : Nat → Fork} (gloas : ∀ i, .glamsterdam ≤ f i)
+    -- The states, blocks and execution engines of the chain.
+    {state : ∀ i, BeaconState preset (f i)} {block : ∀ i, SignedBeaconBlock preset (f i)}
+    {engine : ∀ i, ExecutionEngine preset (f i)}
+    -- Each state `i + 1` follows state `i` by the state transition across forks on block `i + 1`.
+    (chain : ∀ i < n, stateTransitionAcross config checks (engine (i + 1)) ⟨f i, state i⟩
+      (block (i + 1)) true = .ok (state (i + 1)))
+    -- `kept` marks the indices whose payload is kept by the next block.
+    {kept : Nat → Prop}
+    -- `kept i` holds iff `i < n` and block `i + 1` builds its bid on the block hash of bid `i`.
+    (kept_iff : ∀ i, kept i ↔ i < n ∧
+      ((block (i + 1)).message.body.signedExecutionPayloadBid
+        (gloas (i + 1))).message.parentBlockHash =
+        ((state i).latestExecutionPayloadBid (gloas i)).blockHash)
+    -- The envelopes, request fork and range request.
+    {envelope : ∀ i, SignedExecutionPayloadEnvelope preset (f i)}
+    {fork : Fork} {request : ExecutionPayloadEnvelopesByRangeRequest}
+    -- `served` is a strictly increasing list of chain indices.
+    {served : List Nat} (inc : served.Pairwise (· < ·))
+    -- Every served index lies in the chain and has a verified envelope.
+    (verified : ∀ i ∈ served, i ≤ n ∧
+      ∃ el, verifyExecutionPayloadEnvelope config checks el (state i) (gloas i)
+        (envelope i) = .ok ())
+    -- No kept index between consecutive entries has the bid hash of the earlier one (assumed).
+    (distinct : ∀ k (h : k + 1 < served.length), ∀ j, served[k]'(Nat.lt_of_succ_lt h) < j →
+      j < served[k + 1]'h → kept j →
+        ((state j).latestExecutionPayloadBid (gloas j)).blockHash ≠
+          ((state served[k]).latestExecutionPayloadBid (gloas _)).blockHash) :
+    -- The selection passes the range check iff:
+    isValidExecutionPayloadEnvelopesByRangeResponse config fork request
+        (served.map fun i => ResponseEnvelope.ofSigned (gloas i) (envelope i)) = true ↔
+      -- it fits the count, the block limit of the fork and the payload limit,
+      served.length ≤ min request.count.toNat (min (config.maxRequestBlocks fork).toNat
+          config.MAX_REQUEST_PAYLOADS.toNat) ∧
+      -- every entry lies in the requested slots,
+      (∀ i ∈ served, InCountRange request.startSlot request.count (state i).slot) ∧
+      -- and every entry but the last is kept, with no kept index between consecutive entries.
+      ∀ k (h : k + 1 < served.length), kept (served[k]'(Nat.lt_of_succ_lt h)) ∧
+        ∀ j, served[k]'(Nat.lt_of_succ_lt h) < j → j < served[k + 1]'h → ¬ kept j := by
+  refine ⟨fun valid => ?_, fun ⟨fits, inRange, run⟩ =>
+    isValidExecutionPayloadEnvelopesByRangeResponse_of_chain gloas chain kept_iff inc verified
+      fits inRange run⟩
+  have step := fun i (h : i < n) =>
+    latestBlockHash_of_stateTransitionAcross (gloas i) (gloas (i + 1)) (chain i h)
+  have walk := pointer_walk (kept := kept)
+    (pointer := fun i => (state i).latestBlockHash (gloas i))
+    (value := fun i => ((state i).latestExecutionPayloadBid (gloas i)).blockHash)
+    (fun i h k => (step i h).2.1 ((kept_iff i).mp k).2)
+    (fun i h k => (step i h).2.2.1 fun e => k ((kept_iff i).mpr ⟨h, e⟩))
+  obtain ⟨fits, inRange, links⟩ := (valid_iff_links_of_chain gloas chain inc verified).mp valid
+  refine ⟨fits, inRange, fun k h => ?_⟩
+  have lt := List.pairwise_iff_getElem.mp inc k (k + 1) (Nat.lt_of_succ_lt h) h
+    (Nat.lt_succ_self k)
+  -- A state whose latest block hash is the hash of its own bid has its payload kept.
+  have moved : ∀ i < n, (state i).latestBlockHash (gloas i) ≠
+      ((state i).latestExecutionPayloadBid (gloas i)).blockHash ∨ kept i := by
+    intro i lt
+    by_cases same : (state i).latestBlockHash (gloas i) =
+        ((state i).latestExecutionPayloadBid (gloas i)).blockHash
+    · refine .inr ((kept_iff i).mpr ⟨lt, ?_⟩)
+      by_contra empty
+      exact empty (((step i lt).2.2.2 empty).trans same)
+    · exact .inl same
+  exact walk.2 _ _ lt (verified _ (List.getElem_mem h)).1
+    (moved _ (by have := (verified _ (List.getElem_mem h)).1; omega)) (distinct k h) (links k h)
 
 end EthLib.Consensus.Proofs.ReqResp.EnvelopeServing
