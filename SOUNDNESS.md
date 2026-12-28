@@ -9944,12 +9944,6 @@ The queue term of each queue is the larger of its cap plus `big` and its churn l
 That state is at the last slot of an epoch, and its next step on the chain is a slot.
 The caller supplies three bounds, each for every such state of the window.
 `inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
-`RunWindowChurnBounds.toRunWindowQueueBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives `inherited` as zero when every exit already assigned at `x` falls at or before `lo`.
-`accountable_safety_slack_of_forked_runs_of_settled` (same file) is the form over two runs with neither the inherited nor the slashed premise.
-It asks that every exit already assigned at `x` falls at or before both finalized epochs.
-That premise holds for an earlier state than the last common one, chosen before the queued exits reach the window.
-The price is in the rest of the bound: the drift, the queue terms and the slashings count from that earlier state.
-No theorem shows when such a state exists, or bounds how far back it lies.
 `rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
 `slashed` bounds the two terms of the validators slashed at the state of the weight.
 The bounds above give it only from the slashings of the run and the keys slashed at `x`.
@@ -9997,6 +9991,10 @@ The inherited, rise and slashed bounds are asked where that run leaves an epoch,
 The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
 From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
 The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the bounds other than `slashed` (`RunWindowQueueBounds`).
+For each branch, `RunWindowChurnBounds.toRunWindowQueueBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives `inherited` as zero when every exit already assigned at `x` falls at or before `lo`, with at least two slots per epoch.
+The form with slashing counts accepts any common state as `x`, so the premise can hold at one earlier than the split, whose assigned exits all fall at or before `lo`.
+The price is in the rest of the bound: the drift, the queue terms and the slashings count from that earlier state, and the stake bounded is that of the earlier state.
+No theorem shows when such a state exists, or bounds how far back it lies.
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
@@ -10016,7 +10014,7 @@ Besides the conditions on genesis, the preset and the fork of `x`, four conditio
 - the split at the slot of `x`, and a header cached from that slot on by the first slot of each finalized epoch;
 - the stake floor of every step of both runs (the field `large`), back to genesis;
 - the guard of the window at `x`, and both finalized epochs at or before its end;
-- the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included.
+- the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included, which is zero when every exit already assigned at `x` falls at or before `lo`.
 
 The error keeps the slashed charge of the form with slashing counts, and so its looseness.
 
