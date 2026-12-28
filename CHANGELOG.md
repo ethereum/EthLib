@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `p256Verify_callData_eq_ok_valid_iff_verify_ecdsaScheme` (new, `Execution/Proofs/Evm/Precompiles/P256Verify/Security.lean`) relates P256VERIFY to the security game of P-256 ECDSA ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  A call on the digest of a message returns the word 1 exactly when it has enough gas and the verification of `Secp256r1.Security.ecdsaScheme` accepts the message.
+  The key's coordinates must also lie below `p`, and `r` and `s` below `n`.
+  It composes `p256Verify_callData_eq_ok_valid_iff` with `verify_eq_verify_ecdsaScheme`, in a file of its own so that the other proofs of the precompile do not import the oracle and probability stack.
+  No existing statement changes.
+
 - In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits and the requested slots, every entry but the last is a kept payload, and no kept payload lies between two consecutive entries ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
   `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no kept payload between two consecutive entries has the bid hash of the earlier one.
   `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (new, same file) gives the direction that passes without this hypothesis.

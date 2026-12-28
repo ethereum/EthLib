@@ -1102,7 +1102,11 @@ The precompile of EIP-7951 takes a digest, not a message, so the bound covers me
 With `H` the identity on digests, a forger with no signing query wins.
 It picks nonzero `a` and `b`, takes `t` from the conversion of `a g + b X`, and outputs `(t, t / b)` on the digest whose integer is `a t / b` mod `n`.
 Its advantage is close to 1, so the bound says nothing for that `H`; no theorem states this forger.
-The precompile's validity reduces to `Secp256r1.verify`, and `verify_eq_verify_ecdsaScheme` relates that to the game; no theorem composes the two.
+The precompile's validity reduces to `Secp256r1.verify`, and `verify_eq_verify_ecdsaScheme` relates that to the game.
+`p256Verify_callData_eq_ok_valid_iff_verify_ecdsaScheme` (`Execution/Proofs/Evm/Precompiles/P256Verify/Security.lean`) composes the two.
+A call on the digest of `H m` returns the word 1 exactly when it has at least 6900 gas and the game's verification accepts `(m, r, s)` under the key.
+The key's coordinates must also lie below `p`, and `r` and `s` below `n`.
+It takes `r`, `s` and the coordinates below `2^256`, as the words of the call data are.
 
 ### AES
 
@@ -17136,6 +17140,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`
 - `EthLib/Execution/Proofs/Blocks/`
+- `EthLib/Execution/Proofs/Evm/`
 - `EthLib/Execution/Proofs/Network/`
 - `EthLib/Execution/Proofs/State/`
 - `EthLib/Execution/Proofs/Trie/`

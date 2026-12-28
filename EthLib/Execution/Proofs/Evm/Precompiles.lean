@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Evm.Precompiles.Modexp
 public import EthLib.Execution.Proofs.Evm.Precompiles.Modexp.Table
 public import EthLib.Execution.Proofs.Evm.Precompiles.P256Verify
 public import EthLib.Execution.Proofs.Evm.Precompiles.P256Verify.Eip7951
+public import EthLib.Execution.Proofs.Evm.Precompiles.P256Verify.Security
 public import EthLib.Execution.Proofs.Evm.Precompiles.Ripemd160
 public import EthLib.Execution.Proofs.Evm.Precompiles.Sha256
 public import EthLib.Execution.Proofs.Evm.Precompiles.Ecrecover
