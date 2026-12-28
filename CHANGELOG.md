@@ -15,7 +15,7 @@ Not yet released.
   On a first installation it assumes that the default indicator does not hash like empty code.
   With enough gas the check tests the new key against the query's claims.
   With less gas it returns no result.
-  With less gas it halts.
+
 - In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions ([#7517](https://github.com/ethereum/EthLib/pull/7517)).
   For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
   `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes and the caller and the returned child together hold at least 700,100 execution gas.
