@@ -12,9 +12,7 @@ Not yet released.
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.
-  `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove that each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it unless it fails.
-- In Lean, every observed `processMessage` trace determines every `TLOAD` result and the final transient storage word across nested calls and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
-  `processMessage_transientStorage_replay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) proves that only a matching `TSTORE` updates the tracked word, a matching `TLOAD` reads it, and failed child frames restore the saved word on rollback.
+
 - In Lean, no honest validator is marked slashed in a counted state of an honest node of the fork choice model ([#7513](https://github.com/ethereum/EthLib/pull/7513)).
   `Execution.no_attesterSlashing_of_honest_onBlock` and `Execution.no_proposerSlashing_of_honest_onBlock` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HonestUnslashed.lean`) show that no new block an honest store accepts carries a slashing of an honest validator.
   `Execution.honestCountedStatesUnslashed` (new, same file) derives `HonestCountedStatesUnslashed` for every horizon.
