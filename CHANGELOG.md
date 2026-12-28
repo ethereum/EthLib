@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the call invariant of fast confirmation no longer assumes that early justified checkpoints read a call's balance source (part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+- In Lean, the call invariant of fast confirmation no longer assumes that early justified checkpoints read a call's balance source ([#7477](https://github.com/ethereum/EthLib/pull/7477), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
   `MemberObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) drops `EarlyJustifiedReadsSource`, so each theorem that takes `CallObligations` assumes less.
   A proof of it drops that part, and it no longer takes the argument `checkpoint`.
   The proof of `ConfirmedCalls.walkMembers_cover` now derives the read from the earlier calls of the caller.
