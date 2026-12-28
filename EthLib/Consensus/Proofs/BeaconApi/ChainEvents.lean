@@ -411,21 +411,13 @@ private theorem dependentRoot_atDependentSlot {state : BeaconState preset fork} 
   · rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ one, UInt64.toNat_one]
     omega
 
-/-- Within one fork, suppose a head event matches the root of a PTC duties answer.
+/-- Within one fork, let a head event match the root of PTC duties after the Gloas fork epoch.
 
-The requested epoch must be after the Gloas fork epoch.
+The store then finds that root from the duty block and from the head block.
 
-The preset must have one epoch of seed lookahead.
+For each slot of the epoch, the head state gives the PTC that the duty state gives.
 
-Where the duty state gives a slot of the epoch a PTC, the head state gives the same one.
-
-The anchor bound keeps the slot that the API reads at or after the anchor state.
-
-So the result applies only from the second epoch after that of the anchor state.
-
-With an anchor state from the Gloas fork epoch on, the epoch after the fork epoch is not covered.
-
-The alternative is a held block with a zero state root. -/
+The other case is a held block with a zero state root. -/
 theorem chainEvents_ptc_duties_of_matching_root {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {before after : Store preset fork} {genesisRoot dutyRoot : Root}
@@ -438,9 +430,9 @@ theorem chainEvents_ptc_duties_of_matching_root {config : Config} {checks : Sign
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The preset gives the store one epoch of lookahead.
     (lag : preset.MIN_SEED_LOOKAHEAD = 1)
-    -- The API uses that lag only after the Gloas fork epoch.
+    -- The API reads with a lag of one epoch only after the Gloas fork epoch.
     (postFork : config.GLOAS_FORK_EPOCH < epoch)
-    -- The anchor state is no later than the last slot before the previous epoch.
+    -- The anchor state is in an epoch before the one that precedes the requested epoch.
     (history : anchorState.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
     -- The store still holds the state of the block used for the duties.
     (held : after.blockStates[dutyRoot]? = some dutyHeld)
@@ -464,7 +456,7 @@ theorem chainEvents_ptc_duties_of_matching_root {config : Config} {checks : Sign
       after.getShufflingDependentRoot dutyRoot epoch = .ok dependent ∧
       after.getShufflingDependentRoot event.block epoch = .ok dependent ∧
       after.blockState event.block = .ok headState ∧
-      -- Each successful committee read in the duty state succeeds with the same result.
+      -- Each committee that the duty state gives a slot of the epoch, the head state gives too.
       ∀ slot committee, computeEpochAtSlot preset slot = epoch →
         getPtc config dutyState gloas slot = .ok committee →
         getPtc config headState gloas slot = .ok committee) ∨

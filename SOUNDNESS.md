@@ -8547,7 +8547,7 @@ The fork choice specification defines both in [`get_shuffling_dependent_root`](h
 `MIN_SEED_LOOKAHEAD` is one epoch in the [mainnet](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/mainnet/phase0.yaml#L36) and [minimal](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/presets/minimal/phase0.yaml#L36) presets.
 With that lookahead, the Beacon API gives the same root with the PTC duties of each epoch after `GLOAS_FORK_EPOCH`, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L10-L27) defines it.
 A validator client compares it to tell whether those duties still hold after another block.
-For the epoch of a head event the client compares the answer's root with `current_epoch_dependent_root`, and for the next epoch with `next_epoch_dependent_root`.
+For the epoch of a head event, the client compares the answer's root with `current_epoch_dependent_root`, and for the next epoch with `next_epoch_dependent_root` ([`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L12-L17)).
 When they match, `chainEvents_ptc_duties_of_matching_root` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) shows that the store finds the answer's root from both the block of the duties and the head block, or holds a block with a zero state root.
 In the first case, for each slot of the requested epoch, if the duty state gives a committee, the head state gives the same one.
 The theorem takes one beacon node's store, built by the handlers with a forward clock and one setting of the signature checks.
