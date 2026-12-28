@@ -13462,7 +13462,8 @@ The events of the fork choice are in `Consensus/BeaconApi/ChainEvents.lean` (#20
 An invalid payload can remove the old head block from the store.
 `chainEvents_reorg_of_removed` shows that the events then hold a reorganization, when they come with no error.
 `chainEvents` measures the depth of that reorganization from the old head to the common ancestor, along the blocks of the earlier store.
-`chainEvents_reorg_depth_le_of_finalized` proves that depth stays within the slot distance to a shared non-genesis finalized block.
+`chainEvents_reorg_depth_le_of_shared_ancestor` proves that depth stays within the slot distance to any held block that both heads descend from.
+`chainEvents_reorg_depth_le_of_finalized` applies it to a shared non-genesis finalized block, when each store has a viable leaf.
 `chainEvents_head` shows that a head event names the head of the later store and the fork of the epoch of its block, and `chainEvents_dependent_roots_duties` that its two dependent roots are those of the attester duties of its epoch and of the next one, read from the head state; the second needs the next epoch to fit in 64 bits.
 `computeEpochAtSlot_succ_lt` shows that it does for every slot when an epoch has at least two slots.
 The payload status and the version of a head event follow the fork of the head block, not that of the store, whose clock may be past it.
