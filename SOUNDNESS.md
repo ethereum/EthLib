@@ -6246,14 +6246,14 @@ So nothing justifies the comparison of those three fields at the anchor.
 A range answer carries only the four fields that a block fixes.
 So no theorem says that the rest of the served envelope, or its signature, is the one that the store holds.
 
-`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states which envelopes of a chain from Gloas pass the check.
+`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) states envelopes of a chain from Gloas that pass the check.
 The chain is built by the state transition, and each envelope passes its check on the state after its block.
-A strictly increasing selection passes when it fits the limits and the requested slots, every entry but the last is a payload of the chain, and no kept payload lies between two consecutive entries.
-`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (same file) shows that no other selection passes, under an assumption.
+A payload is kept when the next block builds on it, the rule of the source.
+A strictly increasing selection passes when it fits the limits and the requested slots, every entry but the last is kept, and no kept payload lies between two consecutive entries.
+`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (same file) shows that no other strictly increasing selection passes, under an assumption.
 No kept payload between two consecutive entries may have the bid hash of the earlier entry.
 EthLib does not derive this from the hash of an execution block, so the theorem assumes it.
-It also asks that the latest block hash of the first state differ from the block hash of its bid, as in every state after a block.
-Under these hypotheses, the check rejects a skipped payload that is not the last entry.
+Under this assumption, the check rejects a skipped payload that is not the last entry.
 It accepts a skipped payload as the last entry, and an answer that leaves out kept payloads before its first entry or after its last.
 
 ### Backfilling payload envelopes below the anchor
