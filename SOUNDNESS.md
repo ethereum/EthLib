@@ -86,13 +86,13 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1509 | 102 |
-| altair | 1529 | 104 |
-| bellatrix | 1538 | 104 |
-| shapella | 1549 | 104 |
-| dencun | 1561 | 104 |
-| pectra | 1588 | 104 |
-| fusaka | 1597 | 104 |
+| phase0 | 1508 | 101 |
+| altair | 1528 | 103 |
+| bellatrix | 1537 | 103 |
+| shapella | 1548 | 103 |
+| dencun | 1560 | 103 |
+| pectra | 1587 | 103 |
+| fusaka | 1596 | 103 |
 | glamsterdam | 1708 | 113 |
 <!-- end generated -->
 
@@ -8879,6 +8879,14 @@ They read the committee, its members and the signatures in the voted block's sta
 After the clock and target checks, they also reject an index that is not below the count of that state, a check that consensus-specs does not have.
 That check can fail only when the two states give different counts for the target epoch.
 The subnet is checked only against the head state's count, as consensus-specs does, so when the voted block's state gives another count, its committee may map to another subnet.
+
+From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/e75c6b02bfc5502a7319a587a47bbe0904556f26/specs/gloas/p2p-interface.md#execution_payload_bid) specifies.
+It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
+A valid envelope on its own topic does not count, and the seen keys keep no payload.
+Two verified payloads may share a block hash, and consensus-specs then reads the last that the store took.
+EthLib's store keeps no such order, so it reads the one with the greatest block root.
+The block hash commits to the gas limit, so the two choices differ only when Keccak-256 collides.
+`Store.verifiedPayloadGasLimit_eq_some_iff` and `Store.verifiedPayloadGasLimit_eq_none_iff` (`Consensus/Proofs/Gossip/PayloadGasLimits.lean`) state what the lookup finds.
 
 `isValidIndexedAttestation_of_computeOnChainAggregate` (`Consensus/Proofs/OnChainAggregate.lean`) shows that, from Electra, the on-chain aggregate of network aggregates passes `isValidIndexedAttestation` with the BLS checks at a state when each of them passes it at that state.
 Every check reads that one state: the shuffle of the epoch of the slot, the committees at the slot, the keys of the registry and the domain of the target epoch.

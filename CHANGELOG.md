@@ -8344,6 +8344,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Gloas, the bid topic finds the parent payload of a bid in the fork choice store ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN)).
+  `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, with "bid's parent block hash is not a verified execution payload".
+  It reads the gas limit of the parent from that payload, through `Store.verifiedPayloadGasLimit` (new, same file).
+  A valid envelope on its topic no longer makes its payload known to the bid topic.
+  `Seen` loses the field `executionPayloadGasLimits`, `Seen.recordExecutionPayloadEnvelope` keeps only the block root and the builder, and `Seen.executionPayloadGasLimitFor` is removed: read `Store.verifiedPayloadGasLimit` instead.
+  `Seen.executionPayloadGasLimitFor_eq_some_iff` is removed; `Store.verifiedPayloadGasLimit_eq_some_iff` (new, `Consensus/Proofs/Gossip/PayloadGasLimits.lean`) states that the lookup gives the limit of the last payload with the hash, in order of block root.
+  `Store.verifiedPayloadGasLimit_eq_none_iff` and `Store.exists_of_verifiedPayloadGasLimit_eq_some` (new, same file) state when it finds none, and that a found limit is that of a kept payload.
+  `validateExecutionPayloadBid_eq`, `_eq_accept` and `_ignored` (`Consensus/Proofs/Gossip/Bid.lean`) take the premise `payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash = some parentGasLimit` in place of the one on `seen`.
+
 - In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
   For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
   Migration: pass `fun validator member _ => capped validator member` for a bound over the whole registry, with one more `_` for `ProposersDrawEnd.of_atCap`.

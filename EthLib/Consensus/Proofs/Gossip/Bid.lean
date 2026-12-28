@@ -375,7 +375,7 @@ private theorem steps_of_validateExecutionPayloadBid
   | some _ =>
   simp only [preferred] at valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
-  cases payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash with
+  cases payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash with
   | none => simp [payload, pure, Except.pure] at valid
   | some _ =>
   simp only [payload] at valid
@@ -534,8 +534,8 @@ theorem validateExecutionPayloadBid_eq
     -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
-    (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
+    -- The store's verified payload with the parent block hash has the gas limit `parentGasLimit`.
+    (payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash =
       some parentGasLimit)
     -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
@@ -642,8 +642,8 @@ theorem validateExecutionPayloadBid_eq_accept
     -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
-    (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
+    -- The store's verified payload with the parent block hash has the gas limit `parentGasLimit`.
+    (payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash =
       some parentGasLimit)
     -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
@@ -733,8 +733,8 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
     -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
-    (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
+    -- The store's verified payload with the parent block hash has the gas limit `parentGasLimit`.
+    (payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash =
       some parentGasLimit)
     -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit

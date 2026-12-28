@@ -69,10 +69,6 @@ structure Seen where
   proposerPreferences : List ((Slot × Root) × ProposerPreferences) := []
   /-- From Gloas: the block root and the builder of each valid envelope. -/
   executionPayloadEnvelopes : List (Root × BuilderIndex) := []
-  /-- From Gloas: the gas limit of the payload of each valid envelope, by the hash of the payload.
-
-  Gossip validation reads nothing else of these payloads. -/
-  executionPayloadGasLimits : List (Hash32 × UInt64) := []
   /-- From Gloas: the slot and the committee member of each valid payload vote. -/
   payloadAttestationValidators : List (Slot × ValidatorIndex) := []
   /-- From Gloas: the slot, the parent payload, the parent block and the builder of each valid bid.

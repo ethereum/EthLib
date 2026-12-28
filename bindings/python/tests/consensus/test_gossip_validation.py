@@ -815,3 +815,42 @@ def test_block_topic_at_fulu_boundary(epoch: int, outcome: tuple[str, str | None
         messages=[(first["current_time_ms"], 0, block)],
         **_disabled_from(_FULU_BLOCK, epoch, verify=False),
     ) == [outcome]
+
+
+def test_bid_parent_payload_comes_from_the_store() -> None:
+    # The vendored valid case, with the payload of the head block left out of the store.
+    # Its envelope still passes on its topic, but a valid envelope no longer marks its payload.
+    # Only a payload that the store has verified counts, as consensus-specs PR 6103 specifies.
+    case = (
+        FILES
+        / "minimal"
+        / "gloas"
+        / "networking"
+        / "gossip_execution_payload_bid"
+        / "pyspec_tests"
+        / "gossip_execution_payload_bid__valid"
+    )
+    meta = gossip_meta(case)
+    head = meta["blocks"][-1]
+    assert "payload" in head
+    meta["blocks"][-1] = {"block": head["block"]}
+    messages = [
+        (
+            message.get("current_time_ms", 0),
+            message.get("subnet_id", 0),
+            read(case, message["message"]),
+            MESSAGE_TOPICS.get(message["message"].rsplit("_0x", 1)[0], ""),
+        )
+        for message in meta["messages"]
+    ]
+    assert consensus.gossip_validation(
+        name="minimal",
+        fork=FORKS["gloas"],
+        topic=meta["topic"],
+        messages=messages,
+        **case_store("minimal", "gloas", case, meta),
+    ) == [
+        ("valid", None),
+        ("valid", None),
+        ("ignore", "bid's parent block hash is not a verified execution payload"),
+    ]

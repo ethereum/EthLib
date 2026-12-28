@@ -147,17 +147,13 @@ def validateExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks
     (verifyExecutionPayloadEnvelopeSignature config checks state gloas signed).mapError .transition
   return rejectUnless valid "invalid envelope signature"
 
-/-- The keys after a valid envelope: its block root and its builder.
-
-The gas limit of its payload is kept too, by the hash of the payload. -/
+/-- The keys after a valid envelope: its block root and its builder. -/
 def Seen.recordExecutionPayloadEnvelope (seen : Seen)
     (signed : SignedExecutionPayloadEnvelope preset fork) : Seen :=
   let envelope := signed.message
   { seen with
     executionPayloadEnvelopes :=
-      (envelope.beaconBlockRoot, envelope.builderIndex) :: seen.executionPayloadEnvelopes
-    executionPayloadGasLimits :=
-      (envelope.payload.blockHash, envelope.payload.gasLimit) :: seen.executionPayloadGasLimits }
+      (envelope.beaconBlockRoot, envelope.builderIndex) :: seen.executionPayloadEnvelopes }
 
 /-! ## Votes on payloads -/
 
