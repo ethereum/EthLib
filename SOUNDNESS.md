@@ -3208,6 +3208,12 @@ A step that sends a message keeps it once the frame that ends the message has th
 `processMessage_sameOutside_of_error` proves that a call that ends with an error reads as the state it is sent from at every address, at every fork.
 That covers the account, the storage and the transient storage, and `getStorage_processMessage_of_error` states it for one storage word.
 
+`transientReplay` (`Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one transient slot from the trace of a run.
+TSTORE writes the word, and a message that fails puts back the word it started from (EIP-1153).
+`processMessage_transientStorage_replay` proves that each step of a call starts from that word, so each TLOAD of the slot pushes it.
+It also proves that the call ends with that word, or with the starting word if the call fails.
+`processCreateMessage_transientStorage_replay` proves the same for a creation.
+
 From Cancun, `deletesCreated_processMessage` (`Execution/Proofs/Evm/Call/ToDelete.lean`) proves that a call marks for deletion only accounts already marked or created in the transaction.
 From Paris, `touchedAccounts_processMessage` (`Execution/Proofs/Evm/Call/Touched.lean`) proves that a call touches no account beyond those of its substate.
 `sameOutside_deleteAccounts` (`Execution/Proofs/Transactions/Deletion.lean`) proves that the deletions at the end of a transaction change only its accounts to delete and its touched accounts.
