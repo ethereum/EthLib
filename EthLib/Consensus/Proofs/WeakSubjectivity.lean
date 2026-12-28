@@ -700,6 +700,56 @@ theorem computeWeakSubjectivityPeriodElectra_le_mainnet
   Nat.le_trans (computeWeakSubjectivityPeriodElectra_le (by decide) (by decide) (by decide) h)
     (by decide)
 
+/-- In Electra and Fulu, the period is at least the delay plus `Q / 20` epochs from `Q m` balance.
+
+From that total the churn is at most the total over the quotient `Q`, not its floor `m`. -/
+theorem le_computeWeakSubjectivityPeriodElectra
+    -- A configuration, a state, its total active balance and a period.
+    {config : Config} {state : BeaconState preset fork} {total : Gwei} {period : Epoch}
+    -- The total active balance of `state` is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total active balance is at least the quotient `Q` times the churn floor `m`.
+    (large : config.CHURN_LIMIT_QUOTIENT.toNat * config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤
+      total.toNat)
+    -- The rule of Electra gives the period `period` for `state`.
+    (periodOk : computeWeakSubjectivityPeriodElectra config state = .ok period) :
+    -- The period is at least the delay plus `Q / 20` epochs.
+    config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat + config.CHURN_LIMIT_QUOTIENT.toNat / 20 ≤
+      period.toNat := by
+  obtain ⟨_, churn, totalPeriod, churnOk, hperiod⟩ :=
+    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp periodOk
+  cases totalOk.symm.trans totalPeriod
+  obtain ⟨_, totalChurn, -, churnValue⟩ := getBalanceChurnLimit_ok_iff.mp churnOk
+  cases totalOk.symm.trans totalChurn
+  obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
+  simp only [toNat_roundToIncrement churnValue, UInt64.toNat_max, UInt64.toNat_div] at hpos hvalue
+  rw [hvalue]
+  refine Nat.add_le_add_left ?_ _
+  generalize config.CHURN_LIMIT_QUOTIENT.toNat = Q at *
+  generalize config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = m at *
+  generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat = i at *
+  generalize total.toNat = t at *
+  -- A zero quotient gives no epochs to bound.
+  rcases Nat.eq_zero_or_pos Q with rfl | hQ
+  · exact Nat.zero_le _
+  -- The churn `c` is at most the share `t / Q`, which reaches the floor.
+  --
+  -- Rounding only lowers it.
+  have hfloor : m ≤ t / Q := (Nat.le_div_iff_mul_le hQ).mpr (by rw [Nat.mul_comm]; exact large)
+  rw [Nat.max_eq_right hfloor] at hpos ⊢
+  generalize hc : t / Q - t / Q % i = c at hpos ⊢
+  have hcShare : c ≤ t / Q := hc ▸ Nat.sub_le _ _
+  -- So `(Q / 20) (200 c) ≤ 10 Q c ≤ 10 Q (t / Q) ≤ 10 t`.
+  apply (Nat.le_div_iff_mul_le (by omega)).mpr
+  have hQ20 : Q / 20 * 20 ≤ Q := Nat.div_mul_le_self Q 20
+  have hQt : Q * (t / Q) ≤ t := Nat.mul_div_le t Q
+  have hQc : Q * c ≤ Q * (t / Q) := Nat.mul_le_mul_left Q hcShare
+  have hmul : Q / 20 * 20 * c ≤ Q * c := Nat.mul_le_mul_right c hQ20
+  have hsplit : Q / 20 * (200 * c) = 10 * (Q / 20 * 20 * c) := by
+    generalize Q / 20 = k
+    rw [show 200 * c = 10 * (20 * c) by omega, Nat.mul_left_comm, ← Nat.mul_assoc k 20 c]
+  omega
+
 /-- In Electra and Fulu, on mainnet, the period is at least 3532 epochs from `2^23` ether.
 
 From `2^23` ether the churn is the total over `2^16`, rounded down, not its floor of 128 ether.
@@ -724,26 +774,9 @@ theorem le_computeWeakSubjectivityPeriodElectra_mainnet
     (periodOk : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
     -- The period is at least 3532 epochs.
     3532 ≤ period.toNat := by
-  obtain ⟨_, churn, totalPeriod, churnOk, hperiod⟩ :=
-    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp periodOk
-  cases totalOk.symm.trans totalPeriod
-  obtain ⟨_, totalChurn, -, churnValue⟩ := getBalanceChurnLimit_ok_iff.mp churnOk
-  cases totalOk.symm.trans totalChurn
-  obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
-  simp only [toNat_roundToIncrement churnValue, UInt64.toNat_max, UInt64.toNat_div] at hpos hvalue
-  have hdelay : Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 256 := by decide
-  have hi : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
-  have hQ : Config.mainnet.CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
-  have hm : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = 128000000000 := by decide
-  simp only [hdelay, hi, hQ, hm] at hpos hvalue
-  rw [hvalue]
-  generalize total.toNat = t at *
-  -- From `2^23` ether the share `t / 2^16` reaches the floor, and rounding only lowers it.
-  have hmax : max 128000000000 (t / 65536) = t / 65536 := Nat.max_eq_right (by omega)
-  rw [hmax] at hpos ⊢
-  generalize hc : t / 65536 - t / 65536 % 1000000000 = c at hpos ⊢
-  have hdiv : 3276 ≤ 10 * t / (200 * c) := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  omega
+  -- On mainnet `Q m` is `2^16 · 128` ether, which is `2^23` ether, and `256 + 2^16 / 20 = 3532`.
+  exact Nat.le_trans (by decide) (le_computeWeakSubjectivityPeriodElectra
+    (config := Config.mainnet) totalOk (Nat.le_trans (by decide) large) periodOk)
 
 /-- From Gloas: the three churns follow from the total active balance, and bound it above. -/
 private theorem gloasWeightedChurn_bounds
@@ -928,6 +961,120 @@ theorem computeWeakSubjectivityPeriodGloas_le_mainnet
   generalize churn.toNat = w at hpos hch ⊢
   have hdiv : 10 * t / (200 * w) < 1403 := (Nat.div_lt_iff_lt_mul (by omega)).mpr (by omega)
   omega
+
+/-- From Gloas, the period is at least the delay plus `10 Qe Qc / (200 (Qe + Qc))` epochs.
+
+This holds from `Qe m` balance, where the exit churn is at most the total over `Qe`, not its floor.
+
+The weighted churn is then at most the exit churn plus the consolidation churn. -/
+theorem le_computeWeakSubjectivityPeriodGloas
+    -- A configuration, a state, its total active balance and a period.
+    {config : Config} {state : BeaconState preset fork} {total : Gwei} {period : Epoch}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The total active balance of `state` is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total active balance is at least the exit quotient `Qe` times the churn floor `m`.
+    (large : config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat *
+      config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ total.toNat)
+    -- The rule of Gloas gives the period `period` for `state`.
+    (periodOk : computeWeakSubjectivityPeriodGloas config state = .ok period) :
+    -- The period is at least the delay plus `10 Qe Qc / (200 (Qe + Qc))` epochs.
+    config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat +
+        10 * config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat *
+            config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat /
+          (200 * (config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat +
+            config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat)) ≤
+      period.toNat := by
+  obtain ⟨_, churn, totalPeriod, churnOk, hperiod⟩ :=
+    computeWeakSubjectivityPeriodGloas_eq_ok_iff.mp periodOk
+  cases totalOk.symm.trans totalPeriod
+  obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
+  obtain ⟨exit, act, cons, hex, hac, hco, -, -, hch⟩ := gloasWeightedChurn_eq_ok_iff.mp churnOk
+  simp only [getActivationChurnLimit, hex, bind, Except.bind, pure, Except.pure,
+    Except.ok.injEq] at hac
+  obtain ⟨_, totalExit, hQe0, hex⟩ := getExitChurnLimit_ok_iff.mp hex
+  cases totalOk.symm.trans totalExit
+  obtain ⟨_, totalCons, hQc0, hco⟩ := (getConsolidationChurnLimit_ok_iff_of_gloas gloas).mp hco
+  cases totalOk.symm.trans totalCons
+  subst hac
+  have hQe : 0 < config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat :=
+    Nat.pos_of_ne_zero fun zero => hQe0 (UInt64.toNat_inj.mp (by simpa using zero))
+  have hQc : 0 < config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat :=
+    Nat.pos_of_ne_zero fun zero => hQc0 (UInt64.toNat_inj.mp (by simpa using zero))
+  rw [UInt64.toNat_min, toNat_roundToIncrement hex, toNat_roundToIncrement hco, UInt64.toNat_max,
+    UInt64.toNat_div, UInt64.toNat_div] at hch
+  rw [hvalue]
+  refine Nat.add_le_add_left ?_ _
+  generalize config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat = Qe at *
+  generalize config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat = Qc at *
+  generalize config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = m at *
+  generalize config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat = M at *
+  generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat = i at *
+  generalize total.toNat = t at *
+  generalize churn.toNat = w at *
+  -- The exit share `t / Qe` reaches the floor `m`, and rounding only lowers each churn.
+  have hfloor : m ≤ t / Qe := (Nat.le_div_iff_mul_le hQe).mpr (by rw [Nat.mul_comm]; exact large)
+  rw [Nat.max_eq_right hfloor] at hch
+  generalize he : t / Qe - t / Qe % i = e at hch
+  generalize hc : t / Qc - t / Qc % i = c at hch
+  have heShare : e ≤ t / Qe := he ▸ Nat.sub_le _ _
+  have hcShare : c ≤ t / Qc := hc ▸ Nat.sub_le _ _
+  -- Two thirds of `e` and a third of at most `e` add up to at most `e`.
+  have hw : w ≤ e + c := by
+    have : min M e ≤ e := Nat.min_le_right M e
+    have : min M e / 3 ≤ e / 3 := Nat.div_le_div_right this
+    omega
+  -- So `Qe Qc w ≤ Qc Qe (t / Qe) + Qe Qc (t / Qc) ≤ (Qe + Qc) t`.
+  have heT : Qe * e ≤ t := Nat.le_trans (Nat.mul_le_mul_left Qe heShare) (Nat.mul_div_le t Qe)
+  have hcT : Qc * c ≤ t := Nat.le_trans (Nat.mul_le_mul_left Qc hcShare) (Nat.mul_div_le t Qc)
+  have hwT : Qe * Qc * w ≤ (Qe + Qc) * t := by
+    have h1 : Qe * Qc * w ≤ Qe * Qc * (e + c) := Nat.mul_le_mul_left _ hw
+    have h2 : Qe * Qc * (e + c) = Qc * (Qe * e) + Qe * (Qc * c) := by
+      rw [Nat.mul_add, Nat.mul_comm Qe Qc, Nat.mul_assoc Qc Qe e, Nat.mul_comm Qc Qe,
+        Nat.mul_assoc Qe Qc c]
+    have h3 : Qc * (Qe * e) + Qe * (Qc * c) ≤ Qc * t + Qe * t :=
+      Nat.add_le_add (Nat.mul_le_mul_left Qc heT) (Nat.mul_le_mul_left Qe hcT)
+    rw [Nat.add_mul]
+    omega
+  -- Write `L` for the bound; then `L (200 w) (Qe + Qc) ≤ 10 Qe Qc w ≤ 10 (Qe + Qc) t`.
+  apply (Nat.le_div_iff_mul_le (by omega)).mpr
+  generalize hL : 10 * Qe * Qc / (200 * (Qe + Qc)) = L
+  have hLle : L * (200 * (Qe + Qc)) ≤ 10 * Qe * Qc := hL ▸ Nat.div_mul_le_self _ _
+  have hstep : L * (200 * w) * (Qe + Qc) ≤ 10 * t * (Qe + Qc) := by
+    calc L * (200 * w) * (Qe + Qc) = L * (200 * (Qe + Qc)) * w := by
+          rw [Nat.mul_assoc, Nat.mul_assoc, Nat.mul_assoc, Nat.mul_assoc, Nat.mul_comm w]
+      _ ≤ 10 * Qe * Qc * w := Nat.mul_le_mul_right w hLle
+      _ = 10 * (Qe * Qc * w) := by rw [Nat.mul_assoc, Nat.mul_assoc, Nat.mul_assoc]
+      _ ≤ 10 * ((Qe + Qc) * t) := Nat.mul_le_mul_left 10 hwT
+      _ = 10 * t * (Qe + Qc) := by rw [Nat.mul_comm (Qe + Qc), Nat.mul_assoc]
+  exact Nat.le_of_mul_le_mul_right hstep (by omega)
+
+/-- From Gloas, on mainnet, the period is at least 1348 epochs from `2^22` ether.
+
+From `2^22` ether the exit churn is the total over `2^15`, rounded down, not its floor of 128 ether.
+
+The consolidation churn is the total over `2^16`, so `10 Qe Qc / (200 (Qe + Qc))` is 1092.
+
+The Gloas beacon chain specification sets the quotients, §Configs, Validator cycle.
+
+The Phase 0 weak subjectivity guide sets the decay at 10, §Configs. -/
+theorem le_computeWeakSubjectivityPeriodGloas_mainnet
+    -- A mainnet state from Gloas, its total active balance and a period.
+    {state : BeaconState Preset.mainnet fork} {total : Gwei} {period : Epoch}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The total active balance of `state` is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total active balance is at least `2^22` ether.
+    (large : 2 ^ 22 * 10 ^ 9 ≤ total.toNat)
+    -- The rule of Gloas gives the period `period` for `state`.
+    (periodOk : computeWeakSubjectivityPeriodGloas Config.mainnet state = .ok period) :
+    -- The period is at least 1348 epochs.
+    1348 ≤ period.toNat :=
+  -- On mainnet `Qe m` is `2^15 · 128` ether, which is `2^22` ether, and `256 + 1092 = 1348`.
+  Nat.le_trans (by decide +kernel) (le_computeWeakSubjectivityPeriodGloas
+    (config := Config.mainnet) gloas totalOk (Nat.le_trans (by decide) large) periodOk)
 
 /-! ## The staleness check -/
 
