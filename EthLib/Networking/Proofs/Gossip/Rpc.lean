@@ -1,11 +1,11 @@
 module
 
 public import EthLib.Base.Proofs.MapM
-public import EthLib.Networking.Gossip.Payload
 public import EthLib.Networking.Gossip.Rpc
 public import EthLib.Networking.Proofs.Encoding.Protobuf
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Networking.Proofs.Gossip.Payload
+import Batteries.Data.UInt
 
 /-!
 # Proofs: the gossip RPC
@@ -467,7 +467,12 @@ theorem _root_.EthLib.Networking.Gossip.RpcError.code_injective
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective RpcError.code
 
-/-! ## Topic room of a single published message -/
+/-! ## Topic room of a single published message
+
+The 1024 bytes of §Maximum message sizes of the Phase 0 networking specification pay the framing.
+
+With a payload at the cap, 13 go to three keys and length varints of 4, 4 and 2 bytes: 1011 remain.
+-/
 
 /-- Encoded byte length of a 64-bit varint. -/
 private def varintLen (n : Nat) : Nat :=
@@ -547,46 +552,46 @@ private theorem size_encode_publish_singleton (data : ByteArray) (topic : String
     = _
   rw [List.append_nil, length_encodeRecord_two_or_four 2 _ (.inl rfl), msg]
 
-/-- The natural value of `max` of two 64-bit words is the `max` of their natural values. -/
-private theorem toNat_max_uint64 (a b : UInt64) : (max a b).toNat = max a.toNat b.toNat := by
-  show (if a ≤ b then b else a).toNat = max a.toNat b.toNat
-  by_cases h : a ≤ b
-  · simp only [h, ↓reduceIte]
-    have hNat : a.toNat ≤ b.toNat := h
-    omega
-  · simp only [h, ↓reduceIte]
-    have hNat : ¬ a.toNat ≤ b.toNat := h
-    omega
+/-- Within the largest Snappy block: the compressed cap `32 + n + n / 6`, and the RPC limit.
 
-/-- An accepted payload published alone with a topic of at most 1011 UTF-8 bytes decodes whole. -/
-theorem decodeRpc_encode_publish_of_decodePayload {maxPayloadSize typeBound : UInt64}
-    {data payload : ByteArray} {topic : String}
-    -- The payload cap keeps the RPC framing varints within 4 bytes (covers mainnet 10 MiB).
+The limit is the cap plus 1024, and at least 1 MiB. -/
+private theorem maxMessageSize_eq_of_maxCompressedLen {maxPayloadSize bound : UInt64}
+    (smallCap : maxPayloadSize.toNat ≤ 2 ^ 32 - 1)
+    (hBound : maxCompressedLen maxPayloadSize = .ok bound) :
+    bound.toNat = 32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 ∧
+      ∃ limit, maxMessageSize maxPayloadSize = .ok limit ∧
+        limit.toNat = max (bound.toNat + 1024) 1048576 := by
+  have snappyCap : maxPayloadSize.toNat ≤ EthLib.Networking.Snappy.maxUncompressedLength := by
+    unfold EthLib.Networking.Snappy.maxUncompressedLength
+    omega
+  have hComp := EthLib.Networking.Proofs.Gossip.Payload.maxCompressedLen_maxPayloadSize snappyCap
+  have boundEq : UInt64.ofNat (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6) = bound :=
+    Except.ok.inj (hComp.symm.trans hBound)
+  have boundNat : bound.toNat = 32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 := by
+    rw [← boundEq, UInt64.toNat_ofNat_of_lt' (by show _ < 18446744073709551616; omega)]
+  refine ⟨boundNat, _, EthLib.Networking.Proofs.Gossip.Payload.maxMessageSize_eq snappyCap, ?_⟩
+  rw [UInt64.toNat_max, UInt64.toNat_ofNat_of_lt' (by show _ < 18446744073709551616; omega),
+    boundNat]
+  rfl
+
+/-- A payload within the compressed cap, sent alone with a topic of at most 1011 bytes, decodes. -/
+theorem decodeRpc_encode_publish_of_le_maxCompressedLen {maxPayloadSize bound : UInt64}
+    {data : ByteArray} {topic : String}
+    -- The framing varints stay within 4 bytes; mainnet `MAX_PAYLOAD_SIZE` (10 MiB) is below.
     (capBound : maxPayloadSize.toNat ≤ 2 ^ 27)
-    -- The payload check accepts `data`.
-    (accepted : decodePayload maxPayloadSize typeBound data = .ok payload)
-    -- The topic fits in the 1011-byte room left by the 1024-byte RPC headroom.
+    -- `bound` is the compressed length cap for `maxPayloadSize`.
+    (hBound : maxCompressedLen maxPayloadSize = .ok bound)
+    -- The payload is within the compressed cap.
+    (withinCap : data.size ≤ bound.toNat)
+    -- The topic fits in the 1011 bytes that the 1024-byte allowance leaves.
     (topicFit : topic.toUTF8.size ≤ 1011) :
     -- The encoded single-message RPC decodes back to the same RPC.
     decodeRpc maxPayloadSize ({ publish := [{ data := data, topic := topic }] } : Rpc).encode =
       .ok { publish := [{ data := data, topic := topic }] } := by
-  have smallCap : maxPayloadSize.toNat ≤ EthLib.Networking.Snappy.maxUncompressedLength := by
-    unfold EthLib.Networking.Snappy.maxUncompressedLength
-    omega
-  obtain ⟨limit, hLimit, hRoom⟩ :=
-    EthLib.Networking.Proofs.Gossip.Payload.size_add_le_maxMessageSize_of_decodePayload
-      smallCap accepted
-  have hLimitEq := EthLib.Networking.Proofs.Gossip.Payload.maxMessageSize_eq smallCap
-  have limitEq : max (UInt64.ofNat (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 + 1024))
-      1048576 = limit := Except.ok.inj (hLimitEq.symm.trans hLimit)
-  have limitNat : limit.toNat =
-      max (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 + 1024) 1048576 := by
-    rw [← limitEq, toNat_max_uint64]
-    rw [UInt64.toNat_ofNat_of_lt' (by show _ < 18446744073709551616; omega)]
-    rfl
+  obtain ⟨boundNat, limit, hLimit, limitNat⟩ :=
+    maxMessageSize_eq_of_maxCompressedLen (by omega) hBound
   refine decodeRpc_encode _ hLimit ?_
   rw [size_encode_publish_singleton, limitNat]
-  rw [limitNat] at hRoom
   have vData := varintLen_le (n := data.size) (k := 3)
     (by show data.size < 268435456; omega) (by omega)
   have vTopic := varintLen_le (n := topic.toUTF8.size) (k := 1)
@@ -596,17 +601,17 @@ theorem decodeRpc_encode_publish_of_decodePayload {maxPayloadSize typeBound : UI
     (k := 3) (by show _ < 268435456; omega) (by omega)
   omega
 
-/-- At the compressed payload bound, a topic of 1012 UTF-8 bytes or more exceeds the RPC limit. -/
+/-- A payload at or above the compressed cap, with a topic of 1012 bytes or more, is too long. -/
 theorem decodeRpc_encode_publish_tooLong_of_maxCompressedLen {maxPayloadSize bound : UInt64}
     {data : ByteArray} {topic : String}
     -- The payload cap is within the largest Snappy block.
     (smallCap : maxPayloadSize.toNat ≤ 2 ^ 32 - 1)
     -- `bound` is the compressed length cap for `maxPayloadSize`.
     (hBound : maxCompressedLen maxPayloadSize = .ok bound)
-    -- The compressed cap requires at least a 4-byte varint (covers mainnet 10 MiB).
+    -- The cap takes a 4-byte varint; it is 12233418 for mainnet `MAX_PAYLOAD_SIZE` (10 MiB).
     (largeBound : 2 ^ 21 ≤ bound.toNat)
-    -- The payload sits at the compressed cap.
-    (atCap : data.size = bound.toNat)
+    -- The payload is at least the compressed cap.
+    (atCap : bound.toNat ≤ data.size)
     -- The topic exceeds the 1011-byte room.
     (topicLong : 1012 ≤ topic.toUTF8.size) :
     -- The RPC reader rejects the encoding as too long.
@@ -614,39 +619,27 @@ theorem decodeRpc_encode_publish_tooLong_of_maxCompressedLen {maxPayloadSize bou
       .error (.tooLong
         (({ publish := [{ data := data, topic := topic }] } : Rpc)).encode.size
         (bound.toNat + 1024)) := by
-  have smallSnappy : maxPayloadSize.toNat ≤ EthLib.Networking.Snappy.maxUncompressedLength := by
-    unfold EthLib.Networking.Snappy.maxUncompressedLength
-    omega
-  have hComp := EthLib.Networking.Proofs.Gossip.Payload.maxCompressedLen_maxPayloadSize smallSnappy
-  have boundEq : UInt64.ofNat (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6) = bound :=
-    Except.ok.inj (hComp.symm.trans hBound)
-  have boundNat : bound.toNat = 32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 := by
-    rw [← boundEq, UInt64.toNat_ofNat_of_lt' (by show _ < 18446744073709551616; omega)]
-  have hLimitEq := EthLib.Networking.Proofs.Gossip.Payload.maxMessageSize_eq smallSnappy
-  let limit :=
-    max (UInt64.ofNat (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 + 1024)) 1048576
-  have limitNat : limit.toNat = bound.toNat + 1024 := by
-    dsimp only [limit]
-    rw [toNat_max_uint64, UInt64.toNat_ofNat_of_lt' (by show _ < 18446744073709551616; omega)]
-    rw [boundNat] at largeBound ⊢
-    change max (32 + maxPayloadSize.toNat + maxPayloadSize.toNat / 6 + 1024) 1048576 = _
-    omega
-  rw [← limitNat]
-  refine decodeRpc_tooLong hLimitEq ?_
-  rw [size_encode_publish_singleton, limitNat, atCap]
-  have vData := varintLen_ge (n := bound.toNat) (k := 3)
-    (by show 2097152 ≤ bound.toNat; omega) (by omega)
-  by_cases topic64 : topic.toUTF8.size < 2 ^ 64
-  · have vTopic := varintLen_ge (n := topic.toUTF8.size) (k := 1)
-      (by show 128 ≤ topic.toUTF8.size; omega) topic64
-    by_cases msg64 :
-        2 + varintLen bound.toNat + bound.toNat +
-          varintLen topic.toUTF8.size + topic.toUTF8.size < 2 ^ 64
-    · have vMsg := varintLen_ge
-        (n := 2 + varintLen bound.toNat + bound.toNat +
-          varintLen topic.toUTF8.size + topic.toUTF8.size) (k := 3)
-        (by show 2097152 ≤ _; omega) msg64
-      omega
+  obtain ⟨boundNat, limit, hLimit, limitNat⟩ :=
+    maxMessageSize_eq_of_maxCompressedLen smallCap hBound
+  have limitEq : limit.toNat = bound.toNat + 1024 := by omega
+  rw [← limitEq]
+  refine decodeRpc_tooLong hLimit ?_
+  rw [size_encode_publish_singleton, limitEq]
+  by_cases data64 : data.size < 2 ^ 64
+  · have vData := varintLen_ge (n := data.size) (k := 3)
+      (by show 2097152 ≤ data.size; omega) data64
+    by_cases topic64 : topic.toUTF8.size < 2 ^ 64
+    · have vTopic := varintLen_ge (n := topic.toUTF8.size) (k := 1)
+        (by show 128 ≤ topic.toUTF8.size; omega) topic64
+      by_cases msg64 :
+          2 + varintLen data.size + data.size +
+            varintLen topic.toUTF8.size + topic.toUTF8.size < 2 ^ 64
+      · have vMsg := varintLen_ge
+          (n := 2 + varintLen data.size + data.size +
+            varintLen topic.toUTF8.size + topic.toUTF8.size) (k := 3)
+          (by show 2097152 ≤ _; omega) msg64
+        omega
+      · omega
     · omega
   · omega
 

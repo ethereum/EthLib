@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a single published gossip message leaves exactly 1011 UTF-8 bytes for its topic under the 1024-byte RPC headroom (`Networking/Proofs/Gossip/Rpc.lean`) ([#7487](https://github.com/ethereum/EthLib/pull/7487)).
-  `decodeRpc_encode_publish_of_decodePayload` (new) shows any accepted payload with a topic of at most 1011 bytes decodes whole for caps up to `2^27` bytes.
-  `decodeRpc_encode_publish_tooLong_of_maxCompressedLen` (new) shows a 1012-byte topic exceeds the RPC limit at the compressed cap whenever that cap is at least `2^21` bytes.
+- In Lean, an RPC that publishes one gossip message within the compressed cap fits the largest message size when its topic has at most 1011 bytes ([#7487](https://github.com/ethereum/EthLib/pull/7487)).
+  `decodeRpc_encode_publish_of_le_maxCompressedLen` (new, `Networking/Proofs/Gossip/Rpc.lean`) needs a payload cap of at most `2^27` bytes, which mainnet's 10 MiB meets.
+  `decodeRpc_encode_publish_tooLong_of_maxCompressedLen` (new) shows the bound is tight.
+  A payload at or above the compressed cap, with a topic of 1012 bytes or more, is rejected as too long.
+  It needs a compressed cap of at least `2^21` bytes and a payload cap within the largest Snappy block.
   No existing statement changes.
 
 - In Lean, from Gloas, the sweep pays a funded, withdrawable builder at least its balance once the sweeps of a run have visited as many builders as the last registry holds ([#7484](https://github.com/ethereum/EthLib/pull/7484)).
