@@ -837,6 +837,11 @@ Not yet released.
   `AccessListBuilder.toChanges_mem_build` follows from it, and moves there from `Execution/Proofs/Blocks/AccessListCoverage.lean`.
   No existing statement changes.
 
+- In Lean, from Spurious Dragon, no successful block adds an address with nonce 0, the empty code hash and nonzero storage.
+  If one word at such an address is nonzero after the block, the address had nonce 0 and the empty code hash before it.
+  Every word is unchanged, whatever the balance (`plain_storage_stateTransition`, new, `Execution/Proofs/Blocks/BodyFollow.lean`).
+  Before the block, each code must match its hash and no account with nonce 0 may have the code hash of a delegation indicator.
+
 - In Lean, from Dencun, no block adds an account to those that hold storage with nonce 0 and no code, the accounts that EIP-8253 lists ([#7312](https://github.com/ethereum/EthLib/pull/7312)).
   Two theorems give this fact together.
   An account with a nonce above 0 or a code before the block has one of them after it (`hasNonceOrCode_stateTransition`, new, `Execution/Proofs/Blocks/BodyFollow.lean`).
