@@ -55,8 +55,7 @@ private theorem length_le_of_isChain_lt_le {α : Type} {l : List α} {index : α
     exact List.mem_range.mpr (Nat.lt_succ_of_le (hle y hy))
   simpa using hnodup.length_le_of_subset hsub
 
-/-- A list that passes the order check of each account, with indices at most `bound`, has change
-lists of at most `bound + 1` entries. -/
+/-- Ordered change lists with indices at most `bound` hold at most `bound + 1` entries each. -/
 theorem changesLengthLe_of_indicesLe {bal : BlockAccessList} {bound : Nat}
     -- Every account in the list passes the order check of an account.
     (hcheck : ∀ a ∈ bal, checkAccount a = .ok ())
@@ -242,8 +241,9 @@ theorem applyBody_accessList_changesLengthLe {config : ChainConfig} {env : Block
 
 /-- From Glamsterdam, a list with the hash in an accepted header obeys both bounds.
 
-Its indices are at most the number of transactions plus one, and its change lists hold at most
-that number plus two entries.
+Its indices are at most the number of transactions plus one.
+
+Each of its change lists holds at most that number plus two entries.
 
 Otherwise it and the list that the block built are a Keccak-256 collision. -/
 theorem stateTransition_accessList_indicesLe_changesLengthLe {chain : BlockChain}
@@ -263,7 +263,8 @@ theorem stateTransition_accessList_indicesLe_changesLengthLe {chain : BlockChain
       CollidesWithBuilt chain block bal := by
   obtain ⟨hashes, output, hhashes, hbody, hhash⟩ := stateTransition_accessList hFork h
   rcases BlockAccessList.hash_binding hbal hhash with rfl | ⟨bytes, built, hbytes, hbuilt, hcol⟩
-  · exact .inl ⟨applyBody_accessList_indicesLe hbody, applyBody_accessList_changesLengthLe hbody⟩
+  · exact .inl
+      ⟨applyBody_accessList_indicesLe hbody, applyBody_accessList_changesLengthLe hbody⟩
   · exact .inr ⟨hashes, output, bytes, built, hhashes, hbody, hbytes, hbuilt, hcol⟩
 
 end EthLib.Execution.Blocks
