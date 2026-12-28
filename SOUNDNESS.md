@@ -6178,6 +6178,9 @@ With the slot of Gloas instead, a range that starts before Gloas gets ResourceUn
 `ResponseEnvelope.ofBlock` (`Consensus/ReqResp/Validity.lean`) reads these values from a block.
 EthLib reads the block and not the envelope, since the builder of a skipped payload may never reveal it.
 `ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope` (`Consensus/Proofs/ReqResp/EnvelopeServing.lean`) shows that an envelope that passes its check on the state after its block has the same values.
+`isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` shows that the honest filtered response from any Gloas chain passes the range check.
+`isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` characterizes accepted selections of verified envelopes with distinct bid hashes.
+A selection passes exactly when it fits the caps, lies in the slot range, and skips no kept payload.
 
 `chainPayloads` keeps a payload when the bid of the next block names its hash as the parent hash.
 It keeps the payload of the head when the head is full.
