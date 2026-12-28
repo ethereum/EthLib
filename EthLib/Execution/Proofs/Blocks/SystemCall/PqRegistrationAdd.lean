@@ -33,14 +33,13 @@ def Committed (m : Message .hegota) (s : TransactionState) (ss : Substate) : Pro
   ∃ evm, registrationRun m s ss = .ok evm ∧ evm.error = none ∧
     storageOf evm.state m.currentTarget 3 ≠ storageOf s m.currentTarget 3
 
-/-- A successful registration writes exactly one record and logs its bytes without topics. -/
-def Appended (r : Registration) (m : Message .hegota) (s : TransactionState) (ss : Substate) :
-    Prop :=
+/-- The frame wrote exactly one record and logged its bytes without topics, under any meter. -/
+def AppendedFrame {Meter : Type} (r : Registration) (m : Message .hegota) (s : TransactionState)
+    (ss : Substate) (evm : Evm .hegota Meter) : Prop :=
   let read := storageOf s m.currentTarget
   let bytes := requestLog m.caller (m.calldata.extract 0 r.inputSize)
-  ∃ evm, registrationRun m s ss = .ok evm ∧
-    -- STOP returns no bytes.
-    evm.error = none ∧ evm.output = .empty ∧
+  -- STOP returns no bytes.
+  evm.error = none ∧ evm.output = .empty ∧
     -- The storage update is relative to the queue before the transfer.
     let post := storageOf evm.state m.currentTarget
     post = r.write m.caller m.calldata read ∧
@@ -51,6 +50,11 @@ def Appended (r : Registration) (m : Message .hegota) (s : TransactionState) (ss
     r.record post (read 3) = bytes ∧ bytes.size = 20 + r.inputSize ∧
     evm.substate.logs = (paidSubstate m ss).logs.push {
       address := m.currentTarget, topics := [], data := bytes }
+
+/-- A successful registration writes exactly one record and logs its bytes without topics. -/
+def Appended (r : Registration) (m : Message .hegota) (s : TransactionState) (ss : Substate) :
+    Prop :=
+  ∃ evm, registrationRun m s ss = .ok evm ∧ AppendedFrame r m s ss evm
 
 /-- The revert keeps the [recorded reads][reads] and charges for the response path.
 
@@ -135,25 +139,46 @@ def Stored (r : Registration) (m : Message .hegota) (child : Evm .hegota Nat)
       address := m.currentTarget, topics := [],
       data := requestLog m.caller (m.calldata.extract 0 r.inputSize) }
 
+/-- The append instructions after an unchanged queue give the exact record and log. -/
+theorem appendedFrame_of_stored {child last : Evm .hegota Nat} {sub : Substate}
+    -- The paid call goes to one of the two registration contracts.
+    (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
+    -- The verifier kept the queue as it was before payment.
+    (storage : storageOf child.state m.currentTarget = storageOf s m.currentTarget)
+    -- No log followed the value transfer before the append.
+    (logs : sub.logs = (paidSubstate m ss).logs)
+    -- The append instructions wrote the record and its log.
+    (stored : Stored r m child sub last) :
+    -- The frame holds the record and the log that the dequeue reads.
+    AppendedFrame r m s ss last := by
+  obtain ⟨clean, out, writes, hl⟩ := stored
+  have slots := funext writes.1
+  rw [storage] at slots
+  have record : let read := storageOf s m.currentTarget
+      let post := r.write m.caller m.calldata read
+      post 2 = read 2 ∧ (post 3).toNat = (read 3).toNat + 1 ∧
+      r.record post (read 3) = requestLog m.caller (m.calldata.extract 0 r.inputSize) := by
+    rcases kind with rfl | rfl
+    · exact validator_after_add _ _ _ h.length h.fits
+    · exact builder_after_add _ _ _ h.length h.fits
+  dsimp only at record
+  refine ⟨clean, out, slots, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [slots, record.1]
+  · rw [slots, record.2.1]
+  · rw [slots, record.2.2]
+  · simp only [requestLog, ByteArray.size_append, ByteArray.size_extract, size_wordBytes,
+      h.length]
+    omega
+  · rw [hl, logs]
+
 /-- The two response branches give the two message outcomes. -/
 private theorem result_of_response
-    -- The paid message runs ordinary bytecode.
-    (h : PaidCall r m s paid)
-    -- Its address is outside the protocol verifiers and precompiles.
-    (plain : m.codeAddress.filter (isProtocolVerifier .hegota) = none)
-    -- The precompile table does not intercept the message.
-    (pre : precompileAddress .hegota m = none)
-    -- The installed code is nonempty.
-    (nonempty : r.code.size ≠ 0)
+    -- The paid message runs the bytecode of one of the two contracts.
+    (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     -- The paid frame reached the verifier call and the child ran.
     (hc : CallsVerifier r m paid ss verifier caller msg) (hr : VerifierRun caller msg child)
     -- The verifier address holds the given code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
-    -- Reading the updated slots gives the record.
-    (record : let read := storageOf s m.currentTarget
-      let post := r.write m.caller m.calldata read
-      post 2 = read 2 ∧ (post 3).toNat = (read 3).toNat + 1 ∧
-      r.record post (read 3) = requestLog m.caller (m.calldata.extract 0 r.inputSize))
     -- For each postcondition the bytecode branches on the three response checks.
     (response : ∀ Q : Evm .hegota Nat → Prop,
       let sub := (incorporateChild .hegota caller child).substate
@@ -171,11 +196,12 @@ private theorem result_of_response
         g child.state sub child.output) (Stored r m child sub)) :
     -- Rejection rolls back and acceptance commits when the writes have enough gas.
     RegistrationResult r m s ss caller child := by
-  obtain ⟨acc, storage, logs⟩ := h.verifier_effects hc lookup nonempty hr
+  obtain ⟨acc, storage, logs⟩ :=
+    h.verifier_effects hc lookup (Registration.code_size_ne_zero kind) hr
   let sub := (incorporateChild .hegota caller child).substate
   constructor
   · intro bad
-    obtain ⟨last, ran, ⟨err, out, st, hl⟩, cost⟩ := h.resume plain pre hc hr
+    obtain ⟨last, ran, ⟨err, out, st, hl⟩, cost⟩ := h.resume (h.plain kind) (h.pre kind) hc hr
       (response (fun last => Rejected child.state sub last ∧
         last.gas + 46 = caller.gas + child.gas)
         (fun ok => (bad ok).elim) (fun _ _ p gas => ⟨p, gas⟩))
@@ -186,23 +212,11 @@ private theorem result_of_response
     exact ⟨trivial, cost⟩
   · intro ok gas
     have mem := size_replyMemory hc.call.size child.output
-    obtain ⟨last, ran, clean, out, writes, hl⟩ := h.resume plain pre hc hr
+    obtain ⟨last, ran, stored⟩ := h.resume (h.plain kind) (h.pre kind) hc hr
       (response (Stored r m child sub) (fun _ g hg => write g acc (by omega) (by omega))
         (fun bad => (bad ok).elim))
-    rw [rollbackOnError_of_error_eq_none clean] at ran
-    have slots := funext writes.1
-    rw [storage] at slots
-    dsimp only at record
-    refine ⟨last, ran, clean, out, slots, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [slots, record.1]
-    · rw [slots, record.2.1]
-    · rw [slots, record.2.2]
-    · simp only [requestLog, ByteArray.size_append, ByteArray.size_extract, size_wordBytes,
-        h.length]
-      omega
-    · rw [hl]
-      unfold sub
-      rw [logs]
+    rw [rollbackOnError_of_error_eq_none stored.1] at ran
+    exact ⟨last, ran, appendedFrame_of_stored kind h storage logs stored⟩
 
 /-- A full validator registration with a consolidation marker reverts before the verifier. -/
 theorem validator_reverts_of_zero_prefix (h : PaidCall validator m s paid)
@@ -213,8 +227,7 @@ theorem validator_reverts_of_zero_prefix (h : PaidCall validator m s paid)
   obtain ⟨last, ran, err, out, _, logs⟩ :=
     dispatch.runFrame (runChild := processRunner .hegota m.gas)
       (at_startFrame h.code paid (paidSubstate m ss)) (Nat.le_refl _)
-  exact rolledBack_of_revert (h.result (by rw [h.address]; decide +kernel)
-    (by rw [precompileAddress, h.address, h.route]; decide +kernel) ran) err out logs
+  exact rolledBack_of_revert (h.result (h.plain (.inl rfl)) (h.pre (.inl rfl)) ran) err out logs
 
 /-- The validator code checks the proof before appending the record. -/
 theorem validator_checks_proof
@@ -246,10 +259,7 @@ theorem validator_checks_proof
   refine ⟨c, msg, hc, ?_⟩
   intro child run
   have size := verifier_output_size run call.address (by rw [call.tx, h.route])
-  refine result_of_response h (by rw [h.address]; decide +kernel)
-    (by rw [precompileAddress, h.address, h.route]; decide +kernel)
-    (by change VALIDATOR_CODE.size ≠ 0; rw [validatorCode_eq_ofNat, NatCode.size_ofNat]; decide)
-    hc run lookup (validator_after_add _ _ _ h.length h.fits) ?_ ?_
+  refine result_of_response (.inl rfl) h hc run lookup ?_ ?_
   · intro Q substate yes no
     exact validator_response (gas := c.gas + child.gas) call.size size
       (Nat.le_trans call.retained (Nat.le_add_right _ _)) yes no
@@ -282,45 +292,45 @@ theorem builder_checks_proof
   refine ⟨c, msg, hc, ?_⟩
   intro child run
   have size := verifier_output_size run call.address (by rw [call.tx, h.route])
-  refine result_of_response h (by rw [h.address]; decide +kernel)
-    (by rw [precompileAddress, h.address, h.route]; decide +kernel)
-    (by change BUILDER_CODE.size ≠ 0; rw [builderCode_eq_ofNat, NatCode.size_ofNat]; decide)
-    hc run lookup (builder_after_add _ _ _ h.length h.fits) ?_ ?_
+  refine result_of_response (.inr rfl) h hc run lookup ?_ ?_
   · intro Q substate yes no
     exact builder_response (gas := c.gas + child.gas) call.size size
       (Nat.le_trans call.retained (Nat.le_add_right _ _)) yes no
   · intro g acc mem gas
     exact spec_append_builder h.writable h.impure acc h.length mem gas
 
-/-- If the registration returns a frame, the verifier call returned one too. -/
-private theorem exists_verifier_run {last : Evm .hegota Nat}
-    -- The paid message runs the registration bytecode.
-    (h : PaidCall r m s paid)
-    -- The registration address is outside the protocol verifiers.
-    (plain : m.codeAddress.filter (isProtocolVerifier .hegota) = none)
-    -- The call runs no precompile.
-    (pre : precompileAddress .hegota m = none)
-    -- The paid frame reaches the verifier call.
-    (c : CallsVerifier r m paid ss verifier caller msg)
+/-- If the paid message returns a frame under any meter, its first child returned one too. -/
+theorem PaidCall.exists_verifier_run {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The meter holds at most the gas of the message, under any lawful meter type.
+    {meter : Meter} {held : GasMeter.gasHeld meter ≤ m.gas} {evm caller last : Evm .hegota Meter}
+    {resume : Evm .hegota Meter → Except EvmError (Evm .hegota Meter)}
+    -- The paid message runs the bytecode of one of the two contracts.
+    (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
+    -- The paid frame reaches a step that sends a message to the verifier.
+    (reach : Reaches (Step .hegota) (startFrame m paid (paidSubstate m ss) meter) evm)
+    -- That frame is running and its next step sends the message.
+    (running : evm.running = true) (sent : step .hegota evm = .ok (.child caller msg resume))
+    -- The message calls the verifier address.
+    (target : msg.target = some LEANXMSS_VERIFIER_ADDRESS)
     -- The interpreter returned the registration frame.
-    (outerRun : registrationRun m s ss = .ok last) :
+    (outerRun : (processMessage .hegota m s ss meter held).map Subtype.val = .ok last) :
     -- The child returned a frame to the registration code.
     ∃ child, VerifierRun caller msg child := by
-  obtain ⟨evm, reach, running, sent⟩ := c.sent
-  have within : GasMeter.gasHeld evm.gas ≤ m.gas := reach.gasHeld_le Step.gasHeld_le
+  have within : GasMeter.gasHeld evm.gas ≤ m.gas :=
+    Nat.le_trans (reach.gasHeld_le Step.gasHeld_le) held
   have lt : msg.gas < m.gas :=
     Nat.lt_of_lt_of_le (step_decreases .hegota running sent).1 within
-  cases ran : processRunner .hegota (Meter := Nat) m.gas caller msg lt with
+  cases ran : processRunner .hegota (Meter := Meter) m.gas caller msg lt with
   | ok ended =>
-    simp only [processRunner, c.call.target] at ran
+    simp only [processRunner, target] at ran
     exact ⟨ended.val, EthLib.Base.map_ok_iff.mpr ⟨ended, ran, rfl⟩⟩
   | error e =>
+    -- If the interpreter aborts, the parent cannot have returned a frame.
     have fail := (runFrame_eq_of_reaches (runChild := processRunner .hegota m.gas)
-      Step.gasHeld_le Step.runFrame_eq reach (Nat.le_refl _)).trans
+      Step.gasHeld_le Step.runFrame_eq reach held).trans
         (runFrame_of_runChild_eq_error running sent lt ran)
-    have outer : registrationRun m s ss = .error e :=
-      processMessage_map_val_value ⟨h.transfer, h.nonzero⟩ h.moved plain pre fail
-    rw [outer] at outerRun
+    rw [processMessage_map_val_value ⟨h.transfer, h.nonzero⟩ h.moved (h.plain kind) (h.pre kind)
+      fail] at outerRun
     contradiction
 
 /-- A successful registration requires a successful verifier call on the signed fields. -/
@@ -352,13 +362,8 @@ theorem verifier_of_success {evm : Evm .hegota Nat}
     · exact validator_checks_proof h (nz rfl) lookup direct
     · exact builder_checks_proof h lookup direct
   obtain ⟨c, msg, sent, response⟩ := check
-  have plain : m.codeAddress.filter (isProtocolVerifier .hegota) = none := by
-    rw [h.address]
-    rcases kind with rfl | rfl <;> decide +kernel
-  have pre : precompileAddress .hegota m = none := by
-    rw [precompileAddress, h.address, h.route]
-    rcases kind with rfl | rfl <;> decide +kernel
-  obtain ⟨child, run⟩ := exists_verifier_run h plain pre sent ran
+  obtain ⟨_, reach, running, step⟩ := sent.sent
+  obtain ⟨child, run⟩ := h.exists_verifier_run kind reach running step sent.call.target ran
   exact ⟨nz, c, msg, child, sent, run,
     (response child run).accepted_of_success ran ok⟩
 

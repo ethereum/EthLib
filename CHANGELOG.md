@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions ([#7517](https://github.com/ethereum/EthLib/pull/7517)).
+  For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
+  `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes with at least 700,100 execution gas left.
+  `Metered.Result.rolledBack_of_failure` and `Metered.rolledBack_of_empty_verifier` (new, same file) give rollback on failure, a wrong length, a wrong word or a missing verifier, even with an empty reservoir.
+  `Metered.Entry.of_prepareFirstFrame` (new, same file) gives the prepared meter of a call, and `Metered.processMessageCall_of_run` (new, same file) the storage and logs that the transaction call reports.
+  `PqRegistrations.Accepted`, `VerifierRun` and the verifier lemmas of `Execution/Proofs/Blocks/SystemCall/PqStatic.lean` now take any gas meter, and so do `PaidCall.result` and `PaidCall.exists_verifier_run` (now public).
+  `PqRegistrations.Reverted` and `AppendedFrame` (new) state the two outcomes of a frame under any meter, and `RolledBack` and `Appended` now use them with the same meaning.
+  Both meters share `PaidCall.plain`, `PaidCall.pre`, `PaidCall.verifier_reads`, `Registration.code_size_ne_zero` and `reverted_of_revert` (new, `Execution/Proofs/Blocks/SystemCall/PqMessage.lean`), and `appendedFrame_of_stored` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`).
+  `PqRegistrations.supportedCode_validator`, `supportedCode_builder` and `Stored` are now public.
+
 - In Lean on the PQ branch, a key registered before PQ names its validator along a chain from the upgrade ([#7224](https://github.com/ethereum/EthLib/pull/7224)).
   `findIdx?_registeredKey_of_chainSteps` (new, `Consensus/Proofs/Transition/PqRegisteredKey.lean`) states it, `upgradeToPq_findIdx?_registeredKey` (new, same file) for the upgraded state, and `findIdx?_registeredKey` (new, same file) for any state whose keys extend those after the upgrade.
   Of the distinct registrations of Heze, they use only that no two share a key.
@@ -56,15 +66,6 @@ Not yet released.
 - In Lean on the PQ branch, the preset committee bounds and a `2^40`-key cap give the shuffle room and committees of late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).
   `Preset.PqContinuationCommitteesFit` (new, `Consensus/Proofs/PlausibleLiveness.lean`) states the PQ committee bounds, which mainnet and minimal meet; `shuffleRoom_of_size_le_of_pq` and `committees_of_size_le_of_pq` (new, same file) derive both from them.
   `plausible_liveness_beacon_pq_late_of_steps` (new, `Consensus/Proofs/PlausibleLivenessPqLate.lean`) takes a continuation without the `shuffleRoom` and `committees` fields, as `PqLateContinuationSteps`, and assumes the preset bounds in their place.
-
-- In Lean on the PQ branch, the EIP-8483 registration proofs now cover the state gas meter of ordinary Hegotá transactions.
-  For a successful paid direct validator or builder registration, `PqRegistrations.Metered.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) identifies the actual verifier call and its 32-byte reply of one.
-  `Metered.checks_proof` and `Metered.Result.appended_iff` (new, same file) give the exact queue update and log when the check passes with at least 700,100 execution gas left.
-  `Metered.Result.rolledBack_of_failure` (new, same file) gives rollback on failure, a wrong length or a wrong word, even with an empty reservoir.
-  `Metered.processMessageCall_of_run` (new, same file) gives the storage and logs that the transaction call reports.
-  `PqRegistrations.supportedCode_validator` and `supportedCode_builder` (`Execution/Proofs/Blocks/SystemCall/PqRegistrations.lean`) are now public.
-  The proofs also expose `PqRegistrations.Stored` (`Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) and `PqRegistrations.verifier_message` (`Execution/Proofs/Blocks/SystemCall/PqStatic.lean`).
-  `PqRegistrations.verifier_output_size_of_processMessage` (new, same file) bounds the return length under any lawful gas meter.
 
 - In Lean on the PQ branch, EIP-8483 validator self-registration and builder registration require a successful proof of possession check ([#7150](https://github.com/ethereum/EthLib/pull/7150)).
   `PqRegistrations.verifier_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationAdd.lean`) shows that the leanXMSS verifier call must succeed and return exactly the 32-byte word one.

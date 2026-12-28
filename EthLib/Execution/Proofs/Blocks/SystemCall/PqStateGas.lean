@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 import EthLib.Execution.Proofs.State.Tracker
 import EthLib.Execution.Proofs.Evm.Call.StaticLogs
 import EthLib.Execution.Proofs.Evm.Call.Instructions
+import EthLib.Execution.Proofs.Transactions.FirstFrame
 
 /-!
 # Proofs: paid EIP-8483 registrations with the EIP-8037 state gas meter
@@ -31,10 +32,11 @@ open EthLib.Execution.Blocks.PqRegistrationPredeploys (VALIDATOR_CODE BUILDER_CO
 open EthLib.Execution.Blocks.SystemContract
 open EthLib.Execution.Blocks.RequestQueue (requestLog)
 
-/-- The prepared meter of an ordinary call to an installed contract. -/
+/-- The prepared meter of a message with no frame context, holding its gas as execution gas. -/
 structure Entry (m : Message .hegota) where
   /-- The meter retains any charges committed before the message. -/
   meter : StateGasMeter
+  -- No EIP-8141 frame context: an ordinary transaction.
   ordinary : m.txEnv.frame = none
   -- The gas of the message is available for execution.
   gas : meter.gasLeft = m.gas
@@ -65,35 +67,19 @@ structure Call (r : Registration) (e : Entry m) (paid : TransactionState) (ss : 
   details : VerifierCall r.code verifier r.callPc r.inputSize m paid (paidSubstate m ss)
     (asCounter caller caller.gas.gasLeft) msg
 
-/-- The verifier runs with the execution gas and the full reservoir sent by STATICCALL. -/
-def ChildRun (caller : Evm .hegota StateGasMeter) (msg : Message .hegota)
-    (child : Evm .hegota StateGasMeter) : Prop :=
-  (processMessage .hegota msg caller.state caller.substate.child
-    (Meter := StateGasMeter)).map Subtype.val = .ok child
-
-/-- The exact response required by both contracts, including the full return data length. -/
-def Passed (child : Evm .hegota StateGasMeter) : Prop :=
-  child.error = none ∧ child.output.size = 32 ∧ child.output = wordBytes 1
-
 /-- An empty revert restores the snapshot before payment and the state gas baseline. -/
 def RolledBack (e : Entry m) (s : TransactionState) (ss : Substate) : Prop :=
-  ∃ evm, run e s ss = .ok evm ∧ evm.error = some .revert ∧ evm.output = .empty ∧
-    TransactionState.ReadsAs evm.state s ∧
-    -- Only the logs at frame entry remain in the failed frame.
-    evm.substate.logs = (paidSubstate m ss).logs ∧
+  ∃ evm, run e s ss = .ok evm ∧ Reverted m s ss evm ∧
     evm.gas.spill = 0 ∧ evm.gas.reservoir = e.meter.baseline
 
-/-- A successful registration writes one record and emits its bytes in one anonymous log. -/
+/-- A successful registration writes one record and emits its bytes in one anonymous log.
+
+Each fresh slot costs the [state gas][sg] of a new slot: 64 state bytes at 1,530 gas each.
+
+[sg]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#parameter-changes
+-/
 def Appended (r : Registration) (e : Entry m) (s : TransactionState) (ss : Substate) : Prop :=
-  let read := storageOf s m.currentTarget
-  let bytes := requestLog m.caller (m.calldata.extract 0 r.inputSize)
-  ∃ evm, run e s ss = .ok evm ∧ evm.error = none ∧ evm.output = .empty ∧
-    let post := storageOf evm.state m.currentTarget
-    post = r.write m.caller m.calldata read ∧ post 2 = read 2 ∧
-    (post 3).toNat = (read 3).toNat + 1 ∧
-    r.record post (read 3) = bytes ∧ bytes.size = 20 + r.inputSize ∧
-    evm.substate.logs = (paidSubstate m ss).logs.push {
-      address := m.currentTarget, topics := [], data := bytes } ∧
+  ∃ evm, run e s ss = .ok evm ∧ AppendedFrame r m s ss evm ∧
     -- Count net fresh slots, since a queue can reuse slots from earlier blocks.
     evm.gas.stateGasUsed - e.meter.stateGasUsed = GasCosts.STORAGE_SET_STATE_GAS *
       ((evm.state.freshSlots.card : Int) - s.freshSlots.card)
@@ -102,18 +88,19 @@ def Appended (r : Registration) (e : Entry m) (s : TransactionState) (ss : Subst
 structure Result (r : Registration) (e : Entry m) (s : TransactionState) (ss : Substate)
     (caller child : Evm .hegota StateGasMeter) : Prop where
   -- Rollback keeps the account and storage reads through the verifier call.
-  reject : ¬ Passed child → RolledBack e s ss ∧
+  reject : ¬ Accepted child → RolledBack e s ss ∧
     ∀ evm, run e s ss = .ok evm → evm.state = child.state.restoreTxState s
   -- This conservative bound covers all state charges even with an empty reservoir.
-  accept : Passed child → 700100 ≤ caller.gas.gasLeft + child.gas.gasLeft → Appended r e s ss
+  accept : Accepted child → 700100 ≤ caller.gas.gasLeft + child.gas.gasLeft → Appended r e s ss
 
 /-- The first call and the outcome for every response of the actual interpreter. -/
 structure Verification (r : Registration) (e : Entry m) (s paid : TransactionState)
     (ss : Substate) (verifier : ByteArray) (caller : Evm .hegota StateGasMeter)
     (msg : Message .hegota) : Prop extends Call r e paid ss verifier caller msg where
   -- An interpreter abort propagates to the outer message.
-  returned : ∀ last, run e s ss = .ok last → ∃ child, ChildRun caller msg child
-  result : ∀ child, ChildRun caller msg child → Result r e s ss caller child
+  returned : ∀ last, run e s ss = .ok last → ∃ child, VerifierRun caller msg child
+  -- The verifier runs with the execution gas and reservoir that the interpreter sent.
+  result : ∀ child, VerifierRun caller msg child → Result r e s ss caller child
 
 /-! ## The two runs of ordinary instructions -/
 
@@ -142,34 +129,17 @@ private theorem covers (e : Entry m) (h : PaidCall r m s paid) :
     MeterCovers (entryFrame m paid ss) (startFrame m paid (paidSubstate m ss) e.meter) :=
   ⟨Nat.lt_of_le_of_lt e.held h.gasFits, .inl ⟨e.meter, Nat.le_of_eq e.gas.symm, rfl⟩⟩
 
-private theorem message_run
-    -- The paid call goes directly to a registration contract.
-    (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
-    -- The interpreter runs the paid frame to a result or an abort.
-    {result : Except EvmError (Evm .hegota StateGasMeter)}
-    -- The frame starts with the transfer logs and the prepared meter.
+private theorem rolledBack (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     (ran : runFrame (step .hegota) (step_decreases .hegota) m.gas (processRunner .hegota m.gas)
-      (startFrame m paid (paidSubstate m ss) e.meter) e.held = result) :
-    -- Rollback uses the snapshot before payment.
-    run e s ss = result.map (rollbackOnError s) := by
-  refine processMessage_map_val_value ⟨h.transfer, h.nonzero⟩ h.moved ?_ ?_ ran
-  · rw [h.address]
-    rcases kind with rfl | rfl <;> decide +kernel
-  · rw [precompileAddress, h.address, h.route]
-    rcases kind with rfl | rfl <;> decide +kernel
-
-private theorem rolledBack
-    (ran : run e s ss = .ok (rollbackOnError s last))
+      (startFrame m paid (paidSubstate m ss) e.meter) e.held = .ok last)
     (err : last.error = some .revert) (out : last.output = .empty)
     (logs : last.substate.logs = (paidSubstate m ss).logs) : RolledBack e s ss := by
+  have result := h.result (h.plain kind) (h.pre kind) ran
   have er : (rollbackOnError s last).error = some .revert := by simp [rollbackOnError, err]
-  obtain ⟨ended, he, eq⟩ := EthLib.Base.map_ok_iff.mp ran
-  refine ⟨_, ran, er, by simp [rollbackOnError, err, out], ?_,
-    by simp [rollbackOnError, err, logs], ?_⟩
-  · rw [← eq]
-    exact processMessage_reads_of_error he (by rw [eq, er]; rfl)
-  · rw [← eq]
-    exact StateGasMeter.processMessage_of_error he (by rw [eq, er]; decide)
+  obtain ⟨ended, he, eq⟩ := EthLib.Base.map_ok_iff.mp result
+  refine ⟨_, result, reverted_of_revert result err out logs, ?_⟩
+  rw [← eq]
+  exact StateGasMeter.processMessage_of_error he (by rw [eq, er]; decide)
 
 private theorem finish {low : Evm .hegota Nat} {P Q : Evm .hegota Nat → Prop}
     -- Execution gas fits the word that GAS pushes.
@@ -204,47 +174,9 @@ theorem validator_reverts_of_zero_prefix (e : Entry m) (h : PaidCall validator m
   obtain ⟨z, meter, ⟨err, out, -, logs⟩, ran⟩ := finish (e := e) (paid := paid) (ss := ss)
     h.gasFits (.refl _) (initial h (.inl rfl)) rfl ⟨e.meter, Nat.le_of_eq e.gas.symm, rfl⟩
     (at_startFrame h.code paid (paidSubstate m ss)) dispatch (fun _ hz => .inr hz.1)
-  exact rolledBack (last := withStateGas z meter) (message_run (.inl rfl) h ran) err out logs
+  exact rolledBack (.inl rfl) h ran err out logs
 
 /-! ## The response of the verifier -/
-
-private theorem Call.effects
-    -- The paid frame calls the verifier.
-    (c : Call r e paid ss verifier caller msg) (h : PaidCall r m s paid)
-    -- The installed code is nonempty.
-    (nonempty : r.code.size ≠ 0)
-    -- The called address supplies the code that ran.
-    (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
-    -- The interpreter returned a child frame.
-    (hr : ChildRun caller msg child) :
-    -- The return length fits a word.
-    child.output.size < 2 ^ 256 ∧
-    -- The contract exists and reads the same slots.
-    (child.state.getAccountOptional m.currentTarget).isSome = true ∧
-    storageOf child.state m.currentTarget = storageOf s m.currentTarget ∧
-    -- The child adds no logs.
-    child.substate.logs = #[] := by
-  have reads := c.details.reads
-  simp only [asCounter] at reads
-  have read : caller.state.getCode (caller.state.getAccount msg.currentTarget).codeHash =
-      .ok msg.code := by
-    rw [reads, c.details.current, c.details.installed]
-    exact (h.lookup _).trans lookup
-  have hp : NoPayment msg.txEnv := by rw [c.details.tx]; exact h.noPayment
-  have static := verifier_message read c.details.target c.details.static c.details.value
-  obtain ⟨ended, ran, rfl⟩ := EthLib.Base.map_ok_iff.mp hr
-  have same := processMessage_sameOutside_static (by decide) static (.inr hp) ran
-    m.currentTarget (by simp)
-  refine ⟨verifier_output_size_of_processMessage ran c.details.address
-    (by rw [c.details.tx, h.route]), ?_, ?_, processMessage_logs_static (by decide) static
-      (.inr hp) ran⟩
-  · rw [same.1, reads, h.current]
-    exact isSome_of_getCode nonempty ((h.lookup r.address).trans h.installed)
-  · rw [← h.storage]
-    funext k
-    unfold storageOf
-    rw [same.2.1, reads]
-    rfl
 
 private theorem append
     -- Both contracts write into the storage they read after the static message.
@@ -262,39 +194,19 @@ private theorem append
       (startFrame m paid (paidSubstate m ss) e.meter) e.held = .ok (withStateGas z meter)) :
     -- The message commits the writes and accounts for its net state gas.
     Appended r e s ss := by
-  obtain ⟨clean, out, writes, hl⟩ := stored
   have result : run e s ss = .ok (withStateGas z meter) := by
-    rw [message_run kind h ran]
-    change Except.ok (rollbackOnError s (withStateGas z meter)) = _
-    simp only [rollbackOnError, withStateGas, clean, Option.isSome_none, Bool.false_eq_true,
+    rw [run, h.result (h.plain kind) (h.pre kind) ran]
+    simp only [rollbackOnError, withStateGas, stored.1, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte]
-  have slots := funext writes.1
-  simp only [asCounter, storage] at slots
-  have record : let read := storageOf s m.currentTarget
-      let post := r.write m.caller m.calldata read
-      post 2 = read 2 ∧ (post 3).toNat = (read 3).toNat + 1 ∧
-      r.record post (read 3) = requestLog m.caller (m.calldata.extract 0 r.inputSize) := by
-    rcases kind with rfl | rfl
-    · exact validator_after_add _ _ _ h.length h.fits
-    · exact builder_after_add _ _ _ h.length h.fits
-  dsimp only at record
-  refine ⟨_, result, clean, out, slots, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact (congrFun slots 2).trans record.1
-  · simpa only [withStateGas, slots] using record.2.1
-  · simpa only [withStateGas, slots] using record.2.2
-  · simp only [requestLog, ByteArray.size_append, ByteArray.size_extract, size_wordBytes,
-      h.length]
-    omega
-  · rw [logs] at hl
-    exact hl
-  · have code : LedgerCode m.code = true := by rw [h.code]; exact ledgerCode kind
-    have fresh := freshSlots_moveEther h.moved h.nonzero h.live
-    have hf : EthLib.Base.Fork.glamsterdam ≤ .hegota := by decide
-    obtain ⟨-, ledger⟩ := ledgerKept_runFrame hf (processRunner_childLedger hf m.gas)
-      code e.ordinary rfl (fun _ => zero_boundary _) ran clean
-    simp only [slotLedger, startFrame, withStateGas, fresh] at ledger
-    simp only [withStateGas, Int.mul_sub]
-    omega
+  refine ⟨_, result, appendedFrame_of_stored kind h storage logs stored, ?_⟩
+  have code : LedgerCode m.code = true := by rw [h.code]; exact ledgerCode kind
+  have fresh := freshSlots_moveEther h.moved h.nonzero h.live
+  have hf : EthLib.Base.Fork.glamsterdam ≤ .hegota := by decide
+  obtain ⟨-, ledger⟩ := ledgerKept_runFrame hf (processRunner_childLedger hf m.gas)
+    code e.ordinary rfl (fun _ => zero_boundary _) ran stored.1
+  simp only [slotLedger, startFrame, withStateGas, fresh] at ledger
+  simp only [withStateGas, Int.mul_sub]
+  omega
 
 private theorem result_of_resume
     -- The paid call has run the verifier at its actual gas.
@@ -304,7 +216,7 @@ private theorem result_of_resume
     -- The verifier account supplied the code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
     -- The interpreter ran this message.
-    (hr : ChildRun caller msg child)
+    (hr : VerifierRun caller msg child)
     -- The paid frame has resumed with that response.
     (path : Reaches (StepBy .hegota m.gas (processRunner .hegota m.gas))
       (startFrame m paid (paidSubstate m ss) e.meter) last)
@@ -322,25 +234,19 @@ private theorem result_of_resume
       (asCounter last last.gas.gasLeft)) :
     -- This response determines the outcome, given gas for the writes on success.
     Result r e s ss caller child := by
-  have nonempty : r.code.size ≠ 0 := by
-    rcases kind with rfl | rfl
-    · change VALIDATOR_CODE.size ≠ 0
-      rw [validatorCode_eq_ofNat, NatCode.size_ofNat]
-      decide
-    · change BUILDER_CODE.size ≠ 0
-      rw [builderCode_eq_ofNat, NatCode.size_ofNat]
-      decide
-  obtain ⟨size, acc, storage, empty⟩ := c.effects h nonempty lookup hr
+  obtain ⟨acc, storage, empty⟩ := h.verifier_reads (caller := caller) c.details rfl lookup
+    (Registration.code_size_ne_zero kind) hr
+  have size := verifier_output_size hr c.details.address (by rw [c.details.tx, h.route])
   have mem : caller.memory.size = 2624 := c.details.size
   have follows : FollowsMeter (asCounter last last.gas.gasLeft) last :=
     ⟨last.gas, Nat.le_refl _, rfl⟩
   -- Project the returned fields, without running the verifier under another meter.
   let reply := asCounter child 0
   have response (Q : Evm .hegota Nat → Prop)
-      (yes : Passed child → ∀ g, last.gas.gasLeft ≤ g + 100 →
+      (yes : Accepted child → ∀ g, last.gas.gasLeft ≤ g + 100 →
         Spec .hegota (At r.code m (r.callPc + 17) [] (replyMemory caller.memory child.output)
           g child.state sub child.output) Q)
-      (no : ¬ Passed child → ∀ z, Rejected child.state sub z → Q z) :
+      (no : ¬ Accepted child → ∀ z, Rejected child.state sub z → Q z) :
       Spec .hegota (At r.code m (r.callPc + 1) [if child.error.isNone then 1 else 0]
         (replyMemory caller.memory child.output) last.gas.gasLeft child.state sub child.output)
         Q := by
@@ -354,11 +260,9 @@ private theorem result_of_resume
       (fun _ _ hz => hz)
     obtain ⟨z, meter, ⟨err, out, st, hl⟩, ran⟩ := finish h.gasFits path ready active follows
       start spec (fun _ hz => .inr hz.1)
-    have ended : run e s ss = .ok (rollbackOnError s (withStateGas z meter)) :=
-      message_run kind h ran
-    refine ⟨rolledBack ended err out (hl.trans (logs empty)), ?_⟩
+    refine ⟨rolledBack kind h ran err out (hl.trans (logs empty)), ?_⟩
     intro evm result
-    rw [Except.ok.inj (result.symm.trans ended)]
+    rw [Except.ok.inj (result.symm.trans (h.result (h.plain kind) (h.pre kind) ran))]
     simp only [rollbackOnError, withStateGas, err, Option.isSome_some, ↓reduceIte, st]
   · intro ok gas
     have budget := enough ok.1
@@ -398,25 +302,6 @@ private theorem call_of_cover {a : Evm .hegota Nat} {v : Message .hegota}
     Nat.le_trans paidGas (Nat.add_le_add (Nat.add_le_add le gas) (Nat.le_refl _)),
     sender, target, current, address, code, input, value, depth, static, block, tx⟩
 
-private theorem Call.returned (c : Call r e paid ss verifier caller msg)
-    (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
-    (ran : run e s ss = .ok last) : ∃ child, ChildRun caller msg child := by
-  obtain ⟨evm, resume, reach, running, sent⟩ := c.sent
-  have within := Nat.le_trans (reach.gasHeld_le Step.gasHeld_le) e.held
-  have lt := Nat.lt_of_lt_of_le (step_decreases .hegota running sent).1 within
-  cases hr : processRunner .hegota (Meter := StateGasMeter) m.gas caller msg lt with
-  | ok ended =>
-    simp only [processRunner, c.details.target] at hr
-    exact ⟨ended.val, EthLib.Base.map_ok_iff.mpr ⟨ended, hr, rfl⟩⟩
-  | error err =>
-    -- If the interpreter aborts, the parent cannot have returned a frame.
-    have fail := (runFrame_eq_of_reaches (runChild := processRunner .hegota m.gas)
-      Step.gasHeld_le Step.runFrame_eq reach e.held).trans
-        (runFrame_of_runChild_eq_error running sent lt hr)
-    have outer : run e s ss = .error err := message_run kind h fail
-    rw [outer] at ran
-    contradiction
-
 /-- Both contracts reach the verifier and check its actual response under the state gas meter. -/
 theorem checks_proof (e : Entry m)
     -- A paid registration to one of the two installed contracts.
@@ -425,7 +310,7 @@ theorem checks_proof (e : Entry m)
     (nonzero : r = validator → m.calldata.extract 48 80 ≠ wordBytes 0)
     -- The verifier may hold any code, including empty code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
-    -- No delegation changes the target.
+    -- Assume the verifier code is not a delegation indicator.
     (direct : delegatedAddress .hegota verifier = none) :
     -- The first child is the canonical check and its response determines the outcome.
     ∃ caller msg, Verification r e s paid ss verifier caller msg := by
@@ -446,7 +331,8 @@ theorem checks_proof (e : Entry m)
     joint.sends active sent
   have c : Call r e paid ss verifier caller msg :=
     call_of_cover call follows cover ⟨high, resume, reach, activeH, sentH⟩
-  refine ⟨caller, msg, c, fun _ => c.returned kind h, ?_⟩
+  refine ⟨caller, msg, c, fun _ ran => h.exists_verifier_run kind reach activeH sentH
+    c.details.target ran, ?_⟩
   intro child hr
   -- Project the fields of the actual child to resume the counter proof.
   obtain ⟨ended, ran, rfl⟩ := EthLib.Base.map_ok_iff.mp hr
@@ -484,8 +370,7 @@ theorem checks_proof (e : Entry m)
   subst afterH
   refine result_of_resume (sub := (incorporateChild .hegota a reply).substate)
     kind h c lookup hr path ?_ ?_ enough ?_ ?_
-  · obtain ⟨⟨support, jumps, boundary, pool⟩, normal⟩ := nextReady
-    exact ⟨⟨support, jumps, boundary, pool⟩, normal⟩
+  · exact nextReady
   · exact Nat.le_trans call.call.retained
       (Nat.le_trans (by rw [gas]; exact Nat.le_add_right _ _) le)
   · intro empty
@@ -499,32 +384,32 @@ theorem checks_proof (e : Entry m)
 /-! ## Acceptance and rollback -/
 
 /-- Only a successful call returning exactly one word equal to one can pass the test. -/
-theorem Result.passed_of_success (h : Result r e s ss caller child)
-    (ran : run e s ss = .ok last) (ok : last.error = none) : Passed child := by
+theorem Result.accepted_of_success (h : Result r e s ss caller child)
+    (ran : run e s ss = .ok last) (ok : last.error = none) : Accepted child := by
   apply Classical.byContradiction
   intro bad
-  obtain ⟨_, ran', err, -⟩ := (h.reject bad).1
+  obtain ⟨_, ran', ⟨err, -⟩, -⟩ := (h.reject bad).1
   rw [Except.ok.inj (ran.symm.trans ran'), err] at ok
   contradiction
 
 /-- With gas for the writes the contract appends exactly when its verifier check passes. -/
 theorem Result.appended_iff (h : Result r e s ss caller child)
     (gas : 700100 ≤ caller.gas.gasLeft + child.gas.gasLeft) :
-    Appended r e s ss ↔ Passed child := by
+    Appended r e s ss ↔ Accepted child := by
   refine ⟨?_, fun ok => h.accept ok gas⟩
-  rintro ⟨_, ran, ok, -⟩
-  exact h.passed_of_success ran ok
+  rintro ⟨_, ran, ⟨ok, -⟩, -⟩
+  exact h.accepted_of_success ran ok
 
 /-- Even a reply starting with one fails if the call failed or returned more than one word. -/
 theorem Result.rolledBack_of_failure (h : Result r e s ss caller child)
-    (bad : child.error ≠ none ∨ child.output.size ≠ 32 ∨ child.output ≠ wordBytes 1) :
+    (bad : child.error ≠ none ∨ child.output.size ≠ 32 ∨ loadWord child.output 0 32 ≠ 1) :
     RolledBack e s ss := by
   refine (h.reject ?_).1
   rintro ⟨ok, size, word⟩
   rcases bad with failed | length | wrong
   · exact failed ok
   · exact length size
-  · exact wrong word
+  · exact wrong (by rw [word, loadWord_wordBytes])
 
 /-- Every successful paid registration ran the canonical check and received the word one. -/
 theorem verifier_of_success
@@ -532,7 +417,7 @@ theorem verifier_of_success
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     -- The address supplies the verifier code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
-    -- The verifier address does not delegate.
+    -- Assume the verifier code is not a delegation indicator.
     (direct : delegatedAddress .hegota verifier = none)
     -- The paid message ended with no error.
     (ran : run e s ss = .ok last) (ok : last.error = none) :
@@ -540,17 +425,17 @@ theorem verifier_of_success
     (r = validator → m.calldata.extract 48 80 ≠ wordBytes 0) ∧
     -- The actual first child ran on the prescribed input and passed all three checks.
     ∃ caller msg child, Call r e paid ss verifier caller msg ∧
-      ChildRun caller msg child ∧ Passed child := by
+      VerifierRun caller msg child ∧ Accepted child := by
   have nz : r = validator → m.calldata.extract 48 80 ≠ wordBytes 0 := by
     rintro rfl zero
-    obtain ⟨_, ran', err, -⟩ := validator_reverts_of_zero_prefix (ss := ss) e h zero
+    obtain ⟨_, ran', ⟨err, -⟩, -⟩ := validator_reverts_of_zero_prefix (ss := ss) e h zero
     rw [Except.ok.inj (ran.symm.trans ran'), err] at ok
     contradiction
   obtain ⟨a, v, check⟩ := checks_proof (ss := ss) e kind h nz lookup direct
   obtain ⟨z, hr⟩ := check.returned last ran
-  exact ⟨nz, a, v, z, check.toCall, hr, (check.result z hr).passed_of_success ran ok⟩
+  exact ⟨nz, a, v, z, check.toCall, hr, (check.result z hr).accepted_of_success ran ok⟩
 
-/-- A successful call to an empty verifier returns no bytes and reverts the registration. -/
+/-- With an empty verifier, every paid registration reverts. -/
 theorem rolledBack_of_empty_verifier (e : Entry m)
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok .empty) :
@@ -576,6 +461,55 @@ theorem rolledBack_of_empty_verifier (e : Entry m)
 
 open EthLib.Execution.Transactions
 open EthLib.Base (Address)
+
+/-- Preparing an ordinary call to a live recipient gives the meter that these proofs take. -/
+theorem Entry.of_prepareFirstFrame {chainId : Nat} {tx : Message .hegota}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {writes : Std.ExtTreeSet Address} {first : FirstFrame .hegota StateGasMeter} {dest : Address}
+    -- The transaction calls a recipient.
+    (target : tx.target = some dest)
+    -- The preparation of the first frame succeeds.
+    (prepared : prepareFirstFrame (Meter := StateGasMeter) chainId tx state substate auths
+      writes = .ok first)
+    -- The transaction has no EIP-8141 frame context.
+    (ordinary : tx.txEnv.frame = none)
+    -- The recipient is alive after the authorizations, so no new-account charge applies.
+    (alive : ∀ done : Delegations StateGasMeter,
+      applyAuthorizations .hegota chainId state substate.accessedAddresses
+        (GasMeter.start tx.gas tx.reservoir) writes auths = .ok done →
+      done.state.isAccountAlive dest = true) :
+    -- The prepared meter and message form an entry.
+    ∃ e : Entry first.message, e.meter = first.meter := by
+  obtain ⟨done, applied, read, meter, code, hread, hmeter, -, hfirst⟩ :=
+    prepareFirstFrame_call_eq_ok target prepared
+  -- The commit after the authorizations clears the spill, and no state charge follows.
+  have spill : meter.spill = 0 := by
+    have live : read.isAccountAlive dest = true := by
+      rw [hread]
+      split <;> simp only [TransactionState.isAccountAlive_recordAccountRead, alive done applied]
+    split at hmeter
+    · rename_i charged
+      simp [live] at charged
+    · rw [hmeter]
+      rfl
+  rcases hfirst with ⟨-, rfl⟩ | ⟨delegate, meter', code', -, charge, -, rfl⟩
+  · refine ⟨{ meter := meter, ordinary, spill := spill, gas := ?_ }, rfl⟩
+    change meter.gasLeft = meter.gasLeft + meter.spill
+    rw [spill]
+    rfl
+  · -- The access to the delegate is charged to execution gas only.
+    have spill' : meter'.spill = 0 := by
+      rw [ite_eq_left (by decide)] at charge
+      change StateGasMeter.charge meter _ = _ at charge
+      unfold StateGasMeter.charge at charge
+      split at charge
+      · cases charge
+      · cases charge
+        exact spill
+    refine ⟨{ meter := meter', ordinary, spill := spill', gas := ?_ }, rfl⟩
+    change meter'.gasLeft = meter'.gasLeft + meter'.spill
+    rw [spill']
+    rfl
 
 /-- The transaction call reports the queue after rollback and only the logs of a success. -/
 theorem processMessageCall_of_run

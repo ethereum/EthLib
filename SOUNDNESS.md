@@ -3457,14 +3457,16 @@ Its data match the queued record byte for byte, 150 bytes for a validator or 108
 For ordinary transactions, `PqRegistrations.Metered.Entry` (`Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the meter after preparation.
 The message has no frame transaction context and its gas equals the execution gas left.
 The meter has no uncommitted charge against execution gas.
+`Metered.Entry.of_prepareFirstFrame` shows that the preparation of a call gives such a meter when the recipient is alive after the authorizations.
 The reservoir can be empty, and earlier committed charges can remain.
 `Metered.checks_proof` follows the deployed code to its first child, when the validator input has a nonzero word at byte offset 48 or the call registers a builder.
 `Metered.verifier_of_success` shows that the check passed with the gas and reservoir the interpreter actually sent.
 The verifier may behave differently with a different gas grant.
 
-`Metered.Result.appended_iff` uses a sufficient bound of 700,100 execution gas for the caller and returning child together.
+`Metered.Result.appended_iff` uses a sufficient bound of 700,100 execution gas left for the caller and the returning child together, after the verifier returns.
 This covers all the stores even if the reservoir pays nothing.
 The change in state gas used is 97,920 times the change in the number of fresh storage slots.
+That factor is the [state gas of a new slot](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#parameter-changes), 64 state bytes at 1,530 gas each.
 Writing a slot again need not increase that count.
 A fresh slot was zero at transaction start and now holds a nonzero word.
 `Metered.Result.rolledBack_of_failure` needs no budget for the stores.
