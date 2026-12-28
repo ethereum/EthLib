@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, votes on or below the rival payload node of a previous-slot parent do not count against a boosted block of the current slot, whatever their stake ([#7493](https://github.com/ethereum/EthLib/pull/7493)).
+  `Store.stakeAgainstNodeOffRival`, `Store.ancestor_getHead_of_boost_off_rival_of_gloas` and `Store.getHead_root_eq_iff_of_boost_off_rival_of_gloas` (all new, `Consensus/Proofs/ForkChoice/ProposerBoost.lean`) show a boosted leaf block is the head exactly when it builds on the parent payload node the store extends.
 - In Lean, a discv5 node sends at most one 63-byte reply to a datagram that it cannot open from an endpoint with no pending request ([#7491](https://github.com/ethereum/EthLib/pull/7491)).
   That reply is at least 8 bytes shorter than the datagram.
   `receivePacket_unsolicited_reply`, `challenge_packet_size_receivePacket` and `getElem?_putChallenge_of_some` (all new, `Networking/Proofs/Discv5/Node.lean`) use `Packet.size_encode` (new, `Networking/Proofs/Discv5/Packet.lean`).
