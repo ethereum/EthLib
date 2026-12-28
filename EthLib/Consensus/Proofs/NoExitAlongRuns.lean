@@ -110,7 +110,7 @@ private theorem honestBlock_validators {engine : ExecutionEngine preset fork}
     (fun started => started.step_of (fun a b => b.validators = a.validators) (fun _ => rfl)
       (fun one two => two.trans one)
       (fun gloas ok =>
-        parent_validators gloas before (honest.parentRequests gloas (.inl before)) ok)
+        parent_validators gloas before (honest.noParentRequestsBeforePq gloas before) ok)
       (fun ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl)
       (fun _ ok => processBlockExecution_validators ok)
       (fun ok => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl)

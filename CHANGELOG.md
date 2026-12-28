@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, at Heze a self-built block with honest attestations passes after a parent payload with execution requests ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
+  `processBlock_honestBlock_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) assumes that the parent payload and the withdrawals after it pass, and raises the budget by the parent deposit amounts.
+  For each vote whose target root is that of the state, each honest member of its committee then holds the timely target flag after the sync aggregate.
+  `HonestBlockWithRequests` (new, `Consensus/Proofs/HonestBlockInput.lean`) allows the requests that the parent bid commits to on a full parent, and none on an empty parent.
+  `stateBeforeOperations_honestBlockWithRequests` (new, same file) runs the steps of such a block before its operations from Heze.
+
 - In Lean on the PQ branch, an EIP-8141 contract verifier decides alike in any block and in any state that supplies the same code, given the same calldata and gas limit ([#7528](https://github.com/ethereum/EthLib/pull/7528)).
   `Execution.Transactions.proveClaim_eq_of_contractProof` (new, `Execution/Proofs/Transactions/ContractVerifier.lean`) fixes the fork from Hegotá, the verifier code, the resolved calldata, the execution gas limit and the standard precompiles.
   `Execution.Transactions.ContractProof` and `Execution.Transactions.PrecompileCodeAvailable` (new, same file) state that the frame is a proof frame whose target is neither a protocol verifier nor a precompile, and that both states supply code without delegation at the verifier and at each permitted precompile.
@@ -8511,6 +8517,12 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `HonestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) now extends `HonestBlockWithRequests` ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
+  Its field `parentRequests` now only asks for no parent request when the block skips the parent payload.
+  The new field `noParentRequestsBeforePq` asks for none before PQ; together they say what the old field said.
+  A caller replaces `honest.parentRequests gloas (.inl before)` with `honest.noParentRequestsBeforePq gloas before`, and `(.inr skipped)` with `skipped`.
+  The anonymous constructor now takes the new structure first, then the four other fields.
 
 - In Lean on the PQ branch, escrow replay of the validation prefix of a frame transaction now covers `VERIFY` frames at keyed accounts ([#7523](https://github.com/ethereum/EthLib/pull/7523)).
   `runFrames_escrow_replay_of_le`, `runFrames_escrow_replay_of_lt` and `runFrames_all_baseFees_iff` (`Execution/Proofs/Transactions/FrameReservation.lean`) take each prefix frame as `NativeValidationFrame` (new, same file).
