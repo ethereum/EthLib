@@ -9806,8 +9806,11 @@ No theorem states that neither climb ends at zero.
 That fact is a known answer of SHA-256, and known answers stay out of the default build ([CONTRIBUTING.md, Known answers](CONTRIBUTING.md#known-answers)).
 So in that case only `getLcExecutionRoot_payloadHeaderRoot` applies, with its premise.
 
-No theorem proves the converse: that a header whose rebuilt root is the root of the payload header of a body is valid, or that its block hash is that of the payload.
-The other fields of the header, and the nodes of the branch in front of the climb, which the check requires to be zero, are not read.
+`isValidLightClientHeader_iff_getLcExecutionRoot` (same file) states the header check itself, for a header from Gloas other than the empty one, at a slot from Capella and before Gloas.
+The header is valid exactly when the nodes in front of the block hash climb are zero, the rebuild succeeds, and the last four nodes climb from the rebuilt root to the body root.
+The backward direction joins the climb that the rebuild computes to those four nodes, by `verifyMerkleProof_append`.
+
+No theorem proves the converse from a body: that a header whose rebuilt root is the root of the payload header of a body is valid, or that its block hash is that of the payload.
 
 The headers that the client checks are valid: `initializeLightClientStore_header_valid`, `validateLightClientUpdate_attestedHeader_valid`, and `validateLightClientUpdate_finalizedHeader_valid` for a header other than the empty one.
 The index theorems `executionPayloadGindex_eq`, `payloadHeaderBlockHashGindex_eq`, `executionBlockHashGindex_eq` and `executionBlockHashGindexGloas_eq` hold at every preset.

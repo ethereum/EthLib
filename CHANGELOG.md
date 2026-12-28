@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the header check at a slot from Capella to Fulu splits at the execution root that the header rebuilds ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
+  `isValidLightClientHeader_iff_getLcExecutionRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) shows that a header other than the empty one is valid exactly when the nodes in front of its block hash climb are zero, and the header rebuilds a root from which its last four nodes climb to the body root.
+
 - In Lean, the chain view that the RPC export builds is valid, and its raw blocks stay the input RLP after access-list pruning ([#7532](https://github.com/ethereum/EthLib/pull/7532)).
   `valid_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves the view follows the state transition, and `ChainView.Valid.pruneAccessLists` (new, `Execution/Proofs/Rpc/AccessList.lean`) keeps any valid view valid after pruning.
   `rawBlock_pruneAccessLists_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) returns the input bytes at the height of each input block.

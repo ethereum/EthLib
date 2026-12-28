@@ -1369,6 +1369,164 @@ private theorem getLcExecutionRoot_climbs {config : Config}
     rw [four, Nat.sub_self, List.drop_zero]
     exact middle
 
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+/-- From Gloas, the rebuilt root climbs from the block hash by the slice that the rebuild reads.
+
+The rebuild cuts the last four nodes from the branch.
+
+The slice is the last `d` nodes of what remains, for the depth `d` of the block hash index. -/
+private theorem rebuildLcExecutionRoot_verify {blockHash root : Bytes32} {branch : List Bytes32}
+    {payloadFork : Fork}
+    -- The rebuild for a header other than the empty one gives `root`.
+    (rebuilt : rebuildLcExecutionRoot (preset := preset) false blockHash branch payloadFork =
+      .ok root) :
+    -- The slice climbs from the block hash to `root`, at the index of the block hash.
+    verifyMerkleProof ⟨blockHash.toArray⟩
+      (((branch.take (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).drop
+        ((branch.take (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).length -
+          Nat.log2 (payloadHeaderBlockHashGindex payloadFork))).map fun node => ⟨node.toArray⟩)
+      (payloadHeaderBlockHashGindex payloadFork) ⟨root.toArray⟩ = .ok true := by
+  set gindex := payloadHeaderBlockHashGindex payloadFork
+  set inner := branch.take (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)
+  have named : 2 ≤ gindex := by
+    unfold gindex payloadHeaderBlockHashGindex
+    split <;> decide
+  have nonzero : gindex ≠ 0 := by omega
+  have subtree : LightClientError.liftRoot (getSubtreeIndex gindex) =
+      .ok (gindex % 2 ^ Nat.log2 gindex) := by
+    rw [LightClientError.liftRoot_ok]
+    simp [getSubtreeIndex, gindexDepth, gindexBelow, nonzero, bind, Except.bind, pure,
+      Except.pure]
+  have computed : computeMerkleBranchRoot blockHash (inner.drop (inner.length - Nat.log2 gindex))
+      (Nat.log2 gindex) (gindex % 2 ^ Nat.log2 gindex) = .ok root := by
+    unfold rebuildLcExecutionRoot at rebuilt
+    simp only [Bool.false_eq_true, ↓reduceIte, bind, Except.bind] at rebuilt
+    rw [subtree, LightClientError.liftRoot_ok] at rebuilt
+    exact rebuilt
+  -- A shorter slice gives an error, so the slice has exactly the depth of the index.
+  have length : (inner.drop (inner.length - Nat.log2 gindex)).length = Nat.log2 gindex := by
+    by_cases short : (inner.drop (inner.length - Nat.log2 gindex)).length < Nat.log2 gindex
+    · unfold computeMerkleBranchRoot at computed
+      rw [ite_eq_left short] at computed
+      cases computed
+    · rw [List.length_drop] at short ⊢
+      omega
+  have valid : isValidMerkleBranch blockHash (inner.drop (inner.length - Nat.log2 gindex))
+      (Nat.log2 gindex) (gindex % 2 ^ Nat.log2 gindex) root = true := by
+    simp only [isValidMerkleBranch, length, computed, beq_self_eq_true, Bool.true_and]
+  have verified := (isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named)
+    (Nat.mod_lt _ (Nat.two_pow_pos _))).mp valid
+  rwa [Base.two_pow_log2_add_mod (by omega)] at verified
+
+omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
+/-- From Gloas, at a slot from Capella to Fulu, the header check splits at the rebuilt root.
+
+Unless empty, a header is valid exactly when its branch front is zero and its back climbs from it.
+-/
+theorem isValidLightClientHeader_iff_getLcExecutionRoot {config : Config}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {header : LightClientHeader preset fork}
+    -- The slot of the header is before the Gloas fork epoch.
+    (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The slot of the header is from the Capella fork epoch on.
+    (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- The header is not the empty one, whose rebuilt root does not read the branch.
+    --
+    -- A slot from Capella rules the empty header out when Capella starts after genesis.
+    (full : sameSszValue header (LightClientHeader.empty preset fork) = false) :
+    -- The header is valid exactly when the two parts below hold.
+    --
+    -- Gloas light client sync protocol: §Modified `is_valid_light_client_header`.
+    isValidLightClientHeader config header = .ok true ↔
+      -- The nodes before the last `d` are zero, for the depth `d` of the index of the slot.
+      (∀ node ∈ (header.executionBranch (Nat.le_trans (by decide) gloas)).toList.take
+          ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
+            Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config
+              header.beacon.slot)), node = ZERO_HASH) ∧
+      -- The header rebuilds an execution root `root`.
+      --
+      -- Gloas light client sync protocol: §Modified `get_lc_execution_root`.
+      ∃ root, getLcExecutionRoot config header = .ok root ∧
+        -- The last four nodes climb from `root`, at node 25, to the body root.
+        --
+        -- Node 25 is 4 levels deep: Capella light client sync protocol, §Constants.
+        isValidNormalizedMerkleBranch root
+          ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
+            ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
+              Nat.log2 EXECUTION_PAYLOAD_GINDEX))
+          EXECUTION_PAYLOAD_GINDEX header.beacon.bodyRoot = .ok true := by
+  set branch := (header.executionBranch (Nat.le_trans (by decide) gloas)).toList
+  set gindex := executionBlockHashGindexAtSlot (preset := preset) config header.beacon.slot
+  have named : 2 ≤ gindex := two_le_executionBlockHashGindexAtSlot config _
+  constructor
+  · intro valid
+    have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inr (.inr started))
+    exact ⟨((isValidNormalizedMerkleBranch_iff named).mp climbs).1,
+      getLcExecutionRoot_climbs gloas valid earlier started full⟩
+  · rintro ⟨zeros, root, rebuilt, outer⟩
+    have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
+    have notGloas : ¬ config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot :=
+      UInt64.not_le.mpr earlier
+    -- The check is the normalized branch of the block hash at the index of the slot.
+    have spec : isValidLightClientHeader config header = .ok true ↔
+        isValidNormalizedMerkleBranch (header.executionBlockHash gloas) branch gindex
+          header.beacon.bodyRoot = .ok true := by
+      unfold isValidLightClientHeader
+      by_cases deneb : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot <;>
+        simp only [LightClientError.requireFork, altair, gloas, ↓reduceIte, ↓reduceDIte,
+          notGloas, started, deneb, bind, Except.bind, LightClientError.liftRoot_ok, branch,
+          gindex, executionBlockHashGindexAtSlot]
+    -- The block hash climbs to the rebuilt root, by the slice in the payload header.
+    rw [getLcExecutionRoot_rebuild gloas earlier (.inl started), full] at rebuilt
+    set payloadFork : Fork :=
+      if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then .dencun
+      else .shapella
+    have inner := rebuildLcExecutionRoot_verify rebuilt
+    -- The index of the slot joins node 25 with the index of the block hash in that header.
+    have joined : gindexConcat EXECUTION_PAYLOAD_GINDEX (payloadHeaderBlockHashGindex payloadFork) =
+        .ok gindex := by
+      by_cases deneb : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot
+      · simp only [payloadFork, gindex, executionBlockHashGindexAtSlot, deneb, notGloas,
+          ↓reduceIte, payloadHeaderBlockHashGindex]
+        exact gindexConcat_payloadHeaderBlockHash_deneb
+      · simp only [payloadFork, gindex, executionBlockHashGindexAtSlot, deneb, notGloas,
+          ↓reduceIte, payloadHeaderBlockHashGindex]
+        exact gindexConcat_payloadHeaderBlockHash_capella
+    -- The last four nodes climb from the rebuilt root to the body root.
+    have four : (branch.drop (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).length =
+        Nat.log2 EXECUTION_PAYLOAD_GINDEX := by
+      rw [List.length_drop, executionBranch_length_of_gloas gloas header]
+      decide
+    have above := ((isValidNormalizedMerkleBranch_iff (by decide)).mp outer).2
+    rw [four, Nat.sub_self, List.drop_zero] at above
+    -- The slice and the last four nodes make the last nodes that the check reads.
+    have cut : branch.drop (branch.length - Nat.log2 gindex) =
+        (branch.take (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).drop
+          ((branch.take (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).length -
+            Nat.log2 (payloadHeaderBlockHashGindex payloadFork)) ++
+          branch.drop (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX) := by
+      have depth := gindexConcat_depth joined
+      have length := executionBranch_length_of_gloas gloas header
+      have payloadDepth : Nat.log2 EXECUTION_PAYLOAD_GINDEX = 4 := by decide
+      have innerDepth : Nat.log2 (payloadHeaderBlockHashGindex payloadFork) ≤ 5 := by
+        unfold payloadHeaderBlockHashGindex
+        split <;> decide
+      rw [List.length_take, Nat.min_eq_left (Nat.sub_le _ _), List.drop_take,
+        show branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX -
+          Nat.log2 (payloadHeaderBlockHashGindex payloadFork) =
+          branch.length - Nat.log2 gindex by omega]
+      conv_lhs => rw [← List.take_append_drop
+        (branch.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX - (branch.length - Nat.log2 gindex))
+        (branch.drop (branch.length - Nat.log2 gindex))]
+      rw [List.drop_drop]
+      congr 2
+      omega
+    rw [spec, isValidNormalizedMerkleBranch_iff named, cut, List.map_append]
+    exact ⟨zeros, verifyMerkleProof_append joined inner above⟩
+
 /-- From Gloas, a header of a Capella to Fulu block rebuilds its payload root, or a collision. -/
 theorem getLcExecutionRoot_payloadHeaderRoot {config : Config}
     -- The fork of the header is Gloas or later.
