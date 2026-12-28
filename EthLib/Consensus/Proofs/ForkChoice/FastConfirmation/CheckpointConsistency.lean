@@ -121,6 +121,15 @@ def TargetChecked (margin : ℕ) (anchorRoot : Root) (u : ValidatorIndex) (n : �
     -- Honest heads descend from the origin from that call up to the covered time.
     HonestHeadsCover (e := e) origin (e.world k).time coveredUntil
 
+/-- A target checked by an event stays checked at a later event of the caller. -/
+theorem TargetChecked.of_le {margin : ℕ} {anchorRoot : Root} {u : ValidatorIndex} {m n : ℕ}
+    {epoch : Epoch} {root : Root} {coveredUntil : ℕ} (le : m ≤ n)
+    (checked : TargetChecked (e := e) margin anchorRoot u m epoch root coveredUntil) :
+    TargetChecked (e := e) margin anchorRoot u n epoch root coveredUntil := by
+  obtain ⟨k, kLe, origin, rootOk, originOk, below, checkedOrigin, covers⟩ := checked
+  exact ⟨k, kLe.trans le, origin, e.getBlockEpoch_of_le le rootOk,
+    e.getBlockEpoch_of_le le originOk, e.isAncestor_of_le le below, checkedOrigin, covers⟩
+
 /-- The checkpoint inputs of one call of the rule that confirmed `root` from `start`.
 
 The rule does not check the reserved count, the first-slot condition or the epoch bounds.

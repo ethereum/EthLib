@@ -641,11 +641,8 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
           e.isAncestor_of_le eventLt.le below, e.getBlockEpoch_of_le eventLt.le historicalOk,
           age, startOk, timeOk, historicalCover⟩
       · intro epoch epochOk rootOk
-        obtain ⟨k, kLe, origin, -, originOk, below, checked, originCover⟩ :=
-          inv.2.2 epoch (epochBefore epochOk) (readBefore rootOk)
-        exact ⟨k, kLe.trans eventLt.le, origin, rootOk,
-          e.getBlockEpoch_of_le eventLt.le originOk, e.isAncestor_of_le eventLt.le below,
-          checked, originCover⟩
+        exact TargetChecked.of_le eventLt.le
+          (inv.2.2 epoch (epochBefore epochOk) (readBefore rootOk))
 
 /-! ## The finalized reset of the confirmed root -/
 
@@ -1232,8 +1229,10 @@ private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : �
     ctx.slots ctx.positive ctx.long ctx.window ctx.roots ctx.absent
     ctx.caller ctx.anchorEpochBefore ctx.atSlots calls nBound headOk slotOk selects checked walked
   -- Each walked member is covered from the call to the horizon, from the coverage of its parent.
-  rcases walkMembers_cover ctx good forkWindow calls nBound headOk slotOk selects checked sourceOk
-      walked confirmedAll obligations startInv startCovers inputs holds onChainAll with covers | bad
+  rcases walkMembers_cover ctx good forkWindow calls nBound
+      (fun i' lt n' fcr' after' prev => (earlier i' lt n' fcr' after' prev).1) headOk slotOk selects
+      checked sourceOk walked confirmedAll obligations startInv startCovers inputs holds onChainAll
+    with covers | bad
   swap
   · exact .inr bad
   have rootCovers := covers after.confirmedRoot (by simp)
@@ -2054,14 +2053,20 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
         (((e.world n).state u).tallyVotes source) member = .ok true)
     -- An assumption on the run: the obligations of each member, as for a walked member.
     (obligations : ∀ member ∈ members,
-      MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
-        slot member limit)
+      MemberObligations (e := e) u n head.root source slot member limit)
     -- The observed checkpoint is on each member's parent chain, at most two epochs before it.
     (onChainAll : ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork),
       ((e.world n).state u).block member = .ok block →
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
+    -- An assumption on the segment: each member's parent has the early read.
+    --
+    -- Near receivers justified after the source's epoch and before the target's read the source.
+    --
+    -- Or two honest stores collide by the limit.
+    (earlyReads : EarlyEpochReads (e := e) u n head.root members
+      after.currentEpochObservedJustifiedCheckpoint limit)
     -- An assumption on the segment: each member's parent has the call-epoch read.
     --
     -- Near receivers justified at the target's epoch but not at the target read the source.
@@ -2107,8 +2112,8 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       included stale reference caller confirmationEpoch anchorEpochBefore upToDate atSlots with
     ⟨ctx, good⟩ | bad
   · exact segmentMembers_cover ctx good forkWindow calls bound headOk slotOk sourceOk walked
-      confirmedAll obligations onChainAll callEpochReads historicalBelow epochOk historicalEpochOk
-      near epochStartOk epochStartTimeOk historyCovers baseCovers viable
+      confirmedAll obligations onChainAll earlyReads callEpochReads historicalBelow epochOk
+      historicalEpochOk near epochStartOk epochStartTimeOk historyCovers baseCovers viable
   · exact .inr bad
 
 /-- An honest caller's last confirmed root covers honest heads, or collision or evidence holds. -/

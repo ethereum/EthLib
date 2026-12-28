@@ -8136,6 +8136,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the call invariant of fast confirmation no longer assumes that early justified checkpoints read the call's source checkpoint ([#7477](https://github.com/ethereum/EthLib/pull/7477), part of [#2058](https://github.com/ethereum/EthLib/issues/2058)).
+  `MemberObligations` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) drops `EarlyJustifiedReadsSource`, so each theorem that takes `CallObligations` assumes less.
+  `MemberObligations` no longer takes the argument `checkpoint` between `head` and `source`, and a proof of it drops that conjunct.
+  The proof of `ConfirmedCalls.walkMembers_cover` now derives the read from the earlier calls of the caller.
+  So that theorem takes `earlier` after `nBound`: the call invariant at each earlier call.
+  `ConfirmedCalls.segmentMembers_cover` (same file) and `Execution.segmentMembers_cover_of_run` (`ConfirmedCallStep.lean`, same folder) take `earlyReads` after `onChainAll`, since a segment need not come from a walk.
+  `EarlyEpochReads` (new, `ConfirmedCalls.lean`) states it: each member's parent has `EarlyJustifiedReadsSource` against the call's current target.
+  `TargetChecked.of_le` (new, `CheckpointConsistency.lean`, same folder) keeps a target that a call checked at each later event of the caller.
+  To keep an old use, derive `earlyReads` from the old obligations: `confirmedAll` gives the amounts that each member's obligations range over.
+
 - In Lean and in the Python bindings, `eth_simulateV1` runs a precompile again in a later block even when an earlier block set a delegation as its code ([#7464](https://github.com/ethereum/EthLib/pull/7464), [#7291](https://github.com/ethereum/EthLib/issues/7291)).
   Block execution is unchanged: it still follows a delegation at the called address, as execution-specs does.
   `setsPrecompileCode` (new, `Execution/Rpc/Simulate/Blocks.lean`) says whether the overrides of a block set code at a precompile address, and `SimulateStep.precompileCode` (new field, same file) whether a block so far did.

@@ -235,7 +235,7 @@ theorem WindowMarginDriftNear.of_le {parentRoot : Root} {parent : BeaconBlock pr
     high => drift w hw k head state score sourceScore current epoch first finish maximum
     sourceMaximum low (high.trans le)
 
-/-- An assumption on the run: a near receiver justified after a call's source reads the source.
+/-- A near receiver justified after a call's source reads the source.
 
 The justified epoch is before the call's target epoch.
 
