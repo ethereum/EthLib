@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the IPv4 text reader accepts text as a four-byte address exactly when it is that address's canonical dotted-decimal spelling (`parseIpv4_eq_some_iff`, new, `Networking/Proofs/Encoding/IpAddress.lean`) ([#7480](https://github.com/ethereum/EthLib/pull/7480)).
+- In Lean, the IPv4 text reader accepts text as a four-byte address exactly when the text is that address in dotted decimal, each byte without a leading zero (`parseIpv4_eq_some_iff`, new, `Networking/Proofs/Encoding/IpAddress.lean`) ([#7480](https://github.com/ethereum/EthLib/pull/7480)).
   No existing statement changes.
 
 - In Lean, from Gloas and within one fork, when a head event matches the root of PTC duties for its own epoch or the next, after the Gloas fork epoch, the head state keeps each committee that the duty state gives ([#7478](https://github.com/ethereum/EthLib/pull/7478)).

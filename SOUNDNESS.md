@@ -4598,7 +4598,7 @@ A trailing `/` leaves an empty name, which is refused; the multiaddr specificati
 
 The table fixes the binary form, but not every text form.
 An `ip4` value is written in dotted decimal and read only in that form: four numbers from 0 to 255 without a leading zero.
-`parseIpv4_eq_some_iff` (`Networking/Proofs/Encoding/IpAddress.lean`) proves that the reader accepts text as an IPv4 address exactly when it is that dotted-decimal form.
+`parseIpv4_eq_some_iff` (`Networking/Proofs/Encoding/IpAddress.lean`) proves that the IPv4 reader accepts text as an address exactly when the text is that address in dotted decimal.
 An `ip6` value is written in the form of [RFC 5952, section 4](https://www.rfc-editor.org/rfc/rfc5952#section-4), lowercase with the first longest run of zero groups as `::`.
 `zeroRun_longest` (`Networking/Proofs/Encoding/IpAddress.lean`) proves that the run written as `::` is the longest run of zero groups, and the first among runs of equal length, as section 4.2.3 requires.
 A single zero group is never written as `::`, as section 4.2.2 requires.

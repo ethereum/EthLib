@@ -12,7 +12,7 @@ The compressed text of an IPv6 address reads back as that address, so two addres
 
 Compression replaces the first longest run of zero groups, by RFC 5952 section 4.2.3.
 
-The dotted decimal text of an IPv4 address reads back as that address.
+Text reads as an IPv4 address exactly when it is that address in dotted decimal.
 
 Each number of IPv4 text reads exactly when it is the decimal form of a number up to 255.
 -/
@@ -137,66 +137,24 @@ theorem parseIpv4_ipv4Text (address : Vector UInt8 4) :
   | [a, b, c, d], _ =>
     simp [hdigits]
 
-/-- The reader of IPv4 text accepts text as an address exactly when it is its dotted decimal. -/
+/-- Text reads as an IPv4 address exactly when it is that address in dotted decimal. -/
 theorem parseIpv4_eq_some_iff (cs : List Char) (address : Vector UInt8 4) :
     parseIpv4 cs = some address ↔ cs = ipv4Text address := by
-  constructor
-  · intro h
-    unfold parseIpv4 at h
-    cases hsplit : cs.splitOn '.' with
-    | nil => simp [hsplit] at h
-    | cons a rest =>
-      cases rest with
-      | nil => simp [hsplit] at h
-      | cons b rest =>
-        cases rest with
-        | nil => simp [hsplit] at h
-        | cons c rest =>
-          cases rest with
-          | nil => simp [hsplit] at h
-          | cons d rest =>
-            cases rest with
-            | cons e rest => simp [hsplit] at h
-            | nil =>
-              rw [hsplit] at h
-              cases ha : parseDecOctet a with
-              | none => simp [ha] at h
-              | some na =>
-              cases hb : parseDecOctet b with
-              | none => simp [ha, hb] at h
-              | some nb =>
-              cases hc : parseDecOctet c with
-              | none => simp [ha, hb, hc] at h
-              | some nc =>
-              cases hd : parseDecOctet d with
-              | none => simp [ha, hb, hc, hd] at h
-              | some nd =>
-              have hvec : #v[na.toUInt8, nb.toUInt8, nc.toUInt8, nd.toUInt8] = address := by
-                simpa [ha, hb, hc, hd] using h
-              have hna := (parseDecOctet_eq_some_iff a na).mp ha
-              have hnb := (parseDecOctet_eq_some_iff b nb).mp hb
-              have hnc := (parseDecOctet_eq_some_iff c nc).mp hc
-              have hnd := (parseDecOctet_eq_some_iff d nd).mp hd
-              have hcs : cs = ['.'].intercalate [a, b, c, d] := by
-                rw [← List.intercalate_splitOn (xs := cs), hsplit]
-              rw [hcs]
-              unfold ipv4Text
-              have hlist : address.toList = [na.toUInt8, nb.toUInt8, nc.toUInt8, nd.toUInt8] := by
-                rw [← hvec]; rfl
-              rw [hlist]
-              simp only [List.map_cons, List.map_nil]
-              have e1 : na.toUInt8.toNat = na := by
-                simp [Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega : na < 256)]
-              have e2 : nb.toUInt8.toNat = nb := by
-                simp [Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega : nb < 256)]
-              have e3 : nc.toUInt8.toNat = nc := by
-                simp [Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega : nc < 256)]
-              have e4 : nd.toUInt8.toNat = nd := by
-                simp [Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega : nd < 256)]
-              rw [e1, e2, e3, e4, hna.2, hnb.2, hnc.2, hnd.2]
-  · intro h
-    rw [h]
-    exact parseIpv4_ipv4Text address
+  refine ⟨fun h => ?_, fun h => h ▸ parseIpv4_ipv4Text address⟩
+  have octet {s : List Char} {n : Nat} (hs : parseDecOctet s = some n) :
+      s = Nat.toDigits 10 n.toUInt8.toNat := by
+    obtain ⟨hn, rfl⟩ := (parseDecOctet_eq_some_iff _ _).1 hs
+    simp [Nat.mod_eq_of_lt (by omega : n < 256)]
+  unfold parseIpv4 at h
+  split at h
+  · rename_i a b c d hsplit
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨na, ha, nb, hb, nc, hc, nd, hd, rfl⟩ := h
+    rw [← List.intercalate_splitOn (xs := cs) (x := '.'), hsplit, octet ha, octet hb, octet hc,
+      octet hd]
+    rfl
+  · simp at h
 
 /-- Dotted decimal holds only digits and dots. -/
 theorem mem_ipv4Text {address : Vector UInt8 4} {c : Char} (hc : c ∈ ipv4Text address) :
