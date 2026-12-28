@@ -67,6 +67,14 @@ theorem meterSupported_of_gasMonoOp {op : Op} (h : gasMonoOp op = true) :
 theorem callKindOf_of_gasMonoOp {op : Op} (h : gasMonoOp op = true) : callKindOf op = none := by
   cases op <;> simp_all [gasMonoOp, callKindOf]
 
+/-- An opcode monotone in gas has no instruction of an EIP-8141 frame transaction. -/
+theorem frameStep_of_gasMonoOp {Meter : Type} [GasMeter Meter] {op : Op}
+    (h : gasMonoOp op = true) : frameStep (Meter := Meter) fork op = none := by
+  unfold frameStep
+  split
+  · cases op <;> simp_all [gasMonoOp]
+  · rfl
+
 /-- Past the end of a code, the byte reads as STOP, which is no TXPARAM. -/
 theorem decode_ne_txparam_of_size_le {code : ByteArray} {pc : Nat} (past : code.size ≤ pc) :
     Op.decode (byteAtOrZero code pc) ≠ some .txparam := by

@@ -3351,12 +3351,10 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.GasMono` says the same of the step from every frame with less gas than a frame.
 `Logic.HoareG` and `Logic.SpecG` are triples over the steps of `Step` from frames that are `GasMono`.
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
-Before Hegotá, `runFrame_of_hoareG` (`Logic/MeterFrame.lean`) carries a `Logic.HoareG` triple for a frame that sends no message to any lawful meter.
-It requires the code to pass `SupportedCode`.
-At every fork, `runFrame_of_hoareG_of_gasMonoCode` (same file) carries a state postcondition to any lawful meter for code that passes the stricter `GasMonoCode` check.
-The check reads only opcode positions and excludes all six instructions of EIP-8141.
+`runFrame_of_hoareG` (`Logic/MeterFrame.lean`) carries a `Logic.HoareG` triple of a frame that sends no message, on code that passes `SupportedCode`, to any lawful meter.
+From Hegotá, it also requires the code to pass the stricter `GasMonoCode` check, which reads only opcode positions and excludes, among others, the six instructions of EIP-8141.
 In particular, APPROVE can spend state gas and TXPARAM can read the state gas pool, which a single gas counter lacks.
-Both theorems require the run under the meter to end without error.
+It says nothing of a frame that ends with an error or a revert.
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
 `Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no depth or pair.
@@ -3588,17 +3586,18 @@ The theorem over chains, `BlockChain.Reaches.goodAt`, takes it for each block th
 
 Two contracts keep their storage bounds along a chain from Cancun, including Hegotá blocks with EIP-8141 frame transactions.
 Each contract must start with its code and meet its bound (`GoodAt`).
-Each block must meet `BlockApart` for that code and, from Hegotá, `IndicatorsApartFrom`.
+Each block must meet `BlockApart` for that code.
+From Hegotá the theorems also assume `IndicatorsApartFrom`: no indicator of EIP-7851 has the Keccak-256 hash of the code.
+It depends on no block, and falsifying it also means finding a second preimage of that hash.
 
-- For EIP-2935, `HistoryStorage.ring_of_reaches_of_apart` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps the code and proves that every slot from 8191 up reads zero.
+- For EIP-2935, `HistoryStorage.ring_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps the code and proves that every slot from 8191 up reads zero.
   The last slot for a parent hash is 8190.
-- For EIP-4788, `BeaconRoots.twoRing_of_reaches_of_apart` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) keeps the code and proves that every slot from 16382 up reads zero.
+- For EIP-4788, `BeaconRoots.twoRing_of_reaches` (`Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) keeps the code and proves that every slot from 16382 up reads zero.
   The last timestamp slot is 8190 and its root occupies slot 16381.
 
-Both contracts pass `GasMonoCode`.
-Their `framesKeepCode_of_shapella_le` theorems cover each call that runs the contract code from Shapella under any lawful meter.
+Both codes pass `GasMonoCode`.
+So their `framesKeepCode` theorems cover each call that runs the contract code from Shapella under any lawful meter.
 The chain proof uses one counter before Glamsterdam, the state gas meter from Glamsterdam and the frame gas meter for frame transactions from Hegotá.
-`HistoryStorage.ring_of_reaches` and `BeaconRoots.twoRing_of_reaches` still take only blocks before Hegotá and need no assumption about indicators.
 
 The rebuild of the state from a block access list rests on a second invariant: no account with nonce 0 holds a delegation indicator of EIP-7702 (`DelegationsHaveNonce`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 Before Hegotá it is stated on code hashes: no account with nonce 0 has the hash of an indicator (`DelegationHashesHaveNonce`).

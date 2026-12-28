@@ -8,9 +8,9 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterReach
 /-!
 # Proofs: frame safety under any lawful gas meter
 
-Before Hegotá, a gas-monotone counter specification on supported code carries to any lawful meter.
+A gas-monotone counter specification on supported code carries to any lawful gas meter.
 
-At every fork, the same holds if all opcodes pass the gas monotonicity check.
+From Hegotá, the code must also pass the gas monotonicity check, which excludes frame opcodes.
 
 Each successful step under the meter is matched by a counter step for every large enough budget.
 
@@ -953,14 +953,6 @@ private theorem frameStep_lifts {op : Op} (absent : frameStep (Meter := M) fork 
     revert absent; unfold frameStep; split <;> cases op <;> simp
   simp only [absent, absent', Option.rel_none_none]
 
--- The gas monotonicity check excludes every instruction of a frame transaction.
-private theorem frameStep_of_gasMonoOp {op : Op} (mono : gasMonoOp op = true) :
-    frameStep (Meter := M) fork op = none := by
-  unfold frameStep
-  split
-  · cases op <;> simp_all [gasMonoOp]
-  · rfl
-
 private theorem setselfdelegateStepUp :
     LiftsRun (M := M) (setselfdelegateStep fork) (setselfdelegateStep fork) := by
   intro s
@@ -1292,7 +1284,7 @@ private theorem runUntil {s after : Evm fork M}
             exact .inl ⟨stopped, .inl ⟨fun ok => dead (.inr (.inl ok)),
               Classical.byContradiction fun data => dead (.inr (.inr data))⟩⟩
 
-/-- Before Hegotá, a gas-monotone counter triple carries to any lawful meter, up to a point `R`.
+/-- A gas-monotone counter triple carries to any lawful meter, up to a point `R`.
 
 The run under the meter stops, or it passes a frame in `R`.
 
@@ -1300,8 +1292,10 @@ A stopped run halted with an error and an empty output, or it meets `Q` as a cou
 
 Before it stops or reaches that point, the frame runs no GAS and sends no message. -/
 theorem runFrame_of_hoareG_stops {P : Evm fork Nat → Prop} {s after : Evm fork M}
-    -- The fork is before Hegotá, whose APPROVE spends the reservoir that one counter lacks.
-    (early : fork < .hegota)
+    -- From Hegotá the code passes the gas monotonicity check; only its frame opcode ban is used.
+    --
+    -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
+    (checked : .hegota ≤ fork → GasMonoCode s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
@@ -1322,18 +1316,20 @@ theorem runFrame_of_hoareG_stops {P : Evm fork Nat → Prop} {s after : Evm fork
     ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
       ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
         .ok after := by
-  refine runUntil (fun late => absurd early (Nat.not_lt.mpr late)) (fun b => ?_) run
+  refine runUntil checked (fun b => ?_) run
   obtain ⟨g, hg, ready, hp⟩ := pre b
   exact ⟨g, hg, ready, spec _ hp⟩
 
-/-- Before Hegotá, a gas-monotone counter triple carries to any lawful meter, up to a point `R`.
+/-- A gas-monotone counter triple carries to any lawful meter, up to a point `R`.
 
 The run under the meter stops, meeting `Q` when it has no error, or it passes a frame in `R`.
 
 Before it stops or reaches that point, the frame runs no GAS and sends no message. -/
 theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork M}
-    -- The fork is before Hegotá, whose APPROVE spends the reservoir that one counter lacks.
-    (early : fork < .hegota)
+    -- From Hegotá the code passes the gas monotonicity check; only its frame opcode ban is used.
+    --
+    -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
+    (checked : .hegota ≤ fork → GasMonoCode s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
@@ -1353,7 +1349,7 @@ theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork
     ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
       ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
         .ok after := by
-  refine (runFrame_of_hoareG_stops (Q := fun z => z.error = none → Q z) early pre spec
+  refine (runFrame_of_hoareG_stops (Q := fun z => z.error = none → Q z) checked pre spec
     run).imp_left
     fun ⟨stopped, out⟩ => ⟨stopped, fun ok => ?_⟩
   rcases out with ⟨failed, _⟩ | good
@@ -1364,15 +1360,19 @@ theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork
 
 /-- A gas-monotone counter specification of a frame that sends no message carries to any meter.
 
-The fork must precede Hegotá, the meter must be lawful and the code must pass the support scan.
+The meter must be lawful and the code must pass the support scan.
+
+From Hegotá, the code must also pass the gas monotonicity check.
 
 When the run of the frame ends with no error, the frame has stopped and meets the postcondition. -/
 theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → Prop}
     {code : ByteArray} {B : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {meter : M} {after : Evm fork M}
-    -- The fork is before Hegotá, whose APPROVE spends the reservoir that one counter lacks.
-    (early : fork < .hegota)
+    -- From Hegotá the code passes the gas monotonicity check; only its frame opcode ban is used.
+    --
+    -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
+    (checked : .hegota ≤ fork → GasMonoCode code = true)
     -- The gas held by the frame fits the run bound.
     (within : GasMeter.gasHeld meter ≤ bound)
     -- The code passes the meter-support scan.
@@ -1393,7 +1393,7 @@ theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → 
     after.running = false ∧ Q after.state after.output after.substate := by
   subst code
   -- The start frame under every counter of at least `B` gas, with no point to stop at.
-  rcases runFrame_of_hoareG_until early
+  rcases runFrame_of_hoareG_until checked
       (P := fun z => ∃ g ≥ B, At message.code message 0 [] .empty g state substate .empty z)
       (Q := fun z => Q z.state z.output z.substate) (R := fun _ => False)
       (fun b => by
@@ -1410,45 +1410,6 @@ theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → 
       run with ⟨stopped, good⟩ | ⟨_, _, never, _⟩
   · obtain ⟨_, _, hq⟩ := good ok 0
     exact ⟨stopped, hq⟩
-  · obtain ⟨_, _, f⟩ := never 0
-    exact f.elim
-
-/-- For checked code, a run without error preserves the counter proof's state postcondition. -/
-theorem runFrame_of_hoareG_of_gasMonoCode {Q : TransactionState → Prop}
-    {code : ByteArray} {B : Nat}
-    {message : Message fork} {state : TransactionState} {substate : Substate}
-    {meter : M} {after : Evm fork M}
-    -- The gas held by the frame fits the run bound.
-    (within : GasMeter.gasHeld meter ≤ bound)
-    -- Every opcode passes the gas monotonicity check.
-    (checked : GasMonoCode code = true)
-    -- The message runs the checked code.
-    (hcode : message.code = code)
-    -- With enough gas the counter run stops in a state that meets Q, or gets stuck.
-    (spec : ∀ g, B ≤ g → HoareG fork (At code message 0 [] .empty g state substate .empty)
-      fun z => (z.running = false ∧ Q z.state) ∨ Stuck z)
-    -- The run under the meter ends in the given frame.
-    (run : runFrame (step fork) (step_decreases fork) bound runChild
-      (startFrame message state substate meter) within = .ok after)
-    -- The frame ends with no error.
-    (ok : after.error = none) :
-    -- The final state meets Q.
-    Q after.state := by
-  subst code
-  -- No intermediate stopping point is needed for a whole frame.
-  have tr : Traces (fun z => Q z.state) (fun _ => False)
-      (startFrame message state substate meter) := by
-    intro b
-    have hat : At message.code message 0 [] .empty (B + b) state substate .empty
-        (asCounter (startFrame message state substate meter) (B + b)) :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨z, reach, post⟩ := spec _ (Nat.le_add_right _ _) _ hat
-    exact ⟨_, Nat.le_add_left _ _, (hat.gasMonoReady checked (zero_boundary _)).2,
-      z, reach, post.imp_right .inl⟩
-  rcases runUntil (fun _ => checked) tr run with ⟨_, failed | good⟩ | ⟨_, _, never, _⟩
-  · exact (failed.1 ok).elim
-  · obtain ⟨_, _, hq⟩ := good 0
-    exact hq
   · obtain ⟨_, _, f⟩ := never 0
     exact f.elim
 

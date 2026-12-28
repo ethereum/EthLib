@@ -1179,7 +1179,7 @@ Not yet released.
   `dualG1Hom_comp_isoG1Hom` and `isoG1Hom_comp_dualG1Hom` (same file) prove that both compositions are multiplication by 11.
   `card_ker_isoG1Hom` and `card_ker_dualG1Hom` (same file) prove that both kernels have 11 points.
 
-- In Lean, the two-ring storage invariant of the EIP-4788 beacon roots contract holds in every state that a chain reaches from Cancun to before Hegotá, under every lawful gas meter ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
+- In Lean, the two-ring storage invariant of the EIP-4788 beacon roots contract holds in every state that a chain reaches from Cancun onward, under every lawful gas meter ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
   The chain must start where the contract holds its code and meets the invariant, and no block may store another code with the Keccak-256 hash of that code.
   `BeaconRoots.specG_set` and `BeaconRoots.specG_reads` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRoots.lean`) give gas-monotone specifications of system writes and other calls, for any input size.
   `BeaconRoots.TwoRing` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) says that every slot at or above 16382 reads 0, and `BeaconRoots.framesKeepCode` and `BeaconRoots.twoRing_of_reaches` (new, same file) prove that each call and each chain keep it.
@@ -1191,8 +1191,8 @@ Not yet released.
   The last state holds at that slot the root of the step's pre-state and the root of the latest block header, whose empty state root the step fills.
 
 - In Lean, the ring of the EIP-2935 history storage contract holds from Glamsterdam too, under the state gas meter ([#7081](https://github.com/ethereum/EthLib/pull/7081)).
-  Before Hegotá, `runFrame_of_hoareG` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) lifts a gas-monotone `HoareG` specification of a frame that sends no message, on code that passes `SupportedCode`, to any `LawfulGasMeter`.
-  `HistoryStorage.framesKeepCode` and `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) now cover every fork from Cancun to before Hegotá.
+  `runFrame_of_hoareG` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) lifts a gas-monotone `HoareG` specification of a frame that sends no message, on code that passes `SupportedCode`, to any `LawfulGasMeter`.
+  `HistoryStorage.framesKeepCode` and `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) now cover every fork from Cancun onward.
 
 - In Lean, the requests that the contracts of a block return are their request lists in contract order, each from the return data of its own call ([#7080](https://github.com/ethereum/EthLib/pull/7080)).
   `readRequests_requestLists` (new, `Execution/Proofs/Blocks/SystemCall.lean`) gives the return data of each request contract's call, run after the calls before it.
@@ -8532,6 +8532,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the storage bounds of the EIP-2935 and EIP-4788 contracts now hold at every fork from Cancun, including Hegotá blocks with ordinary and EIP-8141 frame transactions ([#7535](https://github.com/ethereum/EthLib/pull/7535)).
+  `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps every slot from 8191 up at zero, and `BeaconRoots.twoRing_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) every slot from 16382 up.
+  Both take any reachability predicate, with separate hypotheses: each block runs from Cancun, meets `BlockApart`, and from Hegotá meets `IndicatorsApartFrom`.
+  To migrate, pass `fun _ _ _ h => h.1`, `fun _ _ _ h => h.2.2` and `fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)` after the reachability proof of the old predicate.
+  `HistoryStorage.framesKeepCode` and `BeaconRoots.framesKeepCode` (changed) now hold from Shapella at every fork: drop the `early : fork < .hegota` argument, and the `CodeHyp CODE` argument of the first.
+  `runFrame_of_hoareG`, `runFrame_of_hoareG_stops` and `runFrame_of_hoareG_until` (changed, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) take, instead of `early : fork < .hegota`, a proof that from Hegotá the code passes `GasMonoCode`, a stricter check that excludes, among others, every EIP-8141 instruction.
+  Before Hegotá, pass `fun late => absurd early (Nat.not_lt.mpr late)`.
 - In Lean on the PQ branch, `HonestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) now extends `HonestBlockWithRequests` ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
   Its field `parentRequests` now only asks for no parent request when the block skips the parent payload.
   The new field `noParentRequestsBeforePq` asks for none before PQ; together they say what the old field said.
@@ -8935,11 +8942,9 @@ Not yet released.
 - In Lean, `HistoryStorage.goodAt_of_readsAs` (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) is removed: `goodAt_of_readsAs` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) states it for every contract ([#7086](https://github.com/ethereum/EthLib/pull/7086)).
   Migration: call `EthLib.Execution.Blocks.goodAt_of_readsAs` with the same arguments.
 
-- In Lean, `HistoryStorage.framesKeepCode` now takes any lawful gas meter and `HistoryStorage.ring_of_reaches` covers every fork from Cancun to before Hegotá (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`, [#7081](https://github.com/ethereum/EthLib/pull/7081)).
+- In Lean, `HistoryStorage.framesKeepCode` now takes any lawful gas meter and `HistoryStorage.ring_of_reaches` covers every fork from Cancun onward (`Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`, [#7081](https://github.com/ethereum/EthLib/pull/7081)).
   `ring_of_reaches` drops the pre-Glamsterdam upper bound from its reachability predicate.
-  To migrate `HistoryStorage.ring_of_reaches`, replace `fork < .glamsterdam` with `fork < .hegota` in the reachability proof.
-  Pass `early : fork < .hegota` after the Shapella bound to `HistoryStorage.framesKeepCode`, or use `HistoryStorage.framesKeepCode_of_shapella_le` with the Shapella bound alone.
-  Pass `(Meter := Nat)` for the single counter when Lean cannot infer the meter.
+  Migration: build the reachability proof for `HistoryStorage.ring_of_reaches` without the `fork < .glamsterdam` conjunct, and pass `(Meter := Nat)` to `HistoryStorage.framesKeepCode` where the meter type is not inferred.
 
 - In Lean, four theorems that restated a lemma of a dependency are removed ([#7070](https://github.com/ethereum/EthLib/pull/7070)): `Ssz.shiftRight_succ` (`Serialization/Proofs/Ssz/Merkle/Gindex.lean`) and `Ssz.shiftRight_le` (`Serialization/Proofs/Ssz/Merkle/Verify.lean`) restated `Nat.shiftRight_succ` and `Nat.shiftRight_le` of Lean core; `Char.toLower_toUpper` and `Char.toUpper_toLower` (`Base/Proofs/Hex.lean`) restated `Char.toLower_toUpper_eq_toLower` and `Char.toUpper_toLower_eq_toUpper` of Batteries.
   Migration: use the dependency lemmas in their place; the named arguments `index` and `level` of the `Ssz` lemmas are `m` and `n` in the `Nat` ones, and the `Char` lemmas need `import Batteries.Data.Char.AsciiCasing`.

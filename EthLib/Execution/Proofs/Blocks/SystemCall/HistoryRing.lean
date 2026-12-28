@@ -9,11 +9,11 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 
 The contract keeps the hashes in its first 8191 slots, so every other slot reads 0.
 
-Calls that run this code keep that bound, including calls in frame transactions at Hegotá.
+Calls that run this code keep that bound, including calls in frame transactions from Hegotá.
 
 The chain must start with this code and storage that meets the bound.
 
-Each block must satisfy the code collision hypotheses, including those for indicators from Hegotá.
+No block may store another code, or from Hegotá an indicator of EIP-7851, with the code's hash.
 
 Source: [EIP-2935][eip-2935-contract].
 
@@ -148,58 +148,40 @@ theorem codeHyp_CODE : CodeHyp CODE where
     decide +kernel
   noDelegate := fun _ => delegatedAddress_CODE
 
-/-- From Shapella, each call under any lawful gas meter keeps the ring. -/
-theorem framesKeepCode_of_shapella_le {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+/-- From Shapella, each call that runs the code keeps the ring, under any lawful gas meter.
+
+So it also applies with the gas meter of EIP-8141 frames from Hegotá. -/
+theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (hfork : .shapella ≤ fork) :
     FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Meter Ring := by
   intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
-  exact runFrame_of_hoareG_of_gasMonoCode (B := 30000 * storageGasScale fork)
-    (Q := GoodAt HISTORY_STORAGE_ADDRESS CODE Ring) within gasMonoCode_CODE hcode
-    (fun _ hg => hoare_frame codeHyp_CODE hfork good hat hg) hrun herr
+  refine (runFrame_of_hoareG (B := 30000 * storageGasScale fork)
+    (Q := fun t _ _ => GoodAt HISTORY_STORAGE_ADDRESS CODE Ring t)
+    (fun _ => gasMonoCode_CODE) within supportedCode_CODE hcode ?_ hrun herr).2
+  intro g hg
+  refine Triple.consequence (hoare_frame codeHyp_CODE hfork good hat hg) (fun _ h => h) ?_
+  rintro z (⟨stopped, kept⟩ | stuck)
+  · exact .inl ⟨stopped, fun _ => kept⟩
+  · exact .inr stuck
 
-/-- From Shapella to before Hegotá, each call that runs the code keeps the ring. -/
-theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) (early : fork < .hegota) :
-    FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Meter Ring :=
-  -- Keep the named arguments for callers of the result before Hegotá.
-  have _ := hyp
-  have _ := early
-  framesKeepCode_of_shapella_le hfork
-
-/-- From Cancun, the ring holds along the chain, including blocks with frame transactions. -/
-theorem ring_of_reaches_of_apart {chain chain' : BlockChain}
-    {allowed : BlockChain → (fork : Fork) → Block fork Transactions.Transaction → Prop}
-    -- The chain reaches its final state through blocks that meet the given conditions.
-    (reaches : chain.Reaches allowed chain')
-    -- Each block runs at Cancun or later.
-    (hforks : ∀ c f b, allowed c f b → .dencun ≤ f)
-    -- No block outputs or sets another code with the hash of the contract code.
-    (apart : ∀ c f b, allowed c f b → BlockApart CODE c b)
-    -- From Hegotá, no delegation indicator of EIP-7851 collides with the contract code.
-    (indicators : ∀ c f b, allowed c f b → .hegota ≤ f → IndicatorsApartFrom CODE)
-    -- The contract starts with its code and the ring.
-    (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
-      (.ofBlock { preState := chain.state, accountWrites := ∅, storageWrites := ∅,
-                  codeWrites := ∅, storageClears := ∅ })) :
-    -- The contract still holds its code and the ring.
-    GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
-      (.ofBlock { preState := chain'.state, accountWrites := ∅, storageWrites := ∅,
-                  codeWrites := ∅, storageClears := ∅ }) :=
-  reaches.goodAt codeHyp_CODE hforks
-    (fun c f b h _ => framesKeepCode_of_shapella_le (Nat.le_trans (by decide) (hforks c f b h)))
-    (fun _ _ _ _ hg => framesKeepCode_of_shapella_le (Nat.le_trans (by decide) hg))
-    (fun _ _ _ _ hh _ => framesKeepCode_of_shapella_le (Nat.le_trans (by decide) hh))
-    apart indicators start
-
-/-- From Cancun to before Hegotá, the ring holds in every state that a chain reaches.
+/-- From Cancun, the ring holds in every state that a chain reaches.
 
 The chain must start where the contract holds its code and its storage meets the ring.
 
-No block on the way may output or set a code that collides with the code of the contract. -/
+No block on the way may output or set a code that collides with the code of the contract.
+
+From Hegotá, no indicator of EIP-7851 may collide with it either. -/
 theorem ring_of_reaches {chain chain' : BlockChain}
-    -- The chain reaches `chain'` by blocks from Cancun to before Hegotá, apart from the code.
-    (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .hegota ∧
-      BlockApart CODE chain block) chain')
+    {allowed : BlockChain → (fork : Fork) → Block fork Transactions.Transaction → Prop}
+    -- The chain reaches `chain'` by blocks that `allowed` admits.
+    (reaches : chain.Reaches allowed chain')
+    -- Each admitted block runs at Cancun or later.
+    (hforks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
+    -- No system call and no transaction of an admitted block stores a code that collides.
+    (apart : ∀ chain fork block, allowed chain fork block → BlockApart CODE chain block)
+    -- From Hegotá, no indicator of EIP-7851 collides with the code.
+    (indicators : ∀ chain fork block, allowed chain fork block → .hegota ≤ fork →
+      IndicatorsApartFrom CODE)
     -- In the state of `chain`, with no writes, the contract holds its code and meets the ring.
     (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
       (.ofBlock
@@ -216,7 +198,10 @@ theorem ring_of_reaches {chain chain' : BlockChain}
           storageWrites := ∅
           codeWrites := ∅
           storageClears := ∅ }) :=
-  ring_of_reaches_of_apart reaches (fun _ _ _ h => h.1) (fun _ _ _ h => h.2.2)
-    (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) start
+  reaches.goodAt codeHyp_CODE hforks
+    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) (hforks _ _ _ h)))
+    (fun _ _ _ h _ => framesKeepCode (Nat.le_trans (by decide) (hforks _ _ _ h)))
+    (fun _ _ _ h _ _ => framesKeepCode (Nat.le_trans (by decide) (hforks _ _ _ h)))
+    apart indicators start
 
 end EthLib.Execution.Blocks.HistoryStorage
