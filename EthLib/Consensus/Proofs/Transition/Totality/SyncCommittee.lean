@@ -389,8 +389,8 @@ theorem SyncDrawEnds.of_atCap
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
-    -- No effective balance is above the cap.
-    (capped : ∀ validator ∈ state.validators.data,
+    -- No active validator at the epoch has an effective balance above the cap.
+    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch = true →
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- A validator active in the epoch is at the cap.
     (full : ∃ validator ∈ state.validators.data, isActiveValidator validator epoch ∧
@@ -408,10 +408,10 @@ theorem SyncDrawEnds.of_atCap
     (indices := (getActiveValidatorIndices state epoch).toArray)
     (seed := seed) (size := preset.SYNC_COMMITTEE_SIZE) (shuffleIndices := true) fits
     (fun index member => by
-      obtain ⟨validator, read, _⟩ :=
+      obtain ⟨validator, read, active⟩ :=
         (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp (List.mem_toArray.mp member)
       exact ⟨validator, by unfold getValidator; rw [read],
-        capped validator (Array.mem_of_getElem? read)⟩)
+        capped validator (Array.mem_of_getElem? read) active⟩)
     (by
       obtain ⟨validator, member, active, atCap⟩ := full
       obtain ⟨position, inside, rfl⟩ := Array.getElem_of_mem member

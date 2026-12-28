@@ -8248,6 +8248,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) now cap only active validators ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
+  For proposers from Gloas, only unslashed active validators are capped.
+  Migration: add the active-validator (and, for `ProposersDrawEnd.of_atCap`, unslashed-from-Gloas) binder(s) when supplying the `capped` hypothesis, or ignore them if you already bound the whole registry.
+
 - In Lean, the mainnet limits of the theorems on slots and on chains of blocks are wider, since mainnet passed the old ones ([#7496](https://github.com/ethereum/EthLib/pull/7496)).
   The blocks of slots 12557229 and 13677461 passed the old limit on slashings, and the finalized state of slot 15943680 held 44.9 million ETH, more than either theorem covered.
   `RunStart.mainnet` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) allows 53 million ETH in balances and pending deposits, where it allowed 36 million, and inactivity scores up to `2^12`, where it allowed only zero.

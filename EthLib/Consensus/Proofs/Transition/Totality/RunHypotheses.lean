@@ -330,11 +330,13 @@ theorem EpochDraws.drawsEnd {state : BeaconState preset fork} (fits : DrawFits p
     (draws : EpochDraws config checks state) : EpochDrawsEnd config checks state where
   keys := draws.keys
   sync altair boundary ready ran capped few room :=
-    SyncDrawEnds.of_atCap fits capped (draws.sync altair boundary ready ran) few room
+    SyncDrawEnds.of_atCap fits (fun v m _ => capped v m) (draws.sync altair boundary ready ran)
+      few room
   proposers fulu synced ran capped few :=
-    ProposersDrawEnd.of_atCap fits capped (draws.proposers fulu synced ran) few
+    ProposersDrawEnd.of_atCap fits (fun v m _ _ => capped v m)
+      (draws.proposers fulu synced ran) few
   ptc gloas moved ran capped few room :=
-    PtcDrawsEnd.of_atCap fits capped (draws.ptc gloas moved ran) few room
+    PtcDrawsEnd.of_atCap fits (fun v m _ => capped v m) (draws.ptc gloas moved ran) few room
 
 /-- The draws of an upgrade end when each meets a validator at the cap of its fork.
 
@@ -348,17 +350,18 @@ theorem UpgradeDraws.drawsEnd {forked : ForkedBeaconState preset}
   cases fork with
   | phase0 =>
     obtain ⟨keys, full⟩ := draws
-    exact ⟨keys, fun capped few room => SyncDrawEnds.of_atCap (fits _) capped full few room⟩
+    exact ⟨keys, fun capped few room =>
+      SyncDrawEnds.of_atCap (fits _) (fun v m _ => capped v m) full few room⟩
   | pectra =>
     -- Before Gloas no candidate is dropped for being slashed.
-    exact fun offset le capped few => ProposersDrawEnd.of_atCap (fits _) capped
+    exact fun offset le capped few => ProposersDrawEnd.of_atCap (fits _) (fun v m _ _ => capped v m)
       (by
         obtain ⟨validator, member, active, atCap⟩ := draws offset le
         exact ⟨validator, member, active, fun gloas => absurd gloas (by decide), atCap⟩)
       few
   | fusaka =>
     exact fun offset le capped few room =>
-      PtcDrawsEnd.of_atCap (fits _) capped (draws offset le) few room
+      PtcDrawsEnd.of_atCap (fits _) (fun v m _ => capped v m) (draws offset le) few room
   | glamsterdam => exact draws
   | _ => trivial
 

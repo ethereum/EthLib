@@ -198,8 +198,8 @@ theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     --
     -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
-    -- No effective balance is above the cap of the draw.
-    (capped : ∀ validator ∈ state.validators.data,
+    -- No active validator at the epoch has an effective balance above the cap of the draw.
+    (capped : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch = true →
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- Each slot of the epoch has a member of its committees at the cap.
     (full : ∀ slot, computeEpochAtSlot preset slot = epoch → ∀ members,
@@ -219,10 +219,12 @@ theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
   exact computeBalanceWeightedSelection_ok fits
     (fun index member => by
       obtain ⟨_, _, committee, got, mem⟩ := (mem_slotCommitteeMembers found).mp member
-      obtain ⟨validator, read, _⟩ := (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
+      obtain ⟨validator, read, active⟩ :=
+        (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp
         (mem_getActiveValidatorIndices_of_getBeaconCommittee got mem)
+      rw [inEpoch] at active
       exact ⟨validator, by unfold getValidator; rw [read],
-        capped validator (Array.mem_of_getElem? read)⟩)
+        capped validator (Array.mem_of_getElem? read) active⟩)
     (full slot inEpoch members found) (by omega)
     (Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ membersLe) room)
 
