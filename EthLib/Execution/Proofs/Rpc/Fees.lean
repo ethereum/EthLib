@@ -132,6 +132,32 @@ private theorem suffix_filter_feeHistoryWindow (last : BlockRecord) (count : Nat
         Bool.false_eq_true, ↓reduceIte]
       exact congrArg (List.cons x) eq
 
+/-- In a valid view, canonical then pending records are in non-decreasing block-number order. -/
+theorem Valid.pairwise_number {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) :
+    (v.canonical ++ v.pending.toList).Pairwise
+      fun a b => a.block.header.number ≤ b.block.header.number := by
+  have hpos : 0 < v.canonical.length := List.length_pos_iff.mpr v.nonempty
+  have headNum : v.head.block.header.number =
+      v.lowest.block.header.number + (v.canonical.length - 1) := by
+    rw [v.head_eq_getElem]; exact hv.number _ _
+  have belowHead : ∀ a ∈ v.canonical, a.block.header.number ≤ v.head.block.header.number := by
+    intro a ha
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    rw [hv.number i hi, headNum]; omega
+  refine List.pairwise_append.mpr ⟨?_, ?_, ?_⟩
+  · refine List.pairwise_iff_getElem.mpr fun i j hi hj hij => ?_
+    rw [hv.number i hi, hv.number j hj]; omega
+  · cases h : v.pending <;> simp
+  · intro a ha b hb
+    cases h : v.pending with
+    | none => simp [h] at hb
+    | some p =>
+      simp [h] at hb
+      have := (hv.pending p h).2.2.1
+      have := belowHead a ha
+      rw [hb]
+      omega
+
 /-- Shortening a fee-history block count drops a prefix of the blocks in a height-ordered view. -/
 theorem feeHistoryBlocks_of_le {v : ChainView} {last : BlockRecord} {small large : Nat}
     -- The shorter request asks for at most as many blocks as the longer one.
@@ -178,31 +204,32 @@ theorem feeHistory_of_le {v : ChainView} {newest : BlockParam} {ps : List Percen
       ∃ dropped : List BlockRecord,
         -- The longer block range is `dropped` followed by the shorter range.
         v.feeHistoryBlocks large last = dropped ++ v.feeHistoryBlocks small last ∧
-        -- The base-fee column loses the leading rows of `dropped` and keeps the forecast.
+        -- The base-fee column is the rows of `dropped`, then the shorter column with its forecast.
         history.baseFeePerGas = dropped.map (·.baseFee) ++ narrow.baseFeePerGas ∧
-        -- The blob-base-fee column loses the same rows and keeps its forecast.
+        -- The blob-base-fee column is the same rows, then the shorter column with its forecast.
         history.baseFeePerBlobGas =
           dropped.map (·.blobGasPrice v.config) ++ narrow.baseFeePerBlobGas ∧
-        -- The gas-used-ratio column loses the same leading rows.
+        -- The gas-used-ratio column is the same rows, then the shorter column.
         history.gasUsedRatio =
           dropped.map (fun r => (r.block.header.gasUsed, r.block.header.gasLimit)) ++
             narrow.gasUsedRatio ∧
-        -- The blob-gas-used-ratio column loses the same leading rows.
+        -- The blob-gas-used-ratio column is the same rows, then the shorter column.
         history.blobGasUsedRatio =
           dropped.map (·.blobGasRatio v.config) ++ narrow.blobGasUsedRatio ∧
-        -- The reward column loses the same leading rows when present, and stays absent else.
+        -- The reward column is the same rows, then the shorter column, or absent in both.
         history.reward = narrow.reward.map (dropped.map (·.rewards ps) ++ ·) ∧
-        -- The oldest block of the shorter answer is the first block of its range, or after `last`.
-        narrow.oldestBlock = ((v.feeHistoryBlocks small last).head?.map
-          (·.block.header.number)).getD (last.block.header.number + 1) := by
+        -- The oldest block of the longer answer is the first of `dropped`, else the shorter one's.
+        history.oldestBlock =
+          (dropped.head?.map (·.block.header.number)).getD narrow.oldestBlock := by
   obtain ⟨inc, lastBlock, hr, rfl⟩ := feeHistory_eq_ok.mp wide
   rw [resolved] at hr
   cases hr
   obtain ⟨dropped, decomp⟩ := feeHistoryBlocks_of_le (last := last) le ordered
   refine ⟨_, feeHistory_eq_ok.mpr ⟨inc, last, resolved, rfl⟩, dropped, decomp, ?_, ?_, ?_, ?_, ?_,
-    rfl⟩
+    ?_⟩
   all_goals simp only [decomp, List.map_append, List.append_assoc]
-  by_cases hp : ps.isEmpty <;> simp [hp]
+  · by_cases hp : ps.isEmpty <;> simp [hp]
+  · cases dropped <;> simp
 
 /-- `eth_baseFee` gives the last base fee of the history of the head alone, with no percentile. -/
 theorem baseFee_eq_feeHistory (v : ChainView) :

@@ -12268,6 +12268,7 @@ The last blob base fee is then the blob base fee of that block (`ChainView.Valid
 `eth_blobBaseFee` gives the last base fee per blob gas of any history requested at `latest` (`ChainView.blobBaseFee_eq_feeHistory`), as its source requires.
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
 In a height-ordered view, shortening a successful fee-history request drops the same prefix of blocks from every column and keeps both forecasts (`ChainView.feeHistoryBlocks_of_le`, `ChainView.feeHistory_of_le`).
+Every valid view is height-ordered (`ChainView.Valid.pairwise_number`).
 When the receipt objects of a block are built, they give the tips that the fee history weighs (`BlockRecord.tips_eq_of_receiptInfos`).
 Each tip is the effective gas price of an object minus the base fee of the block, with the gas of that object.
 That gas is the growth of the cumulative gas of the receipts (`BlockRecord.map_gasUsed_receiptInfos`).
