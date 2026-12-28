@@ -58,6 +58,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.NoAbort
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
 -- The tables of the opcodes give the halts on a short stack and on a bad immediate byte.
 public import EthLib.Execution.Proofs.Evm.Logic.FaultTables
+-- From Glamsterdam, SSTORE under the state gas meter halts out of gas exactly by three checks.
+public import EthLib.Execution.Proofs.Evm.Logic.SstoreGas
 -- By steps monotone in gas, a run with less gas follows the run with more gas, or it fails.
 public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 -- On a code of opcodes monotone in gas, a specification over the steps is one over those steps.

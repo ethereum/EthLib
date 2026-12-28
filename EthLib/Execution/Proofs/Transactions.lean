@@ -41,7 +41,6 @@ public import EthLib.Execution.Proofs.Transactions.SimulatedLogs
 public import EthLib.Execution.Proofs.Transactions.Signature
 public import EthLib.Execution.Proofs.Transactions.SignedData
 public import EthLib.Execution.Proofs.Transactions.StateAborts
-public import EthLib.Execution.Proofs.Transactions.SstoreRollback
 public import EthLib.Execution.Proofs.Transactions.StateGas
 public import EthLib.Execution.Proofs.Transactions.StateGasUsed
 public import EthLib.Execution.Proofs.Transactions.StorageAt
