@@ -16,8 +16,7 @@ Not yet released.
   The only exception is `DelegationCodesCollide` (new, same file): two codes that the list sets, or one and the code that the state holds under its hash, collide under Keccak-256.
   `not_delegationCodesCollide_of_eq` (new, same file) shows that tuples that all set one code collide nowhere, if the state holds no other code under its hash.
   `filter_recoverAuthority_swap` (new, same file) shows that a swap of two neighbouring tuples of different authorities keeps the order of each authority's tuples.
-  `filter_recoverAuthority_swap` (new, same file) shows that two neighbouring tuples of different authorities can swap.
-- In Lean, from Glamsterdam, permuting an EIP-7702 authorization list while preserving per-authority order preserves successful first call frames ([#7542](https://github.com/ethereum/EthLib/pull/7542)).
+
 - In Lean, at the activations of BPO1 and BPO2, the fee history's blob base fee forecast is at least the blob base fee of the next block ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
   `ChainView.Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo` (new, `Execution/Proofs/Rpc/Fees.lean`) proves this on a chain that sets no blob schedule of its own, such as mainnet, Hoodi and Sepolia.
 
