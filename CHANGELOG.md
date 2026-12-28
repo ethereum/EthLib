@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a block that passes its transition records its transaction and receipt gas in 64 bits, at every fork and for a parent of any gas limit ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
+  Before Fusaka it needs the gas limit of the block itself below `2^64` (`stateTransition_gas_lt_of_gasLimit`, new, `Execution/Proofs/Blocks/BodyGas.lean`).
+  `stateTransition_gas_lt` and the receipt bound behind the EIP-7975 wire size now follow from it.
 - In Lean, a block whose own gas limit is below `2^64` and that passes its transition records its transaction and receipt gas in 64 bits, at every fork and without a parent gas-limit bound (`Execution/Proofs/Blocks/BodyGas.lean`) ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
   `stateTransition_gas_lt_of_gasLimit` (new) combines the pre-Glamsterdam receipt bound with `stateTransition_gas_lt_of_fusaka`.
 - In Lean, between a canonical block and its parent, a Beacon API slot names a block only at the two end slots, so a slot skipped on the chain names none ([#7486](https://github.com/ethereum/EthLib/pull/7486)).
