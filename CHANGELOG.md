@@ -14,7 +14,8 @@ Not yet released.
   `gasAtDepth_thirtyMillion_lt` and `gasAtDepth_sixtyMillion_lt` (new, same file) show that the bound is below 100 at depths 538 and 582.
   `hundred_le_gasAtDepth_thirtyMillion` and `hundred_le_gasAtDepth_sixtyMillion` (new, same file) show that it is still at least 100 one level up, so the bound gives no smaller depth.
   `processTransactionWith_inv_of_tangerineWhistle_depth`, `processTransactionWith_inv_of_fusaka` (same file) and `processTransactionWith_inv_of_valid_memory` (`Execution/Proofs/Transactions/MemoryBound.lean`) now follow from the new theorem.
-  `processTransactionWith_inv_of_tangerineWhistle_depth` (same file) now follows from the new theorem; its statement does not change.
+  No existing statement changes.
+
 - In Lean, shortening a successful `eth_feeHistory` request drops the same prefix of blocks from every column in a height-ordered view ([#7499](https://github.com/ethereum/EthLib/pull/7499)).
   Both next-block forecasts stay unchanged, and the reward column stays absent when no percentile is requested.
   The oldest block of the longer answer is the number of the first dropped block, else that of the shorter one.
