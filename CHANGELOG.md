@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a block whose own gas limit is below `2^64` and that passes its transition records its transaction and receipt gas in 64 bits, at every fork and without a parent gas-limit bound (`Execution/Proofs/Blocks/BodyGas.lean`) ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
+  `stateTransition_gas_lt_of_gasLimit` (new) combines the pre-Glamsterdam receipt bound with `stateTransition_gas_lt_of_fusaka`.
 - In Lean, between a canonical block and its parent, a Beacon API slot names a block only at the two end slots, so a slot skipped on the chain names none ([#7486](https://github.com/ethereum/EthLib/pull/7486)).
   The slot of the parent names the parent root (`resolveBlockId_slot_of_parent`, new, `Consensus/Proofs/BeaconApi/Identifiers.lean`).
   The store must hold the block and its parent, and the slot of the block must name the block.

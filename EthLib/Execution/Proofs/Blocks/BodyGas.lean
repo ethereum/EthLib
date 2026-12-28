@@ -497,6 +497,32 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     have hReceipt := applyTransactions_cumulativeGasUsed_le_sum hTxs p hp
     omega
 
+/-- A block with gas limit below `2^64` that passes its transition records its gas in 64 bits. -/
+theorem stateTransition_gas_lt_of_gasLimit {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State.State}
+    -- The block passes its transition on the chain, with the post-state `post`.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- The gas limit of the block is below `2^64`.
+    (hGas : block.header.gasLimit < 2 ^ 64) :
+    -- Each transaction of the block has a gas limit below `2^64`.
+    (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      -- The recent blocks of the chain give the block hashes `hashes`.
+      ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        -- The body of the block applies on the state of the chain, with the output `output`.
+        applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+          ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        -- Each receipt of that output has a cumulative gas below `2^64`.
+        ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
+  by_cases hlt : fork < .glamsterdam
+  · obtain ⟨run, -⟩ := stateTransition_steps h
+    obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
+    obtain ⟨state, body, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
+    refine ⟨fun tx htx => Nat.lt_of_le_of_lt (applyTransactions_txGas_le hTxs tx htx) hGas,
+      hashes, run.body.output, hHashes, hApply, fun p hp => ?_⟩
+    rw [hReceipts] at hp
+    exact Nat.lt_of_le_of_lt (applyTransactions_cumulativeGasUsed_le_of_lt hlt hTxs p hp) hGas
+  · exact stateTransition_gas_lt_of_fusaka (Nat.le_trans (by decide) (Nat.le_of_not_lt hlt)) h
+
 /-- A block that passes its transition records its gas in 64 bits, at every fork. -/
 theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State}

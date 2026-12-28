@@ -3743,6 +3743,7 @@ So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, 
 `stateTransition_gas_lt_of_fusaka` derives both bounds for a block that passes its transition, at every fork from Fusaka that the transition runs.
 `stateTransition_gas_lt` derives both bounds at every fork, for a parent below `2^62` as the rule reads it.
 It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `stateTransition_gas_lt_of_fusaka` from Fusaka.
+`stateTransition_gas_lt_of_gasLimit` derives both bounds at every fork with no parent hypothesis, whenever the gas limit of the block itself is below `2^64`.
 For a block before Fusaka the bound on the parent stays a hypothesis.
 No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
 
