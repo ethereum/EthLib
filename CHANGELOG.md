@@ -15,6 +15,7 @@ Not yet released.
   `Run.mem_blsChangeIndices_iff` (new, same file) shows that the changes name exactly the lost ones.
   `Run.blsChangeIndices_nodup` (new, same file) shows that no index converts twice, and `Run.card_blsValidatorIndices_add_changes` (new, same file) gives the exact decrease.
   `blsValidatorIndices_processEpoch` (new, same file) shows that an epoch from Heze keeps the indices.
+
 - In Lean on the PQ branch, at Heze a self-built block with honest attestations passes after a parent payload with execution requests ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
   `processBlock_honestBlock_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) assumes that the parent payload and the withdrawals after it pass, and raises the budget by the parent deposit amounts.
   For each vote whose target root is that of the state, each honest member of its committee then holds the timely target flag after the sync aggregate.
