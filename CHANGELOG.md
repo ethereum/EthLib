@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the weak subjectivity period has lower bounds for any configuration, in Electra and Fulu and from Gloas.
+- In Lean, the weak subjectivity period has lower bounds for any configuration, in Electra and Fulu and from Gloas ([#7512](https://github.com/ethereum/EthLib/pull/7512)).
   `le_computeWeakSubjectivityPeriodElectra` (new, `Consensus/Proofs/WeakSubjectivity.lean`) gives at least the delay plus `Q / 20` epochs from `Q m` of total active balance, for the churn quotient `Q` and the minimum churn `m`.
   `le_computeWeakSubjectivityPeriodElectra_mainnet` (same file) now follows from it; its statement does not change.
   `le_computeWeakSubjectivityPeriodGloas` (new, same file) gives at least the delay plus `10 Qe Qc / (200 (Qe + Qc))` epochs from `Qe m` of total active balance, for the exit and consolidation churn quotients `Qe` and `Qc`.
