@@ -178,6 +178,37 @@ class SetupRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, rf"\A{re.escape(message)}\Z"):
                     self.collect()
 
+    def test_lake_must_restore_the_objects_that_it_takes_from_its_cache(self) -> None:
+        class LakeCallError(Exception):
+            pass
+
+        calls: list[tuple[list[str], str | None, dict[str, str] | None]] = []
+
+        def check_call(
+            command: list[str], cwd: str | None = None, env: dict[str, str] | None = None
+        ) -> None:
+            calls.append((command, cwd, env))
+            raise LakeCallError
+
+        # The build stops at its first call of Lake, which records what Lake was asked to do.
+        self.namespace["subprocess"] = SimpleNamespace(check_call=check_call)
+        build = self.namespace["LakeThenBuild"](extensions=[], build_temp=self.root / "build")
+        caller = {"LAKE_RESTORE_ARTIFACTS": "false", "ETHLIB_TEST_INHERITED": "kept"}
+        with patch.dict(os.environ, caller):
+            os.environ.pop("ETHLIB_SKIP_LAKE", None)
+            with self.assertRaises(LakeCallError):
+                build.run()
+            # The build's own environment keeps the caller's setting.
+            self.assertEqual(os.environ["LAKE_RESTORE_ARTIFACTS"], "false")
+        [(command, cwd, env)] = calls
+        self.assertEqual(command, ["lake", "build", "Exports"])
+        self.assertEqual(cwd, str(self.root))
+        assert env is not None
+        # The link reads the objects, so Lake restores them even where the caller turned that off.
+        self.assertEqual(env["LAKE_RESTORE_ARTIFACTS"], "true")
+        # Lake still inherits the rest of the caller's environment, such as its `PATH`.
+        self.assertEqual(env["ETHLIB_TEST_INHERITED"], "kept")
+
     def test_skip_lake_env_controls_lake_invocation(self) -> None:
         should_run = self.namespace["_should_run_lake"]
         with patch.dict(os.environ, {}, clear=True):
