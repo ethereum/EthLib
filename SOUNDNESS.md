@@ -15213,8 +15213,26 @@ The theorem says nothing about a position with a zero balance before the request
 A new builder may take such a position once it is also withdrawable.
 On a full parent, `getBuildersSweepWithdrawals_address_of_processBlock` (same file) identifies the sweep in the withdrawals that the block records for the next payload.
 It follows the queued builder withdrawals and the pending partial withdrawals, and precedes the validator sweep.
-Neither theorem states that a funded builder is swept, or that the execution layer credits the withdrawal.
-A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, same file).
+Neither theorem states that a funded builder is swept.
+`Run.builderSwept_of_round` (`Consensus/Proofs/Transition/BuilderSweepRound.lean`) proves it along a run within one fork, Gloas or later.
+Take a builder with a balance that is withdrawable at the first state.
+Suppose that the sweeps of the run visit at least as many builders as the registry holds at the last state.
+Then some block of the run records a withdrawal that names the builder and pays its address.
+The amount is at least the balance of the builder at the first state.
+A builder that has started to exit owes nothing, so no queued withdrawal takes from that balance, and a top-up before the withdrawal only raises it.
+A successful builder-prefixed deposit to the same exited builder while its balance is zero sets its withdrawable epoch to the current epoch plus the delay (`processBuilderDepositRequest_known_eq`, `Consensus/Proofs/Transition/BuilderRequests.lean`).
+Further top-ups while funded keep that epoch.
+Apply the sweep theorem again from a state where the builder is funded and withdrawable; a full round from that state suffices.
+`Step.buildersVisited` (`Consensus/Proofs/Transition/BuilderSweepRound.lean`) counts the visits of a block; a block on an empty parent makes none.
+By its definition, one sweep visits at most `MAX_BUILDERS_PER_WITHDRAWALS_SWEEP` builders, and at most the whole registry.
+It stops early once the queued builder withdrawals, the pending partial withdrawals and its own number `MAX_WITHDRAWALS_PER_PAYLOAD - 1`.
+If the first two already do, it visits no builder.
+No theorem bounds the number of blocks that a round takes.
+The theorem assumes a positive payment quorum, at least two slots in an epoch, and at most `2^40` entries in each registry of the last state.
+At the first state it assumes the builder debt invariant (`BuilderDebtCovered`).
+Not every state meets it; `Run.paymentFacts` proves it along a run from genesis, under the same assumptions on the preset and the registries.
+No theorem states that the execution layer credits the withdrawal.
+A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
 
 A queued builder withdrawal also carries the builder flag.
 It pays the fee recipient of its entry (`getBuilderWithdrawals_pays`, `Consensus/Proofs/Transition/Withdrawals.lean`).

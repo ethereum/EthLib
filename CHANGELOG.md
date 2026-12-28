@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the sweep pays an exited builder its whole balance once the sweeps of a run have visited as many builders as the last registry holds ([#7484](https://github.com/ethereum/EthLib/pull/7484)).
+  Some block then records a withdrawal to the address of the builder, of at least its balance at the start of the run (`Run.builderSwept_of_round`, new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
+  The builder must have a balance and be withdrawable at the start, and the run stays within one fork.
+  `Step.buildersVisited` (new, same file) counts the visits of a block.
+  `nextWithdrawalBuilderIndex_advanceSlot` and `nextWithdrawalBuilderIndex_processBlock` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) show that only the withdrawal step of a block moves the start of the sweep of builders.
+  `getBuilderBalanceAfterWithdrawals_ok` and `getExpectedWithdrawals_builder` (`Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) are now public.
+  No existing public statement changes.
+
 - In Lean, from Gloas, a serialized full column sidecar has exactly 56 bytes plus 2048 per cell and 48 per proof ([#7482](https://github.com/ethereum/EthLib/pull/7482)).
   `size_of_serialize_dataColumnSidecar` (new, `Consensus/Proofs/DataAvailability/Column.lean`) proves that length, and `size_of_serialize_dataColumnSidecar_of_verifyDataColumnSidecar` (new, same file) gives it from the bid commitments of a shape-valid sidecar.
   `serialize_size_le_computeMaxDataColumnSidecarSize_iff` (new, same file) proves that such a sidecar fits `computeMaxDataColumnSidecarSize` exactly when its bid has at most `largestBlobLimit` commitments, if that largest size fits in 64 bits.

@@ -181,7 +181,7 @@ private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withd
 
 /-- The balance of a builder left after some withdrawals is its balance less their total for it.
 -/
-private theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ fork}
+theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ fork}
     {index : BuilderIndex} {withdrawals : Array Withdrawal} {left : Gwei}
     (computed : getBuilderBalanceAfterWithdrawals state gloas index withdrawals = .ok left) :
     ∃ builder, getBuilder state gloas index = .ok builder ∧
@@ -283,7 +283,7 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_le
 /-! ## What the expected withdrawals take from a builder -/
 
 /-- From Gloas, what the expected withdrawals take from a builder of the registry. -/
-private theorem getExpectedWithdrawals_builder
+theorem getExpectedWithdrawals_builder
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- The fork is Capella or later.
@@ -300,10 +300,13 @@ private theorem getExpectedWithdrawals_builder
     -- The builder index is a position of the registry of builders.
     (member : index.toNat < (state.builders gloas).data.size) :
     -- Some withdrawals `before` the sweep of builders, and those `swept` by it.
-    ∃ (before swept : Array Withdrawal) (start next : WithdrawalIndex) (processed : Nat),
+    ∃ (before swept : Array Withdrawal) (start next : WithdrawalIndex),
       -- The sweep of builders, after the withdrawals `before`, gives `swept`.
       getBuildersSweepWithdrawals state gloas start before =
-        .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed } ∧
+        .ok { withdrawals := swept, withdrawalIndex := next,
+              processedCount := expected.processedBuildersSweepCount.toNat } ∧
+      -- The expected withdrawals hold `swept`.
+      (∀ withdrawal ∈ swept, withdrawal ∈ expected.withdrawals) ∧
       -- The withdrawals `before` take from the builder what it owes in the read queued withdrawals.
       withdrawnFrom before (convertBuilderIndexToValidatorIndex index) =
         owedBy index ((state.builderPendingWithdrawals gloas).data.toList.take
@@ -312,13 +315,14 @@ private theorem getExpectedWithdrawals_builder
       withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) =
         withdrawnFrom (before ++ swept) (convertBuilderIndexToValidatorIndex index) := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  obtain ⟨builders, partials, swept, sweep, _, index2, index3, _, builderCount, _, sweptCount, _,
-    whole, counted, buildersOk, -, partialsOk, -, sweptOk, -, sweepOk⟩ :=
-    getExpectedWithdrawals_parts expectedOk
-  replace buildersOk := buildersOk gloas
-  replace partialsOk := partialsOk electra
-  replace sweptOk := sweptOk gloas
-  refine ⟨builders ++ partials, swept, index2, index3, sweptCount, sweptOk, ?_, ?_⟩
+  unfold getExpectedWithdrawals at expectedOk
+  simp only [gloas, electra, ↓reduceDIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
+    liftCount_ok_iff] at expectedOk
+  obtain ⟨⟨builders, _, _⟩, buildersOk, ⟨partials, index2, _⟩, partialsOk,
+    ⟨swept, index3, _⟩, sweptOk, ⟨sweep, _, _⟩, sweepOk, _, ⟨-, counted⟩, _, -, _, ⟨-, rfl⟩,
+    _, -, rfl⟩ := expectedOk
+  refine ⟨builders ++ partials, swept, index2, index3, sweptOk,
+    fun _ member => Array.mem_append_left _ (Array.mem_append_right _ member), ?_, ?_⟩
   · -- The queued builder withdrawals come first.
     --
     -- They pay what the builder owes in those that are read.
@@ -355,7 +359,7 @@ private theorem getExpectedWithdrawals_builder
       withdrawnFrom_eq_zero fun withdrawal listed =>
         ne_convertBuilderIndexToValidatorIndex_of_lt
           (by have := registry withdrawal listed; omega) index
-    rw [whole, withdrawnFrom_append, none, Nat.add_zero]
+    rw [withdrawnFrom_append, none, Nat.add_zero]
 
 /-! ## What the step keeps -/
 
@@ -461,7 +465,7 @@ theorem BuilderDebtSettled.processWithdrawals
       by_cases far : builder.withdrawableEpoch = FAR_FUTURE_EPOCH
       · -- A builder that has not started to exit withdraws only what it owes.
         have found : getBuilder state gloas index = .ok builder := by simp [getBuilder, read]
-        obtain ⟨prior, swept, _, _, _, sweptOk, owed, whole⟩ :=
+        obtain ⟨prior, swept, _, _, sweptOk, -, owed, whole⟩ :=
           getExpectedWithdrawals_builder gloas holds validatorsFit buildersFit expectedOk member
         -- A builder that has not started to exit is then not yet withdrawable.
         have none := getBuildersSweepWithdrawals_withdrawnFrom_zero sweptOk buildersFit found far
@@ -537,7 +541,7 @@ theorem BuilderDebtSettled.withdrawnFrom_le
   have found : getBuilder state gloas index = .ok builder := by simp [getBuilder, read]
   have balance : builderBalance state gloas index = builder.balance.toNat := by
     simp [builderBalance, read]
-  obtain ⟨before, swept, _, _, _, sweptOk, prior, total⟩ :=
+  obtain ⟨before, swept, _, _, sweptOk, -, prior, total⟩ :=
     getExpectedWithdrawals_builder gloas holds validatorsFit buildersFit expectedOk member
   rw [total, balance]
   refine getBuildersSweepWithdrawals_withdrawnFrom_le sweptOk buildersFit found ?_
