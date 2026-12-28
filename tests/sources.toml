@@ -250,7 +250,7 @@ commit = "3a84741ff96881da10c59bc120a3636a3a6a5ecc"
 commit = "7b1b9d9549787b6bbf538f943304c4cf84f7e39e"
 directories = ["tests/execution/sepolia"]
 
-# The fork times and BPO2 blob schedule of Hegotá devnet-0.
+# The chain tests read the fork times and the BPO2 blob schedule of the Hegotá devnet-0 genesis file.
 [repositories."ethpandaops/hegota-devnets"]
 commit = "932e19dda3e72d6db196b9fec68432c4b2d73ff0"
 

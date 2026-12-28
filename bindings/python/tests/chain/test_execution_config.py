@@ -142,14 +142,14 @@ def test_amsterdam_time_read() -> None:
 
 
 def test_bogota_time_round_trip() -> None:
-    """The writer gives the time of Hegotá as bogotaTime, with no entry when it keeps BPO2's."""
+    """The writer gives Hegotá the key bogotaTime, and no entry for an inherited blob schedule."""
     # The writer reads its output back onto the block forks and checks the whole configuration.
     assert chain.write_execution_config(HEGOTA_CONFIG) == HEGOTA_FILE
 
 
 def test_bogota_blob_schedule_round_trip() -> None:
-    """A distinct schedule under bogota takes effect exactly at Hegotá."""
-    # Give Bogotá its own entry to distinguish it from the inherited BPO2 schedule.
+    """A distinct blob schedule under bogota takes effect exactly at Hegotá."""
+    # Give Hegotá its own entry, to tell it apart from the blob schedule inherited from BPO2.
     config = copy.deepcopy(HEGOTA_CONFIG)
     config["blobSchedules"].append(["hegota", "time", BOGOTA_TIME, 1, 2, 3])
     file = copy.deepcopy(HEGOTA_FILE)
@@ -183,7 +183,7 @@ def test_bogota_time_from_base() -> None:
     ids=["before-amsterdam", "2^64", "entry-without-time"],
 )
 def test_bad_bogota_activation_refused(file: dict[str, object], code: int, fault: str) -> None:
-    """The reader rejects an invalid Bogotá time or a schedule with no activation."""
+    """The reader refuses a bad time of Hegotá, or an entry under bogota when Hegotá has no time."""
     with raises(chain.ChainError, f"{PREFIX}{fault}") as error:
         chain.execution_blob_schedule(BASE, file, 0, 0)
     assert error.value.code == code
