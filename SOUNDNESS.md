@@ -5222,8 +5222,11 @@ A join and a heartbeat with a lawful choice add only peers that this node may GR
 That RPC sends each message it forwards at most once to each peer, by `receiveRpc_forward_nodup`.
 The result needs a positive lifetime of the seen cache, and the explicit peers of the start listed once each.
 
-Under the same start conditions, when an incoming RPC decodes at a payload cap and the validator rejects empty-data publishes, the encoded full-message forwards to any one peer sum to at most the received wire size (`forwardRpcs_size_sum_le`, `Networking/Proofs/Gossip/ForwardBudget.lean`).
-Each such forward RPC also decodes back from its own bytes at the same payload cap (`decodeRpc_mem_forwardRpcs`).
+When an incoming RPC decodes at a payload cap and the validator never accepts a publish with empty data, the encoded full-message forwards to any one peer sum to at most the received wire size (`forwardRpcs_size_sum_le`, `Networking/Proofs/Gossip/ForwardBudget.lean`).
+The bound needs a positive lifetime of the seen cache and a state where no peer is listed twice in a mesh or among the explicit peers, and no explicit peer is in a mesh.
+The runs of the paragraph above keep these conditions.
+Each such forward RPC also decodes back from its own bytes at the same payload cap, in any state (`decodeRpc_encode_of_mem_forwardRpcs`).
+The validator condition is needed: a message without a data field re-encodes with an empty one, two bytes longer.
 The bound covers full-message forwards to one peer at a time and excludes control messages, answers, partial messages and stream length prefixes.
 
 The exports `gossip_join`, `gossip_leave`, `gossip_publish` and `gossip_heartbeat` fix the choice among candidates to the first ones, in candidate order.

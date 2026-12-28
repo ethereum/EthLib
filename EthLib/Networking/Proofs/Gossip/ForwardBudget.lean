@@ -1,22 +1,21 @@
 module
 
-public import EthLib.Networking.Proofs.Gossip.Steps
+public import EthLib.Networking.Proofs.Gossip.Router
 public import EthLib.Networking.Proofs.Gossip.Rpc
 import EthLib.Networking.Proofs.Encoding.Protobuf
 import EthLib.Networking.Proofs.Encoding.Varint
 import EthLib.Networking.Proofs.Encoding.ByteReader
-import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: per-peer gossipsub forwards fit the received RPC byte budget
 
-Full-message forwards to any one peer from a decoded gossipsub RPC fit in the received wire size.
+The full-message forwards to any one peer from a decoded RPC fit in its wire size.
 
 Each forwarded RPC also decodes back from its own bytes at the same payload cap.
 
-The router starts with empty mesh, fanout, and peer topics, and no repeated explicit peers.
+The bound needs the validator never to accept a publish with empty data.
 
-The seen cache must have positive lifetime, and the validator must reject empty-data publishes.
+A message without a data field re-encodes with an empty one, two bytes longer than received.
 -/
 
 @[expose] public section
@@ -24,7 +23,7 @@ The seen cache must have positive lifetime, and the validator must reject empty-
 namespace EthLib.Networking.Proofs.Gossip.ForwardBudget
 
 open EthLib.Networking.Gossip
-open EthLib.Networking.Proofs.Gossip.Steps
+open EthLib.Networking.Proofs.Gossip
 open EthLib.Networking.Encoding.Protobuf
 open EthLib.Networking.Proofs.Encoding.Protobuf
 open EthLib.Networking.Encoding.Varint
@@ -37,15 +36,15 @@ def forwardRpcs (o : RouterOutput) (q : PeerId) : List Rpc :=
   ((o.rpcs.take o.forward.length).filter (fun x => x.1 == q)).map Prod.snd
 
 /-- Count one key byte, the varint for the length, and the payload itself. -/
-private def framed (n : Nat) : Nat := 1 + (encodeAux n maxLength).length + n
+private def framedSize (n : Nat) : Nat := 1 + (encodeAux n maxLength).length + n
 
 /-- Only length-delimited values can contribute bytes to a forward. -/
-private def charge : Value → Nat
-  | .len b => framed b.size
+private def chargedSize : Value → Nat
+  | .len b => framedSize b.size
   | _ => 0
 
 /-- Varint encoding length is monotone in the encoded natural number. -/
-private theorem aux_mono (fuel : Nat) {n m : Nat} (h : n ≤ m) :
+private theorem length_encodeAux_mono (fuel : Nat) {n m : Nat} (h : n ≤ m) :
     (encodeAux n fuel).length ≤ (encodeAux m fuel).length := by
   induction fuel generalizing n m with
   | zero => simp [encodeAux]
@@ -55,32 +54,14 @@ private theorem aux_mono (fuel : Nat) {n m : Nat} (h : n ≤ m) :
     split <;> split <;> simp only [List.length_cons, List.length_nil] <;> omega
 
 /-- Framed payload size is monotone in the payload byte length. -/
-private theorem framed_mono {n m : Nat} (h : n ≤ m) : framed n ≤ framed m :=
-  Nat.add_le_add (Nat.add_le_add_left (aux_mono _ h) 1) h
+private theorem framed_mono {n m : Nat} (h : n ≤ m) : framedSize n ≤ framedSize m :=
+  Nat.add_le_add (Nat.add_le_add_left (length_encodeAux_mono _ h) 1) h
 
 /-- Each varint byte contributes at most one base-128 digit. -/
 private theorem groups_bound {fuel : Nat} {bs gs : List UInt8}
     (h : groups fuel bs = .ok gs) : 0 < bs.length ∧ valueOf gs < radix ^ bs.length := by
-  induction fuel generalizing bs gs with
-  | zero => cases bs <;> simp [groups] at h
-  | succ fuel ih =>
-    cases bs with
-    | nil => simp [groups] at h
-    | cons b bs =>
-      refine ⟨Nat.succ_pos _, ?_⟩
-      simp only [groups] at h
-      split at h
-      · cases bs with
-        | nil =>
-          cases h
-          simp only [valueOf, List.length_cons, List.length_nil, Nat.mul_zero, Nat.add_zero]
-          exact Nat.mod_lt _ (by simp [radix_eq])
-        | cons => contradiction
-      · obtain ⟨rs, hr, rfl⟩ := map_ok_iff.mp h
-        have htail := (ih hr).2
-        rw [valueOf, List.length_cons, Nat.pow_succ]
-        rw [radix_eq] at htail ⊢
-        omega
+  obtain ⟨rfl, a, x, rfl, -⟩ := groups_eq_ok_iff.mp h
+  exact ⟨by simp, valueOf_lt _⟩
 
 /-- Reading a varint consumes at least one byte and at least its canonical encoded length. -/
 private theorem varint_bound {bs rest : List UInt8} {n : UInt64}
@@ -121,7 +102,7 @@ private theorem fixed_bound {n : Nat} {bs rest : List UInt8} {v : Vector UInt8 n
 
 /-- Reading a length-delimited field pays for its framed size minus the key byte. -/
 private theorem len_bound {bs rest : List UInt8} {x : ByteArray}
-    (h : readLen bs = .ok (x, rest)) : framed x.size + rest.length ≤ bs.length + 1 := by
+    (h : readLen bs = .ok (x, rest)) : framedSize x.size + rest.length ≤ bs.length + 1 := by
   unfold readLen at h
   obtain ⟨⟨n, r⟩, hn, h⟩ := bind_ok_iff.mp h
   obtain ⟨⟨v, t⟩, hv, h⟩ := bind_ok_iff.mp h
@@ -129,24 +110,24 @@ private theorem len_bound {bs rest : List UInt8} {x : ByteArray}
   cases e
   have H := (varint_bound hn).2
   have K := fixed_bound hv
-  simp only [ByteArray.size, v.size_toArray, framed]
+  simp only [ByteArray.size, v.size_toArray, framedSize]
   omega
 
 /-- Reading a scalar value pays for its charge minus the preceding key byte. -/
 private theorem scalar_bound {w : Nat} {bs rest : List UInt8} {v : Value}
-    (h : readScalar w bs = .ok (v, rest)) : charge v + rest.length ≤ bs.length + 1 := by
+    (h : readScalar w bs = .ok (v, rest)) : chargedSize v + rest.length ≤ bs.length + 1 := by
   match w with
   | 0 =>
     obtain ⟨⟨n, r⟩, hv, e⟩ := map_ok_iff.mp h
     cases e
     have := (varint_bound hv).1
-    simp only [charge]
+    simp only [chargedSize]
     omega
   | 1 | 5 =>
     obtain ⟨⟨b, r⟩, hv, e⟩ := map_ok_iff.mp h
     cases e
     have := fixed_bound hv
-    simp only [charge]
+    simp only [chargedSize]
     omega
   | 2 =>
     obtain ⟨⟨b, r⟩, hv, e⟩ := map_ok_iff.mp h
@@ -187,7 +168,7 @@ private theorem group_bound {fuel : Nat} {stack : List Nat} {bs rest : List UInt
 
 /-- Reading one protobuf record pays for its charge out of the consumed bytes. -/
 private theorem record_bound {fuel : Nat} {bs rest : List UInt8} {x : Record}
-    (h : readRecord fuel bs = .ok (x, rest)) : charge x.value + rest.length ≤ bs.length := by
+    (h : readRecord fuel bs = .ok (x, rest)) : chargedSize x.value + rest.length ≤ bs.length := by
   unfold readRecord at h
   obtain ⟨⟨f, w, r⟩, hk, h⟩ := bind_ok_iff.mp h
   have K := key_bound hk
@@ -197,7 +178,7 @@ private theorem record_bound {fuel : Nat} {bs rest : List UInt8} {x : Record}
     have G := group_bound ht
     have E : ({ field := f, value := .group }, t) = (x, rest) := Except.ok.inj e
     cases E
-    simp only [charge]
+    simp only [chargedSize]
     omega
   · obtain ⟨⟨v, t⟩, ht, e⟩ := bind_ok_iff.mp h
     have G := scalar_bound ht
@@ -208,7 +189,8 @@ private theorem record_bound {fuel : Nat} {bs rest : List UInt8} {x : Record}
 /-- Reading records moves each record's charge from the remaining bytes to the accumulator. -/
 private theorem go_bound {fuel : Nat} {bs : List UInt8} {acc rs : List Record}
     (h : records.go fuel bs acc = .ok rs) :
-    (rs.map (charge ∘ Record.value)).sum ≤ (acc.map (charge ∘ Record.value)).sum + bs.length := by
+    (rs.map (chargedSize ∘ Record.value)).sum ≤
+      (acc.map (chargedSize ∘ Record.value)).sum + bs.length := by
   induction fuel generalizing bs acc with
   | zero => cases bs <;> simp [records.go] at h; simp [← h]
   | succ fuel ih =>
@@ -226,7 +208,7 @@ private theorem go_bound {fuel : Nat} {bs : List UInt8} {acc rs : List Record}
 
 /-- The total charge of all parsed protobuf records fits in the input byte array. -/
 private theorem parsed_bound {b : ByteArray} {rs : List Record} (h : recordsOf b = .ok rs) :
-    (rs.map (charge ∘ Record.value)).sum ≤ b.size := by
+    (rs.map (chargedSize ∘ Record.value)).sum ≤ b.size := by
   unfold recordsOf records at h
   have H := go_bound (mapError_ok_iff.mp h)
   simp only [List.map_nil, List.sum_nil, Nat.zero_add, Array.length_toList] at H
@@ -234,8 +216,8 @@ private theorem parsed_bound {b : ByteArray} {rs : List Record} (h : recordsOf b
 
 /-- Field 2 and field 4 records are disjoint, so their charges sum to at most the total. -/
 private theorem fields_bound (rs : List Record) :
-    ((valuesOf rs 2).map charge).sum + ((valuesOf rs 4).map charge).sum ≤
-      (rs.map (charge ∘ Record.value)).sum := by
+    ((valuesOf rs 2).map chargedSize).sum + ((valuesOf rs 4).map chargedSize).sum ≤
+      (rs.map (chargedSize ∘ Record.value)).sum := by
   induction rs with
   | nil => simp [valuesOf_nil]
   | cons r rs ih =>
@@ -244,7 +226,7 @@ private theorem fields_bound (rs : List Record) :
       simp only [List.map_cons, List.sum_cons, Function.comp_apply] <;> omega
 
 /-- Any element's weight is at most the sum of weights across its list. -/
-private theorem member_bound {α : Type} (f : α → Nat) {l : List α} {x : α} (h : x ∈ l) :
+private theorem le_sum_map_of_mem {α : Type} (f : α → Nat) {l : List α} {x : α} (h : x ∈ l) :
     f x ≤ (l.map f).sum := by
   obtain ⟨a, b, rfl⟩ := List.mem_iff_append.mp h
   rw [List.map_append, List.sum_append_nat, List.map_cons, List.sum_cons]
@@ -252,14 +234,14 @@ private theorem member_bound {α : Type} (f : α → Nat) {l : List α} {x : α}
 
 /-- A bytes field's framed size is at most its record value charge. -/
 private theorem bytes_bound (n : Nat) (v : Value) (b : ByteArray) (h : bytesOf n v = .ok b) :
-    framed b.size ≤ charge v := by
+    framedSize b.size ≤ chargedSize v := by
   cases v <;> simp [bytesOf] at h
   subst b
   exact Nat.le_refl _
 
 /-- A string field's framed UTF-8 size is at most its record value charge. -/
 private theorem str_bound (n : Nat) (v : Value) (s : String) (h : stringOf n v = .ok s) :
-    framed s.toUTF8.size ≤ charge v := by
+    framedSize s.toUTF8.size ≤ chargedSize v := by
   unfold stringOf at h
   obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
   cases he : String.fromUTF8? b with
@@ -278,7 +260,7 @@ private theorem str_bound (n : Nat) (v : Value) (s : String) (h : stringOf n v =
 /-- Nonempty message data pays for its framed size out of the field-2 charge. -/
 private theorem data_bound {rs : List Record} {b : ByteArray}
     (h : singular bytesOf .empty rs 2 = .ok b) (hpos : b ≠ .empty) :
-    framed b.size ≤ ((valuesOf rs 2).map charge).sum := by
+    framedSize b.size ≤ ((valuesOf rs 2).map chargedSize).sum := by
   unfold singular at h
   obtain ⟨xs, hx, h⟩ := bind_ok_iff.mp h
   have e : xs.getLastD ByteArray.empty = b := Except.ok.inj h
@@ -287,29 +269,29 @@ private theorem data_bound {rs : List Record} {b : ByteArray}
     cases xs with
     | nil => exact False.elim (hpos e.symm)
     | cons a l => exact List.getLast_mem (by simp)
-  exact Nat.le_trans (member_bound (fun x : ByteArray => framed x.size) hb)
+  exact Nat.le_trans (le_sum_map_of_mem (fun x : ByteArray => framedSize x.size) hb)
     (sum_map_le_sum_map_of_mapM_ok (bytes_bound 2) hx)
 
 /-- The message topic pays for its framed UTF-8 size out of the field-4 charge. -/
 private theorem topic_bound {rs : List Record} {xs : List String} {s : String}
     (h : repeated stringOf rs 4 = .ok xs) (hs : xs.getLast? = some s) :
-    framed s.toUTF8.size ≤ ((valuesOf rs 4).map charge).sum := by
+    framedSize s.toUTF8.size ≤ ((valuesOf rs 4).map chargedSize).sum := by
   have hm : s ∈ xs := List.mem_of_getLast? hs
-  exact Nat.le_trans (member_bound (fun x : String => framed x.toUTF8.size) hm)
+  exact Nat.le_trans (le_sum_map_of_mem (fun x : String => framedSize x.toUTF8.size) hm)
     (sum_map_le_sum_map_of_mapM_ok (str_bound 4) h)
 
 /-- Encoding a single-byte-key length-delimited record fits in its framed size. -/
 private theorem len_record_bound {n : Nat} (hk : (encodeKey n 2).length = 1) (b : ByteArray) :
-    (encodeRecord (lenRecord n b)).length ≤ framed b.size := by
+    (encodeRecord (lenRecord n b)).length ≤ framedSize b.size := by
   simp only [encodeRecord, lenRecord, Value.wireType, hk, encodeValue, List.length_append,
-    Array.length_toList, encode, UInt64.toNat_ofNat', framed]
-  have H := aux_mono maxLength (Nat.mod_le b.size (2 ^ 64))
+    Array.length_toList, encode, UInt64.toNat_ofNat', framedSize]
+  have H := length_encodeAux_mono maxLength (Nat.mod_le b.size (2 ^ 64))
   change 1 + (_ + b.size) ≤ _
   omega
 
 /-- Re-encoding a message costs at most the framed sizes of its data and topic. -/
 private theorem msg_cost (m : Message) :
-    m.encode.size ≤ framed m.data.size + framed m.topic.toUTF8.size := by
+    m.encode.size ≤ framedSize m.data.size + framedSize m.topic.toUTF8.size := by
   rw [Message.encode, size_serialize]
   simp only [encodeRecords, List.flatMap_cons, List.flatMap_nil, List.append_nil,
     List.length_append, stringRecord]
@@ -340,29 +322,31 @@ private theorem msg_bound {b : ByteArray} {m : Message}
         (topic_bound ht he)) (Nat.le_trans (fields_bound rs) (parsed_bound hr)))
 
 /-- The router sends each full message in an RPC of its own. -/
-private def send (m : Message) : Rpc := { publish := [m] }
+private def forwardRpc (m : Message) : Rpc := { publish := [m] }
 
-/-- Reserve no bytes for empty data since the validator must not accept it. -/
-private def fee (m : Message) : Nat := if m.data = .empty then 0 else (send m).encode.size
+/-- The size of the forward RPC of a message, or zero for empty data, which is never forwarded. -/
+private def forwardSize (m : Message) : Nat :=
+  if m.data = .empty then 0 else (forwardRpc m).encode.size
 
-/-- Each decoded publish message's forward fee fits in its framed wire length. -/
-private theorem fee_bound (b : ByteArray) (m : Message) (h : decodeMessage b = .ok m) :
-    fee m ≤ framed b.size := by
-  unfold fee
+/-- Each decoded publish message's forward size fits in its framed wire length. -/
+private theorem forwardSize_le_framedSize (b : ByteArray) (m : Message)
+    (h : decodeMessage b = .ok m) :
+    forwardSize m ≤ framedSize b.size := by
+  unfold forwardSize
   split
   · exact Nat.zero_le _
   · rename_i hpos
     refine Nat.le_trans ?_ (framed_mono (msg_bound h hpos))
-    have e : (send m).encode = serialize [lenRecord 2 m.encode] := by
-      simp [send, Rpc.encode]
+    have e : (forwardRpc m).encode = serialize [lenRecord 2 m.encode] := by
+      simp [forwardRpc, Rpc.encode]
     rw [e, size_serialize]
     simp only [encodeRecords, List.flatMap_cons, List.flatMap_nil, List.append_nil]
     exact len_record_bound rfl _
 
-/-- The sum of forward fees across all publishes of a decoded RPC fits in its wire size. -/
+/-- The forward sizes of all publishes of a decoded RPC sum to at most its wire size. -/
 private theorem rpc_bound {cap : UInt64} {wire : ByteArray} {rpc : Rpc}
     (h : decodeRpc cap wire = .ok rpc) :
-    (rpc.publish.map fee).sum ≤ wire.size ∧
+    (rpc.publish.map forwardSize).sum ≤ wire.size ∧
       ∃ limit, maxMessageSize cap = .ok limit ∧ wire.size ≤ limit.toNat := by
   unfold decodeRpc at h
   obtain ⟨limit, hc, h⟩ := bind_ok_iff.mp h
@@ -381,14 +365,15 @@ private theorem rpc_bound {cap : UInt64} {wire : ByteArray} {rpc : Rpc}
   have e : ms = rpc.publish := congrArg Rpc.publish (Except.ok.inj h)
   rw [← e]
   calc
-    _ ≤ (bs.map (fun b => framed b.size)).sum := sum_map_le_sum_map_of_mapM_ok fee_bound hm
-    _ ≤ ((valuesOf rs 2).map charge).sum := sum_map_le_sum_map_of_mapM_ok (bytes_bound 2) hb
-    _ ≤ (rs.map (charge ∘ Record.value)).sum :=
+    _ ≤ (bs.map (fun b => framedSize b.size)).sum :=
+      sum_map_le_sum_map_of_mapM_ok forwardSize_le_framedSize hm
+    _ ≤ ((valuesOf rs 2).map chargedSize).sum := sum_map_le_sum_map_of_mapM_ok (bytes_bound 2) hb
+    _ ≤ (rs.map (chargedSize ∘ Record.value)).sum :=
       Nat.le_trans (Nat.le_add_right _ _) (fields_bound rs)
     _ ≤ wire.size := parsed_bound hr
 
 /-- Projecting a duplicate-free peer-message list to one peer keeps messages duplicate-free. -/
-private theorem project_nodup (q : PeerId) {xs : List (PeerId × Message)} (h : xs.Nodup) :
+private theorem nodup_map_snd_filter (q : PeerId) {xs : List (PeerId × Message)} (h : xs.Nodup) :
     ((xs.filter (fun x => x.1 == q)).map Prod.snd).Nodup := by
   unfold List.Nodup at h ⊢
   rw [List.pairwise_map, List.pairwise_filter]
@@ -397,7 +382,7 @@ private theorem project_nodup (q : PeerId) {xs : List (PeerId × Message)} (h : 
   exact hab (Prod.ext ((eq_of_beq ha).trans (eq_of_beq hb).symm) he)
 
 /-- A duplicate-free subset has weighted sum at most that of the superset. -/
-private theorem sum_subset {α : Type} {xs ys : List α} {f g : α → Nat}
+private theorem sum_map_le_of_nodup_subset {α : Type} {xs ys : List α} {f g : α → Nat}
     (hd : xs.Nodup) (h : ∀ x ∈ xs, x ∈ ys ∧ f x ≤ g x) :
     (xs.map f).sum ≤ (ys.map g).sum := by
   induction xs generalizing ys with
@@ -420,23 +405,21 @@ private theorem sum_subset {α : Type} {xs ys : List α} {f g : α → Nat}
     simp only [List.map_append, List.map_cons, List.sum_append_nat, List.sum_cons] at H ⊢
     omega
 
-/-- The forward prefix of `RouterOutput.rpcs` for peer `q` maps each forwarded message to `send`. -/
-private theorem relay_prefix (o : RouterOutput) (q : PeerId) :
-    forwardRpcs o q = ((o.forward.filter (fun x => x.1 == q)).map Prod.snd).map send := by
-  have take_map {α β : Type} (xs : List α) (f : α → β) (ys : List β) :
-      ((xs.map f) ++ ys).take xs.length = xs.map f := by
-    simp
-  simp only [forwardRpcs, RouterOutput.rpcs, List.map_append, List.append_assoc, take_map,
-    List.filter_map, List.map_map]
+/-- The forward RPCs to a peer are its forwarded messages, each sent alone in an RPC. -/
+theorem forwardRpcs_eq_map (o : RouterOutput) (q : PeerId) :
+    forwardRpcs o q =
+      ((o.forward.filter (fun x => x.1 == q)).map Prod.snd).map fun m => { publish := [m] } := by
+  simp [forwardRpcs, RouterOutput.rpcs, List.filter_map]
   rfl
 
-/-- Encoded full-message forwards to peer `q` cost at most the sum of publish fees. -/
+/-- Encoded full-message forwards to peer `q` cost at most the forward sizes of the publishes. -/
 private theorem per_peer (o : RouterOutput) (q : PeerId) (rpc : Rpc)
     (hd : o.forward.Nodup)
     (hm : ∀ m, (q, m) ∈ o.forward → m ∈ rpc.publish ∧ m.data ≠ ByteArray.empty) :
-    ((forwardRpcs o q).map (fun r : Rpc => r.encode.size)).sum ≤ (rpc.publish.map fee).sum := by
-  rw [relay_prefix, List.map_map]
-  refine sum_subset (project_nodup q hd) ?_
+    ((forwardRpcs o q).map (fun r : Rpc => r.encode.size)).sum ≤
+      (rpc.publish.map forwardSize).sum := by
+  rw [forwardRpcs_eq_map, List.map_map]
+  refine sum_map_le_of_nodup_subset (nodup_map_snd_filter q hd) ?_
   intro m h
   obtain ⟨⟨p, n⟩, ht, e⟩ := List.mem_map.mp h
   obtain ⟨ht, he⟩ := List.mem_filter.mp ht
@@ -444,7 +427,7 @@ private theorem per_peer (o : RouterOutput) (q : PeerId) (rpc : Rpc)
   change n = m at e
   subst p n
   obtain ⟨hp, hn⟩ := hm m ht
-  exact ⟨hp, by simp only [Function.comp_apply, fee, hn, ↓reduceIte, Nat.le_refl]⟩
+  exact ⟨hp, by simp only [Function.comp_apply, forwardSize, hn, ↓reduceIte]; exact Nat.le_refl _⟩
 
 /-- The encoded full-message forwards to one peer fit in the received RPC wire size. -/
 theorem forwardRpcs_size_sum_le
@@ -452,84 +435,57 @@ theorem forwardRpcs_size_sum_le
     {cap : UInt64} {wire : ByteArray} {rpc : Rpc}
     -- The receiver decodes the incoming RPC at `cap`.
     (hd : decodeRpc cap wire = .ok rpc)
-    -- The initial router state.
-    {s0 : RouterState}
-    -- The router starts without a mesh.
-    (hm : s0.mesh = [])
-    -- The router starts without a fanout.
-    (hf : s0.fanout = [])
-    -- The router starts with no recorded peer topics.
-    (hk : s0.peerTopics = [])
-    -- No explicit peer occurs twice in the initial state.
-    (hx : s0.explicit.Nodup)
-    -- The history of router steps before receipt.
-    (steps : List (RouterState → RouterState))
-    -- Each transition in the history is a router step.
-    (hs : ∀ f ∈ steps, RouterStep f)
-    -- The gossipsub parameters for this receipt.
-    (p : GossipsubParameters)
-    -- The seen cache has a positive lifetime.
-    (hp : 0 < p.seen_ttl)
+    -- The router state, the parameters, and a positive lifetime of the seen cache.
+    (s : RouterState) (p : GossipsubParameters) (hp : 0 < p.seen_ttl)
+    -- No mesh lists a peer twice.
+    (hm : ∀ t, (peersOf s.mesh t).Nodup)
+    -- No explicit peer is listed twice.
+    (hx : s.explicit.Nodup)
+    -- No explicit peer is in a mesh.
+    (hdis : ∀ t, ∀ q ∈ peersOf s.mesh t, q ∉ s.explicit)
     -- Client choices, backoff times, peer standing, and message identifiers.
     (c : ClientChoices) (b pb : Nat) (st : PeerId → Standing) (mid : Message → MessageId)
     -- The validator, time, sender, and chosen recipient.
     (v : Message → ValidationResult) (now : Nat) (src q : PeerId)
-    -- The validator accepts only publishes with nonempty data.
+    -- The validator never accepts a publish with empty data.
     (hn : ∀ m ∈ rpc.publish, v m = .accept → m.data ≠ ByteArray.empty) :
     -- The encoded forwards to `q` sum to at most `wire.size`.
-    let s := steps.foldl (fun r f => f r) s0
-    let o := (receiveRpc p c b pb st mid v now src rpc s).2
-    ((forwardRpcs o q).map (fun r : Rpc => r.encode.size)).sum ≤ wire.size := by
-  let s := steps.foldl (fun r f => f r) s0
-  let o := (receiveRpc p c b pb st mid v now src rpc s).2
-  have hnodup : o.forward.Nodup := steps_receiveRpc_forward_nodup steps hs hm hf hk hx
-    (s := s) rfl p hp c b pb st mid v now src rpc
-  have hpeer := per_peer o q rpc hnodup fun m hmem => by
-    have acc := EthLib.Networking.Proofs.Gossip.Router.receiveRpc_forward_accept p c b pb st mid v
-      now src rpc s (q := q) (m := m) (.inl hmem)
-    exact ⟨acc.1, hn m acc.1 acc.2.2.2⟩
-  exact Nat.le_trans hpeer (rpc_bound hd).1
+    ((forwardRpcs (receiveRpc p c b pb st mid v now src rpc s).2 q).map
+      (fun r : Rpc => r.encode.size)).sum ≤ wire.size := by
+  have hnodup := Router.receiveRpc_forward_nodup p c b pb st mid v now src rpc s hp hm hx hdis
+  refine Nat.le_trans (per_peer _ q rpc hnodup fun m hmem => ?_) (rpc_bound hd).1
+  have acc := Router.receiveRpc_forward_accept p c b pb st mid v now src rpc s (q := q) (.inl hmem)
+  exact ⟨acc.1, hn m acc.1 acc.2.2.2⟩
 
 /-- Each full-message forward RPC to one peer decodes back from its bytes at the same cap. -/
-theorem decodeRpc_mem_forwardRpcs
+theorem decodeRpc_encode_of_mem_forwardRpcs
     -- The payload cap, the received bytes, and the decoded RPC.
     {cap : UInt64} {wire : ByteArray} {rpc : Rpc}
     -- The receiver decodes the incoming RPC at `cap`.
     (hd : decodeRpc cap wire = .ok rpc)
-    -- The initial router state.
-    {s0 : RouterState}
-    -- The router starts without a mesh.
-    (hm : s0.mesh = [])
-    -- The router starts without a fanout.
-    (hf : s0.fanout = [])
-    -- The router starts with no recorded peer topics.
-    (hk : s0.peerTopics = [])
-    -- No explicit peer occurs twice in the initial state.
-    (hx : s0.explicit.Nodup)
-    -- The history of router steps before receipt.
-    (steps : List (RouterState → RouterState))
-    -- Each transition in the history is a router step.
-    (hs : ∀ f ∈ steps, RouterStep f)
-    -- The gossipsub parameters for this receipt.
-    (p : GossipsubParameters)
-    -- The seen cache has a positive lifetime.
-    (hp : 0 < p.seen_ttl)
+    -- The router state and the parameters.
+    (s : RouterState) (p : GossipsubParameters)
     -- Client choices, backoff times, peer standing, and message identifiers.
     (c : ClientChoices) (b pb : Nat) (st : PeerId → Standing) (mid : Message → MessageId)
     -- The validator, time, sender, and chosen recipient.
     (v : Message → ValidationResult) (now : Nat) (src q : PeerId)
-    -- The validator accepts only publishes with nonempty data.
+    -- The validator never accepts a publish with empty data.
     (hn : ∀ m ∈ rpc.publish, v m = .accept → m.data ≠ ByteArray.empty)
     -- Any full-message forward RPC emitted to peer `q`.
-    {r : Rpc}
-    -- The RPC appears among the full-message forwards emitted to peer `q`.
-    (hr : r ∈ forwardRpcs (receiveRpc p c b pb st mid v now src rpc
-      (steps.foldl (fun st' f => f st') s0)).2 q) :
+    {r : Rpc} (hr : r ∈ forwardRpcs (receiveRpc p c b pb st mid v now src rpc s).2 q) :
     -- That forwarded RPC decodes back from its own encoding at `cap`.
     decodeRpc cap r.encode = .ok r := by
-  obtain ⟨_, limit, hlimit, hwire⟩ := rpc_bound hd
-  have hsum := forwardRpcs_size_sum_le hd hm hf hk hx steps hs p hp c b pb st mid v now src q hn
-  exact EthLib.Networking.Proofs.Gossip.Rpc.decodeRpc_encode r hlimit
-    (Nat.le_trans (member_bound (fun x : Rpc => x.encode.size) hr) (Nat.le_trans hsum hwire))
+  obtain ⟨hsum, limit, hlimit, hwire⟩ := rpc_bound hd
+  rw [forwardRpcs_eq_map] at hr
+  obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hr
+  obtain ⟨⟨q', m'⟩, ht, e⟩ := List.mem_map.mp hm
+  change m' = m at e
+  subst e
+  have acc := Router.receiveRpc_forward_accept p c b pb st mid v now src rpc s (q := q')
+    (.inl (List.mem_filter.mp ht).1)
+  have hsize : forwardSize m' = (forwardRpc m').encode.size := by
+    simp [forwardSize, hn m' acc.1 acc.2.2.2]
+  refine Rpc.decodeRpc_encode _ hlimit ?_
+  exact Nat.le_trans (hsize ▸ le_sum_map_of_mem forwardSize acc.1) (Nat.le_trans hsum hwire)
 
 end EthLib.Networking.Proofs.Gossip.ForwardBudget
