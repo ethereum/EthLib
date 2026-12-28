@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a single published gossip message leaves exactly 1011 UTF-8 bytes for its topic under the 1024-byte RPC headroom (`Networking/Proofs/Gossip/Rpc.lean`) ([#7487](https://github.com/ethereum/EthLib/pull/7487)).
+  `decodeRpc_encode_publish_of_decodePayload` (new) shows any accepted payload with a topic of at most 1011 bytes decodes whole for caps up to `2^27` bytes.
+  `decodeRpc_encode_publish_tooLong_of_maxCompressedLen` (new) shows a 1012-byte topic exceeds the RPC limit at the compressed cap whenever that cap is at least `2^21` bytes.
+  No existing statement changes.
+
 - In Lean, from Gloas, the sweep pays a funded, withdrawable builder at least its balance once the sweeps of a run have visited as many builders as the last registry holds ([#7484](https://github.com/ethereum/EthLib/pull/7484)).
   Some block then records a withdrawal to the address of the builder, of at least its balance at the start of the run (`Run.builderSwept_of_round`, new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
   The builder must have a balance and be withdrawable at the start, the builder debt invariant must hold there, and the run stays within one fork.

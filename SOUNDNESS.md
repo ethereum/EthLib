@@ -4658,6 +4658,8 @@ The length prefix of the stream is not part of the RPC, and the text does not sa
 A cap whose largest message overflows 64 bits rejects every RPC, with `RpcError.arith`.
 `decodeRpc_tooLong` (`Networking/Proofs/Gossip/Rpc.lean`) states that a longer RPC is rejected whatever its bytes.
 `decodeRpc_encode` returns every RPC whose encoding fits, so the check rejects no such encoding.
+`decodeRpc_encode_publish_of_decodePayload` and `decodeRpc_encode_publish_tooLong_of_maxCompressedLen` bound the single-message topic room.
+Any accepted payload with a topic of at most 1011 UTF-8 bytes decodes whole, while at the compressed cap a 1012-byte topic exceeds the limit.
 `maxMessageSize_eq` (`Networking/Proofs/Gossip/Payload.lean`) gives the closed form of the size for a cap of at most the largest Snappy block.
 The same section says that a client must not emit or propagate a larger message, which the encoder leaves to its caller.
 
