@@ -6172,14 +6172,6 @@ touched dencun EthLib.Consensus.Seen.executionPayloadBidCount
 touched pectra EthLib.Consensus.Seen.executionPayloadBidCount
 touched fusaka EthLib.Consensus.Seen.executionPayloadBidCount
 touched glamsterdam EthLib.Consensus.Seen.executionPayloadBidCount
-characterized phase0 EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized altair EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized bellatrix EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized shapella EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized dencun EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized pectra EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized fusaka EthLib.Consensus.Seen.executionPayloadGasLimitFor
-characterized glamsterdam EthLib.Consensus.Seen.executionPayloadGasLimitFor
 touched glamsterdam EthLib.Consensus.Seen.proposerPreferencesFor
 touched phase0 EthLib.Consensus.Seen.recordAggregateAndProof
 touched altair EthLib.Consensus.Seen.recordAggregateAndProof
@@ -7403,6 +7395,7 @@ touched dencun EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
 touched pectra EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
 touched fusaka EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
 touched glamsterdam EthLib.Consensus.Store.validateTargetEpochAgainstCurrentTime
+characterized glamsterdam EthLib.Consensus.Store.verifiedPayloadGasLimit
 touched phase0 EthLib.Consensus.Store.weighNode
 touched altair EthLib.Consensus.Store.weighNode
 touched bellatrix EthLib.Consensus.Store.weighNode

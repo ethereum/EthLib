@@ -114,9 +114,16 @@ def getBuilderBidLimit (state : BeaconState preset fork) (gloas : .glamsterdam â
   -- `floor(max(b - p, 0) / 10^9)`, for the balance `b` of the builder.
   return saturatingSub builder.balance pending / ETH_TO_GWEI
 
-/-- The gas limit of the payload of a valid envelope, by the hash of the payload, if any. -/
-def Seen.executionPayloadGasLimitFor (seen : Seen) (blockHash : Hash32) : Option UInt64 :=
-  seen.executionPayloadGasLimits.lookup blockHash
+/-- From Gloas: the gas limit of a payload that the store has verified, by its block hash, if any.
+
+The store keys its payloads by block root, so two of them may share a block hash.
+
+This reads the one with the greatest block root. -/
+def Store.verifiedPayloadGasLimit (store : Store preset fork) (gloas : .glamsterdam â‰¤ fork)
+    (blockHash : Hash32) : Option UInt64 :=
+  -- The list of the store is in increasing order of block root, so the last match is read.
+  (store.payloads gloas).toList.findSomeRev? fun entry =>
+    if entry.2.payload.blockHash == blockHash then some entry.2.payload.gasLimit else none
 
 /-- From Gloas: whether execution requests ask a builder to exit, from its own address. -/
 def ExecutionRequests.exitsBuilder (requests : ExecutionRequests preset fork)
@@ -207,9 +214,9 @@ def validateExecutionPayloadBid (config : Config) (checks : SignatureChecks) (se
   -- IGNORE unless the fee recipient of the bid is the one of the preferences.
   (ignoreUnless (bid.feeRecipient == preferences.feeRecipient)
     "bid's fee recipient does not match the proposer's preference").andThenM fun _ =>
-  -- IGNORE unless the node holds a valid envelope whose payload has the parent block hash.
-  match seen.executionPayloadGasLimitFor bid.parentBlockHash with
-  | none => return .ignore "bid's parent block hash is not a known execution payload"
+  -- IGNORE unless the store holds a verified payload with the parent block hash.
+  match store.verifiedPayloadGasLimit gloas bid.parentBlockHash with
+  | none => return .ignore "bid's parent block hash is not a verified execution payload"
   | some parentGasLimit => do
   -- IGNORE unless the gas limit moves from the limit of that payload toward the target.
   --
