@@ -8380,6 +8380,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Fulu, an honest fork choice store stops processing standalone attester slashings when it reaches the configured epoch of EIP-8560.
+  For `Handles.attesterSlashing` (`Consensus/Proofs/ForkChoice/Network.lean`), replace the view membership proof `mem` with `⟨mem, openProof⟩`.
+  From Fulu, `openProof` proves the new predicate `StandaloneSlashingsOpen` by showing that the store reads an epoch below `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
+  Before Fulu the predicate requires no clock read.
+  `not_standaloneSlashingsOpen_of_le` and `handles_insert_attesterSlashing_iff` (new, same file) show that a standalone slashing adds no move during the pause.
+  `upToDate_insert_attesterSlashing_iff` (new, `Consensus/Proofs/ForkChoice/HonestDuties.lean`) shows that it cannot prevent `UpToDate`.
+  This affects the readiness checks in `Prompt`, `MaySign` and `VoteAt`, and the premise of `BlocksAdmitted`.
+  `MaySign` still checks the validator's votes in the full view.
+  `Handles.equivocatingIndices_eq_or_carried` (new, `Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) shows that only a slashing in a held block can change the list of equivocators during the pause.
+
 - In Lean and in the Python bindings, from Gloas, the bid topic finds the parent payload of a bid in the fork choice store ([#7524](https://github.com/ethereum/EthLib/pull/7524)).
   `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, with "bid's parent block hash is not a verified execution payload".
   It reads the gas limit of the parent from that payload, through `Store.verifiedPayloadGasLimit` (new, same file).

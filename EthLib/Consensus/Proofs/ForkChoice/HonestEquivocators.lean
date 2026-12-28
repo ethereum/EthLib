@@ -239,6 +239,33 @@ theorem MaySign.eq (slots : 0 < config.SLOT_DURATION_MS) {v : ValidatorIndex} {t
   cases assigned₁
   exact HonestVoteData.eq (slot ▸ data₁) data₂
 
+/-- During the pause, only a slashing carried by a held block can change the equivocators. -/
+theorem Handles.equivocatingIndices_eq_or_carried
+    -- The view and the stores before and after a move.
+    {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset fork}
+    -- The store cannot process standalone slashings.
+    (closed : ¬ StandaloneSlashingsOpen config store)
+    -- The honest validator takes one move.
+    (move : Handles config checks sources time view store after) :
+    -- Either the list is unchanged,
+    after.equivocatingIndices = store.equivocatingIndices ∨
+      -- or the view contains a block that the store holds,
+      ∃ signed, .block signed ∈ view ∧ ∃ root, SszType.hashTreeRoot signed.message = .ok root ∧
+        store.blocks.contains root ∧
+        -- and the move processes one of its attester slashings.
+        ∃ slashing ∈ signed.message.body.attesterSlashings.data,
+          store.onAttesterSlashing config checks slashing = .ok after := by
+  cases move with
+  | tick _ _ ok => exact .inl (Store.onTick_equivocatingIndices ok)
+  | block _ ok => exact .inl (Store.onBlock_equivocatingIndices ok)
+  | blockAttestation _ _ _ _ ok => exact .inl (Store.onAttestation_equivocatingIndices ok)
+  | blockAttesterSlashing mem root held carried ok =>
+    exact .inr ⟨_, mem, _, root, held, _, carried, ok⟩
+  | attestation _ ok => exact .inl (Store.onAttestation_equivocatingIndices ok)
+  | attesterSlashing allowed _ => exact (closed allowed.2).elim
+  | payloadAttestation _ ok => exact .inl (Store.onPayloadAttestationMessage_equivocatingIndices ok)
+  | envelope _ ok => exact .inl (Store.onExecutionPayloadEnvelope_equivocatingIndices ok)
+
 /-- A move of a store adds an equivocator only from two votes in one message of the view. -/
 theorem Handles.mem_equivocatingIndices {time : ℕ} {view : Set (Message preset fork)}
     -- The store before and after the move, and a validator index `i`.
@@ -269,11 +296,11 @@ theorem Handles.mem_equivocatingIndices {time : ℕ} {view : Set (Message preset
         (Store.onAttesterSlashing_eq_ok_iff.mp slashed).1⟩
   | attestation _ attested =>
     exact .inl (Store.onAttestation_equivocatingIndices attested ▸ member)
-  | attesterSlashing mem slashed =>
+  | attesterSlashing allowed slashed =>
     rcases (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mp member with old |
       ⟨one, two⟩
     · exact .inl old
-    · exact .inr ⟨_, mem, _, _, .inl ⟨one, rfl⟩, .inr ⟨two, rfl⟩,
+    · exact .inr ⟨_, allowed.1, _, _, .inl ⟨one, rfl⟩, .inr ⟨two, rfl⟩,
         (Store.onAttesterSlashing_eq_ok_iff.mp slashed).1⟩
   | payloadAttestation _ voted =>
     exact .inl (Store.onPayloadAttestationMessage_equivocatingIndices voted ▸ member)

@@ -107,10 +107,19 @@ def HonestVoteData (store : Store preset fork) (slot : Slot) (committeeIndex : C
 
 Its clock shows the time, and each move at that time with that view keeps it as it is.
 
-So it has processed every message of the view that its handlers accept. -/
+Only moves available to the honest validator count, even if a raw handler would succeed. -/
 def UpToDate (time : ℕ) (view : Set (Message preset fork)) (store : Store preset fork) : Prop :=
   store.timeMs.toNat = time ∧ ∀ after, Handles config checks sources time view store after →
     after = store
+
+variable {config checks sources} in
+/-- During the pause, a standalone slashing cannot keep a store from being up to date. -/
+theorem upToDate_insert_attesterSlashing_iff {time : ℕ} {view : Set (Message preset fork)}
+    {store : Store preset fork} {slashing : AttesterSlashing preset fork}
+    (closed : ¬ StandaloneSlashingsOpen config store) :
+    UpToDate config checks sources time (insert (.attesterSlashing slashing) view) store ↔
+      UpToDate config checks sources time view store := by
+  simp only [UpToDate, handles_insert_attesterSlashing_iff closed]
 
 variable (fork) in
 /-- The attestation deadline of a slot, in milliseconds, for a time of genesis. -/
