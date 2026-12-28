@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every block access index in a block access list built by a block body is at most `transactions.length + 1`, so every change list holds at most `transactions.length + 2` entries ([#7510](https://github.com/ethereum/EthLib/pull/7510)).
+  `BlockAccessList.IndicesLe`, `BlockAccessList.ChangesLengthLe`, `BlockAccessList.changesLengthLe_of_indicesLe`, `applyBody_accessList_indicesLe` and `applyBody_accessList_changesLengthLe` (all new, `Execution/Proofs/Blocks/AccessListIndexBounds.lean`) prove both bounds for every body.
+  `stateTransition_accessList_indicesLe_changesLengthLe` (new, same file) carries both bounds from Glamsterdam to any list with the hash in the header of an accepted block, or else names a Keccak-256 collision between that list and the one that the block built.
+  `AccessListBuilder.recordCall_balances`, `AccessListBuilder.recordCall_codes` and `AccessListBuilder.recordCall_slotChanges` (`Execution/Proofs/Blocks/AccessListFollow.lean`) are now public.
+  No public statement changes.
+
 - In Lean, in a valid view whose forks before Paris activate by block number, the raw block of every canonical block after the lowest decodes back, with each ommer at the fork of its number ([#7508](https://github.com/ethereum/EthLib/pull/7508)).
   `ChainView.Valid.decode_rawBlock` (new, `Execution/Proofs/Rpc/Raw.lean`) discharges the ommer premise of `BlockRecord.decode_rawBlock` from the state transition of the block.
   `ChainConfig.mainnet_block_of_lt_paris` (new, `Base/Proofs/ChainConfig/Networks.lean`) shows that mainnet meets the condition.

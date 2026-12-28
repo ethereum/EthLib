@@ -582,7 +582,7 @@ theorem recordCall_nonces {b b' : AccessListBuilder} {tx : TransactionState}
 The change is cleared when the balance written equals the balance at the start of the position.
 
 It keeps every other balance change. -/
-private theorem recordCall_balances {b b' : AccessListBuilder} {tx : TransactionState}
+theorem recordCall_balances {b b' : AccessListBuilder} {tx : TransactionState}
     -- Recording the call `tx` in `b` succeeds and gives `b'`.
     (hrecord : b.recordCall tx = .ok b')
     -- An address and a position.
@@ -610,7 +610,7 @@ private theorem recordCall_balances {b b' : AccessListBuilder} {tx : Transaction
 The code has changed when its hash differs from the hash at the start of the position.
 
 Otherwise the change there is cleared, and every other code change is kept. -/
-private theorem recordCall_codes {b b' : AccessListBuilder} {tx : TransactionState}
+theorem recordCall_codes {b b' : AccessListBuilder} {tx : TransactionState}
     -- Recording the call `tx` in `b` succeeds and gives `b'`.
     (hrecord : b.recordCall tx = .ok b')
     -- An address and a position.
@@ -667,7 +667,7 @@ theorem recordCall_position {b b' : AccessListBuilder} {tx : TransactionState}
 /-- Recording a call sets the changes of a key at the position of the builder, and keeps the rest.
 
 At the position, the change is the word that the call wrote there, if it differs from the start. -/
-private theorem recordCall_slotChanges {b b' : AccessListBuilder} {tx : TransactionState}
+theorem recordCall_slotChanges {b b' : AccessListBuilder} {tx : TransactionState}
     -- Recording the call `tx` in `b` succeeds and gives `b'`.
     (hrecord : b.recordCall tx = .ok b')
     -- An address, a key and a position.
@@ -697,6 +697,7 @@ private theorem recordCall_slotChanges {b b' : AccessListBuilder} {tx : Transact
   rw [getElem?_slotChanges, getElem?_slotChanges, hb', storageWrites_slot, hP₃.1]
   unfold positionStartStorage
   rw [hP₃.2, h3, h2]
+  rfl
 
 /-- A builder that records a call it can follow then follows the block state after the call. -/
 theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
