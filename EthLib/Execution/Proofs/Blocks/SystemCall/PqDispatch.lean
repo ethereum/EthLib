@@ -137,7 +137,7 @@ private theorem validator_prefix
   · exact hl
 
 /-- Both validator paths test the same 32 bytes, starting at offset 48. -/
-theorem word_zero_iff_prefix_zero_of_le {input : ByteArray} (h : 80 ≤ input.size) :
+theorem word_zero_iff_prefix_zero {input : ByteArray} (h : 80 ≤ input.size) :
     loadWord input 48 32 = 0 ↔ input.extract 48 80 = wordBytes 0 := by
   have he : wordBytes (loadWord input 48 32) = input.extract 48 80 := by
     rw [wordBytes_loadWord_eq_bufferBytes, ← memoryReadBytes_eq_bufferBytes (by omega)]
@@ -145,11 +145,6 @@ theorem word_zero_iff_prefix_zero_of_le {input : ByteArray} (h : 80 ≤ input.si
   rw [← he]
   refine ⟨fun hz => congrArg wordBytes hz, fun hz => ?_⟩
   simpa only [loadWord_wordBytes] using congrArg (fun bytes => loadWord bytes 0 32) hz
-
-/-- On a full validator input the zero test reads exactly bytes 48 through 79. -/
-theorem word_zero_iff_prefix_zero {input : ByteArray} (h : input.size = 2394) :
-    loadWord input 48 32 = 0 ↔ input.extract 48 80 = wordBytes 0 :=
-  word_zero_iff_prefix_zero_of_le (by omega)
 
 /-- A validator registration reaches the proof check with the stack and memory empty. -/
 theorem validator_dispatch
@@ -259,7 +254,7 @@ theorem validator_consolidation_dispatch {Q : Evm .hegota Nat → Prop}
   rw [show lessThan message.value 500000000000000#256 = 0 from ite_eq_right fee]
   -- CALLDATALOAD reads exactly bytes 48 through 79.
   iterate 5 validator_step
-  have marker := word_zero_iff_prefix_zero_of_le (input := message.calldata) (by omega)
+  have marker := word_zero_iff_prefix_zero (input := message.calldata) (by omega)
   by_cases zero : loadWord message.calldata 48 32 = 0
   · rw [zero]
     -- PUSH0 supplies the threshold that a full registration reads from offset 128.

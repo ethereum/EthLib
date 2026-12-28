@@ -27,30 +27,13 @@ open EthLib.Execution.Blocks.SystemContract
 open EthLib.Execution.Blocks.RequestQueue (requestLog)
 
 /-- A direct call with a nonzero transfer, before the contract checks the fee and marker. -/
-structure ConsolidationCall (m : Message .hegota) (s paid : TransactionState) : Prop where
-  target : m.target = some validator.address
-  current : m.currentTarget = validator.address
-  address : m.codeAddress = some validator.address
-  code : m.code = VALIDATOR_CODE
-  installed : s.getCode (s.getAccount validator.address).codeHash = .ok VALIDATOR_CODE
-  ordinary : m.caller ≠ SYSTEM_ADDRESS
-  impure : m.txEnv.pure = false
-  route : m.txEnv.precompiles = some
-  transfer : m.shouldTransferValue = true ∧ m.value ≠ 0
-  moved : s.moveEther .hegota m.caller m.currentTarget m.value = .ok paid
-  -- Debiting the sender cannot delete its account and storage.
-  live : (s.getAccount m.caller).nonce ≠ 0 ∨
-    (s.getAccount m.caller).codeHash ≠ State.EMPTY_CODE_HASH
+structure ConsolidationCall (m : Message .hegota) (s paid : TransactionState) :
+    Prop extends DirectCall validator m s paid where
+  -- The proofs follow a message that moves value; a zero payment is not covered.
+  nonzero : m.value ≠ 0
   length : m.calldata.size = VALIDATOR_PQ_CONSOLIDATION_REQUEST_SIZE
-  openQueue : storageOf s m.currentTarget 0 = 0
 
 variable {m : Message .hegota} {s paid : TransactionState} {ss : Substate}
-
-/-- The transfer leaves the validator queue unchanged. -/
-private theorem ConsolidationCall.storage (h : ConsolidationCall m s paid) :
-    storageOf paid m.currentTarget = storageOf s m.currentTarget :=
-  funext fun k => TransactionState.getStorage_moveEther_of_nonceOrCode h.moved h.transfer.2
-    h.live _ (U256.toBeBytes k)
 
 /-- A run without child messages gives the result of the call, including any rollback. -/
 private theorem ConsolidationCall.finish {Q : Evm .hegota Nat → Prop}
@@ -67,13 +50,7 @@ private theorem ConsolidationCall.finish {Q : Evm .hegota Nat → Prop}
       registrationRun m s ss = .ok (rollbackOnError s last) ∧ Q last := by
   obtain ⟨last, reach, stop, post⟩ := spec _ (at_startFrame h.code paid (paidSubstate m ss))
   refine ⟨last, reach, stop, ?_, post⟩
-  have plain : m.codeAddress.filter (isProtocolVerifier .hegota) = none := by
-    rw [h.address]
-    decide +kernel
-  have pre : precompileAddress .hegota m = none := by
-    rw [precompileAddress, h.address, h.route]
-    decide +kernel
-  exact processMessage_map_val_value h.transfer h.moved plain pre
+  exact h.result h.nonzero (h.plain (.inl rfl)) (h.pre (.inl rfl))
     (runFrame_of_reaches (runChild := processRunner .hegota m.gas) reach stop (Nat.le_refl _))
 
 /-- The copy reads two zeros past the target key, and the threshold word is entirely zero. -/
@@ -125,15 +102,15 @@ theorem consolidation_appends
   intro read bytes
   have account : (paid.getAccountOptional m.currentTarget).isSome = true := by
     apply isSome_of_getCode (code := VALIDATOR_CODE) (by simp [VALIDATOR_CODE])
-    rw [TransactionState.getCode_moveEther h.moved,
-      (TransactionState.moveEther_nonce_codeHash h.moved _).2, h.current, h.installed]
+    rw [h.lookup, h.current]
+    exact h.installed
   obtain ⟨copy, zero⟩ := consolidation_padding h.length
   have spec := validator_consolidation_dispatch (substate := paidSubstate m ss) (gas := m.gas)
     (Q := fun last => last.error = none ∧ last.output = .empty ∧
       storageOf last.state m.currentTarget = validatorAfterAdd m.caller m.calldata read ∧
       last.substate.logs = (paidSubstate m ss).logs.push {
         address := m.currentTarget, topics := [], data := bytes })
-    h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.length (by omega)
+    h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.length (by omega)
     (fun _ _ g sub budget logs => by
       have enqueue := spec_enqueue_validator (gas := g) (memory := .empty) (ss := sub)
         (S := checkedState m paid) (returnData := .empty) writable h.impure account copy
@@ -143,7 +120,7 @@ theorem consolidation_appends
       refine Spec.consequence enqueue (fun _ p => p) ?_
       rintro last ⟨ok, out, writes, log⟩
       have slots := funext writes.1
-      rw [checkedState, storageOf_recordStorageRead, h.storage] at slots
+      rw [checkedState, storageOf_recordStorageRead, h.storage h.nonzero] at slots
       exact ⟨ok, out, slots, by rw [log, logs]⟩)
     (fun bad => (bad.elim (Nat.not_lt.mpr fee) (fun nz => nz marker)).elim)
   obtain ⟨last, reach, stop, ran, ok, out, slots, log⟩ := h.finish spec
@@ -169,7 +146,7 @@ theorem consolidation_reverts
     RolledBack m s ss := by
   have spec := validator_consolidation_dispatch (substate := paidSubstate m ss) (gas := m.gas)
     (Q := Rejected (checkedState m paid) (paidSubstate m ss))
-    h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.length gas
+    h.ordinary h.impure (by rw [h.storage h.nonzero, h.openQueue]) h.length gas
     (fun fee marker => (bad.elim (Nat.not_lt.mpr fee) (fun nz => nz marker)).elim)
     (fun _ _ p => p)
   obtain ⟨_, _, _, ran, err, out, _, logs⟩ := h.finish spec

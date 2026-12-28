@@ -141,7 +141,7 @@ private theorem rolledBack (kind : r = validator ∨ r = builder) (h : PaidCall 
       (startFrame m paid (paidSubstate m ss) e.meter) e.held = .ok last)
     (err : last.error = some .revert) (out : last.output = .empty)
     (logs : last.substate.logs = (paidSubstate m ss).logs) : RolledBack e s ss := by
-  have result := h.result (h.plain kind) (h.pre kind) ran
+  have result := h.result h.nonzero (h.plain kind) (h.pre kind) ran
   have er : (rollbackOnError s last).error = some .revert := by simp [rollbackOnError, err]
   obtain ⟨ended, he, eq⟩ := EthLib.Base.map_ok_iff.mp result
   refine ⟨_, result, reverted_of_revert result err out logs, ?_⟩
@@ -177,7 +177,8 @@ theorem validator_reverts_of_zero_prefix (e : Entry m) (h : PaidCall validator m
     (zero : m.calldata.extract 48 80 = wordBytes 0) : RolledBack e s ss := by
   have dispatch := validator_zero_prefix (substate := paidSubstate m ss) (gas := m.gas)
     h.ordinary h.impure (by rw [h.storage, h.openQueue]) h.fee h.length
-    ((word_zero_iff_prefix_zero h.length).mpr zero) (Nat.le_trans (by decide) h.gas)
+    ((word_zero_iff_prefix_zero (by rw [h.length]; decide)).mpr zero)
+    (Nat.le_trans (by decide) h.gas)
   obtain ⟨z, meter, ⟨err, out, -, logs⟩, ran⟩ := finish (e := e) (paid := paid) (ss := ss)
     h.gasFits (.refl _) (initial h (.inl rfl)) rfl ⟨e.meter, Nat.le_of_eq e.gas.symm, rfl⟩
     (at_startFrame h.code paid (paidSubstate m ss)) dispatch (fun _ hz => .inr hz.1)
@@ -201,7 +202,7 @@ private theorem append
     -- The message commits the writes and accounts for its net state gas.
     Appended r e s ss := by
   have result : run e s ss = .ok (withStateGas z meter) := by
-    rw [run, h.result (h.plain kind) (h.pre kind) ran]
+    rw [run, h.result h.nonzero (h.plain kind) (h.pre kind) ran]
     simp only [rollbackOnError, withStateGas, stored.1, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte]
   refine ⟨_, result, appendedFrame_of_stored kind h storage logs stored, ?_⟩
@@ -268,7 +269,8 @@ private theorem result_of_resume
       start spec (fun _ hz => .inr hz.1)
     refine ⟨rolledBack kind h ran err out (hl.trans (logs empty)), ?_⟩
     intro evm result
-    rw [Except.ok.inj (result.symm.trans (h.result (h.plain kind) (h.pre kind) ran))]
+    rw [Except.ok.inj
+      (result.symm.trans (h.result h.nonzero (h.plain kind) (h.pre kind) ran))]
     simp only [rollbackOnError, withStateGas, err, Option.isSome_some, ↓reduceIte, st]
   · intro ok gas
     have budget := enough ok.1

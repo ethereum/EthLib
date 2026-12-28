@@ -123,7 +123,7 @@ private theorem slot_ne (k n : U256) (hl : 4 ≤ k.toNat) (hu : k.toNat + n.toNa
     omega
 
 /-- A validator append keeps the head, advances the tail and stores the bytes of the log. -/
-private theorem validator_after_add_of_le
+theorem validator_after_add
     -- Take the sender, calldata and storage before the append.
     (caller : Address) (input : ByteArray) (read : U256 → U256)
     -- The input includes both threshold bytes.
@@ -161,24 +161,6 @@ private theorem validator_after_add_of_le
       wordBytes_load 96 (by omega)]
     simp [requestLog, ByteArray.append_assoc]
 
-/-- A validator append keeps the head, advances the tail and stores the bytes of the log. -/
-theorem validator_after_add
-    -- Take the sender, calldata and storage before the append.
-    (caller : Address) (input : ByteArray) (read : U256 → U256)
-    -- The input is a full validator registration.
-    (hsize : input.size = 2394)
-    -- None of the five record slots wraps around.
-    (hbound : 4 + 5 * (read 3).toNat + 4 < 2 ^ 256) :
-    -- Read the storage after all six writes.
-    let after := validatorAfterAdd caller input read
-    -- The head is unchanged.
-    after 2 = read 2 ∧
-    -- The tail advances without wraparound.
-    (after 3).toNat = (read 3).toNat + 1 ∧
-    -- The record includes both bytes of the sweep threshold and excludes the signature.
-    validatorRecord after (read 3) = requestLog caller (input.extract 0 130) := by
-  exact validator_after_add_of_le caller input read (by omega) hbound
-
 /-- A consolidation stores the entire input and a zero sweep threshold at the old tail. -/
 theorem validator_after_consolidation
     -- Take the sender, calldata and storage before the append.
@@ -200,7 +182,7 @@ theorem validator_after_consolidation
   have hs : (input ++ ByteArray.mk (Array.replicate 2 0)).size = 130 := by
     rw [ByteArray.size_append, hsize]
     rfl
-  have h := validator_after_add_of_le caller _ read (Nat.le_of_eq hs.symm) hbound
+  have h := validator_after_add caller _ read (Nat.le_of_eq hs.symm) hbound
   rw [← hs, ByteArray.extract_zero_size] at h
   simpa only [validatorAfterAdd, loadWord_append_zeros] using h
 

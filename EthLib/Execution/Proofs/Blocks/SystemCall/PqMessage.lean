@@ -66,8 +66,8 @@ def builder : Registration :=
     record := builderRecord
     write := builderAfterAdd }
 
-/-- A direct, paid call to installed devnet-1 code at Hegotá, independent of the gas meter. -/
-structure PaidCall (r : Registration) (m : Message .hegota) (s paid : TransactionState) :
+/-- A direct call that moves value to installed devnet-1 code at Hegotá, before any check. -/
+structure DirectCall (r : Registration) (m : Message .hegota) (s paid : TransactionState) :
     Prop where
   target : m.target = some r.address
   current : m.currentTarget = r.address
@@ -75,22 +75,26 @@ structure PaidCall (r : Registration) (m : Message .hegota) (s paid : Transactio
   code : m.code = r.code
   installed : s.getCode (s.getAccount r.address).codeHash = .ok r.code
   ordinary : m.caller ≠ SYSTEM_ADDRESS
-  writable : m.isStatic = false
   impure : m.txEnv.pure = false
-  -- A frame with payment approval could write even inside a static call.
-  noPayment : NoPayment m.txEnv
   route : m.txEnv.precompiles = some
   -- The transfer to the registration contract executes before byte zero.
   transfer : m.shouldTransferValue = true
-  -- The fixed fee of EIP-8483, 0.0005 ETH in wei.
-  fee : 500000000000000 ≤ m.value.toNat
   moved : s.moveEther .hegota m.caller m.currentTarget m.value = .ok paid
   -- Debiting this caller cannot remove an empty account and its storage.
   live : (s.getAccount m.caller).nonce ≠ 0 ∨
     (s.getAccount m.caller).codeHash ≠ State.EMPTY_CODE_HASH
+  openQueue : storageOf s m.currentTarget 0 = 0
+
+/-- A direct, paid call to installed devnet-1 code at Hegotá, independent of the gas meter. -/
+structure PaidCall (r : Registration) (m : Message .hegota) (s paid : TransactionState) :
+    Prop extends DirectCall r m s paid where
+  writable : m.isStatic = false
+  -- A frame with payment approval could write even inside a static call.
+  noPayment : NoPayment m.txEnv
+  -- The fixed fee of EIP-8483, 0.0005 ETH in wei.
+  fee : 500000000000000 ≤ m.value.toNat
   -- Exclude fee queries and 128-byte validator consolidations.
   length : m.calldata.size = r.inputSize + 2264
-  openQueue : storageOf s m.currentTarget 0 = 0
   -- Even the last slot of the record at the old tail fits.
   fits : 4 + r.recordSlots * (storageOf s m.currentTarget 3).toNat + (r.recordSlots - 1) < 2 ^ 256
   depth : m.depth + 1 ≤ STACK_DEPTH_LIMIT
@@ -123,26 +127,31 @@ theorem PaidCall.nonzero (h : PaidCall r m s paid) : m.value ≠ 0 := by
   rw [hz] at this
   contradiction
 
+/-- A nonzero transfer keeps the storage from which dispatch and the append read. -/
+theorem DirectCall.storage (h : DirectCall r m s paid) (nonzero : m.value ≠ 0) :
+    storageOf paid m.currentTarget = storageOf s m.currentTarget :=
+  funext fun k => TransactionState.getStorage_moveEther_of_nonceOrCode h.moved nonzero h.live
+    _ (U256.toBeBytes k)
+
 /-- The transfer keeps the storage from which dispatch and the append read. -/
 theorem PaidCall.storage (h : PaidCall r m s paid) :
     storageOf paid m.currentTarget = storageOf s m.currentTarget :=
-  funext fun k => TransactionState.getStorage_moveEther_of_nonceOrCode h.moved h.nonzero h.live
-    _ (U256.toBeBytes k)
+  h.toDirectCall.storage h.nonzero
 
-/-- Moving the fee leaves code lookup unchanged. -/
-theorem PaidCall.lookup (h : PaidCall r m s paid) (a : Address) :
+/-- Moving the value leaves code lookup unchanged. -/
+theorem DirectCall.lookup (h : DirectCall r m s paid) (a : Address) :
     paid.getCode (paid.getAccount a).codeHash = s.getCode (s.getAccount a).codeHash := by
   rw [TransactionState.getCode_moveEther h.moved,
     (TransactionState.moveEther_nonce_codeHash h.moved a).2]
 
 /-- Both registration addresses run ordinary code, outside the protocol verifiers. -/
-theorem PaidCall.plain (h : PaidCall r m s paid) (kind : r = validator ∨ r = builder) :
+theorem DirectCall.plain (h : DirectCall r m s paid) (kind : r = validator ∨ r = builder) :
     m.codeAddress.filter (isProtocolVerifier .hegota) = none := by
   rw [h.address]
   rcases kind with rfl | rfl <;> decide +kernel
 
 /-- No precompile intercepts either registration address. -/
-theorem PaidCall.pre (h : PaidCall r m s paid) (kind : r = validator ∨ r = builder) :
+theorem DirectCall.pre (h : DirectCall r m s paid) (kind : r = validator ∨ r = builder) :
     precompileAddress .hegota m = none := by
   rw [precompileAddress, h.address, h.route]
   rcases kind with rfl | rfl <;> decide +kernel
@@ -157,12 +166,12 @@ theorem Registration.code_size_ne_zero (kind : r = validator ∨ r = builder) : 
     rw [builderCode_eq_ofNat, NatCode.size_ofNat]
     decide
 
-/-- The end of the paid frame gives the result of the message with rollback on error. -/
-theorem PaidCall.result {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {meter : Meter}
+/-- The end of the frame gives the result of the message with rollback on error. -/
+theorem DirectCall.result {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {meter : Meter}
     -- The meter holds at most the gas of the message, under any lawful meter type.
     {held : GasMeter.gasHeld meter ≤ m.gas} {stopped : Evm .hegota Meter}
-    -- The direct call moves its fee.
-    (h : PaidCall r m s paid)
+    -- The direct call moves a nonzero value.
+    (h : DirectCall r m s paid) (nonzero : m.value ≠ 0)
     -- The registration address runs ordinary EVM code.
     (plain : m.codeAddress.filter (isProtocolVerifier .hegota) = none)
     -- The call does not select a precompile.
@@ -172,7 +181,7 @@ theorem PaidCall.result {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {
       (startFrame m paid (paidSubstate m ss) meter) held = .ok stopped) :
     -- On failure the snapshot predates the transfer.
     (processMessage .hegota m s ss meter held).map Subtype.val = .ok (rollbackOnError s stopped) :=
-  processMessage_map_val_value ⟨h.transfer, h.nonzero⟩ h.moved plain pre ran
+  processMessage_map_val_value ⟨h.transfer, nonzero⟩ h.moved plain pre ran
 
 /-- A failed registration leaves the snapshot readable and adds no registration log.
 
@@ -267,7 +276,7 @@ theorem PaidCall.resume {Q : Evm .hegota Nat → Prop}
   have one := StepBy.child running sent lt runChild res
   obtain ⟨last, hlast, hq⟩ := finish.runFrame (runChild := processRunner .hegota m.gas)
     ha (Nat.le_trans one.gasHeld_le within)
-  refine ⟨last, h.result plain pre ?_, hq⟩
+  refine ⟨last, h.result h.nonzero plain pre ?_, hq⟩
   exact (runFrame_eq_of_reaches (runChild := processRunner .hegota m.gas)
     Step.gasHeld_le Step.runFrame_eq reach (Nat.le_refl _)).trans
       ((one.runFrame_eq within).trans hlast)
