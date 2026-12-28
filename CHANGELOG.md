@@ -9,13 +9,15 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a gossipsub peer gets IWANTs, asked IDs and IWANT answers only within the limits of the router, over any run of the router between two heartbeats ([#7507](https://github.com/ethereum/EthLib/pull/7507)).
-  `steps_gossip_budget` (new, `Networking/Proofs/Gossip/Steps.lean`) bounds the three totals by what the peer has left of each limit.
+- In Lean, over any run of a gossipsub router between two heartbeats, the router sends a peer IWANTs and answers to its IWANTs only within its limits ([#7507](https://github.com/ethereum/EthLib/pull/7507)).
+  `steps_gossip_budget` (new, `Networking/Proofs/Gossip/Steps.lean`) bounds the IWANTs, the IDs that they ask for and the answers by what the peer has left of each limit.
   `steps_answers_budget` (new, same file) keeps the limit of answers with one message across heartbeats, while its ID counts as seen.
   It also shows that, once the message has left the message cache, no answer with a message of that ID comes in that time.
   `steps_mcache_id` (new, same file) gives the condition on the message cache that both bounds of answers need.
   `IntervalStep` and `CallStep` (new, same file) are the calls of a run, and `outputs`, `iwantsTo` and `answersTo` (new, same file) read what they send.
-  Disconnecting and coming back gives the peer no new allowance.
+  `get_put_of_ne` and `get_of_get_shift` (new, `Networking/Proofs/Gossip/Cache.lean`) say that a put changes one entry of the message cache and a shift adds none.
+  `publishPeers_keep` (`Networking/Proofs/Gossip/Membership.lean`) is now public, and also keeps the counts and the message cache.
+  Disconnecting and coming back with the same peer ID gives the peer no new allowance.
   No existing statement changes.
 
 - In Lean, from Gloas, when the chain of the head has the shuffling dependent root of the duty, gossip accepts an honest payload attestation message exactly when it is new and on time ([#7504](https://github.com/ethereum/EthLib/pull/7504)).

@@ -22,11 +22,13 @@ private theorem peersOf_filter (m : List (String × List PeerId)) (t : String) :
     peersOf (m.filter (·.1 != t)) t = [] := by
   simp only [peersOf, List.lookup_filter_bne_self, Option.getD_none]
 
-/-- Publishing to peers keeps the seen cache and the explicit peers. -/
-private theorem publishPeers_keep (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+/-- Publishing to peers keeps the seen cache, the explicit peers, the counts and the cache. -/
+theorem publishPeers_keep (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
     (standing : PeerId → Standing) (now : Nat) (topic : String) (s : RouterState) :
     (publishPeers p c sel standing now topic s).1.seen = s.seen ∧
-      (publishPeers p c sel standing now topic s).1.explicit = s.explicit := by
+      (publishPeers p c sel standing now topic s).1.explicit = s.explicit ∧
+      (publishPeers p c sel standing now topic s).1.counts = s.counts ∧
+      (publishPeers p c sel standing now topic s).1.mcache = s.mcache := by
   unfold publishPeers
   by_cases h1 : c.floodPublish = true
   · simp [h1]
@@ -455,7 +457,7 @@ theorem publish_forward_peer {m m' : Message} {q : PeerId}
     rcases hx with hx | hx
     · exact Or.inr (publishPeers_mem p c sel standing now _ _ hx).2
     · left
-      rw [(publishPeers_keep p c sel standing now _ _).2] at hx
+      rw [(publishPeers_keep p c sel standing now _ _).2.1] at hx
       exact hx
 
 /-- With flood publishing, a new message goes to each mesh peer and announcing peer of its topic. -/

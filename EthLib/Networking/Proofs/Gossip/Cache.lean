@@ -102,6 +102,20 @@ theorem get_put (cache : MessageCache) (id : MessageId) (m : Message) :
     (cache.put id m).get id = some m := by
   simp [MessageCache.put, MessageCache.get]
 
+/-- A put changes the message under its own ID only. -/
+theorem get_put_of_ne (cache : MessageCache) {id id' : MessageId} (m : Message)
+    (h : id' ≠ id) : (cache.put id m).get id' = cache.get id' := by
+  have hc : compare id id' ≠ .eq := fun e => h (Std.LawfulEqCmp.eq_of_compare e).symm
+  simp [MessageCache.put, MessageCache.get, Std.ExtTreeMap.getElem?_insert, hc]
+
+/-- A shift adds no message. -/
+theorem get_of_get_shift {cache : MessageCache} {len : Nat} {id : MessageId} {m : Message}
+    (h : (cache.shift len).get id = some m) : cache.get id = some m := by
+  simp only [MessageCache.shift, MessageCache.get, Std.ExtTreeMap.getElem?_filter',
+    Option.map_eq_some_iff, Option.filter_eq_some_iff] at h ⊢
+  obtain ⟨e, ⟨he, -⟩, hm⟩ := h
+  exact ⟨e, he, hm⟩
+
 /-- After a put and some shifts, the message is found iff fewer shifts than the history length ran.
 
 The history length is at least one window. -/
