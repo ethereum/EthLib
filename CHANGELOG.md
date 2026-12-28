@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, each change list in an EIP-7928 block access list that passes `BlockAccessList.check` holds at most `2^32` entries, and that bound is attained ([#7501](https://github.com/ethereum/EthLib/pull/7501)).
+  `BlockAccessList.change_lengths_le_of_checkAccount`, `BlockAccessList.total_changes_le_of_check`, `BlockAccessList.exists_full_account_changes` and `BlockAccessList.exists_full_storage_changes` (all new, `Execution/Proofs/Blocks/BlockAccessList.lean`) state the bounds and sharp witnesses.
+  No existing statement changes.
+
 - In Lean, from Gloas, a strictly increasing selection of verified payload envelopes from a chain passes `isValidExecutionPayloadEnvelopesByRangeResponse` exactly when it fits the limits and the requested slots, every entry but the last is a kept payload, and no kept payload lies between two consecutive entries ([#7494](https://github.com/ethereum/EthLib/pull/7494)).
   `isValidExecutionPayloadEnvelopesByRangeResponse_iff_of_chain` (new, `Consensus/Proofs/ReqResp/EnvelopeServing.lean`) assumes that no kept payload between two consecutive entries has the bid hash of the earlier one.
   `isValidExecutionPayloadEnvelopesByRangeResponse_of_chain` (new, same file) gives the direction that passes without this hypothesis.

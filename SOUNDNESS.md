@@ -3681,6 +3681,8 @@ No body from Dencun builds a list with a nonce of 0, or with two nonces of one e
 Such a list is wrong, and this shows without a run of the block.
 It shows only some wrong lists: an entry with the nonces 1 and then 3 rises, even where the block gives 1 and then 2.
 EIP-7928 asks for no such check, and the checks of a list alone (`BlockAccessList.check`, `Execution/Blocks/BlockAccessList.lean`) do not make it.
+Each change list carries strictly ascending 32-bit indices, so it holds at most `2^32` entries (`BlockAccessList.change_lengths_le_of_checkAccount`, `BlockAccessList.total_changes_le_of_check`, `Execution/Proofs/Blocks/BlockAccessList.lean`).
+Those bounds are attained at one and two items (`BlockAccessList.exists_full_account_changes`, `BlockAccessList.exists_full_storage_changes`).
 
 The nonce of a transaction has two widths.
 A set-code transaction, the type that EIP-7702 adds, holds its nonce in 64 bits, so a nonce of `2^64` or more fails at decoding.
