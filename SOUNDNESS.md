@@ -9991,6 +9991,13 @@ The inherited, rise and slashed bounds are asked where that run leaves an epoch,
 The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
 From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
 The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the bounds other than `slashed` (`RunWindowQueueBounds`).
+For each branch, `RunWindowChurnBounds.toRunWindowQueueBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives `inherited` as zero, with at least two slots per epoch.
+It asks that every exit already assigned at `x` falls at or before `lo` or after `hi + 1`.
+At the split state, that holds when every exit queued there falls at or before the smaller finalized epoch, or more than one epoch after the larger one.
+The form with slashing counts accepts any common state as `x`, so an earlier one whose exits all fall at or before `lo` can also serve.
+The price is in the rest of the bound: the drift, the queue terms and the slashings count from that earlier state, and the stake bounded is that of the earlier state.
+That state must still be at Electra or later and meet the guard of the window.
+No theorem shows when such a state exists, or bounds how far back it lies.
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
@@ -10010,7 +10017,7 @@ Besides the conditions on genesis, the preset and the fork of `x`, four conditio
 - the split at the slot of `x`, and a header cached from that slot on by the first slot of each finalized epoch;
 - the stake floor of every step of both runs (the field `large`), back to genesis;
 - the guard of the window at `x`, and both finalized epochs at or before its end;
-- the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included.
+- the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included, which is zero when no exit already assigned at the split state falls after `lo` and by `hi + 1`.
 
 The error keeps the slashed charge of the form with slashing counts, and so its looseness.
 

@@ -262,12 +262,12 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
-/-- The caller bounds after `x` other than the slashed one.
+/-- The caller bounds after `x` other than the inherited and slashed ones.
 
-The inherited exits and the rises are read at epochs `lo` to `hi`. -/
-structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
+The rises are read at epochs `lo` to `hi`. -/
+structure RunWindowChurnBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
-    (exitCap cap big inherited rise : Nat) : Prop where
+    (exitCap cap big rise : Nat) : Prop where
   /-- From Gloas the registry of `last` has at most `2^40` keys. -/
   room : .glamsterdam ≤ last.fork → last.state.validators.data.size ≤ 2 ^ 40
   /-- Each step reads an exit churn of at most `exitCap`. -/
@@ -279,6 +279,21 @@ structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
     getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap
   /-- Each charge is at most `big`. -/
   bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big
+  /-- Where a step leaves its epoch, the run from `x` to it charges a rise of at most `rise`. -/
+  rises : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w)
+    (pre : Run config checks x u) (post : Run config checks w last),
+    tail = (pre.snoc step).append post → getCurrentEpoch u.state < getCurrentEpoch w.state →
+    ∀ epoch : Epoch, (epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state) →
+    lo ≤ epoch.toNat → epoch.toNat ≤ hi →
+    pre.departureRise (· = (epoch + 1).toNat) ≤ rise
+
+/-- The caller bounds after `x` other than the slashed one.
+
+The inherited exits and the rises are read at epochs `lo` to `hi`. -/
+structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
+    {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
+    (exitCap cap big inherited rise : Nat) : Prop
+    extends RunWindowChurnBounds config checks tail lo hi exitCap cap big rise where
   /-- Where a step leaves its epoch, exits set at `x` weigh at most `inherited`. -/
   inheritedExits : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
     tail.Contains step → getCurrentEpoch u.state < getCurrentEpoch w.state →
@@ -289,13 +304,6 @@ structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
           (getActiveValidatorIndices u.state (epoch + 1)).toFinset).filter
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
               old.exitEpoch.toNat = (epoch + 1).toNat) ≤ inherited
-  /-- There, the rise that the run from `x` to that step charges is at most `rise`. -/
-  rises : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w)
-    (pre : Run config checks x u) (post : Run config checks w last),
-    tail = (pre.snoc step).append post → getCurrentEpoch u.state < getCurrentEpoch w.state →
-    ∀ epoch : Epoch, (epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state) →
-    lo ≤ epoch.toNat → epoch.toNat ≤ hi →
-    pre.departureRise (· = (epoch + 1).toNat) ≤ rise
 
 /-- The caller bounds after `x`; the exit, rise and slashed bounds are at epochs `lo` to `hi`. -/
 structure RunWindowBounds (config : Config) (checks : SignatureChecks)
@@ -536,6 +544,40 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
   refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, hl.genesis_or_weighed, hr.genesis_or_weighed, ?_⟩
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
+
+/-- **When no exit assigned at `x` falls after `lo` and by `hi + 1`, the inherited bound is zero.**
+
+The window counts only exits set at `x` for an epoch after `lo` and by `hi + 1`. -/
+theorem RunWindowChurnBounds.toRunWindowQueueBounds {x last : ForkedBeaconState preset}
+    {tail : Run config checks x last} {lo hi exitCap cap big rise : Nat}
+    -- The run after `x` meets the churn bounds of the window and its rise bound.
+    (bounds : RunWindowChurnBounds config checks tail lo hi exitCap cap big rise)
+    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Every exit already assigned at `x` falls at or before `lo`, or after `hi + 1`.
+    (settled : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        v.exitEpoch.toNat ≤ lo ∨ hi + 1 < v.exitEpoch.toNat) :
+    -- The run meets the caller bounds other than the slashed one, with `0` as the inherited bound.
+    RunWindowQueueBounds config checks tail lo hi exitCap cap big 0 rise :=
+  { bounds with
+    inheritedExits := fun {u _} _ _ _ epoch recent low up => by
+      have below := getCurrentEpoch_succ_lt_farFuture twoSlots u.state
+      have previous := getPreviousEpoch_toNat u.state
+      have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+      have epochLe : epoch.toNat ≤ (getCurrentEpoch u.state).toNat := by
+        rcases recent with rfl | rfl <;> omega
+      have next : (epoch + 1).toNat = epoch.toNat + 1 := by
+        rw [Uint64.toNat_add_of_lt (by simp; omega)]
+        rfl
+      -- No exit of `x` is at the epoch after `epoch`: the assigned ones fall outside the window.
+      rw [Finset.filter_false_of_mem, stake_empty]
+      rintro i - ⟨old, found, exit⟩
+      by_cases far : old.exitEpoch = FAR_FUTURE_EPOCH
+      · rw [far] at exit
+        omega
+      · have := settled _ old found far
+        omega }
 
 /-- **The slashed bound of a run after `x` follows from the run, so a caller need not give it.**
 

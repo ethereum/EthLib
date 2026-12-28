@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a caller of the forms of accountable safety over two runs can take the inherited bound as zero when no exit already assigned at `x` falls in the epochs that bound counts ([#6869](https://github.com/ethereum/EthLib/pull/6869), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `RunWindowChurnBounds.toRunWindowQueueBounds` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives that zero bound, with at least two slots per epoch.
+  It asks that each exit already assigned at `x` falls at or before `lo` or after `hi + 1`.
+  `RunWindowChurnBounds` (new, same file) holds the caller bounds other than the inherited and slashed ones, and `RunWindowQueueBounds` now extends it.
+  The projections of `RunWindowQueueBounds` other than `inheritedExits` move to `RunWindowChurnBounds`; no theorem statement changes.
+
 - In Lean, a state in which no empty or absent account holds storage reads 0 at every slot of an address without an account ([#7490](https://github.com/ethereum/EthLib/pull/7490)).
   `getStorage_eq_zero_of_emptyAccountsHoldNoStorage` (new, `Execution/Proofs/Transactions/Refund.lean`) gives that from `EmptyAccountsHoldNoStorage` on the block state with no writes.
   It gives the storage hypotheses of `chainRun_iff_of_stateRoot` (`Execution/Proofs/Blocks/ReadsAlike.lean`) from that predicate, which `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) keeps across each block from Paris.
