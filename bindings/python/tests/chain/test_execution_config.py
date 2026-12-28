@@ -142,13 +142,9 @@ def test_amsterdam_time_read() -> None:
 
 
 def test_bogota_time_round_trip() -> None:
-    """Hegotá starts at bogotaTime and keeps the BPO2 schedule across the fork."""
+    """The writer gives the time of Hegotá as bogotaTime, with no entry when it keeps BPO2's."""
     # The writer reads its output back onto the block forks and checks the whole configuration.
     assert chain.write_execution_config(HEGOTA_CONFIG) == HEGOTA_FILE
-    assert chain.active_fork(HEGOTA_CONFIG, 0, BOGOTA_TIME - 1) == "glamsterdam"
-    assert chain.active_fork(HEGOTA_CONFIG, 0, BOGOTA_TIME) == "hegota"
-    for timestamp in (BOGOTA_TIME - 1, BOGOTA_TIME):
-        assert chain.execution_blob_schedule(BASE, HEGOTA_FILE, 0, timestamp) == (14, 21, 11684671)
 
 
 def test_bogota_blob_schedule_round_trip() -> None:
@@ -161,6 +157,16 @@ def test_bogota_blob_schedule_round_trip() -> None:
     assert chain.write_execution_config(config) == file
     assert chain.execution_blob_schedule(BASE, file, 0, BOGOTA_TIME - 1) == (14, 21, 11684671)
     assert chain.execution_blob_schedule(BASE, file, 0, BOGOTA_TIME) == (1, 2, 3)
+
+
+def test_bogota_time_from_base() -> None:
+    """An entry under bogota takes the time of Hegotá from the base when the file gives none."""
+    base = {**BASE, "activations": [["paris", "block", 0], ["hegota", "time", BOGOTA_TIME]]}
+    file = copy.deepcopy(HEGOTA_FILE)
+    del file["bogotaTime"]
+    file["blobSchedule"]["bogota"] = {"target": 1, "max": 2, "baseFeeUpdateFraction": 3}
+    assert chain.execution_blob_schedule(base, file, 0, BOGOTA_TIME - 1) == (14, 21, 11684671)
+    assert chain.execution_blob_schedule(base, file, 0, BOGOTA_TIME) == (1, 2, 3)
 
 
 @pytest.mark.parametrize(

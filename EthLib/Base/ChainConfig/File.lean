@@ -43,7 +43,7 @@ def forkNames : List (Fork × String) := [
   -- https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
   (.glamsterdam, "amsterdam"),
   -- The Hegotá devnet-0 genesis file gives the time of Bogotá as `bogotaTime`.
-  -- https://github.com/ethpandaops/hegota-devnets/blob/932e19dda3e72d6db196b9fec68432c4b2d73ff0/network-configs/devnet-0/metadata/genesis.json#L46-L47
+  -- https://github.com/ethpandaops/hegota-devnets/blob/932e19dda3e72d6db196b9fec68432c4b2d73ff0/network-configs/devnet-0/metadata/genesis.json#L47
   (.hegota, "bogota")
 ]
 

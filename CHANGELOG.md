@@ -8484,7 +8484,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- On the PQ branch, client configuration files now use `bogotaTime` for Hegotá and `blobSchedule.bogota` for its optional blob schedule.
+- On the PQ branch, client configuration files now use `bogotaTime` for Hegotá and `blobSchedule.bogota` for its optional blob schedule ([#7520](https://github.com/ethereum/EthLib/pull/7520)).
   The reader used to ignore both keys.
   Remove them if you did not mean to schedule Hegotá.
   Otherwise, give the schedule an activation time in the file or the base configuration.
