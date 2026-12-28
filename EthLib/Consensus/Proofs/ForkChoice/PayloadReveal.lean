@@ -273,6 +273,82 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload
     simp only [walk, pure, Except.pure, Except.ok.injEq] at empty ⊢
     cases status : ancestor.payloadStatus <;> simp_all
 
+open Models.ForkChoice in
+/-- A head on a block of the slot means the block builds on the parent node the store extends.
+
+The parent must be of the previous slot and the extended node viable.
+
+Then a block on the other node never has the head's root. -/
+theorem extend_eq_parentPayloadStatus_of_getHead
+    -- Each known block sits at a later slot than its known parent.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The filtered nodes, head, block root, block, parent and payload decision.
+    {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    {root : Root} {block parent : BeaconBlock preset fork} {extend : Bool}
+    -- The nodes that lead to a viable leaf are `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The store holds the block `block` at `root`.
+    (found : store.blocks[root]? = some block)
+    -- The store holds the parent block.
+    (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- `parent` is of the slot immediately before `block`.
+    (previous : Uint64.addChecked parent.slot 1 = .ok block.slot)
+    -- The current slot is the slot of `block`.
+    (current : store.getCurrentSlot config = .ok block.slot)
+    -- The store answers `extend` on the payload of the parent.
+    (extendOk : store.shouldExtendPayload config gloas block.parentRoot = .ok extend)
+    -- The payload node of the parent that the store extends is among the viable nodes.
+    (extended : { root := block.parentRoot, payloadStatus := if extend then .full else .empty } ∈
+      nodes)
+    -- The head is `head`, and its root is `root`.
+    (headOk : store.getHead config = .ok head) (same : head.root = root) :
+    -- Then `block` builds on the full parent payload exactly when `extend` is true.
+    extend = (parentPayloadStatus block parent == .full) := by
+  subst same
+  -- The head goes through the parent node that the block builds on.
+  have down : store.isAncestor head
+      { root := block.parentRoot, payloadStatus := parentPayloadStatus block parent } =
+      .ok true := by
+    apply isAncestor_of_getAncestor (slot := parent.slot)
+    have below := lower _ block parent found parentFound
+    rw [getAncestor_step found (UInt64.not_le.mpr below) parentFound below]
+    exact getAncestor_of_le parentFound (UInt64.le_refl _)
+  have through : store.isAncestor head { root := block.parentRoot } = .ok true := by
+    simp only [Store.isAncestor, Store.block_ok_iff.mpr parentFound, gloas, ↓reduceIte, bind,
+      Except.bind] at down ⊢
+    cases walk : store.getAncestor head parent.slot with
+    | error e => simp [walk] at down
+    | ok ancestor =>
+      simp only [walk, pure, Except.pure, Except.ok.injEq] at down ⊢
+      simp_all
+  have notPending := parentPayloadStatus_ne_pending (block := block) (parent := parent) gloas
+  -- The head also goes through the extended node, so that is the node the block builds on.
+  cases extend with
+  | true =>
+    have full := isAncestor_full_getHead_of_shouldExtendPayload lower parentFound previous
+      current extendOk tree extended headOk through
+    cases status : parentPayloadStatus block parent with
+    | full => rfl
+    | pending => exact absurd status notPending
+    | empty =>
+      -- The empty and the full node of the parent are siblings, so the head is not under both.
+      have onEmpty := (isAncestor_iff_of_gloas (lower := lower) gloas parentFound
+        (status ▸ down)).mp rfl
+      have onFull := (isAncestor_iff_of_gloas (lower := lower) gloas parentFound full).mp rfl
+      have emptyChild : (nodeTree lower).IsChild (some block.parentRoot, some false)
+          (some block.parentRoot, none) := BlockTree.payloadTree_isChild_some.mpr rfl
+      exact (emptyChild.disjoint (BlockTree.payloadTree_isChild_some.mpr rfl)
+        (by simp) onEmpty onFull).elim
+  | false =>
+    have notFull := (isAncestor_empty_getHead_of_not_shouldExtendPayload lower parentFound
+      previous current extendOk tree extended headOk through).2
+    cases status : parentPayloadStatus block parent with
+    | empty => rfl
+    | pending => exact absurd status notPending
+    | full => simp [status ▸ down] at notFull
+
 /-- A timely and available payload is extended by the next head. -/
 theorem isAncestor_full_getHead_of_timely
     -- Each known block sits at a later slot than its known parent.
