@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a complete snap/2 download gives the state root in the last header unless a hash collides.
+  `stateRoot_snapSync_of_rangeDownload` (new, `Execution/Proofs/Network/SnapDownload.lean`) takes the conditions of `agreesOn_snapSync_of_rangeDownload`.
+  The pivot must move at least once, and the downloads must cover every account held by the node or the last pivot.
+  At each account of the last pivot, they must cover every slot with a nonzero word in either state.
 - In Lean, replacing any prefix of each gap in `eth_simulateV1` with explicit empty requests keeps the numbers and times of all blocks, gap blocks included ([#7502](https://github.com/ethereum/EthLib/pull/7502)).
   When the base block resolves and has an active fork, both `simulateBlocks` and `simulate` keep their reply exactly when the plan exceeds `maxBlocks` or the two order checks give the same result.
   `explicitGapRequests` (new, `Execution/Proofs/Rpc/SimulateGaps.lean`) builds the rewritten requests, and `expandBlocks_planBlocks_explicitGapRequests`, `simulateBlocks_explicitGapRequests_iff` and `simulate_explicitGapRequests_iff` (all new, same file) state these properties.

@@ -16350,7 +16350,12 @@ An address that an AccountRange answer proves absent counts as downloaded there,
 Its state root is then that of the last pivot (`stateRoot_eq_of_agreesOn`, `Execution/Proofs/Network/SnapSync.lean`).
 The transition of the last block checks that root against its header (`of_stateTransition`, `Execution/Proofs/Blocks/Transition.lean`).
 So the comparison of step 7 of the EIP passes, if the pivot moved at least once.
-No single theorem joins these three steps.
+`stateRoot_snapSync_of_rangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) gives this comparison from the checked ranges.
+It takes the same conditions on the first pivot, blocks, lists, wipes and downloads as `agreesOn_snapSync_of_rangeDownload` below.
+It suffices to cover each address where the node or the last pivot holds an account.
+At each account of the last pivot, only slots with a nonzero word in either state need coverage.
+All other keys there read as zero on both sides.
+The only alternatives to a matching root are a collision in a range check or between a supplied list and the one its block built.
 The codes are not covered, since a state root holds only their hashes.
 With the right accounts and words, the code of each account is enough to go on from the last pivot (`chainRun_iff_of_agreesOn`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 Both states must hold the code of each account, and each of their codes must match its hash.
