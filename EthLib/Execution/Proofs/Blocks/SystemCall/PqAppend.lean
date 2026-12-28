@@ -112,10 +112,15 @@ private theorem log_growth {size n : Nat}
     (hn : n ≤ 130)
     -- Memory already covers the log, or a consolidation starts with empty memory.
     (hmem : 150 ≤ size ∨ size = 0 ∧ n = 130) :
+    -- MSTORE of the caller grows memory by `x` bytes for `a` gas.
     ∃ a b x y, extendMemory size [(0, 32)] = { cost := a, expandBy := x } ∧
+      -- CALLDATACOPY then grows it by `y` bytes for `b` gas.
       extendMemory (size + x) [(20#256, BitVec.ofNat 256 n)] =
         { cost := b, expandBy := y } ∧
-      32 ≤ size + x ∧ 20 + n ≤ size + x + y ∧ a + b ≤ 15 := by
+      -- The two expansions cover the caller word and the record.
+      32 ≤ size + x ∧ 20 + n ≤ size + x + y ∧
+      -- Both cost at most 15 gas.
+      a + b ≤ 15 := by
   rcases hmem with h | ⟨rfl, rfl⟩
   · refine ⟨0, 0, 0, 0, extendMemory_of_le (by simp; omega), extendMemory_of_le ?_,
       by omega, by omega, by decide⟩
