@@ -7797,6 +7797,8 @@ Each unslashed active index is active (`mem_getActiveValidatorIndices_of_mem_uns
 
 Both premises use the same total, excess and margin.
 The two theorems differ in their other premises: `TargetCountBounds.of_remaining` also applies when the head state is further behind.
+`TargetCountBounds.iff_of_pulledUpHeadState` (`Consensus/Proofs/ForkChoice/FastConfirmation/TargetCountStaleHead.lean`) gives an exact equivalence for `TargetCountBounds` at any stale head.
+It adds the activation deficit (`activationDeficit_eq_sdiff_of_pulledUpHeadState`, same file) to the active suffix committees.
 The rule checks neither stake bound, and Assumption 2 of [arXiv 2405.00549v4, §3.2](https://arxiv.org/pdf/2405.00549v4#page=8) remains an assumption.
 
 `Execution.honestTargetVotes_of_byzantineStakeAtMost` takes an anchored store from an anchor state with `Invariant` and a positive slot duration, at every fork.

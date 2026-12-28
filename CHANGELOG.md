@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, adding the activation deficit of a pulled-up head state to its active suffix committees gives the exact stake conditions for `TargetCountBounds` ([#7515](https://github.com/ethereum/EthLib/pull/7515)).
+  `activationDeficit_eq_sdiff_of_pulledUpHeadState` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/TargetCountStaleHead.lean`) shows that active validators in the pulled state with unassigned head activation are those absent from the head's active set.
+  `TargetCountBounds.iff_of_pulledUpHeadState` (new, same file) characterizes `TargetCountBounds` for any margin at a stale head.
 - In Lean, from Glamsterdam, an `SSTORE` step under `StateGasMeter` halts out of gas exactly when one of three checks fails ([#7514](https://github.com/ethereum/EthLib/pull/7514)).
   `step_sstore_of_glamsterdam` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) covers a frame that may write, to an account that exists.
   It halts when the gas left is at most the stipend or below the execution price.
