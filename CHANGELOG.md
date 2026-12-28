@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every accepted EIP-778 node record text has at most 404 characters (`Networking/Proofs/Enr/Record.lean`) ([#7481](https://github.com/ethereum/EthLib/pull/7481)).
+  `length_toText` gives the exact text length from the RLP byte length, and `length_le_of_fromText` proves the 404-character ceiling.
+  `length_eq_404_iff_of_fromText` proves 404 is reached exactly at 300-byte encodings, and `exists_fromText_length_404` exhibits a 404-character record.
 - In Lean, the depth of a reorganization event stays within the slot distance from the old head block to any block that both heads descend from ([#7483](https://github.com/ethereum/EthLib/pull/7483)).
   `chainEvents_reorg_depth_le_of_shared_ancestor` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) states it for a block of the earlier store.
   `chainEvents_reorg_depth_le_of_finalized` (new, same file) applies it to a finalized checkpoint that both stores share, past genesis, when each store has a viable leaf.

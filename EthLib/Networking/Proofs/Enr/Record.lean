@@ -267,6 +267,97 @@ theorem toText_of_fromText {text : String} {r : Enr} (h : fromText text = .ok r)
       simp [Base64.encode, TEXT_PREFIX, hl, htext]
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-! ## Text length bounds -/
+
+/-- The text form of a record has the prefix length plus the unpadded Base64 length of its bytes. -/
+theorem length_toText {r : Enr} {text : String} {bytes : ByteArray}
+    -- The record encodes to these bytes.
+    (he : r.encode = .ok bytes)
+    -- The text form of the record is this string.
+    (ht : r.toText = .ok text) :
+    -- The text length is the prefix length plus the unpadded Base64 length of the encoding.
+    text.length = TEXT_PREFIX.length + (4 * bytes.size + 2) / 3 := by
+  simp only [Enr.toText, he, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at ht
+  rw [← ht]
+  simp only [String.length_append, String.length_ofList, Base64.encode,
+    Base64.length_encodeList, Array.length_toList]
+  rfl
+
+/-- Every accepted node record text has at most 404 characters.
+
+EIP-778 caps the RLP encoding at 300 bytes, giving at most 404 characters with the prefix. -/
+theorem length_le_of_fromText {text : String} {r : Enr}
+    -- The text reads as a node record.
+    (accepted : fromText text = .ok r) :
+    -- The text has at most 404 characters.
+    text.length ≤ 404 := by
+  have ht := toText_of_fromText accepted
+  unfold fromText at accepted
+  split at accepted
+  · rename_i rest _
+    cases hb : Base64.decodeList TEXT_PREFIX.length rest with
+    | error _ => simp [hb, Except.mapError, bind, Except.bind] at accepted
+    | ok bytes =>
+      simp only [hb, Except.mapError, bind, Except.bind] at accepted
+      have he := encode_of_decode accepted
+      have hs := size_le_of_decode accepted
+      have hlen := length_toText he ht
+      unfold MAX_RECORD_SIZE at hs
+      unfold TEXT_PREFIX at hlen
+      simp only [List.length_cons, List.length_nil] at hlen
+      omega
+  · simp [throw, throwThe, MonadExceptOf.throw] at accepted
+
+/-- An accepted node record text reaches 404 characters exactly when its encoding has 300 bytes. -/
+theorem length_eq_404_iff_of_fromText {text : String} {r : Enr} {bytes : ByteArray}
+    -- The text reads as a node record.
+    (accepted : fromText text = .ok r)
+    -- The record encodes to these bytes.
+    (he : r.encode = .ok bytes) :
+    -- The text has 404 characters exactly when the encoding has 300 bytes.
+    text.length = 404 ↔ bytes.size = MAX_RECORD_SIZE := by
+  have hlen := length_toText he (toText_of_fromText accepted)
+  unfold TEXT_PREFIX at hlen
+  unfold MAX_RECORD_SIZE
+  simp only [List.length_cons, List.length_nil] at hlen
+  omega
+
+/-- A witness record whose RLP encoding has exactly 300 bytes. -/
+private def boundaryRecord : Enr :=
+  { signature := ByteArray.mk (Array.replicate 287 0)
+    seq := 0
+    pairs := [(KEY_ID, .bytes (ByteArray.mk #[0x76, 0x34]))] }
+
+/-- The RLP encoding of the 300-byte witness record. -/
+private def boundaryBytes : ByteArray :=
+  (boundaryRecord.encode.toOption).getD .empty
+
+/-- The 300-byte witness record encodes to its precomputed bytes. -/
+private theorem boundaryRecord_encode : boundaryRecord.encode = .ok boundaryBytes := by
+  have some_ : boundaryRecord.encode.toOption.isSome = true := by decide +kernel
+  unfold boundaryBytes
+  cases he : boundaryRecord.encode with
+  | error _ => rw [he] at some_; cases some_
+  | ok _ => rfl
+
+/-- The 300-byte witness encoding has size 300. -/
+private theorem boundaryBytes_size : boundaryBytes.size = MAX_RECORD_SIZE := by decide +kernel
+
+/-- There exists an accepted node record text of 404 characters. -/
+theorem exists_fromText_length_404 :
+    ∃ text r, fromText text = .ok r ∧ text.length = 404 := by
+  have ht : boundaryRecord.toText =
+      .ok (String.ofList TEXT_PREFIX ++ Base64.encode boundaryBytes) := by
+    simp [Enr.toText, boundaryRecord_encode, bind, Except.bind, pure, Except.pure]
+  have hk : boundaryRecord.pairs.Pairwise (fun p q => keyLt p.1 q.1) :=
+    List.pairwise_singleton _ _
+  have hid : ∃ value, (KEY_ID, value) ∈ boundaryRecord.pairs :=
+    ⟨.bytes (ByteArray.mk #[0x76, 0x34]), List.mem_singleton.mpr rfl⟩
+  have hfrom := fromText_toText boundaryRecord _ boundaryBytes boundaryRecord_encode ht
+    (Nat.le_of_eq boundaryBytes_size) hk hid
+  have hlen := (length_eq_404_iff_of_fromText hfrom boundaryRecord_encode).mpr boundaryBytes_size
+  exact ⟨_, boundaryRecord, hfrom, hlen⟩
+
 /-! ## Error codes -/
 
 /-- Two errors with one code come from one constructor. -/
