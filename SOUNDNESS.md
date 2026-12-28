@@ -4079,13 +4079,15 @@ It does not show which accounts a given contract or transaction reads, such as t
 
 From Glamsterdam, the built list names a storage key at an address exactly when a call of the body records a read or write of that key there.
 `ApplyBodyRun.namesKey_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) starts with a fresh builder and covers ordinary and frame transactions together from Hegotá.
-`ApplyBodyRun.AccessedKey` (same file) takes the final records of the two initial system calls, the transactions, the withdrawals and the calls to the request contracts.
+`ApplyBodyRun.AccessedKey` (same file) takes the final records of the two initial system calls, the transactions and the calls to the request contracts.
+The withdrawals record no storage key.
 Each transaction passes its inclusion check and runs after the preceding transactions.
 Each request call runs after the preceding requests.
 
-A write counts as a read if it leaves the slot at its value from the start of the current block access index.
-A key with a recorded change appears among the changes even if a call also read it.
-A paid read in a reverted frame counts if the transaction's final state records it.
+The theorem counts a key in either the reads or the changes of the list.
+The builder counts a write as a read if it leaves the slot at its value from the start of the current block access index.
+The builder puts a key with a recorded change among the changes only, even if a call also read it.
+A read counts when the final state of the transaction records it, even if its call or frame reverted.
 The theorem does not show that the state tracker records every access of the EVM.
 
 ### The authorizations of EIP-7702

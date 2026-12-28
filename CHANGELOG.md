@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the block access list built from Glamsterdam names exactly the storage keys that the calls of the body record.
+- In Lean on the PQ branch, from Glamsterdam, the built block access list names exactly the storage keys that the calls of the body record ([#7518](https://github.com/ethereum/EthLib/pull/7518)).
   `ApplyBodyRun.namesKey_build_iff` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) covers a body with both ordinary and frame transactions from Hegotá.
   `AccessListBuilder.namesKey_build_recordCall_iff` (new, same file) states which keys one call adds.
-  `AccessListBuilder.namesKey_build_iff` (new, `Execution/Proofs/Blocks/AccessListCoverage.lean`) counts a key in either the reads or the changes.
+  `AccessListBuilder.namesKey_build_iff` (new, `Execution/Proofs/Blocks/AccessListCoverage.lean`) shows that the built list names exactly the keys of its builder, in its reads or its changes.
 - In Lean on the PQ branch, callers can prove which key the native checks use after a successful EIP-8141 set-key operation ([#7519](https://github.com/ethereum/EthLib/pull/7519)).
   `Execution.Transactions.checkAccountKey_of_storeKey` (new, `Execution/Proofs/Transactions/FrameKey.lean`) shows that the account key check then tests the written verifier and key, for every key of 32 to 64 bytes.
   `Execution.Transactions.senderKeyCheck_of_executeSetKey` (new, same file) gives the result of the sender check for any query on the returned state.

@@ -13,9 +13,13 @@ So a block without transactions names its fee recipient only when another call a
 
 Sources are EIP-7928, [Scope and Inclusion][scope], [Balance][balance] and [Storage][storage].
 
+For frame transactions, sources are EIP-8141, [Protocol Verifiers][verifiers] and [Vouch][vouch].
+
 [storage]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#storage
 [scope]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
 [balance]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#balance-balance_changes
+[verifiers]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#protocol-verifiers
+[vouch]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#vouch-operation
 -/
 
 @[expose] public section
@@ -232,7 +236,7 @@ private theorem mem_accounts_applyTransactions_iff {env : BlockEnvironment fork}
   simpa only [applyTransactions_unfold, zipIdx_take, List.getElem_zipIdx, List.length_zipIdx,
     AccessedByTransactions] using iff
 
-/-- A key or account added by the requests comes from a call after its actual prefix. -/
+/-- The requests add what one request contract call adds after the preceding requests. -/
 private theorem adds_blockRequests_iff
     -- The environment, body states, deposit contract address, logs and encoded requests.
     {env : BlockEnvironment fork} {b c : BodyState}
@@ -480,7 +484,39 @@ end AccessListBuilder
 
 /-! ## Storage keys of a complete body -/
 
-/-- The body records this key in a start call, transaction, withdrawal state or request call. -/
+/-- The withdrawals record no storage key. -/
+private theorem not_accessesKey_withdrawalState {s : BlockState} {ws : List Withdrawal}
+    {t : TransactionState} (h : withdrawalState fork s ws = .ok t) (a : Address) (k : Bytes32) :
+    ¬AccessesKey a k t := by
+  -- The withdrawals write no storage, and each key set they read stays empty.
+  let P := fun u : TransactionState => u.storageWrites = ∅ ∧
+    ∀ (x : Address) (ks : Std.ExtTreeSet Bytes32), u.storageReads[x]? = some ks → ks = ∅
+  have ok : P t := by
+    refine foldlM_ok_invariant_of_mem P ?_ ?_ h
+    · rintro u w v - ⟨hw, hr⟩ step
+      obtain ⟨_, -, rfl⟩ := TransactionState.modifyState_eq_ok_iff.mp step
+      split
+      · refine ⟨by simp [TransactionState.destroyAccount, TransactionState.destroyStorage,
+          TransactionState.setAccount, TransactionState.recordAccountRead, hw], ?_⟩
+        intro x ks hx
+        simp only [TransactionState.destroyAccount, TransactionState.destroyStorage,
+          TransactionState.setAccount, TransactionState.recordAccountRead, hw] at hx
+        rw [Std.ExtTreeMap.getElem?_insert] at hx
+        split at hx
+        · cases hx
+          cases h' : u.storageReads[w.address]? with
+          | none => simp [Std.ExtTreeMap.getD_eq_getD_getElem?, h']
+          | some r => simp [Std.ExtTreeMap.getD_eq_getD_getElem?, h', hr _ _ h']
+        · exact hr x ks hx
+      · exact ⟨by simp [TransactionState.setAccount, TransactionState.recordAccountRead, hw],
+          fun x ks hx => hr x ks (by simpa [TransactionState.setAccount,
+            TransactionState.recordAccountRead] using hx)⟩
+    · exact ⟨rfl, by simp [TransactionState.ofBlock]⟩
+  rintro (⟨keys, hk, mem⟩ | ⟨slots, hs, -⟩)
+  · simp [ok.2 a keys hk] at mem
+  · simp [ok.1] at hs
+
+/-- The body records this key in a start call, a transaction or a request call. -/
 def ApplyBodyRun.AccessedKey {cfg : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState}
     (run : ApplyBodyRun cfg env block start {}) (hf : .glamsterdam ≤ fork)
@@ -496,9 +532,6 @@ def ApplyBodyRun.AccessedKey {cfg : ChainConfig} {env : BlockEnvironment fork}
   (∃ (i : Nat) (hi : i < block.transactions.length) (pre : BodyOutput fork),
     applyTransactions env run.started (block.transactions.take i) = .ok pre ∧
     RunCovered env pre block.transactions[i] (AccessesKey a k)) ∨
-  -- The withdrawals join as one call after all transactions.
-  (∃ t, withdrawalState fork run.txs.body.blockState
-    (block.withdrawals (Nat.le_trans (by decide) hf)) = .ok t ∧ AccessesKey a k t) ∨
   -- Each request contract sees the writes of the earlier contracts.
   ∃ (j : Nat) (hj : j < (requestContracts fork).length) (pre : RequestsOutput),
     ((requestContracts fork).take j).foldlM (readRequest env)
@@ -596,8 +629,8 @@ theorem ApplyBodyRun.namesKey_build_iff
     (fun h => namesKey_joinCall_iff h a k), namesKey_joinCall_iff jw]
   -- Advancing the position for withdrawals keeps all account records.
   change (run.txs.body.accessListBuilder.NamesKey a k ∨ AccessesKey a k w) ∨ _ ↔ _
-  rw [batch, calls]
-  simp only [AccessedKey, hc, hc', hw, Except.ok.injEq, exists_eq_left', applyTransactions_unfold,
+  rw [batch, calls, or_iff_left (not_accessesKey_withdrawalState hw a k)]
+  simp only [AccessedKey, hc, hc', Except.ok.injEq, exists_eq_left', applyTransactions_unfold,
     zipIdx_take, or_assoc]
 
 end EthLib.Execution.Blocks
