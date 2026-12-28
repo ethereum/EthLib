@@ -23,11 +23,7 @@ When the configuration names the genesis context, views built from it answer `et
 
 That holds when their heads have the same block number and timestamp.
 
-The view that the export builds is valid, and stays valid when access lists are pruned.
-
-After pruning, the raw block at each height is the input RLP of that block.
-
-The block getter succeeds there, and its `size` is the length of that RLP.
+The view that the export builds is valid, and after pruning each input height has the input RLP.
 -/
 
 @[expose] public section
@@ -269,7 +265,7 @@ private theorem bodyItem_of_decode {f : Fork} {x : Item} {tx : Transaction}
       · cases h
     · cases h
 
-/-- Unwrap `toResult` on a successful computation. -/
+/-- A successful export result comes from a computation that succeeds with the same value. -/
 private theorem ok_of_toResult {ε α : Type} [EthLib.Exports.ExportError ε]
     {ctx : Option String} {x : Except ε α} {a : α} (h : toResult ctx x = .ok a) : x = .ok a := by
   unfold toResult at h
@@ -295,13 +291,15 @@ private theorem encode_of_blockOf {C : ChainConfig} {name : String} {raw : ByteA
   simp only [bodyItems, htx, Except.mapError, ok_bind]
   rfl
 
-/-- A block whose body items encode to `raw` has `rawBlock = .ok raw`. -/
+/-- Body items that encode to `raw` give a block whose RLP form is `raw`. -/
 private theorem rawBlock_of_encode {r : BlockRecord} {raw : ByteArray}
     (h : ∃ b, bodyItems r.block = .ok b ∧ b.encode = .ok raw) : r.rawBlock = .ok raw := by
   obtain ⟨b, hb, he⟩ := h
   exact bind_ok_iff.mpr ⟨b, mapError_ok_iff.mpr hb, mapError_ok_iff.mpr he⟩
 
-/-- The records encode the inputs so far, and each successor runs on its full prefix. -/
+/-- Records that start at the lowest block, keep their header hashes and encode the inputs so far.
+
+Each record runs on all the records before it. -/
 private def RecordPrefix (C : ChainConfig) (checkSeal : Bool)
     (lo : BlockRecord) (rs : List BlockRecord) (xs : List (String × ByteArray)) : Prop :=
   rs.head? = some lo ∧
@@ -311,7 +309,7 @@ private def RecordPrefix (C : ChainConfig) (checkSeal : Bool)
     { config := C, state := rs[i].postState,
       recent := (rs.take (i + 1)).map BlockRecord.recent } checkSeal rs[i + 1]
 
-/-- Appending one record and its input preserves `RecordPrefix`. -/
+/-- Appending one more record and its input keeps the prefix invariant. -/
 private theorem prefix_append {C : ChainConfig} {checkSeal : Bool}
     {lo : BlockRecord} {rs : List BlockRecord} {xs : List (String × ByteArray)}
     {x : String × ByteArray} {r : BlockRecord}
@@ -350,7 +348,7 @@ private theorem prefix_append {C : ChainConfig} {checkSeal : Bool}
     rw [List.getElem_append_right (by omega : rs.length ≤ i + 1)]
     simpa only [hlast, Nat.sub_self, List.getElem_cons_zero, List.take_left] using hf
 
-/-- Records built by `recordsOf` satisfy `RecordPrefix` for the input list. -/
+/-- The records that the fold over later inputs builds satisfy the prefix invariant. -/
 private theorem prefix_of_recordsOf {C : ChainConfig} {checkSeal : Bool}
     {lo : BlockRecord} {x : String × ByteArray} {rest : List (String × ByteArray)}
     {rs : List BlockRecord} (h : recordsOf C checkSeal lo rest = .ok rs)
@@ -390,7 +388,9 @@ private theorem prefix_of_recordsOf {C : ChainConfig} {checkSeal : Bool}
     have more := prefix_append (x := y) base extra.1 extra.2 hf
     simpa only [List.append_assoc, List.singleton_append] using ih _ tail _ more
 
-/-- Extract the view shape and `RecordPrefix` invariant from a successful `viewOf` call. -/
+/-- A view that the export builds has no history, side or pending block.
+
+Its records meet the prefix invariant. -/
 private theorem prefix_of_viewOf {cfg : PyValue} {state : ByteArray}
     {xs : List (String × ByteArray)} {heads : Hash32 × Hash32 × Hash32}
     {id : Nat} {checkSeal : Bool} {v : ChainView}
@@ -405,12 +405,12 @@ private theorem prefix_of_viewOf {cfg : PyValue} {state : ByteArray}
     -- The lowest block is at its active fork.
     v.config.activeFork v.lowest.block.header.number v.lowest.block.header.timestamp.toNat =
       some v.lowest.fork ∧
-    -- Its header commits to the input state.
+    -- Its header holds the state root of its post-state.
     State.stateRoot Cryptography.Hash.Keccak.keccak256 v.lowest.postState =
       .ok v.lowest.block.header.stateRoot ∧
     -- It has no transactions.
     v.lowest.block.transactions = [] ∧
-    -- The fold accounts for every input, starting with that block.
+    -- The records start at that block and encode every input, each running on those before it.
     RecordPrefix v.config checkSeal v.lowest v.canonical xs := by
   rcases heads with ⟨head, safe, finalized⟩
   unfold viewOf at h
@@ -484,7 +484,7 @@ private theorem prefix_of_viewOf {cfg : PyValue} {state : ByteArray}
     subst root
     exact ⟨active, mapError_ok_iff.mp (ok_of_toResult hroot), List.isEmpty_iff.mp empty, p⟩
 
-/-- Consecutive heights in a valid view resolve to the record at that offset. -/
+/-- In a valid view, the block `i` above the lowest resolves to the `i`-th canonical record. -/
 private theorem resolve_number_at {w : ChainView} {checkSeal : Bool} (hv : w.Valid checkSeal)
     {i : Nat} (hi : i < w.canonical.length) :
     w.resolve (.number (w.lowest.block.header.number + i)) = .ok (some w.canonical[i]) := by
@@ -498,8 +498,7 @@ private theorem resolve_number_at {w : ChainView} {checkSeal : Bool} (hv : w.Val
   subst k
   exact hr
 
-/-- The export builds a valid view whose lowest block has no transaction and whose blocks encode
-to the inputs. -/
+/-- The view is valid, its lowest block holds no transaction, and its blocks encode the inputs. -/
 private theorem valid_of_viewOf' {cfg : PyValue} {state : ByteArray}
     {xs : List (String × ByteArray)} {heads : Hash32 × Hash32 × Hash32}
     {id : Nat} {checkSeal : Bool} {v : ChainView}
@@ -571,12 +570,14 @@ private theorem rawBlock_getElem_pruneAccessLists {cfg : PyValue} {state : ByteA
 /-- After access-list pruning, looking up a block by height recovers its input RLP bytes. -/
 theorem rawBlock_pruneAccessLists_of_viewOf {cfg : PyValue} {state : ByteArray}
     {xs : List (String × ByteArray)} {heads : Hash32 × Hash32 × Hash32}
-    {id : Nat} {checkSeal : Bool} {v : ChainView} (numbers : List Nat)
+    {id : Nat} {checkSeal : Bool} {v : ChainView}
+    -- Prune the access lists at any block numbers.
+    (numbers : List Nat)
     -- The RPC export accepts the input blocks and opening state.
     (h : viewOf (cfg, state, xs, heads, id, checkSeal) = .ok v)
     -- Take any input block at index `i`.
     {i : Nat} {name : String} {raw : ByteArray} (hi : xs[i]? = some (name, raw)) :
-    -- The raw block getter at height `lowest + i` returns the original input bytes.
+    -- At the number of the lowest block plus `i`, the raw block getter returns the input bytes.
     (v.pruneAccessLists numbers).rawBlock (.number (v.lowest.block.header.number + i)) =
       .ok raw := by
   obtain ⟨hlt, hr⟩ := rawBlock_getElem_pruneAccessLists numbers h hi
@@ -589,17 +590,20 @@ theorem rawBlock_pruneAccessLists_of_viewOf {cfg : PyValue} {state : ByteArray}
 The `size` of its object is the length of the input RLP bytes. -/
 theorem blockByNumber_size_pruneAccessLists_of_viewOf {cfg : PyValue} {state : ByteArray}
     {xs : List (String × ByteArray)} {heads : Hash32 × Hash32 × Hash32}
-    {id : Nat} {checkSeal : Bool} {v : ChainView} (numbers : List Nat)
+    {id : Nat} {checkSeal : Bool} {v : ChainView}
+    -- Prune the access lists at any block numbers.
+    (numbers : List Nat)
     -- The RPC export accepts the input blocks and opening state.
     (h : viewOf (cfg, state, xs, heads, id, checkSeal) = .ok v)
     -- Take any input block at index `i`.
     {i : Nat} {name : String} {raw : ByteArray} (hi : xs[i]? = some (name, raw))
     -- Request either full transaction objects or transaction hashes.
     (full : Bool) :
-    -- The block getter returns a JSON object whose `size` field counts the original bytes.
+    -- The block getter returns a JSON object.
     ∃ j : Lean.Json,
       (v.pruneAccessLists numbers).blockByNumber (.number (v.lowest.block.header.number + i))
         full = .ok j ∧
+      -- Its `size` is the length of the input bytes.
       j.getObjVal? "size" = .ok (quantityJson raw.size) := by
   obtain ⟨hlt, hr⟩ := rawBlock_getElem_pruneAccessLists numbers h hi
   obtain ⟨hv, empty, -⟩ := valid_of_viewOf' h

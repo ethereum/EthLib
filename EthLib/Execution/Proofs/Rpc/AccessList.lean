@@ -21,8 +21,6 @@ Its retained list hashes to its header field.
 The lowest block, side blocks and the pending block are inputs.
 
 No transition checks their retained lists.
-
-Pruning access lists keeps a valid view valid.
 -/
 
 public section
@@ -474,7 +472,8 @@ theorem Valid.pruneAccessLists {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
     rcases either r with e | e <;> rw [e]
   have recent : BlockRecord.recent ∘ prune = BlockRecord.recent := by
     funext r
-    rcases either r with e | e <;> simp only [Function.comp_apply, e] <;> rfl
+    simp only [Function.comp_apply, prune]
+    split <;> rfl
   have low : (v.pruneAccessLists numbers).lowest = prune v.lowest := List.head_map _
   have top : (v.pruneAccessLists numbers).head = prune v.head := List.getLast_map _
   refine { hash := ?_, fork := ?_, history := ?_, lowest := ?_, follows := ?_, pending := ?_ }
