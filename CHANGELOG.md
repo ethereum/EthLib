@@ -9,13 +9,6 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the EIP-2935 and EIP-4788 storage bounds now hold through Hegotá blocks with ordinary and frame transactions.
-  `HistoryStorage.ring_of_reaches_of_apart` (new, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps every slot from 8191 up at zero.
-  `BeaconRoots.twoRing_of_reaches_of_apart` (new, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) does the same from 16382.
-  Each result takes an initial `GoodAt` and requires `BlockApart` for each block from Cancun, with `IndicatorsApartFrom` from Hegotá.
-  Both files add `framesKeepCode_of_shapella_le` for calls under any lawful meter.
-  `runFrame_of_hoareG_of_gasMonoCode` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) carries a state postcondition to a run without error when the code passes `GasMonoCode`.
-  The earlier theorems keep their statements.
 - In Lean on the PQ branch, callers can track every validator index with `0x00` withdrawal credentials through a run that stays in Heze ([#7534](https://github.com/ethereum/EthLib/pull/7534)).
   `Run.blsValidatorIndices_partition` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) splits the initial indices between the accepted BLS-to-execution changes and the final indices, even when the registry grows.
   `Run.mem_blsValidatorIndices_last_iff` (new, same file) shows that the final indices are exactly the initial ones that no change names.
@@ -8539,6 +8532,7 @@ Not yet released.
   `HistoryStorage.framesKeepCode` and `BeaconRoots.framesKeepCode` (changed) now hold from Shapella at every fork: drop the `early : fork < .hegota` argument, and the `CodeHyp CODE` argument of the first.
   `runFrame_of_hoareG`, `runFrame_of_hoareG_stops` and `runFrame_of_hoareG_until` (changed, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) take, instead of `early : fork < .hegota`, a proof that from Hegotá the code passes `GasMonoCode`, a stricter check that excludes, among others, every EIP-8141 instruction.
   Before Hegotá, pass `fun late => absurd early (Nat.not_lt.mpr late)`.
+
 - In Lean on the PQ branch, `HonestBlock` (`Consensus/Proofs/HonestBlockInput.lean`) now extends `HonestBlockWithRequests` ([#7527](https://github.com/ethereum/EthLib/pull/7527)).
   Its field `parentRequests` now only asks for no parent request when the block skips the parent payload.
   The new field `noParentRequestsBeforePq` asks for none before PQ; together they say what the old field said.
