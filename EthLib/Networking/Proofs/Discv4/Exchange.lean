@@ -456,7 +456,7 @@ private theorem pong_encode_size_le {key : Fn} {address : Address} {tcp : UInt16
     split at qs <;> split at hs <;> omega
 
 /-- A packet from an unproven sender gets a reply only if it is a fresh Ping, and then one Pong. -/
-private theorem unproven_reply {node : LocalNode} {state : PeerState} {now : Nat}
+theorem receive_unproven_eq_pong {node : LocalNode} {state : PeerState} {now : Nat}
     {address : Address} {r : Received} {reply : Packet}
     -- The sender has no endpoint proof at `address.ip`.
     (unproven : proven now state (r.sender, address.ip) = false)
@@ -497,7 +497,7 @@ private theorem empty_endpoint_encode_size {a : ByteArray}
   rw [ite_eq_left (by omega)] at qs
   omega
 
-/-- A packet from an unproven sender draws at most one Pong, at most 44 or 56 bytes larger.
+/-- The Pong that a packet from an unproven sender draws is at most 44 or 56 bytes larger.
 
 The 44 bytes are for IPv4, and the 56 bytes for IPv6.
 
@@ -505,7 +505,7 @@ The node's own Ping after 12 hours without contact, in [§Ping Packet (0x01)][pi
 
 [ping]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#ping-packet-0x01 -/
 theorem receive_unproven_reply_size {key : Fn} {node : LocalNode} {state : PeerState} {now : Nat}
-    {address : Address} {datagram : ByteArray} {r : Received} {reply : Packet}
+    {address : Address} {datagram : ByteArray} {r : Received} {reply : Packet} {answer : ByteArray}
     -- `datagram` decodes to `r`.
     (decoded : decode datagram = .ok r)
     -- The sender has no endpoint proof at `address.ip`.
@@ -516,18 +516,15 @@ theorem receive_unproven_reply_size {key : Fn} {node : LocalNode} {state : PeerS
     (clockLarge : 2 ^ 24 ≤ now)
     -- The node's own expiration fits in 32 bits: a UNIX time before the year 2106.
     (expSmall : node.expiration < 2 ^ 32)
-    -- The node sends `reply` back.
-    (sent : reply ∈ (receive node now state address r).2) :
-    -- `reply` is the only reply, a Pong, and its encoding exceeds `datagram` by at most 44 or 56.
-    (receive node now state address r).2 = [reply] ∧ reply.type = 0x02 ∧
-      ∀ answer, encode key reply = .ok answer →
-        answer.size ≤ datagram.size + (if address.ip.size = 4 then 44 else 56) ∧
-        -- The factor is at most 157/113 (IPv4) or 169/113 (IPv6), both under 1.5.
-        113 * answer.size ≤ (if address.ip.size = 4 then 157 else 169) * datagram.size := by
-  obtain ⟨v, f, t, x, s, hp, fresh, one, rfl⟩ := unproven_reply unproven sent
-  refine ⟨one, rfl, fun answer ha => ?_⟩
+    -- The node sends `reply` back, and signs it into `answer`.
+    (sent : reply ∈ (receive node now state address r).2) (signed : encode key reply = .ok answer) :
+    -- `answer` exceeds `datagram` by at most 44 bytes (IPv4) or 56 bytes (IPv6).
+    answer.size ≤ datagram.size + (if address.ip.size = 4 then 44 else 56) ∧
+      -- The factor is at most 157/113 (IPv4) or 169/113 (IPv6), both under 1.5.
+      113 * answer.size ≤ (if address.ip.size = 4 then 157 else 169) * datagram.size := by
+  obtain ⟨v, f, t, x, s, hp, fresh, -, rfl⟩ := receive_unproven_eq_pong unproven sent
   obtain ⟨e, he, lo⟩ := ping_decode_size decoded hp (by omega)
-  have hi := pong_encode_size_le ha he expSmall ipSize
+  have hi := pong_encode_size_le signed he expSmall ipSize
   have := Rlp.one_le_encode_size _ _ he
   split at hi
   · rw [ite_eq_left ‹_›, ite_eq_left ‹_›]
@@ -537,7 +534,7 @@ theorem receive_unproven_reply_size {key : Fn} {node : LocalNode} {state : PeerS
 
 /-- A 113-byte Ping with empty endpoints draws a 157-byte (IPv4) or 169-byte (IPv6) Pong. -/
 theorem receive_unproven_ping_witness {sender key : Fn} {node : LocalNode} {state : PeerState}
-    {now expiration : Nat} {address : Address} {seq : UInt64} {datagram : ByteArray}
+    {now expiration : Nat} {address : Address} {seq : UInt64} {datagram answer : ByteArray}
     -- The address is IPv4 (4 bytes) or IPv6 (16 bytes) with a 2-byte port.
     (ipSize : address.ip.size = 4 ∨ address.ip.size = 16) (portLarge : 256 ≤ address.port.toNat)
     -- The Ping has not expired, and its timestamps take 4 bytes.
@@ -549,13 +546,17 @@ theorem receive_unproven_ping_witness {sender key : Fn} {node : LocalNode} {stat
     -- `datagram` encodes the minimal Ping with empty endpoints and zero ports.
     (encoded : encode sender
       (.ping 4 { ip := .empty, udpPort := 0, tcpPort := 0 }
-        { ip := .empty, udpPort := 0, tcpPort := 0 } expiration none) = .ok datagram) :
-    -- The Ping is 113 bytes long, and the node reads it and sends back one reply.
+        { ip := .empty, udpPort := 0, tcpPort := 0 } expiration none) = .ok datagram)
+    -- The node signs into `answer` its Pong to that Ping, which echoes the hash of `datagram`.
+    (answered : encode key (.pong { ip := address.ip, udpPort := address.port, tcpPort := 0 }
+      (keccak (datagram.data.toList.drop 32)) node.expiration node.enrSeq) = .ok answer) :
+    -- The Ping is 113 bytes long, and the node reads it and sends back that Pong alone.
     datagram.size = 113 ∧ ∃ r, decode datagram = .ok r ∧
-      ∃ reply, (receive node now state address r).2 = [reply] ∧
-        -- That reply encodes to 157 bytes for IPv4 and 169 bytes for IPv6.
-        ∀ answer, encode key reply = .ok answer →
-          answer.size = if address.ip.size = 4 then 157 else 169 := by
+      (receive node now state address r).2 =
+        [.pong { ip := address.ip, udpPort := address.port, tcpPort := 0 } r.hash node.expiration
+          node.enrSeq] ∧
+      -- That Pong encodes to 157 bytes for IPv4 and 169 bytes for IPv6.
+      answer.size = if address.ip.size = 4 then 157 else 169 := by
   constructor
   · obtain ⟨d, hd, sz⟩ := encode_size encoded
     obtain ⟨p, hj, hs⟩ := list_encode_size hd
@@ -578,10 +579,11 @@ theorem receive_unproven_ping_witness {sender key : Fn} {node : LocalNode} {stat
     have l3 := empty_endpoint_encode_size h3
     rw [ite_eq_left (by omega)] at hs
     omega
-  · refine ⟨_, decode_encode encoded, _, congrArg Prod.snd (receive_ping (node := node)
-      (state := state) (address := address) rfl fresh), fun answer ha => ?_⟩
-    generalize keccak (datagram.data.toList.drop 32) = hash at ha
-    obtain ⟨d, hd, sz⟩ := encode_size ha
+  · refine ⟨_, decode_encode encoded, congrArg Prod.snd (receive_ping (node := node)
+      (state := state) (address := address) (sender := { ip := .empty, udpPort := 0, tcpPort := 0 })
+      rfl fresh), ?_⟩
+    generalize keccak (datagram.data.toList.drop 32) = hash at answered
+    obtain ⟨d, hd, sz⟩ := encode_size answered
     obtain ⟨p, hj, hz⟩ := list_encode_size hd
     rw [hasSeq] at hj
     have hj : joinEncodings
