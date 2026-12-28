@@ -4,7 +4,6 @@ public import EthLib.Consensus.BeaconApi.ChainEvents
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.ForkChoice.Network
 import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
-import EthLib.Consensus.Proofs.ForkChoice.Ghost
 
 /-!
 # Proofs: the events of the fork choice
@@ -410,9 +409,11 @@ private theorem chainEvents_reorg_depth_eq {config : Config} {genesisRoot : Root
     (held : before.blocks[old.root]? = some oldBlock)
     -- The events hold a reorganization.
     {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
-    -- The common-ancestor walk succeeds and determines the reorganization depth.
+    -- The common-ancestor walk succeeds with some slot.
     ∃ slot, commonAncestorSlot before after { root := new.root } (oldBlock.slot.toNat + 1)
-      old.root = .ok slot ∧ event.depth = oldBlock.slot - slot := by
+      old.root = .ok slot ∧
+      -- The depth is the slot of the old head block minus that slot.
+      event.depth = oldBlock.slot - slot := by
   obtain ⟨changed, reorg⟩ := (chainEvents_reorg_iff made oldHead newHead).mp ⟨event, listed⟩
   have notAnc := isHeldAncestor_eq_false_iff.mpr reorg
   unfold chainEvents at made
@@ -455,8 +456,10 @@ theorem chainEvents_reorg_depth_le_of_shared_ancestor {config : Config} {genesis
     {old new : ForkChoiceNode} {floor : Root} {oldBlock floorBlock : BeaconBlock preset fork}
     -- The events come with no error.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
-    -- The earlier store has the head `old`, and the later store the head `new`.
-    (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new)
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store has the head `new`.
+    (newHead : after.getHead config = .ok new)
     -- The earlier store holds the old head block.
     (heldOld : before.blocks[old.root]? = some oldBlock)
     -- The earlier store holds the shared block.
@@ -477,7 +480,7 @@ theorem chainEvents_reorg_depth_le_of_shared_ancestor {config : Config} {genesis
   rw [depth, UInt64.toNat_sub_of_le _ _ (bound.2 oldBlock heldOld)]
   exact Nat.sub_le_sub_left (UInt64.le_iff_toNat_le.mp bound.1) _
 
-/-- A reorganization stays above a shared non-genesis finalized checkpoint.
+/-- A reorganization reaches back at most to a shared non-genesis finalized block.
 
 Each store needs a viable leaf; otherwise its head need not descend from the finalized block. -/
 theorem chainEvents_reorg_depth_le_of_finalized {config : Config} {genesisRoot : Root}
@@ -485,8 +488,10 @@ theorem chainEvents_reorg_depth_le_of_finalized {config : Config} {genesisRoot :
     {old new : ForkChoiceNode} {oldBlock floorBlock : BeaconBlock preset fork}
     -- The events come with no error.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
-    -- The earlier store has the head `old`, and the later store the head `new`.
-    (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new)
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store has the head `new`.
+    (newHead : after.getHead config = .ok new)
     -- The earlier store has at least one viable leaf.
     (oldViable : before.getFilteredNodeTree config ≠ .ok [])
     -- The later store has at least one viable leaf.
