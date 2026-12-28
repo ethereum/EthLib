@@ -165,7 +165,7 @@ private theorem verifyApproval_withMaxCost {state state' : TransactionState} {en
 
 /-- Only payment depends on the escrow, and the payer must cover it in full. -/
 private theorem verifyApproval_escrow {state state' : TransactionState} {env : FrameTxEnv}
-    -- The key check and the approval context of the verification.
+    -- The new escrow, the frame position and the approval context.
     {c i : Nat} {rs : List FrameReceipt} {pool pool' : Nat} {st st' : FrameTxState} {f : Frame}
     {empty : Bool} {check : KeyCheck}
     -- Verification at the original escrow granted the requested scope.
@@ -367,7 +367,7 @@ private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
     ∀ (frames : List Frame) (i : Nat) (run r1 : FrameRun),
       -- No frame belongs to an atomic batch.
       (∀ f ∈ frames, f.flags.atomicBatch = false) →
-      -- Both maps leave verification to the default code or a protocol verifier.
+      -- Both maps select the protocol verifier or the native default code.
       (∀ f ∈ frames, NativeValidationFrame fork env pc1 pc2 s0 f) →
       -- The first run has both approvals.
       run.st.senderApproved = true → run.st.payer.isSome = true →
@@ -419,7 +419,7 @@ private theorem runFrames_unpaid {be1 be2 : BlockEnvironment fork}
     ∀ (frames : List Frame) (i : Nat) (run r1 : FrameRun),
       -- No frame belongs to an atomic batch.
       (∀ f ∈ frames, f.flags.atomicBatch = false) →
-      -- Both maps leave verification to the same default code or protocol verifier.
+      -- Both maps select the protocol verifier or the native default code.
       (∀ f ∈ frames, NativeValidationFrame fork env pc1 pc2 s0 f) →
       -- No payer has approved yet.
       run.st.payer = none →
@@ -622,7 +622,7 @@ theorem runFrames_append_of_error {be : BlockEnvironment fork} {env : FrameTxEnv
 
 /-! ## The escrow of the validation prefix -/
 
-/-- A prefix that sets a payer succeeds again at any escrow the payer covers. -/
+/-- A prefix that sets a payer succeeds again at any escrow its initial balance covers. -/
 theorem runFrames_escrow_replay_of_le {env : FrameTxEnv} {pre rest : List Frame}
     -- The transaction's frames are the prefix, then the rest.
     (hframes : env.tx.frames = pre ++ rest)

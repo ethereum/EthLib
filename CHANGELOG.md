@@ -8491,6 +8491,7 @@ Not yet released.
   A caller with the old hypothesis `h` passes `fun f hf => (h f hf).imp id fun ⟨m, p1, p2, v, e⟩ => ⟨m, p1, p2, v, .inl e⟩`.
   The first two theorems now also give the run of the prefix alone.
   It succeeds when the payer covers the new escrow, and otherwise fails at the same `VERIFY` frame as the transaction.
+  A caller that destructures the result adds one pattern: `⟨r2, -, past, same⟩` for the first, `⟨i, within, -, bad⟩` for the second.
   The third keeps its conclusion: the same least balance.
 - On the PQ branch, client configuration files now use `bogotaTime` for Hegotá and `blobSchedule.bogota` for its optional blob schedule ([#7520](https://github.com/ethereum/EthLib/pull/7520)).
   The reader used to ignore both keys.
