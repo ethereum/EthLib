@@ -29,7 +29,7 @@ The Phase 0 and Electra beacon chain specifications set the first two, §Max ope
 
 From Gloas the honest block builds its own payload.
 
-At Gloas the parent payload must carry no requests.
+At Gloas its parent payload carries no request, a restriction of the model.
 
 From Heze a full parent may carry requests if the parent step and withdrawals succeed.
 
@@ -864,7 +864,8 @@ private theorem processOperations_honest {checks : SignatureChecks}
     processOperations config checks input block.body parentSlot = .ok deposited := by
   by_cases gloas : .glamsterdam ≤ fork
   · rw [sameAtGloas gloas]
-    exact processOperationsGloas_honest gloas honestBlock.withRequests attestedOk stark
+    exact processOperationsGloas_honest gloas honestBlock.toHonestBlockWithRequests attestedOk
+      stark
   have beforeGloas : fork < .glamsterdam := Nat.lt_of_not_le gloas
   have attestedArray : block.body.attestations.data.foldlM
       (processAttestation config checks · parentSlot ·) input = .ok attested := by
@@ -1917,7 +1918,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
     (slotEpoch : ∀ vote ∈ votes, vote.1.target.epoch = computeEpochAtSlot preset vote.1.slot)
     -- Each vote precedes the block slot.
     (past : ∀ vote ∈ votes, vote.1.slot.toNat < state.slot.toNat)
-    -- At Heze each vote meets the minimum inclusion delay.
+    -- Before PQ each vote meets the minimum inclusion delay.
     (early : ∀ vote ∈ votes, fork < .pq →
       vote.1.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     -- From PQ each vote meets the PQ inclusion delay.
@@ -2202,7 +2203,11 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
   · obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
     exact marked
 
-/-- At Heze a self-built block with honest attestations passes after a full or empty parent. -/
+/-- At Heze a self-built block with honest attestations passes after a full or empty parent.
+
+The parent payload and the withdrawals after it must pass, two assumptions.
+
+Each honest member of each committee then holds the timely target flag of its target epoch. -/
 theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset fork)]
     -- The sync committee has at least one member.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {budget scoreBound : Nat}
@@ -2221,19 +2226,19 @@ theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset 
     {gloas : .glamsterdam ≤ fork}
     -- The proposer builds its own payload and carries the requests of the chosen parent.
     (honestBlock : HonestBlockWithRequests config state (key block.proposerIndex) vrfSeed block)
-    -- The reveal and aggregate checks use BLS before PQ.
+    -- The reveal and aggregate checks use BLS.
     (blsChecked : checks.verify = Signatures.verify ∧
       checks.fastAggregateVerify = Signatures.fastAggregateVerify)
-    -- The registry holds the proposer and all honest signers with their BLS keys before PQ.
+    -- The registry holds the proposer and all honest signers with their BLS keys.
     (registered : ∀ index ∈ insert block.proposerIndex honest, ∃ validator,
       getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
     -- The proposer is not slashed.
     (unslashed : ∀ validator, getValidator state block.proposerIndex = .ok validator →
       validator.slashed = false)
     -- Each key of the current sync committee belongs to a registered validator.
-    (syncKeys : ∀ during : .altair ≤ fork ∧ fork < .pq,
-      ∀ pubkey ∈ (state.currentSyncCommittee during).value.pubkeys.toList,
-        ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
+    (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee
+        ⟨Nat.le_trans (by decide) heze.1, heze.2⟩).value.pubkeys.toList,
+      ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
     -- The slot comes after that of the latest header.
     (fresh : state.latestBlockHeader.slot < state.slot)
     -- The block body has a root.
@@ -2294,7 +2299,7 @@ theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset 
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
-    -- Before PQ the secret keys of the honest signers of each vote have nonzero sum.
+    -- The secret keys of the honest signers of each vote have nonzero sum.
     (sum : ∀ vote ∈ votes, ∀ committee,
       getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
         (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0)
@@ -2321,7 +2326,7 @@ theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset 
     paymentRoom room recent slotEpoch past (fun vote member _ => early vote member)
     (fun _ _ pq => absurd pq late) indexed below source
     (fun vote member committee read _ => sum vote member committee read) built
-    (fun during => ⟨inferInstance, cap, syncKeys during⟩) (fun pq => absurd pq late)
+    (fun _ => ⟨inferInstance, cap, syncKeys⟩) (fun pq => absurd pq late)
   obtain ⟨validator, found, owned⟩ := registered index member
   exact ⟨validator, found, fun _ => owned⟩
 
@@ -2391,7 +2396,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (holds : WithinBudget budget scoreBound state)
     -- Each list of participation flags has one entry per validator.
     (participation : ParticipationMatches state)
-    -- From PQ the deposits of the block are the deposit requests of the parent payload.
+    -- Each pending weight plus the budget raised by parent deposits fits in 64 bits.
     (paymentRoom : ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
       payment.weight.toNat + (budget + blockDepositAmount block.body) < 2 ^ 64)
     -- Each vote gives the attestation data and committee index.
@@ -2456,7 +2461,8 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat := by
   have late : ¬ fork < .pq := Nat.not_lt.mpr pq
   refine processBlock_honestBlockWithRequests altair (Nat.le_trans (by decide) pq) apart
-    honestBlock.withRequests (fun before => absurd before late) (fun index member => ?_)
+    honestBlock.toHonestBlockWithRequests (fun before => absurd before late)
+    (fun index member => ?_)
     unslashed (fun _ => committed) (fun _ => inTree) fresh sized paid withdraws roots gloasRoots
     slotRoom increment scaled caps minChurn incrementLe holds participation paymentRoom room
     recent slotEpoch past (fun _ _ before => absurd before late) (fun vote member _ =>

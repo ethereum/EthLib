@@ -43,31 +43,14 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType Cryptogra
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- A block that an honest proposer may build at the slot of a state, with its secrets.
+/-- The choices of an honest proposer that builds its own payload, with any parent requests.
 
-The secrets are its BLS secret key, and from PQ the seed of its VRF tree.
+On a full parent the block may carry any requests that the parent bid commits to.
 
-Each of its fields is a choice that an honest proposer may make, with two restrictions of the model.
+It does not fix the vote on the deposit contract, the deposits or the requests of Electra to Fulu.
 
-It carries as many deposits as are due, and leaves out each operation it need not carry.
-
-Its graffiti and its attestations are free.
-
-Before Gloas its payload and its blob commitments are free too.
-
-The content of its deposits is not fixed here either.
-
-From Gloas its bid builds on the parent payload or on the payload before it.
-
-Which one is the call of the fork choice, which is not modelled here.
-
-The restrictions are these:
-
-- From Gloas the proposer builds its own payload, so a bid of another builder is not covered.
-- From Gloas to Heze the block carries no request of the parent payload.
-  On a full parent, that parent payload must then have had no request.
-  From PQ a full parent payload may carry requests. -/
-structure HonestBlock (config : Config) (state : BeaconState preset fork)
+Those matter only before Heze, and the honest block below fixes them. -/
+structure HonestBlockWithRequests (config : Config) (state : BeaconState preset fork)
     (key : Signatures.SecretKey) (vrfSeed : Bytes32) (block : BeaconBlock preset fork) :
     Prop where
   /-- The block is at the slot of the state. -/
@@ -81,25 +64,15 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
     getEpochSignature config state block key = .ok (block.body.randaoReveal before)
   /-- From PQ its VRF reveal is the reveal of the slot of the state, from the seed. -/
   vrfReveal : ∀ pq : .pq ≤ fork, block.body.vrfReveal pq = computeVrfProof vrfSeed state.slot
-  /-- Before Heze it repeats the vote on the deposit contract that the state already holds. -/
-  eth1 : ∀ before : fork < .hegota, block.body.eth1Data before = state.eth1Data before
   /-- It carries no proposer slashing. -/
   proposerSlashings : block.body.proposerSlashings.data = #[]
   /-- It carries no attester slashing. -/
   attesterSlashings : block.body.attesterSlashings.data = #[]
-  /-- Before Heze it carries as many deposits as the state expects. -/
-  deposits : ∀ before : fork < .hegota,
-    expectedDepositCount state before = .ok (block.body.deposits before).data.size
   /-- It carries no voluntary exit. -/
   voluntaryExits : block.body.exits = #[]
   /-- From Capella to Heze it carries no change of withdrawal credentials. -/
   changes : ∀ capella : .shapella ≤ fork ∧ fork < .pq,
     (block.body.blsToExecutionChanges capella).data = #[]
-  /-- From Electra to Fulu it carries no request of the execution layer. -/
-  requests : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
-    (block.body.executionRequests electra).deposits.data = #[] ∧
-      (block.body.executionRequests electra).withdrawals.data = #[] ∧
-      (block.body.executionRequests electra).consolidations.data = #[]
   /-- From Altair to Heze its sync aggregate sets no bit. -/
   syncBits : ∀ altair : .altair ≤ fork ∧ fork < .pq,
     ∀ bit ∈ (block.body.syncAggregate altair).syncCommitteeBits.bits.toList, bit = false
@@ -151,91 +124,9 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
       parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
           (block.body.parentExecutionRequests gloas) =
         .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot
-  /-- From Gloas to Heze it carries no request of the parent payload, a restriction of the model.
+  /-- From Gloas it carries no request of the parent payload when it skips that payload.
 
-  With the root above, a full parent must then have a payload with no request.
-
-  From PQ it carries none on an empty parent, as the parent payload step demands. -/
-  parentRequests : ∀ gloas : .glamsterdam ≤ fork,
-    (fork < .pq ∨ (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
-        (state.latestExecutionPayloadBid gloas).blockHash) →
-      (block.body.parentExecutionRequests gloas).isEmpty gloas = true
-  /-- From Gloas to Heze it carries no payload attestation. -/
-  payloadAttestations : ∀ gloas : .glamsterdam ≤ fork ∧ fork < .pq,
-    (block.body.payloadAttestations gloas).data = #[]
-
-/-- The choices of an honest proposer from Heze, with a self-built bid.
-
-A full parent may carry the requests committed by its bid.
-
-An empty parent still requires empty requests. -/
-structure HonestBlockWithRequests (config : Config) (state : BeaconState preset fork)
-    (key : Signatures.SecretKey) (vrfSeed : Bytes32) (block : BeaconBlock preset fork) :
-    Prop where
-  /-- The block is at the slot of the state. -/
-  slot : block.slot = state.slot
-  /-- It names the proposer of that slot. -/
-  proposer : getBeaconProposerIndex state = .ok block.proposerIndex
-  /-- Its parent is the latest block header of the state. -/
-  parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot
-  /-- Before PQ its RANDAO reveal is the signature of the epoch of its slot by the key. -/
-  reveal : ∀ before : fork < .pq,
-    getEpochSignature config state block key = .ok (block.body.randaoReveal before)
-  /-- From PQ its VRF reveal is the reveal of the slot of the state, from the seed. -/
-  vrfReveal : ∀ pq : .pq ≤ fork, block.body.vrfReveal pq = computeVrfProof vrfSeed state.slot
-  /-- It carries no proposer slashing. -/
-  proposerSlashings : block.body.proposerSlashings.data = #[]
-  /-- It carries no attester slashing. -/
-  attesterSlashings : block.body.attesterSlashings.data = #[]
-  /-- It carries no voluntary exit. -/
-  voluntaryExits : block.body.exits = #[]
-  /-- From Capella to Heze it carries no change of withdrawal credentials. -/
-  changes : ∀ capella : .shapella ≤ fork ∧ fork < .pq,
-    (block.body.blsToExecutionChanges capella).data = #[]
-  /-- From Altair to Heze its sync aggregate sets no bit. -/
-  syncBits : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-    ∀ bit ∈ (block.body.syncAggregate altair).syncCommitteeBits.bits.toList, bit = false
-  /-- From Altair to Heze its sync aggregate carries the signature of the point at infinity. -/
-  syncSignature : ∀ altair : .altair ≤ fork ∧ fork < .pq,
-    (block.body.syncAggregate altair).syncCommitteeSignature = Signatures.G2_POINT_AT_INFINITY
-  /-- A self-built bid has the reserved index, zero value and an empty signature. -/
-  selfBuilt : ∀ gloas : .glamsterdam ≤ fork,
-    (block.body.signedExecutionPayloadBid gloas).message.builderIndex = BUILDER_INDEX_SELF_BUILD ∧
-      (block.body.signedExecutionPayloadBid gloas).message.value = 0 ∧
-      (block.body.signedExecutionPayloadBid gloas).signatureEmpty = true
-  /-- From Gloas its bid is for the slot of the state. -/
-  bidSlot : ∀ gloas : .glamsterdam ≤ fork,
-    (block.body.signedExecutionPayloadBid gloas).message.slot = state.slot
-  /-- From Gloas its bid builds on the latest block hash, or on the hash of the parent bid.
-
-  The second case builds on the payload of the parent, when that payload was revealed. -/
-  bidParentHash : ∀ gloas : .glamsterdam ≤ fork,
-    (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-        state.latestBlockHash gloas ∨
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-        (state.latestExecutionPayloadBid gloas).blockHash
-  /-- From Gloas the payload of its bid is a new block of the execution layer. -/
-  bidBlockHash : ∀ gloas : .glamsterdam ≤ fork,
-    (block.body.signedExecutionPayloadBid gloas).message.blockHash ≠
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-  /-- From Gloas its bid names the block root at the slot before that of the state. -/
-  bidParentRoot : ∀ gloas : .glamsterdam ≤ fork, getBlockRootAtSlot state (state.slot - 1) =
-    .ok (block.body.signedExecutionPayloadBid gloas).message.parentBlockRoot
-  /-- From Gloas its bid names the mix of the current epoch. -/
-  bidRandao : ∀ gloas : .glamsterdam ≤ fork, getRandaoMix state (getCurrentEpoch state) =
-    .ok (block.body.signedExecutionPayloadBid gloas).message.prevRandao
-  /-- From Gloas its bid commits to at most the blobs of a block at the current epoch. -/
-  bidBlobs : ∀ gloas : .glamsterdam ≤ fork,
-    (block.body.signedExecutionPayloadBid gloas).message.blobKzgCommitments.data.size ≤
-      (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat
-  /-- A full parent commits to the requests under the rules of its fork. -/
-  parentRequestsRoot : ∀ gloas : .glamsterdam ≤ fork,
-    (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-        (state.latestExecutionPayloadBid gloas).blockHash →
-      parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
-          (block.body.parentExecutionRequests gloas) =
-        .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot
-  /-- A block that skips the parent payload carries no parent requests. -/
+  The parent payload step demands it. -/
   parentRequests : ∀ gloas : .glamsterdam ≤ fork,
     (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
       (state.latestExecutionPayloadBid gloas).blockHash →
@@ -244,12 +135,48 @@ structure HonestBlockWithRequests (config : Config) (state : BeaconState preset 
   payloadAttestations : ∀ gloas : .glamsterdam ≤ fork ∧ fork < .pq,
     (block.body.payloadAttestations gloas).data = #[]
 
-/-- The same proposer choices apply when the model restricts the parent requests. -/
-theorem HonestBlock.withRequests {state : BeaconState preset fork}
-    {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
-    (honest : HonestBlock config state key vrfSeed block) :
-    HonestBlockWithRequests config state key vrfSeed block :=
-  { honest with parentRequests := fun gloas empty => honest.parentRequests gloas (.inr empty) }
+/-- A block that an honest proposer may build at the slot of a state, with its secrets.
+
+The secrets are its BLS secret key, and from PQ the seed of its VRF tree.
+
+Each of its fields is a choice that an honest proposer may make, with two restrictions of the model.
+
+It carries as many deposits as are due, and leaves out each operation it need not carry.
+
+Its graffiti and its attestations are free.
+
+Before Gloas its payload and its blob commitments are free too.
+
+The content of its deposits is not fixed here either.
+
+From Gloas its bid builds on the parent payload or on the payload before it.
+
+Which one is the call of the fork choice, which is not modelled here.
+
+The restrictions are these:
+
+- From Gloas the proposer builds its own payload, so a bid of another builder is not covered.
+- From Gloas to Heze the block carries no request of the parent payload.
+  On a full parent, that parent payload must then have had no request.
+  From PQ a full parent payload may carry requests. -/
+structure HonestBlock (config : Config) (state : BeaconState preset fork)
+    (key : Signatures.SecretKey) (vrfSeed : Bytes32) (block : BeaconBlock preset fork) :
+    Prop extends HonestBlockWithRequests config state key vrfSeed block where
+  /-- Before Heze it repeats the vote on the deposit contract that the state already holds. -/
+  eth1 : ∀ before : fork < .hegota, block.body.eth1Data before = state.eth1Data before
+  /-- Before Heze it carries as many deposits as the state expects. -/
+  deposits : ∀ before : fork < .hegota,
+    expectedDepositCount state before = .ok (block.body.deposits before).data.size
+  /-- From Electra to Fulu it carries no request of the execution layer. -/
+  requests : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
+    (block.body.executionRequests electra).deposits.data = #[] ∧
+      (block.body.executionRequests electra).withdrawals.data = #[] ∧
+      (block.body.executionRequests electra).consolidations.data = #[]
+  /-- From Gloas to Heze it carries no request of the parent payload, a restriction of the model.
+
+  With the root above, a full parent must then have a payload with no request. -/
+  noParentRequests : ∀ gloas : .glamsterdam ≤ fork, fork < .pq →
+    (block.body.parentExecutionRequests gloas).isEmpty gloas = true
 
 /-- From Fulu, an honest block carries no deposit of the deposit contract. -/
 theorem HonestBlock.deposits_eq_empty_of_fusaka {config : Config}
@@ -761,7 +688,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     by_cases gloas : .glamsterdam ≤ fork
     · obtain ⟨parented, ok, kept, inputs, weights, hash⟩ :=
         processParentExecutionPayload_honest gloas honest (if before : fork < .pq then
-          honest.parentRequests gloas (.inl before)
+          honest.noParentRequests gloas before
         else noParentRequests gloas (Nat.le_of_not_lt before))
       exact ⟨parented, by simp only [gloas, ↓reduceDIte]; exact ok, kept, inputs,
         fun _ => weights, fun _ => hash⟩
@@ -827,7 +754,7 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
           have header := payloadInputs_processBlockHeader headerOk
           have withdrawals := payloadInputs_processWithdrawals withdrawnOk
           obtain ⟨bidded, biddedOk⟩ := processExecutionPayloadBid_honest gloas
-            honest.withRequests fresh
+            honest.toHonestBlockWithRequests fresh
             (withdrawals.slot.trans (header.slot.trans slotP))
             (withdrawals.blockRoots.trans (header.blockRoots.trans rootsP))
             (withdrawals.randaoMixes.trans (header.randaoMixes.trans mixesP))
@@ -1023,7 +950,15 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
     withdraws noParentRequests
   exact ⟨input, computed, proposer, kept⟩
 
-/-- From Heze the steps before the operations pass after a successful parent payload step. -/
+/-- From Heze the steps of a self-built block before its operations pass after any parent payload.
+
+That payload must pass, and so must the withdrawals after it, two assumptions.
+
+The state they reach names the proposer.
+
+It agrees with the state after the parent payload on what the attestations read.
+
+Its mixes are those of that state, but for the mix of the current epoch. -/
 theorem stateBeforeOperations_honestBlockWithRequests
     -- The block body has a lawful encoding and the fork is Heze or later.
     [LawfulSszType (BeaconBlockBody preset fork)] (heze : .hegota ≤ fork)
@@ -1034,7 +969,7 @@ theorem stateBeforeOperations_honestBlockWithRequests
     {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
     -- The engine and the fork bound for the parent payload step.
     {engine : ExecutionEngine preset fork} {gloas : .glamsterdam ≤ fork}
-    -- The proposer builds the payload and supplies the reveal for this fork.
+    -- The block is one that an honest proposer may build at the slot of the state.
     (honest : HonestBlockWithRequests config state key vrfSeed block)
     -- Before PQ the reveal check uses BLS.
     (blsChecked : fork < .pq → checks.verify = Signatures.verify)
@@ -1045,7 +980,7 @@ theorem stateBeforeOperations_honestBlockWithRequests
       (.pq ≤ fork → validator.vrfRoot = computeVrfRoot vrfSeed))
     -- From PQ the slot lies in the VRF tree.
     (inTree : .pq ≤ fork → state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
-    -- The header advances the slot and the body has a root.
+    -- The state holds no block at its slot yet, and the body has a root.
     (fresh : state.latestBlockHeader.slot < state.slot) (sized : SszType.Sized block.body)
     -- The parent payload step succeeds.
     (paid : processParentExecutionPayload config checks state gloas block.body = .ok parented)
@@ -1248,7 +1183,7 @@ theorem stateBeforeOperations_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBo
   obtain ⟨validator, found, clear, root⟩ := owned
   have late : ¬ fork < .pq := Nat.not_lt.mpr pq
   exact stateBeforeOperations_honestBlockWithRequests (Nat.le_trans (by decide) pq)
-    apart honest.withRequests (fun early => absurd early late)
+    apart honest.toHonestBlockWithRequests (fun early => absurd early late)
     ⟨validator, found, clear, fun early => absurd early late, fun _ => root⟩
     (fun _ => inTree) fresh sized paid withdraws
 

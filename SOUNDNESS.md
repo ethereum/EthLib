@@ -8868,8 +8868,8 @@ A block whose bid builds on the other node of the head breaks it; a proposer dis
 Second, from a full parent the block carries the requests of the payload that the store holds.
 Other requests give a state other than the one that the attributes read.
 A proposer discharges it by copying the requests of the envelope that its store holds for the head.
-Both `HonestBlock` and `HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) require a matching request root on a full parent.
-Neither proves equality with the requests in the store.
+`HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`), which `HonestBlock` extends, requires a matching request root on a full parent.
+It does not prove equality with the requests in the store.
 Third, the block hash and the parent block hash of the latest bid differ.
 A latest bid with equal hashes makes `isParentBlockFull` true on the empty parent, so the withdrawal step computes the withdrawals again.
 The bid check of each block rejects a bid with equal hashes, with `bidRepeatsParentHash`.
@@ -10153,10 +10153,11 @@ The committees of the recent epochs are kept, since the payload keeps the activi
 They read the shuffles of the recent epochs and the leanXMSS key at each position.
 The rest is as for `processBlock_honestBlock`: the attestations and the proof of the block pass, and each honest member of each committee holds the timely target flag.
 
-At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`) covers a self-built block with honest attestations after a full parent with execution requests.
+At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`) covers a self-built block with honest attestations after a full or empty parent, and a full parent may carry execution requests.
 `HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) requires the request root committed by a full parent under its fork rules.
 An empty parent still requires empty requests.
 `stateBeforeOperations_honestBlockWithRequests` assumes the parent step succeeds and the withdrawals pass after the header.
+The parent step checks the request root and the empty requests itself, so this assumption already covers both rules.
 The block theorem takes both assumptions and the same churn and balance bounds as the PQ theorem.
 The payment and reward bounds use the budget raised by the sum of the parent deposit amounts.
 
