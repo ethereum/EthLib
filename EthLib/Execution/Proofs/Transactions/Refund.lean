@@ -401,9 +401,7 @@ An empty account has nonce 0, no code and balance 0. -/
 def EmptyAccountsHoldNoStorage (block : BlockState) : Prop :=
   (TransactionState.ofBlock block).EmptyAccountsHoldNoStorage
 
-/-- An address without an account in the state before a block reads 0 at every slot.
-
-This is the storage hypothesis of `chainRun_iff_of_stateRoot`, for a state with no writes. -/
+/-- When no empty account holds storage, an address without an account reads 0 at every slot. -/
 theorem getStorage_eq_zero_of_emptyAccountsHoldNoStorage {state : State}
     -- No empty or absent account of the state holds a word of storage other than 0.
     (empty : EmptyAccountsHoldNoStorage
