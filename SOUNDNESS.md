@@ -12147,6 +12147,8 @@ Each simulated block follows the last block of its chain at the number that it i
 Its parent hash is the hash of the header of that block, and its own hash is the hash of its header, both without the slot when the base block has none.
 A block has a slot exactly when the base block is from Glamsterdam.
 When the view holds the hash of each header, there is one block for each planned block and each gap block before it (`simulateBlocks_links`).
+Replacing any prefix of each gap with explicit empty requests (`explicitGapRequests`, `Proofs/Rpc/SimulateGaps.lean`) keeps the count, schedule and order-check success unchanged.
+Both `simulateBlocks` and `simulate` return the same reply iff `maxBlocks` masks both plans or their order checks agree (`simulateBlocks_explicitGapRequests_iff`, `simulate_explicitGapRequests_iff`).
 Each of them has a slot exactly when the canonical block with the hash of the base block is from Glamsterdam.
 They have consecutive numbers after the base block.
 The first has the hash of the base block as parent hash, and each other the hash of the block before it.
