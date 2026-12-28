@@ -7759,6 +7759,10 @@ A run keeps the committees of an epoch only up to `MIN_SEED_LOOKAHEAD` epochs af
 When the head state is further behind, no theorem shows that its committees still to come are those of the pulled-up state.
 Limitation: the premise then bounds the committees of the head state, and no theorem derives it from Assumption 2 on the committees that attest.
 
+Under slot steps alone, no block writes the start epoch's RANDAO mix.
+So `mixesKept_processSlots` and `committeesKept_processSlots` (`Consensus/Proofs/Transition/RunKept.lean`) keep the committees of every epoch up to `activityFixedEpoch` whose seed position is not written by a reached epoch.
+In particular, this includes one epoch past `MIN_SEED_LOOKAHEAD`.
+
 `TargetCountBounds.of_committees_to_come` also requires the latest slot of a 64-bit millisecond clock plus one epoch to fit in 64 bits.
 The read of the committees still to come needs the slot after the last slot of the epoch.
 The latest slot is at most `(2^64 - 1) / SLOT_DURATION_MS` (`computeSlotAtTimeMs_le`).

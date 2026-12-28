@@ -334,4 +334,95 @@ theorem RunKept.committees_agree {common other : BeaconState preset fork}
   exact ⟨fun slot index inside => (keptTwo slot index inside).trans
     (keptOne slot index inside).symm, countTwo.trans countOne.symm⟩
 
+/-- One slot step never moves the current epoch back, as natural numbers. -/
+private theorem epoch_mono_advanceSlot {s t : BeaconState preset fork}
+    (computed : advanceSlot config checks s = .ok t) :
+    (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat := by
+  rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot computed]
+  exact Nat.div_le_div_right (Nat.le_succ _)
+
+/-- A slot step that stays in its epoch writes no RANDAO mix at all. -/
+private theorem mixes_eq_advanceSlot_of_epoch_eq {s t : BeaconState preset fork}
+    (computed : advanceSlot config checks s = .ok t)
+    (same : getCurrentEpoch t = getCurrentEpoch s) :
+    t.randaoMixes = s.randaoMixes := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  have cachedMixes : run.cached.randaoMixes = s.randaoMixes := by rw [cachedEq]
+  have cachedSlot : run.cached.slot = s.slot := by rw [cachedEq]
+  obtain ⟨boundary, -⟩ | ⟨-, sameState⟩ := processEpochIfLastSlot_cases run.epochedOk
+  · exfalso
+    have epochs := nextSlot_epoch_of_boundary run.next_toNat boundary
+    have sameNat := congrArg UInt64.toNat same
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat,
+      show run.result.slot = run.next from rfl] at sameNat
+    omega
+  · show run.epoched.randaoMixes = s.randaoMixes
+    rw [sameState, cachedMixes]
+
+/-- Slot steps alone write RANDAO mixes only at the epochs after the start that they reach.
+
+Unlike a run with blocks, the start epoch itself is never written. -/
+theorem mixesKept_processSlots {slot : Slot}
+    -- The state `after` follows `state` by advancing slots alone.
+    (computed : processSlots config checks state slot = .ok after)
+    -- The epoch whose RANDAO mix slot is read.
+    (epoch : Epoch)
+    -- No epoch strictly after the start and up to the end shares the mix ring slot of `epoch`.
+    (apart : ∀ written : Epoch, (getCurrentEpoch state).toNat < written.toNat →
+      written.toNat ≤ (getCurrentEpoch after).toNat →
+      written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
+        epoch % preset.EPOCHS_PER_HISTORICAL_VECTOR) :
+    -- The RANDAO mix at `epoch` is unchanged.
+    readCircular after.randaoMixes.elements epoch =
+      readCircular state.randaoMixes.elements epoch := by
+  let R : BeaconState preset fork → BeaconState preset fork → Prop := fun s t =>
+    (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat ∧
+      ∀ e : Epoch, (∀ written : Epoch, (getCurrentEpoch s).toNat < written.toNat →
+        written.toNat ≤ (getCurrentEpoch t).toNat →
+        written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
+          e % preset.EPOCHS_PER_HISTORICAL_VECTOR) →
+        readCircular t.randaoMixes.elements e = readCircular s.randaoMixes.elements e
+  have kept : R state after := relation_of_processSlots R
+    (fun s => ⟨Nat.le_refl _, fun _ _ => rfl⟩)
+    (fun {s m t} one two => ⟨Nat.le_trans one.1 two.1, fun e h =>
+      (two.2 e fun written low high => h written (by omega) high).trans
+        (one.2 e fun written low high => h written low (by omega))⟩)
+    (fun {s t} stepOk => ⟨epoch_mono_advanceSlot stepOk, fun e h => by
+      by_cases step : (getCurrentEpoch s).toNat < (getCurrentEpoch t).toNat
+      · exact mixesKeptBut_advanceSlot stepOk e
+          (Ne.symm (h (getCurrentEpoch t) step (Nat.le_refl _)))
+      · have same : getCurrentEpoch t = getCurrentEpoch s :=
+          UInt64.toNat_inj.mp (by
+            have mono := epoch_mono_advanceSlot stepOk
+            omega)
+        rw [mixes_eq_advanceSlot_of_epoch_eq stepOk same]⟩)
+    computed
+  exact kept.2 epoch apart
+
+/-- Slot steps alone keep the committees of an epoch whose activity is fixed.
+
+No reached epoch after the start may overwrite the seed position in the ring of mixes. -/
+theorem committeesKept_processSlots {slot : Slot} {epoch : Epoch}
+    -- The state `after` follows `state` by advancing slots alone.
+    (computed : processSlots config checks state slot = .ok after)
+    -- The epoch is at most the epoch up to which the activity of `state` is fixed.
+    (fixed : epoch ≤ activityFixedEpoch state)
+    -- No reached epoch after the start overwrites the mix position read by the seed of `epoch`.
+    (apart : ∀ written shifted : Epoch,
+      (getCurrentEpoch state).toNat < written.toNat →
+      written.toNat ≤ (getCurrentEpoch after).toNat →
+      shifted.toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 =
+        epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat →
+      written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
+        shifted % preset.EPOCHS_PER_HISTORICAL_VECTOR) :
+    -- The committees of `epoch` are the same in `state` and `after`.
+    CommitteesKept epoch state after := by
+  have run := runKept_processSlots computed
+  exact CommitteesKept.of_seed
+    (run.active.getActiveValidatorIndicesChecked_eq fixed)
+    (getSeed_eq_of_mix DOMAIN_BEACON_ATTESTER fun shifted shiftedEq =>
+      mixesKept_processSlots computed shifted
+        fun written low high => apart written shifted low high shiftedEq)
+
 end EthLib.Consensus
