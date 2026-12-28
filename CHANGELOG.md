@@ -250,7 +250,7 @@ Not yet released.
   `length_serveColumnsByRoot_eq_iff` (new, same file) shows that the answer reaches the requested count exactly when the node holds every requested pair.
   No existing statement changes.
 
-- In Lean, `serverFlight_accepted_of_start` is new in `Networking/Proofs/Quic/Tls/ServerFlight.lean` ([#????](https://github.com/ethereum/EthLib/pull/????)).
+- In Lean, `serverFlight_accepted_of_start` is new in `Networking/Proofs/Quic/Tls/ServerFlight.lean` ([#7489](https://github.com/ethereum/EthLib/pull/7489)).
   Under the 64 KiB input bound and authenticated-chain hypothesis, it proves that a fresh client accepts EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify.
   It also proves that the server's Finished value passes the client's check.
   It does not cover the client's full step on Finished or the client's return flight; certificate authentication remains a hypothesis.
