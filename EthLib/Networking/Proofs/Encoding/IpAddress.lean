@@ -12,7 +12,7 @@ The compressed text of an IPv6 address reads back as that address, so two addres
 
 Compression replaces the first longest run of zero groups, by RFC 5952 section 4.2.3.
 
-The dotted decimal text of an IPv4 address reads back as that address.
+Text reads as an IPv4 address exactly when it is that address in dotted decimal.
 
 Each number of IPv4 text reads exactly when it is the decimal form of a number up to 255.
 -/
@@ -136,6 +136,25 @@ theorem parseIpv4_ipv4Text (address : Vector UInt8 4) :
   match l, hl with
   | [a, b, c, d], _ =>
     simp [hdigits]
+
+/-- Text reads as an IPv4 address exactly when it is that address in dotted decimal. -/
+theorem parseIpv4_eq_some_iff (cs : List Char) (address : Vector UInt8 4) :
+    parseIpv4 cs = some address ↔ cs = ipv4Text address := by
+  refine ⟨fun h => ?_, fun h => h ▸ parseIpv4_ipv4Text address⟩
+  have octet {s : List Char} {n : Nat} (hs : parseDecOctet s = some n) :
+      s = Nat.toDigits 10 n.toUInt8.toNat := by
+    obtain ⟨hn, rfl⟩ := (parseDecOctet_eq_some_iff _ _).1 hs
+    simp [Nat.mod_eq_of_lt (by omega : n < 256)]
+  unfold parseIpv4 at h
+  split at h
+  · rename_i a b c d hsplit
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨na, ha, nb, hb, nc, hc, nd, hd, rfl⟩ := h
+    rw [← List.intercalate_splitOn (xs := cs) (x := '.'), hsplit, octet ha, octet hb, octet hc,
+      octet hd]
+    rfl
+  · simp at h
 
 /-- Dotted decimal holds only digits and dots. -/
 theorem mem_ipv4Text {address : Vector UInt8 4} {c : Char} (hc : c ∈ ipv4Text address) :
