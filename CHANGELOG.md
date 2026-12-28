@@ -9,8 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at every fork, a new order of the EIP-7702 authorizations that keeps the order of each authority's tuples prepares the same first frame ([#7542](https://github.com/ethereum/EthLib/pull/7542)).
+  `prepareFirstFrame_eq_ok_iff_of_perm` (new, `Execution/Proofs/Transactions/AuthorizationOrder.lean`) proves it with the meter of Glamsterdam, and `prepareFirstFrame_eq_ok_iff_of_perm_of_lt_glamsterdam` (new, same file) up to BPO5 with every meter.
+  Both assume a state that holds every code under its hash, and the code of every account.
+  The only exception is `DelegationCodesCollide` (new, same file): two codes that the list sets, or one and the code that the state holds under its hash, collide under Keccak-256.
+  `not_delegationCodesCollide_of_eq` (new, same file) shows that tuples that all set one code, which the state holds, collide nowhere.
+  `filter_recoverAuthority_swap` (new, same file) shows that two neighbouring tuples of different authorities can swap.
 - In Lean, from Glamsterdam, permuting an EIP-7702 authorization list while preserving per-authority order preserves successful first call frames ([#7542](https://github.com/ethereum/EthLib/pull/7542)).
-  `prepareFirstFrame_eq_ok_iff_of_perm` (new, `Execution/Proofs/Transactions/AuthorizationOrder.lean`) proves this equivalence under Keccak-256 non-collision of delegation codes.
 - In Lean, at the activations of BPO1 and BPO2, the fee history's blob base fee forecast is at least the blob base fee of the next block ([#7541](https://github.com/ethereum/EthLib/pull/7541)).
   `ChainView.Valid.blobGasPrice_le_nextBlobBaseFee_at_bpo` (new, `Execution/Proofs/Rpc/Fees.lean`) proves this on a chain that sets no blob schedule of its own, such as mainnet, Hoodi and Sepolia.
 
