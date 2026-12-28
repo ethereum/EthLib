@@ -4863,9 +4863,10 @@ The theorems state these properties.
   It keeps exactly the IDs that peers do not want whose latest IDONTWANT is younger than the lifetime of the seen cache, with their times, and drops the others (`heartbeat_dontSend`).
 - A heartbeat empties the counts of IHAVEs and asked IDs (`heartbeat_counts`).
   It keeps the count of answers of each message that the cache still holds, and drops the count of the others.
-- Join, leave and publish change no count, since they copy the state with other fields replaced.
+- Join, leave, publish, partial publish and disconnection change no count, since they copy the state with other fields replaced.
 - Between two heartbeats, the router sends a peer at most `maxIHaveMessages` IWANTs, which ask for at most `maxIHaveLength` IDs (`steps_gossip_budget`, `Networking/Proofs/Gossip/Steps.lean`).
-  These are the limits of [gossipsub v1.1, Spam Protection Measures](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures).
+  These follow from the limits of [gossipsub v1.1, Spam Protection Measures](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures).
+  The router reads at most `maxIHaveMessages` IHAVEs of a peer per heartbeat, and each IHAVE asks for IDs with at most one IWANT.
   The second counts the IDs that the router asks for, not the advertised IDs that it processes, as the reading of `MaxIHaveLength` below says.
   An ID asked for twice counts twice.
   The router also answers the peer with a message of each ID at most `gossipRetransmission` times.
@@ -4880,7 +4881,7 @@ The theorems state these properties.
   Once the message has left the message cache, those calls give no answer with a message of that ID, since none of them puts one back.
 - Both bounds of answers need a message cache that holds each message under its own ID.
   The router counts each answer by the ID that it reads in the cache.
-  Any calls with one message ID function keep this, and an empty cache has it (`steps_mcache_id`, same file).
+  Any calls with one message ID function keep this (`steps_mcache_id`, same file), and an empty cache, which holds no message, has it.
 - These bounds count messages and IDs, not bytes.
   They cover neither the RPCs that a peer sends nor the messages that the router forwards to it.
 

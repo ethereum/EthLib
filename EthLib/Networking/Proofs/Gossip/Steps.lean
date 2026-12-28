@@ -511,9 +511,7 @@ It maps a state to a state and an output, for fixed parameters, choices and mess
 
 Unlike the steps above, it keeps what the call sends, and its time is the time of the call.
 
-The other arguments are free, and so is the selection of peers, lawful or not.
-
-A disconnection takes no time, so any time fits it. -/
+The other arguments are free, and so is the selection of peers, lawful or not. -/
 inductive IntervalStep (p : GossipsubParameters) (c : ClientChoices)
     (msgId : Message → MessageId) :
     Nat → (RouterState → RouterState × RouterOutput) → Prop where
@@ -536,7 +534,7 @@ inductive IntervalStep (p : GossipsubParameters) (c : ClientChoices)
       (group : ByteArray) (parts : PeerId → Option ByteArray × Option ByteArray) :
       IntervalStep p c msgId now
         (EthLib.Networking.Gossip.publishPartial p c sel standing now topic group parts)
-  /-- A disconnection of a peer. -/
+  /-- A disconnection of a peer; it takes no time, so any time fits it. -/
   | disconnect (now : Nat) (peer : PeerId) :
       IntervalStep p c msgId now (EthLib.Networking.Gossip.disconnect peer)
 
