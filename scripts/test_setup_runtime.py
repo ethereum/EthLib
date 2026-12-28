@@ -194,6 +194,8 @@ class SetupRuntimeTests(unittest.TestCase):
             os.environ.pop("ETHLIB_SKIP_LAKE", None)
             with self.assertRaisesRegex(LakeCallError, "^true$"):
                 build.run()
+            # Only the call of Lake sees the setting, not the rest of the build.
+            self.assertEqual(os.environ["LAKE_RESTORE_ARTIFACTS"], "false")
 
     def test_skip_lake_env_controls_lake_invocation(self) -> None:
         should_run = self.namespace["_should_run_lake"]
