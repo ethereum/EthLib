@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, canonical Beacon API slot lookups between a block and its parent return `none` on every skipped slot (`Consensus/Proofs/BeaconApi/Identifiers.lean`) ([#7486](https://github.com/ethereum/EthLib/pull/7486)).
+  `resolveBlockId_slot_of_parent` (new) and `resolveStateId_slot_of_parent` (new) prove the exact block and state resolutions across one parent-to-child step.
 - In Lean, an RPC that publishes one gossip message within the compressed cap decodes back to itself when its topic has at most 1011 bytes ([#7487](https://github.com/ethereum/EthLib/pull/7487)).
   `decodeRpc_encode_publish_of_le_maxCompressedLen` (new, `Networking/Proofs/Gossip/Rpc.lean`) needs a payload cap of at most `2^27` bytes, which mainnet's 10 MiB meets.
   `decodeRpc_encode_publish_tooLong_of_maxCompressedLen` (new) shows the bound is tight.

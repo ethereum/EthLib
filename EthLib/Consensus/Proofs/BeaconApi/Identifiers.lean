@@ -173,6 +173,67 @@ theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot 
           exact ⟨head, node, block, rfl, ha, resolved, resolved ▸ hb, hs⟩
         · simp [hh, ha, hb, hs, Except.toOption] at resolved
 
+/-- Between a canonical block and its parent, intervening slots resolve to `none`. -/
+theorem resolveBlockId_slot_of_parent {config : Config} {store : Store preset fork}
+    {head child : ForkChoiceNode} {block parent : BeaconBlock preset fork} {slot : Slot}
+    -- The fork choice selects `head`.
+    (headOk : store.getHead config = .ok head)
+    -- The canonical chain of `head` has `child` at the slot of `block`.
+    (childOnChain : store.getAncestor { root := head.root } block.slot = .ok child)
+    -- The store holds `block` at `child.root`.
+    (childHeld : store.blocks[child.root]? = some block)
+    -- The store holds `parent` at the parent root of `block`.
+    (parentHeld : store.blocks[block.parentRoot]? = some parent)
+    -- The parent precedes `block`.
+    (earlier : parent.slot < block.slot)
+    -- The queried slot lies between `parent` and `block`.
+    (afterParent : parent.slot ≤ slot) (beforeChild : slot ≤ block.slot) :
+    -- The slot resolves to `child.root`, `block.parentRoot`, or `none` for skipped slots.
+    resolveBlockId config store (.slot slot) =
+      if slot = block.slot then some child.root
+      else if slot = parent.slot then some block.parentRoot else none := by
+  simp only [resolveBlockId, headRoot, headOk, Except.toOption, Option.map_some,
+    Option.bind_some, blockAtSlot]
+  rw [Store.getAncestor_trans beforeChild childOnChain]
+  by_cases childSlot : slot = block.slot
+  · have self := Store.getAncestor_of_le (store := store) childHeld (childSlot ▸ beforeChild)
+    subst slot
+    simp [self, childHeld]
+  · have above : ¬ block.slot ≤ slot :=
+      fun h => childSlot (UInt64.le_antisymm beforeChild h)
+    rw [Store.getAncestor_step childHeld above parentHeld earlier,
+      Store.getAncestor_of_le parentHeld afterParent]
+    by_cases atParent : slot = parent.slot
+    · subst slot
+      simp [childSlot, parentHeld]
+    · simp [childSlot, atParent, Ne.symm atParent, parentHeld]
+
+/-- Between a canonical block and its parent, intervening slots name no state. -/
+theorem resolveStateId_slot_of_parent {config : Config} {store : Store preset fork}
+    {head child : ForkChoiceNode} {block parent : BeaconBlock preset fork} {slot : Slot}
+    -- The fork choice selects `head`.
+    (headOk : store.getHead config = .ok head)
+    -- The canonical chain of `head` has `child` at the slot of `block`.
+    (childOnChain : store.getAncestor { root := head.root } block.slot = .ok child)
+    -- The store holds `block` at `child.root`.
+    (childHeld : store.blocks[child.root]? = some block)
+    -- The store holds `parent` at the parent root of `block`.
+    (parentHeld : store.blocks[block.parentRoot]? = some parent)
+    -- The parent precedes `block`.
+    (earlier : parent.slot < block.slot)
+    -- The queried slot lies between `parent` and `block`.
+    (afterParent : parent.slot ≤ slot) (beforeChild : slot ≤ block.slot) :
+    -- The slot resolves to the state after `child`, after `parent`, or `none` if skipped.
+    resolveStateId config store (.slot slot) =
+      if slot = block.slot then stateAfterBlock store child.root
+      else if slot = parent.slot then stateAfterBlock store block.parentRoot else none := by
+  simp only [resolveStateId,
+    resolveBlockId_slot_of_parent headOk childOnChain childHeld parentHeld earlier afterParent
+      beforeChild]
+  split
+  · rfl
+  · split <;> rfl
+
 /-- A state that an identifier names is one that the store keeps, under the root of its block. -/
 theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fork}
     {stateId : StateId} {root : Root} {state : BeaconState preset fork}
