@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, iterated gossipsub counter decay has a closed form ([#7585](https://github.com/ethereum/EthLib/pull/7585)).
+  `decayCounter_iterate_succ` (new, `Networking/Proofs/Gossip/Score.lean`) shows that `n + 1` decays of a nonnegative counter equal one decay by the factor to the power `n + 1`, for a factor in `[0, 1]`.
+  `decayCounter_iterate_eq_zero_iff` (new, same file) shows that, for such a factor and a positive threshold, `n + 1` decays of any counter give zero exactly when `value * factor ^ (n + 1) < decayToZero`.
+  `TopicScoreParams.decay_iterate` (new, same file) shows that iterated topic decay keeps the graft time and decays each of the four counters independently.
+
 - In Lean, some RPC log filter selects exactly the logs that some filter of a nonempty list selects, exactly when a selected log stays selected after its topics past any cut become those of another selected log ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
   `Filter.exists_selects_eq_any_iff` (new, `Execution/Proofs/Rpc/Filter.lean`) states it; selection does not read the blocks, so they play no part.
 

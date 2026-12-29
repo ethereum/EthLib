@@ -5395,6 +5395,9 @@ The theorems in `Networking/Proofs/Gossip/Score.lean` state these properties.
 - More mesh deliveries never raise `P₃` (`p3_antitone`), and `P₁` does not decrease with time (`p1_mono`).
 - A decay keeps a counter between zero and its value, for a factor between zero and one (`decayCounter_le`).
 - Repeated decays reach zero, for a factor below one and a positive zero threshold (`decayCounter_iterate_eq_zero`).
+- For a factor between zero and one, `n + 1` decays of a nonnegative counter equal one decay by the factor to the power `n + 1` (`decayCounter_iterate_succ`).
+  With a positive threshold, `n + 1` decays of any counter give zero exactly when the untruncated product falls below it (`decayCounter_iterate_eq_zero_iff`).
+- Iterating topic decay keeps the graft time and decays each of the four counters independently (`TopicScoreParams.decay_iterate`).
 - The score moves with each counter in the direction of the sign of its weight, for nonnegative topic weights.
   More first deliveries or mesh deliveries never lower it (`score_mono_firstMessageDeliveries`, `score_mono_meshMessageDeliveries`).
   A larger mesh failure penalty, more invalid messages, more peers on the IP address or a larger behaviour penalty never raise it (`score_antitone_meshFailurePenalty`, `score_antitone_invalidMessageDeliveries`, `score_antitone_ipColocated`, `score_antitone_behaviourPenalty`).

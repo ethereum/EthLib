@@ -149,25 +149,55 @@ theorem decayCounter_le {factor decayToZero value : Rat} (h0 : 0 ≤ factor) (h1
   · exact ⟨le_refl _, hv⟩
   · exact ⟨mul_nonneg hv h0, mul_le_of_le_one_right hv h1⟩
 
+/-- Repeated decays equal one decay by the power of the factor, for a nonnegative counter. -/
+theorem decayCounter_iterate_succ {factor decayToZero value : Rat}
+    -- The decay factor lies in `[0, 1]`.
+    (h0 : 0 ≤ factor) (h1 : factor ≤ 1)
+    -- The starting counter is nonnegative.
+    (hv : 0 ≤ value) (n : Nat) :
+    (decayCounter factor decayToZero)^[n + 1] value =
+      decayCounter (factor ^ (n + 1)) decayToZero value := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', ih]
+    unfold decayCounter
+    dsimp only
+    -- The untruncated products never grow, so an earlier truncation implies the last one.
+    have hle : value * factor ^ (n + 1 + 1) ≤ value * factor ^ (n + 1) :=
+      mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one h0 h1 (Nat.le_succ _)) hv
+    by_cases hp : value * factor ^ (n + 1) < decayToZero
+    · simp [hp, lt_of_le_of_lt hle hp]
+    · rw [ite_eq_right hp, mul_assoc, ← pow_succ]
+
+/-- Repeated decays reach zero exactly when the untruncated product falls below the threshold. -/
+theorem decayCounter_iterate_eq_zero_iff {factor decayToZero value : Rat}
+    -- The decay factor lies in `[0, 1]`.
+    (h0 : 0 ≤ factor) (h1 : factor ≤ 1)
+    -- The zero threshold is positive.
+    (hz : 0 < decayToZero) (n : Nat) :
+    (decayCounter factor decayToZero)^[n + 1] value = 0 ↔
+      value * factor ^ (n + 1) < decayToZero := by
+  rcases lt_or_ge value 0 with hv | hv
+  · -- A negative counter is zero after one decay and stays zero, below the threshold.
+    have hneg : value * factor ^ (n + 1) < decayToZero :=
+      lt_of_le_of_lt (mul_nonpos_of_nonpos_of_nonneg hv.le (pow_nonneg h0 _)) hz
+    simp only [hneg, iff_true]
+    rw [Function.iterate_succ_apply,
+      decayCounter_eq_zero (lt_of_le_of_lt (mul_nonpos_of_nonpos_of_nonneg hv.le h0) hz)]
+    exact Function.iterate_fixed (by simp [decayCounter, hz]) n
+  rw [decayCounter_iterate_succ h0 h1 hv]
+  unfold decayCounter
+  dsimp only
+  by_cases hp : value * factor ^ (n + 1) < decayToZero
+  · simp [hp]
+  · simp only [hp, ↓reduceIte, iff_false]
+    exact fun e => hp (e ▸ hz)
+
 /-- Repeated decays reach zero, for a factor below one and a positive zero threshold. -/
 theorem decayCounter_iterate_eq_zero {factor decayToZero : Rat} (h0 : 0 ≤ factor)
     (h1 : factor < 1) (hz : 0 < decayToZero) (value : Rat) :
     ∃ n, (decayCounter factor decayToZero)^[n] value = 0 := by
-  -- Each step gives zero, or the value times a power of the factor.
-  have step : ∀ k, (decayCounter factor decayToZero)^[k] value = 0 ∨
-      (decayCounter factor decayToZero)^[k] value = value * factor ^ k := by
-    intro k
-    induction k with
-    | zero => exact Or.inr (by simp)
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      rcases ih with e | e <;> rw [e] <;> unfold decayCounter <;> dsimp only
-      · left
-        simp [zero_mul, hz]
-      · split
-        · exact Or.inl rfl
-        · right
-          rw [pow_succ, mul_assoc]
   -- Some power of the factor brings the value under the threshold.
   obtain ⟨m, hm⟩ : ∃ m, value * factor ^ (m + 1) < decayToZero := by
     rcases le_or_gt value 0 with hv | hv
@@ -179,12 +209,30 @@ theorem decayCounter_iterate_eq_zero {factor decayToZero : Rat} (h0 : 0 ≤ fact
       calc value * factor ^ (m + 1) ≤ value * factor ^ m := mul_le_mul_of_nonneg_left hle hv.le
         _ < value * (decayToZero / value) := mul_lt_mul_of_pos_left hm hv
         _ = decayToZero := by field_simp
-  refine ⟨m + 1, ?_⟩
-  rw [Function.iterate_succ_apply']
-  rcases step m with e | e <;> rw [e] <;> apply decayCounter_eq_zero
-  · simpa using hz
-  · rw [mul_assoc, ← pow_succ]
-    exact hm
+  exact ⟨m + 1, (decayCounter_iterate_eq_zero_iff h0 h1.le hz m).mpr hm⟩
+
+/-- Iterating topic decay keeps the graft time and decays each counter independently. -/
+theorem TopicScoreParams.decay_iterate (tp : TopicScoreParams) (decayToZero : Rat)
+    (tc : TopicCounters) (n : Nat) :
+    -- After `n` decays, the topic counters are these.
+    (tp.decay decayToZero)^[n] tc = {
+      -- The graft time is unchanged.
+      graftedAt := tc.graftedAt
+      -- Each of the four topic counters decays with its own factor.
+      firstMessageDeliveries :=
+        (decayCounter tp.firstMessageDeliveriesDecay decayToZero)^[n] tc.firstMessageDeliveries
+      meshMessageDeliveries :=
+        (decayCounter tp.meshMessageDeliveriesDecay decayToZero)^[n] tc.meshMessageDeliveries
+      meshFailurePenalty :=
+        (decayCounter tp.meshFailurePenaltyDecay decayToZero)^[n] tc.meshFailurePenalty
+      invalidMessageDeliveries :=
+        (decayCounter tp.invalidMessageDeliveriesDecay decayToZero)^[n] tc.invalidMessageDeliveries
+    } := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', ih]
+    simp [TopicScoreParams.decay, Function.iterate_succ_apply']
 
 /-- The score is at most another when every configured topic weighs at most as much there.
 
