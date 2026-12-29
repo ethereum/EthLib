@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, repeated Fusaka (EIP-7918) blob excess updates under constant load and parent base fee follow two linear regimes around the reserve threshold ([#7571](https://github.com/ethereum/EthLib/pull/7571)).
+  `excessBlobGasTrajectory`, `excessBlobGasTrajectory_eq_of_belowReserve`, `excessBlobGasTrajectory_add_eq_of_not_belowReserve`, `excessBlobGasTrajectory_eq_of_not_belowReserve`, `exists_crossing_excessBlobGasTrajectory` and `exists_belowReserve_excessBlobGasTrajectory` (new, `Execution/Proofs/Fees/BlobExcessTrajectory.lean`) prove linear growth below the reserve threshold, linear drift above it, a finite crossing time with a bounded post-crossing band, and finite-time drain from above under sub-target load.
+  No existing statement changes.
+
 - In Lean, the net issuance of a mainnet run in Electra and Fulu grows at most as the square root of a stake cap, plus a slashing allowance ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
   `netIssuance_le_of_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) bounds it per epoch, while the effective stake stays within a percentage of the active stake.
   Net issuance is the rise of the balances and the pending deposits, with the payload withdrawals added back and the deposits taken off.

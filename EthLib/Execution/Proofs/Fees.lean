@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Fees.BaseFee
 public import EthLib.Execution.Proofs.Fees.BlobBaseFee
 public import EthLib.Execution.Proofs.Fees.BlobBaseFeeBound
+public import EthLib.Execution.Proofs.Fees.BlobExcessTrajectory
 public import EthLib.Execution.Proofs.Fees.GasLimit
 
 /-!
