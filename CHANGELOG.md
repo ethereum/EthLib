@@ -13,6 +13,7 @@ Not yet released.
   This holds when each hash has a nonzero first byte, as the KZG version byte of a valid blob transaction is.
   `blobHash_eq_zero_iff` (new, `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`) states it, so a contract can count the blobs from the zero word.
   No existing public statement changes.
+
 - In Lean, a validator already slashed when a Gloas run starts proposes only at the slots that the initial proposer lookahead gives it ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
   `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.
   `Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block at any of those assigned slots.
