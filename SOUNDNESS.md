@@ -16019,7 +16019,8 @@ Apply the bound to the run before the release step.
 Let `j` be the entry's position in the batch that the step appends, counting from zero.
 The position `i` before withdrawals is the queue length before the step plus `j`, at most `H + j`.
 So, when `c` is positive, `1 + (H + j) / c` blocks on full parents suffice, with division rounded down and the release step itself counted if it builds on a full parent.
-Given more than `i` places in such blocks from the release step on, `Run.chargedWithdrawal_of_release` (same file) locates the charge at offset `i % c` in the next one after `i / c` such blocks, and gives its withdrawal index.
+`Run.chargedWithdrawal_of_release` (same file) needs more than `i` places in such blocks from the release step on.
+It locates the charge at offset `i % c` in the next such block after `i / c` of them, and gives its withdrawal index.
 On mainnet, `c` is 15 and `SLOTS_PER_EPOCH` is 32.
 They come from the [Gloas builder withdrawals](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-get_builder_withdrawals) with [16 withdrawals per payload](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/capella/beacon-chain.md#execution), and from the [epoch release of payments](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-process_builder_pending_payments) with [32 slots per epoch](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#time-parameters).
 For example, if an epoch boundary adds 32 entries to an empty queue on mainnet, the last one has position 31.
