@@ -41,6 +41,13 @@ theorem mem_receivedAttestations {view : Set (Message preset fork)}
     a ∈ receivedAttestations view xs ↔ a ∈ xs ∧ .attestation a ∈ view := by
   simp [receivedAttestations]
 
+/-- A list whose messages all reached the validator is received whole. -/
+theorem receivedAttestations_eq_self {view : Set (Message preset fork)}
+    {xs : List (Attestation preset fork)} (delivered : ∀ a ∈ xs, .attestation a ∈ view) :
+    receivedAttestations view xs = xs := by
+  classical
+  exact List.filter_eq_self.mpr fun a member => decide_eq_true (delivered a member)
+
 /-- Before Electra take the first received aggregate, and from Electra try to join the group. -/
 noncomputable def proposalAttestation (view : Set (Message preset fork))
     (group : List (Attestation preset fork)) : Option (Attestation preset fork) :=
@@ -221,6 +228,51 @@ theorem CoversPool.distinctData_le_size {body : Attestations preset fork}
     exact List.mem_map.mpr ⟨entry, Array.mem_toList_iff.mpr listed, same⟩
   simpa using (List.nodup_dedup _).length_le_of_subset subset
 
+/-- In a minimum cover every entry joins a whole group of distinct committees. -/
+theorem CoversPool.join_of_mem {body : Attestations preset fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The list covers the pool.
+    (covers : CoversPool state view pool body)
+    -- Its size is the number of distinct data values.
+    (minimum : body.data.size = (pool.map (·.data)).dedup.length)
+    -- Take any entry of this list.
+    {entry : Attestation preset fork} (member : entry ∈ body.data) :
+    -- Some aggregate of the pool has the entry's data.
+    entry.data ∈ pool.map (·.data) ∧
+      -- The committees of the group differ.
+      ((voteGroup pool entry.data).flatMap fun a =>
+        getCommitteeIndices (a.committeeBits electra)).Nodup ∧
+      -- The proposer joined the entire group into this entry.
+      computeOnChainAggregate electra (voteGroup pool entry.data) = .ok (some entry) := by
+  classical
+  -- If no data value needs this entry, fewer entries than data values would cover every value.
+  let rest := body.data.toList.filter fun a => decide (a ≠ entry)
+  have shorter : rest.length < body.data.toList.length :=
+    List.length_filter_lt_length_iff_exists.mpr ⟨entry, Array.mem_toList_iff.mpr member, by simp⟩
+  by_contra missing
+  have subset : (pool.map (·.data)).dedup ⊆ rest.map (·.data) := by
+    intro data listed
+    obtain ⟨a, inside, rfl⟩ := List.mem_map.mp (List.mem_dedup.mp listed)
+    obtain ⟨other, present, same, _, joins, result, -⟩ := covers a inside
+    refine List.mem_map.mpr ⟨other, List.mem_filter.mpr
+      ⟨Array.mem_toList_iff.mpr present, decide_eq_true ?_⟩, same⟩
+    intro equal
+    subst other
+    -- Coverage entails delivery of every member of the group.
+    have received : receivedAttestations view (voteGroup pool a.data) = voteGroup pool a.data :=
+      receivedAttestations_eq_self fun b h => by
+        obtain ⟨_, _, _, delivered, -⟩ := covers b (List.mem_filter.mp h).1
+        exact (mem_receivedAttestations.mp delivered).2
+    simp only [JoinsVotes, dite_eq_left electra, received] at joins
+    rw [proposalAttestation_eq_some_iff electra, received] at result
+    apply missing
+    rw [same]
+    exact ⟨List.mem_map_of_mem inside, joins.2.2, result⟩
+  have bound := (List.nodup_dedup _).length_le_of_subset subset
+  rw [List.length_map, ← minimum, ← Array.length_toList] at bound
+  exact Nat.not_le_of_lt shorter bound
+
 /-- From Electra a joinable pool with room uses one entry per distinct vote. -/
 theorem JoinablePool.exists_coversPool
     -- Every aggregate in the pool reached the proposer.
@@ -251,10 +303,8 @@ theorem JoinablePool.exists_coversPool
     have same : ∀ a ∈ group, a.data = network.data :=
       fun _ h => of_decide_eq_true (List.mem_filter.mp h).2
     -- Delivery leaves every member of the group in the join.
-    have received : receivedAttestations view group = group := by
-      classical
-      apply List.filter_eq_self.mpr
-      exact fun a h => decide_eq_true (delivered a (List.mem_filter.mp h).1)
+    have received : receivedAttestations view group = group :=
+      receivedAttestations_eq_self fun a h => delivered a (List.mem_filter.mp h).1
     obtain ⟨entry, joined⟩ := ready.join member
     have result : proposalAttestation view group = some entry := by
       rw [proposalAttestation_eq_some_iff electra, received]

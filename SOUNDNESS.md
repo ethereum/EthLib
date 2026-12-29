@@ -7348,6 +7348,10 @@ The limit is 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consens
 This proves that a list exists under the stated conditions.
 It does not show that the aggregates arrive, that a proposer chooses the list or that a block containing it passes validation.
 
+`CoversPool.join_of_mem` (same file) shows why minimum size matters.
+Coverage alone permits unrelated entries.
+In a minimum cover every entry is the successful join of the whole group for its data.
+
 The latest header at the start of the run must predate the proposal slot.
 A state in the run must record that slot in its latest header.
 A block processed there must name the same proposer and have been sent in the execution.
@@ -9101,6 +9105,26 @@ The condition on the aggregate takes the place of the condition of `fastAggregat
 The Python suite checks the new state root against the state root of each valid sanity block case that the repository holds, at six forks from Phase 0 to Gloas.
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
+
+`Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (`Consensus/Proofs/VoteInclusion.lean`) applies `Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` to a whole attestation list from Electra.
+The block's attestation list must be a minimum cover of the attestations inside the signed aggregates.
+`JoinablePool.exists_coversPool` (`Consensus/Proofs/VotePacking.lean`) supplies such a list when the aggregates arrive, each group can be joined, and the distinct data values are at most 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)).
+The list type holds at most that many entries, so with more distinct data values the premises fail and the theorem says nothing.
+A minimum cover joins each group whole, so each group names distinct committees.
+With two inputs for one committee and data value the premises fail, so the theorem covers only the aggregates the caller keeps.
+Entries that a proposer builds from anything other than accepted aggregates are outside the theorem.
+The result assumes the steps up to the operations and both sets of slashings succeed.
+`Store.VoteInclusionConditions` (same file) collects the conditions for each vote at the state after slashings.
+They are the source, timing and mix bounds, a recent target, and the voted block in the proposer's store.
+They also ask for a target checkpoint on the chain of the including block's parent, and from Gloas the anchor conditions for a vote with a nonzero index.
+The attestation step accepts a vote for a target off that chain, but this condition excludes it, so such a block is outside the theorem.
+The state must have a proposer in its registry, participation lists of the right size and room for the pending payments from Gloas.
+The budget must leave room for a proposer reward per entry and the reward bound for all validators.
+
+Under these conditions the attestation steps succeed in the order of the body, or a gossip store for an input and the proposer's store hold different blocks at one root.
+Take an input whose target root matches the state after slashings.
+After the last step, each of its voters has the timely target flag in the participation list of its target epoch.
+The theorem says nothing of the source and head flags, and leaves the proposer's choice, the rest of block validation and finality open.
 
 The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
 That function reads the parent of the head block before any test, at every fork, and so does `Store.getProposerHead`.
