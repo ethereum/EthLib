@@ -1,20 +1,20 @@
 module
 
 public import EthLib.Consensus.ForkChoice.FastConfirmation
-public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.ReqResp.Serving
 import Mathlib.Data.List.TakeWhile
 
 /-!
 # Proofs: the ancestor chain of a reachable fork-choice store
 
-In a reachable store, every known block connects back to the anchor block by parent links.
+Even after invalid payload removals, each known block connects to the anchor by parent links.
 
 Along that chain the slots increase.
 
 The anchor block must not be after the anchor state.
 
-A block range answer through the start of the finalized epoch agrees with the finalized chain.
+Without removals, range answers agree through the start of the finalized epoch.
 -/
 
 @[expose] public section
@@ -32,12 +32,14 @@ With the anchor in front, each block of the walk names the one before as parent,
 
 The same chain precedes any roots that the walk has already gathered. -/
 private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
-    -- The store is reachable from the anchor state and anchor block.
-    (reachable : Reachable config anchorState anchorBlock store)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The anchor block slot does not exceed the anchor state slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor block hashes to `anchorRoot`.
-    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
+    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
+    -- A known block guarantees that the anchor block survived.
+    (kept : store.blocks[anchorRoot]? = some anchorBlock) :
     -- Every known block other than the anchor, at a slot up to `n`, has a walk to the anchor.
     ∀ (n : Nat) (root : Root) (block : BeaconBlock preset fork),
       block.slot.toNat ≤ n → root ≠ anchorRoot → store.blocks[root]? = some block →
@@ -59,29 +61,32 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
         ResponseBlock.parentsLinked (anchorEntry :: above) = true ∧
         -- From the anchor up, the slots increase.
         ResponseBlock.slotsAscending (anchorEntry :: above) = true := by
-  obtain ⟨keptRoot, keptHashed, kept⟩ := reachable.anchor_known
-  rw [anchorRooted, Except.ok.injEq] at keptHashed
-  subst keptHashed
+  have rooted {r : Root} {b : BeaconBlock preset fork} (found : store.blocks[r]? = some b) :
+      SszType.hashTreeRoot b = .ok r :=
+    (reachable.exists_blockState found).choose_spec.2.1
   -- Each known block at a root other than the anchor's is not the anchor block.
   have notAnchor : ∀ {r : Root} {b : BeaconBlock preset fork}, store.blocks[r]? = some b →
       r ≠ anchorRoot → b ≠ anchorBlock := fun found ne same =>
-    ne (Except.ok.inj ((reachable.root found).symm.trans (same ▸ anchorRooted)))
+    ne (Except.ok.inj ((rooted found).symm.trans (same ▸ anchorRooted)))
   -- So it has a known parent below it.
   have parentBelow : ∀ {r : Root} {b : BeaconBlock preset fork}, store.blocks[r]? = some b →
       r ≠ anchorRoot → ∃ p, store.blocks[b.parentRoot]? = some p ∧ p.slot < b.slot :=
-    fun found ne => reachable.parent_of_ne_anchor anchorSlot found (notAnchor found ne)
+    fun found ne => by
+      obtain ⟨parent, held, lower, -⟩ :=
+        reachable.parent_of_ne_anchor anchorSlot found (notAnchor found ne)
+      exact ⟨parent, held, lower⟩
   -- And it sits above the anchor slot.
   have higher : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
       r ≠ anchorRoot → anchorBlock.slot < b.slot := fun _ _ found ne => by
     obtain ⟨_, pFound, lower⟩ := parentBelow found ne
-    exact UInt64.lt_of_le_of_lt (reachable.anchorSlot_le anchorSlot pFound) lower
+    exact UInt64.lt_of_le_of_lt (reachable.anchor_of_known anchorSlot pFound).1 lower
   -- Each known block hashes to its own key in the store.
   have elem : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
       ∃ value : BeaconBlock preset fork, store.block r = .ok value ∧
         SszType.hashTreeRoot value = .ok r ∧ b.slot = value.slot ∧
         b.parentRoot = value.parentRoot := by
     intro r b found
-    exact ⟨b, block_ok_iff.mpr found, reachable.root found, rfl, rfl⟩
+    exact ⟨b, block_ok_iff.mpr found, rooted found, rfl, rfl⟩
   have terminal : store.block anchorRoot = .ok anchorBlock := block_ok_iff.mpr kept
   intro n
   induction n with
@@ -137,6 +142,63 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
         rw [shape] at asc
         exact isChain_append_pair asc (by simpa using lt)
 
+/-- After removals the walk from each known block to the anchor succeeds.
+
+From the anchor up, each block names the previous block as parent and has a later slot.
+
+The starting block can be on any branch. -/
+theorem _root_.EthLib.Consensus.Store.ReachableWithInvalidPayloads.getAncestorRoots_chain
+    {store : Store preset fork} {anchorRoot root : Root}
+    {block : BeaconBlock preset fork}
+    -- The anchor block slot does not exceed the anchor state slot.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The anchor block hashes to `anchorRoot`.
+    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
+    -- The store knows the block at `root`.
+    (found : store.blocks[root]? = some block) :
+    -- The walk lists the roots of the blocks `above`, oldest first.
+    ∃ above : List ResponseBlock,
+      store.getAncestorRoots root anchorRoot = .ok (above.map ResponseBlock.root) ∧
+      -- Each of them reads a known block that hashes to its root, with its slot and parent root.
+      (∀ b ∈ above, ∃ value : BeaconBlock preset fork, store.block b.root = .ok value ∧
+        SszType.hashTreeRoot value = .ok b.root ∧ b.slot = value.slot ∧
+        b.parentRoot = value.parentRoot) ∧
+      -- From the anchor block up, each block names the one before it as parent.
+      ResponseBlock.parentsLinked
+        ({ slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot } ::
+          above) = true ∧
+      -- From the anchor block up, the slots increase.
+      ResponseBlock.slotsAscending
+        ({ slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot } ::
+          above) = true ∧
+      -- The chain ends at the block.
+      ({ slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot } ::
+          above).getLast? =
+        some { slot := block.slot, parentRoot := block.parentRoot, root := root } := by
+  obtain ⟨-, anchorRootOf, anchorHashed, anchorFound⟩ := reachable.anchor_of_known anchorSlot found
+  rw [anchorRooted, Except.ok.injEq] at anchorHashed
+  subst anchorHashed
+  by_cases atAnchor : root = anchorRoot
+  · -- The block is the anchor block, so the walk lists no root.
+    subst atAnchor
+    have kept : store.blocks[root]? = some block := found
+    refine ⟨[], ?_, by simp, by simp [ResponseBlock.parentsLinked],
+      by simp [ResponseBlock.slotsAscending], ?_⟩
+    · rw [Store.getAncestorRoots]
+      generalize hb : store.blocks[root]? = o
+      rw [kept] at hb
+      subst hb
+      simp [block_ok_iff.mpr kept, bind, Except.bind, pure, Except.pure]
+    · rw [anchorFound, Option.some.injEq] at kept
+      subst kept
+      rfl
+  · obtain ⟨above, walked, elems, ⟨init, shape⟩, lk, asc⟩ :=
+      walkToAnchor reachable anchorSlot anchorRooted anchorFound _ root block (Nat.le_refl _)
+        atAnchor found
+    exact ⟨above, by simpa using walked [], elems, lk, asc, by rw [shape]; simp⟩
+
 /-- In a reachable store, the walk from each known block back to the anchor block succeeds.
 
 With the anchor in front, it lists a chain: each block names the one before as parent.
@@ -173,28 +235,9 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
       -- The chain ends at the block.
       ({ slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot } ::
           above).getLast? =
-        some { slot := block.slot, parentRoot := block.parentRoot, root := root } := by
-  by_cases atAnchor : root = anchorRoot
-  · -- The block is the anchor block, so the walk lists no root.
-    subst atAnchor
-    have kept : store.blocks[root]? = some block := found
-    refine ⟨[], ?_, by simp, by simp [ResponseBlock.parentsLinked],
-      by simp [ResponseBlock.slotsAscending], ?_⟩
-    · rw [Store.getAncestorRoots]
-      generalize hb : store.blocks[root]? = o
-      rw [kept] at hb
-      subst hb
-      simp [block_ok_iff.mpr kept, bind, Except.bind, pure, Except.pure]
-    · obtain ⟨anchorRootOf, anchorHashed, anchorFound⟩ := reachable.anchor_known
-      rw [anchorRooted, Except.ok.injEq] at anchorHashed
-      subst anchorHashed
-      rw [anchorFound, Option.some.injEq] at kept
-      subst kept
-      rfl
-  · obtain ⟨above, walked, elems, ⟨init, shape⟩, lk, asc⟩ :=
-      walkToAnchor reachable anchorSlot anchorRooted _ root block (Nat.le_refl _)
-        atAnchor found
-    exact ⟨above, by simpa using walked [], elems, lk, asc, by rw [shape]; simp⟩
+        some { slot := block.slot, parentRoot := block.parentRoot, root := root } :=
+  reachable.reachableWithInvalidPayloads.getAncestorRoots_chain
+    anchorSlot anchorRooted found
 
 /-- The walk to the anchor adds the blocks above a slot after the walk from its ancestor. -/
 private theorem getAncestorRoots_eq_append_of_getAncestor
@@ -245,8 +288,8 @@ private theorem getAncestorRoots_eq_append_of_getAncestor
           simpa [block_ok_iff.mpr known, bind, Except.bind, pure, Except.pure] using earlier.symm
         simp [stop, ← List.append_assoc, empty]
       · -- Carry the child root along the same parent walk.
-        obtain ⟨_, append, -⟩ := walkToAnchor reachable anchorSlot anchorRooted _
-          block.parentRoot parent (Nat.le_refl _) stop parentFound
+        obtain ⟨_, append, -⟩ := walkToAnchor reachable.reachableWithInvalidPayloads
+          anchorSlot anchorRooted known _ block.parentRoot parent (Nat.le_refl _) stop parentFound
         have same := Except.ok.inj ((append []).symm.trans earlier)
         rw [List.append_nil] at same
         rw [ite_eq_right stop]

@@ -620,6 +620,13 @@ Not yet released.
   It needs a viable full node and a store without the payload timeliness votes of the block; stores that the handlers build always hold them.
   `payloadAttestationDataResponse_internal_iff` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`) shows that the payload attestation data response gives code 500 exactly when the fork is Gloas or later and the head fails.
 
+- In Lean, from Fulu, a caller can build the list of blocks for serving columns by range after invalid payload removals.
+  `Store.ReachableWithInvalidPayloads.getAncestorRoots_columnBlocks` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) lists the blocks with blobs above the anchor on the chain of a known node, oldest first.
+  The caller gives the anchor root and an anchor block at or before the slot of the anchor state.
+  From Gloas it selects only full nodes and needs verification of the starting payload if the starting node is full.
+  `Store.ReachableWithInvalidPayloads.getAncestorRoots_chain` and `Store.ReachableWithInvalidPayloads.isPayloadVerified_of_isAncestor_full` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean` and `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) give the chain and verification below the starting node.
+  Under the sampling premises of [#7371](https://github.com/ethereum/EthLib/pull/7371), each served item on this list traces to an allowed source.
+
 - In Lean, from Fulu, the theorems on served columns also cover runs that remove invalid payloads at any point ([#7371](https://github.com/ethereum/EthLib/pull/7371)).
   `Store.ReachableWithSourcesAndRemovals` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) is such a run, with allowed sources for each data check.
   `Store.ReachableWithSourcesAndRemovals.sampled_of_block` and `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) keep the premises of [#7320](https://github.com/ethereum/EthLib/pull/7320) and read the store after the run.

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.Optimistic
+import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
@@ -651,6 +652,112 @@ theorem ReachableWithInvalidPayloads.linked
   rcases known : store.blocks[anchorBlock.parentRoot]? with _ | b
   · exact .inl (reachable.linked_of_unknown anchorSlot known)
   · exact .inr (by simp [Std.TreeMap.contains_eq_isSome_getElem?, known])
+
+/-! ## The chain that survives removals -/
+
+/-- Each surviving block above the anchor keeps an earlier parent, verified if full. -/
+theorem ReachableWithInvalidPayloads.parent_of_ne_anchor
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    {root : Root} {block : BeaconBlock preset fork}
+    -- The store knows the block.
+    (found : store.blocks[root]? = some block)
+    -- The block differs from the anchor block.
+    (other : block ≠ anchorBlock) :
+    -- The store knows its parent at an earlier slot.
+    ∃ parent, store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot ∧
+      -- From Gloas the store has verified the parent's payload if the block builds on it.
+      ∀ gloas : .glamsterdam ≤ fork, parentPayloadStatus block parent = .full →
+        store.isPayloadVerified gloas block.parentRoot = true := by
+  let linked (s : Store preset fork) :=
+    ∃ parent, s.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot ∧
+      ∀ gloas : .glamsterdam ≤ fork, parentPayloadStatus block parent = .full →
+        s.isPayloadVerified gloas block.parentRoot = true
+  -- A step that keeps the blocks and the verified payloads preserves the link.
+  have quiet {s t : Store preset fork} (step : QuietStep s t)
+      (kept : ∀ (g : .glamsterdam ≤ fork) r, s.isPayloadVerified g r = true →
+        t.isPayloadVerified g r = true)
+      (known : t.blocks[root]? = some block)
+      (ih : s.blocks[root]? = some block → linked s) : linked t := by
+    rw [step.blocks] at known
+    obtain ⟨parent, held, lower, verified⟩ := ih known
+    exact ⟨parent, step.blocks ▸ held, lower, fun g full => kept g _ (verified g full)⟩
+  change linked store
+  induction reachable with
+  | anchor made =>
+    obtain ⟨_, -, blocks, -⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at found
+    split at found
+    · exact absurd (Option.some.inj found).symm other
+    · simp at found
+  | tick _ ticked ih =>
+    exact quiet (.of_onTick ticked)
+      (fun g _ v => by simpa only [isPayloadVerified, onTick_payloads ticked g] using v) found ih
+  | attestation _ attested ih =>
+    exact quiet (.of_onAttestation attested)
+      (fun g _ v => by simpa only [isPayloadVerified, onAttestation_payloads attested g] using v)
+      found ih
+  | attesterSlashing _ slashed ih =>
+    exact quiet (.of_onAttesterSlashing slashed) (fun g _ v => by
+      simpa only [isPayloadVerified, onAttesterSlashing_payloads slashed g] using v) found ih
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih found
+  | envelope _ accepted ih =>
+    exact quiet (.of_onExecutionPayloadEnvelope accepted) (fun _ r v =>
+      (onExecutionPayloadEnvelope_isPayloadVerified_iff accepted r).mpr (.inl v)) found ih
+  | block prev added ih =>
+    rcases onBlock_same_or_insert added with rfl |
+      ⟨newRoot, hashed, fresh, blocks, _, _, parentState, transition, -⟩
+    · exact ih found
+    rw [blocks, getElem?_insert_root] at found
+    split at found
+    · -- A fresh block passed the parent check and sits above the state of its parent.
+      cases found
+      obtain ⟨parent, held, le⟩ := (prev.lowLinked anchorSlot).stateAfter _ _ parentState
+      refine ⟨parent, onBlock_blocks_of_found added held,
+        UInt64.lt_of_le_of_lt le (stateTransition_slot transition).1, fun g full => ?_⟩
+      have checked := onBlock_validateParentPayload hashed
+        (by simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]) added
+      obtain ⟨_, same, verified⟩ := (validateParentPayload_ok_iff g).mp checked
+      rw [held, Option.some.injEq] at same
+      simpa only [isPayloadVerified, onBlock_payloads added g] using verified (same ▸ full)
+    · obtain ⟨parent, held, lower, verified⟩ := ih found
+      refine ⟨parent, onBlock_blocks_of_found added held, lower, fun g full => ?_⟩
+      simpa only [isPayloadVerified, onBlock_payloads added g] using verified g full
+  | invalidPayload _ removed ih =>
+    rcases onInvalidPayload_blocks_blockStates removed root with ⟨kept, -⟩ | ⟨dropped, -⟩
+    · obtain ⟨parent, held, lower, verified⟩ := ih (kept.symm.trans found)
+      exact ⟨parent, parent_of_onInvalidPayload removed found held lower, lower, fun g full =>
+        parentVerified_of_onInvalidPayload removed found held lower full (verified g full)⟩
+    · rw [dropped] at found
+      cases found
+
+/-- If any block survives, the anchor block survives at or below it. -/
+theorem ReachableWithInvalidPayloads.anchor_of_known
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    {root : Root} {block : BeaconBlock preset fork}
+    -- The store knows a block.
+    (found : store.blocks[root]? = some block) :
+    -- The anchor block sits at or below that block.
+    anchorBlock.slot ≤ block.slot ∧
+      -- The store still holds the anchor block at its root.
+      ∃ r, SszType.hashTreeRoot anchorBlock = .ok r ∧ store.blocks[r]? = some anchorBlock := by
+  by_cases same : block = anchorBlock
+  · subst block
+    obtain ⟨_, -, hashed, -⟩ := reachable.exists_blockState found
+    exact ⟨UInt64.le_refl _, root, hashed, found⟩
+  -- Follow strictly earlier parents until the walk reaches the anchor.
+  obtain ⟨parent, held, lower, -⟩ := reachable.parent_of_ne_anchor anchorSlot found same
+  obtain ⟨le, known⟩ := reachable.anchor_of_known anchorSlot held
+  exact ⟨UInt64.le_trans le (UInt64.le_of_lt lower), known⟩
+termination_by block.slot.toNat
+decreasing_by exact UInt64.lt_iff_toNat_lt.mp lower
 
 /-! ## The hashes of the bids, with removals -/
 
