@@ -8560,7 +8560,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, the run hypotheses no longer ask, from PQ, for valid BLS keys, which no state with a validator meets there, or for facts about a sync committee draw, which PQ does not make ([#7608](https://github.com/ethereum/EthLib/pull/7608)).
+- In Lean on the PQ branch, the run hypotheses no longer ask, from PQ, at a sync committee period, for valid BLS keys, which no state that a run reaches meets there, or for facts about a sync committee draw, which PQ does not make ([#7608](https://github.com/ethereum/EthLib/pull/7608)).
   From PQ every key is a leanXMSS key in request form, whose first byte is zero, so BLS key validation rejects it.
   `EpochDraws.keys`, `EpochDraws.sync`, `EpochDrawsEnd.keys` and `EpochDrawsEnd.sync` (changed, `Consensus/Proofs/Transition/Totality/RunHypotheses.lean`) now take `fork < .pq`, as `processEpoch_total_of_electra` already does.
   Migration: add a `fork < .pq` argument when constructing or projecting these fields.
