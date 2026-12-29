@@ -164,6 +164,31 @@ def test_list_reports_each_failure() -> None:
     assert answers == [(400, [(1, reason), (2, reason)], events)]
 
 
+def test_far_future_attestation() -> None:
+    """An attestation 2^63 slots ahead fails on the clock, before the node advances any state."""
+    handler = "gossip_beacon_attestation"
+    case = (
+        FILES / "minimal" / "deneb" / "networking" / handler / "pyspec_tests" / f"{handler}__valid"
+    )
+    meta = gossip_meta(case)
+    message = meta["messages"][0]
+    vote = consensus.api_json(
+        "minimal", FORKS["deneb"], "Attestation", read(case, message["message"])
+    )
+    vote["data"]["slot"] = str(2**63)
+    vote["data"]["target"]["epoch"] = str(2**63 // 8)  # SLOTS_PER_EPOCH on minimal.
+    item = consensus.api_ssz("minimal", FORKS["deneb"], "Attestation", vote)
+    answers = parsed(
+        consensus.api_post(
+            name="minimal",
+            fork=FORKS["deneb"],
+            requests=[(message.get("current_time_ms", 0), "attestations", [item])],
+            **case_store("minimal", "deneb", case, meta),
+        )
+    )
+    assert answers == [(400, [(0, "attestation slot is from a future slot")], [])]
+
+
 def test_list_events_follow_positions() -> None:
     """In a list whose first item fails and second passes, only the second gives its event."""
     case = valid_case("gossip_bls_to_execution_change")

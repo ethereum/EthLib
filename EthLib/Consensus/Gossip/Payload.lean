@@ -17,6 +17,8 @@ A member of the payload timeliness committee votes on whether the payload of a b
 
 Its vote is for the current slot, and on a block of that slot.
 
+Its validator, committee and key are read in the state of that block.
+
 The first valid envelope of a builder for a block passes, and a later one is ignored.
 
 So does the first valid vote of a member at a slot.
@@ -179,13 +181,11 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
   -- REJECT unless the block has a state, since a block without one failed validation.
   match store.blockStates[data.beaconBlockRoot]? with
   | none => return .reject "payload attestation's block failed validation"
-  | some _ =>
+  | some state =>
   -- IGNORE unless the block is at the slot of the vote.
   (ignoreUnless (block.slot == data.slot)
     "payload attestation's block is not at the assigned slot").andThenM fun _ => do
-  -- The Gloas networking specification reads the state after the head, §Global topics.
-  let state ← store.headState config
-  -- REJECT unless the index names a validator of the state after the head.
+  -- REJECT unless the index names a validator of the state of the block voted for.
   match state.validators.data[index.toNat]? with
   | none => return .reject "validator index out of range"
   | some validator => do

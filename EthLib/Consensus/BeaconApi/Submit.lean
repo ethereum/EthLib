@@ -118,7 +118,13 @@ def submitList (context : SubmitContext preset fork) (seen : Seen)
 
 /-! ## Subnets
 
-The node picks the subnet of an item from its head state.
+The node picks the subnet of a sync committee message from its head state.
+
+It picks the subnet of a vote from the state that gossip reads for it.
+
+That is the voted block's state, advanced to the target epoch.
+
+It reads that state only once the checks that gossip runs before it pass.
 
 When it finds none, gossip validation fails at or before its check of the subnet.
 
@@ -127,16 +133,30 @@ The node then validates the item on subnet 0. -/
 /-- The subnet of the committee of an index, at the slot and the target epoch of a vote. -/
 def voteSubnet (context : SubmitContext preset fork) (data : AttestationData)
     (index : CommitteeIndex) : UInt64 :=
-  match context.store.headState context.config with
-  -- Subnet 0 when the head state cannot be computed.
-  | .error _ => 0
-  | .ok state =>
-    -- The head state gives the number of committees per slot of the target epoch.
-    let committees := getCommitteeCountPerSlot state data.target.epoch
-    -- The source: the appropriate subnet, that of the committee of the index at the slot.
-    --
-    -- Subnet 0 when it cannot be computed.
-    (computeSubnetForAttestation preset context.config committees data.slot index).toOption.getD 0
+  -- Subnet 0 unless the block voted for is known and valid, and the clock allows the slot.
+  --
+  -- So a far-future vote never advances a state.
+  match votedBlockOutcome context.store data.beaconBlockRoot,
+    voteTimeOutcome context.config context.store data.slot context.currentTimeMs
+      "attestation slot is from a future slot"
+      "attestation epoch is not current or previous epoch" with
+  | .accept, .ok .accept =>
+    -- Subnet 0 unless the target epoch is the epoch of the slot.
+    if data.target.epoch == computeEpochAtSlot preset data.slot then
+      match context.store.blockStateAtEpoch context.config context.checks data.beaconBlockRoot
+          data.target.epoch with
+      -- Subnet 0 when the voted block's state cannot be computed.
+      | .error _ => 0
+      | .ok state =>
+        -- That state gives the number of committees per slot of the target epoch.
+        let committees := getCommitteeCountPerSlot state data.target.epoch
+        -- The source: the appropriate subnet, that of the committee of the index at the slot.
+        --
+        -- Subnet 0 when it cannot be computed.
+        (computeSubnetForAttestation preset context.config committees data.slot index).toOption.getD
+          0
+    else 0
+  | _, _ => 0
 
 /-- From Altair: the subnets of the seats of the validator of a message, once each, in order. -/
 def syncSubnets (context : SubmitContext preset fork) (altair : .altair ≤ fork)

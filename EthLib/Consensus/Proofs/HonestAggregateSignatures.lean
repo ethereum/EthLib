@@ -445,8 +445,8 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     -- The attesters `participants`, aggregator `aggregator`, results `selected` and `byAggregator`.
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
-    -- The clock outcome `time`, vote outcome `ancestry` and head state `current`.
-    {time ancestry : ValidationResult} {current : BeaconState preset fork}
+    -- The clock outcome `time` and the vote outcome `ancestry`.
+    {time ancestry : ValidationResult}
     -- The attestations on the data are, in order, those that the signers build honestly.
     (honest : List.Forall₂ (fun validatorIndex attestation =>
       constructAttestation config state before data validatorIndex (key validatorIndex) =
@@ -463,8 +463,6 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
     (built : constructAggregate state before data attestations = .ok signed.message.aggregate)
     -- The root of the data is `root`.
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    -- The head state of the store is `current`.
-    (atHead : store.headState config = .ok current)
     -- The voted block's state, advanced to the target epoch, is the state of the construction.
     (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
@@ -502,8 +500,6 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         -- The store holds the state of that block.
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        -- The committee index is below the count of the head state, in the target epoch.
-        index < getCommitteeCountPerSlot current signed.message.aggregate.data.target.epoch ∧
         -- The clock allows the slot of the vote.
         time = accept ∧
         -- The target epoch is the epoch of the slot.
@@ -527,7 +523,7 @@ theorem validateAggregateInCommittee_constructAggregate_eq_accept {config : Conf
         ancestry = accept := by
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregate honest distinct registered sum built
-  simpa using validateAggregateInCommittee_eq_accept rootOf atHead head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 /-- From Electra, the topic accepts an honest aggregate in its committee on its other checks. -/
@@ -546,8 +542,8 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
     {currentTimeMs : UInt64} {root : Root} {committee : Array ValidatorIndex}
     -- The attesters `participants`, aggregator `aggregator`, results `selected` and `byAggregator`.
     {participants : List ValidatorIndex} {aggregator : Validator} {selected byAggregator : Bool}
-    -- The clock outcome `time`, vote outcome `ancestry` and head state `current`.
-    {time ancestry : ValidationResult} {current : BeaconState preset fork}
+    -- The clock outcome `time` and the vote outcome `ancestry`.
+    {time ancestry : ValidationResult}
     -- The singles on the data and committee are, in order, those that the signers build honestly.
     (honest : List.Forall₂ (fun validatorIndex single =>
       constructSingleAttestation config state data committeeIndex validatorIndex
@@ -566,8 +562,6 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
       .ok signed.message.aggregate)
     -- The root of the data is `root`.
     (rootOf : SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
-    -- The head state of the store is `current`.
-    (atHead : store.headState config = .ok current)
     -- The voted block's state, advanced to the target epoch, is the state of the construction.
     (head : store.blockStateAtEpoch config .bls signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
@@ -605,8 +599,6 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blocks ∧
         -- The store holds the state of that block.
         signed.message.aggregate.data.beaconBlockRoot ∈ store.blockStates ∧
-        -- The committee index is below the count of the head state, in the target epoch.
-        index < getCommitteeCountPerSlot current signed.message.aggregate.data.target.epoch ∧
         -- The clock allows the slot of the vote.
         time = accept ∧
         -- The target epoch is the epoch of the slot.
@@ -631,7 +623,7 @@ theorem validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_a
   obtain ⟨indexed, indexedOf, signature⟩ :=
     isValidIndexedAttestation_constructAggregateOfSingleAttestations electra honest distinct
       registered sum built
-  simpa using validateAggregateInCommittee_eq_accept rootOf atHead head clock committeeOf
+  simpa using validateAggregateInCommittee_eq_accept rootOf head clock committeeOf
     participantsOf found selectedOf signedOf indexedOf signature ancestryOf
 
 end EthLib.Consensus

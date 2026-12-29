@@ -21,6 +21,10 @@ The clock is the local time in milliseconds, which may run ahead of other nodes.
 So a message dated up to a fixed disparity in the future still counts as current.
 
 The checks that read the chain read the state after the head of the fork choice.
+
+The checks of votes read the state of the block voted for instead, advanced to the target epoch.
+
+The checks of payload attestations read the state of the block voted for, as the store holds it.
 -/
 
 @[expose] public section
