@@ -15902,9 +15902,11 @@ Their stake there must cover the weight of the empty node, including any boost, 
 For example, take the mainnet preset, where `SLOTS_PER_EPOCH` is 32 (`Consensus/Preset.lean`).
 A validator can vote in both slots 31 and 32 for a block at slot 30, since slot 32 starts a new epoch.
 At slot 31 the two payload committee majorities give the first vote index 1.
-At slot 32 the voter counts the delivered votes from slot 31, and the full node wins even on a weight tie.
+At slot 32 the voter counts the delivered votes from slot 31.
+With its head through the pending node and the assumed stake margin, the full node wins even on a weight tie.
 The voter therefore signs index 1 again.
-At the proposal in slot 33, the latest vote supports the full node, whether or not the vote from slot 32 has replaced the vote from slot 31.
+At the proposal in slot 33, the latest vote supports the full node.
+This holds whether or not the vote from slot 32 has replaced the vote from slot 31.
 The proposal names the block at slot 30 and extends its payload.
 
 In general, the latest vote carries the first vote's data or comes from a later duty at a strictly earlier event than the read (`VoteAt.latest_after_receipt`, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`).
@@ -16020,7 +16022,8 @@ No theorem states these remaining cases of reveal safety:
   `isAncestor_on_honest_heads_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs no assumed heads when the base of each store is its justified block, with a stake lead over the conflicts below that block.
   No theorem combines it with this case.
 - Several skipped slots after the block when the proposer is not up to date with the block in the slot after the first skipped slot.
-- Several skipped slots after the block when a selected voter votes again in a later epoch, without assumed heads through the block and stake margins in that voter's store.
+- Several skipped slots after the block when a selected voter votes again in a later epoch without an assumed head through the block or stake margin in its store.
+- Several skipped slots after the block when a selected voter votes again in a later epoch while it holds a child of the block.
 - Several skipped slots after the block when a selected voter votes again in a later epoch but was not up to date with the block in the slot after the first skipped slot.
 - The child staying in the chain at later slots from an honest stake fraction alone, without a stake lead assumed in each later store.
   `ProposalAt.payload_included_of_committees` covers only the proposal two slots after the block, and assumes heads through the block or an ancestor of it.

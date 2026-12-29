@@ -187,7 +187,7 @@ theorem Execution.exists_maySign_of_latestMessages {anchor : Store preset fork}
     (current : ((e.world n).state u).getCurrentSlot config = .ok slot) :
     -- The message records an attestation from a past slot.
     ∃ a : Attestation preset fork, message = LatestMessage.ofAttestation a ∧ a.data.slot < slot ∧
-      -- The receiver checked the target epoch against the slot.
+      -- The target epoch is the epoch of the attestation's slot.
       a.data.target.epoch = computeEpochAtSlot preset a.data.slot ∧
       -- A sent message carries the voter's signature on this data.
       (∃ m ∈ (e.world n).sent, (v, a.data) ∈ statements config checks anchorState anchorBlock m) ∧

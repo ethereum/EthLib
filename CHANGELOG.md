@@ -13,8 +13,9 @@ Not yet released.
   `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states it.
   Each later voter and the proposer must be up to date with the block in the slot after the first votes.
   In each store the selected active, unslashed stake must cover the empty node's weight including any boost, if that node is viable.
-  The head must go through the block, with its full node viable.
+  The head must go through the pending node of the block, with its full node viable.
   The proposer holds no child of the block in an intervening slot, and each later voter holds no child of it at all.
+  Each later voter also holds no block at the parent root of the anchor.
   The later votes still support the full node and the honest proposer extends the payload.
   `VoteAt.latest_after_receipt` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) traces a replaced vote to a later duty signed before the read.
   `Execution.exists_maySign_of_latestMessages` (new, `Consensus/Proofs/ForkChoice/HonestVotes.lean`) and `Store.isAncestor_full_getHead_of_backers` (new, `Consensus/Proofs/ForkChoice/PayloadReveal.lean`) support it.
