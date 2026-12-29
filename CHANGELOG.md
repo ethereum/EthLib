@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Pectra through BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
+  The EIP-3529 cap applies to the counter later.
+  `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
+  `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
+  They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
+  `authorizationRefund_eq_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the sum in terms of nonemptiness when no such authority holds an empty account.
 - In Lean, after skipped slots, an honest proposer extends a timely payload even when its backers vote again in a later epoch ([#7546](https://github.com/ethereum/EthLib/pull/7546), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states it.
   Each later voter and the proposer must be up to date with the block in the slot after the first votes.
@@ -75,13 +81,6 @@ Not yet released.
   `excessBlobGas_le_of_blobBurn` (new, same file) bounds the excess by `45.02 * F` plus the past blob fees divided by 100 ETH, for `F` the update fraction.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
-
-- In Lean, from Pectra through BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
-  The EIP-3529 cap applies to the counter later.
-  `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
-  `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
-  They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
-  `authorizationRefund_eq_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the sum in terms of nonemptiness when no such authority holds an empty account.
 
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
