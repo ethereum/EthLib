@@ -88,6 +88,7 @@ public import EthLib.Consensus.Gossip.LightClient
 public import EthLib.Consensus.Gossip.Message
 public import EthLib.Consensus.Gossip.Bounds
 public import EthLib.Consensus.Gossip.Clock
+public import EthLib.Consensus.Gossip.ColumnAssembly
 public import EthLib.Consensus.Gossip.CrossSeed
 public import EthLib.Consensus.Gossip.Decode
 public import EthLib.Consensus.Gossip.Operations

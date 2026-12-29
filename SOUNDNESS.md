@@ -93,7 +93,7 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1563 | 103 |
 | pectra | 1589 | 103 |
 | fusaka | 1598 | 103 |
-| glamsterdam | 1710 | 113 |
+| glamsterdam | 1714 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -2392,6 +2392,24 @@ Before Gloas there are at most as many rows as the blob limit at the epoch of th
 From Gloas the bid holds one commitment per row.
 `verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock` shows that the sidecars of a block pass under the same two conditions.
 There the limit is at the epoch of the block, and the commitments are those of its bid.
+
+From Gloas, a node that supports [partial messages](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8136.md#backwards-compatibility) can assemble one column from several messages.
+`assembleGloasDataColumnSidecar` (`Consensus/Gossip/ColumnAssembly.lean`) uses only messages for the requested root, slot and column.
+Take a known block, and messages for the requested key that pass the count checks of partial gossip.
+`assembleGloasDataColumnSidecar_isSome_iff` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) shows that a column then assembles exactly when the bid is nonempty and the matching messages set a bit at every bid position.
+`partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar` (`Consensus/Proofs/Gossip/Sidecar.lean`) gives those counts for every accepted message.
+`assembleGloasDataColumnSidecar_provenance` gives one cell and one proof per bid commitment, both from the same offset of one matching message.
+The node takes the first pair at each position, in input order.
+It omits the [optional comparison](https://github.com/ethereum/consensus-specs/blob/f6c5571616/specs/gloas/partial-columns/p2p-interface.md#modified-data_column_sidecar_subnet_id-partial-messages) of a received pair with one it already holds.
+
+Once a node can build the full column, it [should forward it](https://github.com/ethereum/consensus-specs/blob/f6c5571616/specs/fulu/partial-columns/p2p-interface.md#forwarding) over ordinary gossip.
+The specifications do not say whether the node validates that column first; EthLib runs the full gossip check on it.
+No theorem here derives the batch check of all proofs from the checks of the partial messages.
+`importGloasColumnParts` (`Consensus/Gossip/ColumnAssembly.lean`) takes the subnet of the topic and imports the column only on acceptance.
+`importGloasColumnParts_of_mem_published` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) shows that every publication is the assembled column, accepted by the full check with the original seen keys and time, on that subnet.
+`importGloasColumnParts_of_checked` shows that only acceptance records the key, and then the node publishes exactly when it subscribes to the subnet.
+When no column assembles, `importGloasColumnParts_of_assemble_eq_none` shows that the keys stay unchanged and there is nothing to publish.
+The router chooses which peers receive full messages.
 
 A node can build column sidecars itself: by rebuilding the data from at least half of the columns, or from the blobs that its execution layer returns for a block.
 It must then treat them as if gossip had sent them.
