@@ -108,6 +108,15 @@ Not yet released.
   With blob gas used under the target and a parent base fee above 16 wei, `exists_le_iterate_calcExcessBlobGas_lt` bounds the blocks the excess takes to fall below the threshold.
   No existing statement changes.
 
+- In Lean, the bound on net staking issuance also holds for mainnet runs within Gloas.
+  `netIssuance_le_of_gloas_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) includes builder balances alongside validator balances and pending deposits.
+  It requires a run from genesis, at most `2^40` entries in each final registry and the same stake bounds as in Electra and Fulu.
+  `Run.builderDeposits` (new, same file) sums builder requests separately from the validator deposits in `Run.spent`.
+  `Run.chargedWithdrawalAmount` (new, same file) adds back each new charge once, even when later blocks keep the same list.
+  `supply_add_chargedWithdrawals_le_of_block` (new, `Consensus/Proofs/Transition/Totality/GloasSupplyBlock.lean`) gives the block bound under the builder debt invariant and the registry limits.
+  `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
+  No existing public statement changes.
+
 - In Lean, the net issuance of a mainnet run in Electra and Fulu grows at most as the square root of a stake cap, plus a slashing allowance ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
   `netIssuance_le_of_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) bounds it per epoch, while the effective stake stays within a percentage of the active stake.
   Net issuance is the rise of the balances and the pending deposits, with the payload withdrawals added back and the deposits taken off.

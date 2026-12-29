@@ -15978,6 +15978,26 @@ For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
 
+`netIssuance_le_of_gloas_run` (`Consensus/Proofs/Transition/NetIssuance.lean`) bounds net staking issuance over a window of a mainnet run within Gloas.
+The run must reach the window from genesis, and each registry at the end must have at most `2^40` entries.
+These limits and the run give the builder debt invariant before each block through `Run.paymentFacts`.
+After the parent requests, the balances of both registries cover the withdrawals in full (`BuilderDebtSettled.balanceSum_applyExpectedWithdrawals`, `Consensus/Proofs/Transition/BuilderWithdrawalSum.lean`).
+
+The supply counts validator balances, pending deposits and builder balances.
+A reserved payment stays in the builder balance, even when the payment joins the withdrawal queue.
+Start with the final supply and add back each withdrawal charged in the window.
+Include charges that still await a payload at the end.
+A block on an empty parent adds nothing back, even if it keeps a list from before the window.
+Subtract the initial supply, validator deposits and the amounts of all builder deposit requests, including requests the transition ignores.
+The theorem covers neither execution credits nor windows across the upgrade.
+
+Fix a cap `S` in Gwei and a percentage `r >= 100` for the whole window.
+At each state, the active stake must be at most `S` and the total effective stake at most `r` percent of the active stake.
+The allowance for slashing rewards is the sum of the positive stepwise increases in slashed effective balance divided by 4096, rounded down once.
+Subtract this allowance and take zero if the result is negative.
+For a window that touches `n` epochs the result is at most `n * (378 * r^2 + 10800 * r + 160000) * 64 * (isqrt S + 2) / 4480000` Gwei.
+The same rate applies to Electra and Fulu in `netIssuance_le_of_run`, which reads withdrawals from block payloads.
+
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates these charges to execution along a fixed Gloas run.
 The theorem assumes, for each block on a full parent, a signed envelope verified against that parent's post-state with the concrete execution engine.
 It holds for any such envelope.

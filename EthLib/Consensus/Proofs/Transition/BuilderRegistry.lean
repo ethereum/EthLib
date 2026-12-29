@@ -416,7 +416,7 @@ theorem builderReplacement_of_processBlock (gloas : .glamsterdam ≤ fork)
     ok, replaces⟩
 
 /-- A slot keeps the registry from Gloas on. -/
-private theorem builders_advanceSlotAcross {before after : ForkedBeaconState preset}
+theorem builders_advanceSlotAcross {before after : ForkedBeaconState preset}
     (gloas : .glamsterdam ≤ before.fork) (later : .glamsterdam ≤ after.fork)
     (computed : advanceSlotAcross config checks before = .ok after) :
     after.state.builders later = before.state.builders gloas := by

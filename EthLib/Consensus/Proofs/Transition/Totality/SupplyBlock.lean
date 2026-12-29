@@ -1394,6 +1394,25 @@ private theorem rise_operationsInput {engine : ExecutionEngine preset fork}
     (fixed_randao run.revealedOk).rise.trans voted
   simpa using whole
 
+/-- Withdrawals keep the slashings and the queue of deposits. -/
+private theorem processWithdrawals_kept {state after : BeaconState preset fork}
+    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    (ok : processWithdrawals state capella payload = .ok after) :
+    after.slashings = state.slashings ∧ after.pendingDeposits = state.pendingDeposits := by
+  refine processWithdrawals_of
+    (fun a b => b.slashings = a.slashings ∧ b.pendingDeposits = a.pendingDeposits)
+    ⟨rfl, rfl⟩ (fun _ applied => ?_) ok
+  refine applyExpectedWithdrawals_of_setters
+    (fun a b => b.slashings = a.slashings ∧ b.pendingDeposits = a.pendingDeposits)
+    (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
+    (fun applied => ?_) ?_ ?_ ?_ ?_ ?_ ?_ applied
+  · obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases applied
+    · exact ⟨rfl, rfl⟩
+    · obtain ⟨_, set⟩ := decreaseBalance_ok lowered
+      obtain ⟨_, rfl⟩ := setBalance_ok set
+      exact ⟨rfl, rfl⟩
+  all_goals exact fun _ _ => ⟨rfl, rfl⟩
+
 /-- From Electra to Fulu, the steps before the operations pay the payload withdrawals in full.
 
 They keep the slashed balances and the pending deposits. -/
@@ -1415,19 +1434,7 @@ private theorem supply_add_withdrawals_operationsInput {engine : ExecutionEngine
   have paid := balanceSum_applyExpectedWithdrawals expectedOk applied
   have notGloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le.mpr range.2
   simp only [notGloas, false_and, ↓reduceIte, ← listed] at paid
-  -- The withdrawals lower balances only, so they keep the slashed balances and the queue.
-  have kept : executionRun.withdrawn.slashings = run.headed.slashings ∧
-      executionRun.withdrawn.pendingDeposits = run.headed.pendingDeposits := by
-    refine applyExpectedWithdrawals_of_setters
-      (fun a b => b.slashings = a.slashings ∧ b.pendingDeposits = a.pendingDeposits)
-      (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
-      (fun applied => ?_) ?_ ?_ ?_ ?_ ?_ ?_ applied
-    · obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases applied
-      · exact ⟨rfl, rfl⟩
-      · obtain ⟨_, set⟩ := decreaseBalance_ok lowered
-        obtain ⟨_, rfl⟩ := setBalance_ok set
-        exact ⟨rfl, rfl⟩
-    all_goals exact fun _ _ => ⟨rfl, rfl⟩
+  have kept := processWithdrawals_kept (executionRun.withdrawnOk (Nat.le_trans (by decide) range.1))
   have pending : pendingDepositSum executionRun.withdrawn = pendingDepositSum run.headed :=
     pendingDepositSum_eq_of_pendingDeposits kept.2
   refine ⟨?_, ?_⟩
@@ -2167,6 +2174,79 @@ theorem processBlock_supply_add_withdrawals_le
   unfold supply quotient at bound
   unfold supply at paid
   rw [same, own] at bound
+  omega
+
+/-- From Gloas the block bound still holds with the validator withdrawal debit added back. -/
+theorem processBlock_supply_add_validator_debit_le
+    -- The block, its engine and the states around its first three steps.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {state parented headed withdrawn after : BeaconState preset fork}
+    -- From Gloas the withdrawal step reads no payload.
+    {gloas : .glamsterdam ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The block succeeds.
+    (computed : processBlock config checks engine state block = .ok after)
+    -- The block first processes the parent payload.
+    (parentOk : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header follows.
+    (headerOk : processBlockHeader parented block = .ok headed)
+    -- The withdrawal step takes the validator debits from the balances.
+    (withdrawnOk : processWithdrawals headed (Nat.le_trans (by decide) gloas) payload =
+      .ok withdrawn) :
+    -- Move the balance after withdrawals to the right to express the debit without subtraction.
+    balanceSum after + pendingDepositSum after + balanceSum headed ≤
+      -- The supply before the block plus its validator deposits.
+      balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
+        -- The allowance for slashings.
+        (slashedBalanceSum after - slashedBalanceSum state) /
+          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
+        -- The proposer rewards for votes.
+        (flagRewardWeight preset (blockPerIncrement preset state) after -
+          flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
+        -- The sync rewards and the balances just after withdrawals.
+        syncRewardCap preset state + balanceSum withdrawn := by
+  obtain ⟨low, high, lowLe, -, highLe, -, -, input, started, rise⟩ := processBlock_rise computed
+  obtain ⟨run, rfl⟩ := started.exists_run
+  obtain rfl := Except.ok.inj (parentOk.symm.trans (run.parentedOk gloas))
+  obtain rfl := Except.ok.inj (headerOk.symm.trans run.headedOk)
+  obtain ⟨exec, executed⟩ :=
+    processBlockExecution_ok (run.executedOk (Nat.le_trans (by decide) gloas))
+  -- Neither payload argument has an input at Gloas.
+  have same : payload = fun early =>
+      block.body.executionPayload ⟨Nat.le_trans (by decide) gloas, early⟩ :=
+    funext fun early => absurd early (Nat.not_lt.mpr gloas)
+  rw [same] at withdrawnOk
+  obtain rfl := Except.ok.inj (withdrawnOk.symm.trans (exec.withdrawnOk _))
+  -- Split the block on either side of the withdrawals.
+  have head : Rise (parentAmount block.body) state run.headed := by
+    simpa only [parentAmount, dite_eq_left gloas, Nat.add_zero] using
+      (rise_parentPayload (run.parentedOk gloas)).trans (fixed_header run.headedOk).rise
+  have kept := processWithdrawals_kept withdrawnOk
+  have pending : pendingDepositSum exec.withdrawn = pendingDepositSum run.headed :=
+    pendingDepositSum_eq_of_pendingDeposits kept.2
+  have tail : Fixed exec.withdrawn run.result := by
+    have bid : Fixed exec.withdrawn run.executed := by
+      rw [executed]
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    exact bid.trans ((fixed_randao run.revealedOk).trans (fixed_eth1 run.votedOk))
+  have slashed : slashedBalanceSum run.result = slashedBalanceSum run.headed := by
+    unfold slashedBalanceSum
+    rw [tail.2.2.1, kept.1]
+  have share := Nat.div_le_div_right (c := 448) (show high - low ≤
+    flagRewardWeight preset (blockPerIncrement preset state) after -
+      flagRewardWeight preset (blockPerIncrement preset state) state by omega)
+  -- The two slashing allowances together cost at most the allowance for the whole block.
+  obtain ⟨first, before⟩ := head
+  obtain ⟨last, rest⟩ := rise
+  rw [slashed] at last
+  rw [slashed, tail.same] at rest
+  have floors := Nat.div_add_div_le_add_div
+    (x := slashedBalanceSum run.headed - slashedBalanceSum state)
+    (y := slashedBalanceSum after - slashedBalanceSum run.headed) (z := quotient preset fork)
+  rw [show slashedBalanceSum run.headed - slashedBalanceSum state +
+    (slashedBalanceSum after - slashedBalanceSum run.headed) =
+      slashedBalanceSum after - slashedBalanceSum state by omega] at floors
+  rw [blockDepositAmount_eq]
+  simp only [supply, quotient] at before rest floors
   omega
 
 /-- A block raises the balances plus the pending deposits by at most a cap. -/
