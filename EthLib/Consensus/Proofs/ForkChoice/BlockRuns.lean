@@ -30,6 +30,55 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
+/-- A property of a root and state passes from an ancestor to a node along signed transitions. -/
+theorem Store.Reachable.getAncestor_induction {allowed : SignatureChecks → Prop}
+    -- A property of the root and the state of a block.
+    (P : Root → BeaconState preset fork → Prop)
+    -- It passes to a non-anchor held child under allowed checks, from the state held at its parent.
+    (step : ∀ {root : Root} {parent : BeaconBlock preset fork} {s t : BeaconState preset fork}
+      {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+      {signed : SignedBeaconBlock preset fork},
+      store.blocks[root]? = some signed.message →
+      store.blocks[signed.message.parentRoot]? = some parent →
+      store.blockStates[signed.message.parentRoot]? = some s →
+      signed.message ≠ anchorBlock → allowed checks →
+      stateTransition config checks engine s signed true = .ok t →
+      P signed.message.parentRoot s → P root t)
+    -- The slot of the anchor block is at most the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is reachable from the anchor state and block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- Each known block has a state: the anchor state, or the one after it with an allowed setting.
+    (imported : store.BlockStatesFromParents config allowed anchorState anchorBlock)
+    -- A node, the ancestor that the walk reaches, and their states.
+    {node ancestor : ForkChoiceNode} {slot : Slot} {state ancestorState : BeaconState preset fork}
+    -- The walk back from `node` to `slot` reaches `ancestor`.
+    (walk : store.getAncestor node slot = .ok ancestor)
+    -- The store holds `state` at the root of `node`.
+    (stateFound : store.blockStates[node.root]? = some state)
+    -- The store holds `ancestorState` at the root of `ancestor`.
+    (ancestorFound : store.blockStates[ancestor.root]? = some ancestorState)
+    -- The property holds at the ancestor.
+    (start : P ancestor.root ancestorState) :
+    -- It holds at the node.
+    P node.root state := by
+  induction walk using Store.getAncestor_ok_induction generalizing state with
+  | stop node block blockFound le =>
+    rw [stateFound, Option.some.injEq] at ancestorFound
+    exact ancestorFound ▸ start
+  | step node ancestor block parent blockFound above parentFound lower walk ih =>
+    obtain ⟨kept, keptFound, -, notAnchor⟩ := imported blockFound
+    rw [stateFound, Option.some.injEq] at keptFound
+    subst keptFound
+    have notAnchorBlock : block ≠ anchorBlock := by
+      rintro rfl
+      exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
+    obtain ⟨parentState, checks, engine, signed, ok, message, parentStateFound, transition⟩ :=
+      notAnchor notAnchorBlock
+    subst block
+    exact step blockFound parentFound parentStateFound notAnchorBlock ok transition
+      (ih parentStateFound ancestorFound start)
+
 /-- The ancestor traversal composes a relation along the block transitions of the store. -/
 private theorem Store.Reachable.relation_of_getAncestor_with {allowed : SignatureChecks → Prop}
     -- A relation between two states.
@@ -57,21 +106,10 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
     -- The store holds `ancestorState` at the root of `ancestor`.
     (ancestorFound : store.blockStates[ancestor.root]? = some ancestorState) :
     -- The relation holds from `ancestorState` to `state`.
-    R ancestorState state := by
-  induction walk using Store.getAncestor_ok_induction generalizing state with
-  | stop node block blockFound le =>
-    rw [stateFound, Option.some.injEq] at ancestorFound
-    exact ancestorFound ▸ refl _
-  | step node ancestor block parent blockFound above parentFound lower walk ih =>
-    obtain ⟨kept, keptFound, -, notAnchor⟩ := imported blockFound
-    rw [stateFound, Option.some.injEq] at keptFound
-    subst keptFound
-    have notAnchorBlock : block ≠ anchorBlock := by
-      rintro rfl
-      exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
-    obtain ⟨parentState, checks, engine, signed, ok, -, parentStateFound, transition⟩ :=
-      notAnchor notAnchorBlock
-    exact trans (ih parentStateFound ancestorFound) (edge ok transition)
+    R ancestorState state :=
+  reachable.getAncestor_induction (fun _ => R ancestorState)
+    (fun _ _ _ _ ok transition prior => trans prior (edge ok transition))
+    anchorSlot imported walk stateFound ancestorFound (refl _)
 
 /-- The existing ancestor traversal composes a relation along actual block transitions. -/
 theorem Store.Reachable.relation_of_getAncestor

@@ -182,15 +182,8 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
         (h : s.blocks[r]? = some b ∧ s.blockStates[r]? = (e.start v).blockStates[r]?)
         (added : s.onBlock config checks sources sb = .ok t) :
         t.blocks[r]? = some b ∧ t.blockStates[r]? = (e.start v).blockStates[r]? := by
-      refine ⟨Store.onBlock_blocks_of_found added h.1, ?_⟩
-      rcases Store.onBlock_same_or_insert added with
-        same | ⟨q, _, fresh, _, _, _, _, _, states⟩
-      · exact same ▸ h.2
-      have different : q ≠ r := by
-        intro eq
-        rw [eq, h.1] at fresh
-        cases fresh
-      simpa [states, getElem?_insert_root, different] using h.2
+      exact ⟨Store.onBlock_blocks_of_found added h.1,
+        (Store.onBlock_blockStates_of_found added h.1).trans h.2⟩
     have maps {s t : Store preset fork}
         (h : s.blocks[r]? = some b ∧ s.blockStates[r]? = (e.start v).blockStates[r]?)
         (blocks : t.blocks = s.blocks) (states : t.blockStates = s.blockStates) :

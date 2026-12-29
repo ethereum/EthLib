@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the withdrawal accounting along a branch of the fork choice store takes its signed run and verified envelopes from the handlers ([#7593](https://github.com/ethereum/EthLib/pull/7593), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `GloasHistory.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) applies `VerifiedParents.withdrawal_accounting` to the branch from a held node back to an ancestor other than the anchor.
+  `GloasHistory` (new, same file) records successful handlers without payload removals.
+  Blocks and envelopes use one setting of the signature checks.
+  Each envelope uses a concrete execution engine, and the chains can differ between envelopes.
+  The anchor block must be no later than its state.
+  `RunOnBranch` (new, same file) ties each block of the run to the store.
+  `FullParentsStored` (new, same file) ties each full parent to the envelope message and state that the store holds at its root.
+  `Step.fullParentRoots` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives the parent root of a block on a full parent.
+  `Store.onBlock_blockStates_of_found` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) keeps the state of a known root through a block, and `Store.Reachable.getAncestor_induction` (new, `BlockRuns.lean`) carries a property along the ancestor walk.
+  `Store.BlockStatesFromParents.rules` (`BlockStates.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, from Gloas, the source envelope rate past three weighted churns has a bound for any preset and any configuration whose churn constants make the Gloas churns bound the Electra ones ([#7605](https://github.com/ethereum/EthLib/pull/7605)).
   `gloasEnvelopeRate_sub_le` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) bounds it by three shares of the funded window's growth over the total at the Gloas exit quotient, three at the consolidation quotient, six increments and 4 Gwei.
   It asks for `GloasChurnOrder`, that one increment be at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and that this cap be at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`; the mainnet and minimal configurations meet them.

@@ -902,6 +902,12 @@ def Step.onFullParent {x y : ForkedBeaconState preset} : Step config checks x y 
         (before.latestExecutionPayloadBid gloas).blockHash)
     else false
 
+/-- The parent root of a block on a full parent as a one-entry list, from Gloas on; else empty. -/
+def Step.fullParentRoots {x y : ForkedBeaconState preset} : Step config checks x y → List Root
+  | .slot _ => []
+  | .block engine signed due ok =>
+    if (Step.block engine signed due ok).onFullParent then [signed.message.parentRoot] else []
+
 /-- The number of blocks of a run that build on the payload of their parent, from Gloas on. -/
 def Run.fullParentCount {first last : ForkedBeaconState preset} :
     Run config checks first last → Nat

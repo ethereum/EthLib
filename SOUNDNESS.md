@@ -15903,6 +15903,7 @@ They assume the builder debt invariant (`BuilderDebtCovered`) at the first state
 Not every state meets it.
 `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves it at the end of a run from genesis, under the same assumptions on the preset and the registries.
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates the charges to execution, assuming a verified envelope for each full parent.
+`GloasHistory.withdrawal_accounting` (same file) supplies these envelopes on a branch that starts above the anchor, under the handler assumptions given with that theorem below.
 No theorem shows that a later block pays the withdrawals still pending.
 A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
 
@@ -16180,6 +16181,21 @@ From the upgrade to Gloas or from genesis, a run that contains a block has no su
 The first payload would need a block hash equal to its parent hash.
 Slot steps keep that post-state for verification.
 A block on an empty parent takes no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
+
+For a branch of a Gloas store, `GloasHistory.withdrawal_accounting` (same file) derives both the signed run and the envelopes.
+The history starts with the store built from the anchor and records successful Gloas handlers, without payload removals.
+Blocks and envelopes use one setting of the signature checks; the other handlers may use any setting.
+Each envelope uses a concrete execution engine, but the execution chain can differ between envelopes.
+The theorem also assumes that the anchor block is no later than its state.
+
+Follow the parent links from a held node to an ancestor other than the anchor.
+Only a block state other than the anchor state is known to hold the bid of its block.
+So a branch that starts at the anchor is left out.
+The run starts just after the ancestor block and ends just after the block of the node.
+`RunOnBranch` (same file) ties each signed block to its parent and its entry in the store.
+`FullParentsStored` (same file) pairs the full parent roots in run order with the envelope messages and states that the store holds at those roots.
+Each envelope passed both checks on that state, which is the post-state of its block in the run, with a concrete execution chain.
+Neither a verified sibling nor a parent whose payload the child skips contributes an envelope.
 
 Start with the opening expected withdrawals and append all the charges of the run.
 This gives the withdrawals of the selected execution blocks in order, followed by the expected withdrawals at the end.

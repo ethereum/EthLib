@@ -1681,12 +1681,7 @@ private theorem origins_block
       before.blockStates[r]? = some s → after.blockStates[r]? = some s := by
     intro r s found
     obtain ⟨b, known⟩ := reached.known_of_blockState found
-    rw [fields, getElem?_insert_root]
-    split
-    · rename_i same
-      subst same
-      exact absurd (by rw [Std.TreeMap.contains_eq_isSome_getElem?, known]; rfl) fresh
-    · exact found
+    exact (Store.onBlock_blockStates_of_found original known).trans found
   have newBlock : after.blocks[blockRoot]? = some signed.message := by
     rw [blockFields, getElem?_insert_root]
     simp
