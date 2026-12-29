@@ -16,6 +16,7 @@ Not yet released.
   `Store.ReachableWithInvalidPayloads.getAncestorRoots_chain` and `Store.ReachableWithInvalidPayloads.isPayloadVerified_of_isAncestor_full` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean` and `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) give the chain and verification below the starting node.
   `Store.ReachableWithInvalidPayloads.parent_of_ne_anchor` and `Store.ReachableWithInvalidPayloads.anchor_of_known` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) and `parentVerified_of_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) carry the parent links, and the anchor block, through removals.
   For a run with allowed sources (through `Store.ReachableWithSourcesAndRemovals.reachableWithInvalidPayloads`), the list meets the block premises of `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` ([#7371](https://github.com/ethereum/EthLib/pull/7371)); the caller still supplies its sampling premise.
+
 - In Lean, a direct EIP-4788 query after the opening calls or before each transaction returns the parent beacon root from an accepted header, or reverts after an overwrite ([#7551](https://github.com/ethereum/EthLib/pull/7551)).
   `BeaconRoots.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the writes from the headers from Dencun until Glamsterdam.
   It assumes installed code, `BlockApart` and no other nonstatic call from the system address at the contract, including in nested frames.
