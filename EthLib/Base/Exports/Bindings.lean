@@ -127,8 +127,9 @@ def apiQueryAlias : PythonAlias := ⟨consensusTypesModule, "ApiQuery",
 
 /-- The Python type of what a Beacon API identifier names in the store. -/
 def apiReadRecord : PythonRecord := ⟨consensusTypesModule, "ApiRead",
-  "What an identifier names: a block, or the state after it, and a validator index if asked.",
-  [("root", "bytes"), ("slot", "int"), ("finalized", "bool"), ("index", "int | None")],
+  "What an identifier names: a block, or a state and its root, and a validator index.",
+  [("root", "bytes"), ("slot", "int"), ("finalized", "bool"), ("index", "int | None"),
+    ("state_root", "bytes | None")],
   some `EthLib.Consensus.Exports.ApiRead⟩
 
 /-- The Python type of the answer to a Beacon API query. -/

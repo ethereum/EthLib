@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.BeaconApi.Identifiers
+public import EthLib.Consensus.BeaconApi.StateQueries
 public import EthLib.Consensus.Exports.ForkChoice
 
 /-!
@@ -42,7 +43,7 @@ derive_py_laws ApiQuery
 
 /-- What an identifier names in the store.
 
-A state is given by the block that it follows. -/
+A state is given by the block that it follows, the latest at or below its slot, and by its root. -/
 structure ApiRead where
   /-- The root of the block, or of the block that the state follows. -/
   root : Root
@@ -52,6 +53,8 @@ structure ApiRead where
   finalized : Bool
   /-- The index of the validator, for a validator query. -/
   index : Option UInt64
+  /-- The hash tree root of the state, for a state or a validator query. -/
+  stateRoot : Option Root
 
 derive_py ApiRead
 derive_py_laws ApiRead
@@ -74,29 +77,35 @@ def withParsed {α : Type} (parsed : Except BeaconApi.ErrorMessage α)
   | .error error => .refused error.code.toUInt32 error.message
 
 /-- What a state identifier names, as a read with no validator. -/
-def stateRead {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork)
-    (id : BeaconApi.StateId) : Option (ApiRead × BeaconState preset fork) :=
-  (BeaconApi.resolveStateId config store id).map fun (root, state) =>
-    ({ root, slot := state.slot, finalized := BeaconApi.isFinalizedRoot store root, index := none },
-        state)
+def stateRead {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
+    (store : Store preset fork) (id : BeaconApi.StateId) :
+    Option (ApiRead × BeaconState preset fork) :=
+  (BeaconApi.resolveStateId config checks store id).map fun (root, state) =>
+    ({ root
+       slot := state.slot
+       finalized := BeaconApi.isFinalizedRoot store root
+       index := none
+       stateRoot := (BeaconApi.stateRoot state).toOption },
+      state)
 
-/-- The answer to a query against a store. -/
-def answerQuery {preset : Preset} {fork : Fork} (config : Config) (store : Store preset fork) :
-    ApiQuery → ApiAnswer
+/-- The answer to a query against a store, with the signature checks of a state taken to a slot. -/
+def answerQuery {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
+    (store : Store preset fork) : ApiQuery → ApiAnswer
   | .state text => withParsed (BeaconApi.parseStateId text) fun id =>
-    (stateRead config store id).map (·.1)
+    (stateRead config checks store id).map (·.1)
   | .block text => withParsed (BeaconApi.parseBlockId text) fun id =>
     (BeaconApi.resolveBlockId config store id).bind fun root =>
       store.blocks[root]?.map fun block =>
         { root
           slot := block.slot
           finalized := BeaconApi.isFinalizedRoot store root
-          index := none }
+          index := none
+          stateRoot := none }
   | .validator stateText validatorText =>
     let ids := do
       return (← BeaconApi.parseStateId stateText, ← BeaconApi.parseValidatorId validatorText)
     withParsed ids fun (stateId, validatorId) =>
-      (stateRead config store stateId).bind fun (read, state) =>
+      (stateRead config checks store stateId).bind fun (read, state) =>
         (BeaconApi.resolveValidatorId state validatorId).map fun index =>
           { read with index := some index }
 
@@ -136,7 +145,9 @@ def apiResolve (args : String × String × ByteArray × ByteArray × List ForkCh
     List ApiQuery) : Result (List ApiAnswer) := do
   let (name, fork, anchorState, anchorBlock, steps, verify, queries) := args
   let ⟨_, _, config, store⟩ ← storeOfCase (name, fork, anchorState, anchorBlock, steps, verify)
-  return queries.map (answerQuery config store)
+  -- A state taken to a slot runs the signature checks of the steps.
+  let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
+  return queries.map (answerQuery config checks store)
 
 /-- The answer to each query, against the store after the steps of a fork choice case.
 

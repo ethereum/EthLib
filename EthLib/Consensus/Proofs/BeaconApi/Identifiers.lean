@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Consensus.BeaconApi.Identifiers
 public import EthLib.Consensus.Proofs.ForkChoice.Store
+public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Serialization.Proofs.Ssz.Codec.HexBytes
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonHex
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
@@ -16,7 +17,7 @@ The head that the API names is the head of the fork choice.
 
 A slot names the block at that slot on the chain of the head.
 
-A slot with no block on that chain names none.
+A slot with no block on that chain names no block, but the state of the block before it, advanced.
 
 On a chain that holds the finalized block, every block at or below it counts as finalized.
 -/
@@ -206,20 +207,133 @@ theorem resolveBlockId_slot_of_parent {config : Config} {store : Store preset fo
     simp [childSlot, parentHeld]
   · simp [childSlot, atParent, Ne.symm atParent, parentHeld]
 
-/-- A state that an identifier names is one that the store keeps, under the root of its block. -/
-theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fork}
-    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
-    (resolved : resolveStateId config store stateId = some (root, state)) :
-    store.blockStates[root]? = some state := by
+/-- A state taken to a slot is itself at its own slot, or the state that the slots up to it give. -/
+theorem advanceToSlot_eq_ok_iff {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slot : Slot} :
+    -- Taking `state` to the slot gives `after`.
+    advanceToSlot config checks state slot = .ok after ↔
+      -- The state is at the slot and is `after`.
+      state.slot = slot ∧ after = state ∨
+      -- Or the slots from the state up to the slot give `after`.
+      processSlots config checks state slot = .ok after := by
+  unfold advanceToSlot
+  by_cases same : state.slot = slot
+  · have notAfter : slot ≤ state.slot := by rw [same]; exact UInt64.le_refl _
+    simp [same, processSlots_of_le notAfter, eq_comm]
+  · simp [same]
+
+/-- A state taken to a slot is at that slot. -/
+theorem slot_of_advanceToSlot {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slot : Slot}
+    -- Taking `state` to the slot gives `after`.
+    (computed : advanceToSlot config checks state slot = .ok after) :
+    -- The state `after` is at the slot.
+    after.slot = slot := by
+  rcases advanceToSlot_eq_ok_iff.mp computed with ⟨same, rfl⟩ | advanced
+  · exact same
+  · exact (processSlots_slot advanced).2
+
+/-- A slot names the state at that slot on the chain of the head, also after empty slots. -/
+theorem resolveStateId_slot_eq_some_iff {config : Config} {checks : SignatureChecks}
+    {store : Store preset fork} {slot : Slot} {root : Root} {state : BeaconState preset fork} :
+    -- The slot names the state `state`, which follows the block at `root`.
+    resolveStateId config checks store (.slot slot) = some (root, state) ↔
+      -- The fork choice has a head `head`.
+      ∃ head, store.getHead config = .ok head ∧
+        -- The store holds the head block `block`.
+        ∃ block, store.blocks[head.root]? = some block ∧
+        -- The slot is at or below the slot of the head block.
+        slot ≤ block.slot ∧
+        -- The latest ancestor of the head at or below the slot is the node `node`.
+        ∃ node, store.getAncestor { root := head.root } slot = .ok node ∧
+        -- That node has the root `root`.
+        node.root = root ∧
+        -- The store keeps the state `kept` after the block at `root`.
+        ∃ kept, store.blockStates[root]? = some kept ∧
+        -- That state is at the slot and is `state`, or the slots up to the slot give `state`.
+        (kept.slot = slot ∧ state = kept ∨ processSlots config checks kept slot = .ok state) := by
+  simp only [← advanceToSlot_eq_ok_iff]
+  simp only [resolveStateId, headRoot, stateAtSlotOnChain, stateAfterBlock]
+  cases hh : store.getHead config with
+  | error e => simp [Except.toOption]
+  | ok head =>
+    cases hb : store.blocks[head.root]? with
+    | none => simp [Except.toOption, hb]
+    | some block =>
+      by_cases late : block.slot < slot
+      · simp [Except.toOption, hb, late, UInt64.not_le.mpr late]
+      · have early : slot ≤ block.slot := UInt64.not_lt.mp late
+        cases ha : store.getAncestor { root := head.root } slot with
+        | error e => simp [Except.toOption, hb, ha]
+        | ok node =>
+          cases hk : store.blockStates[node.root]? with
+          | none =>
+            simp only [Except.toOption, hb, late, ha, hk, early, Option.map_some,
+              Option.bind_eq_bind, Option.bind_some, Option.map_none, Option.bind_none, ↓reduceIte,
+              reduceCtorEq, false_iff, Except.ok.injEq, Option.some.injEq, exists_eq_left',
+              true_and, not_exists, not_and]
+            rintro rfl other found
+            simp [hk] at found
+          | some kept =>
+            cases hp : advanceToSlot config checks kept slot with
+            | error e =>
+              simp only [Except.toOption, hb, late, ha, hk, hp, early, Option.map_some,
+                Option.bind_eq_bind, Option.bind_some, Option.map_none, ↓reduceIte,
+                reduceCtorEq, false_iff, Except.ok.injEq, Option.some.injEq, exists_eq_left',
+                true_and, not_exists, not_and]
+              rintro rfl other found
+              rw [hk, Option.some.injEq] at found
+              subst found
+              simp [hp]
+            | ok after =>
+              simp only [Except.toOption, hb, late, ha, hk, hp, early, Option.map_some,
+                Option.bind_eq_bind, Option.bind_some, ↓reduceIte, Option.some.injEq,
+                Prod.mk.injEq, Except.ok.injEq, exists_eq_left', true_and]
+              constructor
+              · rintro ⟨rfl, rfl⟩
+                exact ⟨rfl, _, hk, hp⟩
+              · rintro ⟨rfl, other, found, advanced⟩
+                rw [hk, Option.some.injEq] at found
+                subst found
+                rw [hp, Except.ok.injEq] at advanced
+                exact ⟨rfl, advanced⟩
+
+/-- The state that a slot names is at that slot. -/
+theorem slot_eq_of_resolveStateId_slot {config : Config} {checks : SignatureChecks}
+    {store : Store preset fork} {slot : Slot} {root : Root} {state : BeaconState preset fork}
+    -- The slot names the state `state`, which follows the block at `root`.
+    (resolved : resolveStateId config checks store (.slot slot) = some (root, state)) :
+    -- The state `state` is at the slot.
+    state.slot = slot := by
+  obtain ⟨-, -, -, -, -, -, -, -, kept, -, taken⟩ := resolveStateId_slot_eq_some_iff.mp resolved
+  exact slot_of_advanceToSlot (advanceToSlot_eq_ok_iff.mpr taken)
+
+/-- A named state is one that the store keeps after its block, or such a state taken to a slot. -/
+theorem exists_blockState_of_resolveStateId {config : Config} {checks : SignatureChecks}
+    {store : Store preset fork} {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    -- The identifier names the state `state`, which follows the block at `root`.
+    (resolved : resolveStateId config checks store stateId = some (root, state)) :
+    -- The store keeps a state `kept` after the block at `root`.
+    ∃ kept, store.blockStates[root]? = some kept ∧
+      -- The named state is `kept`, or `kept` advanced to the slot of the named state.
+      (state = kept ∨ processSlots config checks kept state.slot = .ok state) := by
   have after {named : Root} (found : stateAfterBlock store named = some (root, state)) :
-      store.blockStates[root]? = some state := by
+      ∃ kept, store.blockStates[root]? = some kept ∧
+        (state = kept ∨ processSlots config checks kept state.slot = .ok state) := by
     simp only [stateAfterBlock, Option.map_eq_some_iff, Prod.mk.injEq] at found
     obtain ⟨_, kept, rfl, rfl⟩ := found
-    exact kept
-  cases stateId <;> simp only [resolveStateId, Option.bind_eq_some_iff] at resolved
-  all_goals first
-    | exact after resolved
-    | exact Exists.elim resolved fun _ found => after found.2
+    exact ⟨_, kept, .inl rfl⟩
+  cases stateId with
+  | slot slot =>
+    obtain ⟨-, -, -, -, -, -, -, -, kept, keptFound, ⟨-, rfl⟩ | advanced⟩ :=
+      resolveStateId_slot_eq_some_iff.mp resolved
+    · exact ⟨_, keptFound, .inl rfl⟩
+    · exact ⟨kept, keptFound, .inr ((processSlots_slot advanced).2 ▸ advanced)⟩
+  | _ =>
+    simp only [resolveStateId, Option.bind_eq_some_iff] at resolved
+    first
+      | exact after resolved
+      | exact Exists.elim resolved fun _ found => after found.2
 
 /-- A block on the chain of a head, at or below the finalized block on that chain, is finalized. -/
 theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root}

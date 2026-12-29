@@ -8520,6 +8520,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, a slot of the Beacon API names a state at every slot of the chain of the head, up to the head block, a slot with no block included ([#7579](https://github.com/ethereum/EthLib/pull/7579)).
+  The [state identifier](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/params/index.yaml) is any slot, and the state transition gives a state at each slot.
+  `resolveStateId` (`Consensus/BeaconApi/Identifiers.lean`) now gives for a slot the state after the latest block at or below it on that chain, taken to the slot through `stateAtSlotOnChain` (new, same file).
+  Before, such a slot with no block named none.
+  `resolveStateId` takes the signature checks as a new argument after the configuration, for the epoch transitions of those slots.
+  `advanceToSlot` (new, same file) takes a state to a slot, and the attestation data shares it (`stateAtSlot`, `Consensus/BeaconApi/ValidatorData.lean`), with the same answers.
+  A state root still names only the state after a block, so the root of a state after empty slots names none.
+  `api_resolve` answers such a slot with the root of the block before it and the queried slot, with the signature checks that its `verify` flag gives.
+  Its answer `ApiRead` has a new key `state_root`: the root of the named state, for a state or a validator query, and None for a block query.
+  `blockStates_of_resolveStateId` (`Consensus/Proofs/BeaconApi/Identifiers.lean`) is replaced by `exists_blockState_of_resolveStateId` (new, same file).
+  Its conclusion was `store.blockStates[root]? = some state`; it is now `∃ kept, store.blockStates[root]? = some kept ∧ (state = kept ∨ processSlots config checks kept state.slot = .ok state)`.
+  `stateFork_mem_forkSchedule_of_resolveStateId` (`Consensus/Proofs/BeaconApi/StateForkReachable.lean`) and `finalityCheckpoints_of_resolveStateId` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) take any signature checks `slotChecks` for the resolution; their conclusions do not change.
+  The theorems on a state root in `Consensus/Proofs/BeaconApi/StateQueries.lean` take the checks too, with unchanged conclusions.
+  `resolveStateId_slot_eq_some_iff` and `slot_eq_of_resolveStateId_slot` (new, `Consensus/Proofs/BeaconApi/Identifiers.lean`) state the answer at a slot, and that its state is at the slot.
+  `advanceToSlot_eq_ok_iff` and `slot_of_advanceToSlot` (new, same file) state the answer of `advanceToSlot`.
+  `resolveStateId_slot_of_resolveBlockId` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) shows that, in a reachable store, a slot with a block names the state after that block, as before.
+
 - In Lean and in the Python bindings, three JSON-RPC answers follow execution-apis more closely ([#7564](https://github.com/ethereum/EthLib/pull/7564)).
   A raw getter of a block and `eth_getProof` answer code 4444, pruned history, for a number below the lowest block that the view holds.
   They answered -32001 there, where the trace methods already answer 4444.

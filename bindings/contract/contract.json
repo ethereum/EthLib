@@ -48,9 +48,10 @@
    [{"type": "bytes", "key": "root"},
     {"type": "int", "key": "slot"},
     {"type": "bool", "key": "finalized"},
-    {"type": "int | None", "key": "index"}],
+    {"type": "int | None", "key": "index"},
+    {"type": "bytes | None", "key": "state_root"}],
    "doc":
-   "What an identifier names: a block, or the state after it, and a validator index if asked."},
+   "What an identifier names: a block, or a state and its root, and a validator index."},
   {"type":
    "tuple[Literal['found'], ApiRead | None] | tuple[Literal['refused'], int, str]",
    "name": "ApiAnswer",

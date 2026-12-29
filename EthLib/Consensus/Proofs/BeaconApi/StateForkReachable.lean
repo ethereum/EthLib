@@ -93,13 +93,17 @@ theorem stateFork_mem_forkSchedule_of_resolveStateId {checks : SignatureChecks}
     -- A chain of slots, upgrades and blocks leads from the genesis state to the anchor state.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
-    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    {slotChecks : SignatureChecks} {stateId : StateId} {root : Root}
+    {state : BeaconState preset fork}
     -- The identifier names the state `state` in the store, after the block of root `root`.
-    (resolved : resolveStateId config store stateId = some (root, state)) :
+    (resolved : resolveStateId config slotChecks store stateId = some (root, state)) :
     -- The versions and the epoch of the fork of that state are an entry of the fork schedule.
-    stateFork state ∈ forkSchedule config :=
-  stateFork_mem_forkSchedule_of_reachable reachable initialized steps
-    (blockStates_of_resolveStateId resolved)
+    stateFork state ∈ forkSchedule config := by
+  obtain ⟨kept, stored, same | advanced⟩ := exists_blockState_of_resolveStateId resolved
+  · exact same ▸ stateFork_mem_forkSchedule_of_reachable reachable initialized steps stored
+  -- Slots keep the fork versions, so the advanced state has those of the kept state.
+  · rw [stateFork, advanceSlots_forkVersions (processSlots_ok_iff.mp advanced).2]
+    exact stateFork_mem_forkSchedule_of_reachable reachable initialized steps stored
 
 end BeaconApi
 
