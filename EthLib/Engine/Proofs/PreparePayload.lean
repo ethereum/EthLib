@@ -269,11 +269,14 @@ theorem prepareExecutionPayload_eq_ok_some {state : BeaconState preset fork}
     exact ⟨headed, rfl, rfl, mapError_ok_iff.mp timed, mapError_ok_iff.mp mixed, rfl,
       payloadAttributesWithdrawals_spec withdrawn, payloadAttributesParentRoot_spec rooted⟩
 
-/-- From Capella to Fulu, the update names the latest payload from before the empty slots. -/
+/-- Once the merge is complete, the update names the latest payload from before the empty slots.
+-/
 theorem headBlockHash_of_prepareExecutionPayload
-    -- The fork is Capella or later.
-    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The fork has payloads in the block body.
+    {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     {checks : SignatureChecks} {post state : BeaconState preset fork} {slot : Slot}
+    -- The fork is Capella or later, or the merge is complete in the state of the head.
+    (merged : .shapella ≤ fork ∨ isMergeTransitionComplete post range = true)
     -- The proposer advances the state of the head to the slot of the proposal.
     (advanced : processSlots config checks post slot = .ok state)
     {safe final : Hash32} {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
@@ -284,8 +287,11 @@ theorem headBlockHash_of_prepareExecutionPayload
     -- The head is the latest execution block of the original state.
     update.headBlockHash = (post.latestExecutionPayloadHeader range).blockHash := by
   have headed := (prepareExecutionPayload_eq_ok_some prepared).1
-  rw [payloadHeadBlockHash_of_merged (.inl capella), Except.ok.injEq, Option.some.injEq,
-    processSlots_latestExecutionPayloadHeader advanced] at headed
+  have kept := processSlots_latestExecutionPayloadHeader advanced
+  -- The slots keep the header, so the merge is complete in the state of the proposer too.
+  have merged' : .shapella ≤ fork ∨ isMergeTransitionComplete state range = true := by
+    simpa only [isMergeTransitionComplete, kept] using merged
+  rw [payloadHeadBlockHash_of_merged merged', Except.ok.injEq, Option.some.injEq, kept] at headed
   exact headed.symm
 
 /-- The proposer asks for no update exactly when its rules give no head. -/

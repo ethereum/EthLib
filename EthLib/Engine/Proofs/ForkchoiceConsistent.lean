@@ -292,11 +292,71 @@ private theorem payloadHash_mem_chainOf
     (fun ancestor b d => held ancestor b (Store.isAncestor_of_parent topFound parentFound low d))
     parent parentFound rfl
 
-/-- From Capella to Fulu, the state checks give no error to a proposer on its selected head.
-
-The fork choice gives the ancestry of the finalized block; that of the safe block is assumed.
+/-- From Capella to Fulu, the state checks give no error to the update of a proposer.
 
 The checks can still answer `SYNCING` or `INVALID`, or skip an update below the finalized block. -/
+theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayload
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    {head : ForkChoiceNode} {post state : BeaconState preset fork} {slot : Slot}
+    -- The store holds the state of the head block.
+    (stored : store.blockStates[head.root]? = some post)
+    -- The proposer advances it to the slot of the proposal.
+    (advanced : processSlots config checks post slot = .ok state)
+    {safeRoot : Root} {safe final : Hash32}
+    -- The safe and the finalized block are the head block or ancestors of it.
+    (below : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
+      store.isAncestor { root := head.root } { root } = .ok true)
+    -- Neither the safe nor the finalized block is the anchor.
+    (pastAnchor : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
+      store.blocks[root]? ≠ some anchorBlock)
+    -- The store supplies the safe hash.
+    (safeRead : store.executionBlockHashAt safeRoot range.1 = .ok safe)
+    -- The store supplies the finalized hash.
+    (finalRead : store.getFinalizedExecutionBlockHash range.1 = .ok final)
+    {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The proposer prepares the update with those hashes.
+    (prepared : prepareExecutionPayload config state range safe final feeRecipient powChain =
+      .ok (some (update, attributes)))
+    {tree : PayloadTree}
+    -- If it holds the head, the execution layer records each payload above the anchor on its path.
+    --
+    -- Each record gives the parent hash of the payload.
+    (held : (tree[update.headBlockHash]?).isSome →
+      ∀ (root : Root) (b : BeaconBlock preset fork),
+      store.isAncestor { root := head.root } { root } = .ok true →
+      store.blocks[root]? = some b → b ≠ anchorBlock →
+      (tree[(b.body.executionPayload range).blockHash]?).map (·.parentHash) =
+        some (b.body.executionPayload range).parentHash)
+    -- The execution layer holds no block at the zero hash, a Keccak-256 preimage of zero.
+    (zeroFree : tree[ZERO_HASH]? = none)
+    {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
+    -- The state checks give no error.
+    forkchoiceUpdated transition tree finalized update ≠ .error error := by
+  have headed := headBlockHash_of_prepareExecutionPayload (.inl capella) advanced prepared
+  obtain ⟨-, rfl, rfl, -⟩ := prepareExecutionPayload_eq_ok_some prepared
+  refine forkchoiceUpdated_ne_error_of_mem_chainOf zeroFree (fun known => ?_) error
+  have one {root : Root} {hash : Hash32}
+      (among : root ∈ [safeRoot, store.finalizedCheckpoint.root])
+      (read : store.executionBlockHashAt root range.1 = .ok hash) :
+      hash ∈ chainOf tree update.headBlockHash := by
+    obtain ⟨block, found⟩ := Store.held_of_isAncestor (below root among)
+    have before : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt range.2
+    simp only [Store.executionBlockHashAt, Store.block_ok_iff.mpr found, before, bind, Except.bind,
+      pure, Except.pure, ↓reduceDIte, Except.ok.injEq] at read
+    rw [← read, headed]
+    exact payloadHash_mem_chainOf capella reachable anchorSlot found
+      (fun same => pastAnchor root among (same ▸ found)) stored (below root among) (held known)
+  exact ⟨one (by simp) safeRead, one (by simp) finalRead⟩
+
+/-- From Capella to Fulu, the state checks give no error to a proposer on its selected head.
+
+The fork choice gives the ancestry of the finalized block; that of the safe block is assumed. -/
 theorem forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas
     -- The fork is Capella or later, and before Gloas.
     (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
@@ -343,24 +403,11 @@ theorem forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas
     {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
     -- The state checks give no error.
     forkchoiceUpdated transition tree finalized update ≠ .error error := by
-  have headed := headBlockHash_of_prepareExecutionPayload capella advanced prepared
-  obtain ⟨-, rfl, rfl, -⟩ := prepareExecutionPayload_eq_ok_some prepared
-  refine forkchoiceUpdated_ne_error_of_mem_chainOf zeroFree (fun known => ?_) error
-  have one {root : Root} {hash : Hash32}
-      (among : root ∈ [safeRoot, store.finalizedCheckpoint.root])
-      (below : store.isAncestor { root := head.root } { root } = .ok true)
-      (read : store.executionBlockHashAt root range.1 = .ok hash) :
-      hash ∈ chainOf tree update.headBlockHash := by
-    obtain ⟨block, found⟩ := Store.held_of_isAncestor below
-    have before : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt range.2
-    simp only [Store.executionBlockHashAt, Store.block_ok_iff.mpr found, before, bind, Except.bind,
-      pure, Except.pure, ↓reduceDIte, Except.ok.injEq] at read
-    rw [← read, headed]
-    exact payloadHash_mem_chainOf capella reachable anchorSlot found
-      (fun same => pastAnchor root among (same ▸ found)) stored below (held known)
-  exact ⟨one (by simp) safeBelow safeRead, one (by simp)
-    (isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable
-      (pastAnchor _ (by simp))) finalRead⟩
+  refine forkchoiceUpdated_ne_error_of_prepareExecutionPayload capella reachable anchorSlot stored
+    advanced (fun root among => ?_) pastAnchor safeRead finalRead prepared held zeroFree error
+  rcases List.mem_pair.mp among with rfl | rfl
+  · exact safeBelow
+  exact isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable (pastAnchor _ among)
 
 /-- From Gloas, the payload that a block builds on is on the chain of what a descendant builds on.
 

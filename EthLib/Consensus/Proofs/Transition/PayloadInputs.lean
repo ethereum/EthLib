@@ -203,8 +203,7 @@ theorem payloadInputs_epochPrefix {config : Config} {checks : SignatureChecks}
     ⟨ne_of_mem_of_not_mem member (by decide), ne_of_mem_of_not_mem member (by decide)⟩
 
 /-- Empty slots keep the latest execution payload header, even across an epoch boundary. -/
-theorem processSlots_latestExecutionPayloadHeader {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slot : Slot}
+theorem processSlots_latestExecutionPayloadHeader {slot : Slot}
     (advanced : processSlots config checks state slot = .ok after) :
     after.latestExecutionPayloadHeader = state.latestExecutionPayloadHeader := by
   refine relation_of_processSlots (fun s t => t.latestExecutionPayloadHeader =

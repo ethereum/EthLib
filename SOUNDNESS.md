@@ -9217,13 +9217,13 @@ If it reaches these checks, it answers `-38002` when a nonzero hash is off the c
 It gives the same error, for a state that is not valid, when a hash is zero and the finalized block that it knows is a payload.
 The [note of `ForkchoiceStateV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#forkchoicestatev1) allows a zero hash only until the transition block is finalized.
 
-At a single fork from Capella through Fulu, `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (`Engine/Proofs/ForkchoiceConsistent.lean`) rules out a state error for the update that a proposer prepares on the selected head.
+At a single fork from Capella through Fulu, `forkchoiceUpdated_ne_error_of_prepareExecutionPayload` (`Engine/Proofs/ForkchoiceConsistent.lean`) rules out a state error for the update that a proposer prepares.
 The handlers build the store from an anchor block no later than its state.
-Some leaf must be viable.
 The proposer advances the head state to the proposal slot and takes both hashes from the store.
 Each is the payload hash of its block, as in the [Bellatrix proposer](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/bellatrix/validator.md#executionpayload) and its [safe block hash](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/bellatrix/fast-confirmation.md#new-get_safe_execution_block_hash).
-The safe block must be the head or an ancestor, and neither the safe nor the finalized block may be the anchor.
-This excludes finality at the genesis epoch, so the head selection gives the ancestry of the finalized block.
+The safe and the finalized block must be the head or ancestors of it, and neither may be the anchor.
+So the theorem does not cover a store whose finalized block is its anchor block, as after a checkpoint sync until the next finalization.
+`forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (same file) derives the ancestry of the finalized block for the head that the fork choice selects, with some viable leaf, and assumes only that of the safe block.
 
 Each beacon block carries a payload at these forks.
 For each non-anchor block in the store, the payload names as its parent the latest execution hash of the parent state.
