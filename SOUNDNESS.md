@@ -10285,7 +10285,24 @@ Likewise, a validator slashed before `x` and still active in the epoch of the ch
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
 So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
-A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
+The departure queues bound exits, but the drift still lacks a bound on the weight of slashed validators that remain active.
+
+On mainnet Gloas, a parent request can assign an exit before the same block slashes the validator.
+`newlySlashedStake_exitBy_le_of_gloas` (`Consensus/Proofs/DirectSafety/MassSlashing.lean`) counts each selected validator once at its effective balance on entry to its first slashing block.
+The validator must have no exit at entry and must exit by the chosen epoch.
+A run from genesis supplies the registry positions that fit in 64 bits.
+The caller bounds the total active balance at the start of every step in the window.
+`gloasDepartureBudget` adds the unused balance of each queue whose earliest epoch is within the horizon.
+Each queue also contributes its EIP-8061 rate at that ceiling for each epoch through the horizon.
+The count starts at the later of the queue's earliest epoch and the window start.
+
+`newlySlashedStake_paying_le_of_gloas` bounds the stake of those members whose balance changes at the slashings stage of an epoch transition in the window or its suffix.
+No new slashed flag may appear on the suffix.
+After 8,192 epochs the vector has forgotten the window, so the last possible payment is at most 8,191 epochs after the window ends.
+The validator becomes withdrawable at least 256 epochs after its exit.
+The penalty falls 4,096 epochs before it becomes withdrawable.
+Thus `correlationPenalty_exitEpoch_le_of_gloas` puts the exit at most `8191 + 4096 - 256 = 12031` epochs after the window ends.
+This bounds the effective stake of payers and gives no estimate of the amount lost.
 
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
 A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.

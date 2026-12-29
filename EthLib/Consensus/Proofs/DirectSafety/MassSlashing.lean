@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.GloasChurn
 public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Transition.EpochDecomposition
 public import EthLib.Consensus.Proofs.Transition.Trace
@@ -8,7 +9,10 @@ import EthLib.Consensus.Proofs.Transition.DepartureQueue.Window
 import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.SlashedExit
-import EthLib.Consensus.Proofs.Transition.SlashedFlags
+-- The registry stage preserves flags by the same laws as a full epoch.
+import all EthLib.Consensus.Proofs.Transition.SlashedFlags
+-- The block decomposition isolates both slashing folds, including after parent requests.
+import all EthLib.Consensus.Proofs.Transition.Totality.SlashedBlock
 import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 import EthLib.Consensus.Proofs.Transition.ValidatorStep
@@ -18,13 +22,15 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 /-!
 # Mass slashing correlation-penalty escape
 
-On Electra and Fulu, the exit churn bounds the slashed stake that can pay the correlation penalty.
+On Gloas, both queues bound the stake that pays after a first slashing with no prior exit.
 
-If 12 million ETH with no exit yet is slashed in 225 epochs, at most 3,136,768 ETH can pay.
+On Electra and Fulu, the exit churn alone gives a bound.
+
+Of 12 million ETH slashed in 225 epochs with no prior exit, at most 3,136,768 ETH can pay there.
 
 That holds while no slashing follows the window.
 
-The exit churn and the slashing rules follow the Electra beacon chain specification and [EIP-7251].
+The Electra exit churn and slashing rules follow the beacon chain specification and [EIP-7251].
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#specification
 -/
@@ -512,7 +518,7 @@ private theorem processUpgrades_churnMono (e : ElectraFulu x.1 y.1)
 private def SlashingsSlotUnchanged (s t : BeaconState .mainnet f) : Prop :=
   t.slashings = s.slashings ∧ t.slot = s.slot
 
-private theorem epochTrace_slashingsSlotUnchanged (e : ElectraFulu f f) {l : List EpochStage}
+private theorem epochTrace_slashingsSlotUnchanged (e : .pectra ≤ f) {l : List EpochStage}
     (n : .slashingsReset ∉ l) (r : EpochTrace (action Config.mainnet checks) l s t) :
     SlashingsSlotUnchanged s t :=
   r.transport SlashingsSlotUnchanged (fun _ => ⟨rfl, rfl⟩)
@@ -522,7 +528,7 @@ private theorem epochTrace_slashingsSlotUnchanged (e : ElectraFulu f f) {l : Lis
       by_cases h : k = .history
       · subst h
         obtain ⟨_, _, k⟩ := processHistoricalSummariesUpdate_eq
-          (by simpa [Edge, show Fork.shapella ≤ f from Nat.le_trans (by decide) e.1] using ok)
+          (by simpa [Edge, show Fork.shapella ≤ f from Nat.le_trans (by decide) e] using ok)
         split at k
         on_goal 1 => obtain ⟨_, _, _, _, _, k⟩ := k
         all_goals exact congrArg (·.slashings) k
@@ -531,6 +537,41 @@ private theorem epochTrace_slashingsSlotUnchanged (e : ElectraFulu f f) {l : Lis
 /-- Entries of the slashings vector for epochs strictly after `E` up to the current epoch are 0. -/
 private def SlashingsZeroAfter (E : ℕ) (s : BeaconState .mainnet f) : Prop :=
   ∀ k, E < k → k ≤ currentEpochNat s → s.slashings.elements.toList[k % 8192]? = some 0
+
+/-- A slot keeps the entries after the window zero, clearing the next one at an epoch end. -/
+private theorem advanceSlot_zero (e : .pectra ≤ f)
+    (r : AdvanceSlotRun .mainnet checks s) (z : SlashingsZeroAfter E s) :
+    SlashingsZeroAfter E r.result := by
+  intro k l h
+  have ⟨_, hc⟩ := processSlot_ok r.cachedOk
+  have c : RegistryUnchanged s r.cached := hc ▸ .refl _
+  have a : currentEpochNat r.result = r.next.toNat / 32 := getCurrentEpoch_toNat _
+  have b : currentEpochNat s = s.slot.toNat / 32 := getCurrentEpoch_toNat s
+  have n : _ = s.slot.toNat + 1 := r.next_toNat
+  have hMod {n : UInt64} : (n % 32).toNat = n.toNat % 32 := UInt64.toNat_mod ..
+  change r.epoched.slashings.elements.toList[k % 8192]? = some 0
+  rcases processEpochIfLastSlot_cases r.epochedOk with ⟨d, o⟩ | ⟨d, o⟩
+  · have ⟨u, v, t1, o, t2⟩ := processEpoch_cut .slashingsReset o
+    have ⟨p1, p2⟩ := epochTrace_slashingsSlotUnchanged e (by decide) t1
+    obtain ⟨N, S, n1, n2, rfl⟩ := processSlashingsReset_eq (EpochStage.action_cases.mp o)
+    rw [writeCircularRooted_of_ne_zero _ _ _ (by decide)] at n2
+    cases n2
+    rw [getCurrentEpoch_toNat, p2, c.1.2.1] at n1
+    change _ = s.slot.toNat / 32 + 1 at n1
+    have d : _ = 0 := hMod.symm.trans (congrArg UInt64.toNat d)
+    rw [(epochTrace_slashingsSlotUnchanged e (by decide) t2).1]
+    simp only [Serialization.Ssz.RootedVector.elements_set, Vector.toList_set, List.getElem?_set,
+      show (N % Preset.mainnet.EPOCHS_PER_SLASHINGS_VECTOR).toNat = N.toNat % 8192 from
+        UInt64.toNat_mod ..]
+    split
+    · rw [ite_eq_left]
+      simpa using! Nat.mod_lt _ (by decide)
+    · have : k ≠ N.toNat := fun h => ‹¬ _› (by rw [h])
+      rw [p1, c.1.1]
+      exact z k l (by omega)
+  · have : r.next.toNat % 32 ≠ 0 := fun h => d (UInt64.toNat_inj.mp (hMod.trans h))
+    rw [o, c.1.1]
+    exact z k l (by omega)
 
 private theorem advanceSlotAcross_budget_and_zero (e : ElectraFulu x.1 y.1)
     (ok : advanceSlotAcross Config.mainnet checks x = .ok y) :
@@ -543,50 +584,27 @@ private theorem advanceSlotAcross_budget_and_zero (e : ElectraFulu x.1 y.1)
   have ⟨q, p⟩ := processUpgrades_churnMono (x := ⟨f, r.result⟩) e uO
   have ⟨w, hc⟩ := processSlot_ok r.cachedOk
   have c : RegistryUnchanged s r.cached := hc ▸ .refl _
-  have a : currentEpochNat y.2 = r.next.toNat / 32 :=
-    (getCurrentEpoch_toNat _).trans (by rw [processUpgrades_slot uO]; rfl)
-  have b : currentEpochNat s = s.slot.toNat / 32 := getCurrentEpoch_toNat s
   have n : _ = s.slot.toNat + 1 := r.next_toNat
-  have hMod {n : UInt64} : (n % 32).toNat = n.toNat % 32 := UInt64.toNat_mod ..
-  have hEpoch : ((∀ horizon, churnBudget horizon r.epoched ≤ churnBudget horizon r.cached) ∧
-      r.epoched.slot = r.cached.slot) ∧ (SlashingsZeroAfter E s →
-      ∀ k, E < k → k ≤ currentEpochNat y.2 →
-        r.epoched.slashings.elements.toList[k % 8192]? = some 0) := by
-    rcases processEpochIfLastSlot_cases r.epochedOk with ⟨d, o⟩ | ⟨d, o⟩
-    · refine ⟨(processEpoch_trace o).transport
+  have hEpoch : (∀ horizon, churnBudget horizon r.epoched ≤ churnBudget horizon r.cached) ∧
+      r.epoched.slot = r.cached.slot := by
+    rcases processEpochIfLastSlot_cases r.epochedOk with ⟨_, o⟩ | ⟨_, o⟩
+    · exact (processEpoch_trace o).transport
         (fun (s t : BeaconState .mainnet f) =>
           (∀ horizon, churnBudget horizon t ≤ churnBudget horizon s) ∧ t.slot = s.slot)
         (fun _ => ⟨fun _ => Nat.le_refl _, rfl⟩)
         (fun a b => ⟨fun horizon => Nat.le_trans (b.1 horizon) (a.1 horizon), b.2.trans a.2⟩)
         fun _ _ _ _ ok =>
           ⟨fun _ => edge_churnBudget_le g (EpochStage.action_cases.mp ok),
-            (EpochStage.action_cases.mp ok).slot_eq⟩, fun z k l h => ?_⟩
-      have ⟨u, v, t1, o, t2⟩ := processEpoch_cut .slashingsReset o
-      have ⟨p1, p2⟩ := epochTrace_slashingsSlotUnchanged g (by decide) t1
-      obtain ⟨N, S, n1, n2, rfl⟩ := processSlashingsReset_eq (EpochStage.action_cases.mp o)
-      rw [writeCircularRooted_of_ne_zero _ _ _ (by decide)] at n2
-      cases n2
-      rw [getCurrentEpoch_toNat, p2, c.1.2.1] at n1
-      change _ = s.slot.toNat / 32 + 1 at n1
-      have d : _ = 0 := hMod.symm.trans (congrArg UInt64.toNat d)
-      rw [(epochTrace_slashingsSlotUnchanged g (by decide) t2).1]
-      simp only [Serialization.Ssz.RootedVector.elements_set, Vector.toList_set, List.getElem?_set,
-        show (N % Preset.mainnet.EPOCHS_PER_SLASHINGS_VECTOR).toNat = N.toNat % 8192 from
-          UInt64.toNat_mod ..]
-      split
-      · rw [ite_eq_left]
-        simpa using! Nat.mod_lt _ (by decide)
-      · have : k ≠ N.toNat := fun h => ‹¬ _› (by rw [h])
-        rw [p1, c.1.1]
-        exact z k l (by omega)
-    · refine ⟨⟨fun horizon => by rw [o], by rw [o]⟩, fun z k l h => ?_⟩
-      have : r.next.toNat % 32 ≠ 0 := fun h => d (UInt64.toNat_inj.mp (hMod.trans h))
-      rw [o, c.1.1]
-      exact z k l (by omega)
-  exact ⟨fun horizon => Nat.le_trans (p horizon) (Nat.le_trans (churnBudget_slot_succ_le (by
-      rw [n, hEpoch.1.2, c.1.2.1])) (Nat.le_trans (hEpoch.1.1 horizon)
-        ((churnMono_of_unchanged c.1).2 horizon))),
-    fun z k l h => by rw [q]; exact hEpoch.2 z k l h⟩
+            (EpochStage.action_cases.mp ok).slot_eq⟩
+    · rw [o]
+      exact ⟨fun _ => Nat.le_refl _, rfl⟩
+  refine ⟨fun horizon => Nat.le_trans (p horizon) (Nat.le_trans (churnBudget_slot_succ_le (by
+      rw [n, hEpoch.2, c.1.2.1])) (Nat.le_trans (hEpoch.1 horizon)
+        ((churnMono_of_unchanged c.1).2 horizon))), ?_⟩
+  intro z k l h
+  rw [q]
+  apply advanceSlot_zero e.1 r z k l
+  simpa only [currentEpochNat, getCurrentEpoch, processUpgrades_slot uO] using h
 
 private theorem foldlM_addChecked_zero :
     ∀ l : List Gwei, (∀ x ∈ l, x = 0) → l.foldlM Uint64.addChecked 0 = .ok 0
@@ -596,12 +614,12 @@ private theorem foldlM_addChecked_zero :
       exact foldlM_addChecked_zero l fun x m => h x (by simp [m])
 
 /-- A correlation penalty needs a nonzero slashings entry and withdrawal within 4,096 epochs. -/
-private theorem processSlashings_pays (e : ElectraFulu f f) (ix : s.RegistryIndexable)
+private theorem processSlashings_pays (e : .pectra ≤ f) (ix : s.RegistryIndexable)
     (ok : processSlashings s = .ok t) (n : t.balances.data[i]? ≠ s.balances.data[i]?) :
     (∃ x ∈ s.slashings.elements.toList, x ≠ 0) ∧
       ∃ v, s.validators.data[i]? = some v ∧ v.slashed = true ∧
         v.withdrawableEpoch.toNat ≤ currentEpochNat s + 4096 := by
-  have ⟨T, S, _, h, f⟩ := processSlashings_balances_of_electra e.1 ix ok
+  have ⟨T, S, _, h, f⟩ := processSlashings_balances_of_electra e ix ok
   have l : i < s.validators.data.size := by
     by_contra l
     exact n ((f i).2 (by omega))
@@ -647,7 +665,7 @@ private def PreSlashingsInv (s t : BeaconState .mainnet f) : Prop :=
   (s.RegistryIndexable → t.RegistryIndexable) ∧
   (ExitWithdrawableDelay s → ExitWithdrawableDelay t)
 
-private theorem epochTrace_preSlashingsInv (e : ElectraFulu f f)
+private theorem epochTrace_preSlashingsInv
     (r : EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) s t) :
     PreSlashingsInv s t :=
   r.transport PreSlashingsInv
@@ -658,7 +676,13 @@ private theorem epochTrace_preSlashingsInv (e : ElectraFulu f f)
       refine ⟨fun i => ?_, ok.registryIndexable, ok.exit_withdrawable_delay⟩
       by_cases h : k = .registry
       · subst h
-        exact (processRegistryUpdates_nonSlashing e ok).fixed i
+        refine ⟨slashFlags_epochLaws.processRegistryUpdates ok i, ?_⟩
+        unfold exitEpochAt
+        cases read : s.validators.data[i]? with
+        | none => simp
+        | some v =>
+          obtain ⟨w, found, kept⟩ := ok.registryLifecycle.validators i v read
+          simpa [found] using kept.exitEpoch
       · simp [slashedAt, slashedFlagAt, exitEpochAt, ok.validators_eq
           ⟨h, ne_of_mem_of_not_mem m (by decide), ne_of_mem_of_not_mem m (by decide)⟩]
 
@@ -666,9 +690,10 @@ private theorem epochTrace_preSlashingsInv (e : ElectraFulu f f)
 
 If the vector is zero after epoch `E`, then `z` is also before `E + 8192`. -/
 private theorem penalty_due_bounds
-    -- A run from genesis reaches `z`, at a fork from Electra to before Gloas.
+    -- A run from genesis reaches `z`.
     (gen : Genesis Config.mainnet checks o) (r : Run Config.mainnet checks o z)
-    (e : ElectraFulu z.1 z.1)
+    -- The paying state is at Electra or later.
+    (e : .pectra ≤ z.1)
     -- From `z`, the epoch stages through slashings change the balance of `i`.
     (h : ∃ c s t, processSlot z.2 = .ok c ∧
       EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) c s ∧
@@ -680,7 +705,7 @@ private theorem penalty_due_bounds
       (SlashingsZeroAfter E z.2 → currentEpochNat z.2 < E + 8192) := by
   have ⟨c, s, t, a, b, o, n⟩ := h
   obtain ⟨w, rfl⟩ := processSlot_ok a
-  have ⟨p1, p2, p3⟩ := epochTrace_preSlashingsInv e b
+  have ⟨p1, p2, p3⟩ := epochTrace_preSlashingsInv b
   have ⟨q1, q2⟩ := epochTrace_slashingsSlotUnchanged e (by decide) b
   have ⟨⟨x, x1, x2⟩, v, v1, v2, v3⟩ :=
     processSlashings_pays e (p2 (r.invariant gen.invariant).registryIndexable) o n
@@ -797,19 +822,160 @@ private theorem run_potential_le (r : Run Config.mainnet checks x y) (e : Electr
       have c := (j i q b).resolve_right (by simp [a])
       exact ⟨c.2, (k i).2.2.2 (c.2.endpoints).2.2 ▸ (h i q b).2⟩
 
-private theorem run_slashingsZeroAfter (r : Run Config.mainnet checks m y) (e : ElectraFulu m.1 y.1)
+/-- A slashing fold keeps old flags and only writes the vector when it sets a new flag. -/
+private def SlashingFold (s t : BeaconState .mainnet f) : Prop :=
+  (∀ i, slashedAt s i = true → slashedAt t i = true) ∧ SlashingsOrNewSlashed s t
+
+private theorem SlashingFold.refl (s : BeaconState .mainnet f) : SlashingFold s s :=
+  ⟨fun _ => id, .inl rfl⟩
+
+private theorem SlashingFold.trans (a : SlashingFold s t) (b : SlashingFold t u) :
+    SlashingFold s u := by
+  refine ⟨fun i => b.1 i ∘ a.1 i, ?_⟩
+  rcases a.2 with eq | ⟨i, clean, marked⟩
+  · rcases b.2 with eq' | ⟨i, clean, marked⟩
+    · exact .inl (eq'.trans eq)
+    · exact .inr ⟨i, by grind [a.1 i], marked⟩
+  · exact .inr ⟨i, clean, b.1 i marked⟩
+
+private theorem slashedAt_of_frame (frame : Frame s t) (i : ℕ) :
+    slashedAt s i = true → slashedAt t i = true := by
+  have h := (SlashedPersistence.of_frame frame).slashedFlagAt_true (position := i)
+  unfold slashedAt
+  cases read : slashedFlagAt s i <;> simp_all
+
+private theorem SlashingFold.slash (found : getValidator s j = .ok v)
+    (eligible : isSlashableValidator v (getCurrentEpoch s) = true)
+    (ok : slashValidator .mainnet s j = .ok t) : SlashingFold s t := by
+  have clean : v.slashed = false := by simp_all [isSlashableValidator]
+  have marked := (slashValidator_slashedFlag ok).1
+  refine ⟨slashedAt_of_frame (frame_slashValidator ok).toFrame, .inr ⟨j.toNat, ?_, ?_⟩⟩
+  · simp [slashedAt, slashedFlagAt, getValidator_eq_ok_iff.mp found, clean]
+  · unfold slashedFlag getValidator at marked
+    unfold slashedAt slashedFlagAt
+    cases read : t.validators.data[j.toNat]? <;> simp_all [Except.map]
+
+private theorem processBlock_slashings_of_quiet
+    {engine : ExecutionEngine .mainnet f} {block : BeaconBlock .mainnet f}
+    (ok : processBlock .mainnet checks engine s block = .ok t)
+    (quiet : ∀ i, slashedAt t i = true → slashedAt s i = true) :
+    t.slashings = s.slashings := by
+  -- Parent requests precede both folds and preserve the vector and any flags already set.
+  obtain ⟨input, proposed, done, first, _, p, a, last⟩ := processBlock_slashings ok
+  have props : SlashingFold input proposed := by
+    refine foldlM_ok_rel SlashingFold .refl .trans (fun _ _ _ h => ?_) p
+    obtain ⟨r, _⟩ := processProposerSlashing_steps h
+    exact .slash r.proposerOk r.slashable (slashValidator_of_processProposerSlashing h)
+  have atts : SlashingFold proposed done :=
+    foldlM_ok_rel SlashingFold .refl .trans (fun _ _ _ h =>
+      foldlM_slashIfSlashable_rel SlashingFold .refl .trans (fun o n h => .slash o n h)
+        (foldlM_slashIfSlashable_of_processAttesterSlashing h)) a
+  rcases (props.trans atts).2 with same | ⟨i, clean, marked⟩
+  · exact last.1.trans (same.trans first.1)
+  · have := slashedAt_of_frame first.2.2 i (quiet i (slashedAt_of_frame last.2.2 i marked))
+    grind
+
+private theorem step_zero_of_gloas (st : Step .mainnet checks x y) (gloas : .glamsterdam ≤ x.1)
+    (quiet : ∀ i, slashedAt y.2 i = true → slashedAt x.2 i = true) (z : SlashingsZeroAfter E x.2) :
+    SlashingsZeroAfter E y.2 := by
+  cases st with
+  | slot ok =>
+    obtain ⟨advanced, h, up⟩ := bind_ok_iff.mp ok
+    -- Gloas is the last fork, so there is no upgrade after the reset.
+    have le : y.fork ≤ x.fork := Nat.le_trans (Fork.le_last _) gloas
+    obtain rfl := processUpgrades_eq_of_fork_le up le
+    obtain ⟨r, rfl⟩ := advanceSlot_steps h
+    exact advanceSlot_zero (Nat.le_trans (by decide) gloas) r z
+  | block _ _ _ ok =>
+    obtain ⟨r, rfl⟩ := applySignedBlock_steps ok
+    intro k l h
+    rw [processBlock_slashings_of_quiet r.processedOk quiet]
+    exact z k l (Nat.le_trans h (congrArg (fun s => (computeEpochAtSlot .mainnet s).toNat)
+      (frame_processBlock r.processedOk).slot).le)
+
+private theorem run_slashingsZeroAfter (r : Run Config.mainnet checks m y)
+    (e : .pectra ≤ m.1) (forks : y.1 < .glamsterdam ∨ .glamsterdam ≤ m.1)
     (q : ∀ i, slashedAt y.2 i = true → slashedAt m.2 i = true) :
     SlashingsZeroAfter (currentEpochNat m.2) y.2 := by
   induction r with
   | nil => exact fun k a b => absurd a (by omega)
   | @snoc a b r st ih =>
     have k i := run_persistence i (Run.nil.snoc st)
-    have l := Nat.lt_of_le_of_lt (k 0).1 e.2
-    exact (step_potential_and_zero st ⟨Nat.le_trans e.1 (run_fork_le r), e.2⟩).2
-      (fun i h => (run_persistence _ r).2.2.1 (q i h))
-      (ih ⟨e.1, l⟩ fun i h => q i ((k i).2.2.1 h))
+    have quiet i h := (run_persistence i r).2.2.1 (q i h)
+    have prev := ih (forks.imp_left (Nat.lt_of_le_of_lt (k 0).1))
+      (fun i h => q i ((k i).2.2.1 h))
+    rcases forks with early | late
+    · exact (step_potential_and_zero st ⟨Nat.le_trans e (run_fork_le r), early⟩).2 quiet prev
+    · exact step_zero_of_gloas st (Nat.le_trans late (run_fork_le r)) quiet prev
 
 end Helpers
+
+/-- A payment in the window or its quiet suffix puts the exit within 12,031 epochs. -/
+private theorem penalty_exit_le {checks : SignatureChecks}
+    -- The states at genesis, the window boundaries, the suffix end and the payment.
+    {genesisState windowStart windowEnd finalState z : ForkedBeaconState .mainnet}
+    -- The first state satisfies mainnet genesis.
+    (genesis : Genesis .mainnet checks genesisState)
+    -- The prefix reaches the window.
+    (before : Run .mainnet checks genesisState windowStart)
+    -- The window may contain slashings.
+    (attack : Run .mainnet checks windowStart windowEnd)
+    -- The suffix follows the window.
+    (after : Run .mainnet checks windowEnd finalState)
+    -- The window begins at Electra or later.
+    (electra : .pectra ≤ windowStart.fork)
+    -- The suffix stays before Gloas or starts in Gloas.
+    (forks : finalState.fork < .glamsterdam ∨ .glamsterdam ≤ windowEnd.fork)
+    -- The suffix sets no new flag.
+    (quiet : ∀ i, slashedFlagAt finalState.state i = some true →
+      slashedFlagAt windowEnd.state i = some true)
+    -- The paying state lies in the window or in its suffix.
+    (onRun : (∃ (a : Run .mainnet checks windowStart z) (b : Run .mainnet checks z windowEnd),
+        attack = a.append b) ∨
+      ∃ (a : Run .mainnet checks windowEnd z) (b : Run .mainnet checks z finalState),
+        after = a.append b)
+    -- The slashings stage after the slot cache and earlier epoch stages changes this balance.
+    {i : ℕ} (paid : ∃ c s t, processSlot z.2 = .ok c ∧
+      EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) c s ∧
+      processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]?) :
+    -- The exit recorded at the end of the window falls within the horizon.
+    ∃ v, windowEnd.state.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.exitEpoch.toNat ≤ (getCurrentEpoch windowEnd.state).toNat + 12031 := by
+  have hSlashedIff {y : ForkedBeaconState .mainnet} {i} :
+      slashedFlagAt y.2 i = some true ↔ slashedAt y.2 i = true := by
+    unfold slashedAt slashedFlagAt
+    cases y.2.validators.data[i]? <;> simp
+  have hElectraEnd := Nat.le_trans electra (run_fork_le attack)
+  suffices h : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH ∧
+      (exitEpochAt windowEnd.2 i).toNat ≤ currentEpochNat windowEnd.2 + 12031 by
+    unfold exitEpochAt at h
+    cases found : windowEnd.2.validators.data[i]? <;> simp_all [currentEpochNat]
+  rcases onRun with ⟨a, b, _⟩ | ⟨a, b, _⟩
+  -- Paid inside the window: the exit comes within 3,840 epochs of payment.
+  · have k := run_persistence i b
+    have d := penalty_due_bounds (E := 0) genesis (before.append a)
+      (Nat.le_trans electra (run_fork_le a)) paid
+    rw [k.2.2.2 d.2.1]
+    exact ⟨d.2.1, by have := k.2.1; omega⟩
+  -- Paid after the window: the vector forgets the window 8,192 epochs after its end.
+  --
+  -- 3,840 is half of `EPOCHS_PER_SLASHINGS_VECTOR` less `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+  · have pz := forks.imp_left (Nat.lt_of_le_of_lt (run_fork_le b))
+    have k := run_persistence i a
+    have d := penalty_due_bounds (E := currentEpochNat windowEnd.2) genesis
+      ((before.append attack).append a) (Nat.le_trans hElectraEnd k.1) paid
+    have := d.2.2.2 (run_slashingsZeroAfter a hElectraEnd pz fun i h =>
+      hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 h))))
+    -- The payer is slashed at the end of the window, so its exit is already set there.
+    have slashedEnd : slashedAt windowEnd.2 i = true :=
+      hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 d.1)))
+    have assigned : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH := by
+      have q := run_slashed_exit_assigned (before.append attack) genesis .mainnet (by decide) i
+      unfold slashedAt slashedFlagAt exitEpochAt at *
+      cases h : windowEnd.2.validators.data[i]? <;> simp_all
+    rw [k.2.2.2 assigned] at d
+    exact ⟨assigned, by omega⟩
+
 
 public section
 
@@ -917,45 +1083,210 @@ theorem correlationPenalty_exitEpoch_le {checks : SignatureChecks}
     -- At the end of the window, validator `i` has an exit epoch by 12,031 epochs after it.
     ∃ v, windowEnd.state.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
       v.exitEpoch.toNat ≤ (getCurrentEpoch windowEnd.state).toNat + 12031 := by
-  have hSlashedIff {y : ForkedBeaconState .mainnet} {i} :
-      slashedFlagAt y.2 i = some true ↔ slashedAt y.2 i = true := by
-    unfold slashedAt slashedFlagAt
-    cases y.2.validators.data[i]? <;> simp
-  have hEndLt := Nat.lt_of_le_of_lt (run_fork_le after) beforeGloas
-  have hElectraEnd := Nat.le_trans electra (run_fork_le attack)
-  have paid : ∃ c s t, processSlot z.2 = .ok c ∧
-      EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) c s ∧
-      processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]? :=
+  exact penalty_exit_le genesis before attack after electra (.inl beforeGloas) quiet onRun
     ⟨cached, beforeSlashings, afterSlashings, slotOk, stages, slashingsOk, pays⟩
-  suffices h : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH ∧
-      (exitEpochAt windowEnd.2 i).toNat ≤ currentEpochNat windowEnd.2 + 12031 by
-    unfold exitEpochAt at h
-    cases found : windowEnd.2.validators.data[i]? <;> simp_all [currentEpochNat]
-  rcases onRun with ⟨a, b, -⟩ | ⟨a, b, -⟩
-  -- Paid inside the window: the exit comes within 3,840 epochs, before the window ends.
-  · have k := run_persistence i b
-    have d := penalty_due_bounds (E := 0) genesis (before.append a)
-      ⟨Nat.le_trans electra (run_fork_le a), Nat.lt_of_le_of_lt k.1 hEndLt⟩ paid
-    rw [k.2.2.2 d.2.1]
-    exact ⟨d.2.1, by have := k.2.1; omega⟩
-  -- Paid after the window: the vector forgets the window 8,192 epochs after its end.
-  --
-  -- 3,840 is half of `EPOCHS_PER_SLASHINGS_VECTOR` less `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
-  · have pz := Nat.lt_of_le_of_lt (run_fork_le b) beforeGloas
-    have k := run_persistence i a
-    have d := penalty_due_bounds (E := currentEpochNat windowEnd.2) genesis
-      ((before.append attack).append a) ⟨Nat.le_trans hElectraEnd k.1, pz⟩ paid
-    have := d.2.2.2 (run_slashingsZeroAfter a ⟨hElectraEnd, pz⟩ fun i h =>
-      hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 h))))
-    -- The payer is slashed at the end of the window, so its exit is already set there.
-    have slashedEnd : slashedAt windowEnd.2 i = true :=
-      hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 d.1)))
-    have assigned : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH := by
-      have q := run_slashed_exit_assigned (before.append attack) genesis .mainnet (by decide) i
-      unfold slashedAt slashedFlagAt exitEpochAt at *
-      cases h : windowEnd.2.validators.data[i]? <;> simp_all
-    rw [k.2.2.2 assigned] at d
-    exact ⟨assigned, by omega⟩
+
+/-! ## Payments on mainnet Gloas runs -/
+
+/-- An epoch transition in the run changes this validator's balance at the slashings stage. -/
+@[expose] def PaysCorrelationPenalty {checks : SignatureChecks}
+    {x y : ForkedBeaconState .mainnet} (run : Run .mainnet checks x y) (i : ℕ) : Prop :=
+  ∃ (z w : ForkedBeaconState .mainnet) (ok : advanceSlotAcross .mainnet checks z = .ok w),
+    run.Contains (.slot ok) ∧
+    -- Only the last slot executes the epoch stages.
+    (z.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 ∧
+    ∃ cached s t, processSlot z.state = .ok cached ∧
+      EpochTrace (action .mainnet checks) (stagesBefore .slashings) cached s ∧
+      processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]?
+
+/-- A payer exits by 12,031 epochs after a Gloas window followed by no new slashings. -/
+theorem correlationPenalty_exitEpoch_le_of_gloas {checks : SignatureChecks}
+    -- The states at genesis, the ends of the window and the end of the suffix.
+    {g x y z : ForkedBeaconState .mainnet}
+    -- The run starts at mainnet genesis.
+    (genesis : Genesis .mainnet checks g)
+    -- The prefix reaches the window.
+    (before : Run .mainnet checks g x)
+    -- The window starts in Gloas.
+    (window : Run .mainnet checks x y) (gloas : .glamsterdam ≤ x.fork)
+    -- A run follows the window.
+    (suffix : Run .mainnet checks y z)
+    -- No new slashed flag appears on the suffix.
+    (quiet : ∀ j, slashedFlagAt z.state j = some true → slashedFlagAt y.state j = some true)
+    -- The validator pays during the window or the suffix.
+    {i : ℕ} (pays : PaysCorrelationPenalty (window.append suffix) i) :
+    -- The exit recorded at the end of the window falls within the horizon.
+    ∃ v, y.state.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.exitEpoch.toNat ≤ (getCurrentEpoch y.state).toNat + 12031 := by
+  obtain ⟨u, w, ok, member, _, paid⟩ := pays
+  refine penalty_exit_le genesis before window suffix (Nat.le_trans (by decide) gloas)
+    (.inr (Nat.le_trans gloas (run_fork_le window))) quiet ?_ paid
+  rcases (window.contains_append suffix _).mp member with h | h
+  · obtain ⟨pre, post, split⟩ := window.contains_split _ h
+    exact .inl ⟨pre, _, split.trans (Run.snoc_append_eq ..)⟩
+  · obtain ⟨pre, post, split⟩ := suffix.contains_split _ h
+    exact .inr ⟨pre, _, split.trans (Run.snoc_append_eq ..)⟩
+
+/-! ## Gloas departure charges
+
+[EIP-7732] puts parent requests before slashings, so either queue of [EIP-8061] can pay for an exit.
+
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
+-/
+
+open Apriori
+
+/-- The first slashing block starts with this effective balance and no assigned exit. -/
+@[expose] def FirstSlashingWithoutExit {checks : SignatureChecks}
+    {x y : ForkedBeaconState .mainnet} (window : Run .mainnet checks x y) (i weight : ℕ) : Prop :=
+  ∃ a b, ∃ (st : Step .mainnet checks a b) (v : Validator),
+    window.Contains st ∧ a.state.validators.data[i]? = some v ∧ v.slashed = false ∧
+    v.exitEpoch = FAR_FUTURE_EPOCH ∧ weight = v.effectiveBalance.toNat ∧
+    slashedFlagAt b.state i = some true
+
+/-- Capacity in Gwei through an inclusive exit horizon at an active balance ceiling in Gwei. -/
+@[expose] def gloasDepartureBudget (x : ForkedBeaconState .mainnet) (gloas : .glamsterdam ≤ x.fork)
+    (ceiling horizon : ℕ) : ℕ :=
+  let electra : .pectra ≤ x.fork := Nat.le_trans (by decide) gloas
+  let now := (getCurrentEpoch x.state).toNat
+  let exit := (x.state.earliestExitEpoch electra).toNat
+  let consolidation := (x.state.earliestConsolidationEpoch electra).toNat
+  -- Each queue contributes its unspent carry only if its epoch falls within the horizon.
+  (if exit ≤ horizon then (x.state.exitBalanceToConsume electra).toNat else 0) +
+    (if consolidation ≤ horizon then (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+    -- Count each rate from the later of the current epoch and that queue's epoch.
+    (horizon + 1 - max now exit) * gloasExitChurn .mainnet .mainnet ceiling +
+    (horizon + 1 - max now consolidation) * gloasConsolidationChurn .mainnet .mainnet ceiling
+
+section Gloas
+
+variable {checks : SignatureChecks} {g x y z : ForkedBeaconState .mainnet}
+  {window : Run .mainnet checks x y} {i weight : ℕ}
+
+/-- The first slashing gives a charge at the recorded exit, even if a parent request set it. -/
+private theorem FirstSlashingWithoutExit.charge (h : FirstSlashingWithoutExit window i weight) :
+    { index := i, epoch := (exitEpochAt y.state i).toNat, amount := weight } ∈
+      window.departureCharges := by
+  obtain ⟨a, b, step, v, member, found, clean, unset, rfl, marked⟩ := h
+  obtain ⟨pre, post, rfl⟩ := window.contains_split step member
+  have assigned := step_slashed_assigns_exit (i := i) step
+    (by simp [slashedAt, slashedFlagAt, found, clean]) (by simp [slashedAt, marked])
+  -- An assigned exit cannot change between the slashing block and the end of the window.
+  rw [(run_persistence i post).2.2.2 assigned, Run.departureCharges_append, Run.departureCharges]
+  apply List.mem_append_left
+  apply List.mem_append_right
+  obtain ⟨w, read, _⟩ := Option.map_eq_some_iff.mp marked
+  simp only [exitEpochAt, read, Option.map_some, Option.getD_some] at assigned ⊢
+  exact step.mem_departureCharges found read unset assigned
+
+open Classical in
+/-- The Gloas queues bound the stake at first slashing that exits by the chosen epoch. -/
+theorem newlySlashedStake_exitBy_le_of_gloas
+    -- A mainnet genesis state.
+    (genesis : Genesis .mainnet checks g)
+    -- The prefix reaches the start of the window.
+    (before : Run .mainnet checks g x)
+    -- The slashing window starts in Gloas.
+    (window : Run .mainnet checks x y) (gloas : .glamsterdam ≤ x.fork)
+    -- Each total active balance read at the start of a step is at most this many Gwei.
+    (ceiling : ℕ) (active : ∀ {a b} (step : Step .mainnet checks a b), window.Contains step →
+      ∀ total, getTotalActiveBalance a.state = .ok total → total.toNat ≤ ceiling)
+    -- The validators and their effective balances in Gwei.
+    (members : Finset ℕ) (weight : ℕ → ℕ)
+    -- Each member has this balance and no exit at entry to its first slashing block.
+    (fresh : ∀ i ∈ members, FirstSlashingWithoutExit window i (weight i))
+    -- The last exit epoch to count.
+    (horizon : ℕ) :
+    -- The sum counts each validator once, at its effective balance before the block.
+    ∑ i ∈ members with ∃ v, y.state.validators.data[i]? = some v ∧ v.exitEpoch.toNat ≤ horizon,
+        weight i ≤ gloasDepartureBudget x gloas ceiling horizon := by
+  let charges := window.departureCharges.filter fun c => c.epoch ≤ horizon
+  -- Reachability supplies 64-bit registry positions even in Gloas.
+  have indexable {a b} (step : Step .mainnet checks a b) (h : window.Contains step) :=
+    window.steps_indexable ((before.append window).invariant genesis.invariant).registryIndexable
+      step h
+  refine Nat.le_trans (m := (charges.map (·.amount)).sum) ?_ ?_
+  · -- Distinct indices pick distinct charges, including exits assigned by parent requests.
+    let charge (i : ℕ) : DepartureCharge :=
+      { index := i, epoch := (exitEpochAt y.state i).toNat, amount := weight i }
+    have unique : charges.Nodup := (departureCharges_run_indices window).of_map.filter _
+    rw [← List.sum_toFinset _ unique]
+    refine Finset.sum_le_sum_of_injOn charge ?_ ?_ (fun _ _ => Nat.le_refl _) (fun _ _ _ =>
+      Nat.zero_le _)
+    · exact fun _ _ _ _ eq => congrArg DepartureCharge.index eq
+    · intro c image
+      obtain ⟨i, m, rfl⟩ := Finset.mem_image.mp image
+      obtain ⟨inside, v, read, le⟩ := Finset.mem_filter.mp m
+      exact List.mem_toFinset.mpr (List.mem_filter.mpr ⟨(fresh i inside).charge,
+        by simpa [charge, exitEpochAt, read] using le⟩)
+  · cases horizon with
+    | zero =>
+      -- Every assignment lies at least one epoch beyond the start.
+      have empty : charges = [] := by
+        apply List.eq_nil_iff_forall_not_mem.mpr
+        intro c member
+        obtain ⟨mem, h⟩ := List.mem_filter.mp member
+        have := Run.departureCharges_epoch_ge_start_of_indexable window indexable c mem
+        simp at h
+        omega
+      rw [empty]
+      exact Nat.zero_le _
+    | succ high =>
+      refine departure_charges_le_window_electra_cap window (Nat.le_trans (by decide) gloas)
+        high (gloasConsolidationChurn .mainnet .mainnet ceiling)
+        (gloasExitChurn .mainnet .mainnet ceiling) indexable ?_ ?_
+      · intro a b step member rate computed
+        have late : .glamsterdam ≤ a.fork :=
+          Nat.le_trans gloas (window.fork_le_of_contains member)
+        have exit := computed
+        simp only [exitChurnLimitAtFork, late, ↓reduceIte] at exit
+        obtain ⟨t, read, _⟩ := getExitChurnLimit_ok_iff.mp exit
+        exact (exitChurnLimitAtFork_le_gloasExitChurn late read computed).trans
+          (gloasExitChurn_mono (active step member t read))
+      · -- A consolidation inside a block reads the same rate as at block entry.
+        intro site member _ rate computed
+        obtain ⟨a, b, step, inside, _, same⟩ := consolidationSite_rate_any_fork window site member
+        have late : .glamsterdam ≤ a.fork :=
+          Nat.le_trans gloas (window.fork_le_of_contains inside)
+        have rateOk := same rate computed
+        obtain ⟨t, read, _⟩ := (getConsolidationChurnLimit_ok_iff_of_gloas late).mp rateOk
+        rw [consolidationChurnLimit_eq_gloasConsolidationChurn late read rateOk]
+        exact gloasConsolidationChurn_mono (active step inside t read)
+
+open Classical in
+/-- The two queues bound newly slashed stake that pays in a Gloas window or its quiet suffix. -/
+theorem newlySlashedStake_paying_le_of_gloas
+    -- A mainnet genesis state.
+    (genesis : Genesis .mainnet checks g)
+    -- The prefix reaches the start of the window.
+    (before : Run .mainnet checks g x)
+    -- The slashing window starts in Gloas.
+    (window : Run .mainnet checks x y) (gloas : .glamsterdam ≤ x.fork)
+    -- Each total active balance read at the start of a window step is at most this many Gwei.
+    (ceiling : ℕ) (active : ∀ {a b} (step : Step .mainnet checks a b), window.Contains step →
+      ∀ total, getTotalActiveBalance a.state = .ok total → total.toNat ≤ ceiling)
+    -- The validators and their effective balances in Gwei.
+    (members : Finset ℕ) (weight : ℕ → ℕ)
+    -- Each member has this balance and no exit at entry to its first slashing block.
+    (fresh : ∀ i ∈ members, FirstSlashingWithoutExit window i (weight i))
+    -- A run follows the window.
+    (suffix : Run .mainnet checks y z)
+    -- No new slashed flag appears on the suffix.
+    (quiet : ∀ j, slashedFlagAt z.state j = some true → slashedFlagAt y.state j = some true) :
+    -- Count only validators whose balance changes at a slashings stage of the combined run.
+    ∑ i ∈ members with PaysCorrelationPenalty (window.append suffix) i, weight i ≤
+      gloasDepartureBudget x gloas ceiling ((getCurrentEpoch y.state).toNat + 12031) := by
+  refine Nat.le_trans ?_ (newlySlashedStake_exitBy_le_of_gloas genesis before window gloas
+    ceiling active members weight fresh _)
+  apply Finset.sum_le_sum_of_subset
+  intro i member
+  obtain ⟨inside, pays⟩ := Finset.mem_filter.mp member
+  obtain ⟨v, found, _, le⟩ :=
+    correlationPenalty_exitEpoch_le_of_gloas genesis before window gloas suffix quiet pays
+  exact Finset.mem_filter.mpr ⟨inside, v, found, le⟩
+
+end Gloas
 
 end
 

@@ -165,6 +165,14 @@ Not yet released.
   `DepositContract.depositCount_of_foldlM_deposit` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) counts one deposit per successful call, at most `2^32 - 1`.
   `DepositHistory.validators_size_le_of_contains` (new) bounds the registry by `2^32 - 1` after any step, which gives the `2^40` premise of the Gloas withdrawal floor.
 
+- In Lean, callers can bound the newly slashed stake that pays a correlation penalty on a mainnet Gloas run reached from genesis.
+  `newlySlashedStake_exitBy_le_of_gloas` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the stake of validators that exit by a chosen epoch.
+  Each validator must have no exit assigned at the start of its first slashing block.
+  Its effective balance then supplies its weight.
+  Both queues contribute their eligible carry and a rate based on a caller-supplied ceiling on active balance.
+  If no new slashing follows the window, `correlationPenalty_exitEpoch_le_of_gloas` puts each payer's exit within 12,031 epochs of the window end.
+  `newlySlashedStake_paying_le_of_gloas` applies the queue bound to those payers.
+
 - In Lean, the exit churn bounds the slashed stake that can pay the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
   `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.
   `correlationPenalty_exitEpoch_le` (new, same file) shows that a validator paying a correlation penalty exits within 12,031 epochs of the end of the slashing window, when no slashing follows it.
