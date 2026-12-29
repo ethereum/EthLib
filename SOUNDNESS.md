@@ -13720,12 +13720,11 @@ So under a preset with such a sync committee, the SSZ answer of a served bootstr
 `maxSize_lightClientHeader_le` (same file) bounds a light client header by `B + E + 572` bytes at every fork of any preset, where `B` is `BYTES_PER_LOGS_BLOOM` and `E` is `MAX_EXTRA_DATA_BYTES`.
 The bound is exact from Deneb to Fulu; before Capella a header takes 112 bytes, and from Gloas 496.
 `lightClientBootstrap_maxSize_lt_of_small` (same file) shows that every encoding of a bootstrap stays below `2^32` bytes at every fork, when `48 S + max(B + E + 816, 896) < 2^32` for `S` the `SYNC_COMMITTEE_SIZE`.
-A bootstrap takes exactly `48 S + B + E + 816` bytes at most from Electra to Fulu, and `48 S + 896` from Gloas.
+From Electra to Fulu the largest bootstrap takes exactly `48 S + B + E + 816` bytes, earlier forks take less, and from Gloas it takes `48 S + 896`.
 `apiSszOr500_bootstrapFor_eq_error_iff_of_small` then shows that under that premise, and a nonempty logs bloom and sync committee, the SSZ answer refuses exactly when the bootstrap does.
-With the logs bloom and extra data of mainnet, the premise holds exactly for `S` below 89478463, and `apiSszOr500_bootstrap_of_large` gives code 500 from 89478485.
-Between the two, the largest encoding passes `2^32` bytes, and no theorem says which bootstraps get code 500.
+For a preset that fails that premise with a sync committee below 89478485 keys, no theorem says which bootstraps get code 500.
 `lightClientBootstrap_maxSize_lt` and `apiSszOr500_bootstrapFor_eq_error_iff` are the cases of the mainnet and minimal presets, so a served bootstrap never gets code 500 in SSZ there.
-On mainnet the bound is 25680 bytes at Electra and Fulu.
+On mainnet, with `S` = 512, the largest bootstrap takes 25680 bytes at Electra and Fulu.
 
 `bootstrapFor_error_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) is about a store that the handlers reach from an anchor that the fork choice accepts.
 It covers each root whose block and post state such a store holds, with that state from the Altair fork epoch on.
