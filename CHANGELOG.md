@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the final writes of a failed EIP-7702 set-code transaction before Glamsterdam give its authorization refund, with no assumption on the code of the authorities ([#7572](https://github.com/ethereum/EthLib/pull/7572)).
+  `failedSetCodeRefund` (new, `Execution/Proofs/Transactions/FailedSetCodeRefund.lean`) reads it from the nonce rises in those writes.
+  `refund_transactionFirstFrame_of_failed_setCode` and `processTransaction_gasUsed_of_failed_setCode` (new, same file) show that the first frame of the call starts with it, and that it fixes the gas used under the one-fifth cap of EIP-3529 and the call data floor of EIP-7623.
+  `authorizationRefund_traceRun` and `authorizationRefund_traceRun_of_failed_setCode` (new, `Execution/Proofs/Rpc/TraceRefund.lean`) show that the opcode trace records the refund of the first frame, and so this one.
+  `refund_foldlM_applyAuthorization` and `refundFromNonces` (`Execution/Proofs/Transactions/Failed.lean`) are now public, and the lemma needs only a list that holds every address whose nonce rises.
+  `liftExcept_bind_eq_ok` (`Execution/Proofs/Transactions/Process.lean`) is now public.
+  No existing public statement changes.
 - In Lean, the nonce changes in the final account writes of a failed EIP-7702 set-code transaction before Glamsterdam recover its uncapped authorization refund ([#7572](https://github.com/ethereum/EthLib/pull/7572)).
   `failedSetCodeRefund`, `traceRun_authorizationRefund_of_failed_setCode`, `processTransaction_failed_setCode_refund` and `gasUsed_of_failed_setCode` (new, `Execution/Proofs/Transactions/FailedSetCodeRefund.lean`) pin the tracer authorization refund, the call refund and refund tag, and the final gas charge under the one-fifth cap and calldata floor.
 - In Lean, the excess blob gas over many blocks with the same blob gas used and parent base fee follows two linear regimes around the EIP-7918 reserve threshold ([#7571](https://github.com/ethereum/EthLib/pull/7571)).

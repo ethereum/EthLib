@@ -1476,7 +1476,7 @@ variable {σ : Type}
 
 omit [GasMeter Meter] [LawfulGasMeter Meter] in
 /-- A lifted result that leads to a successful run is a success, and the rest runs from it. -/
-private theorem liftExcept_bind_eq_ok {α β : Type} {x : Except EvmError α}
+theorem liftExcept_bind_eq_ok {α β : Type} {x : Except EvmError α}
     {g : α → StateT σ (Except EvmError) β} {s : σ} {r : β × σ}
     (h : (liftExcept x >>= g) s = .ok r) : ∃ a, x = .ok a ∧ g a s = .ok r := by
   cases x with
