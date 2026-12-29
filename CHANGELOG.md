@@ -16,6 +16,7 @@ Not yet released.
   The server then accepts the client's Certificate, CertificateVerify and Finished in turn, and its completion reports the peer ID of `clientPeer` and the client's chain.
   The transcript of the server is every handshake message in order.
   `sendCertificateVerify_verifies` (new, `ServerFlight.lean`) shows that the CertificateVerify of a validated endpoint verifies under the leaf that its peer authenticates, for either role.
+  `serverCertificate_emitted`, `serverCertificateVerify_emitted` and `serverFinished_emitted` (new, `ClientFlight.lean`) are the server's steps on each message of that flight.
 
 - In Lean, EthLib proves a block deadline for queued pending partial withdrawals from Electra to before Gloas ([#7613](https://github.com/ethereum/EthLib/pull/7613)).
   `pendingPartialWithdrawal_processed_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds along any run from genesis.

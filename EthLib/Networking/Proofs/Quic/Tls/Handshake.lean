@@ -316,14 +316,14 @@ theorem readMessage_large (expected : Level) (input : FlightMessage)
   simp [readMessage, checkInput, checkLevel, level, ensure, Nat.not_le.mpr large, bind,
     Except.bind]
 
-/-- A message that reads at any level fits the 64 KiB input bound. -/
+/-- A message that reads at any level fits the 64 KiB input bound, EthLib's choice. -/
 theorem readMessage_size_le {level : Level} {input : FlightMessage} {message : Message}
     (read : readMessage level input = .ok message) : input.data.size ≤ maxMessageSize := by
   simp only [readMessage, checkInput, bind_ok_iff, ensure_ok_iff] at read
   obtain ⟨_, ⟨_, _, small⟩, _⟩ := read
   exact small
 
-/-- A message that a dialer accepts, in any phase, fits the 64 KiB input bound. -/
+/-- A message that a dialer accepts in any phase fits the 64 KiB bound, EthLib's choice. -/
 theorem clientStep_size_le {config : Config} {expected : ByteArray} {state : State}
     {input : FlightMessage} {step : Step}
     (accepted : clientStep config expected state input = .ok step) :

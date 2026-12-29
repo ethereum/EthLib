@@ -251,7 +251,7 @@ theorem serverCertificateVerify_emitted {clientConfig serverConfig : Config}
   simp [serverStep, phase, read, requestSaved, offeredRead, checked,
     appendReceived_of_read read rfl, next, bind, Except.bind, saved, pure, Except.pure]
 
-/-- A server accepts the Finished emitted by a client with the agreed handshake secret. -/
+/-- A server accepts the Finished of a client with the agreed client handshake traffic secret. -/
 theorem serverFinished_emitted {serverConfig : Config}
     {state clientCertificateVerifyState finishedState : State}
     {serverNegotiated clientNegotiated : Negotiated} {input : FlightMessage}

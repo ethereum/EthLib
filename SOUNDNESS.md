@@ -1545,7 +1545,7 @@ It proves that the client accepts the next four messages, and that the server's 
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
 It does not prove the client's full step on Finished, nor the client's own flight, and it models each side reading the other's bytes unchanged.
 
-`clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which follows.
+`clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
 It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
 The client's step on that Finished signs its CertificateVerify and completes, so the hypothesis includes that signing succeeds.
 It also assumes that each message of the client's flight fits the handshake message bound, and that the server's policy authenticates the client's chain as `clientPeer`.
