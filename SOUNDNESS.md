@@ -12221,6 +12221,19 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
+From Glamsterdam, take a canonical block after the lowest in a valid view and its receipt objects.
+Let `R` be the sum of their `gasUsed` fields, `E` the total execution gas and `S` the total state gas.
+The header records `H = max(E, S)`.
+For each transaction, `u` is its gas limit less the execution gas and the reservoir left, and `q` is the lesser of the refund counter and `floor(u / 5)`.
+Let `f` be its call data floor and `s` its net state gas, with negative values counted as zero.
+The two counts together exceed the sender's gas by `max(u, f + s) - max(u - q, f)` (`transactionBlockGas_eq_gasUsed_add_excess`, `Proofs/Transactions/Settlement.lean`).
+A floor at least as high as `u` masks the whole refund.
+
+`Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` proves that `H + min(E, S)` equals `R` plus the sum of these excesses.
+It derives each term from the transaction and its message after the preceding transactions ran (`GasExcesses`, `Proofs/Blocks/BodyGas.lean`).
+A failed message still contributes, and an empty block has both totals zero.
+The receipt sum exceeds the header gas exactly when the sum of the excesses is below `min(E, S)`, and falls short exactly when that sum is above it.
+
 The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
 That is `2^17`, from [Parameters](https://eips.ethereum.org/EIPS/eip-4844#parameters) in EIP-4844, which counts the hashes in [Gas accounting](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting).
 Each of their blob fields carries the price per blob gas of the block, so their blob fees add up to their blob gas times that price (`sum_blobFee_receiptInfos`).

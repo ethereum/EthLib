@@ -1280,6 +1280,13 @@ Not yet released.
   `SystemContract.readResult` (new) encodes a read as a 32-byte word or a revert with no output.
   It replaces `BeaconRoots.queryResult` (removed, see Changes that break callers); `BeaconRoots.processMessageCall_query` now states its result with it, with no other change.
 
+- In Lean, callers can reconcile the sum of RPC receipt gas with the header from Glamsterdam.
+  `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) gives the exact difference for a canonical block after the lowest in a valid view, given its receipt objects.
+  Add the smaller of the execution and state gas totals to the header gas.
+  The result equals the receipt sum plus the excess of each transaction's two counts together over the gas its sender pays.
+  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives those excesses in order from the run, including failed messages.
+  No RPC field or existing statement changes.
+
 - In Lean, before Glamsterdam, the gas that the RPC receipt objects of a block report adds up to the gas in its header ([#7275](https://github.com/ethereum/EthLib/pull/7275)).
   `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, whose receipt objects are always built (`Valid.exists_receiptInfos`).
   `applyTransactions_last_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) states that at every fork the last receipt records the cumulative gas of the run.

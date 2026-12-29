@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Rpc.Methods
 public import EthLib.Execution.Proofs.Rpc.Raw
+public import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Blocks.Receipt
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.Process
@@ -706,6 +707,54 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
     ← (of_outputChecks run.outputChecksOk).1, hOutput]
   exact (applyTransactions_last_cumulativeGasUsed body.txsOk).trans
     (applyTransactions_gasUsed_of_lt hFork body.txsOk).symm
+
+/-- From Glamsterdam the smaller gas count and the transaction excesses reconcile both totals. -/
+theorem Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with or without the seal check.
+    (hv : v.Valid checkSeal) {i : Nat}
+    -- The block is canonical and comes after the lowest block in the view.
+    (hi : i + 1 < v.canonical.length)
+    -- The header counts the larger of execution gas and state gas.
+    (hFork : .glamsterdam ≤ v.canonical[i + 1].fork)
+    -- The block gives these receipt objects.
+    {infos : List ReceiptInfo} (h : v.canonical[i + 1].receiptInfos v.config = .ok infos) :
+    -- Take that canonical record.
+    let r := v.canonical[i + 1]
+    -- The recent hashes come from the chain up to the parent.
+    ∃ hashes, recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
+      -- The body runs from the parent's state with no overrides.
+      let env := blockEnvironment v.config hashes r.block.header
+      ∃ run : ApplyBodyRun v.config env r.block
+        { preState := v.canonical[i].postState, accountWrites := ∅, storageWrites := ∅,
+          codeWrites := ∅, storageClears := ∅ } {},
+        -- The run gives the receipts of the record.
+        run.txs.receipts = r.receipts ∧
+        -- Its larger count is the gas in the header.
+        run.txs.gas.gasUsed = r.block.header.gasUsed ∧
+        -- Each transaction contributes the excess of its two counts over the sender's gas.
+        ∃ excesses, GasExcesses env run.started r.block.transactions excesses ∧
+          -- The smaller count restores the sum of both counts on the header side.
+          r.block.header.gasUsed + min run.txs.gas.execution run.txs.gas.state =
+            (infos.map (·.gasUsed)).sum + excesses.sum := by
+  obtain ⟨hst, result, hbody, hreceipts, -⟩ := hv.follows i hi
+  obtain ⟨transition, -⟩ := stateTransition_steps hst
+  -- The header check and the view read the same body result.
+  obtain rfl : transition.body = result := Except.ok.inj (transition.bodyOk.symm.trans hbody)
+  obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp hbody
+  obtain ⟨run, hOutput⟩ := applyBody_steps hApply
+  have hHeader := (of_outputChecks transition.outputChecksOk).1
+  rw [hOutput] at hHeader hreceipts
+  obtain ⟨excesses, hRuns, hSum⟩ :=
+    applyTransactions_gas_eq_cumulativeGasUsed_add_excesses hFork run.txsOk
+  refine ⟨hashes, hHashes, run, hreceipts, hHeader, excesses, hRuns, ?_⟩
+  -- The last cumulative gas is zero for an empty run.
+  have hPaid : (infos.map (·.gasUsed)).sum = run.txs.cumulativeGasUsed := by
+    rw [hv.sum_gasUsed hi h, BlockRecord.map_cumulativeGasUsed_receiptInfos h, ← hreceipts]
+    have hLast := applyTransactions_last_cumulativeGasUsed run.txsOk
+    exact hLast
+  rw [hPaid, ← hSum, ← hHeader]
+  change max run.txs.gas.execution run.txs.gas.state + _ = _
+  omega
 
 /-- From Dencun, the receipt objects of a block report the blob gas in its header.
 

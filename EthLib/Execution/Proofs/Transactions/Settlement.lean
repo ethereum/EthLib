@@ -440,6 +440,37 @@ theorem transactionBlockGas_execution_add_state {fork : Fork} (hFork : fork ≥ 
   simp only [transactionBlockGas, hFork, ↓reduceIte]
   omega
 
+/-- The excess of execution plus state gas over what the sender pays from Glamsterdam.
+
+The refund is capped and the state charge counts net state gas, with negative values set to 0.
+
+See [EIP-8037, integration with EIP-7778][gas] and the receipt semantics that follow.
+
+[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778 -/
+def blockGasExcess (used refund floor state : Nat) : Nat :=
+  max used (floor + state) - max (used - refund) floor
+
+/-- From Glamsterdam the two counts together equal the sender's gas plus the excess. -/
+theorem transactionBlockGas_eq_gasUsed_add_excess {fork : Fork}
+    -- The block counts execution gas before refunds and state gas separately.
+    (hFork : .glamsterdam ≤ fork)
+    -- The gas left includes the reservoir, and the refund counter is still uncapped.
+    (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat) (stateGasUsed : Int) :
+    -- The two counts and the gas used before the refund and the floor.
+    let counts := transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed
+    let used := tx.gas.toNat - gasLeft
+    -- The sender gets at most a fifth back, and the floor can mask that refund.
+    counts.execution + counts.state = gasUsed fork sender tx gasLeft refundCounter +
+      blockGasExcess used (min (used / 5) refundCounter) (calldataFloor fork sender tx)
+        stateGasUsed.toNat := by
+  have hLondon : .london ≤ fork := Nat.le_trans (by decide) hFork
+  have hPectra : .pectra ≤ fork := Nat.le_trans (by decide) hFork
+  dsimp only
+  rw [transactionBlockGas_execution_add_state hFork]
+  simp only [gasUsed, gasRefund_eq_min, maxRefundQuotient, hLondon, hPectra, ↓reduceIte,
+    blockGasExcess]
+  omega
+
 /-- With no state gas, as before Glamsterdam, the gas used in the header is the execution gas. -/
 theorem BlockGas.gasUsed_of_state_eq_zero {counts : BlockGas} (h : counts.state = 0) :
     counts.gasUsed = counts.execution := by
