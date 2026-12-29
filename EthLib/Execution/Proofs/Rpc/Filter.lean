@@ -25,8 +25,7 @@ Suppose that its Bloom filter excludes the addresses or a topic position of a fi
 
 Then the block has no log that the filter selects.
 
-Some filter selects exactly the logs that a nonempty list of filters selects, exactly when those
-logs are closed under splicing their topics.
+One filter can replace a nonempty list of filters exactly when their logs are closed under splicing.
 -/
 
 public section
