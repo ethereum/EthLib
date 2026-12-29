@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Fulu, the bound on custody sampling with a random oracle reads the served columns, for any configuration and preset where `G` divides `2^64` and is at most the column count ([#7614](https://github.com/ethereum/EthLib/pull/7614)).
+- In Lean, from Fulu, custody sampling with a random oracle is bounded from the number of served columns, for any configuration and preset where the custody group count `G` divides `2^64` and is at most the column count ([#7614](https://github.com/ethereum/EthLib/pull/7614)).
   `mul_servedGroupCount_le` (new, `Consensus/Proofs/DataAvailability/SamplingRandomOracle.lean`) shows that the columns per group times the served groups is at most the served columns below `NUMBER_OF_COLUMNS`.
-  `prEvent_queryCustodyGroups_served_le_of_withheld` (new, same file) bounds the chance that a node accepts by `C(s / w, k) / C(G, k)`, when at most `s` columns are served, `G` divides `2^64` and each of the `G` groups holds `w > 0` columns.
+  `prEvent_queryCustodyGroups_served_le_of_withheld` (new, same file) bounds the chance that a node accepts by `C(floor(s / w), k) / C(G, k)`, when at most `s` columns are served, `G` divides `2^64` and each of the `G` groups holds `w > 0` columns.
   `prEvent_queryCustodyGroups_served_le_mainnet` (same file) is its case of the mainnet configuration and preset.
   No existing statement changes.
 

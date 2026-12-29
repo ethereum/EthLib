@@ -2292,7 +2292,7 @@ Each group holds `w = floor(NUMBER_OF_COLUMNS / G)` columns, distinct groups hol
 So `w a` is at most the number of served columns below `NUMBER_OF_COLUMNS`.
 When `G` does not divide `NUMBER_OF_COLUMNS`, the last columns lie in no group; they count as served columns, so the bound only loosens.
 Every configuration and preset in EthLib has 128 columns and 128 groups, so `w = 1`: the Fulu data availability sampling core specification sets both, §Size parameters and §Configs.
-`prEvent_queryCustodyGroups_served_le_of_withheld` then bounds the probability by `C(s / w, k) / C(G, k)` when at most `s` columns are served, `G` divides `2^64` and `w` is positive.
+`prEvent_queryCustodyGroups_served_le_of_withheld` then bounds the probability by `C(floor(s / w), k) / C(G, k)` when at most `s` columns are served, `G` divides `2^64` and `w` is positive.
 `prEvent_queryCustodyGroups_served_le_mainnet` is its case of the mainnet configuration and preset, with one column per group and at most 63 served columns of 128, too few to rebuild the data.
 The bound is then `C(63, k) / C(128, k)`, and `choose_sixtyThree_div_lt` shows that it is below `2^-k` for `k ≥ 1`.
 For the 8 groups that a node samples by default, it is about 0.0027, one node in 369.

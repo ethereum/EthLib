@@ -663,7 +663,7 @@ theorem mul_servedGroupCount_le (config : Config) (preset : Preset) (served : Co
     exact ⟨by rw [Nat.mul_comm]; exact below, rfl⟩
   · exact absurd groupOk Bool.false_ne_true
 
-/-- A node accepts its sample with probability at most `C(s / w, k) / C(G, k)`.
+/-- A node accepts its sample with probability at most `C(floor(s / w), k) / C(G, k)`.
 
 Here the network serves at most `s` columns, and each of the `G` groups holds `w` columns.
 
@@ -680,11 +680,11 @@ theorem prEvent_queryCustodyGroups_served_le_of_withheld (config : Config) (pres
     -- The oracle starts with an empty cache, and the served columns are fixed before it answers.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCustodyGroups config nodeId count fuel)).run' ∅}[
-        -- The search succeeds.
+        -- The search succeeds: an error, such as no fuel left or more groups than exist, rejects.
         ∃ groups, z = .ok groups ∧
           -- Every group that the search returns is served.
           ∀ group ∈ groups, groupServed config preset served group] ≤
-      -- The bound is `C(s / w, k) / C(G, k)`, for `k` groups asked.
+      -- The bound is `C(floor(s / w), k) / C(G, k)`, for `k` groups asked.
       ((s / (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat).choose
           count.toNat : ℝ≥0∞) /
         (config.NUMBER_OF_CUSTODY_GROUPS.toNat.choose count.toNat : ℝ≥0∞) := by
