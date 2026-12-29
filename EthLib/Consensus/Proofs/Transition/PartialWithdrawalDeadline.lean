@@ -8,33 +8,12 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 /-!
 # Proofs: a deadline for queued pending partial withdrawals
 
-From Electra, a withdrawal request can queue a partial withdrawal ([EIP-7002], [EIP-7251]).
+From Electra to before Gloas, a due queued partial withdrawal is read in time ([EIP-7251]).
 
-Each payload reads the queue from its front, and stops at an entry not yet withdrawable.
+Each payload reads that queue first and pays at most `c` of its entries, the limit set below.
 
-It also stops after `c` payments, where `c` is the smaller of two limits.
+From Gloas builder withdrawals come first, and an empty parent stops withdrawals ([EIP-7732]).
 
-They are `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`.
-
-The Electra beacon chain specification sets this limit in `get_pending_partial_withdrawals`.
-
-The `- 1` leaves the one free place that the sweep of validators after it asserts.
-
-That specification and the Capella one set `c = min(2^3, 2^4 - 1) = 8` on mainnet (§Presets).
-
-Along a run from genesis the queue stays sorted by withdrawable epoch.
-
-A request joins its end, at an epoch that follows the end of the exit queue, which never moves back.
-
-So once an entry is due, each block reads it or at least `c` entries ahead of it.
-
-An entry read is paid if its validator is still eligible, and dropped otherwise.
-
-The results stop before Gloas, where builder withdrawals come first and can take every place.
-
-A block on a parent without a payload then withdraws nothing ([EIP-7732]).
-
-[EIP-7002]: https://eips.ethereum.org/EIPS/eip-7002#consensus-layer
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L426
 -/
@@ -50,10 +29,14 @@ variable {p : Preset} {f : Fork} {s : BeaconState p f}
 
 /-- The reading of the queue goes past `m` due entries unless the places run out. -/
 private theorem loop_processed_ge {prior : Array Withdrawal} {e : Epoch} {limit : ℕ} :
+    -- Take any rest of the queue, withdrawals so far, index, count read and number `m`.
     ∀ (q : List PendingPartialWithdrawal) (ws : Array Withdrawal) (n : WithdrawalIndex) (k m : ℕ)
       {r : WithdrawalsPart},
+    -- The first `m` entries of the rest are due.
     (∀ x ∈ q.take m, x.withdrawableEpoch ≤ e) → m ≤ q.length →
+    -- The loop gives `r`.
     getPendingPartialWithdrawals.loop s prior e limit q ws n k = .ok r →
+    -- It reads `m` more entries, or as many as there are places left.
     k + min m (limit - (prior.size + ws.size)) ≤ r.processedCount
   | [], ws, n, k, m, r, due, le, ok => by
     simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at ok
@@ -92,13 +75,16 @@ private theorem loop_processed_ge {prior : Array Withdrawal} {e : Epoch} {limit 
 
 /-- Characterizes each entry read by the partial withdrawals loop. -/
 private theorem loop_pays_entries {prior : Array Withdrawal} {e : Epoch} {limit : ℕ} :
-    -- For any queue suffix, accumulated withdrawals, index, processed count, and result:
+    -- Take any rest of the queue, withdrawals so far, index and count read.
     ∀ (q : List PendingPartialWithdrawal) (ws : Array Withdrawal) (n : WithdrawalIndex) (k : ℕ)
       {r : WithdrawalsPart},
     -- The partial withdrawals loop succeeds.
     getPendingPartialWithdrawals.loop s prior e limit q ws n k = .ok r →
+    -- The withdrawals so far are a prefix of the result.
     (∃ more, r.withdrawals = ws ++ more) ∧
+    -- `J i` counts the withdrawals before the one for entry `i`.
     ∃ J : ℕ → ℕ, J 0 = ws.size ∧ (∀ i, J i ≤ r.withdrawals.size) ∧
+    -- Each entry read is due, and paid at position `J i` if eligible, or dropped.
     ∀ (i : ℕ) (x : PendingPartialWithdrawal), q[i]? = some x → k + i < r.processedCount →
       x.withdrawableEpoch ≤ e ∧ ∃ (v : Validator) (b : Gwei),
         getValidator s x.validatorIndex = .ok v ∧
@@ -367,11 +353,18 @@ variable {p : Preset} {c : Config} {K : SignatureChecks} {f : Fork} {s t u : Bea
 
 /-! ## One block -/
 
-/-- The withdrawals that a payload can give to the queue before Gloas, `c` in the header. -/
+/-- The most queued entries that one payload pays before Gloas, called `c`.
+
+The Electra beacon chain specification sets this limit in `get_pending_partial_withdrawals`.
+
+The `- 1` keeps one place free, which the validator sweep after it requires. -/
 private abbrev partialPlaces (p : Preset) : ℕ :=
+  -- On mainnet `min(2^3, 2^4 - 1) = 8`: Electra §Presets, Withdrawals processing.
+  --
+  -- The Capella specification sets `2^4` in §Presets, Execution.
   min p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1)
 
-/-- The withdrawals `W` of a payload pay the first `k` entries of the queue, in order.
+/-- The withdrawals `W` of a payload process the first `k` entries of the queue, in order.
 
 Each of these entries is withdrawable.
 
@@ -400,10 +393,12 @@ def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdr
 private theorem getExpectedWithdrawals_readsQueue {cap : .shapella ≤ f} (el : .pectra ≤ f)
     (g : f < .glamsterdam)
     {e : ExpectedWithdrawals} (ok : getExpectedWithdrawals s cap = .ok e) :
+    -- If the first `m` entries of the queue are due, the payload reads `min m c` of them.
     (∀ m ≤ (s.pendingPartialWithdrawals el).data.toList.length,
       (∀ w ∈ (s.pendingPartialWithdrawals el).data.toList.take m,
         w.withdrawableEpoch ≤ getCurrentEpoch s) →
       min m (partialPlaces p) ≤ e.processedPartialWithdrawalsCount.toNat) ∧
+    -- It processes the entries it reads, in order.
     PaysQueuePrefix s el e.withdrawals e.processedPartialWithdrawalsCount.toNat := by
   obtain ⟨prior, ps, a, b, h, z⟩ := getExpectedWithdrawals_partials el ok
   obtain ⟨-, rfl, rfl⟩ | ⟨g', -⟩ := z
@@ -458,11 +453,11 @@ private theorem applySignedBlock_queue {E : ExecutionEngine p f} {B : SignedBeac
         (s.pendingPartialWithdrawals el).data.toList.drop k ∧
       -- The exit queue epoch is kept and the rest of the block only appends ordered entries.
       u.earliestExitEpoch el = s.earliestExitEpoch el ∧ Appends c u t ∧
-      -- At least `min m (places p)` due prefix entries are processed.
+      -- If the first `m` entries are due, at least `min m c` of them are read.
       (∀ m ≤ (s.pendingPartialWithdrawals el).data.toList.length,
         (∀ w ∈ (s.pendingPartialWithdrawals el).data.toList.take m,
           w.withdrawableEpoch ≤ getCurrentEpoch s) → min m (partialPlaces p) ≤ k) ∧
-      -- The payload pays each eligible processed entry.
+      -- The payload processes the entries read, in order.
       PaysQueuePrefix s el
         ((B.message.body.executionPayload ⟨Nat.le_trans (by decide) el, g⟩).withdrawals
           (Nat.le_trans (by decide) el)).data k := by
@@ -508,7 +503,13 @@ section
 open EthLib EthLib.Base EthLib.Consensus
 variable {p : Preset} {c : Config} {K : SignatureChecks} {f : Fork} {s t u : BeaconState p f}
 
-/-! ## The order of the queue along a run -/
+/-! ## The order of the queue along a run
+
+A request joins the end of the queue, at an epoch after the end of the exit queue.
+
+That end never moves back, so the queue stays sorted by withdrawable epoch.
+
+So once an entry is due, every entry ahead of it is due too. -/
 
 /-- Queue entries are ordered by withdrawable epoch and bounded by exit epoch plus delay. -/
 private def QueueSorted (c : Config) (s : BeaconState p f) : Prop :=
@@ -564,10 +565,13 @@ private theorem upgradeToElectra_queue_empty {x : BeaconState p .dencun} {y : Be
 /-- One upgrade before Gloas keeps the queue from Electra or enters Electra with an empty queue. -/
 private theorem upgradeNext_queue {x : ForkedBeaconState p}
     {y : {y : ForkedBeaconState p // x.fork < y.fork}}
+    -- The upgrade succeeds, into a fork from Electra and before Gloas.
     (ok : upgradeNext c K x = .ok y) (g : y.val.fork < .glamsterdam) (el : .pectra ≤ y.val.fork) :
+    -- Either it keeps the queue and the end of the exit queue,
     (∃ el' : .pectra ≤ x.fork, (y.val.state.pendingPartialWithdrawals el).data =
         (x.state.pendingPartialWithdrawals el').data ∧
       y.val.state.earliestExitEpoch el = x.state.earliestExitEpoch el') ∨
+    -- or it enters Electra with an empty queue.
     (x.fork < .pectra ∧ (y.val.state.pendingPartialWithdrawals el).data.toList = []) := by
   obtain ⟨f, x⟩ := x
   cases f <;>
@@ -598,8 +602,10 @@ private theorem queueSorted_processUpgrades {x y : ForkedBeaconState p}
 
 /-- From Electra to before Gloas the upgrades keep the queue and the end of the exit queue. -/
 private theorem processUpgrades_queue_kept {x y : ForkedBeaconState p}
+    -- The upgrades succeed, from Electra to before Gloas.
     (ok : processUpgrades c K x = .ok y)
     (el : .pectra ≤ x.fork) (g : y.fork < .glamsterdam) (el' : .pectra ≤ y.fork) :
+    -- The queue and the end of the exit queue stay.
     (y.state.pendingPartialWithdrawals el').data = (x.state.pendingPartialWithdrawals el).data ∧
       y.state.earliestExitEpoch el' = x.state.earliestExitEpoch el := by
   refine (processUpgrades_induction (property := fun z => .pectra ≤ z.fork ∧
@@ -615,9 +621,12 @@ private theorem processUpgrades_queue_kept {x y : ForkedBeaconState p}
 
 /-- A slot step before Gloas. -/
 private theorem advanceSlotAcross_queue {x y : ForkedBeaconState p}
+    -- The slot step succeeds, into a fork before Gloas.
     (ok : advanceSlotAcross c K x = .ok y)
     (g : y.fork < .glamsterdam) :
+    -- It keeps the queue sorted.
     (QueueSorted c x.state → QueueSorted c y.state) ∧
+    -- From Electra it keeps the queue and never moves the end of the exit queue back.
     ∀ (el : .pectra ≤ x.fork) (el' : .pectra ≤ y.fork),
       (y.state.pendingPartialWithdrawals el').data = (x.state.pendingPartialWithdrawals el).data ∧
       (x.state.earliestExitEpoch el).toNat ≤ (y.state.earliestExitEpoch el').toNat := by
@@ -653,7 +662,7 @@ variable {p : Preset} {c : Config} {K : SignatureChecks}
 
 /-! ## An entry along a run -/
 
-/-- Some block of the run reads, pays for, and removes entry `i` of `Q`. -/
+/-- Some block of the run reads, processes and removes entry `i` of `Q`. -/
 private def EntryServed {x y : ForkedBeaconState p} (run : Run c K x y)
     (Q : List PendingPartialWithdrawal) (i : ℕ) : Prop :=
   ∃ (f : Fork) (h : .pectra ≤ f ∧ f < .glamsterdam) (s t : BeaconState p f)
@@ -681,7 +690,7 @@ private theorem drop_append_drop {Q a b : List PendingPartialWithdrawal} {i l k 
   rw [List.drop_append_of_le_length (by simp; omega), List.drop_drop, List.append_assoc,
     show i - l + k = i - (l - k) by omega]
 
-/-- Along a run, a queued entry is served or moves up `c` places per block once due. -/
+/-- Along a run, a queued entry due at the start is served, or moves up `c` places per block. -/
 private theorem Run.entry_served_or_advanced {x y : ForkedBeaconState p}
     -- The run from `x` to `y` stays between Electra and before Gloas.
     (run : Run c K x y) (el : .pectra ≤ x.fork) (el' : .pectra ≤ y.fork) (g : y.fork < .glamsterdam)
@@ -695,7 +704,7 @@ private theorem Run.entry_served_or_advanced {x y : ForkedBeaconState p}
     -- or the ordering invariant holds and entry `i` remains at index `l ≤ i`,
     QueueSorted c y.state ∧ ∃ l ≤ i, ∃ a, (y.state.pendingPartialWithdrawals el').data.toList =
         (x.state.pendingPartialWithdrawals el).data.toList.drop (i - l) ++ a ∧
-      -- moving up at least `c` places per block once due.
+      -- and if it is due at `x`, it has moved up at least `c` places per block.
       (w.withdrawableEpoch ≤ getCurrentEpoch x.state →
         l + partialPlaces p * run.blockCount ≤ i) := by
   have hi := (List.getElem?_eq_some_iff.mp h).1
@@ -757,7 +766,7 @@ theorem Run.pendingPartialWithdrawals_sorted
 
 /-- Along a run from genesis, from Electra to before Gloas, each queued entry is due in time.
 
-It is withdrawable by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`. -/
+It is due by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`. -/
 theorem Run.pendingPartialWithdrawal_withdrawableEpoch_le
     {preset : Preset} {config : Config} {checks : SignatureChecks} {g x : ForkedBeaconState preset}
     -- The run starts from a genesis state and reaches `x`.
@@ -773,13 +782,9 @@ theorem Run.pendingPartialWithdrawal_withdrawableEpoch_le
 
 /-- From Electra to before Gloas, a due queued partial withdrawal is processed by a deadline.
 
-Let `c` be the most queued entries that one payload pays, as in the module header.
+With `i` entries ahead and `i < c * n`, a block reads it by the `n`-th block after it is due.
 
-With `i` entries ahead of it and `i < c * n`, a block reads it by `n` blocks after it is due.
-
-It is then paid if its validator is still eligible, and dropped otherwise.
-
-Requests made later join the end of the queue, so they cannot delay it. -/
+It pays the entry up to the excess balance if its validator is still eligible, else drops it. -/
 theorem pendingPartialWithdrawal_processed_by_deadline
     {preset : Preset} {config : Config} {checks : SignatureChecks}
     {g x m y : ForkedBeaconState preset}
@@ -800,7 +805,7 @@ theorem pendingPartialWithdrawal_processed_by_deadline
     (queued : (x.state.pendingPartialWithdrawals electra).data.toList[i]? = some w)
     -- Entry `w` is withdrawable at state `m`.
     (due : w.withdrawableEpoch ≤ getCurrentEpoch m.state)
-    -- Fewer than `c` times the blocks from `m` to `y` entries are ahead of `w`.
+    -- The `i` entries ahead of `w` at `x` are fewer than `c` times the blocks from `m` to `y`.
     (blocks : i <
       min preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
         (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.blockCount) :
@@ -820,7 +825,7 @@ theorem pendingPartialWithdrawal_processed_by_deadline
       -- The queue after the block drops the `k` entries read and appends new ones.
       (t.pendingPartialWithdrawals h.1).data.toList =
         (s.pendingPartialWithdrawals h.1).data.toList.drop k ++ a' ∧
-      -- The payload pays the `k` entries read, in order, or drops those no longer eligible.
+      -- The payload processes the `k` entries read, in order.
       PaysQueuePrefix s h.1 ((signed.message.body.executionPayload
         ⟨Nat.le_trans (by decide) h.1, h.2⟩).withdrawals
           (Nat.le_trans (by decide) h.1)).data k := by
