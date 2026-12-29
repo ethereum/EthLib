@@ -10287,6 +10287,26 @@ So an FFG offence that a block of the window includes as an attester slashing pu
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
 
+On mainnet Gloas, [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition) processes the requests of the parent block first, so one of them can assign an exit before the same block slashes the validator.
+`newlySlashedStake_exitBy_le_of_gloas` (`Consensus/Proofs/DirectSafety/MassSlashing.lean`) counts each selected validator once, at its effective balance on entry to its first slashing block.
+The validator must have no exit at entry and must exit by the chosen epoch.
+A run from genesis supplies the registry positions that fit in 64 bits.
+The caller bounds the total active balance at the start of every step in the window.
+`gloasDepartureBudget` adds the unused balance of each queue whose earliest epoch is within the horizon.
+Each queue also contributes its [EIP-8061](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations) rate at that ceiling for each epoch through the horizon.
+The count starts at the later of the queue's earliest epoch and the epoch of the window start.
+
+`newlySlashedStake_paying_le_of_gloas` bounds the same weights for the members whose balance changes at the slashings stage of an epoch transition in the window or its suffix.
+No new slashed flag may appear on the suffix.
+`correlationPenalty_exitEpoch_le_of_gloas` puts each such exit at most 12,031 epochs after the window ends, for a window from Electra on that ends in Gloas.
+The slashed balances form a vector of [`EPOCHS_PER_SLASHINGS_VECTOR`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#state-list-lengths) = 8,192 entries, so with no new flag the last payment is at most 8,191 epochs after the window ends.
+[`process_slashings`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#modified-process_slashings) charges a validator when its withdrawable epoch is `EPOCHS_PER_SLASHINGS_VECTOR // 2` = 4,096 epochs ahead.
+That epoch is at least [`MIN_VALIDATOR_WITHDRAWABILITY_DELAY`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#time-parameters-1) = 256 epochs after the exit.
+So the exit is at most `8191 + 4096 - 256 = 12031` epochs after the window ends.
+The weights are effective balances on entry to the first slashing block, while the penalty reads the effective balance at payment, which a pending consolidation can raise.
+So the theorem bounds the stake of payers at entry, and gives no estimate of the amount lost.
+A window that starts before Gloas and ends in it is outside the departure bound, and a window that ends before Gloas with a suffix that reaches it is outside both pairs of theorems.
+
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
 A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.
 It rests on `Run.slashed_of_slashed` (`Consensus/Proofs/Transition/SlashedNames.lean`): a block sets a slashed flag only where one of its slashings names the validator, and a slot sets none.

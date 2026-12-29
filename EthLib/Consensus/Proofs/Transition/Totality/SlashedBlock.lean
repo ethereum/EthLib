@@ -14,6 +14,7 @@ import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Consensus.Proofs.Transition.ParentPayload
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.Withdrawals
 
@@ -25,6 +26,8 @@ The slashed balances plus the effective balances not yet slashed do not grow in 
 The slashed balances then rise by at most the effective balances not yet slashed before it.
 
 They also rise by at most the largest cap for each validator that the slashings of a block name.
+
+A block that sets no new slashed flag keeps the slashed balances.
 -/
 
 @[expose] public section
@@ -562,6 +565,74 @@ theorem processBlock_slashedBalanceSum_le {engine : ExecutionEngine preset fork}
     slashedBalanceSum after ≤
       slashedBalanceSum state + unslashedBalanceSum state state.validators.data.size :=
   (Nat.le_add_right _ _).trans (processBlock_slashedBalanceSum_add_le computed)
+
+/-! ## A block that slashes no new validator -/
+
+section Quiet
+
+/-- A step keeps each slashed flag, and keeps the slashed balances unless it sets a new flag. -/
+private def FlagsKept (a b : BeaconState preset fork) : Prop :=
+  (∀ j, slashedFlagAt a j = some true → slashedFlagAt b j = some true) ∧
+    (b.slashings = a.slashings ∨
+      ∃ j, slashedFlagAt a j ≠ some true ∧ slashedFlagAt b j = some true)
+
+private theorem FlagsKept.refl (a : BeaconState preset fork) : FlagsKept a a :=
+  ⟨fun _ => id, .inl rfl⟩
+
+private theorem FlagsKept.trans {a b c : BeaconState preset fork} (one : FlagsKept a b)
+    (two : FlagsKept b c) : FlagsKept a c := by
+  refine ⟨fun j => two.1 j ∘ one.1 j, ?_⟩
+  rcases one.2 with same | ⟨j, clean, marked⟩
+  · rcases two.2 with same' | ⟨j, clean, marked⟩
+    · exact .inl (same'.trans same)
+    · exact .inr ⟨j, fun set => clean (one.1 j set), marked⟩
+  · exact .inr ⟨j, clean, two.1 j marked⟩
+
+private theorem FlagsKept.slash {a b : BeaconState preset fork} {index : ValidatorIndex}
+    {validator : Validator} (found : getValidator a index = .ok validator)
+    (slashable : isSlashableValidator validator (getCurrentEpoch a) = true)
+    (computed : slashValidator config a index = .ok b) : FlagsKept a b := by
+  have clean : validator.slashed = false := by simp_all [isSlashableValidator]
+  obtain ⟨marked, others⟩ := slashValidator_slashedFlag computed
+  have markedAt : slashedFlagAt b index.toNat = some true := by
+    unfold slashedFlag at marked
+    unfold slashedFlagAt
+    cases read : getValidator b index with
+    | error => simp [read, Except.map] at marked
+    | ok w => simp_all [Except.map, getValidator_eq_ok_iff]
+  refine ⟨fun j set => ?_, .inr ⟨index.toNat, ?_, markedAt⟩⟩
+  · by_cases same : j = index.toNat
+    · exact same ▸ markedAt
+    · exact (others j same).trans set
+  · simp [slashedFlagAt, getValidator_eq_ok_iff.mp found, clean]
+
+end Quiet
+
+/-- A block that sets no new slashed flag keeps the slashed balances, at every fork. -/
+theorem processBlock_slashings_eq_of_flags {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
+    (computed : processBlock config checks engine state block = .ok after)
+    -- Each flag set after the block was set before it.
+    (noNewFlag : ∀ j, slashedFlagAt after j = some true → slashedFlagAt state j = some true) :
+    after.slashings = state.slashings := by
+  obtain ⟨input, proposed, done, head, -, proposersOk, attestersOk, tail⟩ :=
+    processBlock_slashings computed
+  have proposers : FlagsKept input proposed :=
+    foldlM_ok_rel FlagsKept FlagsKept.refl FlagsKept.trans (fun _ _ _ ok => by
+      obtain ⟨run, -⟩ := processProposerSlashing_steps ok
+      exact .slash run.proposerOk run.slashable (slashValidator_of_processProposerSlashing ok))
+      proposersOk
+  have attesters : FlagsKept proposed done :=
+    foldlM_ok_rel FlagsKept FlagsKept.refl FlagsKept.trans (fun _ _ _ ok =>
+      foldlM_slashIfSlashable_rel FlagsKept FlagsKept.refl FlagsKept.trans
+        (fun found slashable slashed => .slash found slashable slashed)
+        (foldlM_slashIfSlashable_of_processAttesterSlashing ok)) attestersOk
+  rcases (proposers.trans attesters).2 with same | ⟨j, clean, marked⟩
+  · exact tail.1.trans (same.trans head.1)
+  · -- A flag that the folds set stays to the end, so the block would set a new flag.
+    exact absurd ((SlashedPersistence.of_frame head.2.2).slashedFlagAt_true
+      (noNewFlag j ((SlashedPersistence.of_frame tail.2.2).slashedFlagAt_true marked))) clean
 
 /-- The number of validators that the slashings of a block body name, once for each slashing.
 
