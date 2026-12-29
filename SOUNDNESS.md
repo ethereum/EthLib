@@ -5802,6 +5802,22 @@ For one stored block, `boundedReceipts_reconstruct` shows that a finite sequence
 Each remaining receipt must fit alone with the request ID chosen for its index.
 The 10 MiB limit does not bound the memory used to encode candidate answers.
 
+For a block that passes its transition from Fusaka, the fit condition follows from the gas cap of `2^24` in [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#gas-cap).
+Before Glamsterdam, the cap bounds the transaction gas limit itself.
+From Glamsterdam, [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model) allows a gas limit above `2^24` but keeps the cap on execution gas.
+So the block counts at most `2^24` execution gas for the transaction.
+At 8 gas per byte, that gas pays for the whole wire receipt, including the RLP prefixes.
+So each encoded receipt takes at most 2 MiB (`WireReceipt.encode_size_le_two_mib_of_stateTransitionWith`, `Execution/Proofs/Network/ReceiptBinding.lean`), the bound that the Rationale of EIP-7975 quoted above derives for log data.
+`Message.overflows_receipts_singleton_eq_false` (`Execution/Proofs/Network/Message.lean`) includes the request ID, flag and enclosing lists in the 10 MiB check.
+
+From eth/70, `Message.boundedReceipts_reconstruct_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) assumes the server keeps those wire forms in order under the requested hash.
+Starting at index zero, the receiver keeps every flagged part with the actual encoding sizes.
+The last flagged part still leaves at least one receipt, so the held list is shorter than the transaction list.
+The reply with the flag clear completes the list against the receipts root, even for an empty block.
+The theorem gives a finite sequence of replies from `boundedReceipts`.
+It needs Glamsterdam because, before it, the receiver also checks a bound on the total size, which `checkPartialReceipts_of_stateTransitionWith` still takes as a premise.
+It makes no claim about peer availability or delivery.
+
 `receiveReceiptsPart` (`Execution/Network/Receipts.lean`) is the side of the node that asks for a list in parts.
 It holds the receipts of a block received so far, each with the size of its encoding in the answer, and adds each new part after them.
 The sizes are those that `receiptSizes` reads from the answer, and the rule trusts them, as `checkPartialReceipts` does.

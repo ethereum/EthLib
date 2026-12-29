@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many replies of eth/70 or later ([#7598](https://github.com/ethereum/EthLib/pull/7598)).
+  `WireReceipt.encode_size_le_two_mib_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) bounds each encoded wire receipt by 2 MiB from Fusaka, and from Glamsterdam even when the transaction gas limit exceeds `2^24`.
+  `Message.overflows_receipts_singleton_eq_false` (new, `Execution/Proofs/Network/Message.lean`) shows that one such receipt fits within 10 MiB with any request ID and the RLP framing.
+  `Message.boundedReceipts_reconstruct_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) assumes the server keeps the block's wire receipts in order.
+  Starting at index zero, the receiver keeps every flagged part and completes the list against the header's receipts root.
+  The general theorem for arbitrary stored lists still requires each remaining receipt to fit alone.
+  No existing statement changes.
+
 - In Lean, each completed SLOTNUM in a Glamsterdam block trace with no step limit that records stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
   The very next entry has the same depth and the previous stack with the header slot appended, even in a nested call or creation.
   `SlotnumPushesSlot` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
