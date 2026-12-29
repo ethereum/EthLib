@@ -15432,6 +15432,8 @@ So the burn covers at least four fifths of the gas used of the header, and the s
 These forms hold from London, since before Glamsterdam the burn covers all the gas used of the header.
 With the same `S`, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 23.4 million gas, also below that target of 30 million.
 Almost no mainnet block from London, on 5 August 2021, to 21 July 2025 met the premise of this form, by the same data.
+When the gas limit is at least 16, the target is at least 8.
+Then the quotient bound widens by 7/4, from `2^63` to `7 * 2^61` (`calculateBaseFeePerGas_lt_two_pow_64_of_gasLimit` in `Proofs/Fees/BaseFee.lean`, and `stateTransition_expectedBaseFee_lt_two_pow_64_of_gasLimit`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths_of_gasLimit` in `Proofs/Blocks/BaseFeeBound.lean`).
 A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
 From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
 A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
