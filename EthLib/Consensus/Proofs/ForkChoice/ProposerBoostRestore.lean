@@ -7,11 +7,13 @@ import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
 /-!
 # Proofs: proposer boost persistence and restoration under EIP-7732
 
-Take a boosted block whose parent is from the previous slot, from Gloas.
+From Gloas, take a boosted block whose parent is from the previous slot.
 
-Within one slot, votes and attester slashings never turn the [EIP-7732][eip-7732] boost off.
+Within one slot, attestations and attester slashings never turn the [EIP-7732][eip-7732] boost off.
 
-They lift the veto of a weak parent once its supporters and equivocators reach the threshold.
+They lift a weak-parent veto exactly when its supporters and slot equivocators reach the threshold.
+
+Only an overflow of that stake can make the decision fail.
 
 Blocks are left out: a block can move the justified checkpoint, and with it the threshold.
 
@@ -112,7 +114,7 @@ private theorem checkpointState_registry
   rw [BeaconState.RegistryIndexable, processUpgrades_validators_size upgrade]
   exact advanceSlot_registryIndexable prev slot
 
--- The last eligible vote cannot name a block later than the parent.
+-- Each stored vote predates the current slot, so it supports the parent exactly when it names it.
 private theorem isAncestor_supportedNode_eq (gloas : .glamsterdam ≤ fork)
     (reach : ForwardReachableWith config checks anchorState anchorBlock store)
     (slot : store.getCurrentSlot config = .ok now) (adj : parent.slot.toNat + 1 = now.toNat)
@@ -133,9 +135,11 @@ private theorem isAncestor_supportedNode_eq (gloas : .glamsterdam ≤ fork)
 
 /-- From Gloas, take a boosted block whose parent is from the previous slot.
 
-Within one slot, votes and slashings keep the stake that counts for the parent.
+Within one slot, votes and slashings never remove a validator from the stake credited to the parent.
 
-The boost then applies when it applied before, or when that stake reaches the threshold. -/
+The decision afterwards succeeds exactly when that stake is below `2 ^ 64`.
+
+It then applies the boost exactly when it applied before or that stake reaches the threshold. -/
 theorem ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings
     -- The fork is at least Gloas.
     (gloas : .glamsterdam ≤ fork)
@@ -154,17 +158,17 @@ theorem ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings
     -- No scheduled successor fork is active at the parent.
     (window : ∀ n ∈ config.nextConsensusFork fork,
       (computeEpochAtSlot preset parent.slot).toNat < n.2.toNat)
-    -- The state after the parent supplies the committees, at the fork of the rule.
+    -- The store holds the state after the parent, at the fork of the boost rule.
     (parentStateHeld : store.blockState fork boosted.parentRoot = .ok parentState)
     -- Its registry is within the limit.
     (within : parentState.RegistryWithinLimit)
-    -- Bound the active count times the committee count just for the parent's epoch.
+    -- At the parent's epoch, the active count times the committees per epoch is below `2 ^ 64`.
     (room : let e := computeEpochAtSlot preset parent.slot
             (getActiveValidatorIndices parentState e).length *
               ((getCommitteeCountPerSlot config parentState e).toNat *
                 preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {jc : ForkedBeaconState preset}
-    -- Use the cached justified state as returned, with no independent choice of fork.
+    -- The store caches the justified state, at whatever fork it has.
     (justifiedHeld : store.checkpointState store.justifiedCheckpoint = .ok jc)
     {v : Bool}
     -- Only the initial decision is assumed to succeed.
@@ -175,7 +179,7 @@ theorem ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings
         x.onAttestation config checks a src = .ok y) ∨
       ∃ e : AttesterSlashing preset fork, x.onAttesterSlashing config checks e = .ok y)
       store after) :
-    -- The one-slot window and reorganization threshold both exist.
+    -- The committees of the parent's slot and the reorg threshold are both computable.
     ∃ inSlot threshold,
       store.getCommitteesBetweenSlots config fork boosted.parentRoot parent.slot parent.slot =
         .ok inSlot ∧
@@ -189,10 +193,11 @@ theorem ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings
         (committee ∩ after.equivocatingIndices.toFinset)
       let w := fun i : ValidatorIndex => balanceAt jc.state i.toNat
       let stakeAfter := stake w creditAfter
-      -- Credit and registration hold even if the sum overflows.
+      -- Credit only grows, and each counted equivocator is registered, even on overflow.
       creditBefore ⊆ creditAfter ∧
       (∀ i ∈ committee ∩ after.equivocatingIndices.toFinset,
         jc.state.validators.data[i.toNat]?.isSome) ∧
+      -- The decision succeeds when the stake fits, and boosts if it did or the stake suffices.
       ∀ y, after.shouldApplyProposerBoost config fork = .ok y ↔
         stakeAfter < 2 ^ 64 ∧ (y = true ↔ v = true ∨ threshold.toNat ≤ stakeAfter) := by
   obtain ⟨justifiedFork, justifiedState⟩ := jc
