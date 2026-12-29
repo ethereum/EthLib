@@ -16900,12 +16900,14 @@ So a stale value there can survive the write.
 A node can start with empty account and storage maps and write the parts in any order at one fixed pivot.
 Each `SnapRanges.Received` (`Execution/Proofs/Network/SnapFlatRange.lean`) pairs the replies with their successful result at that root.
 Take a reference flat state with the trusted root.
-The checked intervals together must cover every account hash and, for each account in that state, every slot hash (`SnapRanges.Complete`, same file).
+The checked intervals together must cover each account of that state and each nonzero slot of each account (`SnapRanges.Complete`, same file).
+Coverage of every hash meets this, and an account with empty storage needs no storage request.
 A request alone cannot fill a gap in that coverage.
 
-Under these conditions the node reconstructs the accounts, nonzero slots and trusted root, even with overlapping or repeated replies (`SnapRanges.stateRoot_of_complete`, `Execution/Proofs/Network/SnapFlatState.lean`).
+Under these conditions the node reconstructs the accounts, nonzero slots and trusted root, even with overlapping or repeated replies (`SnapRanges.stateRoot_of_complete`, same file).
 The only other case is a collision that a range search returns for one of those replies.
-The node holds no slots for an absent account, even if the reference map has storage there.
+A slot that a reply supplies or covers belongs to an account of the reference state (`SnapRanges.account_and_storage_of_receive`, same file).
+So the node holds no slots for an absent account, even if the reference map has storage there.
 Neither such storage nor explicit zeros affect the root (`FlatState.stateRoot_congr`, `Execution/Proofs/Network/SnapFlatState.lean`).
 This result says nothing about code availability or a change of pivot.
 It does not supply the parts indexed by address and slot key that `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) takes.

@@ -2,9 +2,7 @@ module
 
 public import EthLib.Execution.Network.SnapFlatState
 public import EthLib.Execution.Network.SnapSync
-public import EthLib.Execution.Proofs.Network.SnapFlatRange
 public import EthLib.Execution.Proofs.Trie.Binding
-import Mathlib.Data.List.Induction
 import EthLib.Base.Proofs.ExtTreeMap
 import EthLib.Execution.Proofs.Network.SnapSync
 import EthLib.Execution.Proofs.State.Root
@@ -15,7 +13,7 @@ import EthLib.Serialization.Proofs.Rlp.Scalar
 /-!
 # Proofs: downloads, block access lists and the state root on a flat state
 
-For inputs keyed by address, lists, downloads and roots agree before and after hashing the keys.
+Lists, downloaded parts and the state root, computed under hashes, agree with those of the state.
 
 The only other case is a Keccak-256 collision of two addresses, or of two slot keys of one address.
 
@@ -688,21 +686,37 @@ theorem storageRoot_insert_zero (slots : Std.ExtTreeMap Hash32 U256) (key : Hash
       Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase, h]
   simp only [storageRoot, storageEntries, same]
 
-/-- Equal accounts with equal nonzero storage give the same root, regardless of available code. -/
+/-- Two slot maps with the same word at each key, 0 when unset, give the same storage root. -/
+theorem storageRoot_congr {slots other : Std.ExtTreeMap Hash32 U256}
+    -- Every key has the same word in both maps, 0 when it is not set.
+    (words : ∀ key, slots.getD key 0 = other.getD key 0) :
+    -- The two computations give the same root, or fail with the same error.
+    storageRoot slots = storageRoot other := by
+  -- The trie leaves a zero word out, and the two maps hold the same nonzero words.
+  have nonzero : slots.filter (fun _ v => v != 0) = other.filter (fun _ v => v != 0) := by
+    refine Std.ExtTreeMap.ext_getElem? fun key => ?_
+    have word := words key
+    simp only [Std.ExtTreeMap.getD_eq_getD_getElem?] at word
+    simp only [Std.ExtTreeMap.getElem?_filter]
+    cases h1 : slots[key]? <;> cases h2 : other[key]? <;> simp_all [Option.filter_some]
+  simp only [storageRoot, storageEntries, nonzero]
+
+/-- Two flat states with the same accounts and the same words at each give the same root.
+
+Their codes may differ, and so may their words under a hash with no account. -/
 theorem stateRoot_congr {held flat : FlatState}
     -- The account maps agree.
     (accounts : held.accounts = flat.accounts)
-    -- At each account the maps agree after dropping zero words.
-    (slots : ∀ hash ∈ flat.accounts,
-      (held.storage.getD hash ∅).filter (fun _ v => v != 0) =
-      (flat.storage.getD hash ∅).filter (fun _ v => v != 0)) :
-    -- Storage without an account contributes no trie entry.
+    -- At each account, every slot hash has the same word in both, 0 when it is not set.
+    (words : ∀ hash ∈ flat.accounts, ∀ key,
+      (held.storage.getD hash ∅).getD key 0 = (flat.storage.getD hash ∅).getD key 0) :
+    -- The two computations give the same root, or fail with the same error.
     held.stateRoot = flat.stateRoot := by
   have entries : held.trieEntries = flat.trieEntries := by
     rw [trieEntries, trieEntries, accounts]
     refine mapM_congr fun entry member => ?_
     have present := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
-    simp only [storageRoot, storageEntries, slots entry.1 present]
+    simp only [storageRoot_congr (words entry.1 present)]
   rw [stateRoot, stateRoot, entries]
 
 /-- Reading the same entries in hash order gives the secured root. -/
@@ -832,125 +846,5 @@ theorem stateRoot_ofState (state : State) :
       rfl
 
 end FlatState
-
-/-! ## Reconstruct a fixed pivot from empty account and storage maps
-
-Complete checked ranges give the trusted root unless a range search finds a collision.
--/
-
-namespace SnapRanges
-
-variable {pivot : Hash32} {flat : FlatState} {replies : List (Received pivot)}
-
-/-- If all writes agree, one covering reply suffices for a lookup from an empty map. -/
-private theorem lookup_foldl {α : Type} (read : FlatState → Option α) (value : Option α)
-    (covered : Received pivot → Prop) {initial : FlatState}
-    -- The initial map has no entry here.
-    (empty : read initial = none)
-    -- An omitted entry stays and a supplied entry replaces it.
-    (write : ∀ held part, read part = none ∨ read part = value →
-      read (held.writePart part) = (read part).or (read held))
-    -- Supplied and covered entries agree with the pivot.
-    (agree : ∀ r ∈ replies, covered r ∨ read r.part ≠ none → read r.part = value)
-    -- A present entry needs at least one covering reply.
-    (cover : value = none ∨ ∃ r ∈ replies, covered r) :
-    -- The final lookup agrees even when the last reply omits this entry.
-    read ((replies.map Received.part).foldl FlatState.writePart initial) = value := by
-  induction replies using List.reverseRecOn with
-  | nil =>
-    simp only [List.not_mem_nil, false_and, exists_false, or_false] at cover
-    exact empty.trans cover.symm
-  | append_singleton rs r ih =>
-    rw [List.map_append, List.foldl_append, List.map_singleton, List.foldl_cons, List.foldl_nil]
-    have last := agree r (by simp)
-    by_cases absent : read r.part = none
-    · rw [write _ _ (.inl absent), absent, Option.none_or]
-      apply ih (fun x hx => agree x (List.mem_append_left _ hx))
-      -- A covering reply that omitted the entry proves absence.
-      rcases cover with gone | ⟨x, member, inside⟩
-      · exact .inl gone
-      rcases List.mem_append.mp member with earlier | here
-      · exact .inr ⟨x, earlier, inside⟩
-      obtain rfl := List.mem_singleton.mp here
-      exact .inl ((last (.inl inside)).symm.trans absent)
-    · have same := last (.inr absent)
-      rw [write _ _ (.inr same), ← same]
-      cases h : read r.part with
-      | none => exact absurd h absent
-      | some => rfl
-
-/-- The slot map committed by the account trie omits zeros and storage without an account. -/
-def committedSlots (flat : FlatState) (hash : Hash32) : Std.ExtTreeMap Hash32 U256 :=
-  if hash ∈ flat.accounts then (flat.storage.getD hash ∅).filter fun _ v => v != 0 else ∅
-
-/-- Complete downloads from empty maps agree on accounts, slots and root, or a hash collides. -/
-theorem stateRoot_of_complete
-    -- The reference flat state has the trusted root.
-    (built : flat.stateRoot = .ok pivot)
-    -- The replies together cover the account and slot ranges.
-    (complete : Complete replies flat)
-    -- The node may already hold code.
-    (code : Std.ExtTreeMap Hash32 ByteArray) :
-    -- The node writes the parts in the order received.
-    let held := (replies.map Received.part).foldl FlatState.writePart
-      { accounts := ∅, storage := ∅, code }
-    -- All account lookups agree.
-    (held.accounts = flat.accounts ∧
-      -- Each account has exactly its nonzero slots and absent accounts have none.
-      (∀ hash, held.storage.getD hash ∅ = committedSlots flat hash) ∧
-      -- The recomputed root agrees with the pivot.
-      held.stateRoot = .ok pivot) ∨
-    -- Otherwise one of these range checks yields a collision.
-    DownloadCollision replies flat := by
-  intro held
-  by_cases collision : DownloadCollision replies flat
-  · exact .inr collision
-  left
-  have accounts : held.accounts = flat.accounts := by
-    refine Std.ExtTreeMap.ext_getElem? fun hash => ?_
-    refine lookup_foldl (fun part => part.accounts[hash]?) _ (fun r =>
-      r.accounts.Covers r.ranges.accountOrigin (r.ranges.accounts.getLast?.map (·.hash)) hash)
-      (by simp) (fun _ _ _ => Std.ExtTreeMap.getElem?_union) ?_ (.inr (complete.accounts hash))
-    intro r member inside
-    exact (accounts_of_receive built r.checked hash inside).resolve_right fun bad =>
-      collision ⟨r, member, hash, .inl bad⟩
-  have slots (hash : Hash32) : held.storage.getD hash ∅ = committedSlots flat hash := by
-    refine Std.ExtTreeMap.ext_getElem? fun key => ?_
-    refine lookup_foldl (fun part => (part.storage.getD hash ∅)[key]?) _
-      (fun r => r.ranges.CoversSlot r.slots hash key) (by simp) ?_ ?_ ?_
-    · intro before part supplied
-      simp only [FlatState.slot_writePart]
-      rcases supplied with absent | same
-      · rw [absent]; rfl
-      -- A supplied word of the pivot is nonzero, so the write cannot erase it.
-      rw [same]
-      cases found : (committedSlots flat hash)[key]? with
-      | none => rfl
-      | some word =>
-        have nonzero : word ≠ 0 := by
-          rintro rfl
-          unfold committedSlots at found
-          split at found <;> simp at found
-        exact ite_eq_right nonzero
-    · intro r member inside
-      rcases account_and_storage_of_receive built r.checked hash key inside with
-        ⟨present, same⟩ | bad | bad
-      · rw [same, committedSlots, ite_eq_left present, Std.ExtTreeMap.getElem?_filter',
-          Std.ExtTreeMap.getD_eq_getD_getElem?]
-        cases (flat.storage.getD hash ∅)[key]? with
-        | none => rfl
-        | some word => by_cases h : word = 0 <;> simp [Option.filter_some, h]
-      · exact (collision ⟨r, member, hash, .inl bad⟩).elim
-      · exact (collision ⟨r, member, hash, .inr ⟨key, bad⟩⟩).elim
-    · by_cases present : hash ∈ flat.accounts
-      · exact .inr (complete.slots hash present key)
-      · exact .inl (by simp [committedSlots, present])
-  refine ⟨accounts, slots, (FlatState.stateRoot_congr accounts ?_).trans built⟩
-  intro hash present
-  rw [slots, committedSlots, ite_eq_left present]
-  refine Std.ExtTreeMap.ext_getElem? fun key => ?_
-  simp
-
-end SnapRanges
 
 end EthLib.Execution.Network

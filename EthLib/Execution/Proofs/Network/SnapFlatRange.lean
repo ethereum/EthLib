@@ -2,6 +2,8 @@ module
 
 public import EthLib.Execution.Network.SnapFlatRange
 public import EthLib.Execution.Proofs.Network.SnapRangePart
+import Mathlib.Data.List.Induction
+import EthLib.Execution.Proofs.Network.SnapFlatState
 import EthLib.Execution.Proofs.State.Account
 import EthLib.Execution.Proofs.State.Root
 import EthLib.Serialization.Proofs.Rlp.Codec
@@ -478,23 +480,167 @@ See [EIP-8189, Synchronization Algorithm][sync], steps 3 and 7 with no pivot cha
 
 /-- A decoded pair of replies and the result of checking it at the given pivot. -/
 structure Received (pivot : Hash32) where
+  /-- The decoded AccountRange and StorageRanges replies. -/
   ranges : SnapRanges
-  accounts : RangeAnswer
-  slots : RangeAnswer
+  /-- The answer of the account check. -/
+  accountAnswer : RangeAnswer
+  /-- The answer of the slot check. -/
+  slotAnswer : RangeAnswer
+  /-- The flat part that the replies give. -/
   part : FlatState
-  checked : ranges.receive pivot = .ok (accounts, slots, part)
+  /-- Both replies passed their checks at the pivot. -/
+  checked : ranges.receive pivot = .ok (accountAnswer, slotAnswer, part)
 
 variable {pivot : Hash32}
 
-/-- The checked intervals cover all account hashes and every slot hash of each account. -/
+/-- The checked intervals cover every account of the state and every nonzero slot of each.
+
+Full coverage of the hashes implies it, and an account with empty storage needs no request. -/
 structure Complete (replies : List (Received pivot)) (flat : FlatState) : Prop where
-  accounts : ∀ hash, ∃ r ∈ replies,
-    r.accounts.Covers r.ranges.accountOrigin (r.ranges.accounts.getLast?.map (·.hash)) hash
-  slots : ∀ hash ∈ flat.accounts, ∀ key, ∃ r ∈ replies, r.ranges.CoversSlot r.slots hash key
+  /-- Some reply covers the hash of each account. -/
+  accounts : ∀ hash ∈ flat.accounts, ∃ r ∈ replies,
+    r.accountAnswer.Covers r.ranges.accountOrigin (r.ranges.accounts.getLast?.map (·.hash)) hash
+  /-- Some reply covers the slot hash of each nonzero word of an account. -/
+  slots : ∀ hash ∈ flat.accounts, ∀ slotHash,
+    (flat.storage.getD hash ∅).getD slotHash 0 ≠ 0 →
+      ∃ r ∈ replies, r.ranges.CoversSlot r.slotAnswer hash slotHash
 
 /-- A range search for one of the replies returns a collision in either trie. -/
 def DownloadCollision (replies : List (Received pivot)) (flat : FlatState) : Prop :=
   ∃ r ∈ replies, ∃ hash, r.ranges.AccountCollision flat pivot hash ∨
-    ∃ key, r.ranges.SlotCollision flat hash key
+    ∃ slotHash, r.ranges.SlotCollision flat hash slotHash
+
+/-- The slot map committed by the account trie omits zeros and storage without an account. -/
+def _root_.EthLib.Execution.Network.FlatState.committedSlots (flat : FlatState) (hash : Hash32) :
+    Std.ExtTreeMap Hash32 U256 :=
+  if hash ∈ flat.accounts then (flat.storage.getD hash ∅).filter fun _ v => v != 0 else ∅
+
+variable {flat : FlatState} {replies : List (Received pivot)}
+
+/-- If all writes agree, one covering reply suffices for a lookup from an empty map. -/
+private theorem lookup_foldl {α : Type} (read : FlatState → Option α) (value : Option α)
+    (covered : Received pivot → Prop) {initial : FlatState}
+    -- The initial map has no entry here.
+    (empty : read initial = none)
+    -- An omitted entry stays and a supplied entry replaces it.
+    (write : ∀ held part, read part = none ∨ read part = value →
+      read (held.writePart part) = (read part).or (read held))
+    -- Supplied and covered entries agree with the pivot.
+    (agree : ∀ r ∈ replies, covered r ∨ read r.part ≠ none → read r.part = value)
+    -- A present entry needs at least one covering reply.
+    (cover : value = none ∨ ∃ r ∈ replies, covered r) :
+    -- The final lookup agrees even when the last reply omits this entry.
+    read ((replies.map Received.part).foldl FlatState.writePart initial) = value := by
+  induction replies using List.reverseRecOn with
+  | nil =>
+    simp only [List.not_mem_nil, false_and, exists_false, or_false] at cover
+    exact empty.trans cover.symm
+  | append_singleton rs r ih =>
+    rw [List.map_append, List.foldl_append, List.map_singleton, List.foldl_cons, List.foldl_nil]
+    have last := agree r (by simp)
+    by_cases absent : read r.part = none
+    · rw [write _ _ (.inl absent), absent, Option.none_or]
+      apply ih (fun x hx => agree x (List.mem_append_left _ hx))
+      -- A covering reply that omitted the entry proves absence.
+      rcases cover with gone | ⟨x, member, inside⟩
+      · exact .inl gone
+      rcases List.mem_append.mp member with earlier | here
+      · exact .inr ⟨x, earlier, inside⟩
+      obtain rfl := List.mem_singleton.mp here
+      exact .inl ((last (.inl inside)).symm.trans absent)
+    · have same := last (.inr absent)
+      rw [write _ _ (.inr same), ← same]
+      obtain ⟨found, h⟩ := Option.ne_none_iff_exists'.mp absent
+      simp [h]
+
+/-- Complete downloads from empty maps agree on accounts, slots and root, or a hash collides. -/
+theorem stateRoot_of_complete
+    -- The reference flat state has the trusted root.
+    (built : flat.stateRoot = .ok pivot)
+    -- The replies together cover the accounts and nonzero slots of that state.
+    (complete : Complete replies flat)
+    -- The node may already hold code.
+    (code : Std.ExtTreeMap Hash32 ByteArray) :
+    -- The node writes the parts in the order received.
+    let held := (replies.map Received.part).foldl FlatState.writePart
+      { accounts := ∅, storage := ∅, code }
+    -- All account lookups agree.
+    (held.accounts = flat.accounts ∧
+      -- Each account has exactly its nonzero slots and absent accounts have none.
+      (∀ hash, held.storage.getD hash ∅ = flat.committedSlots hash) ∧
+      -- The recomputed root agrees with the pivot.
+      held.stateRoot = .ok pivot) ∨
+    -- Otherwise one of these range checks yields a collision.
+    DownloadCollision replies flat := by
+  intro held
+  by_cases collision : DownloadCollision replies flat
+  · exact .inr collision
+  left
+  have accounts : held.accounts = flat.accounts := by
+    refine Std.ExtTreeMap.ext_getElem? fun hash => ?_
+    refine lookup_foldl (fun part => part.accounts[hash]?) _ (fun r =>
+      r.accountAnswer.Covers r.ranges.accountOrigin (r.ranges.accounts.getLast?.map (·.hash)) hash)
+      (by simp) (fun _ _ _ => Std.ExtTreeMap.getElem?_union) ?_ ?_
+    · intro r member inside
+      exact (accounts_of_receive built r.checked hash inside).resolve_right fun bad =>
+        collision ⟨r, member, hash, .inl bad⟩
+    -- An absent account needs no covering reply.
+    · by_cases present : hash ∈ flat.accounts
+      · exact .inr (complete.accounts hash present)
+      · exact .inl (Std.ExtTreeMap.getElem?_eq_none present)
+  have slots (hash : Hash32) : held.storage.getD hash ∅ = flat.committedSlots hash := by
+    refine Std.ExtTreeMap.ext_getElem? fun key => ?_
+    refine lookup_foldl (fun part => (part.storage.getD hash ∅)[key]?) _
+      (fun r => r.ranges.CoversSlot r.slotAnswer hash key) (by simp) ?_ ?_ ?_
+    · intro before part supplied
+      simp only [FlatState.slot_writePart]
+      rcases supplied with absent | same
+      · rw [absent]; rfl
+      -- A supplied word of the pivot is nonzero, so the write cannot erase it.
+      rw [same]
+      cases found : (flat.committedSlots hash)[key]? with
+      | none => rfl
+      | some word =>
+        have nonzero : word ≠ 0 := by
+          rintro rfl
+          unfold FlatState.committedSlots at found
+          split at found <;> simp at found
+        exact ite_eq_right nonzero
+    · intro r member inside
+      rcases account_and_storage_of_receive built r.checked hash key inside with
+        ⟨present, same⟩ | bad | bad
+      · rw [same, FlatState.committedSlots, ite_eq_left present, Std.ExtTreeMap.getElem?_filter',
+          Std.ExtTreeMap.getD_eq_getD_getElem?]
+        cases (flat.storage.getD hash ∅)[key]? with
+        | none => rfl
+        | some word => by_cases h : word = 0 <;> simp [Option.filter_some, h]
+      · exact (collision ⟨r, member, hash, .inl bad⟩).elim
+      · exact (collision ⟨r, member, hash, .inr ⟨key, bad⟩⟩).elim
+    -- An absent account or a zero word needs no covering reply.
+    · by_cases present : hash ∈ flat.accounts
+      · by_cases nonzero : (flat.storage.getD hash ∅).getD key 0 ≠ 0
+        · exact .inr (complete.slots hash present key nonzero)
+        · refine .inl ?_
+          rw [FlatState.committedSlots, ite_eq_left present]
+          generalize flat.storage.getD hash ∅ = words at nonzero
+          rw [Classical.not_not, Std.ExtTreeMap.getD_eq_getD_getElem?] at nonzero
+          rw [Std.ExtTreeMap.getElem?_filter']
+          cases h : words[key]? with
+          | none => rfl
+          | some word => simp_all
+      · exact .inl (by simp [FlatState.committedSlots, present])
+  refine ⟨accounts, slots, (FlatState.stateRoot_congr accounts ?_).trans built⟩
+  intro hash present key
+  rw [slots, FlatState.committedSlots, ite_eq_left present]
+  generalize flat.storage.getD hash ∅ = words
+  rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?,
+    Std.ExtTreeMap.getElem?_filter']
+  cases words[key]? with
+  | none => rfl
+  | some word =>
+    by_cases zero : word = 0
+    · simp [Option.filter_some, zero]
+    · simp only [Option.filter_some, bne_iff_ne, ne_eq, zero, not_false_eq_true, ite_true,
+        Option.getD_some]
 
 end EthLib.Execution.Network.SnapRanges
