@@ -3,20 +3,21 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.LoggedMoves
 public import EthLib.Execution.Proofs.Transactions.Failed
 public import EthLib.Execution.Proofs.Transactions.NoAccount
+public import EthLib.Execution.Proofs.Transactions.Observe
 public import EthLib.Execution.Proofs.Transactions.Supply
 
 /-!
-# Proofs: the transfer logs of a transaction and its fees give the change of every balance
+# Proofs: the transfer logs and balance changes of a transaction
 
-From Glamsterdam, a message or SELFDESTRUCT that moves a positive amount elsewhere logs it.
+From Glamsterdam, the transfer logs list the moves that take effect, in order.
 
 [EIP-7708][e7708] specifies these logs, and [leaves out the fees][fees].
 
-So the logs, the fee of the sender and the priority fee give the change of every balance.
+The logs, the fee of the sender and the priority fee give the change of every balance.
 
-That needs a system address with nonce 0 and no code, where the transaction started no creation.
+Both results need the system address to end with nonce 0 and no code, with no creation there.
 
-It also needs a gas limit that covers the least gas.
+The balance result also needs a gas limit that covers the least gas.
 
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 [fees]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#rationale
@@ -28,6 +29,7 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Execution.Evm
+open State (BlockState TransactionState)
 open State.TransactionState (balanceOf)
 
 variable {fork : Fork} {tx : Transaction}
@@ -88,6 +90,43 @@ theorem processMessageCall_balanceOf_add_loggedFrom {Meter : Type} [GasMeter Met
 
 /-! ## The transaction -/
 
+/-- Gas settlement and deletions leave the system account's nonce and code as the message did. -/
+private theorem not_settled_of_final
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The message of the transaction, its states and the gas used.
+    {env : BlockEnvironment fork} {message : Message fork} {sender target : Address}
+    {bought settled final : TransactionState} {output : CallOutput} {used : Nat}
+    -- The message returns its output under the state gas meter.
+    (ran : processMessageCall (Meter := StateGasMeter) env.chainId.toNat message bought
+      (startSubstate fork env.coinbase sender target tx) tx.authorizations
+      (paidWrites sender target tx) = .ok output)
+    -- The sender and the beneficiary settle the gas.
+    (paid : settleGas env output.state sender tx (output.gasLeft + output.reservoir)
+      output.refund = .ok (settled, used))
+    -- The transaction clears the accounts it marked for deletion.
+    (deleted : deleteAccounts fork settled output = .ok final)
+    -- The system address ends with nonce 0.
+    (nonce : (final.getAccount SYSTEM_ADDRESS).nonce = 0)
+    -- It ends with no code.
+    (code : (final.getAccount SYSTEM_ADDRESS).codeHash = State.EMPTY_CODE_HASH)
+    -- The transaction started no creation there, even one that reverted.
+    (uncreated : SYSTEM_ADDRESS ∉ final.createdAccounts) :
+    -- The system address already had nonce 0 and no code at the end of the message.
+    ¬Settled fork output.state SYSTEM_ADDRESS := by
+  intro held
+  -- Deletions change only accounts that the transaction created.
+  have kept := (sameOutside_deleteAccounts_of_dencun (Nat.le_trans (by decide) hfork) ran paid
+    deleted SYSTEM_ADDRESS
+    (by rwa [Std.ExtTreeSet.mem_toList, ← createdAccounts_deleteAccounts deleted])).1
+  have same : final.getAccount SYSTEM_ADDRESS = settled.getAccount SYSTEM_ADDRESS := by
+    unfold State.TransactionState.getAccount
+    rw [kept]
+  obtain ⟨-, sameNonce, sameCode, -⟩ := settleGas_accounts paid SYSTEM_ADDRESS
+  rw [same, sameNonce] at nonce
+  rw [same, sameCode] at code
+  exact (held.getAccount (Nat.le_trans (by decide) hfork)).elim (· nonce) (· code)
+
 /-- From Glamsterdam, the transfer logs of a transaction and its fees give every balance change.
 
 The system address must end with nonce 0 and no code, and no creation may have started there.
@@ -123,21 +162,7 @@ theorem processTransaction_balanceOf_add_loggedFrom
   obtain ⟨target, bought, message, output, settled, used, final, targeted, purchased, sent, ran,
     paid, deleted, rfl⟩ := runTransaction_eq_ok_iff.mp h
   dsimp only at nonce code uncreated ⊢
-  -- The message already ends with nonce 0 and no code at the system address.
-  --
-  -- The settlement keeps both, and the deletions change only accounts that the transaction created.
-  have unsettled : ¬Settled fork output.state SYSTEM_ADDRESS := by
-    intro held
-    have kept := (sameOutside_deleteAccounts_of_dencun (Nat.le_trans (by decide) hfork) ran paid
-      deleted SYSTEM_ADDRESS
-      (by rwa [Std.ExtTreeSet.mem_toList, ← createdAccounts_deleteAccounts deleted])).1
-    have same : final.getAccount SYSTEM_ADDRESS = settled.getAccount SYSTEM_ADDRESS := by
-      unfold State.TransactionState.getAccount
-      rw [kept]
-    obtain ⟨-, sameNonce, sameCode, -⟩ := settleGas_accounts paid SYSTEM_ADDRESS
-    rw [same, sameNonce] at nonce
-    rw [same, sameCode] at code
-    exact (held.getAccount (Nat.le_trans (by decide) hfork)).elim (· nonce) (· code)
+  have unsettled := not_settled_of_final hfork ran paid deleted nonce code uncreated
   -- The purchase of the gas takes ether from the sender, and the message moves it as its logs say.
   have purchase := balanceOf_buyGas purchased address
   have recipient := recipient_of_transactionMessage targeted sent
@@ -155,5 +180,107 @@ theorem processTransaction_balanceOf_add_loggedFrom
   unfold balanceOf at purchase moves deletion ⊢
   by_cases payer : included.sender = address <;> by_cases payee : env.coinbase = address <;>
     simp only [payer, payee, ↓reduceIte] at purchase credited ⊢ <;> omega
+
+/-! ## The moves of the transaction -/
+
+/-- The first frame passes on the observed moves exactly when it succeeds. -/
+private theorem messageCall_loggedMoves
+    -- The fork uses transfer logs.
+    (hfork : .glamsterdam ≤ fork)
+    -- The inputs of the first frame and the observed result.
+    {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {r : CallOutput × MoveTrace}
+    -- The observer starts with the transfer of the outer message.
+    (h : processMessageCallWith (Meter := StateGasMeter) (M := StateT MoveTrace (Except EvmError))
+      (fun event => modify (MoveTrace.record event)) chainId message state substate auths paid
+      (fun _ => pure ()) { moves := messageMoves message, saved := [] } = .ok r)
+    -- A call runs at its recipient.
+    (target : ∀ to, message.target = some to → to = message.currentTarget)
+    -- There are no earlier logs.
+    (empty : substate.logs = #[])
+    -- The system address ends with nonce 0 and no code.
+    (system : ¬Settled fork r.1.state SYSTEM_ADDRESS) :
+    -- Failure drops all moves, including those of successful children.
+    r.1.logs.toList.filterMap loggedMove? = if r.1.error.isSome then [] else r.2.moves := by
+  rw [processMessageCallWith] at h
+  revert h
+  rcases hp : prepareFirstFrame (Meter := StateGasMeter) chainId message state substate auths paid
+    with ⟨e, read⟩ | first <;> intro h
+  -- Failure before the first frame commits no transfer.
+  · by_cases aborts : e.aborts <;> simp only [aborts, ↓reduceIte] at h <;> cases h
+    rfl
+  obtain ⟨_, ha, h⟩ := stateT_bind_eq_ok h
+  cases ha
+  -- Preparing the code, gas and warm addresses preserves the transfer and the empty logs.
+  obtain ⟨⟨_, _, _, fields⟩, ⟨_, same⟩, -⟩ := prepareFirstFrame_fields hp
+  have entry : messageMoves first.message = messageMoves message := by rw [fields]; rfl
+  have fresh : first.substate.logs = #[] := by rw [same]; exact empty
+  rw [← entry] at h
+  cases ht : message.target <;> simp only [ht] at h
+  all_goals
+    obtain ⟨⟨⟨evm, held⟩, trace⟩, ran, rest⟩ := stateT_bind_eq_ok h
+    cases rest
+    dsimp only at system ⊢
+    rw [state_ofFrame] at system
+    rw [logs_ofFrame, error_ofFrame]
+  · refine processCreateMessageWith_loggedMoves hfork ?_ fresh ran system
+    rw [prepareFirstFrame_create_nonce ht hp]
+    decide
+  · exact processMessageWith_loggedMoves hfork (hosts_prepareFirstFrame (target _ ht ▸ ht) hp)
+      fresh ran system
+
+/-- Run the transaction with its fork's gas meter and observe its moves before outer rollback. -/
+def observeTransactionMoves (env : BlockEnvironment fork) (block : BlockState)
+    (included : Included) (tx : Transaction) : Except EvmError (TransactionOutput × MoveTrace) := do
+  -- The outer message has no caller step, so start with its value and its recipient.
+  --
+  -- For a creation, use the sender's nonce before it buys gas.
+  let target ← messageTarget included.sender
+    ((TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx
+  let start : MoveTrace := { moves := valueMove included.sender target tx.value, saved := [] }
+  (processTransactionWith (M := StateT MoveTrace (Except EvmError))
+    (fun event => modify (MoveTrace.record event)) env block included tx).run start
+
+/-- From Glamsterdam, the transfer logs list the moves that take effect, in order. -/
+theorem processTransaction_loggedMoves
+    -- The fork uses transfer logs.
+    (hfork : .glamsterdam ≤ fork)
+    -- The environment, the block state, the inclusion record and the output.
+    {env : BlockEnvironment fork} {block : BlockState} {included : Included}
+    {out : TransactionOutput}
+    -- The transaction runs under the gas meter of its fork.
+    (h : processTransaction env block included tx = .ok out) :
+    -- Observing the moves gives the same output and a trace.
+    ∃ trace, observeTransactionMoves env block included tx = .ok (out, trace) ∧
+      -- The system address ends with nonce 0.
+      ((out.state.getAccount SYSTEM_ADDRESS).nonce = 0 →
+       -- It ends with no code.
+       (out.state.getAccount SYSTEM_ADDRESS).codeHash = State.EMPTY_CODE_HASH →
+       -- No creation started there, even one that reverted.
+       SYSTEM_ADDRESS ∉ out.state.createdAccounts →
+       -- The output records every move in the trace unless the outer message failed.
+       out.logs.toList.filterMap loggedMove? = if out.error.isSome then [] else trace.moves) := by
+  rw [processTransaction_of_glamsterdam hfork] at h
+  obtain ⟨target, bought, message, output, settled, used, final, targeted, purchased, sent, ran,
+    paid, deleted, rfl⟩ := runTransaction_eq_ok_iff.mp h
+  have recipient := recipient_of_transactionMessage targeted sent
+  let start : MoveTrace := { moves := valueMove included.sender target tx.value, saved := [] }
+  -- Erasing the observer leaves the same message output.
+  have observed := ran
+  rw [← processMessageCallWith_modify MoveTrace.record (fun _ t => t) _ _ _ _ _ _ start]
+    at observed
+  obtain ⟨⟨observedOut, trace⟩, recorded, same⟩ := map_ok_iff.mp observed
+  dsimp only at same
+  subst observedOut
+  refine ⟨trace, ?_, fun nonce code uncreated => ?_⟩
+  -- Settlement and deletions leave the observer as the message did.
+  · simp only [observeTransactionMoves, targeted, bind, Except.bind, StateT.run,
+      processTransactionWith, withForkMeter, GE.ge, hfork, ↓reduceIte, runTransactionWith,
+      purchased, sent, StateT.bind, liftExcept, Except.mapError, pure, StateT.pure, Except.pure]
+    erw [recorded]
+    simp only [paid, deleted, StateT.pure, pure, Except.pure]
+  · have system := not_settled_of_final hfork ran paid deleted nonce code uncreated
+    cases transactionMessage_eq.symm.trans sent
+    exact messageCall_loggedMoves hfork recorded recipient rfl system
 
 end EthLib.Execution.Transactions

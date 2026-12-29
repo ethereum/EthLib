@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.StepRules
+public import EthLib.Execution.Proofs.Evm.Call.TransferLog
 
 /-!
 # Proofs: the logs of a frame only grow
@@ -124,6 +125,50 @@ theorem logs_prefix_runFrame [LawfulGasMeter Meter]
     -- The logs of `evm` start the logs of `after`.
     evm.substate.logs.toList <+: after.substate.logs.toList :=
   (logsGrow_runFrame h).prefix
+
+/-! ## The transfer at the start of a message -/
+
+/-- The [EIP-7708][eip7708] move of a positive amount to another account, if any.
+
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs
+-/
+def valueMove (sender recipient : Address) (amount : U256) : List LoggedMove :=
+  if amount = 0 ∨ sender = recipient then []
+  else [{ sender, recipient, amount := amount.toNat }]
+
+/-- The value a call or creation transfers on entry, before any instruction runs. -/
+def messageMoves (message : Message fork) : List LoggedMove :=
+  -- DELEGATECALL can carry a positive value without transferring it.
+  if message.shouldTransferValue then
+    valueMove message.caller message.currentTarget message.value
+  else []
+
+/-- From Glamsterdam, decoding the logs after a transfer appends exactly its move. -/
+theorem filterMap_loggedMove_pushTransferLog (hfork : .glamsterdam ≤ fork)
+    (logs : Array Log) (sender recipient : Address) (amount : U256) :
+    (pushTransferLog fork logs sender recipient amount).toList.filterMap loggedMove? =
+      logs.toList.filterMap loggedMove? ++ valueMove sender recipient amount := by
+  unfold valueMove
+  split
+  · rw [pushTransferLog_eq_self logs ‹_›, List.append_nil]
+  · obtain ⟨pos, other⟩ := not_or.mp ‹_›
+    rw [pushTransferLog_of_glamsterdam hfork logs pos other, Array.toList_push,
+      List.filterMap_append]
+    simp [loggedMove?_transferLog]
+
+/-- The first logs of a message with no prior logs record exactly its entry transfer. -/
+theorem filterMap_loggedMove_entered (hfork : .glamsterdam ≤ fork) {message : Message fork}
+    {state entry : TransactionState} {substate initial : Substate}
+    (entered : Entered fork message state substate entry initial) (empty : substate.logs = #[]) :
+    initial.logs.toList.filterMap loggedMove? = messageMoves message := by
+  rcases entered with ⟨silent, -, rfl⟩ | ⟨transfer, -, rfl⟩
+  · by_cases moves : message.shouldTransferValue = true
+    · have zero : message.value = 0 := Classical.byContradiction fun h => silent ⟨moves, h⟩
+      simp [empty, messageMoves, moves, valueMove, zero]
+    · simp [empty, messageMoves, moves]
+  · change (pushTransferLog fork substate.logs _ _ _).toList.filterMap loggedMove? = _
+    rw [filterMap_loggedMove_pushTransferLog hfork, empty]
+    simp [messageMoves, transfer.1]
 
 /-! ## Messages -/
 

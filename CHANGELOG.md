@@ -1933,6 +1933,14 @@ Not yet released.
   `At.faultG_of_fails_le` now follows from it.
   `sloadStep_of_cold_of_charge_eq_error` (new, `Execution/Proofs/Evm/Instructions/Storage.lean`) states that from Berlin, when the meter cannot pay the 2100 of a cold read, SLOAD of a cold slot fails with the error of that charge.
 
+- In Lean, from Glamsterdam, the transfer logs of a receipt give exactly the native ETH transfers that took effect, in order and with repetitions.
+  `applyTransaction_loggedMoves` (new, `Execution/Proofs/Blocks/LoggedMoves.lean`) proves this for the receipt that a transaction adds to the block.
+  The system address must end with nonce 0 and no code, and no creation may have started there, even one that reverted.
+  `processTransaction_loggedMoves` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) relates the transaction output to `observeTransactionMoves` (new, same file), which follows execution without reading logs.
+  `MoveTrace.record` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) saves the caller's moves and appends the child's moves only on success.
+  `processMessageWith_loggedMoves` and `processCreateMessageWith_loggedMoves` (new, same file) prove the correspondence for calls and creations with fresh logs.
+  `filterMap_loggedMove_entered` (new, `Execution/Proofs/Evm/Call/LogsGrow.lean`) identifies the move before the first instruction.
+
 - In Lean, from Glamsterdam, the transfer logs of a transaction and its fees give the change of every balance ([#7059](https://github.com/ethereum/EthLib/pull/7059)).
   `processTransaction_balanceOf_add_loggedFrom` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) proves it, with the fee at the sender and the priority fee at the fee recipient.
   The system address must end with nonce 0 and no code, and the transaction must start no creation there, not even one that then reverts.
