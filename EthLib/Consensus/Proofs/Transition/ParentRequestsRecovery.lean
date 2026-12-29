@@ -2,13 +2,12 @@ module
 
 public import EthLib.Consensus.HonestProposer
 public import EthLib.Consensus.Proofs.ForkSchedule
-public import EthLib.Consensus.Proofs.Transition.Trace
+public import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 
 import EthLib.Consensus.Proofs.HonestProposer
 
 import EthLib.Consensus.Proofs.Containers.Forked
 import EthLib.Consensus.Proofs.Containers.State
-import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 import EthLib.Consensus.Proofs.Transition.PayloadCounts
 import EthLib.Consensus.Proofs.Transition.PaymentReleaseInvariants
 import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
@@ -16,9 +15,11 @@ import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 /-!
 # Proofs: recovering parent execution requests from a child block
 
-An accepted child of a full parent recovers its committed requests ([EIP-7732][gloas]).
+A decoded child of a full parent carries the requests that the parent bid commits to.
 
-It holds across at most one fork upgrade without the payload envelope.
+[EIP-7732][gloas] checks them against that commitment when the child runs the parent payload.
+
+It holds when the two blocks are at most one fork upgrade apart, and it needs no payload envelope.
 
 [gloas]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-7732.md#state-transition
 -/
@@ -48,14 +49,12 @@ private theorem bodyRows (body : BeaconBlockBody preset b) (hb : .glamsterdam �
   rcases lateFork hb hi with rfl | rfl | rfl
   all_goals repeat' first | exact List.Mem.head _ | apply List.Mem.tail
 
-private theorem decodedRows {child : SignedBeaconBlock Preset.mainnet b} {raw : ByteArray}
-    (hb : .glamsterdam ≤ b) (hi : b ≤ .pq)
-    (decoded : SszType.deserialize (SignedBeaconBlock Preset.mainnet b) raw = .ok child) :
+private theorem decodedRows [LawfulSszProjection (SignedBeaconBlock preset b)]
+    {child : SignedBeaconBlock preset b} {raw : ByteArray} (hb : .glamsterdam ≤ b) (hi : b ≤ .pq)
+    (decoded : SszType.deserialize (SignedBeaconBlock preset b) raw = .ok child) :
     ∃ rows, getExecutionRequestsList (child.message.body.parentExecutionRequests hb) =
       .ok rows := by
-  let : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT.toNat := ⟨by decide⟩
-  let : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT_PQ.toNat := ⟨by decide⟩
-  -- Signed bytes bound the nested lists even though the deposit type has no count limit.
+  -- The signed bytes bound the nested lists, even though the deposit list has no count limit.
   have wrote := SszType.serialize_ok_iff.mp (SszType.serialize_deserialize decoded)
   obtain ⟨_, signed⟩ := container_of_representable (representable_of_serialize _ _ _ wrote)
   have message := signed _ (List.Mem.head _)
@@ -63,7 +62,7 @@ private theorem decodedRows {child : SignedBeaconBlock Preset.mainnet b} {raw : 
   refine bodyRows child.message.body hb hi (fields (_, _) ?_)
   simp [SszFields.descs, SszFields.toValues]
 
--- These three fields survive both upgrades, even when the bid pays nothing.
+-- Slot processing and the Heze and PQ upgrades keep the slot, block hash and requests root.
 private def Tracks (slot : Slot) (bid : ExecutionPayloadBid preset a)
     (s : ForkedBeaconState preset) : Prop :=
   s.fork ≤ .pq ∧ ∃ h : .glamsterdam ≤ s.fork,
@@ -114,7 +113,7 @@ private theorem rowsUp (ha : .glamsterdam ≤ a) (hb : .glamsterdam ≤ b) (hi :
     getExecutionRequestsList (r.toFork b hb) = getExecutionRequestsList r := by
   rcases spans ha hi ab adjacent with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · rw [ExecutionRequests.toFork_self]
-  -- The common lists have the same progressive encoding and the new lists filter out.
+  -- The shared lists encode the same way, and the encoding drops the new lists, which are empty.
   · rfl
   · rfl
 
@@ -144,26 +143,6 @@ private theorem fromHeze (r : ExecutionRequests preset .pq)
   congr 1
   funext h
   exact sameData empty
-
-private theorem fullRoot {state after : BeaconState preset b} {body : BeaconBlockBody preset b}
-    -- The body contains a payload bid.
-    {hb : .glamsterdam ≤ b}
-    -- The child bid selects the full branch.
-    (full : (body.signedExecutionPayloadBid hb).message.parentBlockHash =
-      (state.latestExecutionPayloadBid hb).blockHash)
-    -- The parent step succeeds.
-    (ok : processParentExecutionPayload config checks state hb body = .ok after) :
-    -- Recover the root check before applying the requests.
-    parentRequestsRoot config (state.latestExecutionPayloadBid hb)
-        (body.parentExecutionRequests hb) =
-      .ok (state.latestExecutionPayloadBid hb).executionRequestsRoot := by
-  unfold processParentExecutionPayload at ok
-  dsimp only at ok
-  split at ok
-  · contradiction
-  simp only [bind_ok_iff, ensure_ok_iff] at ok
-  obtain ⟨_, checked, _, rfl, -⟩ := ok
-  exact checked
 
 private theorem projection (ha : .glamsterdam ≤ a) (hb : .glamsterdam ≤ b) (hi : b ≤ .pq)
     (ab : a ≤ b) (adjacent : b = .pq → .hegota ≤ a)
@@ -213,53 +192,34 @@ private theorem installed {engine : ExecutionEngine preset a} {state mid : Beaco
     rw [latestExecutionPayloadBid_processBlock ha run.processedOk]
     exact ⟨rfl, rfl⟩
 
-/-- A decoded child of a full parent recovers its committed requests across at most one upgrade. -/
-theorem parentExecutionRequests_recover_of_stateTransitionAcross
-    {config : Config} {checks : SignatureChecks}
-    -- Consensus forks activate in order.
-    (ordered : config.ForkEpochsOrdered)
-    {g launched start : ForkedBeaconState Preset.mainnet}
-    -- The chain starts at genesis.
-    (genesis : Genesis config checks g)
-    -- The genesis state takes all upgrades due at its slot.
-    (upgraded : processUpgrades config checks g = .ok launched)
-    -- A run reaches the state before the two transitions.
-    (history : Run config checks launched start)
-    {a b : Base.Fork}
-    -- Both blocks use payload bids.
-    (ha : .glamsterdam ≤ a) (hb : .glamsterdam ≤ b)
-    -- A PQ child hashes a pre-PQ parent in Heze form, so exclude a Gloas parent there.
-    (adjacent : b = .pq → .hegota ≤ a)
-    {engineA : ExecutionEngine Preset.mainnet a} {engineB : ExecutionEngine Preset.mainnet b}
-    {parent : SignedBeaconBlock Preset.mainnet a} {child : SignedBeaconBlock Preset.mainnet b}
-    {mid : BeaconState Preset.mainnet a} {post : BeaconState Preset.mainnet b} {raw : ByteArray}
-    -- The signed child came from SSZ bytes.
-    (decoded : SszType.deserialize (SignedBeaconBlock Preset.mainnet b) raw = .ok child)
-    -- The parent passes validation.
+private theorem committedAtParentFork
+    -- The forks activate in order, and the state before the parent is on the fork schedule.
+    (ordered : config.ForkEpochsOrdered) {start : ForkedBeaconState preset}
+    (scheduled : OnForkSchedule config start)
+    -- Both blocks use payload bids, at most one upgrade apart.
+    (ha : .glamsterdam ≤ a) (hb : .glamsterdam ≤ b) (adjacent : b = .pq → .hegota ≤ a)
+    {engineA : ExecutionEngine preset a} {engineB : ExecutionEngine preset b}
+    {parent : SignedBeaconBlock preset a} {child : SignedBeaconBlock preset b}
+    {mid : BeaconState preset a} {post : BeaconState preset b}
+    -- The parent passes validation, then the child from the state after it.
     (first : stateTransitionAcross config checks engineA start parent true = .ok mid)
-    -- The child passes validation from the result, including any skipped slots.
     (second : stateTransitionAcross config checks engineB { fork := a, state := mid }
       child true = .ok post)
     -- The child bid builds on the execution block of the parent bid.
     (full : (child.message.body.signedExecutionPayloadBid hb).message.parentBlockHash =
       (parent.message.body.signedExecutionPayloadBid ha).message.blockHash) :
-    -- Project the requests in the child to the fork of the parent.
+    -- Name the requests in the child.
     let carried := child.message.body.parentExecutionRequests hb
-    let old := carried.toFork a ha
-    -- Their execution layer rows encode successfully and parse at the parent fork.
-    ∃ rows : List ByteArray,
-      getExecutionRequestsList carried = .ok rows ∧
-      getExecutionRequests (preset := Preset.mainnet) (fork := a) rows = .ok old ∧
-      -- The projected requests give the root in the parent bid.
-      SszType.hashTreeRoot old =
+    -- The child fork is at most PQ.
+    b ≤ .pq ∧
+      -- The requests in the parent fork give the root in the parent bid.
+      SszType.hashTreeRoot (carried.toFork a ha) =
         .ok (parent.message.body.signedExecutionPayloadBid ha).message.executionRequestsRoot ∧
-      -- Equal rows characterize exactly the requests that convert to the carried value.
-      ∀ r : ExecutionRequests Preset.mainnet a,
-        carried = r.toFork b hb ↔ getExecutionRequestsList r = .ok rows := by
+      -- The child carries them, converted to its fork.
+      carried = (carried.toFork a ha).toFork b hb := by
   -- The bid slot determines which request layout the child must check.
   obtain ⟨pre, slots, applied⟩ := stateTransitionAcross_ok first
-  have on := processSlotsAcross_onForkSchedule ordered
-    (history.onForkSchedule_of_genesis ordered genesis upgraded) slots
+  have on := processSlotsAcross_onForkSchedule ordered scheduled slots
   unfold OnForkSchedule at on
   rw [(processSlotsAcross_slot slots).2] at on
   change a = _ at on
@@ -271,13 +231,94 @@ theorem parentExecutionRequests_recover_of_stateTransitionAcross
     (installed ha hiA applied) (processSlotsAcross_ok_iff.mp advanced).2
   obtain ⟨run, -⟩ := applySignedBlock_steps next
   obtain ⟨_, _, _, _, _, payload, -⟩ := processBlock_steps hb run.processedOk
-  have checked := fullRoot (full.trans hash.symm) payload
+  have checked := (processParentExecutionPayload_ok_of_full (full.trans hash.symm) payload).1
   obtain ⟨committed, copied⟩ := projection ha hb hi ab adjacent (by rw [atSlot]; exact on.symm)
     checked
   rw [root] at committed
+  exact ⟨hi, committed, copied⟩
+
+/-- The child of a full parent carries requests with the root in the parent bid, in its fork.
+
+This holds when the two blocks are at most one upgrade apart. -/
+theorem parentExecutionRequests_root_of_stateTransitionAcross
+    -- Consensus forks activate in order.
+    (ordered : config.ForkEpochsOrdered)
+    {start : ForkedBeaconState preset}
+    -- The state before the parent is at the fork its slot schedules, as every reachable state is.
+    (scheduled : OnForkSchedule config start)
+    -- Both blocks use payload bids.
+    (ha : .glamsterdam ≤ a) (hb : .glamsterdam ≤ b)
+    -- A PQ child hashes a parent from before PQ in the Heze form, so exclude a Gloas parent there.
+    (adjacent : b = .pq → .hegota ≤ a)
+    {engineA : ExecutionEngine preset a} {engineB : ExecutionEngine preset b}
+    {parent : SignedBeaconBlock preset a} {child : SignedBeaconBlock preset b}
+    {mid : BeaconState preset a} {post : BeaconState preset b}
+    -- The parent passes validation.
+    (first : stateTransitionAcross config checks engineA start parent true = .ok mid)
+    -- The child passes validation from the state after the parent, through any skipped slots.
+    (second : stateTransitionAcross config checks engineB { fork := a, state := mid }
+      child true = .ok post)
+    -- The child bid builds on the execution block of the parent bid.
+    (full : (child.message.body.signedExecutionPayloadBid hb).message.parentBlockHash =
+      (parent.message.body.signedExecutionPayloadBid ha).message.blockHash) :
+    -- Project the requests in the child to the fork of the parent.
+    let carried := child.message.body.parentExecutionRequests hb
+    let old := carried.toFork a ha
+    -- The projected requests give the root in the parent bid.
+    SszType.hashTreeRoot old =
+        .ok (parent.message.body.signedExecutionPayloadBid ha).message.executionRequestsRoot ∧
+      -- The child carries them, converted to its fork, so the projection loses nothing.
+      carried = old.toFork b hb :=
+  (committedAtParentFork ordered scheduled ha hb adjacent first second full).2
+
+/-- A decoded child of a full parent gives rows that parse to the requests of the parent bid.
+
+This holds when the two blocks are at most one upgrade apart. -/
+theorem parentExecutionRequests_recover_of_stateTransitionAcross
+    -- Signed blocks decode lawfully, as on the mainnet and minimal presets.
+    [LawfulSszProjection (SignedBeaconBlock preset b)]
+    -- Consensus forks activate in order.
+    (ordered : config.ForkEpochsOrdered)
+    {start : ForkedBeaconState preset}
+    -- The state before the parent is at the fork its slot schedules, as every reachable state is.
+    (scheduled : OnForkSchedule config start)
+    -- Both blocks use payload bids.
+    (ha : .glamsterdam ≤ a) (hb : .glamsterdam ≤ b)
+    -- A PQ child hashes a parent from before PQ in the Heze form, so exclude a Gloas parent there.
+    (adjacent : b = .pq → .hegota ≤ a)
+    {engineA : ExecutionEngine preset a} {engineB : ExecutionEngine preset b}
+    {parent : SignedBeaconBlock preset a} {child : SignedBeaconBlock preset b}
+    {mid : BeaconState preset a} {post : BeaconState preset b} {raw : ByteArray}
+    -- The signed child came from SSZ bytes, which bound its request lists.
+    (decoded : SszType.deserialize (SignedBeaconBlock preset b) raw = .ok child)
+    -- The parent passes validation.
+    (first : stateTransitionAcross config checks engineA start parent true = .ok mid)
+    -- The child passes validation from the state after the parent, through any skipped slots.
+    (second : stateTransitionAcross config checks engineB { fork := a, state := mid }
+      child true = .ok post)
+    -- The child bid builds on the execution block of the parent bid.
+    (full : (child.message.body.signedExecutionPayloadBid hb).message.parentBlockHash =
+      (parent.message.body.signedExecutionPayloadBid ha).message.blockHash) :
+    -- Project the requests in the child to the fork of the parent.
+    let carried := child.message.body.parentExecutionRequests hb
+    let old := carried.toFork a ha
+    -- Their execution-layer rows encode and parse at the parent fork.
+    ∃ rows : List ByteArray,
+      getExecutionRequestsList carried = .ok rows ∧
+      getExecutionRequests (preset := preset) (fork := a) rows = .ok old ∧
+      -- The projected requests give the root in the parent bid.
+      SszType.hashTreeRoot old =
+        .ok (parent.message.body.signedExecutionPayloadBid ha).message.executionRequestsRoot ∧
+      -- Equal rows characterize exactly the requests that convert to the carried value.
+      ∀ r : ExecutionRequests preset a,
+        carried = r.toFork b hb ↔ getExecutionRequestsList r = .ok rows := by
+  obtain ⟨hi, committed, copied⟩ :=
+    committedAtParentFork ordered scheduled ha hb adjacent first second full
+  obtain ⟨_, advanced, -⟩ := stateTransitionAcross_ok second
+  have ab : a ≤ b := processSlotsAcross_fork_le advanced
   -- A single parse at the parent fork identifies every candidate with these bytes.
   obtain ⟨rows, encoded⟩ := decodedRows hb hi decoded
-  have transfer := rowsUp (preset := Preset.mainnet) ha hb hi ab adjacent
+  have transfer := rowsUp (preset := preset) ha hb hi ab adjacent
   have read := getExecutionRequests_eq_ok_iff.mpr
     ((transfer _).symm.trans ((congrArg getExecutionRequestsList copied.symm).trans encoded))
   refine ⟨rows, encoded, read, committed, fun r => ⟨?_, ?_⟩⟩

@@ -849,30 +849,6 @@ private theorem onBlock_fresh_stateTransition
   -- The store holds the parent state at the fork of the block, so no upgrade runs on the way.
   exact ⟨root, after, hashed, saved, stateTransition_of_stateTransitionAcross ok⟩
 
-/-- When the bid of a block builds on the parent bid, the parent payload step applies it. -/
-private theorem processParentExecutionPayload_applied
-    -- The state before, the state after the parent payload, and the block body.
-    {pre mid : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
-    -- The block bid builds on the parent bid's block hash.
-    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
-      (pre.latestExecutionPayloadBid gloas).blockHash)
-    -- Processing the parent execution payload succeeds with `mid`.
-    (ok : processParentExecutionPayload config checks pre gloas body = .ok mid) :
-    -- The parent requests have the root in the parent bid, and applying them gives `mid`.
-    parentRequestsRoot config (pre.latestExecutionPayloadBid gloas)
-        (body.parentExecutionRequests gloas) =
-        .ok (pre.latestExecutionPayloadBid gloas).executionRequestsRoot ∧
-      applyParentExecutionPayload config checks pre gloas
-        (body.parentExecutionRequests gloas) = .ok mid := by
-  unfold processParentExecutionPayload at ok
-  dsimp only at ok
-  rw [ite_eq_right (not_not.mpr full)] at ok
-  obtain ⟨root, rooted, tail⟩ := bind_ok_iff.mp ok
-  obtain ⟨_, equal, applied⟩ := bind_ok_iff.mp tail
-  exact ⟨(ensure_ok_iff.mp equal) ▸ rooted, applied⟩
-
 /-- A head above the full node of the previous slot is either that full node or a direct child. -/
 private theorem vote_head_cases
     -- The store, parent root, next slot, parent and head blocks, head node and attestation fields.
@@ -1334,7 +1310,7 @@ theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset}
   -- The bid of the proposal builds on the parent bid, so the parent payload step applies it.
   have full := extendsBid.trans (congrArg ExecutionPayloadBid.blockHash read.symm)
   obtain ⟨mid, _, _, _, _, parentOk, -⟩ := processBlock_steps gloas processed
-  obtain ⟨-, appliedOk⟩ := processParentExecutionPayload_applied full parentOk
+  obtain ⟨-, appliedOk⟩ := processParentExecutionPayload_ok_of_full full parentOk
   have hash := applyParentExecutionPayload_latestBlockHash appliedOk
   have bit := applyParentExecutionPayload_available appliedOk
   rw [read] at hash
