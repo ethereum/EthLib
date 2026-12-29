@@ -45,7 +45,7 @@ def PtcBit.votes (bit : PtcBit) (gloas : .glamsterdam ≤ fork) (s : Store prese
   | .timeliness => (s.payloadTimelinessVote gloas)[root]?
   | .availability => (s.payloadDataAvailabilityVote gloas)[root]?
 
-/-- Timely positive sends for one bit and a bound on the positions that can lose it. -/
+/-- Timely positive sends for one bit, and an assumed set of positions that later votes may lose. -/
 structure PtcSupport
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J)
@@ -91,7 +91,7 @@ variable {gloas : .glamsterdam ≤ fork} {u : ValidatorIndex} {root : Root}
   {GST Δ k n : ℕ} {bit : PtcBit} {i : Fin preset.PTC_SIZE.toNat}
   {s t : Store preset fork}
 
-/-- The positive positions that no later negative vote can reach. -/
+/-- The positive positions outside the assumed loss set. -/
 def PtcSupport.retained (support : PtcSupport e gloas u root state ptc GST Δ k n bit) :=
   support.positive \ support.lost
 

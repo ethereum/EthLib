@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, the next honest proposer extends a payload whose payload committee votes were sent on time, under partial synchrony ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, from Gloas, the next honest proposer extends a payload when more than half the payload committee positions keep a timely positive vote outside a caller-given loss set ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `PtcSupport.votes_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`) shows that each position with a timely honest positive vote still counts at a later event, unless a later negative vote can reach it.
   The receiver must be up to date in the voted slot, with the voted state and valid messages.
   The caller bounds the positions that later negative votes, on the wire or in admitted blocks, can overwrite; the model does not derive that bound.
-  `ProposalAt.extendsPayload_of_ptcSends` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies both counts to the next honest proposal when more than half the positions remain for each vote, under the existing synchrony, stake and viability conditions.
+  `ProposalAt.extendsPayload_of_ptcSends` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies both counts to the next honest proposal, under the existing synchrony, stake and viability conditions.
   `Store.onPayloadAttestationMessage_cases` and `Store.Reachable.recordPtcVotes_ok` (new, `Consensus/Proofs/ForkChoice/Handlers.lean` and `StoreEntries.lean`) state how the handler of a payload committee vote succeeds.
   No existing statement changes.
 

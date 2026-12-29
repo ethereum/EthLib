@@ -1078,14 +1078,7 @@ theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
   obtain ⟨_, _, _, _, rfl⟩ := recorded
   exact ⟨_, _, rfl⟩
 
-/-- An accepted vote of the payload committee either keeps the store or records its votes.
-
-The store holds the state of the voted block.
-
-A vote for another slot changes nothing.
-
-Otherwise the vote is written at every position of its validator in the committee of that state.
--/
+/-- An accepted vote of the payload committee either keeps the store or records its votes. -/
 theorem onPayloadAttestationMessage_cases {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
     {after : Store preset fork}

@@ -787,8 +787,7 @@ theorem ProposalAt.extendsPayload_of_timely_of_votes
 
 /-- The next honest proposer extends the payload when both majorities survive later votes. -/
 theorem ProposalAt.extendsPayload_of_ptcSends
-    -- The network delivers within `delay` after the stabilization time `GST`.
-    {GST delay k : ℕ} (delivery : e.PartiallySynchronous GST delay)
+    {k : ℕ}
     -- Event k is no later than the proposal.
     (later : k ≤ n)
     -- The proposer was up to date at k.
@@ -803,11 +802,11 @@ theorem ProposalAt.extendsPayload_of_ptcSends
     -- The state gives the payload committee for that slot.
     (seats : getPtc config voted gloas block.slot = .ok ptc)
     -- Timely positive timeliness sends, with a bound on later negative votes.
-    (times : PtcSupport e gloas v root voted ptc GST delay k n .timeliness)
+    (times : PtcSupport e gloas v root voted ptc 0 Δ k n .timeliness)
     -- More than half the positions retain a positive timeliness vote.
     (timely : ptcThreshold preset < times.retained.card)
     -- Timely positive availability sends, possibly from other positions, with their own bound.
-    (data : PtcSupport e gloas v root voted ptc GST delay k n .availability)
+    (data : PtcSupport e gloas v root voted ptc 0 Δ k n .availability)
     -- More than half retain a positive availability vote.
     (available : ptcThreshold preset < data.retained.card)
     -- The full node is viable, so the proposer verified the payload.
@@ -821,9 +820,9 @@ theorem ProposalAt.extendsPayload_of_ptcSends
     start v honest ▸ Store.Reachable.anchor anchored
   rw [← slot] at seats
   obtain ⟨_, timelinessRead, -, timelinessCount⟩ :=
-    times.votes_of_partiallySynchronous delivery honest initial ready held seats later
+    times.votes_of_partiallySynchronous sync honest initial ready held seats later
   obtain ⟨_, availabilityRead, -, availabilityCount⟩ :=
-    data.votes_of_partiallySynchronous delivery honest initial ready held seats later
+    data.votes_of_partiallySynchronous sync honest initial ready held seats later
   exact proposal.extendsPayload_of_timely_of_votes anchored start anchorSlot honest unknown found
     nextOk sync fits agree deadline votes stateOk active margin tree timelinessRead
     (timely.trans_le timelinessCount) availabilityRead (available.trans_le availabilityCount)

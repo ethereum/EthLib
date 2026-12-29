@@ -16030,14 +16030,16 @@ Exclude from the selection a set of positions that covers matching negative vote
   The handler skips the wire checks and writes every position of each signer in the voted block's committee.
 
 Each remaining position still records a positive vote and contributes to the count.
-The honest moves of the network model never remove a block or its votes, so the voted state stays held; removal of blocks with an invalid payload is outside this result.
-On the mainnet preset the committee has 512 positions and the threshold is 256 (`PTC_SIZE` and `PTC_SIZE // 2`, [EIP-7732, Preset and Fork-Choice changes](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes)).
+The honest moves of the network model never remove a block or its votes, so the voted state stays held.
+The removal of blocks with an invalid payload is outside this result.
+On the mainnet preset the committee has 512 positions and the threshold is 256 (`PTC_SIZE` in [EIP-7732, Preset](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#preset), and `PTC_SIZE // 2` in [Fork-Choice changes](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes)).
 Then 258 positive positions can lose one and still exceed 256.
 One negative vote from a signer at two of those positions can overwrite both, leaving only 256 guaranteed votes.
 The network model places no signing duty on payload committee messages and takes signature checks as a parameter.
 So it cannot show that honest members send no later negative vote: the loss bound is an assumption and can exclude every position.
 
 `ProposalAt.extendsPayload_of_ptcSends` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies the count to both bits of the next honest proposal, when more than half the positions remain for each.
+It reads the sends under the synchrony bound of the proposal, with no separate stabilization time.
 The proposer's state at the voted root must have the slot of the block.
 The proof still needs the synchrony and stake assumptions for the head and a viable full node for local verification.
 Even together, the counts alone do not establish verification or inclusion.
