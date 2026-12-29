@@ -3822,7 +3822,7 @@ They read only logs of the system address with the Transfer topic, two zero-pref
 The balance equation alone cannot distinguish two transfers of 2 wei from one transfer of 4 wei between the same accounts.
 
 `processTransaction_loggedMoves` (`Execution/Proofs/Transactions/LoggedMoves.lean`) proves that the transfer logs of a transaction record each transfer that took effect exactly once, in order.
-Decoding its logs with `loggedMove?` gives the same list of senders, recipients and amounts as observing the execution with the gas meter of the fork.
+When the outer message succeeds, decoding its logs with `loggedMove?` gives the same list of senders, recipients and amounts as observing the execution with the gas meter of the fork.
 `observeTransactionMoves` (same file) starts with the transaction value and target.
 It reads child messages and their outcomes, and the beneficiary and balance change of SELFDESTRUCT, without reading logs.
 

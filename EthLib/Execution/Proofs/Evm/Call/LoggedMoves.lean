@@ -407,7 +407,8 @@ private theorem createLogged_depositCode (hfork : .glamsterdam ≤ fork) {messag
       rcases kept with same | coded
       · rw [same]
         exact ⟨.refl _, fun _ => rfl⟩
-      · exact ⟨settledLe_initCode nonce settled coded, TransactionState.balanceOf_setCode coded⟩
+      · exact ⟨settledLe_initCode nonce settled coded,
+          TransactionState.balanceOf_setCode coded⟩
     rw [passed]
     exact (wiped.trans (moved empty fun held => system (settles _ held))).trans
       (.of_eq balances rfl)
@@ -599,7 +600,8 @@ private theorem filterMap_loggedMove_selfdestructStep (hfork : .glamsterdam ≤ 
 
 /-- The trace agrees with the frame whenever the system address has nonce 0 and no code. -/
 private def Agrees (evm : Evm fork Meter) (s : MoveTrace) : Prop :=
-  ¬Settled fork evm.state SYSTEM_ADDRESS → evm.substate.logs.toList.filterMap loggedMove? = s.moves
+  ¬Settled fork evm.state SYSTEM_ADDRESS →
+    evm.substate.logs.toList.filterMap loggedMove? = s.moves
 
 /-- A step without a child keeps the trace in agreement with the frame. -/
 private theorem agrees_next (hfork : .glamsterdam ≤ fork) {evm after : Evm fork Meter}
@@ -775,7 +777,8 @@ private theorem process_moves [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ f
     dsimp only at run ⊢
     apply MovesEnd.rollback
     -- The entry transfer precedes every step, even when a precompile runs.
-    split at run <;> rename_i ht <;> obtain ⟨⟨entry, mid⟩, first, run⟩ := Base.stateT_bind_eq_ok run
+    split at run <;> rename_i ht <;>
+      obtain ⟨⟨entry, mid⟩, first, run⟩ := Base.stateT_bind_eq_ok run
     case' isTrue =>
       obtain rfl := Base.stateT_liftExcept_state first
       have entered : Entered fork m u v entry _ :=

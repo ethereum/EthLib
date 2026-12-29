@@ -183,7 +183,7 @@ theorem processTransaction_balanceOf_add_loggedFrom
 
 /-! ## The moves of the transaction -/
 
-/-- The first frame passes on the observed moves exactly when it succeeds. -/
+/-- The first frame passes on the observed moves if it succeeds, and none if it fails. -/
 private theorem messageCall_loggedMoves
     -- The fork uses transfer logs.
     (hfork : .glamsterdam ≤ fork)
@@ -229,9 +229,12 @@ private theorem messageCall_loggedMoves
   · exact processMessageWith_loggedMoves hfork (hosts_prepareFirstFrame (target _ ht ▸ ht) hp)
       fresh ran system
 
-/-- Run the transaction with its fork's gas meter and observe its moves, kept even if the outer message fails. -/
+/-- Run a transaction and record its value transfers from Glamsterdam, without reading logs.
+
+The trace keeps the moves of an outer message that fails. -/
 def observeTransactionMoves (env : BlockEnvironment fork) (block : BlockState)
-    (included : Included) (tx : Transaction) : Except EvmError (TransactionOutput × MoveTrace) := do
+    (included : Included) (tx : Transaction) :
+    Except EvmError (TransactionOutput × MoveTrace) := do
   -- The outer message has no caller step, so start with its value and its recipient.
   --
   -- For a creation, use the sender's nonce before it buys gas.
