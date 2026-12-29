@@ -10624,7 +10624,9 @@ Then the block, signed by the proposer, passes the block step of a run with the 
 
 `committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal from a bound on the active count, on a preset whose committee sizes fit.
 The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
-The preset must have a nonzero target size of a committee, and twice that target at most the largest size (`Preset.CommitteeSizesFit`); `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal do.
+`Preset.CommitteeSizesFit` requires a largest size of at least twice the target size of a committee.
+Every preset has a positive target (`Preset.targetCommitteeSize_toNat_pos`, `Consensus/Proofs/Preset.lean`).
+`Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal meet it.
 The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
 A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
 On mainnet the bound is `32 * 64 * 2048 = 4,194,304` validators, and with 4,194,305 active validators the last of the 2048 committees of an epoch has 2049 members.
@@ -10639,9 +10641,9 @@ Committee `i` of the `c` committees of an epoch with `n` active validators holds
 `length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
 Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
 `size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two for a committee that has a value, at any slot, since such a committee counts fewer than `2^64` active validators.
-When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
-Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
-Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
+If `b` is less than twice the target, the count bound alone can leave a committee with more than `b` members.
+Take two slots per epoch, at most two committees per slot, a target of one and `b = 1`.
+Three active validators meet the count bound of four, but they form one committee in each slot, with one member in the first and two in the second.
 
 `computeCommittee_partition` (`Consensus/Proofs/ShufflePermutation.lean`) shows that when each of `c > 0` committees cut from `n` indices has a value, their concatenation is a permutation of the indices.
 It needs no bound of its own.
@@ -15158,7 +15160,13 @@ Python's integer division and remainder raise an error on a zero divisor, so the
 In Lean a division of 64-bit integers by zero returns zero and a remainder returns the dividend.
 EthLib checks some of these divisors, among them the increment and the quotients of the churn limits.
 When one of those is zero, a step that divides by it fails, as in the specification.
-It does not check others, such as the target size of a committee, so there a step can succeed in EthLib where the specification fails.
+It does not check others, such as `SLOTS_PER_HISTORICAL_ROOT` in the upgrade to Gloas, so there a step can succeed in EthLib where the specification fails.
+
+The committee count divides the active count by the slots per epoch and then by the target committee size.
+`Preset` (`Consensus/Preset.lean`) requires proofs that both divisors are nonzero.
+EthLib excludes a zero target at construction, while the specification fails at the division.
+`divChecked_committeeCount_eq_ok` (`Consensus/Proofs/Accessors.lean`) proves that both checked divisions succeed and give the same count after the cap and the minimum of one.
+
 `Preset.DivisorsPositive` and `Config.DivisorsPositive` (`Proofs/Transition/Totality/Bound.lean`) name the presets and configurations whose divisors in a run of slots are positive, and the mainnet and minimal ones are proved to be such.
 Block processing divides by further constants, which these predicates do not list.
 The divisors of a slashing have a predicate of their own, which this section describes below.

@@ -169,22 +169,20 @@ theorem committees_of_size_le {fork : Base.Fork} (state : BeaconState preset for
   rw [← epochEq]
   exact getBeaconCommittees_exists seedRoom lookahead few fit.rounds room parameters.slots
 
-/-- The bounds on the preset that let a count of active validators bound every committee.
+/-- The bound on the preset that lets a count of active validators bound every committee.
 
-The parameters of accountable safety give neither. -/
+The parameters of accountable safety do not ensure that twice the target fits. -/
 structure Preset.CommitteeSizesFit (preset : Preset) : Prop where
-  /-- The target size of a committee is not zero. -/
-  target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat
   /-- Twice the target size of a committee is at most the largest size. -/
   twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat
 
 /-- The committee sizes of mainnet fit. -/
-theorem Preset.committeeSizesFit_mainnet : Preset.mainnet.CommitteeSizesFit := by
-  constructor <;> decide
+theorem Preset.committeeSizesFit_mainnet : Preset.mainnet.CommitteeSizesFit :=
+  { twice := by decide }
 
 /-- The committee sizes of minimal fit. -/
-theorem Preset.committeeSizesFit_minimal : Preset.minimal.CommitteeSizesFit := by
-  constructor <;> decide
+theorem Preset.committeeSizesFit_minimal : Preset.minimal.CommitteeSizesFit :=
+  { twice := by decide }
 
 /-- With few active validators, no committee of the current epoch exceeds the largest size. -/
 theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState preset fork)
@@ -207,7 +205,7 @@ theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState pres
         committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat :=
   fun _ _ _ epochEq _ computed =>
     size_le_of_getBeaconCommittee_of_length_le
-      fit.target fit.twice (epochEq ▸ few) computed
+      fit.twice (epochEq ▸ few) computed
 
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)

@@ -8448,6 +8448,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Preset` (`Consensus/Preset.lean`) gains the field `TARGET_COMMITTEE_SIZE_ne_zero`, so a preset can no longer hold a zero target committee size ([#7549](https://github.com/ethereum/EthLib/pull/7549)).
+  The committee count divides by the target, and a zero target used to give one committee per slot where the specification fails.
+  `divChecked_committeeCount_eq_ok` (new, `Consensus/Proofs/Accessors.lean`) proves that both divisions of the count succeed when checked, and give the same count, for every preset.
+  `Preset.targetCommitteeSize_toNat_pos` (new, `Consensus/Proofs/Preset.lean`) proves the target positive for every preset.
+  `length_getActiveValidatorIndices_le_committeeCount_mul` and `size_le_of_getBeaconCommittee_of_length_le` (`Consensus/Proofs/Accessors.lean`) drop their premise `target`, `Preset.CommitteeSizesFit` (`Consensus/Proofs/PlausibleLiveness.lean`) drops its field `target`, and `Preset.DivisorsPositive` (`Consensus/Proofs/Transition/Totality/Bound.lean`) drops its field `committeeSize`.
+  Migration: a record update that changes the target restates the field, for example `TARGET_COMMITTEE_SIZE_ne_zero := by decide`, and callers of the theorems above drop the argument.
+
 - In Lean, from Fulu, an honest store of the fork choice network model ignores standalone attester slashings from the configured epoch of EIP-8560 ([#7540](https://github.com/ethereum/EthLib/pull/7540)).
   The store handler and replay are unchanged.
   For `Handles.attesterSlashing` (`Consensus/Proofs/ForkChoice/Network.lean`), replace the view membership proof `mem` with `⟨mem, openProof⟩`.
