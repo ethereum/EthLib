@@ -342,7 +342,7 @@ private theorem tiebreaker_empty_ne_full {r : Root} {tx ty : UInt8} (gl : .glams
         subst tx ty
         decide
 
-/-- Distinct sibling children have distinct tie-breaking keys and share payload-decision status. -/
+/-- Distinct siblings with one root have distinct tie breakers; siblings share payload decisions. -/
 private theorem tiebreaker_ne_of_siblings {tx ty : UInt8}
     (children : s.getNodeChildren parent = .ok kids) (mx : x ∈ kids) (my : y ∈ kids) (diff : x ≠ y)
     (hx : s.tiebreaker c x = .ok tx) (hy : s.tiebreaker c y = .ok ty) :
@@ -422,12 +422,12 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
     (after : t.getHead c = .ok h')
     -- The heads differ as nodes.
     (moved : h ≠ h') :
-    -- The joint signers are the intersection of the two attesting sets.
-    let D := d.attestation1.attestingIndices.data.toList.toFinset ∩
+    -- The double signers are the intersection of the two attesting sets.
+    let doubleSigners := d.attestation1.attestingIndices.data.toList.toFinset ∩
       d.attestation2.attestingIndices.data.toList.toFinset
     -- Their stake counts only where they supported the node before the update.
     let loss (n : ForkChoiceNode) :=
-      stake (fun i => balanceAt J i.toNat) (s.supportersOf J n ∩ D)
+      stake (fun i => balanceAt J i.toNat) (s.supportersOf J n ∩ doubleSigners)
     -- Each store decides whether the node receives the proposer boost.
     let bonus (r : Store p f) (n : ForkChoiceNode) :=
       if (r.isAncestor { root := r.proposerBoostRoot, payloadStatus := .pending } n).toOption =
@@ -435,8 +435,8 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
         if gl : .glamsterdam ≤ f then r.boostScoreOfGloas c gl else r.boostScore c
       else 0
     -- Each walk uses its own tally.
-    let a := s.justifiedTally
-    let b := t.justifiedTally
+    let oldTally := s.justifiedTally
+    let newTally := t.justifiedTally
     -- There is a pivot parent with two different choices.
     ∃ (nodes : List ForkChoiceNode) (parent x y : ForkChoiceNode) (w z u v : Gwei),
       -- Both stores return the same list of viable nodes.
@@ -444,18 +444,18 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
       t.getFilteredNodeTree c = .ok nodes ∧
       parent ∈ nodes ∧
       -- Both walks from the parent return their respective heads.
-      s.getHeadFrom c a nodes parent = .ok h ∧
-      t.getHeadFrom c b nodes parent = .ok h' ∧
+      s.getHeadFrom c oldTally nodes parent = .ok h ∧
+      t.getHeadFrom c newTally nodes parent = .ok h' ∧
       -- The choice changes from `x` to `y`.
-      s.heaviestChild c a nodes parent = .ok (some x) ∧
-      t.heaviestChild c b nodes parent = .ok (some y) ∧
+      s.heaviestChild c oldTally nodes parent = .ok (some x) ∧
+      t.heaviestChild c newTally nodes parent = .ok (some y) ∧
       x ≠ y ∧
       -- The first store weighs both children.
-      s.getWeight c a x = .ok w ∧
-      s.getWeight c a y = .ok z ∧
+      s.getWeight c oldTally x = .ok w ∧
+      s.getWeight c oldTally y = .ok z ∧
       -- The second store weighs the same two children.
-      t.getWeight c b x = .ok u ∧
-      t.getWeight c b y = .ok v ∧
+      t.getWeight c newTally x = .ok u ∧
+      t.getWeight c newTally y = .ok v ∧
       -- Each winner weighs at least as much as the other child.
       z ≤ w ∧
       u ≤ v ∧
