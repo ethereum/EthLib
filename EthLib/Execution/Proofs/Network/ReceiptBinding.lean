@@ -15,13 +15,11 @@ Each wire form meets its size bound of EIP-7975, with a cap on the block gas bef
 
 A completed list has their bytes, and is those items, or names a collision.
 
-From Fusaka, each wire form takes at most 2 MiB.
-
 From eth/70, parts that carry those wire forms complete them exactly when the last list held passes.
 
 With parts before the last, it needs fewer receipts than gas limits and the EIP-7975 checks.
 
-From Glamsterdam, bounded answers of a node that keeps the wire forms deliver such parts.
+From Glamsterdam, bounded answers deliver such parts, since each wire form takes at most 2 MiB.
 
 [EIP-7642][eth69] and [EIP-7975][eth70] give the wire forms and partial lists.
 
@@ -798,7 +796,7 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
 open EthLib.Serialization in
 /-- From Glamsterdam, bounded eth/70 replies recover the receipts of a checked block.
 
-Before Glamsterdam, the receiver also checks a bound on the total size, which stays a premise. -/
+Before Glamsterdam, the receiver also checks a bound on the total size, which is not covered. -/
 theorem Message.boundedReceipts_reconstruct_of_stateTransitionWith {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
     {version : EthVersion} {stored : Hash32 → Option (List Item)} {hash : Hash32}
