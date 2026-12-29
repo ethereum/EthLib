@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits (`exists_applyTransactionsFromAccessList_iff`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
+  The state before the block must hold each account's code, and each transaction must pass alone with the full budgets on the state that the list gives at its index.
+  `applyTransactionsFromAccessList_of_fits` (new, same file) gives the execution, state and blob gas counts and the receipts in block order.
+  Each receipt counts the gas paid by senders through that transaction, even when its call reverts.
 - In Lean, a continuous history of successful deposit calls bounds the validator registry along a run from a Phase 0 genesis built from those deposits ([#7574](https://github.com/ethereum/EthLib/pull/7574)).
   When the legacy deposits and decoded requests match that history, the registry has at most `2^32 - 1` entries.
   `DepositHistory.validators_size_le_depositCount` (new, `Engine/Proofs/ValidatorDeposits.lean`) bounds the last registry by the contract count.
