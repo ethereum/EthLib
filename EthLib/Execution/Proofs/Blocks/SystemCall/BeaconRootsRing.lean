@@ -159,9 +159,12 @@ def NoSystemWrite (e : Evm fork Nat) : Prop :=
   e.message.currentTarget = BEACON_ROOTS_ADDRESS →
     e.message.caller = SYSTEM_ADDRESS → e.message.isStatic ≠ false
 
-/-- In the absence of a privileged write, calls keep every invariant of the storage. -/
+/-- From Shapella, calls whose frames skip the system write path keep every storage invariant. -/
 theorem framesKeepCode_of_noSystemWrite {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (noSystemWrite : ∀ e, P e → NoSystemWrite e) :
+    -- The code can use PUSH0.
+    (hfork : .shapella ≤ fork)
+    -- No frame that meets the condition takes the write path.
+    (noSystemWrite : ∀ e, P e → NoSystemWrite e) :
     FramesKeepCodeOn BEACON_ROOTS_ADDRESS CODE fork Nat Inv P :=
   frames_of_writes hfork fun e he hat _ caller static =>
     (noSystemWrite e he hat caller static).elim

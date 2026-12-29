@@ -166,8 +166,9 @@ theorem goodAt_systemCall_of_all {P : Evm fork Nat → Prop}
     {out : SystemCallOutput}
     -- The system call returns this output.
     (h : systemCall env b target data = .ok out)
-    -- No frame produces a code that collides, and every frame meets the condition.
+    -- No frame produces a code that collides.
     (apart : SystemCallApart code env b target data)
+    -- Every frame meets the condition.
     (only : CallAll P env.chainId.toNat (systemMessage env target data) (.ofBlock b)
       (systemSubstate env target) [] ∅)
     -- The account holds the code and meets the invariant.
@@ -185,10 +186,12 @@ theorem goodAt_systemCall_of_all {P : Evm fork Nat → Prop}
     (apart.1 counter).1 ?_ good (by simp [TransactionState.ofBlock])).1
   exact fun first hf e hr => ⟨(apart.1 counter).2 first hf e hr, only first hf e hr⟩
 
-/-- From Cancun until Glamsterdam, a transaction whose frames meet a condition keeps it. -/
+/-- From Dencun to Glamsterdam, a transaction whose frames meet a condition keeps the invariant. -/
 theorem goodAt_processTransaction_of_all {P : Evm fork Nat → Prop}
-    -- The block uses the one-counter meter from Dencun until Glamsterdam.
-    (active : .dencun ≤ fork) (counter : fork < .glamsterdam)
+    -- From Dencun, the transaction deletes only accounts it created.
+    (active : .dencun ≤ fork)
+    -- Before Glamsterdam, the meter has one counter.
+    (counter : fork < .glamsterdam)
     -- The code names no delegate and its hash differs from the empty code hash.
     (hyp : CodeHyp code)
     -- Each frame that meets the condition preserves the invariant.

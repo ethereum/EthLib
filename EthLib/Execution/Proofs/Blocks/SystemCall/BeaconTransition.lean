@@ -8,7 +8,9 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryWindow
 
 Each accepted block from Dencun writes its timestamp and parent beacon root at its opening call.
 
-The rest of the block keeps both words, so a direct query reads the writes of the accepted headers.
+Unless another frame takes the write path, the rest of the block keeps both words.
+
+So a direct query reads the writes of the accepted headers.
 
 Source: [EIP-4788, Block processing][processing] and [Beacon roots contract][contract].
 
@@ -63,7 +65,7 @@ structure BeaconBlock (chain : BlockChain) (fork : Fork) (block : Block fork Tra
   /-- Assumed: no other frame takes the write path. -/
   only : NoOtherSystemWrite chain block
 
-/-- The account holds the EIP-4788 code under its hash before the first block. -/
+/-- The account holds the EIP-4788 code under its hash at the start of a block. -/
 def Installed (s : State) : Prop :=
   HoldsCode BEACON_ROOTS_ADDRESS CODE (.ofBlock (blockStart s))
 
@@ -170,8 +172,8 @@ private theorem transition
   have opened : Good (.ofBlock run.started.blockState) := by
     by_cases hp : .pectra ≤ fork
     · obtain ⟨result, ran, joined⟩ := history hp
-      exact goodAt_joinCall (goodAt_systemCall_of_all adm.counter codeHyp_CODE (frames adm.active) ran
-        ((adm.apart hashes hh _ dao).2.1 mid beacon early hp)
+      exact goodAt_joinCall (goodAt_systemCall_of_all adm.counter codeHyp_CODE (frames adm.active)
+        ran ((adm.apart hashes hh _ dao).2.1 mid beacon early hp)
         ((adm.only hashes hh _ dao).2.1 mid beacon early hp) first) joined
     · rw [before hp]
       exact first
@@ -192,7 +194,8 @@ private theorem transition
         ((rest body start).2 txs withdrawn txRun withdraw skip hp b contract visit rfl) good
   have kept := goodAt_applyChanges (run.goodAt_of_started codeHyp_CODE (adm.apart hashes hh)
     checks (fun good ran apart h => h _ ran apart good)
-    (goodAt_processTransaction_of_all adm.active adm.counter codeHyp_CODE (frames adm.active)) opened)
+    (goodAt_processTransaction_of_all adm.active adm.counter codeHyp_CODE (frames adm.active))
+    opened)
   refine ⟨⟨kept.1, funext kept.2⟩, hashes, run.started, adm.active, adm.counter, hh, started,
     readState_of_goodAt opened, fun item mem => ?_⟩
   -- A successful transaction fold reaches each indexed transaction.
@@ -201,8 +204,8 @@ private theorem transition
   obtain ⟨pre, rest, b, _, split, reached, -⟩ := foldlM_ok_of_mem mem txs
   refine ⟨b, ⟨pre, rest, split, reached⟩, readState_of_goodAt ?_⟩
   exact run.goodAt_before_transaction (adm.apart hashes hh) checks
-    (goodAt_processTransaction_of_all adm.active adm.counter codeHyp_CODE (frames adm.active)) opened
-    ⟨pre, rest, split, reached⟩
+    (goodAt_processTransaction_of_all adm.active adm.counter codeHyp_CODE (frames adm.active))
+    opened ⟨pre, rest, split, reached⟩
 
 /-! ## The writes on a run of accepted blocks -/
 

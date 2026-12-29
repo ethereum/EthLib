@@ -3399,13 +3399,15 @@ From Cancun onward, every slot at or above 16382 reads 0 in every state that a c
 From Dencun until Glamsterdam, `BeaconRoots.opening_of_chainRunTo` (`Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the EIP-4788 writes from a run of accepted blocks and the current accepted block.
 The initial storage is arbitrary and the account must hold the deployed code under its hash.
 Each block must meet `BlockApart` for that code.
+It assumes that no frame or authorization outputs other code with its hash, a Keccak-256 collision.
 The storage bound alone permits another write inside the rings.
 So `BeaconRoots.NoOtherSystemWrite` excludes nonstatic calls by the system address at the beacon roots address in the history call, transactions and request calls, including nested frames.
+It is an assumption: such a call needs code or a key at the system address.
 Ordinary reads are allowed.
 
 Each header supplies its timestamp and parent beacon root.
 The header checks make the timestamps positive and strictly increasing.
-`BeaconRoots.Opening.response_of_written` returns the 32 bytes of the root unless a later header through the current block uses the same timestamp modulo 8191.
+`BeaconRoots.Opening.response_of_written` returns the 32 bytes of the root unless a later header through the current block uses the same timestamp modulo `HISTORY_BUFFER_LENGTH` = 8191 ([EIP-4788](https://eips.ethereum.org/EIPS/eip-4788#specification)).
 In that case the old query reverts with no output, even if the roots are equal.
 A missed slot makes no write, however long the gap.
 
