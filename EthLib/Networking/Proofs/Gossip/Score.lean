@@ -149,6 +149,94 @@ theorem decayCounter_le {factor decayToZero value : Rat} (h0 : 0 ≤ factor) (h1
   · exact ⟨le_refl _, hv⟩
   · exact ⟨mul_nonneg hv h0, mul_le_of_le_one_right hv h1⟩
 
+/-- Repeated decays equal the untruncated product while it stays at least the threshold. -/
+theorem decayCounter_iterate_eq_mul {factor decayToZero value : Rat}
+    -- The decay factor lies in `[0, 1]`.
+    (h0 : 0 ≤ factor) (h1 : factor ≤ 1)
+    -- The starting counter is nonnegative and the product stays at least the threshold.
+    (hv : 0 ≤ value) {n : Nat} (hle : decayToZero ≤ value * factor ^ (n + 1)) :
+    (decayCounter factor decayToZero)^[n + 1] value = value * factor ^ (n + 1) := by
+  induction n with
+  | zero =>
+    rw [Function.iterate_one, pow_one]
+    rw [pow_one] at hle
+    unfold decayCounter
+    dsimp only
+    rw [ite_eq_right (not_lt_of_ge hle)]
+  | succ n ih =>
+    have hprev : decayToZero ≤ value * factor ^ (n + 1) := by
+      refine le_trans hle ?_
+      rw [pow_succ, ← mul_assoc]
+      exact mul_le_of_le_one_right (mul_nonneg hv (pow_nonneg h0 _)) h1
+    rw [Function.iterate_succ_apply', ih hprev]
+    unfold decayCounter
+    dsimp only
+    rw [mul_assoc, ← pow_succ, ite_eq_right (not_lt_of_ge hle)]
+
+/-- Repeated decays reach zero exactly when the untruncated product falls below the threshold. -/
+theorem decayCounter_iterate_eq_zero_iff {factor decayToZero value : Rat}
+    -- The decay factor lies in `[0, 1]`.
+    (h0 : 0 ≤ factor) (h1 : factor ≤ 1)
+    -- The zero threshold is positive and the starting counter is nonnegative.
+    (hz : 0 < decayToZero) (hv : 0 ≤ value) (n : Nat) :
+    (decayCounter factor decayToZero)^[n + 1] value = 0 ↔
+      value * factor ^ (n + 1) < decayToZero := by
+  induction n with
+  | zero =>
+    rw [Function.iterate_one, pow_one]
+    unfold decayCounter
+    dsimp only
+    split
+    · rename_i hlt
+      exact ⟨fun _ => hlt, fun _ => rfl⟩
+    · rename_i hnot
+      refine ⟨fun hzero => ?_, fun hlt => absurd hlt hnot⟩
+      exact absurd (hzero ▸ hz) hnot
+  | succ n ih =>
+    have hstep : (decayCounter factor decayToZero)^[n + 2] value =
+        decayCounter factor decayToZero ((decayCounter factor decayToZero)^[n + 1] value) :=
+      Function.iterate_succ_apply' _ _ _
+    constructor
+    · intro hzero
+      by_contra hnot
+      have hzle : decayToZero ≤ value * factor ^ (n + 2) := not_lt.mp hnot
+      rw [decayCounter_iterate_eq_mul h0 h1 hv hzle] at hzero
+      exact not_lt_of_ge (hzero ▸ hzle) hz
+    · intro hlt
+      rw [hstep]
+      by_cases hprev : value * factor ^ (n + 1) < decayToZero
+      · rw [ih.mpr hprev]
+        unfold decayCounter
+        dsimp only
+        rw [zero_mul, ite_eq_left hz]
+      · rw [decayCounter_iterate_eq_mul h0 h1 hv (not_lt.mp hprev)]
+        unfold decayCounter
+        dsimp only
+        rw [mul_assoc, ← pow_succ, ite_eq_left hlt]
+
+/-- Iterating topic decay keeps the graft time and decays each counter independently. -/
+theorem TopicScoreParams.decay_iterate_eq (tp : TopicScoreParams) (decayToZero : Rat)
+    (tc : TopicCounters) (n : Nat) :
+    -- After `n` steps, the graft time stays and each counter decays with its own factor.
+    (tp.decay decayToZero)^[n] tc = {
+      -- The graft time is unchanged.
+      graftedAt := tc.graftedAt
+      -- Each of the four topic counters decays with its own factor.
+      firstMessageDeliveries :=
+        (decayCounter tp.firstMessageDeliveriesDecay decayToZero)^[n] tc.firstMessageDeliveries
+      meshMessageDeliveries :=
+        (decayCounter tp.meshMessageDeliveriesDecay decayToZero)^[n] tc.meshMessageDeliveries
+      meshFailurePenalty :=
+        (decayCounter tp.meshFailurePenaltyDecay decayToZero)^[n] tc.meshFailurePenalty
+      invalidMessageDeliveries :=
+        (decayCounter tp.invalidMessageDeliveriesDecay decayToZero)^[n] tc.invalidMessageDeliveries
+    } := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', ih]
+    simp [TopicScoreParams.decay, Function.iterate_succ_apply']
+
 /-- Repeated decays reach zero, for a factor below one and a positive zero threshold. -/
 theorem decayCounter_iterate_eq_zero {factor decayToZero : Rat} (h0 : 0 ≤ factor)
     (h1 : factor < 1) (hz : 0 < decayToZero) (value : Rat) :
