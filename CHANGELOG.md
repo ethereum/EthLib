@@ -18,6 +18,7 @@ Not yet released.
 - In Lean, a sync duties answer stays the same along a run from Altair while its period is current or next for both states ([#7554](https://github.com/ethereum/EthLib/pull/7554)).
   `syncDuties_eq_of_run` (new, `Consensus/Proofs/BeaconApi/DutiesReachable.lean`) proves this across fork upgrades when no requested index names a validator that the run added.
   An answer for the next period also stays after the boundary, where the next committee becomes the current one.
+  No existing statement changes.
 
 - In Lean, from Fulu, a caller can build the list of blocks for serving columns by range after invalid payload removals ([#7550](https://github.com/ethereum/EthLib/pull/7550)).
   `Store.ReachableWithInvalidPayloads.getAncestorRoots_columnBlocks` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) lists the blocks with blobs above the anchor on the chain of a known node, oldest first.
