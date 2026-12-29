@@ -15996,11 +15996,36 @@ A run can also charge an entry that one of its own steps appends.
 A block whose parent's payload queues a builder withdrawal appends the entry first, and then charges the front of the queue.
 So it charges that entry at once when fewer than `MAX_WITHDRAWALS_PER_PAYLOAD - 1` entries are ahead of it.
 Otherwise, and for a release at an epoch end, the entry is in the queue after the step, and the theorems above apply to the rest of the run.
-The number of blocks needed then depends on how many entries precede the payment, and no theorem here bounds how many entries precede it.
 In `Run.chargedWithdrawals_of_taken` the matching withdrawals form a sublist of the run's charges, so another charge can have the same values.
 For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position` fixes the block, the offset and the withdrawal index instead.
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
+
+For a run within one fork from Gloas on, the theorems below bound how many entries precede a newly released payment.
+As above, `c` is the number of places of a block on a full parent.
+Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).
+At each step, `Run.builderBacklog` (`Consensus/Proofs/Transition/BuilderBacklog.lean`) adds the number of entries that the step appends.
+For a block on a full parent it then subtracts `c`, stopping at zero.
+From the exact length at the start, the result is the queue length after the run (`Run.builderPendingWithdrawals_size_eq_builderBacklog`, same file).
+From a larger bound, it is at least as large (`Run.builderBacklog_mono`, same file), so it bounds the queue length.
+
+Unused places cannot serve later arrivals.
+Count the arrivals `A` and the blocks on full parents `F` in the run, then count them again in each suffix.
+By `Run.builderBacklog_le_iff` (same file), the result is at most `H` exactly when `B + A <= H + c * F` for the whole run and `A <= H + c * F` for every suffix.
+If the batch sizes are unknown, allow `SLOTS_PER_EPOCH` arrivals per epoch boundary and one per block on a full parent, its parent's payment.
+With `E` epoch boundaries, `B + SLOTS_PER_EPOCH * E + F <= H + c * F` for the run and `SLOTS_PER_EPOCH * E + F <= H + c * F` for every suffix suffice (`Run.builderBacklog_le_of_epochs`, same file).
+
+Apply the bound to the run before the release step.
+Let `j` be the entry's position in the batch that the step appends, counting from zero.
+The position `i` before withdrawals is the queue length before the step plus `j`, at most `H + j`.
+So, when `c` is positive, `1 + (H + j) / c` blocks on full parents suffice, with division rounded down and the release step itself counted if it builds on a full parent.
+`Run.chargedWithdrawal_of_release` (same file) needs more than `i` places in such blocks from the release step on.
+It locates the charge at offset `i % c` in the next such block after `i / c` of them, and gives its withdrawal index.
+On mainnet, `c` is 15 and `SLOTS_PER_EPOCH` is 32.
+They come from the [Gloas builder withdrawals](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-get_builder_withdrawals) with [16 withdrawals per payload](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/capella/beacon-chain.md#execution), and from the [epoch release of payments](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-process_builder_pending_payments) with [32 slots per epoch](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#time-parameters).
+For example, if an epoch boundary adds 32 entries to an empty queue on mainnet, the last one has position 31.
+The next two blocks on full parents take 30 entries, and the third charges that payment at offset 1.
+This gives no deadline in slots and does not establish an execution layer credit.
 
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates these charges to execution along a fixed Gloas run.
 The theorem assumes, for each block on a full parent, a signed envelope verified against that parent's post-state with the concrete execution engine.

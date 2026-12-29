@@ -908,6 +908,15 @@ def Run.fullParentCount {first last : ForkedBeaconState preset} :
   | .nil => 0
   | .snoc pre step => pre.fullParentCount + step.onFullParent.toNat
 
+/-- Appending a run adds its blocks on a full parent to the count. -/
+theorem Run.fullParentCount_append {x y z : ForkedBeaconState preset}
+    (pre : Run config checks x y) (tail : Run config checks y z) :
+    (pre.append tail).fullParentCount = pre.fullParentCount + tail.fullParentCount := by
+  induction tail with
+  | nil => rfl
+  | snoc tail step ih =>
+    rw [Run.append, Run.fullParentCount, ih, Run.fullParentCount, Nat.add_assoc]
+
 /-- The entries that a step appends to the queue of builder withdrawals, from Gloas on.
 
 The theorems read it for a step within one fork, Gloas or later. -/

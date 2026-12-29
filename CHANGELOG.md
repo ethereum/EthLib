@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can bound how many entries precede a newly released proposer payment in a run within one fork from Gloas on ([#7589](https://github.com/ethereum/EthLib/pull/7589), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Run.builderBacklog` (new, `Consensus/Proofs/Transition/BuilderBacklog.lean`) starts from a bound on the initial queue and counts arrivals and places in order.
+  From the exact starting length it is the final queue length (`Run.builderPendingWithdrawals_size_eq_builderBacklog`, new, same file), and it grows with the starting bound (`Run.builderBacklog_mono`, new, same file).
+  `Run.builderBacklog_le_iff` (new, same file) says when it is at most a bound, from the arrivals and places of the run and of each suffix.
+  `Run.builderBacklog_le_of_epochs` (new, same file) needs only counts of epoch boundaries and blocks on full parents over the run and each suffix.
+  Given enough such blocks, `Run.chargedWithdrawal_of_release` (new, same file) locates the block, the offset and the withdrawal index of the charge.
+  It reads them from the queue length before the release and the entry's position in the release batch.
+  The release step itself counts if it is a block on a full parent.
+  `Run.fullParentCount_append` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) adds the counts of two runs in sequence.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
   `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account.
   Execution gas must exceed the stipend and cover the execution price, and with the reservoir pay both charges.
