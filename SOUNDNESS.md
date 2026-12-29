@@ -8807,23 +8807,21 @@ If the block at that root is at or after the dependent slot, each such head in o
 No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
-Gossip validation of the message reads the validator, the committee and the signature in the state after the head.
-The Gloas networking specification reads that state there, while the handler reads the state of the block.
-The two can differ when the head and the block sit on branches that split before the committee of the slot was drawn.
-Gossip can then reject a message that the handler would count, or accept one that it would not.
-When the state after the head is two epochs or more before the slot, the committee lookup fails.
-Gossip then returns an error rather than an outcome.
-`exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (`Consensus/Proofs/Gossip/Payload.lean`) reads the seat of an accepted message in the state after the head.
-Within one store at one fork, `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) covers a head whose chain has the dependent root of the duty.
+Gossip validation of the message reads the validator, the committee and the signature in the state of the block that the message names, as the handler does.
+This follows [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/42b5c82bcd57cf2389b2232025c243144b9fa9b0/specs/gloas/p2p-interface.md#new-payload_attestation_message), merged at `42b5c82bcd`, which no release includes yet.
+That commit reads `state = store.block_states[data.beacon_block_root]`; `v1.7.3` reads the state of the head.
+`exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (`Consensus/Proofs/Gossip/Payload.lean`) reads the seat of an accepted message in that state.
+Within one store at one fork, `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) covers a block whose chain has the dependent root of the duty.
 From Gloas, gossip then accepts a message signed under the state of the duty exactly when two checks pass.
 No valid message of the validator was seen for the slot, and the clock is in the slot, up to the maximum gossip clock disparity at both ends.
 The validator must have found the slot in the state of its duty.
 That state is the state after a block of the store, perhaps after empty slots.
-The epoch of the slot must be at most the seed lookahead after the epoch of the head state, and at most one epoch before it.
-The head state must hold the public key of the signer as the key of the validator.
 The store must hold the block that the message names, at the slot of the message.
+The store must hold the state of that block, at the slot of the message, and that state must hold the signer's key.
+Every block state but the anchor's is at the slot of its block, so the slot condition constrains only the anchor block.
+The block must have the dependent root of the duty.
 The anchor block must be at or before the slot of the anchor state.
-That theorem does not show that this block has the dependent root of the duty, or that the handler counts the message.
+That theorem does not show that the handler counts the message.
 The dependent root in that theorem is the one of the fork choice, at the slot before the lookahead of the epoch starts.
 For the Gloas fork epoch, the PTC duties endpoint of the Beacon API names the root at the slot before that epoch instead.
 
@@ -8992,12 +8990,12 @@ They are exactly the bits that its contributions set, each at the seat of its su
 When the signatures of the contributions aggregate to the point at infinity, the sync aggregate sets no bit instead, with that point as its signature.
 It also shows that the contributions name distinct subcommittees below the number of subnets.
 
-`validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) read the head state before the clock, as consensus-specs does.
-There they reject a committee index that is not below the head state's count of committees for the target epoch, and the two vote topics also reject a wrong subnet.
-They read the committee, its members and the signatures in the voted block's state, advanced to the target epoch (`Store.blockStateAtEpoch`), where consensus-specs reads the head state.
-After the clock and target checks, they also reject an index that is not below the count of that state, a check that consensus-specs does not have.
-That check can fail only when the two states give different counts for the target epoch.
-The subnet is checked only against the head state's count, as consensus-specs does, so when the voted block's state gives another count, its committee may map to another subnet.
+`validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) read the voted block's state, advanced to the target epoch (`Store.blockStateAtEpoch`), after the clock and target checks.
+In that state they reject a committee index that is not below its count of committees for the target epoch.
+The two vote topics also reject a subnet that is not the one of the committee by that count.
+They read the committee, its members and the signatures in the same state.
+These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/42b5c82bcd57cf2389b2232025c243144b9fa9b0/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id), merged at `42b5c82bcd`, which no release includes yet.
+`v1.7.3` reads the head state before the clock.
 
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/e75c6b02bfc5502a7319a587a47bbe0904556f26/specs/gloas/p2p-interface.md#execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
@@ -13968,9 +13966,11 @@ Otherwise the later vote gets the outcome that its checks give on the starting r
 It rests on `seat_of_validateSyncCommitteeMessage_accept` (`Consensus/Proofs/Gossip/SyncCommittee.lean`): gossip accepts a message only on a subnet of a seat of its validator.
 `submitPool_syncCommitteeMessages_seat` shows the same for each message of an accepted request.
 `voteSubnet_lt` shows that the subnet the node picks for an attestation is below the number of attestation subnets, when that number is positive.
-`validateItem_voteSubnet_beacon` shows that before Electra an attestation item passes only on the subnet computed from the head state, with its committee index below the committee count of that state.
+`validateItem_voteSubnet_beacon` shows that before Electra an attestation item passes only on the subnet computed from the state of its voted block, advanced to the target epoch, with its committee index below the committee count of that state.
 `validateItem_voteSubnet_single` shows the same from Electra for a single attestation, and `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` show it for each attestation of an accepted request.
-They rest on `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (`Consensus/Proofs/Gossip/Attestation.lean`): gossip accepts an attestation only on the subnet that the head state gives.
+Once the checks that gossip runs before it reads a state pass, the node picks the subnet from that same state (`voteSubnet_eq`).
+So `validateItem_voteSubnet_beacon_of_accept` and `validateItem_voteSubnet_single_of_accept` show the converse: when gossip accepts an attestation on some subnet, the node picks that subnet and the item passes.
+They rest on `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (`Consensus/Proofs/Gossip/Attestation.lean`): gossip accepts an attestation only on the subnet that the state of its voted block gives.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool.py`) submits each object of the pinned gossip cases of the pool topics to its endpoint.
 It checks that the object fails exactly when gossip does not accept it, with the reason of the case.
 It leaves out the cases whose reason is a wrong subnet, since the node picks the subnet itself, and the cases that send objects of another topic.
@@ -14223,12 +14223,16 @@ Points that remain open:
 - The source does not say whether a gossip `ignore` counts as a failure of a pool submission; EthLib counts it, since an ignored object is not published.
 - The source fixes the position of a failed item, not its message; EthLib gives the reason of the gossip rule that failed.
 - The pool endpoints take the items in order, and the keys of a valid item apply to the next ones, so a list that repeats an object fails at each copy after the first.
-- The node picks the subnet of an attestation from its head state, and validates a sync committee message once on each subnet that holds a seat of its validator.
+- The node picks the subnet of an attestation from the state that gossip reads for it, the voted block's state at the target epoch.
+  It validates a sync committee message once on each subnet that holds a seat of its validator.
   When it finds no subnet, it validates the object on subnet 0, where gossip fails at or before its check of the subnet.
   The order of the checks of the validators gives this.
   For a sync committee message, `syncSubnets_of_no_seat` and `validateItem_syncSubnets_seat` state that such an item goes on subnet 0 alone and fails.
-  For an attestation, `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` state that an item passes only on a subnet computed from the head state.
-  So an item on the fallback fails.
+  For an attestation, `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` state that an item passes only on a subnet computed from the state of its voted block.
+  The node reads that state only after the checks that gossip runs first: the block voted for is known and valid, the clock allows the slot, and the target epoch is the epoch of the slot.
+  So a vote far in the future advances no state.
+  `voteSubnet_of_votedBlock`, `voteSubnet_of_clock` and `voteSubnet_of_target` state that the node picks subnet 0 when the first, second or third of those checks fails.
+  The fallback is taken only when one of those checks fails, or when that state or that subnet cannot be computed, so an item on the fallback fails.
   No theorem states which check fails.
   For a sync committee message, the first check of gossip reads the keys seen on that subnet.
   So with keys seen under another head, the reason on subnet 0 can be "already seen" where another subnet would give a wrong subnet.

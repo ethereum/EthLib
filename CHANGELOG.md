@@ -8478,6 +8478,24 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, gossip checks attestations, aggregates and payload attestation messages in the state of the block they vote for ([#7563](https://github.com/ethereum/EthLib/pull/7563)).
+  `validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) check the committee index after the clock and target checks.
+  The two vote topics check the subnet there too.
+  Both checks read the voted block's state, advanced to the target epoch (`Store.blockStateAtEpoch`).
+  They no longer read the head state, so a vote from a future slot with a wrong index is ignored for its slot, not rejected.
+  This undoes the order of [#6364](https://github.com/ethereum/EthLib/pull/6364) below.
+  From Gloas, `validatePayloadAttestationMessage` (`Consensus/Gossip/Payload.lean`) reads the validator, the committee and the key in the state of the block that the message names.
+  The pool endpoints pick the subnet of an attestation from that same state (`voteSubnet`, `BeaconApi/Submit.lean`).
+  They read it only once the block, clock and target checks of gossip pass, and pick subnet 0 otherwise, so a far-future vote advances no state.
+  The theorems on these topics in `Consensus/Proofs/Gossip/Attestation.lean` and `Payload.lean`, and `validateItem_voteSubnet_beacon`, `validateItem_voteSubnet_single`, `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` (`Consensus/Proofs/BeaconApi/Submit.lean`) read `Store.blockStateAtEpoch` or the voted block's state where they read `Store.headState`.
+  The `_eq`, `_eq_accept`, `_ignored` and `_eq_accessors` forms and `validateBeaconAttestation_recordAttestation` drop `atHead`.
+  The `_of_index_out_of_range` and `_of_wrong_subnet` forms no longer hold at every clock.
+  They assume that the clock and target checks pass, with the hypothesis `voted` on the voted block's state in place of `atHead`.
+  `validateAggregateInCommittee_constructAggregate_eq_accept` and `validateAggregateInCommittee_constructAggregateOfSingleAttestations_eq_accept` (`Consensus/Proofs/HonestAggregateSignatures.lean`) drop `atHead` and the conjunct on the head state's committee count.
+  `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) takes the dependent root of the named block and its state at the slot of the message, in place of the head, its state and the lookahead bounds.
+  `voteSubnet_eq`, `validateItem_voteSubnet_beacon_of_accept` and `validateItem_voteSubnet_single_of_accept` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) show that the pool refuses no attestation that gossip accepts on some subnet.
+  `voteSubnet_of_votedBlock`, `voteSubnet_of_clock` and `voteSubnet_of_target` (new, same file) show that it picks subnet 0 when the block, clock or target check fails.
+
 - In Lean, an execution node keeps a build with no transaction when the build with its builder's transactions fails ([#7560](https://github.com/ethereum/EthLib/pull/7560)).
   So a payload ID that a forkchoice update answered stays known.
   `Node.storeBuild` (`Engine/Node.lean`) falls back to the builder's choices with an empty blobs bundle and no transaction, through `Builder.empty` (new, same file).
