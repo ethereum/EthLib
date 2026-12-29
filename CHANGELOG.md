@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra to Fulu, combined execution and consensus ether plus burned fees grows by at most deposits and protocol rewards ([#7636](https://github.com/ethereum/EthLib/pull/7636)).
+  `combined_supply_le` (new, `Engine/Proofs/Supply.lean`) joins `processBlock_supply_add_withdrawals_le` and `stateTransition_supply_le` over any sequence of slots and blocks.
+  `createdWei_of_payloadBlock` (new, same file) equates the execution wei created by a beacon payload with its consensus withdrawal sum in wei.
+
 - In Lean, two up-to-date honest nodes in one epoch, quiet for one network delay past `GST`, hold equal justified and finalized checkpoints, or evidence holds ([#7632](https://github.com/ethereum/EthLib/pull/7632)).
   Quiet means that neither node added a block since the event that the delay counts from; the evidence is a collision, or direct-safety evidence (a stake inequality or a hash collision) on runs from the anchor.
   `Execution.checkpoints_agree_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) assumes `BlocksAdmitted` and takes the premises of `Execution.crossStoreFinality_or_evidence` and `Execution.selectedCheckpointsAgree_or_evidence`.

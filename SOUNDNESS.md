@@ -3961,6 +3961,10 @@ The system calls also carry burn logs, since the theorem assumes no particular c
 So the run fixes that total.
 From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total of losses is 0.
 
+`combined_supply_le` (`Engine/Proofs/Supply.lean`) joins the consensus and execution supply bounds from Electra to Fulu.
+Over any run of slots and blocks, execution balances, consensus balances, pending deposits, and burned fees grow by at most deposits and rewards.
+`createdWei_of_payloadBlock` (same file) shows that every execution withdrawal is debited in full from consensus validator balances.
+
 The theorems on the supply cover only the sum of the balances.
 Alone, they would let a block move ether out of an account that signed nothing.
 `onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) rules that out for an account with a nonce of at least 1 and no code, at every fork.
