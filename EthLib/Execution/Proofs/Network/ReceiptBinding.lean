@@ -15,9 +15,13 @@ Each wire form meets its size bound of EIP-7975, with a cap on the block gas bef
 
 A completed list has their bytes, and is those items, or names a collision.
 
+From Fusaka, each wire form takes at most 2 MiB.
+
 From eth/70, parts that carry those wire forms complete them exactly when the last list held passes.
 
 With parts before the last, it needs fewer receipts than gas limits and the EIP-7975 checks.
+
+From Glamsterdam, bounded answers of a node that keeps the wire forms deliver such parts.
 
 [EIP-7642][eth69] and [EIP-7975][eth70] give the wire forms and partial lists.
 
@@ -430,7 +434,7 @@ private theorem applyTransaction_receipt_paid {env : BlockEnvironment fork} {ind
   have hLeast := intrinsicGas_le_minimumGas fork run.included.sender tx
   have hPaid := processTransaction_weightOf_le_blockGas_of_glamsterdam Evm.LogPrice.eight hGlam
     (by omega) run.outOk
-  -- The intrinsic gas covers the receipt overhead and one transfer log since 8 * 62 + 1464 ≤ 12000.
+  -- The intrinsic gas covers the receipt overhead and one transfer log: `8 * 62 + 1464 ≤ 12000`.
   have hAllowance : Evm.LogPrice.eight.allowance fork = 1464 := by
     simp [Evm.LogPrice.allowance, Evm.LogPrice.eight, hGlam]
   change 8 * _ + _ ≤ _ at hPaid
@@ -522,21 +526,58 @@ theorem WireReceipt.encode_size_le_of_stateTransitionWith {chain : BlockChain}
   rw [Nat.le_div_iff_mul_le (by decide)]
   omega
 
-/-- From Glamsterdam, each wire receipt of a block that passes its transition takes at most 2 MiB.
+/-- From Fusaka, the gas that one transaction may spend on execution pays for its wire receipt.
 
-[EIP-8037][cap] keeps the execution cap even when the transaction gas limit exceeds it.
+Before Glamsterdam the gas limit is at most `2^24`, and from Glamsterdam the execution gas is. -/
+private theorem applyTransaction_receipt_le_two_mib {env : BlockEnvironment fork} {index : Nat}
+    {before : BodyOutput fork} {tx : Transaction} (hFusaka : .fusaka ≤ fork)
+    (run : ApplyTransactionRun env index before tx {}) :
+    62 + LogPrice.eight.weightOf run.out.logs.toList ≤ 2 ^ 21 := by
+  have valid := checkInclusion_validateTransaction run.includedOk
+  by_cases hGlam : .glamsterdam ≤ fork
+  · -- The block counts at most `2^24` execution gas for the transaction.
+    have paid := applyTransaction_receipt_paid hGlam run
+    have used := processTransaction_blockGas_execution_le_of_glamsterdam hGlam valid run.outOk
+    have cap := Nat.le_trans used (executionCapacity_le hGlam tx)
+    simp only [GasCosts.TX_MAX_GAS_LIMIT] at cap
+    omega
+  · -- The gas limit is at most `2^24`, and its intrinsic part of at least 12000 buys no log.
+    obtain ⟨hIntrinsic, -, -, -, hCap, -⟩ := validateTransaction_ok valid
+    have cap := hCap hFusaka (Nat.lt_of_not_le hGlam)
+    have hBase := TX_BASE_COST_le_intrinsicGas fork run.included.sender tx
+    have hLogs := processTransaction_weightOf Evm.LogPrice.eight run.outOk
+    have hAllowance : Evm.LogPrice.eight.allowance fork ≤ 1464 := by
+      unfold Evm.LogPrice.allowance
+      split <;> simp [Evm.LogPrice.eight]
+    change 8 * _ ≤ _ at hLogs
+    simp only [GasCosts.TX_MAX_GAS_LIMIT] at cap
+    simp only [GasCosts.TX_BASE_COST] at hBase
+    omega
 
+/-- From Fusaka, each wire receipt of a block that passes its transition takes at most 2 MiB.
+
+[EIP-7975's rationale][size] derives that bound from the `2^24` cap of [EIP-7825][eip7825].
+
+From Glamsterdam, [EIP-8037][cap] keeps that cap on the execution gas alone.
+
+[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#rationale
+[eip7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
 [cap]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model -/
 theorem WireReceipt.encode_size_le_two_mib_of_stateTransitionWith {chain : BlockChain}
+    -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
-    (hGlam : .glamsterdam ≤ fork)
+    -- The fork is Fusaka or later.
+    (hFusaka : .fusaka ≤ fork)
+    -- The block passes its transition on the chain, with the result `result`.
     (checked : stateTransitionWith .none chain block checkSeal = .ok result)
+    -- Take one of the wire forms of its receipts.
     {x : Item} (hx : x ∈ (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem) :
+    -- It encodes to at most `2^21` bytes.
     ∃ e, encode x = .ok e ∧ e.size ≤ 2 ^ 21 := by
   obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
   obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
   obtain ⟨_, _, txs, -, -, executed, receiptsEq⟩ := applyBody_receipts applied
-  -- Each step pays for its own receipt out of at most 2^24 execution gas.
+  -- Each step pays for its own receipt out of at most `2^24` gas.
   have bound : ∀ p ∈ txs.receipts, 62 + LogPrice.eight.weightOf p.2.logs ≤ 2 ^ 21 := by
     refine foldlM_ok_invariant (fun before : BodyOutput fork =>
       ∀ p ∈ before.receipts, 62 + LogPrice.eight.weightOf p.2.logs ≤ 2 ^ 21) ?_ (by simp) executed
@@ -546,18 +587,12 @@ theorem WireReceipt.encode_size_le_two_mib_of_stateTransitionWith {chain : Block
     rcases List.mem_append.mp hp with old | new
     · exact prev p old
     obtain rfl := List.mem_singleton.mp new
-    have paid := applyTransaction_receipt_paid hGlam run
-    have used := processTransaction_blockGas_execution_le_of_glamsterdam hGlam
-      (checkInclusion_validateTransaction run.includedOk) run.outOk
-    have cap := Nat.le_trans used (executionCapacity_le hGlam tx)
-    simp only [GasCosts.TX_MAX_GAS_LIMIT] at cap
-    simp only [makeReceipt]
-    omega
+    simpa only [makeReceipt] using applyTransaction_receipt_le_two_mib hFusaka run
   -- The cap also keeps every log payload in the domain of the RLP encoder.
   rw [List.map_map] at hx
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
   have cum := (cumulativeGasUsed_lt_of_stateTransitionWith checked
-    fun early => absurd (Nat.le_trans (by decide) hGlam) (Nat.not_le.mpr early)).2 p hp
+    fun early => absurd hFusaka (Nat.not_le.mpr early)).2 p hp
   have size := bound p (receiptsEq ▸ hp)
   obtain ⟨e, he⟩ := encode_wireReceipt_exists (r := ofConsensus p) cum
     (by simp only [ofConsensus]; omega)
@@ -635,6 +670,16 @@ private theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
     | zero => exact hr
     | succ i => exact hall i (by simpa using hx) (by simpa using hy)
 
+/-- A block that passes its transition has one receipt per transaction. -/
+private theorem receipts_length_of_stateTransitionWith {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
+    (checked : stateTransitionWith .none chain block checkSeal = .ok result) :
+    result.output.receipts.length = block.transactions.length := by
+  obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
+  obtain ⟨_, _, _, _, _, executed, receiptsEq⟩ := applyBody_receipts applied
+  rw [receiptsEq, applyTransactions_receipts_length executed]
+
 /-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks.
 
 Before Glamsterdam, the bound on their total is a premise.
@@ -672,12 +717,8 @@ theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
         (Nat.div_le_div_right (stateTransition_gasUsed_le hPost))
     · exact total (Nat.lt_of_not_le hGlam)
   refine checkPartialReceipts_eq_ok_iff.mpr ⟨?_, fun i hs hg => ?_, hTotal⟩
-  · obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
-    obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
-    obtain ⟨_, _, txs, -, -, executed, receiptsEq⟩ := applyBody_receipts applied
-    have := applyTransactions_receipts_length executed
+  · have := receipts_length_of_stateTransitionWith checked
     simp only [List.length_map]
-    rw [receiptsEq] at hpre
     omega
   · have hi : i < items.length := by omega
     have hr : i < result.output.receipts.length := by omega
@@ -755,7 +796,9 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
       (forall₂_map_fst_snd _ sized) ht
 
 open EthLib.Serialization in
-/-- From Glamsterdam, bounded eth/70 replies recover the receipts of a checked block. -/
+/-- From Glamsterdam, bounded eth/70 replies recover the receipts of a checked block.
+
+Before Glamsterdam, the receiver also checks a bound on the total size, which stays a premise. -/
 theorem Message.boundedReceipts_reconstruct_of_stateTransitionWith {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
     {version : EthVersion} {stored : Hash32 → Option (List Item)} {hash : Hash32}
@@ -798,7 +841,8 @@ theorem Message.boundedReceipts_reconstruct_of_stateTransitionWith {chain : Bloc
   intro full
   change stored hash = some full at available
   have small : ∀ x ∈ full, ∃ e, Rlp.encode x = .ok e ∧ e.size ≤ 2 ^ 21 :=
-    fun _ hx => WireReceipt.encode_size_le_two_mib_of_stateTransitionWith hGlam checked hx
+    fun _ hx => WireReceipt.encode_size_le_two_mib_of_stateTransitionWith
+      (Nat.le_trans (by decide) hGlam) checked hx
   obtain ⟨parts, last, join, steps, done⟩ :=
     boundedReceipts_reconstruct (firstIndex := 0) available idAt (by
       intro n x _ hx
@@ -845,10 +889,7 @@ theorem Message.boundedReceipts_reconstruct_of_stateTransitionWith {chain : Bloc
     rw [ended] at resume
     exact ne (List.cons.inj resume).1.symm
   -- There is one receipt per transaction, so the held list is still strictly shorter.
-  obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
-  obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
-  obtain ⟨_, _, _, _, _, executed, eq⟩ := applyBody_receipts applied
-  simp only [full, List.length_map, eq, applyTransactions_receipts_length executed] at left
+  simp only [full, List.length_map, receipts_length_of_stateTransitionWith checked] at left
   exact .inr ⟨by simpa only [held, List.length_map] using left,
     fun early => absurd hGlam (Nat.not_le.mpr early)⟩
 

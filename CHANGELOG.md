@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many replies of eth/70 or later ([#7598](https://github.com/ethereum/EthLib/pull/7598)).
+  `WireReceipt.encode_size_le_two_mib_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) bounds each encoded wire receipt by 2 MiB from Fusaka, and from Glamsterdam even when the transaction gas limit exceeds `2^24`.
+  `Message.overflows_receipts_singleton_eq_false` (new, `Execution/Proofs/Network/Message.lean`) shows that one such receipt fits within 10 MiB with any request ID and the RLP framing.
+  `Message.boundedReceipts_reconstruct_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) assumes the server keeps the block's wire receipts in order.
+  Starting at index zero, the receiver keeps every flagged part and completes the list against the header's receipts root.
+  The general theorem for arbitrary stored lists still requires each remaining receipt to fit alone.
+  No existing statement changes.
+
 - In Lean, each completed SLOTNUM in a Glamsterdam block trace with no step limit that records stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
   The very next entry has the same depth and the previous stack with the header slot appended, even in a nested call or creation.
   `SlotnumPushesSlot` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
@@ -26,7 +34,6 @@ Not yet released.
   `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read.
   The handlers build the store of each aggregate, from any anchor and config, and gossip accepts there under the including store's config.
   The conclusion gains the collision outcome.
-  No existing statement changes.
 
 - In Lean, callers can bound how many entries precede a newly released proposer payment in a run within one fork from Gloas on ([#7589](https://github.com/ethereum/EthLib/pull/7589), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Run.builderBacklog` (new, `Consensus/Proofs/Transition/BuilderBacklog.lean`) starts from a bound on the initial queue and counts arrivals and places in order.
@@ -37,7 +44,6 @@ Not yet released.
   It reads them from the queue length before the release and the entry's position in the release batch.
   The release step itself counts if it is a block on a full parent.
   `Run.fullParentCount_append` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) adds the counts of two runs in sequence.
-  No existing statement changes.
 
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
   `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account.
@@ -441,13 +447,6 @@ Not yet released.
   The client then waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
   It models each side reading the other's bytes unchanged, and does not cover the client's full step on Finished or the client's own flight.
   No existing statement changes.
-
-- In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many eth/70 replies.
-  `WireReceipt.encode_size_le_two_mib_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) bounds each encoded wire receipt by 2 MiB even when the transaction gas limit exceeds `2^24`.
-  `Message.overflows_receipts_singleton_eq_false` (new, `Execution/Proofs/Network/Message.lean`) shows that one such receipt fits with any request ID and the RLP framing.
-  `Message.boundedReceipts_reconstruct_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) assumes the server keeps the block's wire receipts in order.
-  Starting at index zero, the receiver keeps every flagged part and completes the list against the header's receipts root.
-  The general theorem for arbitrary stored lists still requires each remaining receipt to fit alone.
 
 - In Lean, a block that passes its transition records its transaction and receipt gas in 64 bits, at every fork and for a parent of any gas limit ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
   Before Fusaka it needs the gas limit of the block itself below `2^64` (`stateTransition_gas_lt_of_gasLimit`, new, `Execution/Proofs/Blocks/BodyGas.lean`).
