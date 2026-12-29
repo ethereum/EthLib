@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the bound on net staking issuance also holds for mainnet runs within Gloas ([#7581](https://github.com/ethereum/EthLib/pull/7581)).
+  `netIssuance_le_of_gloas_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) includes builder balances alongside validator balances and pending deposits.
+  It requires a run from genesis, at most `2^40` entries in each final registry and the same stake bounds as in Electra and Fulu.
+  `Run.builderDeposits` (new, same file) sums builder requests separately from the validator deposits in `Run.spent`.
+  `Run.chargedWithdrawalAmount` (new, same file) adds back each new charge once, even when later blocks keep the same list.
+  `applySignedBlock_supply_add_chargedWithdrawals_le` (new, `Consensus/Proofs/Transition/Totality/GloasSupplyBlock.lean`) gives the block bound under the builder debt invariant and the registry limits.
+  `processBlock_supply_add_validator_debit_le` (new, `Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) gives the validator part of that bound, with the withdrawal debit added back.
+  `BuilderDebtSettled.balanceSum_add_builderBalanceSum_applyExpectedWithdrawals` (new, `Consensus/Proofs/Transition/BuilderWithdrawalSum.lean`) shows that settled builder debt lets the expected withdrawals leave both registries in full.
+  `builderDepositAmount` and `builderBalanceSum_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDepositSum.lean`) bound the rise of the builder balances in a parent payload by its builder deposit requests.
+  `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
+  No existing public statement changes.
+
 - In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
   Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
   Callers link surviving submissions and system calls by storage.

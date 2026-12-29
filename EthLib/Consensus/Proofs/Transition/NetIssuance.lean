@@ -3,17 +3,21 @@ module
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.EpochReads
 public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
-public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
+public import EthLib.Consensus.Proofs.Transition.Totality.GloasSupplyBlock
+import EthLib.Consensus.Proofs.Transition.BuilderRegistry
 import EthLib.Consensus.Proofs.Transition.EpochRewards
+import EthLib.Consensus.Proofs.Transition.PaymentFactsRun
 import EthLib.Consensus.Proofs.Transition.Totality.Supply
 import Mathlib.Tactic.Ring
 
 /-!
-# Proofs: a cap on net issuance over Electra and Fulu runs
+# Proofs: a cap on net staking issuance from Electra
 
-On the mainnet preset, a run within Electra and Fulu issues at most a fixed amount per epoch.
+The mainnet bound covers runs within Electra and Fulu and separate runs within Gloas.
 
-The amount grows as the square root of a cap on the active stake.
+In Gloas, builder balances count once, including the amounts reserved for payments.
+
+The per-epoch bound grows as the square root of a cap on the active stake.
 -/
 
 namespace EthLib.Consensus
@@ -25,7 +29,7 @@ section Helpers
 variable {config : Config} {checks : SignatureChecks} {fork : Fork} {stake share : ℕ}
   {state after : BeaconState Preset.mainnet fork}
 
-/-- The supply: the balances plus the pending deposits. -/
+/-- The validator part of the supply includes pending deposits. -/
 private abbrev supplyOf (state : BeaconState Preset.mainnet fork) : ℕ :=
   balanceSum state + pendingDepositSum state
 
@@ -209,49 +213,6 @@ private theorem processEpoch_supply_le_envelope (altair : .altair ≤ fork)
   simp only [supplyOf] at *
   omega
 
-/-- A block pays at most its deposits, the slashing rewards, its vote rewards and the sync rewards.
-
-The supply counts the payload withdrawals back. -/
-private theorem processBlock_supply_le_envelope {engine : ExecutionEngine Preset.mainnet fork}
-    {block : BeaconBlock Preset.mainnet fork}
-    -- The fork is Electra or Fulu.
-    (range : .pectra ≤ fork ∧ fork < .glamsterdam)
-    -- The active stake before the block is at most `stake`.
-    (within : activeBalanceTotal state ≤ stake)
-    -- The block takes `state` to `after`.
-    (computed : processBlock config checks engine state block = .ok after) :
-    -- Times 4,480,000, the supply after the block plus its payload withdrawals is at most a sum.
-    4480000 * (supplyOf after + payloadWithdrawalAmount block.body range) ≤
-      -- The supply before, the deposits, and the slashed rise over the whistleblower quotient.
-      4480000 * (supplyOf state + blockDepositAmount block.body +
-        (slashedBalanceSum after - slashedBalanceSum state) / 4096) +
-      -- The rise of the weight of the votes, over 448, and one 896th of an envelope for sync.
-      10000 * (recordedVoteWeight after - recordedVoteWeight state) + 5000 * envelope stake := by
-  have bound := processBlock_supply_add_withdrawals_le range computed
-  -- From Electra the whistleblower quotient is `2^12`.
-  have quotient : (parameters Preset.mainnet fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat = 4096 := by
-    simp only [parameters, ge_iff_le, range.1, ↓reduceIte]
-    decide
-  rw [quotient] at bound
-  -- The base reward that the blocks pay is fixed in the epoch, so the weights read the same one.
-  have weights : flagRewardWeight Preset.mainnet (blockPerIncrement Preset.mainnet state) after =
-      recordedVoteWeight after := by
-    unfold recordedVoteWeight
-    rw [processBlock_blockPerIncrement computed]
-  rw [weights] at bound
-  -- The sync aggregate of a block pays at most one 896th of an envelope.
-  have sync := syncRewardCap_le_of_total (state := state) (budget := stake) fun _ totalOk =>
-    getTotalActiveBalance_toNat totalOk ▸ within
-  have share : 896 * syncRewardBound Preset.mainnet stake ≤ envelope stake := by
-    simp only [syncRewardBound, envelope, Preset.epochIssuanceBeforeAltair]
-    generalize Preset.mainnet.BASE_REWARD_FACTOR.toNat * (Nat.sqrt stake + 2) = rewards
-    change 896 * (512 * (rewards * 2 / 64 / 32 / 512 + rewards * 2 / 64 / 32 / 512 * 8 / 56)) ≤
-      rewards
-    omega
-  have votes := Nat.div_mul_le_self (recordedVoteWeight after - recordedVoteWeight state) 448
-  simp only [supplyOf, recordedVoteWeight] at *
-  omega
-
 /-- The slot step of the roots keeps what the bound reads. -/
 private theorem processSlot_kept (computed : processSlot state = .ok after) :
     recordedVoteWeight after = recordedVoteWeight state ∧ supplyOf after = supplyOf state ∧
@@ -282,7 +243,9 @@ private abbrev epochAllowance (share stake : ℕ) : ℕ :=
 
 /-- What a run from `first` to `last` may add, times 4,480,000.
 
-The run withdraws `withdrawn`, deposits `deposited`, slashes `slashed` and holds `blocks` blocks. -/
+In Gloas, `withdrawn` includes the final builder balances and `deposited` includes the initial ones.
+
+The run slashes `slashed` Gwei of effective balance and holds `blocks` blocks. -/
 private abbrev RunBound (share stake withdrawn deposited slashed blocks : ℕ)
     (first last : ForkedBeaconState Preset.mainnet) : Prop :=
   ∃ slashingRewards, 4096 * slashingRewards ≤ slashed ∧
@@ -291,6 +254,62 @@ private abbrev RunBound (share stake withdrawn deposited slashed blocks : ℕ)
       4480000 * (supplyOf first.state + deposited + slashingRewards) +
         10000 * recordedVoteWeight last.state + epochOf last * epochAllowance share stake +
         blocks * (5000 * envelope stake)
+
+/-- Extend the bound with one block, using the supply and flows of the fork. -/
+private theorem RunBound.block {engine : ExecutionEngine Preset.mainnet fork}
+    -- The block and the totals before and after it.
+    {block : BeaconBlock Preset.mainnet fork} {first : ForkedBeaconState Preset.mainnet}
+    {withdrawn deposited slashed blocks nextWithdrawn nextDeposited : ℕ}
+    -- The fork uses the Electra whistleblower quotient.
+    (electra : .pectra ≤ fork)
+    -- The active stake before the block is at most the cap.
+    (within : activeBalanceTotal state ≤ stake)
+    -- The block succeeds.
+    (computed : processBlock config checks engine state block = .ok after)
+    -- The bound holds through the preceding steps.
+    (prior : RunBound share stake withdrawn deposited slashed blocks first { fork, state })
+    -- The net rise across the block is at most its slashing, proposer and sync rewards.
+    (bound : supplyOf after + nextWithdrawn + deposited ≤
+      supplyOf state + withdrawn + nextDeposited +
+        (slashedBalanceSum after - slashedBalanceSum state) /
+          (parameters Preset.mainnet fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
+        (flagRewardWeight Preset.mainnet (blockPerIncrement Preset.mainnet state) after -
+          recordedVoteWeight state) / 448 + syncRewardCap Preset.mainnet state) :
+    -- Charge the rise of the slashed balances and one more block.
+    RunBound share stake nextWithdrawn nextDeposited
+      (slashed + (slashedBalanceSum after - slashedBalanceSum state)) (blocks + 1)
+      first { fork, state := after } := by
+  -- From Electra the whistleblower quotient is `2^12`.
+  have quotient : (parameters Preset.mainnet fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat = 4096 := by
+    simp only [parameters, ge_iff_le, electra, ↓reduceIte]
+    decide
+  rw [quotient] at bound
+  -- The base reward that the blocks pay is fixed in the epoch, so the weights read the same one.
+  have weights : flagRewardWeight Preset.mainnet (blockPerIncrement Preset.mainnet state) after =
+      recordedVoteWeight after := by
+    unfold recordedVoteWeight
+    rw [processBlock_blockPerIncrement computed]
+  rw [weights] at bound
+  -- The sync aggregate of a block pays at most one 896th of an envelope.
+  have sync := syncRewardCap_le_of_total (state := state) (budget := stake) fun _ totalOk =>
+    getTotalActiveBalance_toNat totalOk ▸ within
+  have syncShare : 896 * syncRewardBound Preset.mainnet stake ≤ envelope stake := by
+    simp only [syncRewardBound, envelope, Preset.epochIssuanceBeforeAltair]
+    generalize Preset.mainnet.BASE_REWARD_FACTOR.toNat * (Nat.sqrt stake + 2) = rewards
+    change 896 * (512 * (rewards * 2 / 64 / 32 / 512 + rewards * 2 / 64 / 32 / 512 * 8 / 56)) ≤
+      rewards
+    omega
+  have votes := Nat.div_mul_le_self (recordedVoteWeight after - recordedVoteWeight state) 448
+  have votesRise := processBlock_flagRewardWeight_le computed
+  have perIncrement := processBlock_blockPerIncrement computed
+  have epochSame : epochOf ⟨_, after⟩ = epochOf ⟨_, state⟩ :=
+    congrArg (fun slot : Slot => (slot / 32).toNat) (frame_processBlock computed).slot
+  obtain ⟨slashingRewards, rewardsLe, prior⟩ := prior
+  refine ⟨slashingRewards + (slashedBalanceSum after - slashedBalanceSum state) / 4096,
+    by omega, ?_⟩
+  rw [epochSame, Nat.add_mul]
+  simp only [recordedVoteWeight, perIncrement] at *
+  omega
 
 /-- A slot step keeps the bound of a run. -/
 private theorem RunBound.slot {first current next : ForkedBeaconState Preset.mainnet}
@@ -377,6 +396,53 @@ def Run.slashedRise {preset : Preset} {config : Config} {checks : SignatureCheck
   (run.stepList fun {before after} _ =>
     [slashedBalanceSum after.state - slashedBalanceSum before.state]).sum
 
+/-- Sum the epoch and block allowances and bound the vote weight left at the end. -/
+private theorem RunBound.issued_le {config : Config} {checks : SignatureChecks}
+    -- The mainnet run, stake limits and amounts on the two sides of the bound.
+    {windowStart windowEnd : ForkedBeaconState Preset.mainnet}
+    {stakeCap percent withdrawn deposited : ℕ} {window : Run config checks windowStart windowEnd}
+    -- The run meets the bound including the recorded votes.
+    (bound : RunBound percent stakeCap withdrawn deposited window.slashedRise window.blockCount
+      windowStart windowEnd)
+    -- The last state satisfies the transition invariant.
+    (invariant : Invariant windowEnd.state)
+    -- The stake limits hold there.
+    (within : StakeWithin stakeCap percent windowEnd.state) :
+    -- Count each epoch touched by the run.
+    let epochs := epochOf windowEnd + 1 - epochOf windowStart
+    -- Subtract deposits and the allowance for slashing rewards.
+    let issued := supplyOf windowEnd.state + withdrawn -
+      (supplyOf windowStart.state + deposited + window.slashedRise / 4096)
+    -- Each epoch pays for flag rewards, vote rewards and at most 32 sync aggregates.
+    4480000 * issued ≤ epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) *
+        Preset.mainnet.epochIssuanceBeforeAltair stakeCap) := by
+  intro epochs issued
+  obtain ⟨slashingRewards, rewardsLe, bound⟩ := bound
+  have blocks := Nat.mul_le_mul_right (5000 * Preset.mainnet.epochIssuanceBeforeAltair stakeCap)
+    (window.blockCount_le_epochs (by decide))
+  have votes := recordedVoteWeight_le invariant within
+  have epochLe : epochOf windowStart ≤ epochOf windowEnd :=
+    UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps window.chainSteps)
+  change _ ≤ epochs * 32 * _ at blocks
+  change 4096 * slashingRewards ≤ window.slashedRise at rewardsLe
+  change 4480000 * (supplyOf windowEnd.state + withdrawn) + _ + _ ≤ _ at bound
+  have issuedEq : issued = supplyOf windowEnd.state + withdrawn -
+      (supplyOf windowStart.state + deposited + window.slashedRise / 4096) := rfl
+  have epochsEq : epochs + epochOf windowStart = epochOf windowEnd + 1 :=
+    Nat.sub_add_cancel (Nat.le_succ_of_le epochLe)
+  clear_value epochs issued
+  have allowance := congrArg (· * epochAllowance percent stakeCap) epochsEq
+  have split : epochAllowance percent stakeCap =
+      378 * percent ^ 2 * envelope stakeCap + 100 * (108 * percent * envelope stakeCap) := by ring
+  have total : epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) * envelope stakeCap) =
+      epochs * epochAllowance percent stakeCap + epochs * 32 * (5000 * envelope stakeCap) := by ring
+  simp only [Nat.add_mul _ _ (epochAllowance _ _)] at allowance
+  change 4480000 * issued ≤ epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) *
+    envelope stakeCap)
+  rw [total]
+  simp only [envelope] at *
+  omega
+
 /-- On the mainnet preset, a run in Electra and Fulu issues at most a bound for each epoch.
 
 The bound grows as the square root of a cap on the active stake. -/
@@ -454,7 +520,7 @@ theorem netIssuance_le_of_run {config : Config} {checks : SignatureChecks}
       have prefixBound := induction stepBeforeGloas fun state member =>
         bounded state (List.mem_append_left _ member)
       have currentWithin := bounded current
-        (List.mem_append_left _ (by cases prefixRun <;> simp [Run.states]))
+        (List.mem_append_left _ prefixRun.last_mem)
       simp only [Run.stepList, List.sum_append]
       cases step with
       | slot computed =>
@@ -466,53 +532,132 @@ theorem netIssuance_le_of_run {config : Config} {checks : SignatureChecks}
         obtain ⟨applied, rfl⟩ := applySignedBlock_steps computed
         have range : .pectra ≤ fork ∧ fork < .glamsterdam :=
           ⟨Nat.le_trans electra forkLe, stepBeforeGloas⟩
-        have blockBound := processBlock_supply_le_envelope range currentWithin.1 applied.processedOk
-        have votesRise := processBlock_flagRewardWeight_le applied.processedOk
-        have perIncrement := processBlock_blockPerIncrement applied.processedOk
-        have epochSame : epochOf ⟨_, applied.processed⟩ = epochOf ⟨_, state⟩ :=
-          congrArg (fun slot : Slot => (slot / 32).toNat)
-            (frame_processBlock applied.processedOk).slot
-        obtain ⟨slashingRewards, rewardsLe, bound⟩ := prefixBound
+        have paid := processBlock_supply_add_withdrawals_le range applied.processedOk
         dsimp only
-        rw [dite_eq_left range]
-        refine ⟨slashingRewards + (slashedBalanceSum applied.processed - slashedBalanceSum state) /
-          4096, ?_, ?_⟩
-        · change _ ≤ _ + (slashedBalanceSum applied.processed - slashedBalanceSum state + 0)
-          omega
-        change 4480000 * (supplyOf applied.processed +
-            (_ + payloadWithdrawalAmount signed.message.body range)) + _ + _ ≤
-          4480000 * (_ + (_ + blockDepositAmount signed.message.body) + _) +
-            10000 * recordedVoteWeight applied.processed + epochOf ⟨_, applied.processed⟩ * _ +
-            (_ + 1) * _
-        rw [epochSame, Nat.add_mul]
-        simp only [supplyOf, recordedVoteWeight, perIncrement] at *
+        rw [dite_eq_left range, List.sum_cons, List.sum_nil, Nat.add_zero, List.sum_cons,
+          List.sum_nil, Nat.add_zero]
+        apply RunBound.block range.1 currentWithin.1 applied.processedOk prefixBound
+        change supplyOf applied.processed + _ + _ ≤ supplyOf state + _ +
+          (_ + blockDepositAmount signed.message.body) + _ + _ + _
+        dsimp only [supplyOf, recordedVoteWeight]
         omega
-  obtain ⟨slashingRewards, rewardsLe, bound⟩ := bound
-  have blocks := Nat.mul_le_mul_right (5000 * Preset.mainnet.epochIssuanceBeforeAltair stakeCap)
-    (window.blockCount_le_epochs (by decide))
-  have votes := recordedVoteWeight_le (window.invariant invariant)
-    (bounded windowEnd (by cases window <;> simp [Run.states]))
-  have epochLe : epochOf windowStart ≤ epochOf windowEnd :=
-    UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps window.chainSteps)
-  change _ ≤ epochs * 32 * _ at blocks
-  change 4096 * slashingRewards ≤ window.slashedRise at rewardsLe
-  change 4480000 * (supplyOf windowEnd.state + window.payloadWithdrawals) + _ + _ ≤ _ at bound
-  have issuedEq : issued = supplyOf windowEnd.state + window.payloadWithdrawals -
-      (supplyOf windowStart.state + window.spent.deposits + window.slashedRise / 4096) := rfl
-  have epochsEq : epochs + epochOf windowStart = epochOf windowEnd + 1 :=
-    Nat.sub_add_cancel (Nat.le_succ_of_le epochLe)
-  clear_value epochs issued
-  have allowance := congrArg (· * epochAllowance percent stakeCap) epochsEq
-  have split : epochAllowance percent stakeCap =
-      378 * percent ^ 2 * envelope stakeCap + 100 * (108 * percent * envelope stakeCap) := by ring
-  have total : epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) * envelope stakeCap) =
-      epochs * epochAllowance percent stakeCap + epochs * 32 * (5000 * envelope stakeCap) := by ring
-  simp only [Nat.add_mul _ _ (epochAllowance _ _)] at allowance
-  change 4480000 * issued ≤ epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) *
-    envelope stakeCap)
-  rw [total]
-  simp only [envelope] at *
-  omega
+  exact bound.issued_le (window.invariant invariant)
+    (bounded windowEnd window.last_mem)
+
+/-- The gross amount in builder deposit requests carried by the blocks of a run. -/
+def Run.builderDeposits {preset : Preset} {config : Config} {checks : SignatureChecks}
+    {first last : ForkedBeaconState preset} (run : Run config checks first last) : ℕ :=
+  (run.stepList fun step => step.casesOn (fun _ => []) fun _ signed _ _ =>
+    [builderDepositAmount signed.message.body]).sum
+
+/-- The Gwei newly charged by a run, even if several blocks keep the same expected withdrawals. -/
+def Run.chargedWithdrawalAmount {preset : Preset} {config : Config} {checks : SignatureChecks}
+    {first last : ForkedBeaconState preset} (run : Run config checks first last) : ℕ :=
+  ((run.stepList Step.chargedWithdrawals).map (·.amount.toNat)).sum
+
+/-- Carry the builder balances on the two sides of the bound, without adding reserved payments. -/
+private theorem RunBound.of_gloas_run {config : Config} {checks : SignatureChecks}
+    -- The chain starts at genesis.
+    {genesisState first last : ForkedBeaconState Preset.mainnet}
+    (genesis : Genesis config checks genesisState)
+    -- The prefix reaches the first state of the window.
+    (before : Run config checks genesisState first)
+    -- The bound concerns the steps of this window.
+    (window : Run config checks first last)
+    -- Both endpoints have a builder registry.
+    (gloas : .glamsterdam ≤ first.fork) (late : .glamsterdam ≤ last.fork)
+    -- The validator registry fits at the end, so it fits throughout the run.
+    (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
+    -- The builder registry meets the same limit.
+    (buildersFit : (last.state.builders late).data.size ≤ 2 ^ 40)
+    -- The percentage is at least 100.
+    {stakeCap percent : ℕ} (percentAtLeastHundred : 100 ≤ percent)
+    -- The stake limits hold at each state.
+    (bounded : ∀ state ∈ window.states, StakeWithin stakeCap percent state.state) :
+    -- Add the final builder balances to the charges and the initial ones to the deposits.
+    RunBound percent stakeCap (builderBalanceSum last.state late + window.chargedWithdrawalAmount)
+      (builderBalanceSum first.state gloas + window.spent.deposits + window.builderDeposits)
+      window.slashedRise window.blockCount first last := by
+  have invariant := before.invariant genesis.invariant
+  unfold Run.builderDeposits Run.chargedWithdrawalAmount Run.slashedRise
+  induction window with
+  | nil => exact ⟨0, le_rfl, by simp [Run.stepList, Run.spent, Run.blockCount]⟩
+  | @snoc current next prefixRun step induction =>
+    have early := Nat.le_trans gloas (fork_le_of_chainSteps prefixRun.chainSteps)
+    have validators := Nat.le_trans step.chainStep.registryGrows validatorsFit
+    have builders := Nat.le_trans (step.chainStep.buildersGrowAcross early late) buildersFit
+    have prior := induction early validators builders fun state member =>
+      bounded state (List.mem_append_left _ member)
+    have within := bounded current
+      (List.mem_append_left _ prefixRun.last_mem)
+    simp only [Run.stepList, List.map_append, List.sum_append]
+    cases step with
+    | slot computed =>
+      -- Even at an epoch boundary a release only queues a withdrawal.
+      have same : builderBalanceSum next.state late = builderBalanceSum current.state early := by
+        unfold builderBalanceSum
+        rw [builders_advanceSlotAcross early late computed]
+      rw [same]
+      obtain ⟨rewards, rewardsLe, bound⟩ := RunBound.slot (Nat.le_trans (by decide) early)
+        (prefixRun.invariant invariant) within percentAtLeastHundred computed prior
+      exact ⟨rewards, Nat.le_trans rewardsLe (Nat.le_add_right _ _), bound⟩
+    | @block fork state after engine signed due computed =>
+      -- The run from genesis to this block gives the builder debt invariant.
+      have facts := (before.append prefixRun).paymentFacts paymentQuorumPositive_presets.1
+        twoSlotsPerEpoch_presets.1 genesis (fun _ => validators) (fun _ => builders) early
+      have paid := applySignedBlock_supply_add_chargedWithdrawals_le facts.covered validatorsFit
+        buildersFit due computed
+      obtain ⟨applied, rfl⟩ := applySignedBlock_steps computed
+      simp only [List.sum_cons, List.sum_nil, Nat.add_zero]
+      apply RunBound.block (Nat.le_trans (by decide) early) within.1 applied.processedOk prior
+      change supplyOf applied.processed + _ + _ ≤ supplyOf state + _ +
+        (_ + (_ + blockDepositAmount signed.message.body) + (_ + builderDepositAmount
+          signed.message.body)) + _ + _ + _
+      dsimp only [ApplySignedBlockRun.result, supplyOf, recordedVoteWeight] at paid ⊢
+      omega
+
+/-- On the mainnet preset, a run within Gloas meets the net issuance bound per epoch. -/
+theorem netIssuance_le_of_gloas_run {config : Config} {checks : SignatureChecks}
+    -- Genesis is built from deposits.
+    {genesisState : ForkedBeaconState Preset.mainnet}
+    (genesis : Genesis config checks genesisState)
+    -- The prefix may cross upgrades to reach Gloas.
+    {first last : BeaconState Preset.mainnet .glamsterdam}
+    (before : Run config checks genesisState { fork := .glamsterdam, state := first })
+    -- The window stays within Gloas.
+    (window : Run config checks { fork := .glamsterdam, state := first }
+      { fork := .glamsterdam, state := last })
+    -- The validator registry fits below the builder flag at bit 40.
+    --
+    -- The flag: Gloas beacon chain specification, §Constants, Index flags.
+    (validatorsFit : last.validators.data.size ≤ 2 ^ 40)
+    -- The builder registry meets the same limit.
+    (buildersFit : (last.builders (by decide)).data.size ≤ 2 ^ 40)
+    -- The cap is in Gwei and the percentage is at least 100.
+    {stakeCap percent : ℕ} (percentAtLeastHundred : 100 ≤ percent)
+    -- Each state meets the active stake cap and the limit on effective stake relative to it.
+    (bounded : ∀ state ∈ window.states, activeBalanceTotal state.state ≤ stakeCap ∧
+      100 * effectiveBalanceSum state.state ≤ percent * activeBalanceTotal state.state) :
+    -- Count every epoch the window touches.
+    let epochs := (getCurrentEpoch last).toNat + 1 - (getCurrentEpoch first).toNat
+    -- Add back each new charge and take off the deposits and the slashing allowance.
+    --
+    -- The quotient: Electra beacon chain specification, §Presets, Rewards and penalties.
+    let issued := balanceSum last + pendingDepositSum last + builderBalanceSum last (by decide) +
+        window.chargedWithdrawalAmount -
+      (balanceSum first + pendingDepositSum first + builderBalanceSum first (by decide) +
+        window.spent.deposits + window.builderDeposits +
+        window.slashedRise / Preset.mainnet.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat)
+    -- The flag, proposer and sync rewards have the same per-epoch bound as in Electra and Fulu.
+    --
+    -- The bound on Electra and Fulu runs in this file derives each of its numbers.
+    4480000 * issued ≤ epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) *
+        Preset.mainnet.epochIssuanceBeforeAltair stakeCap) := by
+  have bound := RunBound.of_gloas_run genesis before window (Nat.le_refl _) (Nat.le_refl _)
+    validatorsFit buildersFit percentAtLeastHundred bounded
+  have result := bound.issued_le (window.invariant (before.invariant genesis.invariant))
+    (bounded _ window.last_mem)
+  simpa only [supplyOf, epochOf, Nat.add_assoc] using! result
 
 end
 
