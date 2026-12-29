@@ -17,6 +17,7 @@ Not yet released.
   If no new slashing follows a window from Electra on that ends in Gloas, `correlationPenalty_exitEpoch_le_of_gloas` (new) puts each payer's exit within 12,031 epochs of the window end.
   `newlySlashedStake_paying_le_of_gloas` (new) applies the queue bound to the validators that `PaysCorrelationPenalty` (new) selects.
   `processBlock_slashings_eq_of_flags` (new, `Consensus/Proofs/Transition/Totality/SlashedBlock.lean`) shows that a block that sets no new slashed flag keeps the slashed balances, at every fork.
+
 - In Lean, from Glamsterdam, EthLib states the exact gap between the RPC receipt gas of a block and the gas in its header ([#7594](https://github.com/ethereum/EthLib/pull/7594)).
   `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves it for a canonical block after the lowest in a valid view, given its receipt objects.
   The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excesses.
