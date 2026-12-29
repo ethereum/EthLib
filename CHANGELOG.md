@@ -15,6 +15,7 @@ Not yet released.
   `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
   They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
   `authorizationRefund_eq_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the sum in terms of nonemptiness when no such authority holds an empty account.
+
 - In Lean, after skipped slots, an honest proposer extends a timely payload even when its backers vote again in a later epoch ([#7546](https://github.com/ethereum/EthLib/pull/7546), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states it.
   Each later voter and the proposer must be up to date with the block in the slot after the first votes.
