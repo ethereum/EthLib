@@ -1024,6 +1024,14 @@ theorem flatMapM_ok_of_mem {α β ε : Type} {f : α → Except ε (List β)} :
     · exact ⟨zs, first⟩
     · exact flatMapM_ok_of_mem restOk y mem
 
+/-- Two functions that agree on every element of a list give one monadic flat map over it. -/
+theorem flatMapM_congr {α β ε : Type} {f g : α → Except ε (List β)} :
+    ∀ {xs : List α}, (∀ x ∈ xs, f x = g x) → xs.flatMapM f = xs.flatMapM g
+  | [], _ => rfl
+  | x :: rest, agree => by
+    rw [List.flatMapM_cons, List.flatMapM_cons, agree x List.mem_cons_self,
+      flatMapM_congr fun y mem => agree y (List.mem_cons_of_mem _ mem)]
+
 /-- An element of a monadic flat map comes from the list of one element, and each such counts. -/
 theorem mem_of_flatMapM_ok {α β ε : Type} {f : α → Except ε (List β)} :
     ∀ {xs : List α} {ys : List β}, xs.flatMapM f = .ok ys →
