@@ -18,6 +18,7 @@ Not yet released.
   `transactionBlockGas_eq_gasUsed_add_excess` (new, `Execution/Proofs/Transactions/Settlement.lean`) gives the excess of one transaction in closed form (`blockGasExcess`, new).
   `applyTransactions_append` (new, `Execution/Proofs/Blocks/Unfold.lean`) runs one more transaction after the others; it replaces a private copy in `Engine/Proofs/BuildPayload.lean`.
   No RPC field or existing statement changes.
+
 - In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many replies of eth/70 or later ([#7598](https://github.com/ethereum/EthLib/pull/7598)).
   `WireReceipt.encode_size_le_two_mib_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) bounds each encoded wire receipt by 2 MiB from Fusaka, and from Glamsterdam even when the transaction gas limit exceeds `2^24`.
   `Message.overflows_receipts_singleton_eq_false` (new, `Execution/Proofs/Network/Message.lean`) shows that one such receipt fits within 10 MiB with any request ID and the RLP framing.
