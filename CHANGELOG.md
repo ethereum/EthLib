@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, each completed SLOTNUM in an unlimited Amsterdam block trace with stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
+  The next entry has the same depth and the previous stack with the block slot appended, even in a nested call.
+  `SlotnumPushesSlot` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
+  `traceBlock_slotnum` (new, same file) proves it for the header slot.
+  For a Gloas envelope verified with the concrete engine, `VerifiedParent.traceBlock_slotnum` (new, `Engine/Proofs/TraceSlotnum.lean`) identifies that slot with the beacon state slot.
 - In Lean, a quiet run of slots from Electra or Fulu that ends before the Gloas fork epoch meets the hypotheses that a run takes ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
   `runHypotheses_of_quiet_electra` (new, `Consensus/Proofs/Transition/Totality/RunFromElectra.lean`) proves `SignersEarly`, `DrawsAtCap`, `StatesSized` and `EpochLimitBeforeAltair` for such a run.
   It tracks a compounding validator at the cap (`AtCapElectra`, new, `Consensus/Proofs/Transition/Totality/AtCap.lean`) whose balance covers the cap and the leak, with empty queues of pending deposits and consolidations.
@@ -127,12 +132,6 @@ Not yet released.
   `Store.Reachable.blockState_payloadHashes` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) links consecutive payloads of the store.
   `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots, once the merge is complete.
   No existing statement changes.
-
-- In Lean, each completed SLOTNUM in an unlimited Amsterdam block trace with stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
-  The next entry has the same depth and the previous stack with the block slot appended, even in a nested call.
-  `SlotnumPushesSlot` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
-  `traceBlock_slotnum` (new, same file) proves it for the header slot.
-  For a Gloas envelope verified with the concrete engine, `VerifiedParent.traceBlock_slotnum` (new, `Engine/Proofs/TraceSlotnum.lean`) identifies that slot with the beacon state slot.
 
 - In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
   `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
