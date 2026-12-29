@@ -12817,7 +12817,8 @@ A failed SLOTNUM can end its frame, and a step limit can omit the next entry.
 Take a signed Gloas envelope verified against a beacon state with the concrete execution engine.
 Then the word that SLOTNUM pushes is the slot of that state.
 `VerifiedParent.traceBlock_slotnum` (`Engine/Proofs/TraceSlotnum.lean`) gives this result for any successful trace of the block converted from that payload.
-It uses only the slot check of the envelope, so it holds for any signature checks, and it says nothing about the slot of a simulated block.
+It uses only the slot check of the envelope, so it holds for any signature checks.
+It says nothing about the slot of a simulated block.
 
 With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
 The call tracer is a second observer of the one interpreter: it opens a frame at each step that starts a message, and closes it at the end of that message, which the interpreter shows its observers.
