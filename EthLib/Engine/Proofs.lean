@@ -18,6 +18,7 @@ public import EthLib.Engine.Proofs.NewPayload
 public import EthLib.Engine.Proofs.NewPayloadRequests
 public import EthLib.Engine.Proofs.Node
 public import EthLib.Engine.Proofs.Node.Ancestry
+public import EthLib.Engine.Proofs.Node.Bodies
 public import EthLib.Engine.Proofs.Node.ConsensusStep
 public import EthLib.Engine.Proofs.Node.Custody
 public import EthLib.Engine.Proofs.Node.Grounded

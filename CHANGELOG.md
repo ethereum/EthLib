@@ -8093,6 +8093,18 @@ Not yet released.
 
 ### Additions
 
+- In Lean, `BodyStore.Serves` (new, `Engine/Node/Bodies.lean`) states when each body that the payload body methods read is that of a block of an execution node ([#7562](https://github.com/ethereum/EthLib/pull/7562)).
+  Each body is that of a block that the node knows, and not as invalid, and has the fork of that block.
+  Each canonical body is that of a block with its number on the chain of the node's head.
+  The node knows its head, and the latest known block of the store is that head.
+  `KnownBlock.bodyV1` (new, same file) gives the body of a known block as version 1 answers it.
+  With such a store, `BodyStore.Serves.bodiesByHash_invalid` (new, `Engine/Proofs/Node/Bodies.lean`) answers `null` for a block that the node knows as invalid.
+  `BodyStore.Serves.bodiesByHash`, `BodyStore.Serves.bodiesByRange` and `BodyStore.Serves.length_bodiesByRange` (new, same file) give each body as that of a block of the node, and stop a range at the head.
+  `BodyStore.Serves.getPayloadBodiesByHashV2_blockAccessList` and `BodyStore.Serves.getPayloadBodiesByRangeV2_blockAccessList` (new, same file) give a `null` block access list in version 2 for a block before Glamsterdam.
+  `BodyStore.Serves.exists_of_head` (new, same file) shows that a node whose known head is not invalid, and whose head's transactions encode, has such a store.
+  `BodyStore.Serves.exists_full` (new, same file) shows that such a store can hold every block that the node does not know as invalid, when the transactions of those blocks encode.
+  No existing statement changes.
+
 - In Lean, `SnapRanges.receive` (new, `Execution/Network/SnapFlatRange.lean`) checks decoded AccountRange and StorageRanges replies at one trusted pivot and builds a flat part under the supplied hashes.
   It takes the storage roots from the checked accounts in request order.
   `verifyRange_of_verifyAccountRange` and `verifyRange_of_verifyStorageRanges` (new, `Execution/Proofs/Network/SnapRangeBinding.lean`) give the underlying trie checks for accepted replies other than `noState`.
