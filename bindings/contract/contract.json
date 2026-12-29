@@ -15558,7 +15558,7 @@
       {"constructor": "decoding", "code": 10}]}],
    "error_class": "SnapError",
    "docstring":
-   "Apply a snap/2 reply checked against its request and authenticated Glamsterdam headers.\n\nGive the state before the first block and one RLP header per requested hash, in request order.\n\nIt returns the root of the supplied state after the update, its accounts and the number applied."},
+   "Apply a snap/2 reply checked against its request and authenticated Glamsterdam headers.\n\nGive the state before the first block and one RLP header per requested hash, in request order.\n\nIt returns the updated root of the supplied state, its accounts and the number of lists applied."},
   {"summary":
    "Give the accounts and the slots that a node on snap/2 fetches after a reorganization.",
    "signature":

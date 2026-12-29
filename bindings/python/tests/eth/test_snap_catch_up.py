@@ -1,4 +1,4 @@
-"""BlockAccessLists answers checked against their headers and applied to a state on snap/2."""
+"""BlockAccessLists answers of eth/71 and snap/2, checked and applied to a state."""
 
 from collections.abc import Sequence
 from typing import NamedTuple
@@ -167,7 +167,7 @@ def test_argument_that_does_not_read(
 
 
 def _requests(hashes: list[bytes]) -> tuple[bytes, bytes]:
-    """GetBlockAccessLists on eth/71 and snap/2, under EIP-8159 and EIP-8189 at the pin."""
+    """GetBlockAccessLists of eth/71 and snap/2, by EIP-8159 and EIP-8189 at EIPs edba685d."""
     return rlp.encode([b"\x07", hashes]), rlp.encode([b"\x07", hashes, b"\x20\x00\x00"])
 
 
@@ -204,7 +204,7 @@ def test_wrong_reply_or_local_headers(run: Run) -> None:
     headers = run.headers[1:3]
     both = _entries(run, [0, 1])
     for hashes, local_headers, reply in [
-        # Each list matches its own header, but only one block was requested.
+        # Each list matches its own header, but fewer blocks were requested.
         ([first], headers, both),
         ([], headers, both),
         ([first], headers[:1], both),
@@ -213,6 +213,7 @@ def test_wrong_reply_or_local_headers(run: Run) -> None:
         # Even a cut reply requires a matching local header for the omitted position.
         ([first, first], headers, _entries(run, [0])),
         ([first, second], headers[:1], _entries(run, [0])),
+        # A present list that does not hash to its header, or a reply with another ID.
         ([first, second], headers, _entries(run, [None, 0])),
         ([first, second], headers, _answer([[]])),
         ([first, second], headers, rlp.encode([b"\x08", []])),

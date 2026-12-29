@@ -8288,11 +8288,11 @@ Not yet released.
 
 ### Additions
 
-- On eth/71 and snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Glamsterdam headers ([#7595](https://github.com/ethereum/EthLib/pull/7595)).
+- From eth/71 on, and on snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Glamsterdam headers ([#7595](https://github.com/ethereum/EthLib/pull/7595)).
   Give one header per requested position, including repeated hashes and any tail the peer omits.
   `Message.checkAccessListsResponse` and `SnapMessage.checkAccessListsResponse` (new, `Execution/Network/Message.lean` and `Execution/Network/Snap.lean`) check the ID, the header hashes, the entry count and each present list.
   `catchUpResponse` (new, `Execution/Network/SnapCatchUp.lean`) checks the whole snap/2 reply and applies the lists before the first absent one.
-  When the applied blocks have the corresponding headers, `accessListHashes_of_header_prefix` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) supplies the header premise of `ChainRunTo.agreesOn_of_catchUp`.
+  `catchUpResponse_eq_ok_iff` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) states that it succeeds exactly when the whole reply passes and `catchUp` succeeds with the list hashes of those headers.
   In Python, `ethlib.execution.network` and its `snap` module add `check_access_lists_response`, and `snap` adds `catch_up_response`.
   They take the headers in RLP form.
   The C symbols are `eth_check_access_lists_response`, `eth_snap_check_access_lists_response` and `eth_snap_catch_up_response`.

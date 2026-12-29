@@ -362,7 +362,9 @@ def checkCellsResponse (blobs : List Nat) (request response : Message) :
 
 /-- Whether `response` is BlockAccessLists that answers the GetBlockAccessLists `request`.
 
-The caller supplies the access list hashes in request order and checks the block hashes. -/
+The caller supplies the access list hashes in request order.
+
+This check reads neither the requested block hashes nor their number. -/
 def accessListsResponse (expected : List Hash32) (request response : Message) : Bool :=
   match request, response with
   | getBlockAccessLists i _, blockAccessLists j lists =>
@@ -376,7 +378,7 @@ def accessListsResponse (expected : List Hash32) (request response : Message) : 
     i == j && accessListsAnswer expected lists
   | _, _ => false
 
-/-- Check an eth/71 reply against one authenticated Glamsterdam header per requested block. -/
+/-- From eth/71 on, check a reply against one authenticated Glamsterdam header per block. -/
 def checkAccessListsResponse (headers : List (Blocks.Header .glamsterdam))
     (request response : Message) : Bool :=
   match request with

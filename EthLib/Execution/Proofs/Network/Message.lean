@@ -643,7 +643,7 @@ theorem accessListsResponse_eq_true_iff {expected : List Hash32} {request respon
     rintro i hashes lists rfl rfl
     exact absurd rfl (hne i hashes i lists rfl)
 
-/-- An eth/71 reply passes exactly when its ID, headers and entries match the request. -/
+/-- An eth/71 reply passes exactly when its ID and entries match the request and local headers. -/
 theorem checkAccessListsResponse_eq_true_iff
     -- The local headers and the decoded messages.
     {headers : List (Blocks.Header .glamsterdam)} {request response : Message} :

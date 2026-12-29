@@ -79,7 +79,7 @@ def catchUpResponseOf (args : ByteArray × ByteArray × ByteArray × List ByteAr
 
 Give the state before the first block and one RLP header per requested hash, in request order.
 
-It returns the root of the supplied state after the update, its accounts and the number applied. -/
+It returns the updated root of the supplied state, its accounts and the number of lists applied. -/
 @[export eth_snap_catch_up_response]
 def catchUpResponseExport (args : PyValue) : Result PyValue :=
   pyExport catchUpResponseOf args

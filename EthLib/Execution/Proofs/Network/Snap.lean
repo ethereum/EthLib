@@ -381,7 +381,7 @@ theorem accessListsMatch_iff {headers : List (Blocks.Header .glamsterdam)}
   rintro ⟨size, -⟩
   rw [size]
 
-/-- A snap/2 reply passes exactly when its ID, headers and entries match the request. -/
+/-- A snap/2 reply passes exactly when its ID and entries match the request and local headers. -/
 theorem SnapMessage.checkAccessListsResponse_eq_true_iff
     -- The local headers and the decoded messages.
     {headers : List (Blocks.Header .glamsterdam)} {request response : SnapMessage} :
@@ -396,7 +396,11 @@ theorem SnapMessage.checkAccessListsResponse_eq_true_iff
   simp only [checkAccessListsResponse, matchesAccessListRequest, Bool.and_eq_true,
     accessListsMatch_iff]
   split
-  · cases response <;> simp [answers, encodedItems, and_assoc]
+  · cases response <;>
+      simp only [answers, encodedItems, Bool.and_eq_true, Bool.false_and, Bool.false_eq_true,
+        beq_iff_eq, false_and, and_false, true_and, and_assoc, reduceCtorEq,
+        getBlockAccessLists.injEq, blockAccessLists.injEq, exists_const, exists_and_left,
+        exists_and_right, exists_eq_left', exists_eq', and_congr_left_iff, and_imp]
     exact fun _ _ => eq_comm
   · rename_i other
     simp only [Bool.false_eq_true, false_and, false_iff, not_exists, not_and]
