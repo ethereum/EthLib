@@ -172,4 +172,34 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
           (fun slotOk => ⟨_, slotOk, UInt64.le_refl _⟩)
   exact invariant n v message found
 
+/-- An honest voter's latest message comes from a duty before the receiver's current slot. -/
+theorem Execution.exists_maySign_of_latestMessages {anchor : Store preset fork}
+    -- The anchor state and block give the initial store.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest validator starts there.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The receiver and the voter are honest.
+    {u v : ValidatorIndex} (receiver : u ∈ J) (voter : v ∈ J) {n : ℕ}
+    {message : LatestMessage fork} {slot : Slot}
+    -- The receiver holds the latest message of the voter.
+    (found : ((e.world n).state u).latestMessages[v]? = some message)
+    -- Its clock gives this slot.
+    (current : ((e.world n).state u).getCurrentSlot config = .ok slot) :
+    -- The message records an attestation from a past slot.
+    ∃ a : Attestation preset fork, message = LatestMessage.ofAttestation a ∧ a.data.slot < slot ∧
+      -- The target epoch is the epoch of the attestation's slot.
+      a.data.target.epoch = computeEpochAtSlot preset a.data.slot ∧
+      -- A sent message carries the voter's signature on this data.
+      (∃ m ∈ (e.world n).sent, (v, a.data) ∈ statements config checks anchorState anchorBlock m) ∧
+      -- The voter could sign this data at an earlier event.
+      ∃ k < n, MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs v
+        (e.world k).time ((e.world k).view v) ((e.world k).state v) a.data := by
+  obtain ⟨a, m, seen, rfl, signed, origin⟩ :=
+    e.exists_signed_origin_of_latestMessages anchored start receiver found
+  obtain ⟨_, read, past⟩ := origin.past
+  rw [current, Except.ok.injEq] at read
+  have sent := e.view_subset_sent n u seen
+  exact ⟨a, rfl, read ▸ past, origin.targetEpoch, ⟨m, sent, signed⟩,
+    e.exists_maySign_of_signed sent signed voter⟩
+
 end EthLib.Consensus.Models.Network

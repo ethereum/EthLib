@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after skipped slots, an honest proposer extends a timely payload even when its backers vote again in a later epoch ([#7546](https://github.com/ethereum/EthLib/pull/7546), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states it.
+  Each later voter and the proposer must be up to date with the block in the slot after the first votes.
+  In each store the selected active, unslashed stake must cover the empty node's weight including any boost, if that node is viable.
+  The head must go through the pending node of the block, with its full node viable.
+  The proposer holds no child of the block in an intervening slot, and each later voter holds no child of it at all.
+  Each later voter also holds no block at the parent root of the anchor.
+  The later votes still support the full node and the honest proposer extends the payload.
+  `VoteAt.latest_after_receipt` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) traces a replaced vote to a later duty signed before the read.
+  `Execution.exists_maySign_of_latestMessages` (new, `Consensus/Proofs/ForkChoice/HonestVotes.lean`) and `Store.isAncestor_full_getHead_of_backers` (new, `Consensus/Proofs/ForkChoice/PayloadReveal.lean`) support it.
+  No existing public statement changes.
+
 - In Lean, callers can count blocks on full parents to prove that a Gloas run records a withdrawal for an exited builder ([#7545](https://github.com/ethereum/EthLib/pull/7545)).
   On the mainnet preset, `Run.builderSwept_of_fullParentCount_mainnet` (new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`) gives the guarantee of `Run.builderSwept_of_round` ([#7484](https://github.com/ethereum/EthLib/pull/7484)) when `6 * F >= N + Q + 32 * E`.
   Here `F` counts blocks on full parents and `E` counts epoch boundaries crossed.

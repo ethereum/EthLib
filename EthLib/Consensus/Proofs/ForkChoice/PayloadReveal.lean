@@ -512,6 +512,62 @@ theorem isAncestor_full_getHead_of_empty_weight_le
     obtain ⟨y, yOk, _, rfl, rfl⟩ := weighed
     exact congrArg some (weighNode_ok_iff.mp yOk).1
 
+open Models Models.ForkChoice in
+/-- Except in the slot after the block, full wins if its backers cover the boosted empty weight. -/
+theorem isAncestor_full_getHead_of_backers
+    -- Each known parent has a lower slot.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {root : Root} {block : BeaconBlock preset fork} {next slot : Slot}
+    -- The store holds the block at this root.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`.
+    (nextOk : Uint64.addChecked block.slot 1 = .ok next)
+    -- The store is at slot `slot`.
+    (current : store.getCurrentSlot config = .ok slot)
+    -- The store is not at the slot after the block.
+    (notNext : next ≠ slot)
+    {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    -- The justified state supplies the voters and their balances.
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- The store computes the filtered tree.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The full node is viable.
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
+    {backers : Finset ValidatorIndex}
+    -- The backers are active and unslashed in the justified state.
+    (active : backers.image UInt64.toNat ⊆ voters state)
+    -- Each backer supports the full node.
+    (support : ∀ w ∈ backers, store.latestNode w = some (some root, some true))
+    -- Their stake covers the weight of the empty node if viable, including its boost.
+    (margin : { root, payloadStatus := .empty } ∈ nodes →
+      weight (voters state).insertNone
+        (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
+        ((nodeView lower nodes).withBoost (store.boostedNode config gloas))
+        (some root, some false) ≤ stake (balanceAt state) (backers.image UInt64.toNat))
+    -- The head walk succeeds.
+    (headOk : store.getHead config = .ok head)
+    -- The head goes through the pending node.
+    (through : store.isAncestor head { root } = .ok true) :
+    -- The head goes through the full node.
+    store.isAncestor head { root, payloadStatus := .full } = .ok true := by
+  classical
+  refine isAncestor_full_getHead_of_empty_weight_le lower gloas found nextOk current notNext
+    stateOk tree fullIn ?_ headOk through
+  intro emptyIn
+  refine (margin emptyIn).trans ?_
+  -- Count the backers alone, even if the full node also gets a boost.
+  rw [weight_withBoost]
+  refine Nat.le_trans ?_ (Nat.le_add_right _ _)
+  apply stake_mono
+  intro j member
+  refine Finset.mem_filter.mpr ⟨active member, (some root, some true), ?_, .refl _⟩
+  show store.latestNode j.toUInt64 = _
+  obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp member
+  rw [show w.toNat.toUInt64 = w from UInt64.ofNat_toNat]
+  exact support w hw
+
 end Store
 
 end EthLib.Consensus
