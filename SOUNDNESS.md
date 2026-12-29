@@ -10301,7 +10301,7 @@ Two stores that read two different committees for their updates are also outside
 `Consensus/Proofs/LightClient/ForkChoiceFinality.lean` joins light client finality to a full node fork choice store.
 From Capella to Fulu, `processLightClientUpdate_finalizedHeader_on_node` takes a reachable fork choice store with a viable head, whose blocks all sit at slots of one fork.
 It takes any run of `processLightClientUpdate` whose updates attest to the slot and state root of blocks on the head chain, whose states finalized an epoch after the anchor epoch.
-Either the light client finalized header stays at its initial value, or the finality branch of an update names a SHA-256 collision.
+Either the light client finalized header stays at its initial value, or the finality branch of an update, against a state that the full node holds, names a SHA-256 collision.
 Otherwise the root of the finalized header is the root of a block that the full node holds, on its head chain and on its finalized chain.
 The finalized header then has the slot, the state root and the execution payload header of that block.
 If not, a search names a SHA-256 collision: over the hash inputs of two beacon headers or two execution payload headers with one root, or over the execution branch.

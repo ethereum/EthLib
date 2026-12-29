@@ -17,7 +17,7 @@ import EthLib.Consensus.Proofs.LightClient.Execution
 
 From Capella to Fulu, a light client finalized header stays put or matches a full node block.
 
-Otherwise the run yields a hash collision.
+Otherwise a search names a SHA-256 collision.
 -/
 
 @[expose] public section
@@ -192,6 +192,7 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 
 /-- A light client finalized header stays put, matches a finalized full node block, or collides. -/
 theorem processLightClientUpdate_finalizedHeader_on_node
+    -- The beacon state has a lawful SSZ type.
     [LawfulSszType (BeaconState preset fork)]
     -- Preset sizes are nonzero.
     [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -228,7 +229,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
     -- The light client processes a list of updates in order, with no forced update.
     (ran : rounds.foldlM (fun client round =>
       processLightClientUpdate config checks client round.1 round.2 genesisRoot) first = .ok last)
-    -- Each update attests to the slot and state root of a block on the head chain.
+    -- In place of an honest committee, each update attests to a block on the head chain.
     (attested : ∀ round ∈ rounds, ∃ (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork),
       node.blocks[root]? = some block ∧
@@ -242,11 +243,13 @@ theorem processLightClientUpdate_finalizedHeader_on_node
     -- Either the light client finalized header is unchanged from the start,
     last.finalizedHeader = first.finalizedHeader ∨
       -- or the finality branch search of an update finds a SHA-256 collision,
-      (∃ round ∈ rounds, ∃ (x y : ByteArray) (state : BeaconState preset fork) (leaf : Root)
-        (honest : List Bytes32), MessageCollision x y ∧
+      (∃ round ∈ rounds, ∃ (x y : ByteArray) (key : Root) (state : BeaconState preset fork)
+        (leaf : Root) (honest : List Bytes32), MessageCollision x y ∧
+        -- against a state that the full node holds,
+        node.blockStates[key]? = some state ∧
         -- starting from the root of the finalized header of that update,
         SszType.hashTreeRoot round.1.finalizedHeader.beacon = .ok leaf ∧
-        -- against the attested state.
+        -- whose root is the attested state root.
         SszType.hashTreeRoot state = .ok round.1.attestedHeader.beacon.stateRoot ∧
         computeMerkleProof state (finalizedRootGindex fork) = .ok honest ∧
         findBranchCollision (finalizedRootGindex fork) 0 ⟨leaf.toArray⟩
@@ -350,8 +353,8 @@ theorem processLightClientUpdate_finalizedHeader_on_node
           rw [equal] at hashed
           exact .inr ⟨_, _, kept, keptOk, hashed, onHead, low, onFinal,
             header_of_block era schedule (dated _ _ keptOk) valid hashed (reachable.root keptOk)⟩
-        · exact .inl ⟨round, List.mem_cons_self, x, y, state, leaf, honest,
-            ⟨sizeX, sizeY, differ, digest⟩, hashed, rooted, built, search⟩
+        · exact .inl ⟨round, List.mem_cons_self, x, y, root, state, leaf, honest,
+            ⟨sizeX, sizeY, differ, digest⟩, stored, hashed, rooted, built, search⟩
     · exact .inr (.inl ⟨other, List.mem_cons_of_mem _ member, broken⟩)
     · exact .inr (.inr found)
 
