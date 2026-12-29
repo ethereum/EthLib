@@ -9,8 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, two chains that finalize pass through the same finalized beacon state, or exhibit accountable-safety or SHA-256 collision evidence ([#7631](https://github.com/ethereum/EthLib/pull/7631)).
-  `accountable_safety_finalized_state` (new, `Consensus/Proofs/DirectSafety/FinalizedState.lean`) extends `accountable_safety` from header-list conflict to full beacon state equality at the first slot of the earlier finalized epoch.
+- In Lean, two runs pass through one beacon state at the first slot of the earlier finalized epoch ([#7631](https://github.com/ethereum/EthLib/pull/7631)).
+  Otherwise they show the accountable-safety bound, hash evidence, or a SHA-256 collision in two state roots.
+  `accountable_safety_finalized_state` (new, `Consensus/Proofs/DirectSafety/FinalizedState.lean`) takes the hypotheses of `accountable_safety` without the conflict.
+  `Run.last_eq_or_stateCollision_of_headers_eq` (new, same file): two runs from one state with the same block headers that end at one slot end in one state.
+  Otherwise two of their states have one root, and SHA-256 collides in it.
+  `Run.headers_append` (moved from `ForkChoice/CheckpointAncestry.lean` to `DirectSafety/Execution.lean`), `Run.header_slot_le` and `Step.slot_le_and_header_slot_eq` (`DirectSafety/Hashes.lean`) are now public.
+  `advanceSlotsAcross_snoc` (new, `Consensus/Proofs/Transition/ForkBoundary.lean`) appends one slot to a run of slots.
 
 - In Lean, a key-only forger wins the unforgeability game of P-256 ECDSA on raw 32-byte digests with probability close to 1 ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
   So with `H` the identity, the bound of the game for one query to `Π` and none for signatures is near 1 or more.

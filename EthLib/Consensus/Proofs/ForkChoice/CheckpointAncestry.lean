@@ -85,14 +85,6 @@ private theorem state_mem_hashObjects_append {config : Config} {checks : Signatu
     | nil => simp [Run.hashObjects]
     | snoc pre step => exact List.mem_append.mpr (.inr (List.mem_append.mpr (.inl (by simp)))))
 
-/-- The headers of two runs in sequence are the headers of each. -/
-private theorem Run.headers_append {config : Config} {checks : SignatureChecks}
-    {a b c : ForkedBeaconState preset} (pre : Run config checks a b)
-    (tail : Run config checks b c) : (pre.append tail).headers = pre.headers ++ tail.headers := by
-  induction tail with
-  | nil => simp [Run.append, Run.headers]
-  | snoc tail step ih => simp [Run.append, Run.headers, ih]
-
 /-- A run with no block step adds no header. -/
 private theorem Run.headers_eq_nil {config : Config} {checks : SignatureChecks}
     {a b : ForkedBeaconState preset} (run : Run config checks a b) (none : run.blockCount = 0) :

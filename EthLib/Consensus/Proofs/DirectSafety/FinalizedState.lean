@@ -1,17 +1,17 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
-public import EthLib.Serialization.Proofs.Ssz.Typed.Root
-import EthLib.Consensus.Proofs.Containers.Block
+public import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Containers.State
-import EthLib.Consensus.Proofs.Transition.ChainRoots
-import EthLib.Consensus.Proofs.Transition.ForkBoundary
-import EthLib.Consensus.Proofs.Transition.Slot
 
 /-!
-# Proofs: two chains that finalize share one finalized beacon state
+# Proofs: two runs share the state at the first slot of the earlier finalized epoch
 
-Extends accountable safety from header-list conflict to equality of the finalized beacon state.
+Two runs from one state with the same block headers up to a slot are in one state there.
+
+Otherwise SHA-256 collides in the roots of two of their states.
+
+Without a conflict of finalized checkpoints, the two runs have the same blocks up to that slot.
 -/
 
 @[expose] public section
@@ -25,7 +25,7 @@ section
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- The fork after the upgrades of a slot depends only on the fork before them and the slot. -/
-private theorem fork_processUpgrades {x y s t : ForkedBeaconState preset}
+private theorem processUpgrades_fork_eq {x y s t : ForkedBeaconState preset}
     (sameFork : x.fork = y.fork) (sameSlot : x.state.slot = y.state.slot)
     (one : processUpgrades config checks x = .ok s)
     (two : processUpgrades config checks y = .ok t) : s.fork = t.fork := by
@@ -54,8 +54,8 @@ private theorem fork_processUpgrades {x y s t : ForkedBeaconState preset}
     cases one
     exact sameFork
 
-/-- The last slot of a run, if any. -/
-private theorem last_slot {g y : ForkedBeaconState preset} (run : Run config checks g y) :
+/-- A run ends at the slot and fork of its start, or of a slot step from a state it reaches. -/
+private theorem last_slot_cases {g y : ForkedBeaconState preset} (run : Run config checks g y) :
     (y.state.slot = g.state.slot ∧ y.fork = g.fork) ∨
       ∃ p q : ForkedBeaconState preset, Nonempty (Run config checks g p) ∧
         advanceSlotAcross config checks p = .ok q ∧ q.state.slot = y.state.slot ∧
@@ -72,16 +72,8 @@ private theorem last_slot {g y : ForkedBeaconState preset} (run : Run config che
       · exact .inl ⟨slot.trans s, f⟩
       · exact .inr ⟨p, q, r, o, s.trans slot.symm, f⟩
 
-/-- One slot later. -/
-private theorem slot_succ {p q : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks p = .ok q) :
-    q.state.slot.toNat = p.state.slot.toNat + 1 := by
-  obtain ⟨moved, movedOk, upgraded⟩ := bind_ok_iff.mp ok
-  rw [processUpgrades_slot upgraded]
-  exact advanceSlot_slot movedOk
-
 /-- Two runs from one state that end at one slot end at one fork. -/
-private theorem same_fork {g : ForkedBeaconState preset} (n : Nat) :
+private theorem fork_eq_of_slot_eq {g : ForkedBeaconState preset} (n : Nat) :
     ∀ {x y : ForkedBeaconState preset}, Run config checks g x → Run config checks g y →
       x.state.slot.toNat = n → y.state.slot.toNat = n → x.fork = y.fork := by
   induction n with
@@ -90,29 +82,29 @@ private theorem same_fork {g : ForkedBeaconState preset} (n : Nat) :
     have early : ∀ {x : ForkedBeaconState preset}, Run config checks g x →
         x.state.slot.toNat = 0 → x.fork = g.fork := by
       intro x run zero
-      rcases last_slot run with ⟨-, f⟩ | ⟨p, q, -, ok, s, -⟩
+      rcases last_slot_cases run with ⟨-, f⟩ | ⟨p, q, -, ok, s, -⟩
       · exact f
-      · have := slot_succ ok
+      · have := (headerSlot_of_advanceSlotAcross ok).2
         rw [s] at this
         omega
     exact (early one xs).trans (early two ys).symm
   | succ n ih =>
     intro x y one two xs ys
-    rcases last_slot one with ⟨s, f⟩ | ⟨p, q, ⟨toP⟩, ok, s, f⟩ <;>
-      rcases last_slot two with ⟨s', f'⟩ | ⟨p', q', ⟨toP'⟩, ok', s', f'⟩
+    rcases last_slot_cases one with ⟨s, f⟩ | ⟨p, q, ⟨toP⟩, ok, s, f⟩ <;>
+      rcases last_slot_cases two with ⟨s', f'⟩ | ⟨p', q', ⟨toP'⟩, ok', s', f'⟩
     · exact f.trans f'.symm
     · have := toP'.slot_le
-      have := slot_succ ok'
+      have := (headerSlot_of_advanceSlotAcross ok').2
       rw [s'] at this
       rw [s] at xs
       omega
     · have := toP.slot_le
-      have := slot_succ ok
+      have := (headerSlot_of_advanceSlotAcross ok).2
       rw [s] at this
       rw [s'] at ys
       omega
-    · have a := slot_succ ok
-      have b := slot_succ ok'
+    · have a := (headerSlot_of_advanceSlotAcross ok).2
+      have b := (headerSlot_of_advanceSlotAcross ok').2
       rw [s, xs] at a
       rw [s', ys] at b
       have pre := ih toP toP' (by omega) (by omega)
@@ -121,29 +113,14 @@ private theorem same_fork {g : ForkedBeaconState preset} (n : Nat) :
       have c : m.slot.toNat = _ := advanceSlot_slot mOk
       have d : m'.slot.toNat = _ := advanceSlot_slot mOk'
       rw [← f, ← f']
-      exact fork_processUpgrades (x := ⟨p.fork, m⟩) (y := ⟨p'.fork, m'⟩) pre
+      exact processUpgrades_fork_eq (x := ⟨p.fork, m⟩) (y := ⟨p'.fork, m'⟩) pre
         (UInt64.toNat_inj.mp (by dsimp only; omega)) mUp mUp'
 
 /-! ## The state at a slot, after its block -/
 
-/-- One more slot after some slots is a run of one slot more. -/
-private theorem advanceSlotsAcross_snoc :
-    ∀ {n : Nat} {u s t : ForkedBeaconState preset},
-      advanceSlotsAcross config checks n u = .ok s → advanceSlotAcross config checks s = .ok t →
-        advanceSlotsAcross config checks (n + 1) u = .ok t
-  | 0, u, s, t, begun, one => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at begun
-    subst begun
-    simp only [advanceSlotsAcross]
-    exact bind_ok_iff.mpr ⟨t, one, rfl⟩
-  | n + 1, u, s, t, begun, one => by
-    rw [advanceSlotsAcross] at begun
-    obtain ⟨m, first, rest⟩ := bind_ok_iff.mp begun
-    rw [advanceSlotsAcross]
-    exact bind_ok_iff.mpr ⟨m, first, advanceSlotsAcross_snoc rest one⟩
-
 /-- A run splits at each slot it covers: the later part has no block up to that slot. -/
-private theorem split_at {g a : ForkedBeaconState preset} (run : Run config checks g a) (k : Nat)
+private theorem exists_split_at_slot {g a : ForkedBeaconState preset}
+    (run : Run config checks g a) (k : Nat)
     (low : g.state.slot.toNat ≤ k) (high : k ≤ a.state.slot.toNat) :
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks g z)
       (post : Run config checks z a), pre.append post = run ∧ z.state.slot.toNat = k ∧
@@ -153,9 +130,10 @@ private theorem split_at {g a : ForkedBeaconState preset} (run : Run config chec
   | @snoc middle last pre step ih =>
     by_cases here : k = last.state.slot.toNat
     · exact ⟨last, .snoc pre step, .nil, rfl, here.symm, by simp [Run.headers]⟩
+    have atMiddle := (Step.slot_le_and_header_slot_eq step).2
     cases step with
     | slot ok =>
-      have := slot_succ ok
+      have := (headerSlot_of_advanceSlotAcross ok).2
       obtain ⟨z, one, two, whole, slot, later⟩ := ih (by omega)
       refine ⟨z, one, .snoc two (.slot ok), by rw [Run.append, whole], slot, ?_⟩
       simpa [Run.headers, Step.headers] using later
@@ -164,8 +142,7 @@ private theorem split_at {g a : ForkedBeaconState preset} (run : Run config chec
       have kept : after.slot = before.slot := by
         rw [same]
         exact processBlock_slot blockRun.processedOk
-      have atSlot := (processBlock_parentRoot blockRun.processedOk).1
-      dsimp only at here high ih
+      dsimp only at here high ih atMiddle
       rw [kept] at here high
       obtain ⟨z, one, two, whole, slot, later⟩ := ih high
       refine ⟨z, one, .snoc two (.block engine signed due ok), by rw [Run.append, whole],
@@ -173,38 +150,33 @@ private theorem split_at {g a : ForkedBeaconState preset} (run : Run config chec
       intro h member
       rcases List.mem_append.mp member with old | new
       · exact later h old
-      · simp only [Step.headers, Option.mem_toList, blockHeader,
-          Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at new
-        obtain ⟨root, -, rfl⟩ := new
-        dsimp only
-        rw [atSlot]
+      · rw [atMiddle h new]
         omega
 
-/-- The last header of a run names the state after its block, and only empty slots follow. -/
-private theorem last_block {g z : ForkedBeaconState preset}
+/-- A run has no block, or its last header names a state of the run followed only by empty slots. -/
+private theorem lastHeader_cases {g z : ForkedBeaconState preset}
     -- The run starts at `g` and ends at `z`.
     (run : Run config checks g z) :
     -- Either no block ran and only empty slots advance `g` to `z`,
-    (run.headers = [] ∧ ∃ n, advanceSlotsAcross config checks n g = .ok z ∧
-        g.state.slot.toNat + n = z.state.slot.toNat) ∨
+    (run.headers = [] ∧ ∃ n, advanceSlotsAcross config checks n g = .ok z) ∨
+      -- or the last header `h` comes from the block that reached a state `u` of the run,
       ∃ (front : List BeaconBlockHeader) (h : BeaconBlockHeader) (u : ForkedBeaconState preset)
         (n : Nat), run.headers = front ++ [h] ∧ Nonempty (Run config checks g u) ∧
-        Nonempty (Run config checks u z) ∧ u.state.slot = h.slot ∧
+        u ∈ run.states ∧ u.state.slot = h.slot ∧
+        -- whose root is the state root of `h`, and only empty slots advance `u` to `z`.
         SszType.hashTreeRoot u.state = .ok h.stateRoot ∧
-        advanceSlotsAcross config checks n u = .ok z ∧
-        u.state.slot.toNat + n = z.state.slot.toNat := by
+        advanceSlotsAcross config checks n u = .ok z := by
   induction run with
-  | nil => exact .inl ⟨rfl, 0, rfl, rfl⟩
+  | nil => exact .inl ⟨rfl, 0, rfl⟩
   | snoc pre step ih =>
     cases step with
     | slot ok =>
-      have next := slot_succ ok
-      rcases ih with ⟨none, n, slots, count⟩ | ⟨front, h, u, n, split, one, ⟨two⟩, at', root,
-        slots, count⟩
+      rcases ih with ⟨none, n, slots⟩ | ⟨front, h, u, n, split, one, member, at', root, slots⟩
       · exact .inl ⟨by simp [Run.headers, Step.headers, none], n + 1,
-          advanceSlotsAcross_snoc slots ok, by omega⟩
+          advanceSlotsAcross_snoc slots ok⟩
       · exact .inr ⟨front, h, u, n + 1, by simp [Run.headers, Step.headers, split], one,
-          ⟨.snoc two (.slot ok)⟩, at', root, advanceSlotsAcross_snoc slots ok, by omega⟩
+          by simp only [Run.states]; exact List.mem_append_left _ member, at', root,
+          advanceSlotsAcross_snoc slots ok⟩
     | block engine signed due ok =>
       obtain ⟨blockRun, same⟩ := applySignedBlock_steps ok
       obtain ⟨body, bodyOk, -⟩ := latestBlockHeader_processBlock blockRun.processedOk
@@ -212,8 +184,8 @@ private theorem last_block {g z : ForkedBeaconState preset}
       have slotEq := processBlock_slot blockRun.processedOk
       refine .inr ⟨pre.headers, (⟨signed.message.slot,
         signed.message.proposerIndex, signed.message.parentRoot, signed.message.stateRoot,
-        body⟩ : BeaconBlockHeader), _, 0, ?_, ⟨.snoc pre (.block engine signed due ok)⟩, ⟨.nil⟩,
-        ?_, ?_, rfl, rfl⟩
+        body⟩ : BeaconBlockHeader), _, 0, ?_, ⟨.snoc pre (.block engine signed due ok)⟩,
+        Run.last_mem _, ?_, ?_, rfl⟩
       · simp only [Run.headers, Step.headers, blockHeader, bodyOk, Except.toOption]
         rfl
       · dsimp only
@@ -223,51 +195,33 @@ private theorem last_block {g z : ForkedBeaconState preset}
         rw [same]
         exact blockRun.rootOk rfl
 
-/-- The blocks of a run up to a checkpoint are those of its part up to that slot. -/
-private theorem path_of_split {g z a : ForkedBeaconState preset} (pre : Run config checks g z)
-    (post : Run config checks z a) (epoch : Epoch)
+/-- The headers of a run up to a checkpoint slot are those of its part up to that slot. -/
+private theorem checkpointPath_of_split {g z a : ForkedBeaconState preset}
+    (pre : Run config checks g z) (post : Run config checks z a) (epoch : Epoch)
     (slot : z.state.slot.toNat = epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (later : ∀ h ∈ post.headers, epoch.toNat * preset.SLOTS_PER_EPOCH.toNat < h.slot.toNat) :
     (pre.append post).checkpointPath epoch = pre.headers := by
-  have whole : ∀ {b : ForkedBeaconState preset} (tail : Run config checks z b),
-      (pre.append tail).headers = pre.headers ++ tail.headers := by
-    intro b tail
-    induction tail with
-    | nil => simp [Run.append, Run.headers]
-    | snoc tail step ih => simp only [Run.append, Run.headers, ih, List.append_assoc]
-  have low : ∀ {y : ForkedBeaconState preset} (run : Run config checks g y),
-      ∀ h ∈ run.headers, h.slot.toNat ≤ y.state.slot.toNat := by
-    intro y run
-    induction run with
-    | nil => simp [Run.headers]
-    | snoc run step ih =>
-      intro h member
-      rcases List.mem_append.mp member with old | new
-      · exact Nat.le_trans (ih h old) (Run.slot_le (.snoc .nil step))
-      · cases step with
-        | slot ok => simp [Step.headers] at new
-        | block engine signed due ok =>
-          obtain ⟨blockRun, same⟩ := applySignedBlock_steps ok
-          have atSlot := (processBlock_parentRoot blockRun.processedOk).1
-          have slotEq := processBlock_slot blockRun.processedOk
-          simp only [Step.headers, Option.mem_toList, blockHeader,
-            Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq]
-            at new
-          obtain ⟨root, -, rfl⟩ := new
-          dsimp only
-          rw [atSlot, same]
-          exact Nat.le_of_eq (congrArg UInt64.toNat slotEq).symm
   unfold Run.checkpointPath
-  rw [whole, List.filter_append, List.filter_eq_self.mpr, List.filter_eq_nil_iff.mpr,
-    List.append_nil]
+  rw [Run.headers_append, List.filter_append, List.filter_eq_self.mpr,
+    List.filter_eq_nil_iff.mpr, List.append_nil]
   · intro h member
     have := later h member
     simp only [decide_eq_true_eq]
     omega
   · intro h member
-    have := low pre h member
+    have := pre.header_slot_le h member
     simp only [decide_eq_true_eq]
     omega
+
+/-- A state of a run is a state of the run extended by a tail. -/
+private theorem mem_states_append {g z a s : ForkedBeaconState preset}
+    (pre : Run config checks g z) (tail : Run config checks z a) (member : s ∈ pre.states) :
+    s ∈ (pre.append tail).states := by
+  induction tail with
+  | nil => exact member
+  | snoc tail step ih =>
+    simp only [Run.append, Run.states]
+    exact List.mem_append_left _ ih
 
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] [NeZero preset.PTC_SIZE.toNat]
@@ -277,47 +231,43 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
-/-- Two states of one fork with one root are equal, or their hash inputs hold a collision. -/
-private theorem state_binding {fork : Fork} {left right : BeaconState preset fork}
-    {root : Root} (leftRoot : SszType.hashTreeRoot left = .ok root)
-    (rightRoot : SszType.hashTreeRoot right = .ok root) :
-    left = right ∨ ∃ x y,
-      x ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue left) ∧
-      y ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue right) ∧
-      MessageCollision x y := by
-  rcases hashTreeRoot_binding LawfulSszType.wellFormed (LawfulSszType.fits left)
-      (LawfulSszType.fits right) (SszType.sized_of_hashTreeRoot leftRoot)
-      (SszType.sized_of_hashTreeRoot rightRoot) (SszType.hashTreeRoot_ok_iff.mp leftRoot)
-      (SszType.hashTreeRoot_ok_iff.mp rightRoot) with same | collision
-  · have back := congrArg (SszType.ofValue (α := BeaconState preset fork)) same
-    rw [LawfulSszType.ofValue_toValue, LawfulSszType.ofValue_toValue] at back
-    exact .inl (Except.ok.inj back)
-  · obtain ⟨leftTree, rightTree, leftOk, rightOk, x, y, -, xIn, yIn, collided⟩ := collision
-    exact .inr ⟨x, y, by rwa [valueMessages_of_valueTree leftOk],
-      by rwa [valueMessages_of_valueTree rightOk], collided⟩
+/-- Two runs from one state with the same block headers that end at one slot end in one state.
 
-/-- Two runs with the same blocks up to one slot are in one state there, or a hash collides. -/
-private theorem same_state {g y z : ForkedBeaconState preset}
+Otherwise SHA-256 collides in the roots of two states of one fork, one on each run. -/
+theorem _root_.EthLib.Consensus.Run.last_eq_or_stateCollision_of_headers_eq
+    {g y z : ForkedBeaconState preset}
     -- The first run ends at `y`.
     (one : Run config checks g y)
     -- The second run ends at `z`.
     (two : Run config checks g z)
-    -- Both runs end at the same slot.
-    (slot : y.state.slot.toNat = z.state.slot.toNat)
+    -- Both runs end at one slot.
+    (slot : y.state.slot = z.state.slot)
     -- Both runs carry the same block headers.
     (same : one.headers = two.headers) :
-    -- Either the end states are equal or two states yield a SHA-256 collision.
-    y = z ∨ ∃ (fork : Fork) (left right : BeaconState preset fork) (x w : Bytes),
-      Nonempty (Run config checks g ⟨fork, left⟩) ∧ Nonempty (Run config checks ⟨fork, left⟩ y) ∧
-      Nonempty (Run config checks g ⟨fork, right⟩) ∧ Nonempty (Run config checks ⟨fork, right⟩ z) ∧
-      x ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue left) ∧
-      w ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue right) ∧
-      MessageCollision x w := by
-  rcases last_block one with ⟨none, n, slots, count⟩ | ⟨front, h, u, n, split, ⟨toU⟩, ⟨fromU⟩,
-    atU, rootU, slots, count⟩ <;>
-  rcases last_block two with ⟨none', m, slots', count'⟩ | ⟨front', h', v, m, split', ⟨toV⟩,
-    ⟨fromV⟩, atV, rootV, slots', count'⟩
-  · obtain rfl : m = n := by omega
+    -- Either the last states are equal,
+    y = z ∨
+      -- or a state of each run, of one fork, with one root,
+      ∃ (fork : Fork) (left right : BeaconState preset fork) (x w : Bytes),
+        ⟨fork, left⟩ ∈ one.states ∧ ⟨fork, right⟩ ∈ two.states ∧
+        SszType.hashTreeRoot left = SszType.hashTreeRoot right ∧
+        -- where a search over the inputs of the binary hashes of the roots finds a collision.
+        findMessageCollision
+          (valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue left))
+          (valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue right)) =
+            some (x, w) := by
+  have count : ∀ {n m : Nat} {u v : ForkedBeaconState preset},
+      advanceSlotsAcross config checks n u = .ok y →
+        advanceSlotsAcross config checks m v = .ok z → u.state.slot = v.state.slot → m = n := by
+    intro n m u v slots slots' start
+    have a := advanceSlotsAcross_slot n slots
+    have b := advanceSlotsAcross_slot m slots'
+    rw [slot, start] at a
+    omega
+  rcases lastHeader_cases one with ⟨none, n, slots⟩ | ⟨front, h, u, n, split, ⟨toU⟩, memberU,
+    atU, rootU, slots⟩ <;>
+  rcases lastHeader_cases two with ⟨none', m, slots'⟩ | ⟨front', h', v, m, split', ⟨toV⟩,
+    memberV, atV, rootV, slots'⟩
+  · obtain rfl := count slots slots' rfl
     exact .inl (Except.ok.inj (slots.symm.trans slots'))
   · rw [none, split'] at same
     simp at same
@@ -327,22 +277,23 @@ private theorem same_state {g y z : ForkedBeaconState preset}
     obtain ⟨-, last⟩ := List.append_inj' same rfl
     obtain rfl : h = h' := by simpa using last
     have sameSlot : u.state.slot = v.state.slot := atU.trans atV.symm
-    have forks := same_fork _ toU toV rfl (congrArg UInt64.toNat sameSlot).symm
+    have forks := fork_eq_of_slot_eq _ toU toV rfl (congrArg UInt64.toNat sameSlot).symm
     obtain ⟨uFork, u⟩ := u
     obtain ⟨vFork, v⟩ := v
     cases forks
-    rcases state_binding rootU rootV with equal | ⟨x, w, xIn, wIn, collided⟩
+    rcases SszType.hashTreeRoot_binding (SszType.sized_of_hashTreeRoot rootU)
+        (SszType.sized_of_hashTreeRoot rootV) rootU rootV with
+      equal | ⟨leftTree, rightTree, leftOk, rightOk, x, w, found, -⟩
     · subst equal
-      obtain rfl : m = n := by
-        dsimp only at count count'
-        omega
+      obtain rfl := count slots slots' rfl
       exact .inl (Except.ok.inj (slots.symm.trans slots'))
-    · exact .inr ⟨uFork, u, v, x, w, ⟨toU⟩, ⟨fromU⟩, ⟨toV⟩, ⟨fromV⟩, xIn, wIn, collided⟩
+    · refine .inr ⟨uFork, u, v, x, w, memberU, memberV, rootU.trans rootV.symm, ?_⟩
+      rw [valueMessages_of_valueTree leftOk, valueMessages_of_valueTree rightOk]
+      exact found
 
+/-- Two runs pass through one state at the first slot of the earlier finalized epoch.
 
-/-- Two chains that finalize share one finalized beacon state, or exhibit safety or hash evidence.
-
-Both chains pass through one beacon state at the first slot of the earlier finalized epoch. -/
+Otherwise the direct-safety bound or hash evidence holds, or SHA-256 collides in two state roots. -/
 theorem accountable_safety_finalized_state {g x a b : ForkedBeaconState preset}
     -- A shared run from genesis `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
@@ -350,29 +301,34 @@ theorem accountable_safety_finalized_state {g x a b : ForkedBeaconState preset}
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
-    -- The left run keeps active stake above 1.5 increments through the later finalized epoch.
+    -- The left run keeps enough active stake to one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The right run keeps active stake above 1.5 increments through the later finalized epoch.
+    -- The right run keeps enough active stake to one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     -- The finalized epoch of `a` is at most that of `b`.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch) :
-    -- Either both chains pass through one beacon state at the first slot of the finalized epoch,
+    -- Either both runs split at one state `z`, after the same block headers,
     (∃ (z : ForkedBeaconState preset) (toA : Run config checks g z) (restA : Run config checks z a)
         (toB : Run config checks g z) (restB : Run config checks z b),
       toA.append restA = shared.append left ∧ toB.append restB = shared.append right ∧
+      toA.headers = toB.headers ∧
+      -- at the first slot of the finalized epoch of `a`,
       z.state.slot.toNat =
         a.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat ∧
-      (∀ header ∈ restA.headers, z.state.slot < header.slot) ∧
-      (∀ header ∈ restB.headers, z.state.slot < header.slot)) ∨
-    -- or the direct-safety bound or header hash evidence holds,
+      -- with every later block of both runs after that slot,
+      (∀ header ∈ restA.headers, z.state.slot.toNat < header.slot.toNat) ∧
+      (∀ header ∈ restB.headers, z.state.slot.toNat < header.slot.toNat)) ∨
+    -- or the direct-safety bound or hash evidence holds,
     AccountableOrHashEvidence shared left right b.state.finalizedCheckpoint.epoch.toNat ∨
-    -- or two states on the two chains produce a SHA-256 collision witness.
+    -- or a state of each run, of one fork, with one root,
     ∃ (fork : Fork) (one two : BeaconState preset fork) (first second : Bytes),
-      Nonempty (Run config checks g ⟨fork, one⟩) ∧ Nonempty (Run config checks ⟨fork, one⟩ a) ∧
-      Nonempty (Run config checks g ⟨fork, two⟩) ∧ Nonempty (Run config checks ⟨fork, two⟩ b) ∧
-      first ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue one) ∧
-      second ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue two) ∧
-      MessageCollision first second := by
+      ⟨fork, one⟩ ∈ (shared.append left).states ∧ ⟨fork, two⟩ ∈ (shared.append right).states ∧
+      SszType.hashTreeRoot one = SszType.hashTreeRoot two ∧
+      -- where a search over the inputs of the binary hashes of the roots finds a collision.
+      findMessageCollision
+        (valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue one))
+        (valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue two)) =
+          some (first, second) := by
   by_cases conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint
   · exact .inr (.inl (accountable_safety shared left right parameters genesis enoughA enoughB
@@ -403,23 +359,22 @@ theorem accountable_safety_finalized_state {g x a b : ForkedBeaconState preset}
   have highB := Nat.le_trans (Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat
     (UInt64.le_iff_toNat_le.mp ordered)) (reached (shared.append right))
   obtain ⟨y, toA, restA, wholeA, slotA, laterA⟩ :=
-    split_at (shared.append left) _ (by omega) highA
+    exists_split_at_slot (shared.append left) _ (by omega) highA
   obtain ⟨z, toB, restB, wholeB, slotB, laterB⟩ :=
-    split_at (shared.append right) _ (by omega) highB
-  rw [← wholeA, ← wholeB, path_of_split toA restA _ slotA laterA,
-    path_of_split toB restB _ slotB laterB] at paths
-  rcases same_state toA toB (slotA.trans slotB.symm) paths with equal | broken
+    exists_split_at_slot (shared.append right) _ (by omega) highB
+  rw [← wholeA, ← wholeB, checkpointPath_of_split toA restA _ slotA laterA,
+    checkpointPath_of_split toB restB _ slotB laterB] at paths
+  rcases Run.last_eq_or_stateCollision_of_headers_eq toA toB
+      (UInt64.toNat_inj.mp (slotA.trans slotB.symm)) paths with
+    equal | ⟨fork, one, two, first, second, memberA, memberB, sameRoot, found⟩
   · subst equal
-    refine .inl ⟨y, toA, restA, toB, restB, wholeA, wholeB, slotA, ?_, ?_⟩
-    · intro header member
-      rw [UInt64.lt_iff_toNat_lt, slotA]
-      exact laterA header member
-    · intro header member
-      rw [UInt64.lt_iff_toNat_lt, slotA]
-      exact laterB header member
-  · obtain ⟨fork, one, two, first, second, ⟨p⟩, ⟨q⟩, ⟨r⟩, ⟨s⟩, rest⟩ := broken
-    exact .inr (.inr ⟨fork, one, two, first, second, ⟨p⟩, ⟨q.append restA⟩, ⟨r⟩,
-      ⟨s.append restB⟩, rest⟩)
+    exact .inl ⟨y, toA, restA, toB, restB, wholeA, wholeB, paths, slotA, slotA ▸ laterA,
+      slotA ▸ laterB⟩
+  · refine .inr (.inr ⟨fork, one, two, first, second, ?_, ?_, sameRoot, found⟩)
+    · rw [← wholeA]
+      exact mem_states_append toA restA memberA
+    · rw [← wholeB]
+      exact mem_states_append toB restB memberB
 
 end
 
