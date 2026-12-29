@@ -16896,8 +16896,19 @@ The reply covers no slots for an account hash that occurs only after the last re
 Writing the part keeps omitted accounts by its definition, a union of the two account maps.
 It also keeps omitted slots, even where the reply proves absence (`FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).
 So a stale value there can survive the write.
-The agreement concerns the part at this pivot and says nothing about code availability.
-No theorem yet feeds this part into `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`), whose parts are indexed by address and slot key.
+
+A node can start with empty account and storage maps and write the parts in any order at one fixed pivot.
+Each `SnapRanges.Received` (`Execution/Proofs/Network/SnapFlatRange.lean`) pairs the replies with their successful result at that root.
+Take a reference flat state with the trusted root.
+The checked intervals together must cover every account hash and, for each account in that state, every slot hash (`SnapRanges.Complete`, same file).
+A request alone cannot fill a gap in that coverage.
+
+Under these conditions the node reconstructs the accounts, nonzero slots and trusted root, even with overlapping or repeated replies (`SnapRanges.stateRoot_of_complete`, `Execution/Proofs/Network/SnapFlatState.lean`).
+The only other case is a collision that a range search returns for one of those replies.
+The node holds no slots for an absent account, even if the reference map has storage there.
+Neither such storage nor explicit zeros affect the root (`FlatState.stateRoot_congr`, `Execution/Proofs/Network/SnapFlatState.lean`).
+This result says nothing about code availability or a change of pivot.
+It does not supply the parts indexed by address and slot key that `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) takes.
 
 For step 7 of [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm), `FlatState.stateRoot` (`Execution/Network/SnapFlatState.lean`) computes the root that the node compares with the last header.
 It recomputes each account's storage root from the nonzero words and uses the hashes as trie keys at both levels.

@@ -7,7 +7,7 @@ import EthLib.Execution.Proofs.State.Root
 import EthLib.Serialization.Proofs.Rlp.Codec
 
 /-!
-# Agreement of a flat part with its pivot
+# Agreement and coverage of flat parts at one pivot
 
 The range checks use the plain tries of [Yellow Paper §4.1][yp] with the hashes as keys.
 
@@ -370,19 +370,21 @@ private theorem slot_at {slots words : Slots} {digest start key : Hash32}
       rfl
   · exact .inr ⟨data, made, collision⟩
 
-/-- A supplied or covered slot agrees with the pivot, barring a collision. -/
-theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Hash32}
-    {a s : RangeAnswer}
+/-- A checked slot belongs to a present account and agrees with its storage, or a hash collides. -/
+theorem account_and_storage_of_receive {r : SnapRanges} {flat part : FlatState}
+    {pivot : Hash32} {a s : RangeAnswer}
     -- The reference state has the trusted root.
     (built : flat.stateRoot = .ok pivot)
     -- Both replies passed and gave this part.
     (got : r.receive pivot = .ok (a, s, part)) (hash slotHash : Hash32)
     -- The check covers this slot hash or the part holds a word there.
     (inside : r.CoversSlot s hash slotHash ∨ (part.storage.getD hash ∅)[slotHash]? ≠ none) :
-    -- The part holds the word exactly when it is nonzero.
-    (part.storage.getD hash ∅)[slotHash]? =
-      (let word := (flat.storage.getD hash ∅).getD slotHash 0
-       if word = 0 then none else some word) ∨
+    -- The account exists in the reference state.
+    (hash ∈ flat.accounts ∧
+      -- The part holds the word exactly when it is nonzero.
+      (part.storage.getD hash ∅)[slotHash]? =
+        (let word := (flat.storage.getD hash ∅).getD slotHash 0
+         if word = 0 then none else some word)) ∨
     -- A collision can occur in the check of the account or of its slots.
     r.AccountCollision flat pivot hash ∨ r.SlotCollision flat hash slotHash := by
   obtain ⟨checked, accounts, roots, read, matched, verified, slots, -, -⟩ := received got
@@ -444,9 +446,55 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
             obtain ⟨-, covers⟩ := covered.resolve_left fun earlier => whole earlier.2
             rw [last]
             simpa [selected, slotEntries, Option.map_map, Function.comp_def] using covers
-        refine (slot_at agree.2 ok decoded bounds).imp_right ?_
+        refine (slot_at agree.2 ok decoded bounds).imp (fun h => ⟨?_, h⟩) ?_
+        · exact Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (Option.isSome_of_mem agree.1)
         rintro ⟨data, made, collision⟩
         exact .inr ⟨range, digest, data, found, agree.2, made, collision⟩
       · exact .inr (.inl collision)
+
+/-- A supplied or covered slot agrees with the pivot, barring a collision. -/
+theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Hash32}
+    {a s : RangeAnswer}
+    -- The reference state has the trusted root.
+    (built : flat.stateRoot = .ok pivot)
+    -- Both replies passed and gave this part.
+    (got : r.receive pivot = .ok (a, s, part)) (hash slotHash : Hash32)
+    -- The check covers this slot hash or the part holds a word there.
+    (inside : r.CoversSlot s hash slotHash ∨ (part.storage.getD hash ∅)[slotHash]? ≠ none) :
+    -- The part holds the word exactly when it is nonzero.
+    (part.storage.getD hash ∅)[slotHash]? =
+      (let word := (flat.storage.getD hash ∅).getD slotHash 0
+       if word = 0 then none else some word) ∨
+    -- A collision can occur in the check of the account or of its slots.
+    r.AccountCollision flat pivot hash ∨ r.SlotCollision flat hash slotHash := by
+  exact (account_and_storage_of_receive built got hash slotHash inside).imp_left And.right
+
+/-! ## Download at a fixed pivot
+
+See [EIP-8189, Synchronization Algorithm][sync], steps 3 and 7 with no pivot change.
+
+[sync]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+-/
+
+/-- A decoded pair of replies and the result of checking it at the given pivot. -/
+structure Received (pivot : Hash32) where
+  ranges : SnapRanges
+  accounts : RangeAnswer
+  slots : RangeAnswer
+  part : FlatState
+  checked : ranges.receive pivot = .ok (accounts, slots, part)
+
+variable {pivot : Hash32}
+
+/-- The checked intervals cover all account hashes and every slot hash of each account. -/
+structure Complete (replies : List (Received pivot)) (flat : FlatState) : Prop where
+  accounts : ∀ hash, ∃ r ∈ replies,
+    r.accounts.Covers r.ranges.accountOrigin (r.ranges.accounts.getLast?.map (·.hash)) hash
+  slots : ∀ hash ∈ flat.accounts, ∀ key, ∃ r ∈ replies, r.ranges.CoversSlot r.slots hash key
+
+/-- A range search for one of the replies returns a collision in either trie. -/
+def DownloadCollision (replies : List (Received pivot)) (flat : FlatState) : Prop :=
+  ∃ r ∈ replies, ∃ hash, r.ranges.AccountCollision flat pivot hash ∨
+    ∃ key, r.ranges.SlotCollision flat hash key
 
 end EthLib.Execution.Network.SnapRanges

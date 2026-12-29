@@ -265,6 +265,14 @@ Not yet released.
   The epoch of the slot is at most the seed lookahead after the epoch of the head state and at most one epoch before it, and that state holds the key of the validator at its index.
   The store holds the block that the message names, at the slot of the message.
 
+- In Lean, a snap node can reconstruct one trusted pivot from checked ranges without the original addresses or slot keys.
+  `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatState.lean`) starts with empty account and storage maps and a reference flat state with that root.
+  The replies must cover every account hash and every slot hash of each account in the reference state (`SnapRanges.Complete`, new, `Execution/Proofs/Network/SnapFlatRange.lean`).
+  Each supplied or covered slot belongs to a present account (`SnapRanges.account_and_storage_of_receive`, new, same file).
+  Overlapping or repeated replies give the same accounts, nonzero slots and root in any order.
+  The only exception to these guarantees is a Keccak-256 collision that a range search returns.
+  `FlatState.stateRoot_congr` (new, `Execution/Proofs/Network/SnapFlatState.lean`) shows that agreement on accounts and their nonzero slots suffices for equal roots.
+
 - In Lean, from Glamsterdam, a complete snap/2 download computes the state root in the last header unless a hash collides ([#7503](https://github.com/ethereum/EthLib/pull/7503)).
   `stateRoot_snapSync_of_rangeDownload` (new, `Execution/Proofs/Network/SnapDownload.lean`) takes the conditions of `agreesOn_snapSync_of_rangeDownload`.
   The downloads must cover every account held by the node or the last pivot.
