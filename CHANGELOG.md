@@ -16,8 +16,7 @@ Not yet released.
   It is then paid up to the balance above `MIN_ACTIVATION_BALANCE`, or dropped if its validator is not eligible.
   `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (new, same file) state that the queue stays sorted by withdrawable epoch, and that each such epoch is at most the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
   `getPendingPartialWithdrawals_loop_taken` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) is now public.
-  `pendingPartialWithdrawal_paid_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) bounds waiting time along any run from genesis.
-  Once due, an entry with `i` ahead is paid or dropped within `n` blocks when `i` is below `n` times the sweep cap.
+
 - In Lean, EthLib proves that one light client update per learned sync committee period replays every update that a run accepts ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
   `exists_lightClient_replay_one_update_per_period` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) keeps one update of the run per period it learns.
   The replay store of each signature period accepts every update that a store of the run accepts.
