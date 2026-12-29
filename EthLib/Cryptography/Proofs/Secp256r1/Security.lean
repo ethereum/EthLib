@@ -153,12 +153,12 @@ theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256
 
 With `H` the identity on 32-byte digests, forging needs no signature.
 
-So for that `H` the bound above cannot be small.
+So for that `H`, the bound above with one query to `Π` and none for signatures is near 1 or more.
 -/
 
 /-- The key-only forger on raw digests: it reads `t` from `Π` at `g + X` and signs it by `(t, t)`.
 
-Its message is the 32-byte digest of `t`. -/
+Its message is `t` as a 32-byte big-endian digest. -/
 noncomputable def digestForger :
     Adversary (ZMod Fn.modulus) curve.Point Bits256 (Vector UInt8 32) where
   main X := do
