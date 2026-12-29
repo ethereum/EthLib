@@ -111,9 +111,41 @@ theorem stateT_bind_eq_ok {ε σ α β : Type} {m : StateT σ (Except ε) α}
   | error e => rw [hm] at h; cases h
   | ok a => rw [hm] at h; exact ⟨a, rfl, h⟩
 
+/-- A lifted result that succeeds in a state over `Except` leaves the state as it is. -/
+theorem stateT_liftExcept_state {ε σ α : Type} {x : Except ε α} {a : α} {s s' : σ}
+    (h : (liftExcept x : StateT σ (Except ε) α) s = .ok (a, s')) : s' = s := by
+  cases x <;> simp_all [liftExcept, throw, throwThe, MonadExceptOf.throw, StateT.lift,
+    pure, StateT.pure, bind, Except.bind, Except.pure]
+
+/-- A lifted result that succeeds in a state over `Except` is the value it lifts. -/
+theorem stateT_liftExcept_value {ε σ α : Type} {x : Except ε α} {a : α} {s s' : σ}
+    (h : (liftExcept x : StateT σ (Except ε) α) s = .ok (a, s')) : x = .ok a := by
+  cases x <;> simp_all [liftExcept, throw, throwThe, MonadExceptOf.throw, StateT.lift,
+    pure, StateT.pure, bind, Except.bind, Except.pure]
+
+/-- A pure result in a state over `Except` leaves the state as it is. -/
+theorem stateT_pure_state {ε σ α : Type} {a b : α} {s s' : σ}
+    (h : (pure b : StateT σ (Except ε) α) s = .ok (a, s')) : s' = s := by
+  simp_all [pure, StateT.pure, Except.pure]
+
 /-- A successful map in a state over `Except` ends with the state of the run it maps. -/
 theorem stateT_map_eq_ok {ε σ α β : Type} {g : α → β} {x : StateT σ (Except ε) α} {s : σ}
     {r : β × σ} (h : (g <$> x) s = .ok r) : ∃ r' : α × σ, x s = .ok r' ∧ r.2 = r'.2 := by
+  simp only [Functor.map, StateT.map, bind, Except.bind] at h
+  cases hx : x s with
+  | error e => rw [hx] at h; cases h
+  | ok r' =>
+    rw [hx] at h
+    cases h
+    exact ⟨r', rfl, rfl⟩
+
+/-- A successful map in a state over `Except` maps the value of its run, in the end state. -/
+theorem stateT_map_eq_ok_value {ε σ α β : Type} {g : α → β} {x : StateT σ (Except ε) α}
+    {s : σ} {r : β × σ}
+    -- The map of `x` by `g` from the state `s` succeeds with `r`.
+    (h : (g <$> x) s = .ok r) :
+    -- The run of `x` from `s` succeeds, and `r` is its value mapped by `g`, in its end state.
+    ∃ r' : α × σ, x s = .ok r' ∧ r = (g r'.1, r'.2) := by
   simp only [Functor.map, StateT.map, bind, Except.bind] at h
   cases hx : x s with
   | error e => rw [hx] at h; cases h

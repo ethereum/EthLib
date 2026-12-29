@@ -614,56 +614,6 @@ private theorem runFrameWith_after
     cases h
     exact pre.after
 
-/-- A lifted result leaves the state as it is. -/
-private theorem liftExcept_ok {α : Type} {x : Except EvmError α} {a : α} {s s' : Tracer}
-    (h : (liftExcept x : StateT Tracer (Except EvmError) α) s = .ok (a, s')) : s' = s := by
-  cases x <;> simp_all [liftExcept, throw, throwThe, MonadExceptOf.throw, StateT.lift,
-    pure, StateT.pure, bind, Except.bind, Except.pure]
-
-/-- A pure result leaves the state as it is. -/
-private theorem pure_ok {α : Type} {a b : α} {s s' : Tracer}
-    (h : (pure b : StateT Tracer (Except EvmError) α) s = .ok (a, s')) : s' = s := by
-  simp_all [pure, StateT.pure, Except.pure]
-
-/-- The match on a precompile run leaves the state as it is when both branches are pure. -/
-private theorem precompile_state {β : Type} {x : Option (Evm fork Nat)}
-    {h_1 : (after : Evm fork Nat) → x = some after → StateT Tracer (Except EvmError) β}
-    {h_2 : x = none → StateT Tracer (Except EvmError) β}
-    (p1 : ∀ after e, ∃ v, h_1 after e = pure v) (p2 : ∀ e, ∃ v, h_2 e = pure v)
-    {s s' : Tracer} {b : β}
-    (h : processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) x h_1 h_2 s =
-      .ok (b, s')) : s' = s := by
-  cases x with
-  | none =>
-    obtain ⟨v, hv⟩ := p2 rfl
-    rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) none
-      h_1 h_2 = h_2 rfl from rfl, hv] at h
-    exact pure_ok h
-  | some a =>
-    obtain ⟨v, hv⟩ := p1 a rfl
-    rw [show processMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) (some a)
-      h_1 h_2 = h_1 a rfl from rfl, hv] at h
-    exact pure_ok h
-
-/-- The match on a deposit of code leaves the state as it is when it succeeds. -/
-private theorem deposit_state {β : Type} {x : Except EvmError (Evm fork Nat)}
-    {h_1 : (e : EvmError) → x = .error e → StateT Tracer (Except EvmError) β}
-    {h_2 : (after : Evm fork Nat) → x = .ok after → StateT Tracer (Except EvmError) β}
-    (p1 : ∀ e he, h_1 e he = throw e) (p2 : ∀ after he, ∃ v, h_2 after he = pure v)
-    {s s' : Tracer} {b : β}
-    (h : processCreateMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β) x
-      h_1 h_2 s = .ok (b, s')) : s' = s := by
-  cases x with
-  | error e =>
-    rw [show processCreateMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β)
-      (.error e) h_1 h_2 = h_1 e rfl from rfl, p1] at h
-    simp [throw, throwThe, MonadExceptOf.throw, StateT.lift, bind, Except.bind] at h
-  | ok a =>
-    obtain ⟨v, hv⟩ := p2 a rfl
-    rw [show processCreateMessageWith.match_1 fork (fun _ => StateT Tracer (Except EvmError) β)
-      (.ok a) h_1 h_2 = h_2 a rfl from rfl, hv] at h
-    exact pure_ok h
-
 /-- A logged run of a message or a creation leaves a fresh logger as after its end. -/
 private theorem process_after
     -- Take the gas of the message, the measure of the induction.
@@ -699,16 +649,16 @@ private theorem process_after
     all_goals
       first | simp only [ite_eq_left ht] at h | simp only [ite_eq_right ht] at h
       obtain ⟨⟨_, mid⟩, h1, hj⟩ := Base.stateT_bind_eq_ok h
-      first | obtain rfl := liftExcept_ok h1 | obtain rfl := pure_ok h1
+      first | obtain rfl := stateT_liftExcept_state h1 | obtain rfl := stateT_pure_state h1
       cases hp : precompileAddress fork message with
       | some address =>
         simp only [hp] at hj
         by_cases hd : message.disablePrecompiles = true
         · simp only [hd, ite_true] at hj
-          obtain rfl := pure_ok hj
+          obtain rfl := stateT_pure_state hj
           exact fresh.after _
         · simp only [hd] at hj
-          obtain rfl := precompile_state (fun _ _ => ⟨_, rfl⟩) (fun _ => ⟨_, rfl⟩) hj
+          obtain rfl := processMessageWith_match_state (fun _ _ => ⟨_, rfl⟩) (fun _ => ⟨_, rfl⟩) hj
           exact fresh.after _
       | none =>
         simp only [hp] at hj
@@ -721,11 +671,12 @@ private theorem process_after
   refine ⟨call, fun state substate meter held tracer r tracer' h fresh => ?_⟩
   rw [processCreateMessageWith] at h
   obtain ⟨⟨_, mid⟩, h1, hrest⟩ := Base.stateT_bind_eq_ok h
-  obtain rfl := liftExcept_ok h1
+  obtain rfl := stateT_liftExcept_state h1
   obtain ⟨⟨⟨evm, used⟩, mid'⟩, h2, hdep⟩ := Base.stateT_bind_eq_ok hrest
   have post := call _ _ _ _ _ _ _ h2 fresh
   dsimp only at hdep
-  obtain rfl := deposit_state (fun _ _ => rfl) (fun _ _ => ⟨_, rfl⟩) hdep
+  obtain ⟨_, _, hdep⟩ := processCreateMessageWith_match_eq_ok (fun _ _ => rfl) hdep
+  obtain rfl := stateT_pure_state hdep
   exact post
 
 /-- A logged message of a transaction keeps the chain of a fresh logger. -/
@@ -751,7 +702,7 @@ private theorem processMessageCallWith_chained
   · by_cases aborts : e.aborts
     · simp [aborts, throw, throwThe, MonadExceptOf.throw, StateT.lift, bind, Except.bind] at h
     · simp only [aborts] at h
-      obtain rfl := pure_ok h
+      obtain rfl := stateT_pure_state h
       exact fresh.1
   · -- The refund of the authorizations leaves the entries as they were.
     obtain ⟨⟨_, tracer⟩, ha, h⟩ := Base.stateT_bind_eq_ok h
@@ -761,7 +712,7 @@ private theorem processMessageCallWith_chained
     cases message.target <;> intro h <;> dsimp only at h
     all_goals
       obtain ⟨⟨⟨evm, used⟩, mid⟩, h1, h2⟩ := Base.stateT_bind_eq_ok h
-      obtain rfl := pure_ok h2
+      obtain rfl := stateT_pure_state h2
       first
         | exact ((process_after config _ _ rfl).1 _ _ _ _ _ _ _ h1 fresh).1
         | exact ((process_after config _ _ rfl).2 _ _ _ _ _ _ _ h1 fresh).1
@@ -800,20 +751,20 @@ theorem traceRun_gas
   have pre : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt early
   rw [processTransactionWith, withForkMeter, ite_eq_right pre, runTransactionWith] at h
   obtain ⟨⟨_, t1⟩, h1, h⟩ := Base.stateT_bind_eq_ok h
-  obtain rfl := liftExcept_ok h1
+  obtain rfl := stateT_liftExcept_state h1
   obtain ⟨⟨_, t2⟩, h2, h⟩ := Base.stateT_bind_eq_ok h
-  obtain rfl := liftExcept_ok h2
+  obtain rfl := stateT_liftExcept_state h2
   obtain ⟨⟨_, t3⟩, h3, h⟩ := Base.stateT_bind_eq_ok h
-  obtain rfl := liftExcept_ok h3
+  obtain rfl := stateT_liftExcept_state h3
   obtain ⟨⟨_, t4⟩, h4, h⟩ := Base.stateT_bind_eq_ok h
   have chained := processMessageCallWith_chained config _ _ _ _ _ _ h4 fresh
   dsimp only at h
   obtain ⟨⟨⟨_, _⟩, t5⟩, h5, h6⟩ := Base.stateT_bind_eq_ok h
-  obtain rfl := liftExcept_ok h5
+  obtain rfl := stateT_liftExcept_state h5
   dsimp only at h6
   obtain ⟨⟨_, t7⟩, h7, h8⟩ := Base.stateT_bind_eq_ok h6
-  obtain rfl := liftExcept_ok h7
-  obtain rfl := pure_ok h8
+  obtain rfl := stateT_liftExcept_state h7
+  obtain rfl := stateT_pure_state h8
   exact chained i hi depth ⟨plain, ok⟩
 
 end EthLib.Execution.Rpc

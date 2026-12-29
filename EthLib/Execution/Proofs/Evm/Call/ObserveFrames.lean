@@ -115,25 +115,6 @@ private theorem runFrameWith_frames
 
 /-! ## A run of a message and of a creation -/
 
-omit [GasMeter Meter] [LawfulGasMeter Meter] in
-/-- A run of a precompile, whose two branches return at once, keeps the state of the record. -/
-private theorem precompile_match_state {α : Type} {x : Option (Evm fork Meter)}
-    {g : (after : Evm fork Meter) → x = some after → α} {b : x = none → α} {s : σ} {r : α × σ}
-    (h : processMessageWith.match_1 fork (fun _ => StateT σ (Except EvmError) α) x
-      (fun after h => StateT.pure (g after h)) (fun h => StateT.pure (b h)) s = .ok r) :
-    r.2 = s := by
-  cases x <;> cases h <;> rfl
-
-omit [GasMeter Meter] [LawfulGasMeter Meter] in
-/-- A deposit of code, which fails or returns at once, keeps the state of the record. -/
-private theorem deposit_match_state {α : Type} {x : Except EvmError (Evm fork Meter)}
-    {g : (after : Evm fork Meter) → x = .ok after → α} {s : σ} {r : α × σ}
-    (h : processCreateMessageWith.match_1 fork (fun _ => StateT σ (Except EvmError) α) x
-      (fun e _ => throw e) (fun after h => StateT.pure (g after h)) s = .ok r) :
-    r.2 = s := by
-  cases x <;> cases h
-  rfl
-
 /-- An observed run that succeeds keeps an invariant that the record keeps at frames with `G`. -/
 theorem process_inv_of_frames
     -- A property `L` that a message starts with, and a property `G` of frames.
@@ -258,7 +239,7 @@ theorem process_inv_of_frames
           cases run
           exact start
         · rw [ite_eq_right hd] at run
-          rw [precompile_match_state run]
+          rw [processMessageWith_match_state (fun _ _ => ⟨_, rfl⟩) (fun _ => ⟨_, rfl⟩) run]
           exact start
   refine ⟨call, ?_⟩
   intro state substate meter held s r launched start run
@@ -278,7 +259,8 @@ theorem process_inv_of_frames
   rw [hpm] at run
   have back : inv s' := call _ _ _ _ _ _ (launched _ hpc) start hpm
   dsimp only at run
-  rw [deposit_match_state run]
+  obtain ⟨_, _, run⟩ := processCreateMessageWith_match_eq_ok (fun _ _ => rfl) run
+  obtain rfl : s' = r.2 := congrArg Prod.snd (Except.ok.inj run)
   exact back
 
 end EthLib.Execution.Evm
