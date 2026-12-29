@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the excess blob gas over many blocks with the same blob gas used and parent base fee follows two linear regimes around the EIP-7918 reserve threshold ([#7571](https://github.com/ethereum/EthLib/pull/7571)).
+  `iterate_calcExcessBlobGas_of_below`, `iterate_calcExcessBlobGas_of_not_below_of_le` and `iterate_calcExcessBlobGas_of_not_below_of_ge` (new, `Execution/Proofs/Fees/BlobExcessTrajectory.lean`) give the excess after `n` blocks in each regime.
+  From Fusaka, with blob gas used under the target and a first excess between the target minus that gas and the threshold, `iterate_calcExcessBlobGas_crossing` gives the block at which the excess crosses the threshold, and the band it then stays in.
+  With blob gas used under the target and a parent base fee above 16 wei, `exists_le_iterate_calcExcessBlobGas_lt` bounds the blocks the excess takes to fall below the threshold.
+  No existing statement changes.
+
 - In Lean, the net issuance of a mainnet run in Electra and Fulu grows at most as the square root of a stake cap, plus a slashing allowance ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
   `netIssuance_le_of_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) bounds it per epoch, while the effective stake stays within a percentage of the active stake.
   Net issuance is the rise of the balances and the pending deposits, with the payload withdrawals added back and the deposits taken off.
