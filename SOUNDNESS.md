@@ -8176,14 +8176,15 @@ No rule caps the stake of a state, so `supply` stays an assumption on the run, a
 `Execution.checkpointHeadWeightCeiling_of_slotHistory` and `Execution.checkpointStakeCeiling_of_slotHistory` (`Consensus/Proofs/ForkChoice/FastConfirmation/SlotHistoryCeilings.lean`) reduce both to bounds on the blocks, at any consensus fork.
 They bound the effective balances of the whole registry, so they also cover the known equivocators.
 They take `ChainHolds` at the anchor, `ChainConditions` and `BlockStep.Covers` for a chain budget at most the cap.
-On mainnet `chainConditions_mainnet` gives a budget of `2^57` Gwei over 6500 epochs, within the cap of `2 * 10^17` Gwei.
+On mainnet, from an anchor epoch at most `2^40`, `chainConditions_mainnet` gives a budget of `2^57` Gwei over 6500 epochs, within the cap of `2 * 10^17` Gwei.
+`blockStep_covers_mainnet` gives `BlockStep.Covers` there.
 They also take no upgrade through the horizon, and a horizon within the epochs of the chain from the anchor.
 They take `SlotHistoryBounded`, an assumption on the run that no theorem derives.
 It charges each slot after the anchor, with charges that fit the allowance of the step in total.
 Each block that a store holds, on every branch, must fit the block limits and spend at most the charge of its slot.
 So two branches that carry the same deposits at two slots pay for them twice.
 From each held state to the current slot, it also takes `SignersAtEnds`, as the chain theorems do.
-With no upgrade through the horizon, no slot reaches PQ, so the theorems derive `SlotBacklogsBounded` themselves.
+With no upgrade through the horizon, no slot enters PQ, so the theorems derive `SlotBacklogsBounded` themselves.
 `weights` is a configuration fact, which `Config.headWeightsFit_mainnet` and `Config.headWeightsFit_minimal` prove.
 Before Altair the walk assumes `JustifiedPinned`.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.

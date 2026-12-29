@@ -9,7 +9,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
 
 Bounded per-slot deposit and load histories discharge both fast-confirmation stake ceilings.
 
-Every honest checkpoint read stays within the chain budget, including known equivocators.
+Honest checkpoint reads through the deadline fit the chain budget, known equivocators included.
 -/
 
 @[expose] public section
@@ -320,11 +320,13 @@ variable {sources : BlockSources preset fork} {assignment : Assignment preset}
 
 /-- Through time `last`, each honest store charges its blocks to slots within the allowance.
 
-It is an assumption on the run, and it charges the blocks of every branch that the store holds. -/
+It is an assumption on the run, and it charges the blocks of every branch that the store holds.
+
+It also takes the signer bound from each held state. -/
 def SlotHistoryBounded
     (e : Execution (honestForkChoice config checks sources a b assignment genesisTimeMs) J)
     (step : BlockStep) (limits : BlockLimits) (last : ℕ) : Prop :=
-  -- At each event through `last`, each honest store reads a current slot.
+  -- At each event through `last`, take the current slot that each honest store reads.
   ∀ w ∈ J, ∀ k, let event := e.world k
     event.time ≤ last → let store := event.state w
     ∀ current, store.getCurrentSlot config = .ok current → ∃ cost : ℕ → ChainSpend,
