@@ -16,6 +16,7 @@ Not yet released.
   Each system call takes the oldest 16 withdrawals or two consolidations, or all remaining requests if fewer.
   The proofs require the deployed code, sufficient fees and gas, and bounded counters.
   Record slots must not wrap, and no other change may reach the contract's storage between the calls.
+
 - In Lean, up to BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
   The EIP-3529 cap applies to the counter later.
   `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
