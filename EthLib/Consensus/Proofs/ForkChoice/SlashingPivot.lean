@@ -23,43 +23,14 @@ section
 variable {p : Preset} {f : Base.Fork} {s : Store p f} {c : Config}
   {J : BeaconState p f} {x : ForkChoiceNode} {w : Gwei}
 
-/-- Adding equivocators does not change `getAncestor`. -/
-private theorem getAncestor_addEquivocators (s : Store p f) (d : AttesterSlashing p f)
-    (x : ForkChoiceNode) (h : Slot) :
-    (s.addEquivocators d).getAncestor x h = s.getAncestor x h := by
-  have same : (s.addEquivocators d).blocks = s.blocks := rfl
-  induction x using Store.getAncestor.induct s h
-  all_goals
-    conv_lhs => rw [Store.getAncestor]
-    conv_rhs => rw [Store.getAncestor]
-    rw [same]
-    congr 1
-    funext b hb
-    by_cases le : b.slot ≤ h
-    next => rw [ite_eq_left le, ite_eq_left le]
-    rw [ite_eq_right le, ite_eq_right le]
-    congr 1
-    funext a ha
-    by_cases lt : a.slot < b.slot
-    next =>
-      rw [dite_eq_left lt, dite_eq_left lt]
-      grind
-    rw [dite_eq_right lt, dite_eq_right lt]
-
-/-- Adding equivocators does not change `isAncestor`. -/
-private theorem isAncestor_addEquivocators (s : Store p f) (d : AttesterSlashing p f)
-    (a x : ForkChoiceNode) :
-    (s.addEquivocators d).isAncestor a x = s.isAncestor a x := by
-  simp only [Store.isAncestor, getAncestor_addEquivocators]
-  rfl
-
 /-- Adding equivocators does not change `filterNodeTree`. -/
 private theorem filterNodeTree_addEquivocators (s : Store p f) (d : AttesterSlashing p f)
     (c : Config) (n : ForkChoiceNode) :
     (s.addEquivocators d).filterNodeTree c n = s.filterNodeTree c n := by
   have leaf (n : ForkChoiceNode) : (s.addEquivocators d).isViableLeaf c n =
       s.isViableLeaf c n := by
-    simp only [Store.isViableLeaf, Store.getCheckpointBlock, getAncestor_addEquivocators]
+    have same : (s.addEquivocators d).blocks = s.blocks := rfl
+    simp only [Store.isViableLeaf, Store.getCheckpointBlock, getAncestor_congr_blocks same]
     rfl
   induction eq : s.nodeRank n using Nat.strongRecOn generalizing n with
   | _ rank ih =>
@@ -103,7 +74,8 @@ private theorem support_addEquivocators (s : Store p f) (d : AttesterSlashing p 
     have leaf (m : LatestMessage f) : (s.addEquivocators d).getSupportedNode m =
         s.getSupportedNode m := rfl
     have eq : (s.addEquivocators d).latestMessages = s.latestMessages := rfl
-    simp only [Store.voteCountsFor, eq, isAncestor_addEquivocators, leaf, List.contains_iff_mem,
+    have same : (s.addEquivocators d).blocks = s.blocks := rfl
+    simp only [Store.voteCountsFor, eq, isAncestor_congr_blocks same, leaf, List.contains_iff_mem,
       Store.mem_addEquivocators, jointSigners, Finset.mem_inter, List.mem_toFinset]
     by_cases already : i ∈ s.equivocatingIndices
     all_goals
@@ -138,7 +110,8 @@ private theorem boostBonus_addEquivocators (d : AttesterSlashing p f)
     (n : ForkChoiceNode) :
     boostBonus (s.addEquivocators d) c n = boostBonus s c n := by
   have root : (s.addEquivocators d).proposerBoostRoot = s.proposerBoostRoot := rfl
-  simp only [boostBonus, root, isAncestor_addEquivocators]
+  have same : (s.addEquivocators d).blocks = s.blocks := rfl
+  simp only [boostBonus, root, isAncestor_congr_blocks same]
   by_cases gl : .glamsterdam ≤ f
   next =>
     simp only [gl, reduceDIte, Store.boostScoreOfGloas, ← stable gl]
@@ -247,7 +220,7 @@ variable {p : Preset} {f : Base.Fork} {s t : Store p f} {c : Config}
   {nodes kids : List ForkChoiceNode} {a b : Except ForkChoiceError VoteTally}
 
 /-- Unfold one step of a successful `getHeadFrom` walk. -/
-private theorem stepOfWalk (walk : s.getHeadFrom c a nodes parent = .ok h) :
+private theorem getHeadFrom_step (walk : s.getHeadFrom c a nodes parent = .ok h) :
     ∃ opt, s.heaviestChild c a nodes parent = .ok opt ∧
       match opt with
       | none => parent = h
@@ -266,7 +239,7 @@ private theorem stepOfWalk (walk : s.getHeadFrom c a nodes parent = .ok h) :
       next => cases walk
 
 /-- Two stores with the same node children stop at the same parents. -/
-private theorem sameStop {l r : Option ForkChoiceNode}
+private theorem heaviestChild_eq_none_iff_of_children_eq {l r : Option ForkChoiceNode}
     (same : s.getNodeChildren parent = t.getNodeChildren parent)
     (one : s.heaviestChild c a nodes parent = .ok l)
     (two : t.heaviestChild c b nodes parent = .ok r) : l = none ↔ r = none := by
@@ -306,7 +279,7 @@ private theorem heaviestChild_wins
   exact ⟨w, n.weight, tx, n.tiebreaker, wx, wy, tieX, tieY, ge _ mz⟩
 
 /-- Two walks on the same tree that reach different heads split at some pivot node. -/
-private theorem findPivot
+private theorem exists_pivot_of_getHeadFrom_ne
     -- Both walks see the same children.
     (same : ∀ n, s.getNodeChildren n = t.getNodeChildren n)
     -- The starting node is viable whenever the tree is nonempty.
@@ -325,9 +298,9 @@ private theorem findPivot
       t.heaviestChild c b nodes q = .ok (some y) ∧ x ≠ y := by
   induction parent using Store.getHeadFrom.induct s with
   | _ q ih =>
-    obtain ⟨l, hl, stepL⟩ := stepOfWalk left
-    obtain ⟨r, hr, stepR⟩ := stepOfWalk right
-    have iff := sameStop (same q) hl hr
+    obtain ⟨l, hl, stepL⟩ := getHeadFrom_step left
+    obtain ⟨r, hr, stepR⟩ := getHeadFrom_step right
+    have iff := heaviestChild_eq_none_iff_of_children_eq (same q) hl hr
     cases l with
     | none =>
       cases iff.mp rfl
@@ -336,8 +309,7 @@ private theorem findPivot
       cases r with
       | none => cases iff.mpr rfl
       | some y =>
-        obtain ⟨_, _, kids, _⟩ := heaviestChild_eq hl
-        have mem := of_decide_eq_true (List.mem_filter.mp (heaviestChild_wins kids hl).1).2
+        have mem := mem_nodes_of_heaviestChild hl
         by_cases eq : x = y
         next =>
           subst y
@@ -345,7 +317,7 @@ private theorem findPivot
         next => exact ⟨q, x, y, start (List.ne_nil_of_mem mem), left, right, hl, hr, eq⟩
 
 /-- Empty and full payload children of the same block have distinct tie breakers. -/
-private theorem distinctTies {r : Root} {tx ty : UInt8} (gl : .glamsterdam ≤ f)
+private theorem tiebreaker_empty_ne_full {r : Root} {tx ty : UInt8} (gl : .glamsterdam ≤ f)
     (hx : s.tiebreaker c { root := r, payloadStatus := .empty } = .ok tx)
     (hy : s.tiebreaker c { root := r, payloadStatus := .full } = .ok ty) :
     tx ≠ ty := by
@@ -371,8 +343,8 @@ private theorem distinctTies {r : Root} {tx ty : UInt8} (gl : .glamsterdam ≤ f
         decide
 
 /-- Distinct sibling children have distinct tie-breaking keys and share payload-decision status. -/
-private theorem siblingKeys {tx ty : UInt8} (children : s.getNodeChildren parent = .ok kids)
-    (mx : x ∈ kids) (my : y ∈ kids) (diff : x ≠ y)
+private theorem tiebreaker_ne_of_siblings {tx ty : UInt8}
+    (children : s.getNodeChildren parent = .ok kids) (mx : x ∈ kids) (my : y ∈ kids) (diff : x ≠ y)
     (hx : s.tiebreaker c x = .ok tx) (hy : s.tiebreaker c y = .ok ty) :
     (x.root = y.root → tx ≠ ty) ∧ (.glamsterdam ≤ f →
       (s.isPreviousSlotPayloadDecision c x = .ok true ↔
@@ -404,8 +376,8 @@ private theorem siblingKeys {tx ty : UInt8} (children : s.getNodeChildren parent
       rcases member x mx with rfl | rfl
       all_goals rcases member y my with rfl | rfl
       next => exact (diff rfl).elim
-      next => exact ⟨fun _ => distinctTies gl hx hy, fun _ => Iff.rfl⟩
-      next => exact ⟨fun _ => (distinctTies gl hy hx).symm, fun _ => Iff.rfl⟩
+      next => exact ⟨fun _ => tiebreaker_empty_ne_full gl hx hy, fun _ => Iff.rfl⟩
+      next => exact ⟨fun _ => (tiebreaker_empty_ne_full gl hy hx).symm, fun _ => Iff.rfl⟩
       next => exact (diff rfl).elim
     next =>
       have a := ((mem_getNodeChildren_of_gloas gl hp children).mp mx).1
@@ -417,7 +389,7 @@ private theorem siblingKeys {tx ty : UInt8} (children : s.getNodeChildren parent
       ((mem_getNodeChildren lt children).mp my).1, fun h => (gl h).elim⟩
 
 /-- Two opposite rankings with distinct tie-breaking keys force a positive total margin. -/
-private theorem positiveMargin {tx ty : UInt8}
+private theorem swing_pos_of_compareWeighted_isGE {tx ty : UInt8}
     (diff : x.root = y.root → tx ≠ ty)
     (first : (compareWeighted { node := x, weight := w, tiebreaker := tx }
       { node := y, weight := z, tiebreaker := ty }).isGE)
@@ -491,7 +463,7 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
       let swing := (w.toNat - z.toNat) + (v.toNat - u.toNat)
       -- At least one margin is positive.
       0 < swing ∧
-      -- The losses and the four boosts account for the whole swing.
+      -- The two losses and the four boosts account for the whole swing.
       swing + loss y + bonus t x + bonus s y = loss x + bonus s x + bonus t y ∧
       -- Before Gloas or with the same boost decision, the stake losses alone explain it.
       ((∀ gl : .glamsterdam ≤ f,
@@ -516,7 +488,7 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
     next ne =>
       rw [ite_eq_right ne] at after
       obtain ⟨q, x, y, mem, left, right, win, newWin, diff⟩ :=
-        findPivot (s := s) (t := s.addEquivocators d) (fun _ => rfl)
+        exists_pivot_of_getHeadFrom_ne (s := s) (t := s.addEquivocators d) (fun _ => rfl)
           (filterNodeTree_self tree) before after moved
       obtain ⟨cs, _, children, _⟩ := heaviestChild_eq win
       obtain ⟨mx, high⟩ := heaviestChild_wins children win
@@ -528,9 +500,9 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
       change s.tiebreaker c x = .ok tx' at hx'
       cases Except.ok.inj (hy.symm.trans hy')
       cases Except.ok.inj (hx.symm.trans hx')
-      obtain ⟨keys, decision⟩ := siblingKeys children (List.mem_filter.mp mx).1
+      obtain ⟨keys, decision⟩ := tiebreaker_ne_of_siblings children (List.mem_filter.mp mx).1
         (List.mem_filter.mp my).1 diff hx hy
-      obtain ⟨oldLe, newLe, pos⟩ := positiveMargin keys first last
+      obtain ⟨oldLe, newLe, pos⟩ := swing_pos_of_compareWeighted_isGE keys first last
       refine ⟨nodes, q, x, y, w, z, u, v, rfl, treeEq.trans tree, mem, left, right,
         win, newWin, diff, wx, wy, vx, vy, oldLe, newLe, pos, ?_⟩
       -- A payload decision for the previous slot would give both winners zero weight.

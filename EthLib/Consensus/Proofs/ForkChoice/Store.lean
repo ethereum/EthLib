@@ -432,6 +432,34 @@ theorem getCheckpointBlock_of_blocks {after : Store preset fork} {root checkpoin
       rw [getAncestor_of_blocks blocks walk]
       exact found
 
+/-- Two stores with the same blocks walk to the same ancestor. -/
+theorem getAncestor_congr_blocks {after : Store preset fork} (same : store.blocks = after.blocks)
+    (node : ForkChoiceNode) (slot : Slot) :
+    store.getAncestor node slot = after.getAncestor node slot := by
+  induction node using Store.getAncestor.induct store slot
+  all_goals
+    conv => lhs; rw [Store.getAncestor]
+    conv => rhs; rw [Store.getAncestor]
+    rw [same]
+    congr 1
+    funext block found
+    by_cases le : block.slot ≤ slot
+    next => rw [ite_eq_left le, ite_eq_left le]
+    rw [ite_eq_right le, ite_eq_right le]
+    congr 1
+    funext parent held
+    by_cases lt : parent.slot < block.slot
+    next =>
+      rw [dite_eq_left lt, dite_eq_left lt]
+      grind
+    rw [dite_eq_right lt, dite_eq_right lt]
+
+/-- Two stores with the same blocks agree on ancestry. -/
+theorem isAncestor_congr_blocks {after : Store preset fork} (same : store.blocks = after.blocks)
+    (ancestor node : ForkChoiceNode) :
+    store.isAncestor ancestor node = after.isAncestor ancestor node := by
+  simp only [Store.isAncestor, getAncestor_congr_blocks same, Store.block, same]
+
 /-- A node descends from its ancestor at any slot.
 
 This is the ancestry used by the empty-slot discount of arXiv 2405.00549v4, Definition 5. -/

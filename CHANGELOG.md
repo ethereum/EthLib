@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, when `onAttesterSlashing` changes the LMD-GHOST head, lost supporter stake and proposer-boost changes account for the positive swing at the pivot ([#7555](https://github.com/ethereum/EthLib/pull/7555)).
   `Store.getHead_change_of_onAttesterSlashing` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) proves this at every fork.
   Before Gloas or when the boost decision is unchanged, lost stake alone explains the swing and the old winner loses strictly more stake than the new one.
+  `Store.getAncestor_congr_blocks` and `Store.isAncestor_congr_blocks` (new, `Consensus/Proofs/ForkChoice/Store.lean`) show that two stores with the same blocks agree on ancestry.
   No existing statement changes.
 
 - In Lean, a sync duties answer stays the same along a run from Altair while its period is current or next for both states ([#7554](https://github.com/ethereum/EthLib/pull/7554)).
