@@ -12220,6 +12220,8 @@ Such a filter would take no log of the EVM, which writes at most four topics.
 The check runs after the bounds and the block hash are read, so their errors come first.
 
 `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as a filter, and the filter that each gives.
+
+`exists_filter_selects_eq_any_iff` (`Execution/Proofs/Rpc/Filter.lean`) characterizes when a nonempty union of filters fits a single filter: exactly when the union is closed under topic-suffix splicing.
 An object reads exactly when its addresses and its topics read, it has at most four topic positions, and its blocks read.
 With `blockHash`, neither bound is present, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
 Without it, each present bound reads as a number or a tag other than `pending`, the schema `BlockNumberOrTagForRange` (`blockNumberOrTagForRange_eq_ok_iff`).

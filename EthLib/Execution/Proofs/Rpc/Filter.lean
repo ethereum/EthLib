@@ -687,4 +687,226 @@ theorem getLogs_hash_eq_of_byHash_eq
 
 end ChainView
 
+private abbrev TopicSlot (α : Type) := Option (List α)
+
+private abbrev TopicBox := List (TopicSlot Hash32)
+
+private def slotAllows {α : Type} [BEq α] (slot : TopicSlot α) (a : α) : Bool :=
+  match slot with
+  | none => true
+  | some xs => xs.isEmpty || xs.contains a
+
+private theorem exists_slotAllows_union {α : Type} [BEq α] [LawfulBEq α]
+    (xs : List (TopicSlot α)) (ne : xs ≠ []) :
+    ∃ slot, ∀ a, slotAllows slot a ↔ ∃ t ∈ xs, slotAllows t a := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs ih =>
+    by_cases he : xs = []
+    · subst xs
+      exact ⟨x, by simp⟩
+    obtain ⟨y, hy⟩ := ih he
+    suffices ∃ z, ∀ a, slotAllows z a ↔ slotAllows x a ∨ slotAllows y a by
+      obtain ⟨z, hz⟩ := this
+      exact ⟨z, fun a => by simp [hz, hy]⟩
+    cases x with
+    | none => exact ⟨none, by simp [slotAllows]⟩
+    | some x =>
+      cases y with
+      | none => exact ⟨none, by simp [slotAllows]⟩
+      | some y =>
+        by_cases h : x = [] ∨ y = []
+        · exact ⟨none, by rcases h with rfl | rfl <;> simp [slotAllows]⟩
+        · exact ⟨some (x ++ y), by simp [slotAllows, (not_or.mp h).1, (not_or.mp h).2]⟩
+
+private def topicsFit (box : TopicBox) (xs : List Hash32) : Prop :=
+  box.length ≤ xs.length ∧ (box.zip xs).all fun z => Filter.takesTopic z.1 z.2
+
+private theorem topicsFit_cons (h : TopicSlot Hash32) (box : TopicBox) (x : Hash32)
+    (xs : List Hash32) :
+    topicsFit (h :: box) (x :: xs) ↔ slotAllows h x ∧ topicsFit box xs := by
+  have eq : Filter.takesTopic h x = slotAllows h x := by cases h <;> rfl
+  simp [topicsFit, eq, and_left_comm]
+
+private theorem topicsFit_splice (box : TopicBox) (xs ys : List Hash32) (n : Nat)
+    (hx : topicsFit box xs) (hy : topicsFit box ys) (hn : n ≤ xs.length) :
+    topicsFit box (xs.take n ++ ys.drop n) := by
+  induction n generalizing xs ys box with
+  | zero => simpa
+  | succ n ih =>
+    cases box with
+    | nil => simp [topicsFit]
+    | cons a box =>
+      cases xs with
+      | nil => simp at hn
+      | cons x xs =>
+        cases ys with
+        | nil => simp [topicsFit] at hy
+        | cons y ys =>
+          obtain ⟨ha, hx⟩ := (topicsFit_cons ..).mp hx
+          simpa only [List.take_succ_cons, List.drop_succ_cons, List.cons_append,
+            topicsFit_cons] using
+            And.intro ha (ih box xs ys hx ((topicsFit_cons ..).mp hy).2 (Nat.le_of_succ_le_succ hn))
+
+private def anyBoxFits (boxes : List TopicBox) (xs : List Hash32) : Prop :=
+  ∃ box ∈ boxes, topicsFit box xs
+
+private theorem exists_slotAllows {α : Type} [BEq α] [LawfulBEq α] [Inhabited α]
+    (a : TopicSlot α) : ∃ t, slotAllows a t := by
+  cases a with
+  | none => exact ⟨default, rfl⟩
+  | some l =>
+    cases l with
+    | nil => exact ⟨default, rfl⟩
+    | cons x _ => exact ⟨x, by simp [slotAllows]⟩
+
+private theorem exists_topicsFit (box : TopicBox) : ∃ xs, topicsFit box xs := by
+  induction box with
+  | nil => exact ⟨[], by simp [topicsFit]⟩
+  | cons a box ih =>
+    obtain ⟨t, h⟩ := exists_slotAllows a
+    obtain ⟨xs, hs⟩ := ih
+    exact ⟨t :: xs, (topicsFit_cons ..).mpr ⟨h, hs⟩⟩
+
+private theorem anyBoxFits_cons (boxes : List TopicBox) (hn : [] ∉ boxes) (t : Hash32)
+    (ts : List Hash32) :
+    anyBoxFits boxes (t :: ts) ↔
+      ∃ box ∈ boxes, slotAllows (box.headD none) t ∧ topicsFit box.tail ts := by
+  apply exists_congr
+  intro box
+  apply and_congr_right
+  intro h
+  cases box with
+  | nil => contradiction
+  | cons a box => exact topicsFit_cons ..
+
+private theorem exists_box_iff_anyBoxFits (n : Nat) (boxes : List TopicBox)
+    (bound : ∃ box ∈ boxes, box.length ≤ n)
+    (mix : ∀ x y, anyBoxFits boxes x → anyBoxFits boxes y → ∀ i ≤ x.length,
+      anyBoxFits boxes (x.take i ++ y.drop i)) :
+    ∃ box, ∀ ts, topicsFit box ts ↔ anyBoxFits boxes ts := by
+  induction n generalizing boxes with
+  | zero =>
+    obtain ⟨box, hb, h⟩ := bound
+    have : box = [] := by simpa using h
+    subst box
+    exact ⟨[], fun ts => ⟨fun h => ⟨[], hb, h⟩, fun _ => by simp [topicsFit]⟩⟩
+  | succ n ih =>
+    by_cases nil : [] ∈ boxes
+    · exact ⟨[], fun ts => ⟨fun h => ⟨[], nil, h⟩, fun _ => by simp [topicsFit]⟩⟩
+    have tail (xs) : anyBoxFits (boxes.map List.tail) xs ↔ ∃ t, anyBoxFits boxes (t :: xs) := by
+      constructor
+      · rintro ⟨_, hm, hf⟩
+        obtain ⟨box, hb, rfl⟩ := List.mem_map.mp hm
+        obtain ⟨t, ht⟩ := exists_slotAllows (box.headD none)
+        exact ⟨t, (anyBoxFits_cons boxes nil ..).mpr ⟨box, hb, ht, hf⟩⟩
+      · rintro ⟨t, h⟩
+        obtain ⟨box, hb, _, hf⟩ := (anyBoxFits_cons boxes nil ..).mp h
+        exact ⟨_, List.mem_map_of_mem hb, hf⟩
+    obtain ⟨z, hz, sz⟩ := bound
+    have bnd : ∃ box ∈ boxes.map List.tail, box.length ≤ n :=
+      ⟨_, List.mem_map_of_mem hz, by rw [List.length_tail]; omega⟩
+    have rest := ih (boxes.map List.tail) bnd
+    have ok : ∀ x y, anyBoxFits (boxes.map List.tail) x → anyBoxFits (boxes.map List.tail) y →
+        ∀ i ≤ x.length, anyBoxFits (boxes.map List.tail) (x.take i ++ y.drop i) := by
+      intro x y hx hy i hi
+      obtain ⟨a, ha⟩ := (tail x).mp hx
+      obtain ⟨b, hb⟩ := (tail y).mp hy
+      exact (tail _).mpr ⟨a, by simpa using mix _ _ ha hb (i + 1) (by simpa)⟩
+    obtain ⟨q, hq⟩ := rest ok
+    obtain ⟨a, ha⟩ := exists_slotAllows_union (boxes.map (·.headD none)) (by
+      have ne : boxes ≠ [] := by intro e; simp [e] at hz
+      simpa)
+    refine ⟨a :: q, ?_⟩
+    intro ts
+    cases ts with
+    | nil =>
+      refine ⟨by simp [topicsFit], ?_⟩
+      rintro ⟨box, hb, hf⟩
+      exact (nil ((show box = [] by simpa [topicsFit] using hf) ▸ hb)).elim
+    | cons t ts =>
+      rw [topicsFit_cons, ha, hq, tail]
+      constructor
+      · rintro ⟨⟨_, hm, h⟩, u, hu⟩
+        obtain ⟨box, hb, rfl⟩ := List.mem_map.mp hm
+        obtain ⟨ys, hy⟩ := exists_topicsFit box.tail
+        have ht := (anyBoxFits_cons boxes nil t ys).mpr ⟨box, hb, h, hy⟩
+        simpa using mix _ _ ht hu 1 (by simp)
+      · intro h
+        obtain ⟨box, hb, ht, _⟩ := (anyBoxFits_cons boxes nil ..).mp h
+        exact ⟨⟨_, List.mem_map_of_mem hb, ht⟩, t, h⟩
+
+private theorem selects_iff_slotAllows (f : Filter) (l : Log) :
+    f.selects l ↔ slotAllows f.address l.address ∧ topicsFit f.topics l.topics := by
+  unfold Filter.selects
+  cases f.address <;> simp [slotAllows, topicsFit, Bool.and_eq_true, and_assoc]
+
+private def anyFilterMatches (fs : List Filter) (a : Address) (ts : List Hash32) : Prop :=
+  ∃ f ∈ fs, slotAllows f.address a ∧ topicsFit f.topics ts
+
+private theorem any_selects_iff (fs : List Filter) (l : Log) :
+    fs.any (fun f => f.selects l) ↔ anyFilterMatches fs l.address l.topics := by
+  simp [List.any_eq_true, selects_iff_slotAllows, anyFilterMatches]
+
+private theorem anyBoxFits_map_topics_iff (fs : List Filter) (ts : List Hash32) :
+    anyBoxFits (fs.map Filter.topics) ts ↔ ∃ a, anyFilterMatches fs a ts := by
+  constructor
+  · rintro ⟨_, hm, h⟩
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hm
+    obtain ⟨a, ha⟩ := exists_slotAllows f.address
+    exact ⟨a, f, hf, ha, h⟩
+  · rintro ⟨a, f, hf, _, h⟩
+    exact ⟨_, List.mem_map_of_mem hf, h⟩
+
+/-- A nonempty union of log filters fits one filter exactly when closed under topic splicing. -/
+theorem exists_filter_selects_eq_any_iff
+    -- A nonempty list of filters and the block scope of the combined filter.
+    (fs : List Filter) (ne : fs ≠ []) (scope : FilterBlocks) :
+    -- Any two selected logs can swap topic suffixes at any cut point without leaving the union.
+    (∀ x y : Log, fs.any (fun f => f.selects x) = true → fs.any (fun f => f.selects y) = true →
+      ∀ i ≤ x.topics.length,
+        fs.any (fun f => f.selects { x with topics := x.topics.take i ++ y.topics.drop i }) =
+          true) ↔
+    -- Equivalently, one filter with block scope `scope` selects the exact same logs.
+    ∃ f : Filter, f.blocks = scope ∧ f.selects = fun l => fs.any (fun g => g.selects l) := by
+  constructor
+  · intro h
+    have mix (a b : Address) (x y : List Hash32) (hx : anyFilterMatches fs a x)
+        (hy : anyFilterMatches fs b y) (i : Nat) (hi : i ≤ x.length) :
+        anyFilterMatches fs a (x.take i ++ y.drop i) :=
+      (any_selects_iff fs _).mp
+        (h { address := a, topics := x, data := .empty }
+          { address := b, topics := y, data := .empty }
+          ((any_selects_iff fs _).mpr hx) ((any_selects_iff fs _).mpr hy) i hi)
+    obtain ⟨g, hg⟩ := List.exists_mem_of_ne_nil fs ne
+    have bnd : ∃ box ∈ fs.map Filter.topics, box.length ≤ g.topics.length :=
+      ⟨_, List.mem_map_of_mem hg, Nat.le_refl _⟩
+    obtain ⟨ts, ht⟩ := exists_box_iff_anyBoxFits _ _ bnd (by
+      intro x y hx hy i hi
+      obtain ⟨a, hx⟩ := (anyBoxFits_map_topics_iff fs x).mp hx
+      obtain ⟨b, hy⟩ := (anyBoxFits_map_topics_iff fs y).mp hy
+      exact (anyBoxFits_map_topics_iff fs _).mpr ⟨a, mix a b x y hx hy i hi⟩)
+    obtain ⟨addr, ha⟩ := exists_slotAllows_union (fs.map Filter.address) (by simpa)
+    let f : Filter := { blocks := scope, address := addr, topics := ts }
+    have eq : f.selects = fun l => fs.any (fun g => g.selects l) := by
+      funext l
+      apply Bool.eq_iff_iff.mpr
+      rw [selects_iff_slotAllows, any_selects_iff]
+      change slotAllows addr l.address ∧ topicsFit ts l.topics ↔ _
+      rw [ha, ht, anyBoxFits_map_topics_iff]
+      constructor
+      · rintro ⟨⟨_, hm, hv⟩, b, hb⟩
+        obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
+        obtain ⟨x, hx⟩ := exists_topicsFit k.topics
+        simpa using mix l.address b x l.topics ⟨k, hk, hv, hx⟩ hb 0 (Nat.zero_le _)
+      · rintro ⟨k, hk, hv, hx⟩
+        exact ⟨⟨_, List.mem_map_of_mem hk, hv⟩, l.address, k, hk, hv, hx⟩
+    exact ⟨f, rfl, eq⟩
+  · rintro ⟨f, _, eq⟩ x y hx hy i hi
+    have hx' : f.selects x = true := by rw [congrFun eq x]; exact hx
+    have hy' : f.selects y = true := by rw [congrFun eq y]; exact hy
+    rw [← congrFun eq]
+    rw [selects_iff_slotAllows] at hx' hy' ⊢
+    exact ⟨hx'.1, topicsFit_splice _ _ _ _ hx'.2 hy'.2 hi⟩
+
 end EthLib.Execution.Rpc
