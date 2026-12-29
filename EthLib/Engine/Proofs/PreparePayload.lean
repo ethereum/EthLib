@@ -7,7 +7,10 @@ public import EthLib.Consensus.Proofs.HonestBuilder
 public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Proofs.Transition.PayloadInputs
+public import EthLib.Consensus.Transition.Upgrade
 public import EthLib.Engine.PreparePayload
+import EthLib.Consensus.Proofs.Transition.BlockRoots
+import EthLib.Consensus.Proofs.Transition.Upgrade
 
 /-!
 # Proofs: the forkchoice update of a proposer
@@ -1156,6 +1159,251 @@ theorem checkExecutionPayloadBid_of_prepareExecutionPayloadGloas
       parentRequests parent headed withdrawn
     rw [builtRandao, randao]
     exact mixed
+
+
+/-- After upgrading to Gloas and advancing slots, the state keeps the last header's bid facts. -/
+private theorem firstGloasUpgrade_facts {config : Config} {checks : SignatureChecks}
+    {pre : BeaconState preset .fusaka} {mid state : BeaconState preset .glamsterdam} {slot : Slot}
+    -- The state upgrades from Fulu to Gloas.
+    (upgraded : upgradeToGloas config checks pre = .ok mid)
+    -- Slots advance from the upgraded state to `slot`.
+    (advanced : processSlots config checks mid slot = .ok state)
+    -- The last payload header before Gloas has distinct block and parent hashes.
+    (distinctPre :
+      (pre.latestExecutionPayloadHeader ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).blockHash ≠
+      (pre.latestExecutionPayloadHeader
+        ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).parentHash) :
+    -- The latest bid keeps distinct block and parent hashes.
+    (state.latestExecutionPayloadBid (Nat.le_refl _)).blockHash ≠
+        (state.latestExecutionPayloadBid (Nat.le_refl _)).parentBlockHash ∧
+      -- The latest block hash equals the latest bid's block hash.
+      state.latestBlockHash (Nat.le_refl _) =
+        (state.latestExecutionPayloadBid (Nat.le_refl _)).blockHash ∧
+      -- When the index fits in 64 bits, the previous slot holds the latest block header's root.
+      (state.slot.toNat - 1 + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 →
+        ∀ root, hashTreeRoot state.latestBlockHeader = .ok root →
+          getBlockRootAtSlot state (state.slot - 1) = .ok root) ∧
+      -- The advanced slot is past genesis.
+      GENESIS_SLOT < state.slot := by
+  -- The upgrade leaves a self-built latest bid on the last payload header.
+  have bidEq : (mid.latestExecutionPayloadBid (Nat.le_refl _)).blockHash =
+        (pre.latestExecutionPayloadHeader
+          ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).blockHash ∧
+      (mid.latestExecutionPayloadBid (Nat.le_refl _)).parentBlockHash =
+        (pre.latestExecutionPayloadHeader
+          ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).parentHash ∧
+      mid.latestBlockHash (Nat.le_refl _) =
+        (pre.latestExecutionPayloadHeader
+          ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).blockHash := by
+    have upgrade_eq : upgradeToGloas config checks pre =
+        (liftSsz (hashTreeRoot (ExecutionRequests.empty preset .glamsterdam))).bind
+          fun requestsRoot =>
+          (liftAccessor (initializePtcWindow
+            (upgradeGloasFields config pre requestsRoot))).bind fun window =>
+          onboardBuildersFromPendingDeposits config checks
+            { upgradeGloasFields config pre requestsRoot with
+              ptcWindow := fun _ => window } := rfl
+    rw [upgrade_eq] at upgraded
+    obtain ⟨root, -, rest⟩ := bind_ok_iff.mp upgraded
+    obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
+    obtain ⟨⟨builders, pending, rfl⟩, -⟩ :=
+      onboardBuildersFromPendingDeposits_spec onboarded
+    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨hashKept, bidKept⟩ := processSlots_latestBid advanced
+  obtain ⟨later, reached⟩ := processSlots_slot advanced
+  have positive := UInt64.lt_iff_toNat_lt.mp later
+  refine ⟨?_, ?_, fun fits root rooted => ?_, ?_⟩
+  · rw [bidKept, bidEq.1, bidEq.2.1]
+    exact distinctPre
+  · rw [bidKept, hashKept, bidEq.1, bidEq.2.2]
+  · obtain ⟨filled, hashed, storedEq⟩ := processSlots_latestBlockRoot advanced
+    obtain rfl := Except.ok.inj (hashed.symm.trans rooted)
+    rw [reached] at fits ⊢
+    have one : (slot - 1).toNat = slot.toNat - 1 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      simp
+    have nonempty : preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≠ 0 := by
+      intro none
+      have none : preset.SLOTS_PER_HISTORICAL_ROOT = 0 := UInt64.toNat_inj.mp none
+      simp [readCircular, none] at storedEq
+    exact getBlockRootAtSlot_ok_iff.mpr
+      ⟨by rw [one, reached]; omega, by rw [one]; exact fits, by rw [one, reached]; omega,
+        storedEq⟩
+  · rw [reached]
+    exact UInt64.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mpr (Nat.zero_le _)) later
+
+/-- On a full parent after upgrading to Gloas, the steps before the bid leave the update's head. -/
+theorem latestBlockHash_of_first_gloas_proposal {config : Config} {checks : SignatureChecks}
+    {store : Store preset .glamsterdam} {head : ForkChoiceNode} {slot : Slot}
+    {pre : BeaconState preset .fusaka}
+    {mid state parented header after : BeaconState preset .glamsterdam}
+    {block : BeaconBlock preset .glamsterdam}
+    {withdrawalsPayload :
+      Until .glamsterdam .glamsterdam (Consensus.ExecutionPayload preset .glamsterdam)}
+    {safe finalized : Hash32} {feeRecipient recipient : ExecutionAddress}
+    {targetGasLimit : UInt64} {update : ForkchoiceState}
+    {attributes : PayloadAttributes .glamsterdam}
+    {payload : Consensus.ExecutionPayload preset .glamsterdam}
+    {requests : ExecutionRequests preset .glamsterdam}
+    {commitments : BlobKZGCommitments preset .glamsterdam}
+    {builderIndex : BuilderIndex} {value : Gwei}
+    -- The state upgrades from Fulu to Gloas.
+    (upgraded : upgradeToGloas config checks pre = .ok mid)
+    -- Slots advance from the upgraded state to the proposer's slot.
+    (advanced : processSlots config checks mid slot = .ok state)
+    -- The last payload header before Gloas has distinct block and parent hashes.
+    (distinctPre :
+      (pre.latestExecutionPayloadHeader ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).blockHash ≠
+      (pre.latestExecutionPayloadHeader
+        ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).parentHash)
+    -- The proposer prepares the forkchoice update and attributes on the post-upgrade state.
+    (prepared : prepareExecutionPayloadGloas config checks store head state (Nat.le_refl _)
+      safe finalized feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The update builds on the full parent, naming the latest bid's block hash as head.
+    (full : update.headBlockHash = (state.latestExecutionPayloadBid (Nat.le_refl _)).blockHash)
+    -- The payload extends the head of the update.
+    (parentHash : payload.parentHash = update.headBlockHash)
+    -- The block's bid is built from that payload at the attributes' slot.
+    (built : getExecutionPayloadBid state payload requests commitments
+      (attributes.slotNumber (Nat.le_refl _)) recipient builderIndex value =
+        .ok (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message)
+    -- The block carries the execution requests of the stored parent payload envelope.
+    (parentRequests : ∀ envelope, (store.payloads (Nat.le_refl _))[head.root]? = some envelope →
+        block.body.parentExecutionRequests (Nat.le_refl _) = envelope.executionRequests)
+    -- The parent payload step succeeds on the post-upgrade state.
+    (parent : processParentExecutionPayload config checks state (Nat.le_refl _) block.body =
+      .ok parented)
+    -- The block header step succeeds on `parented`.
+    (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawals step succeeds on `header`.
+    (withdrawn : processWithdrawals header (Nat.le_add_right 18 9) withdrawalsPayload = .ok after) :
+    -- After those three steps, the latest block hash is the head of the update.
+    after.latestBlockHash (Nat.le_refl _) = update.headBlockHash := by
+  obtain ⟨distinct, -, -, -⟩ := firstGloasUpgrade_facts upgraded advanced distinctPre
+  obtain ⟨-, -, builtParent, -, -, -, -, -, -, -, -, -⟩ := getExecutionPayloadBid_eq_ok_iff.mp built
+  have onHead : (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message.parentBlockHash =
+      update.headBlockHash := builtParent.trans parentHash
+  obtain ⟨base, _, computed, -, -, -, -, -, -, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
+  obtain ⟨-, headEq, envelope, found, applied, -, -, -⟩ | ⟨-, headEq, -, -⟩ :=
+    payloadParentGloas_eq_ok computed
+  · have parentedEq : parented = base := by
+      have requestsEq := parentRequests envelope found
+      simp only [processParentExecutionPayload, onHead, full, ne_eq, not_true_eq_false,
+        ↓reduceIte, bind_ok_iff, ensure_ok_iff, requestsEq] at parent
+      obtain ⟨-, _, _, _, appliedAgain⟩ := parent
+      rw [applied, Except.ok.injEq] at appliedAgain
+      exact appliedAgain.symm
+    obtain ⟨_, -, storedEq⟩ := processBlockHeader_eq headed
+    have hashKept : header.latestBlockHash = parented.latestBlockHash := by rw [storedEq]
+    have kept := payloadInputs_processWithdrawals withdrawn
+    rw [congrFun kept.latestBlockHash (Nat.le_refl _), congrFun hashKept (Nat.le_refl _),
+      parentedEq, applyParentExecutionPayload_latestBlockHash applied, ← headEq]
+  · rw [full] at headEq
+    exact absurd headEq distinct
+
+/-- On the first Gloas proposal on a full parent, the bid step passes under four exact checks. -/
+theorem checkExecutionPayloadBid_of_first_gloas_proposal_iff {config : Config}
+    {checks : SignatureChecks} {store : Store preset .glamsterdam} {head : ForkChoiceNode}
+    {slot : Slot}
+    {pre : BeaconState preset .fusaka}
+    {mid state parented header after : BeaconState preset .glamsterdam}
+    {block : BeaconBlock preset .glamsterdam}
+    {withdrawalsPayload :
+      Until .glamsterdam .glamsterdam (Consensus.ExecutionPayload preset .glamsterdam)}
+    {safe finalized : Hash32} {feeRecipient recipient : ExecutionAddress}
+    {targetGasLimit : UInt64} {update : ForkchoiceState}
+    {attributes : PayloadAttributes .glamsterdam}
+    {payload : Consensus.ExecutionPayload preset .glamsterdam}
+    {requests : ExecutionRequests preset .glamsterdam}
+    {commitments : BlobKZGCommitments preset .glamsterdam}
+    {builderIndex : BuilderIndex} {value : Gwei}
+    -- The state upgrades from Fulu to Gloas.
+    (upgraded : upgradeToGloas config checks pre = .ok mid)
+    -- Slots advance from the upgraded state to the proposer's slot.
+    (advanced : processSlots config checks mid slot = .ok state)
+    -- The last payload header before Gloas has distinct block and parent hashes.
+    (distinctPre :
+      (pre.latestExecutionPayloadHeader ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).blockHash ≠
+      (pre.latestExecutionPayloadHeader
+        ⟨Nat.le_add_right 16 5, Nat.le_add_right 22 5⟩).parentHash)
+    -- The proposer prepares the forkchoice update and attributes on the post-upgrade state.
+    (prepared : prepareExecutionPayloadGloas config checks store head state (Nat.le_refl _)
+      safe finalized feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The update builds on the full parent, naming the latest bid's block hash as head.
+    (full : update.headBlockHash = (state.latestExecutionPayloadBid (Nat.le_refl _)).blockHash)
+    -- The payload extends the head of the update.
+    (parentHash : payload.parentHash = update.headBlockHash)
+    -- The payload carries the RANDAO mix of the attributes.
+    (randao : payload.prevRandao = attributes.prevRandao)
+    -- The block's bid is built from that payload at the attributes' slot.
+    (built : getExecutionPayloadBid state payload requests commitments
+      (attributes.slotNumber (Nat.le_refl _)) recipient builderIndex value =
+        .ok (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message)
+    -- The block carries the execution requests of the stored parent payload envelope.
+    (parentRequests : ∀ envelope, (store.payloads (Nat.le_refl _))[head.root]? = some envelope →
+        block.body.parentExecutionRequests (Nat.le_refl _) = envelope.executionRequests)
+    -- The parent payload step succeeds on the post-upgrade state.
+    (parent : processParentExecutionPayload config checks state (Nat.le_refl _) block.body =
+      .ok parented)
+    -- The block header step succeeds on `parented`.
+    (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawals step succeeds on `header`.
+    (withdrawn : processWithdrawals header (Nat.le_add_right 18 9) withdrawalsPayload = .ok after) :
+    -- The bid step accepts the bid exactly when these four checks hold.
+    checkExecutionPayloadBid config checks after (Nat.le_refl _)
+        (block.body.signedExecutionPayloadBid (Nat.le_refl _)) = .ok () ↔
+      -- The bid's builder check passes.
+      checkBidBuilder config checks after (Nat.le_refl _)
+          (block.body.signedExecutionPayloadBid (Nat.le_refl _)) = .ok () ∧
+        -- The blob commitments fit the epoch's blob limit.
+        commitments.data.size ≤
+          (config.getBlobParameters (getCurrentEpoch after)).maxBlobsPerBlock.toNat ∧
+        -- The payload block hash differs from its parent hash.
+        payload.blockHash ≠ payload.parentHash ∧
+        -- Reading the block root at the previous slot fits in 64 bits.
+        state.slot.toNat - 1 + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64 := by
+  obtain ⟨distinct, -, recorded, started⟩ := firstGloasUpgrade_facts upgraded advanced distinctPre
+  obtain ⟨rooted, -, builtParent, builtHash, builtRandao, -, -, -, builtSlot, -, -, builtBlobs⟩ :=
+    getExecutionPayloadBid_eq_ok_iff.mp built
+  have onHead : (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message.parentBlockHash =
+      update.headBlockHash := builtParent.trans parentHash
+  have latestHash := latestBlockHash_of_first_gloas_proposal upgraded advanced distinctPre prepared
+    full parentHash built parentRequests parent headed withdrawn
+  obtain ⟨slotIs, -, mixed⟩ := slot_of_prepareExecutionPayloadGloas prepared distinct onHead
+    (fun _ => parentRequests) parent headed withdrawn
+  have parentKept := payloadInputs_processParentExecutionPayload parent
+  have headerKept := payloadInputs_processBlockHeader headed
+  have withdrawalsKept := payloadInputs_processWithdrawals withdrawn
+  have slotKept : after.slot = state.slot :=
+    withdrawalsKept.slot.trans (headerKept.slot.trans parentKept.slot)
+  have rootsKept : after.blockRoots = state.blockRoots :=
+    withdrawalsKept.blockRoots.trans (headerKept.blockRoots.trans parentKept.blockRoots)
+  refine checkExecutionPayloadBid_ok_iff.trans ⟨?_, ?_⟩
+  · rintro ⟨builder, blobs, -, -, -, fresh, rootRead, -⟩
+    rw [builtBlobs] at blobs
+    rw [builtHash, builtParent] at fresh
+    have fits := (getBlockRootAtSlot_ok_iff.mp rootRead).2.1
+    have := UInt64.lt_iff_toNat_lt.mp started
+    rw [slotKept, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+      at fits
+    exact ⟨builder, blobs, fresh, by simpa using fits⟩
+  · rintro ⟨builder, blobs, fresh, fits⟩
+    have onLatest :
+        (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message.parentBlockHash =
+          after.latestBlockHash (Nat.le_refl _) := by
+      rw [latestHash, onHead]
+    have onRoot : getBlockRootAtSlot after (after.slot - 1) =
+        .ok (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message.parentBlockRoot := by
+      simpa [getBlockRootAtSlot, slotKept, rootsKept] using recorded fits _ rooted
+    have onMix : getRandaoMix after (getCurrentEpoch after) =
+        .ok (block.body.signedExecutionPayloadBid (Nat.le_refl _)).message.prevRandao := by
+      rw [builtRandao, randao]
+      exact mixed
+    refine ⟨builder, ?_, builtSlot.trans slotIs, slotKept ▸ started, onLatest, ?_, onRoot, onMix⟩
+    · rw [builtBlobs]
+      exact blobs
+    · rw [builtHash, builtParent]
+      exact fresh
 
 end Gloas
 

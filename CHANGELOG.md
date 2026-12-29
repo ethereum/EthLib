@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `latestBlockHash_of_first_gloas_proposal` and `checkExecutionPayloadBid_of_first_gloas_proposal_iff` (new, `Engine/Proofs/PreparePayload.lean`) characterize the bid step of the first Gloas proposal after the Fulu-to-Gloas upgrade on a full parent ([#7604](https://github.com/ethereum/EthLib/pull/7604)).
+  The bid step accepts the bid exactly when its builder passes, blob commitments fit the epoch limit, the payload block hash differs from its parent hash, and reading the previous slot's block root fits in 64 bits.
+  No existing public statement changes.
+
 - In Lean, some RPC log filter selects exactly the logs that some filter of a nonempty list selects, exactly when a selected log stays selected after its topics past any cut become those of another selected log ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
   `Filter.exists_selects_eq_any_iff` (new, `Execution/Proofs/Rpc/Filter.lean`) states it; selection does not read the blocks, so they play no part.
 
