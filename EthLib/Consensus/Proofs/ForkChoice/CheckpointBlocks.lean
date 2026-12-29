@@ -490,14 +490,17 @@ private theorem Tracked.of_eq
   tracked.of_grow justified finalized unrealizedJustified unrealizedFinalized justifications
     (fun found => states ▸ found)
 
-/-- Recording the unrealized justification of a block keeps the store tracked.
-
-It must be the current justified checkpoint of the block state after justification. -/
-private theorem Tracked.insertJustification (tracked : store.Tracked anchorState anchorBlock)
+/-- Recording the unrealized justification of a block keeps the store tracked. -/
+private theorem Tracked.insertJustification
+    -- The store is tracked.
+    (tracked : store.Tracked anchorState anchorBlock)
+    -- The block is not the anchor block.
     {root : Root} (other : hashTreeRoot anchorBlock ≠ .ok root)
-    {state counted : BeaconState preset fork}
-    (found : store.blockStates[root]? = some state)
+    -- The store holds `state` for the block.
+    {state counted : BeaconState preset fork} (found : store.blockStates[root]? = some state)
+    -- Justification and finalization on that state give `counted`.
     (counting : processJustificationAndFinalization state = .ok counted) :
+    -- Recording the current justified checkpoint of `counted` keeps the store tracked.
     ({ store with unrealizedJustifications :=
         store.unrealizedJustifications.insert root counted.currentJustifiedCheckpoint } :
       Store preset fork).Tracked anchorState anchorBlock := by

@@ -21,6 +21,8 @@ Two quiet up-to-date honest nodes do so a delay past GST, or collide.
 
 They must agree on checkpoints and boost, and each vote must match or be seen a delay earlier.
 
+No dishonest voter may sign two votes for one target epoch across the two views.
+
 From Gloas the head also reads payload nodes and votes, which these premises leave out.
 -/
 
@@ -340,7 +342,7 @@ private theorem ancestor_same
   simp only [Store.isAncestor, Store.block_ok_iff.mpr aboveLeft,
     Store.block_ok_iff.mpr aboveRight, bind, Except.bind, one, two]
 
-/-- The votes that one validator counts for in two stores are the same. -/
+/-- Two stores agree on whether a validator equivocates and, if it does not, on its latest vote. -/
 def Store.SameVote (a b : Store preset fork) (validator : ValidatorIndex) : Prop :=
   a.equivocatingIndices.contains validator = b.equivocatingIndices.contains validator ∧
     (a.equivocatingIndices.contains validator = false →
@@ -613,10 +615,10 @@ theorem Store.getHead_eq_of_shared_finalized
     (finalized : a.finalizedCheckpoint = b.finalizedCheckpoint)
     -- Both stores boost the same block root.
     (boost : a.proposerBoostRoot = b.proposerBoostRoot)
-    -- The justified block lies on the finalized chain.
+    -- An assumption: the justified block lies on the finalized chain.
     (chain : a.getCheckpointBlock a.justifiedCheckpoint.root a.finalizedCheckpoint.epoch =
       .ok a.finalizedCheckpoint.root)
-    -- The justified block sits at or after the first slot of the finalized epoch.
+    -- An assumption: the justified block starts no earlier than the finalized epoch.
     (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first → first ≤ block.slot)
     -- Both stores count the same vote for every voter of the justified checkpoint state.
@@ -853,11 +855,11 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     (finalized : a.finalizedCheckpoint = b.finalizedCheckpoint)
     -- Both stores boost the same block root.
     (boost : a.proposerBoostRoot = b.proposerBoostRoot)
-    -- The justified block lies on the finalized chain.
+    -- An assumption: the justified block lies on the finalized chain.
     (chain : a.getCheckpointBlock a.justifiedCheckpoint.root
       a.finalizedCheckpoint.epoch =
         .ok a.finalizedCheckpoint.root)
-    -- The justified block sits at or after the first slot of the finalized epoch.
+    -- An assumption: the justified block starts no earlier than the finalized epoch.
     (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
       first ≤ block.slot)
@@ -865,7 +867,9 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     (slashed : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
       ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 =
         b.equivocatingIndices.contains voter.1)
-    -- Each other voter has one vote in both stores, or each took it from one seen by event `m`.
+    -- Each other voter has one vote in both stores, or each took it from one seen by `m`.
+    --
+    -- The other store accepts that vote.
     (votes : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
       ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 = false →
       a.latestMessages[voter.1]? = b.latestMessages[voter.1]? ∨
@@ -876,7 +880,7 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
             y.onAttestation config checks attestation false = .ok after ∧
             ReadsAttestation config checks y attestation indexed ∧
             voter.1 ∈ indexed.attestingIndices.data.toList)
-    -- No non-honest non-equivocator signs two different votes for one target epoch across views.
+    -- An assumption: no unslashed dishonest voter signs two votes for one target epoch.
     (single : ∀ i ∉ J, a.equivocatingIndices.contains i = false →
       ∀ one ∈ wn.view v, ∀ two ∈ wk.view u, ∀ first second : AttestationData,
         (i, first) ∈ statements config checks anchorState anchorBlock one →

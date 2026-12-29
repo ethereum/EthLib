@@ -8853,6 +8853,7 @@ Each other voter has one latest vote at both nodes, or each node took its vote f
 No dishonest voter may sign two votes for one target epoch across the two views.
 The justified block must be on the finalized chain and not before the first slot of the finalized epoch, which fails when both checkpoints name a block from before that slot.
 `Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
+It takes the same two premises on the justified block, and latest votes that name held blocks; no theorem yet derives the latter from reachability.
 From Gloas the head also reads payload nodes and payload votes, which these premises do not cover.
 
 ### Balance-weighted draws

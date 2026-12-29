@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, before Gloas, two quiet up-to-date honest nodes choose one fork-choice head one delay past `GST`, or collide ([#7634](https://github.com/ethereum/EthLib/pull/7634)).
-  `Execution.getHead_eq_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) assumes `BlocksAdmitted`, equal clock, checkpoints and proposer boost, and counted votes that match or were seen a delay earlier.
+  `Execution.getHead_eq_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) assumes `BlocksAdmitted`, equal clock, checkpoints and proposer boost, a justified block on the finalized chain from the finalized epoch start, counted votes that match or were seen a delay earlier, and no unslashed dishonest voter that signs two votes for one target epoch.
   `Store.getHead_eq_of_shared_finalized` and `Store.SameVote` (new, same file) give the store-level head equality from shared blocks above finality.
   `Store.Reachable.proposerBoostRoot_held` (now public, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) and `flatMapM_congr` (new, `Base/Proofs/MapM.lean`) serve the proof.
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).

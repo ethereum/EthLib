@@ -1025,7 +1025,8 @@ theorem flatMapM_ok_of_mem {α β ε : Type} {f : α → Except ε (List β)} :
     · exact flatMapM_ok_of_mem restOk y mem
 
 /-- Two functions that agree on every element of a list give one monadic flat map over it. -/
-theorem flatMapM_congr {α β ε : Type} {f g : α → Except ε (List β)} :
+theorem flatMapM_congr {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type}
+    {f g : α → m (List β)} :
     ∀ {xs : List α}, (∀ x ∈ xs, f x = g x) → xs.flatMapM f = xs.flatMapM g
   | [], _ => rfl
   | x :: rest, agree => by
