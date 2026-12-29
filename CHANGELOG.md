@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a key-only forger wins the unforgeability game of P-256 ECDSA on raw 32-byte digests with probability close to 1 ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
+  So with `H` the identity, the bound of the game for one query to `Π` and none for signatures is near 1 or more.
+  `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) asks `Π` once (`digestForger_perm_bound`) and asks for no signature (`digestForger_sign_bound`).
+  `forgeAdvantage_digestForger` (new, same file) gives its exact advantage with `H` the identity, `(n - 2) / n · (2^256 - 2) / 2^256` with `n` the group order of SEC 2 v2 §2.4.2, for any fuel.
+
 - In Lean, from Glamsterdam, the opcode trace shows how state gas moves the gas between two entries ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
   `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes two consecutive entries at one depth, the first with no error and no call or creation.
   The gas falls by the cost of the first plus the change of the state gas taken from the gas left.

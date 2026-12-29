@@ -149,4 +149,234 @@ theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256
   forgeAdvantage_curveScheme_le laws (by decide) id (ecdsaScheme_normalizeSign H) _ (by decide)
     toPoint_surjective hImage fuel adversary hPerm hSign
 
+/-! ## A forger on raw digests
+
+With `H` the identity on 32-byte digests, forging needs no signature.
+
+So for that `H`, the bound above with one query to `Π` and none for signatures is near 1 or more.
+-/
+
+/-- The key-only forger on raw digests: it reads `t` from `Π` at `g + X` and signs it by `(t, t)`.
+
+Its message is `t` as a 32-byte big-endian digest. -/
+noncomputable def digestForger :
+    Adversary (ZMod Fn.modulus) curve.Point Bits256 (Vector UInt8 32) where
+  main X := do
+    -- Query the forward permutation once at the encoding of `g + X`.
+    let a ← query (spec := Spec (ZMod Fn.modulus) Bits256 (Vector UInt8 32))
+      (.inr (.inl ((ecdsaScheme id).encode ((ecdsaScheme id).g + X))))
+    -- Read `t` modulo the group order and output the digest of `t` with signature `(t, t)`.
+    --
+    -- Then `U = t g + t X` and `U / t = g + X`, whose conversion is `t`.
+    pure (Base.ByteOrder.toBE 32 ((a.val : ZMod Fn.modulus)).val,
+      (a.val : ZMod Fn.modulus), (a.val : ZMod Fn.modulus))
+
+/-- The scalar read from the permutation answer at `g + x • g`. -/
+private noncomputable def digestForgerScalar (π : Equiv.Perm Bits256) (x : ZMod Fn.modulus) :
+    ZMod Fn.modulus :=
+  ((π ((ecdsaScheme id).encode ((ecdsaScheme id).g + x • (ecdsaScheme id).g))).val :
+    ZMod Fn.modulus)
+
+/-- Hashing the 32-byte big-endian encoding of a scalar returns that scalar. -/
+private theorem hash_toBE_digest (t : ZMod Fn.modulus) :
+    (ecdsaScheme id).hash (Base.ByteOrder.toBE 32 t.val) = t := by
+  have hlt : t.val < 256 ^ 32 := (ZMod.val_lt t).trans (by decide)
+  show ((Base.ByteOrder.ofBE (Base.ByteOrder.toBE 32 t.val).toList : Nat) : ZMod Fn.modulus) = t
+  rw [Base.ByteOrder.ofBE_toBE_of_lt hlt]
+  exact (ZMod.natCast_val t).trans (ZMod.cast_id Fn.modulus t)
+
+/-- On every public key, the key-only digest forger makes at most one permutation query. -/
+theorem digestForger_perm_bound
+    -- Take any public key point on P-256.
+    (X : curve.Point) :
+    -- The forger makes at most one permutation query.
+    IsQueryBoundP (digestForger.main X) (isPermQuery · = true) 1 :=
+  (isQueryBoundP_query_bind_iff _ _ _ _).2
+    ⟨by simp [isPermQuery], fun _ => isQueryBoundP_pure _ _ _⟩
+
+/-- On every public key, the key-only digest forger makes no signing query. -/
+theorem digestForger_sign_bound
+    -- Take any public key point on P-256.
+    (X : curve.Point) :
+    -- The forger makes zero signing queries.
+    IsQueryBoundP (digestForger.main X) (isSignQuery · = true) 0 :=
+  (isQueryBoundP_query_bind_iff _ _ _ _).2
+    ⟨by simp [isSignQuery], fun _ => isQueryBoundP_pure _ _ _⟩
+
+/-- Running the digest forger returns the digest of `t` with signature `(t, t)` and empty cache. -/
+private theorem digestForger_run (fuel : Nat) (π : Equiv.Perm Bits256) (x : ZMod Fn.modulus) :
+    (simulateQ (impl (ecdsaScheme id) fuel π x)
+      (digestForger.main (x • (ecdsaScheme id).g))).run [] =
+      pure ((Base.ByteOrder.toBE 32 (digestForgerScalar π x).val,
+        digestForgerScalar π x, digestForgerScalar π x), []) := by
+  simp only [impl, add_apply_inl, HasQuery.instOfMonadLift_query, digestForger, add_apply_inr,
+    Nat.reducePow, ZMod.val_natCast, bind_pure_comp, simulateQ_map, simulateQ_query,
+    OracleQuery.input_query, OracleQuery.cont_query, map_pure, id_eq, StateT.run_pure,
+    digestForgerScalar]
+
+/-- The digest forger wins exactly when the key avoids `0` and `-1` and `t` is nonzero. -/
+private theorem digestForger_win_iff (π : Equiv.Perm Bits256) (x : ZMod Fn.modulus) :
+    (!signed ([] : Cache (ZMod Fn.modulus) (Vector UInt8 32))
+        (Base.ByteOrder.toBE 32 (digestForgerScalar π x).val) &&
+      Secp256k1.Security.verify (ecdsaScheme id) π (x • (ecdsaScheme id).g)
+        (Base.ByteOrder.toBE 32 (digestForgerScalar π x).val)
+        (digestForgerScalar π x) (digestForgerScalar π x)) = true ↔
+      (x ≠ 0 ∧ x ≠ -1) ∧ digestForgerScalar π x ≠ 0 := by
+  have hg := ecdsaScheme_g_ne_zero id
+  -- With `H(m) = t`, the point `U` of verification is `t (1 + x) g`.
+  have hU : (ecdsaScheme id).hash (Base.ByteOrder.toBE 32 (digestForgerScalar π x).val) •
+      (ecdsaScheme id).g + digestForgerScalar π x • (x • (ecdsaScheme id).g) =
+      (digestForgerScalar π x * (1 + x)) • (ecdsaScheme id).g := by
+    rw [hash_toBE_digest, smul_smul, ← add_smul, mul_add, mul_one]
+  have hconv : ∀ c : ZMod Fn.modulus, c ≠ 0 → conversion (ecdsaScheme id) π
+      (c⁻¹ • (c * (1 + x)) • (ecdsaScheme id).g) = digestForgerScalar π x := by
+    intro c hc
+    rw [smul_smul, ← mul_assoc, inv_mul_cancel₀ hc, one_mul, add_smul, one_smul]
+    rfl
+  have hx1 : 1 + x ≠ 0 ↔ x ≠ -1 := by
+    rw [Ne, Ne, add_comm, add_eq_zero_iff_eq_neg]
+  simp only [signed, List.lookup_nil, Bool.not_false, Bool.true_and, Secp256k1.Security.verify,
+    hU, decide_eq_true_eq, smul_ne_zero_iff, ne_eq, hg, not_false_eq_true, and_true,
+    mul_ne_zero_iff]
+  rw [← ne_eq (1 + x), hx1]
+  exact ⟨fun h => ⟨⟨h.1, h.2.2.2.1.2⟩, h.2.1⟩,
+    fun h => ⟨h.1.1, h.2, h.2, ⟨h.2, h.1.2⟩, hconv _ h.2⟩⟩
+
+-- The linter of constructor names exceeds its recursion depth on the `2^256` terms below.
+set_option linter.constructorNameAsVariable false in
+/-- A uniform permutation maps a fixed input to a nonzero scalar with chance `(2^256 - 2) / 2^256`.
+
+The answer is uniform on `2^256` values, and only `0` and `n` reduce to `0`, since `2^256 < 2 n`. -/
+private theorem prEvent_perm_apply_reduce_ne_zero (input : Bits256) :
+    Pr{let π ← $ᵗ (Equiv.Perm Bits256)}[((π input).val : ZMod Fn.modulus) ≠ 0] =
+      (((2 ^ 256 - 2 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞)) := by
+  classical
+  set N : Nat := 2 ^ 256 with hN
+  set b0 : Bits256 := ⟨0, by norm_num⟩ with hb0
+  set bn : Bits256 := ⟨Fn.modulus, by decide⟩ with hbn
+  set K : Nat := (Finset.univ.filter (fun π : Equiv.Perm Bits256 => π input = b0)).card with hK
+  have fiber_eq : ∀ b : Bits256,
+      (Finset.univ.filter (fun π : Equiv.Perm Bits256 => π input = b)).card = K := by
+    intro b
+    apply Finset.card_bij (fun π _ => π.trans (Equiv.swap b b0))
+    · intro π hπ
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hπ ⊢
+      simp only [Equiv.trans_apply]
+      rw [hπ]
+      exact Equiv.swap_apply_left b b0
+    · intro π₁ _ π₂ _ h
+      ext y
+      have hy := Equiv.congr_fun h y
+      simp only [Equiv.trans_apply] at hy
+      exact congrArg Fin.val ((Equiv.swap b b0).injective hy)
+    · intro π hπ
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hπ
+      refine ⟨π.trans (Equiv.swap b0 b), ?_, ?_⟩
+      · simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+        show (Equiv.swap b0 b) (π input) = b
+        rw [hπ]
+        exact Equiv.swap_apply_left b0 b
+      · ext y
+        simp only [Equiv.trans_apply]
+        rw [Equiv.swap_comm b0 b]
+        exact congrArg Fin.val (Equiv.swap_apply_self b b0 (π y))
+  have hcard : Fintype.card (Equiv.Perm Bits256) = N * K := by
+    have h := Finset.card_eq_sum_card_fiberwise
+      (s := (Finset.univ : Finset (Equiv.Perm Bits256)))
+      (t := (Finset.univ : Finset Bits256)) (f := fun π => π input) (by simp)
+    rw [Finset.card_univ] at h
+    rw [h]
+    simp_rw [fiber_eq]
+    rw [Finset.sum_const, Finset.card_univ]
+    simp [hN]
+  have hnot : (Finset.univ.filter
+        (fun π : Equiv.Perm Bits256 => ¬ ((π input).val : ZMod Fn.modulus) ≠ 0)).card =
+      2 * K := by
+    have hset : Finset.univ.filter
+          (fun π : Equiv.Perm Bits256 => ¬ ((π input).val : ZMod Fn.modulus) ≠ 0) =
+        Finset.univ.filter (fun π : Equiv.Perm Bits256 => π input = b0) ∪
+          Finset.univ.filter (fun π : Equiv.Perm Bits256 => π input = bn) := by
+      ext π
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union, not_not]
+      constructor
+      · intro h
+        have hdvd : Fn.modulus ∣ (π input).val :=
+          (ZMod.natCast_eq_zero_iff (π input).val Fn.modulus).mp h
+        obtain ⟨k, hk⟩ := hdvd
+        -- Below `2^256 < 2 n`, the multiples of `n` are `0` and `n`.
+        have hk2 : k < 2 := Nat.lt_of_mul_lt_mul_left (a := Fn.modulus)
+          (hk ▸ (π input).isLt.trans (by decide))
+        rcases k with _ | _ | k
+        · exact Or.inl (Fin.ext (by simp [hk, hb0]))
+        · exact Or.inr (Fin.ext (by simp [hk, hbn]))
+        · omega
+      · rintro (h | h)
+        · rw [h]; simp [hb0]
+        · rw [h]; simp [hbn]
+    rw [hset, Finset.card_union_of_disjoint]
+    · rw [fiber_eq bn, ← hK]
+      exact (two_mul K).symm
+    · rw [Finset.disjoint_filter]
+      intro π _ h1 h2
+      exact absurd (congrArg Fin.val (h1.symm.trans h2)) (by decide)
+  have hfilter : (Finset.univ.filter
+        (fun π : Equiv.Perm Bits256 => ((π input).val : ZMod Fn.modulus) ≠ 0)).card =
+      (N - 2) * K := by
+    have h := Finset.card_filter_add_card_filter_not
+      (s := (Finset.univ : Finset (Equiv.Perm Bits256)))
+      (p := fun π : Equiv.Perm Bits256 => ((π input).val : ZMod Fn.modulus) ≠ 0)
+    rw [Finset.card_univ, hcard, hnot] at h
+    have hsub : (N - 2) * K = N * K - 2 * K := Nat.sub_mul N 2 K
+    omega
+  rw [SampleableType.prEvent_uniformSample, hfilter, hcard]
+  have hKpos : 0 < K := by
+    rw [hK, Finset.card_pos]
+    exact ⟨Equiv.swap input b0, by simp [hb0]⟩
+  have hK0' : (K : ℝ≥0∞) ≠ 0 := by exact_mod_cast hKpos.ne'
+  have hKtop : (K : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top K
+  rw [Nat.cast_mul, Nat.cast_mul]
+  rw [ENNReal.mul_div_mul_right _ _ hK0' hKtop]
+
+/-- A uniform key scalar avoids `0` and `-1` with probability `(n - 2) / n`. -/
+private theorem prEvent_key_ne_zero_and_neg_one :
+    Pr{let x ← $ᵗ (ZMod Fn.modulus)}[x ≠ 0 ∧ x ≠ -1] =
+      ((Fn.modulus - 2 : Nat) : ℝ≥0∞) / Fn.modulus := by
+  classical
+  rw [SampleableType.prEvent_uniformSample]
+  have h01 : (0 : ZMod Fn.modulus) ≠ -1 := by decide
+  have hfilter : (Finset.univ.filter
+        (fun x : ZMod Fn.modulus => x ≠ 0 ∧ x ≠ -1)).card = Fn.modulus - 2 := by
+    have hset : Finset.univ.filter (fun x : ZMod Fn.modulus => x ≠ 0 ∧ x ≠ -1) =
+        Finset.univ \ {0, -1} := by
+      ext x
+      simp
+    rw [hset, Finset.card_sdiff, Finset.card_univ, ZMod.card Fn.modulus,
+      Finset.inter_univ, Finset.card_pair h01]
+  rw [hfilter, ZMod.card Fn.modulus]
+
+/-- **The key-only forger on raw digests wins with advantage `(n - 2) / n · (2^256 - 2) / 2^256`.**
+
+It wins when the key `x` is neither `0` nor `-1`, and `t` is nonzero. -/
+theorem forgeAdvantage_digestForger
+    -- Take any bound on the nonces tried by a signing query: the forger asks for no signature.
+    (fuel : Nat) :
+    -- The key avoids `0` and `-1` with chance `(n - 2) / n`, for `n` of SEC 2 v2 §2.4.2.
+    --
+    -- The key `0` is possible only because the game draws the key from all scalars.
+    forgeAdvantage (ecdsaScheme id) fuel digestForger =
+      (((Fn.modulus - 2 : Nat) : ℝ≥0∞) / Fn.modulus) *
+        -- `t` is nonzero with chance `(2^256 - 2) / 2^256`, for `Π` on integers below `2^256`.
+        ((((2 ^ 256 - 2 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞))) := by
+  have hexp : forgeAdvantage (ecdsaScheme id) fuel digestForger =
+      Pr{let π ← $ᵗ (Equiv.Perm Bits256); let x ← $ᵗ (ZMod Fn.modulus)}[
+        (x ≠ 0 ∧ x ≠ -1) ∧ digestForgerScalar π x ≠ 0] := by
+    unfold forgeAdvantage experiment
+    simp only [digestForger_run, pure_bind, prEvent_norm]
+    simp only [digestForger_win_iff]
+  -- Draw the key first: for each key, the answer of `Π` is nonzero with the same chance.
+  rw [hexp, prEvent_bind_bind_swap_of_countable_left,
+    prEvent_bind_and_eq_mul_of_support ($ᵗ (ZMod Fn.modulus)) (fun _ => $ᵗ (Equiv.Perm Bits256))
+      (fun x => x ≠ 0 ∧ x ≠ -1) (fun x π => digestForgerScalar π x ≠ 0)
+      (fun _ _ => prEvent_perm_apply_reduce_ne_zero _), prEvent_key_ne_zero_and_neg_one]
+
 end EthLib.Cryptography.Secp256r1.Security
