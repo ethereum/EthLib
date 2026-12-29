@@ -509,10 +509,10 @@ theorem processEpoch_exists_ok_of_run
             (Nat.mul_le_mul (ptcSize_toNat_le_max preset fork) loadLe) loadRoom.2.1,
           Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.succ_le_succ loadLe)
             (Nat.succ_le_succ toNat_maxCommitteesPerSlot_le))) loadRoom.2.2⟩)
-        (fun _ => draws.keys altair) (fun _ => draws.sync altair) draws.proposers draws.ptc
-        draws.aggregation
+        (draws.keys altair) (draws.sync altair) draws.proposers draws.ptc draws.aggregation
     · -- Before Electra, the cap of the draw is the cap of every validator.
       have before : fork < .pectra := Nat.lt_of_not_le electra
+      have early : fork < .pq := Nat.lt_trans before (by decide)
       have drawCapped := shaped.le_drawCap_of_lt_electra before
       have product := holds.product conditions shaped before le
       have loadRoom := conditions.loadRoom
@@ -523,10 +523,11 @@ theorem processEpoch_exists_ok_of_run
         drawCapped summedLe tripled funded (holds.scores altair) scoreRoom invariant.ordered
         invariant.settled (ceiling := start.ceilingAt preset budget elapsed) first holds.exits
         (by omega) slashedFits slashedProduct halfway product (fun _ => by omega)
-        (fun capella => by have := holds.summaries capella; omega) (draws.keys altair)
+        (fun capella => by have := holds.summaries capella; omega)
+        (draws.keys altair early)
         (fun _ => sizeLe.trans load.2.2)
         (fun _ => Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ sizeLe) loadRoom.1)
-        (draws.sync altair)
+        (draws.sync altair early)
   · have before : fork < .altair := Nat.lt_of_not_le altair
     have product := holds.product conditions shaped (Nat.lt_trans before (by decide)) le
     exact processEpoch_total_of_lt_altair (epochBound := preset.epochLimitBeforeAltair)
