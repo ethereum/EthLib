@@ -15,6 +15,7 @@ Not yet released.
   No dishonest voter that the first store does not count as an equivocator signs two votes for one target epoch.
   `Store.getHead_eq_of_shared_finalized` and `Store.SameVote` (new, same file) give the store-level head equality from shared blocks above finality.
   `Store.Reachable.proposerBoostRoot_held` (now public, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) and `flatMapM_congr` (new, `Base/Proofs/MapM.lean`) serve the proof.
+
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).
   `Execution.mem_equivocatingIndices_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves it stays known at every later event.
   The assumptions are on the slashing that first named the validator at the sender.
