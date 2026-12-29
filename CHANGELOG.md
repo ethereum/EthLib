@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, invalid payload removals after the handlers keep the head computable before Gloas while the justified block stays ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
+  `Store.ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) takes a store that the handlers build, with conditions on the configuration.
+  Any list of removals on that store, of blocks at its fork that each have a root, succeeds and leaves the justified checkpoint unchanged.
+  When the store holds the justified state with active stake at most `2 * 10^17` Gwei, `getHead` then succeeds exactly when the justified block is still in the store.
+  No block, tick or attestation runs after a removal.
+  `Store.firstInvalidBlock_exists` (new, same file) shows that the walk for the first invalid block returns.
+  `Store.getHead_exists_of_held`, `Store.getFilteredNodeTree_exists_of_bounds`, `Store.ForwardReachable.orphans_le_finalizedStart` and `Store.ForwardReachable.votes_held` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) derive the head and the viable nodes from facts that removals keep, and show those facts on a store that the handlers build.
+  `Store.ForwardReachable.getFilteredNodeTree_exists` and `Store.ForwardReachable.getVotingSource_le` move there from `Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean` and become public; the first needs only room for two epochs, and the second holds at every fork.
+  `Store.ReachableAt.boostHeld` becomes public.
+
 - In Lean on the PQ branch, votes and attester slashings never turn EIP-7732 proposer boost off, barring an overflow ([#7623](https://github.com/ethereum/EthLib/pull/7623)).
   `Store.ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings` (new, `Consensus/Proofs/ForkChoice/ProposerBoostRestore.lean`) covers forks from Gloas with no upgrade by the parent's epoch, for a boosted block whose parent is from the previous slot.
   Within one slot, any sequence of accepted attestations and attester slashings never removes a validator from the stake credited to the parent.
