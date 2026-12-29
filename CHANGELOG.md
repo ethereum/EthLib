@@ -20,6 +20,7 @@ Not yet released.
   `VoteAt.latest_after_receipt` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) traces a replaced vote to a later duty signed before the read.
   `Execution.exists_maySign_of_latestMessages` (new, `Consensus/Proofs/ForkChoice/HonestVotes.lean`) and `Store.isAncestor_full_getHead_of_backers` (new, `Consensus/Proofs/ForkChoice/PayloadReveal.lean`) support it.
   No existing public statement changes.
+
 - In Lean, callers can count blocks on full parents to prove that a Gloas run records a withdrawal for an exited builder ([#7545](https://github.com/ethereum/EthLib/pull/7545)).
   On the mainnet preset, `Run.builderSwept_of_fullParentCount_mainnet` (new, `Consensus/Proofs/Transition/BuilderSweepRound.lean`) gives the guarantee of `Run.builderSwept_of_round` ([#7484](https://github.com/ethereum/EthLib/pull/7484)) when `6 * F >= N + Q + 32 * E`.
   Here `F` counts blocks on full parents and `E` counts epoch boundaries crossed.
