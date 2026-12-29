@@ -128,7 +128,9 @@ theorem header_binding (objects : List (HashObject preset)) (a b : BeaconBlockHe
     · simpa [HashObject.messages, valueMessages_of_valueTree leftOk] using leftMem
     · simpa [HashObject.messages, valueMessages_of_valueTree rightOk] using rightMem
 
-private theorem step_slots {before after : ForkedBeaconState preset}
+/-- A step never lowers the slot, and the header it adds is at the slot of the state before it. -/
+theorem _root_.EthLib.Consensus.Step.slot_le_and_header_slot_eq
+    {before after : ForkedBeaconState preset}
     (step : Step config checks before after) :
     before.state.slot.toNat ≤ after.state.slot.toNat ∧
       ∀ header ∈ step.headers, header.slot = before.state.slot := by
@@ -168,7 +170,7 @@ private theorem path_append_stable {g a b : ForkedBeaconState preset}
         (fun h => h.slot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) = [] := by
       apply List.filter_eq_nil_iff.mpr
       intro h member
-      have same := (step_slots step).2 h member
+      have same := (Step.slot_le_and_header_slot_eq step).2 h member
       have bound := tail.slot_le
       simp only [same, decide_eq_true_eq]
       omega
@@ -322,7 +324,8 @@ private theorem run_header_state {g a : ForkedBeaconState preset}
         exact HeaderChain.block ready parent later
           (by simp [Run.hashObjects, Step.hashObjects, selected])
 
-private theorem run_headers_le {g a : ForkedBeaconState preset}
+/-- Each header of a run is at or below the slot of its last state. -/
+theorem _root_.EthLib.Consensus.Run.header_slot_le {g a : ForkedBeaconState preset}
     (run : Run config checks g a) :
     ∀ header ∈ run.headers, header.slot.toNat ≤ a.state.slot.toNat := by
   induction run with
@@ -330,9 +333,9 @@ private theorem run_headers_le {g a : ForkedBeaconState preset}
   | snoc pre step ih =>
     intro header member
     rcases List.mem_append.mp member with member | member
-    · exact (ih header member).trans (step_slots step).1
-    · rw [(step_slots step).2 header member]
-      exact (step_slots step).1
+    · exact (ih header member).trans (Step.slot_le_and_header_slot_eq step).1
+    · rw [(Step.slot_le_and_header_slot_eq step).2 header member]
+      exact (Step.slot_le_and_header_slot_eq step).1
 
 private theorem run_root_chain {g a : ForkedBeaconState preset}
     (run : Run config checks g a)
@@ -385,7 +388,7 @@ private theorem run_root_chain {g a : ForkedBeaconState preset}
         · simp [Run.hashObjects, Step.hashObjects, cachedOk, Except.toOption]
         · have filtered : pre.headers.filter
               (fun h => h.slot.toNat ≤ middle.state.slot.toNat) = pre.headers :=
-            List.filter_eq_self.mpr (fun h member => by simpa using run_headers_le pre h member)
+            List.filter_eq_self.mpr (fun h member => by simpa using pre.header_slot_le h member)
           simpa only [Run.headers, Run.hashObjects, Step.headers, List.append_nil, filtered]
             using chain
     | block engine signed due ok =>
@@ -398,7 +401,7 @@ private theorem run_root_chain {g a : ForkedBeaconState preset}
       apply liftEarlier earlier
       apply List.filter_eq_nil_iff.mpr
       intro h member
-      have same := (step_slots (.block engine signed due ok)).2 h member
+      have same := (Step.slot_le_and_header_slot_eq (.block engine signed due ok)).2 h member
       have before := (getBlockRootAtSlot_ok_iff.mp earlier).1
       simp only [same, decide_eq_true_eq]
       omega

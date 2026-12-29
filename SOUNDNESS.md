@@ -11242,6 +11242,16 @@ The condition cannot hold when, at the target epoch, the state that checked the 
 For states of runs from one genesis, `Run.genesisValidatorsRoot` gives the root.
 The fork versions at the target epochs stay hypotheses, as in the single slashing above, which assumes only the version that the slashing state reads.
 
+`accountable_safety_finalized_state` (`DirectSafety/FinalizedState.lean`) takes the hypotheses of `accountable_safety`, without the conflict.
+Then the two runs pass through one state, after the same block headers.
+That state is at the first slot of the finalized epoch of `a`, which is at most that of `b`.
+Every later block of both runs is after that slot.
+Otherwise the bound or `HashEvidence` holds, as in `accountable_safety`, or two states of the runs have one root.
+For those two states, a search over the inputs of the SHA-256 node hash in their roots finds a collision.
+The theorem does not tie the state to the root of the finalized checkpoint; the conflict does not read that root either.
+The proof rests on `Run.last_eq_or_stateCollision_of_headers_eq`.
+Two runs from one state with the same block headers that end at one slot end in one state, or two of their states give such a collision.
+
 `processAttesterSlashing_slashed_or_slashable` (`Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) proves the converse of `processAttesterSlashing_slashed_of_slashable`.
 A validator that an accepted slashing leaves slashed was slashed already, or it is in both attestations.
 In the second case it was slashable at the epoch of the state before the slashing.

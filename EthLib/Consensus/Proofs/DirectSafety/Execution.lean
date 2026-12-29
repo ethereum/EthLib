@@ -53,6 +53,14 @@ def _root_.EthLib.Consensus.Run.headers {first last : ForkedBeaconState preset}
   | .nil => []
   | .snoc pre step => pre.headers ++ step.headers
 
+/-- The headers of two runs in sequence are the headers of each. -/
+theorem _root_.EthLib.Consensus.Run.headers_append {a b c : ForkedBeaconState preset}
+    (pre : Run config checks a b) (tail : Run config checks b c) :
+    (pre.append tail).headers = pre.headers ++ tail.headers := by
+  induction tail with
+  | nil => simp [Run.append, Run.headers]
+  | snoc tail step ih => simp [Run.append, Run.headers, ih]
+
 /-- The headers of the blocks of a run up to the first slot of an epoch. -/
 def _root_.EthLib.Consensus.Run.checkpointPath {first last : ForkedBeaconState preset}
     (run : Run config checks first last) (epoch : Epoch) : List BeaconBlockHeader :=

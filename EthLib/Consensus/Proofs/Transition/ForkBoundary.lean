@@ -404,6 +404,23 @@ theorem advanceSlotsAcross_slot :
     rw [advanceSlotsAcross_slot count rest, reachedSlot]
     omega
 
+/-- One more slot after a run of slots is a run of one slot more. -/
+theorem advanceSlotsAcross_snoc :
+    ∀ {count : Nat} {forked reached next : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok reached →
+        advanceSlotAcross config checks reached = .ok next →
+          advanceSlotsAcross config checks (count + 1) forked = .ok next
+  | 0, forked, reached, next, computed, last => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    simp only [advanceSlotsAcross]
+    exact bind_ok_iff.mpr ⟨next, last, rfl⟩
+  | count + 1, forked, reached, next, computed, last => by
+    rw [advanceSlotsAcross] at computed
+    obtain ⟨first, firstOk, rest⟩ := bind_ok_iff.mp computed
+    rw [advanceSlotsAcross]
+    exact bind_ok_iff.mpr ⟨first, firstOk, advanceSlotsAcross_snoc rest last⟩
+
 /-- The upgrades due at a slot keep the number of validators. -/
 theorem processUpgrades_validators_size {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after) :
