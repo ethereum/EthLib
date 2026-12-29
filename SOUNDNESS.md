@@ -7842,7 +7842,7 @@ No theorem relates either test to the justification of the target in a later sta
 `Consensus/Proofs/ForkChoiceNetworkModel.lean` states the network conditions that `Execution.mem_supportersOf_of_duty_epoch` and `Execution.isAncestor_getHead_of_duty_epoch` add to synchrony.
 `DelayFits` requires a vote sent at its deadline, delayed by the bound, to arrive before the next slot; `Prompt` requires every honest store to be up to date at each slot start from the start of the execution up to the bound, and, at each slot start later than the start of the execution, one millisecond before it.
 `BlocksAdmitted` assumes that a delayed block passing `validateOnBlock` also passes the rest of `onBlock`.
-Success of the receiver's head, cache, proposer-boost, shuffling and pulled-up-checkpoint computations remains unproved, except before Gloas under synchrony (below).
+Success of the receiver's head, cache, proposer-boost, shuffling and pulled-up-checkpoint computations remains unproved, except before Gloas, under synchrony from the start and the premises of `Execution.honestHeadsExist_or_evidence`, up to collision or direct-safety evidence (below).
 
 The network model handles carried attestations and attester slashings as separate moves, each available only once the receiving store holds the enclosing block.
 Their rejection does not undo earlier successful moves.
@@ -7942,7 +7942,7 @@ The theorem keeps these hypotheses:
 `Execution.honestHeadsExist_and_blocksAdmitted_or_evidence` (`Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) derives `BlocksAdmitted` with `GST` zero, before Gloas and under synchrony.
 It proves `HonestHeadsExist` and `BlocksAdmitted` together by strong induction on time, or a collision or direct-safety evidence holds.
 The justified state at a time needs admission only strictly before it (`Execution.justifiedState_or_evidence_of_prior`), and a head gives admission at that time.
-It keeps all the other premises of `Execution.honestHeadsExist_or_evidence`, so it implies that theorem from `first` zero.
+It keeps all the other premises of `Execution.honestHeadsExist_or_evidence`, so it implies that theorem for every `first`.
 The proof covers forks before Gloas only.
 From Gloas the handler also records payload timeliness and processes the payload committee votes of the block.
 There the head computation is proved total by another theorem, with other premises.

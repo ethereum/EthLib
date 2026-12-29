@@ -532,11 +532,7 @@ theorem Execution.honestHeadsExist_and_blocksAdmitted_or_evidence {Δ last : ℕ
   exact ⟨fun w hw k _ inTime upToDate => heads _ inTime w hw k rfl upToDate,
     admitTo last (Nat.le_refl _) fun w hw k inTime => heads _ inTime w hw k rfl⟩
 
-/-- One delay after an honest proposal, an honest receiver keeps the block, or evidence holds.
-
-The receiver's finalized checkpoint must be the proposer's or on the chain that the block extends.
-
-No premise assumes block admission or that the receiver holds its finalized block. -/
+/-- One delay after an honest proposal, an up-to-date honest receiver keeps it, save evidence. -/
 theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)

@@ -305,7 +305,7 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
   rw [same]
   simp [Store.checkpointState, kept, pure, Except.pure]
 
-/-- Given earlier block admission, an honest store has its justified state, or evidence holds. -/
+/-- Given earlier admission, an up-to-date honest store has its justified state, save evidence. -/
 theorem Execution.justifiedState_or_evidence_of_prior {Δ : ℕ}
     -- The bound on the times that the assumptions read.
     {last : ℕ}
