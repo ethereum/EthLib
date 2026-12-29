@@ -11,8 +11,11 @@ Not yet released.
 
 - In Lean, callers can bound how many entries precede a newly released proposer payment in a run within one fork from Gloas on ([#7589](https://github.com/ethereum/EthLib/pull/7589), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Run.builderBacklog` (new, `Consensus/Proofs/Transition/BuilderBacklog.lean`) starts from a bound on the initial queue and counts arrivals and places in order.
+  It bounds the final queue length (`Run.builderPendingWithdrawals_size_le_builderBacklog`, new, same file).
+  `Run.builderBacklog_le_iff` (new, same file) says when it stays below a bound, from the arrivals and places of the run and of each suffix.
   `Run.builderBacklog_le_of_epochs` (new, same file) needs only counts of epoch boundaries and blocks on full parents over the run and each suffix.
-  Given enough such blocks, `Run.chargedWithdrawal_of_release` (new, same file) locates the block, the offset and the withdrawal index of the charge from the entry's position in the release batch.
+  Given enough such blocks, `Run.chargedWithdrawal_of_release` (new, same file) locates the block, the offset and the withdrawal index of the charge.
+  It reads them from the queue length before the release and the entry's position in the release batch.
   The release block itself counts if it builds on a full parent.
   `Run.fullParentCount_append` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) adds the counts of two runs in sequence.
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).

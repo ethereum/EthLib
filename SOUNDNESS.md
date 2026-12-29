@@ -16006,7 +16006,7 @@ Write `c` for `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, the places of a block on a full
 Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).
 At each step, `Run.builderBacklog` (`Consensus/Proofs/Transition/BuilderBacklog.lean`) adds the number of entries that the step appends.
 For a block on a full parent it then subtracts `c`, stopping at zero.
-The result bounds the queue length after the run (`Run.builderPendingWithdrawals_size_le`, same file), and equals it when `B` is the exact length at the start.
+The result bounds the queue length after the run (`Run.builderPendingWithdrawals_size_le_builderBacklog`, same file).
 
 Unused places cannot serve later arrivals.
 Count the arrivals `A` and the blocks on full parents `F` in the run, then count them again in each suffix.
@@ -16018,7 +16018,7 @@ Apply the bound to the run before the release step.
 Let `j` be the entry's position in the batch that the step appends, counting from zero.
 The position `i` before withdrawals is the queue length before the step plus `j`, at most `H + j`.
 So `1 + (H + j) / c` blocks on full parents suffice, with division rounded down and the release step itself counted if it builds on a full parent.
-Given enough such blocks, `Run.chargedWithdrawal_of_release` (same file) locates the charge at offset `i % c` in the next one after `i / c` such blocks, and gives its withdrawal index.
+Given more than `i` places in such blocks from the release step on, `Run.chargedWithdrawal_of_release` (same file) locates the charge at offset `i % c` in the next one after `i / c` such blocks, and gives its withdrawal index.
 On mainnet, `c` is 15 and `SLOTS_PER_EPOCH` is 32.
 They come from the [Gloas builder withdrawals](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-get_builder_withdrawals) with [16 withdrawals per payload](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/capella/beacon-chain.md#execution), and from the [epoch release of payments](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-process_builder_pending_payments) with [32 slots per epoch](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#time-parameters).
 For example, if an epoch boundary adds 32 entries to an empty queue on mainnet, the last one has position 31.

@@ -96,7 +96,7 @@ variable {fork : Fork} {gloas : .glamsterdam ≤ fork}
   {first before after last : BeaconState preset fork}
 
 /-- A bound on the opening queue gives a bound on the final queue within one fork. -/
-theorem Run.builderPendingWithdrawals_size_le
+theorem Run.builderPendingWithdrawals_size_le_builderBacklog
     (run : Run config checks { fork, state := first } { fork, state := last })
     {initial : Nat} (start : (first.builderPendingWithdrawals gloas).data.size ≤ initial) :
     (last.builderPendingWithdrawals gloas).data.size ≤ run.builderBacklog initial := by
@@ -182,11 +182,7 @@ theorem Run.builderBacklog_le_of_epochs
 
 Each block on a full parent has `MAX_WITHDRAWALS_PER_PAYLOAD - 1` places. -/
 theorem Run.chargedWithdrawal_of_release
-    -- The run up to the release stays in one fork from Gloas on.
-    (history : Run config checks { fork, state := first } { fork, state := before })
-    -- The initial queue has at most this many entries, zero at the upgrade to Gloas.
-    {initial : Nat} (start : (first.builderPendingWithdrawals gloas).data.size ≤ initial)
-    -- One step releases payments.
+    -- One step within one fork from Gloas on releases payments.
     (release : Step config checks { fork, state := before } { fork, state := after })
     -- The rest of the run stays in the same fork.
     (later : Run config checks { fork, state := after } { fork, state := last })
@@ -194,11 +190,12 @@ theorem Run.chargedWithdrawal_of_release
     {j : Nat} {pending : BuilderPendingWithdrawal}
     -- This step appends that entry.
     (entry : release.queuedBuilderWithdrawals[j]? = some pending)
-    -- Enough blocks build on full parents, counting the release step itself if it does.
-    (enough : history.builderBacklog initial + j <
+    -- The entries already queued and the earlier entries of the batch precede the payment.
+    (enough : (before.builderPendingWithdrawals gloas).data.size + j <
+      -- Enough blocks build on full parents, counting the release step itself if it does.
       (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) *
         (release.onFullParent.toNat + later.fullParentCount)) :
-    -- The entries already queued and the earlier entries of the batch precede the payment.
+    -- The zero-based position of the payment before the release step charges any withdrawal.
     let i := (before.builderPendingWithdrawals gloas).data.size + j
     -- Split the run starting at the release step at the block that charges the payment.
     ∃ (a b : BeaconState preset fork)
@@ -242,9 +239,7 @@ theorem Run.chargedWithdrawal_of_release
       List.getElem?_append_left inside, offset, List.length_append] at indices
     rw [List.getElem?_range' (by omega), Option.map_some, Nat.one_mul, ← Nat.add_assoc] at indices
     exact Option.some.inj indices
-  have bound : i ≤ history.builderBacklog initial + j :=
-    Nat.add_le_add_right (history.builderPendingWithdrawals_size_le start) _
-  have reached := Nat.lt_of_le_of_lt bound enough
+  have reached : i < capacity * (release.onFullParent.toNat + later.fullParentCount) := enough
   -- Read the entry before the release step drops any withdrawals.
   have queued : ((before.builderPendingWithdrawals gloas).data.toList ++
       release.queuedBuilderWithdrawals)[i]? = some pending := by
