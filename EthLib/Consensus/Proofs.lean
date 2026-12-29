@@ -469,6 +469,7 @@ public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.SlashedFlags
 public import EthLib.Consensus.Proofs.Transition.SlashedNames
 public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
+public import EthLib.Consensus.Proofs.Transition.SlashedProposers
 public import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 public import EthLib.Consensus.Proofs.Transition.Slot
 public import EthLib.Consensus.Proofs.Transition.SpentSlashing

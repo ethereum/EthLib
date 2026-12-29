@@ -165,7 +165,7 @@ theorem ProposerLookaheadShifted.trans {first second third : ForkedBeaconState p
       one.2 early (Nat.le_trans early forks) slot (by have := two.1; omega) high]⟩
 
 /-- One slot keeps the proposer of each slot that both lookaheads cover. -/
-private theorem proposerLookaheadShifted_advanceSlot
+theorem proposerLookaheadShifted_advanceSlot
     (computed : advanceSlot config checks state = .ok after) :
     ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩ := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
@@ -198,6 +198,58 @@ private theorem proposerLookaheadShifted_advanceSlot
     rw [Nat.succ_div_of_mod_ne_zero mod]
     exact ⟨Nat.le_refl _, fun _ _ _ _ _ => by simp only [same]⟩
 
+/-- From Fulu, each entry that one slot adds past the old lookahead comes from a fresh draw.
+
+That draw is on the new state, for the last epoch that the new lookahead covers. -/
+theorem proposerLookahead_advanceSlot_drawn
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The slot step takes `state` to `after`.
+    (computed : advanceSlot config checks state = .ok after)
+    -- The old lookahead does not cover the slot.
+    {slot : Nat} {proposer : ValidatorIndex} (beyond : currentEpochStart state +
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ slot)
+    -- The new lookahead names `proposer` for the slot.
+    (found : (after.proposerLookahead fulu)[slot - currentEpochStart after]? = some proposer) :
+    -- The epoch `epoch` is the last that the new lookahead covers.
+    ∃ epoch proposers, epoch.toNat =
+        (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∧
+      -- The draw of its proposers on `after` contains `proposer`.
+      getBeaconProposerIndices after epoch = .ok proposers ∧ proposer ∈ proposers.toList := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  obtain ⟨writes, cachedEq⟩ := processSlot_ok run.cachedOk
+  have epochedOk := run.epochedOk
+  rw [cachedEq] at epochedOk
+  have inside := (Vector.getElem?_eq_some_iff.mp found).1
+  -- Caching the slot keeps the slot.
+  have cachedSlot : (writes.apply state).slot = state.slot := rfl
+  obtain ⟨boundary, epoch⟩ | ⟨inner, same⟩ := processEpochIfLastSlot_cases epochedOk
+  · -- The first slot of the new epoch is one epoch past the old origin.
+    have moved : currentEpochStart run.result =
+        currentEpochStart state + preset.SLOTS_PER_EPOCH.toNat := by
+      simp only [currentEpochStart, getCurrentEpoch_toNat]
+      rw [nextSlot_epoch_of_boundary run.next_toNat boundary, Nat.add_mul, Nat.one_mul]
+    rw [moved] at found inside
+    -- The slot falls in the last epoch of the new lookahead, which the epoch step draws.
+    obtain ⟨_, last, counted, drawn, row⟩ := processEpoch_proposerLookahead_last fulu epoch
+    let start := preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat
+    let k := slot - (currentEpochStart state + preset.SLOTS_PER_EPOCH.toNat)
+    simp only [Nat.add_mul, Nat.one_mul] at inside beyond
+    have pos := row (k - start) (by unfold k start; omega)
+    rw [show start + (k - start) = k by unfold k start; omega] at pos
+    refine ⟨_, last, ?_, drawn, ?_⟩
+    · rw [counted, getCurrentEpoch_toNat, getCurrentEpoch_toNat, cachedSlot,
+        nextSlot_epoch_of_boundary run.next_toNat boundary]
+      omega
+    rw [Option.some.inj (found.symm.trans pos)]
+    simp
+  · -- Within an epoch the lookahead and its origin stay, so the slot was already covered.
+    have unmoved : currentEpochStart run.result = currentEpochStart state := by
+      simp only [currentEpochStart, getCurrentEpoch_toNat]
+      rw [nextSlot_epoch_of_inside run.next_toNat inner]
+    rw [unmoved] at inside
+    omega
+
 /-- Any count of slots keeps the proposer of each slot that both lookaheads cover. -/
 theorem proposerLookaheadShifted_advanceSlots :
     ∀ (count : Nat) {state after : BeaconState preset fork},
@@ -207,23 +259,27 @@ theorem proposerLookaheadShifted_advanceSlots :
     (fun _ => ProposerLookaheadShifted.refl _) (fun one two => one.trans two (Nat.le_refl _))
     proposerLookaheadShifted_advanceSlot
 
-/-- From Fulu, the proposer of a state is the entry of its lookahead at its slot. -/
-theorem getBeaconProposerIndex_of_proposerLookahead (fulu : .fusaka ≤ fork)
-    (nonzero : preset.SLOTS_PER_EPOCH ≠ 0) {index : ValidatorIndex}
-    (found : (state.proposerLookahead fulu)[state.slot.toNat - currentEpochStart state]? =
-      some index) :
-    getBeaconProposerIndex state = .ok index := by
-  have position : (state.slot % preset.SLOTS_PER_EPOCH).toNat =
-      state.slot.toNat - currentEpochStart state := by
-    rw [UInt64.toNat_mod, currentEpochStart, getCurrentEpoch_toNat]
+/-- From Fulu, the proposer of a state is the entry of its lookahead at its slot.
+
+With no slot in an epoch, the lookahead is empty and the read fails, so both sides are false. -/
+theorem getBeaconProposerIndex_eq_ok_iff_proposerLookahead (fulu : .fusaka ≤ fork)
+    {index : ValidatorIndex} :
+    getBeaconProposerIndex state = .ok index ↔
+      (state.proposerLookahead fulu)[state.slot.toNat - currentEpochStart state]? = some index := by
+  -- The read uses the position of the slot within its epoch.
+  have position : state.slot.toNat - currentEpochStart state =
+      (state.slot % preset.SLOTS_PER_EPOCH).toNat := by
+    rw [currentEpochStart, getCurrentEpoch_toNat, UInt64.toNat_mod]
     have := Nat.mod_add_div' state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
     omega
-  unfold getBeaconProposerIndex
-  simp only [fulu, nonzero, ↓reduceDIte, position]
-  rw [Vector.getElem?_eq_some_iff] at found
-  obtain ⟨_, found⟩ := found
-  rw [found]
-  rfl
+  simp only [getBeaconProposerIndex, fulu, ↓reduceDIte, position]
+  split
+  · rename_i zero
+    simp [zero, throw, throwThe, MonadExceptOf.throw]
+  · rename_i nonzero
+    rw [Vector.getElem?_eq_getElem (Nat.lt_of_lt_of_le (toNat_mod_lt nonzero)
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))]
+    simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq]
 
 end Moves
 
@@ -341,13 +397,8 @@ theorem Run.getBeaconProposerIndex_of_proposerLookahead {x y : ForkedBeaconState
     (found : (x.state.proposerLookahead fulu)[slot - currentEpochStart x.state]? = some proposer)
     (reached : y.state.slot.toNat = slot) :
     getBeaconProposerIndex y.state = .ok proposer := by
-  -- With no slot in an epoch, the lookahead is empty and holds no entry.
-  have nonzero : preset.SLOTS_PER_EPOCH ≠ 0 := fun zero => by
-    have inside := (Vector.getElem?_eq_some_iff.mp found).1
-    simp only [zero, UInt64.toNat_zero, Nat.mul_zero] at inside
-    omega
-  apply Consensus.getBeaconProposerIndex_of_proposerLookahead
-    (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps)) nonzero
+  apply (getBeaconProposerIndex_eq_ok_iff_proposerLookahead
+    (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps))).mpr
   rw [reached]
   exact run.proposerLookahead_getElem? fulu started found (Nat.le_of_eq reached)
 

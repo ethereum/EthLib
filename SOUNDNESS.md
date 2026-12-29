@@ -8810,6 +8810,26 @@ So the input of one search may be the seed input of another slot.
 The oracle search also leaves every draw input of its seed in the cache, not only those a search reads.
 A bound over a run then needs a collision term, or an argument that those inputs differ, and no theorem gives one.
 
+### Proposer duties after a slashing
+
+A validator already slashed at the start of a Gloas run can still have proposer duties.
+Entries drawn under Fulu, or under Gloas before the slashing, can still name that validator, because [EIP-7917](https://eips.ethereum.org/EIPS/eip-7917#specification) never redraws an entry.
+`Run.proposerLookahead_iff_of_slashed` (`Consensus/Proofs/Transition/SlashedProposers.lean`) compares the initial and final lookaheads.
+For each slot at or after the final state's slot, the final lookahead names the validator exactly when the initial one does.
+The direction from the initial lookahead holds along any run, because a run keeps each entry it covers.
+The other direction needs the slashing.
+`Run.getBeaconProposerIndex_iff_of_slashed` gives the same test for the proposer at the slot reached, even if the slot has no block.
+From Gloas, [EIP-8045](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8045.md#specification) drops slashed validators from each new draw, and the slashed flag stays set, so no new draw names the validator.
+`proposerLookahead_advanceSlot_drawn` (`Consensus/Proofs/Transition/ProposerLookahead.lean`) shows that each entry a slot step adds comes from the draw for the last epoch of the new lookahead.
+
+The initial lookahead covers the initial epoch `e` and the next `MIN_SEED_LOOKAHEAD` epochs.
+Its entries for the last of them can still name the validator, up to the last slot of that epoch.
+If the run reaches epoch `e + MIN_SEED_LOOKAHEAD + 1` or later, `Run.getBeaconProposerIndex_ne_of_slashed_of_lookahead_passed` excludes the validator there.
+The proof assumes successful steps and gives no guarantee that the run reaches that epoch.
+
+`Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block in a slot assigned to the slashed validator.
+The header check of the [phase0 state transition](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#block-header), which Gloas keeps, requires both the assigned proposer and an unslashed record.
+
 ### Honest validator duties
 
 `Consensus/HonestValidator.lean` holds what an honest validator computes for its duties.
