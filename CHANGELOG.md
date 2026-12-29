@@ -14,6 +14,7 @@ Not yet released.
   It asks for `GloasChurnOrder`, that one increment be at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and that this cap be at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`; the mainnet and minimal configurations meet them.
   `gloasEnvelopeRate_sub_le_mainnet` (same file) now follows from it; its statement does not change.
   No existing statement changes.
+
 - In Lean, `Filter.selects_imp_any_iff_finite` (new, `Execution/Proofs/Rpc/Filter.lean`) characterizes by a finite grid of logs when a list of RPC log filters covers another: each log that the filter selects is selected by some filter of the list ([#7602](https://github.com/ethereum/EthLib/pull/7602)).
   The grid is built with a sentinel address and a sentinel topic that no filter of the list names.
   `ChainView.matchingLogs_of_any_selects` (new, same file) assumes that the list covers the filter and that each filter of the list reads its matching logs on the blocks without error.
