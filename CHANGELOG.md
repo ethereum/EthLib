@@ -8466,6 +8466,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, an execution node keeps a build with no transaction when the build with its builder's transactions fails ([#7560](https://github.com/ethereum/EthLib/pull/7560)).
+  So a payload ID that a forkchoice update answered stays known.
+  `Node.storeBuild` (`Engine/Node.lean`) falls back to the builder's choices with an empty blobs bundle and no transaction, through `Builder.empty` (new, same file).
+  `Node.getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep` (new, `Engine/Proofs/Node/Proposal.lean`) shows that no later request for the ID answers `-38001` when that build succeeds on the head.
+  `getPayload_eq_unknownPayload_iff` (new, `Engine/Proofs/GetPayload.lean`) gives `-38001` exactly for an ID without a build.
+  `Node.payloadStore_of_forkchoiceUpdatedBuildStep` (`Engine/Proofs/Node.lean`) and `Node.build_of_forkchoiceUpdatedBuildStep` (`Engine/Proofs/Node/Proposal.lean`) change.
+  They now conclude that the build with the builder gives the stored one.
+  Otherwise that build fails, and the build with the builder's choices and no transaction gives it.
+  Split that disjunction where the old build fact was used.
 - In Lean, `Preset` (`Consensus/Preset.lean`) gains the field `TARGET_COMMITTEE_SIZE_ne_zero`, so a preset can no longer hold a zero target committee size ([#7549](https://github.com/ethereum/EthLib/pull/7549)).
   The committee count divides by the target, and a zero target used to give one committee per slot where the specification fails.
   `divChecked_committeeCount_eq_ok` (new, `Consensus/Proofs/Accessors.lean`) proves that both divisions of the count succeed when checked, and give the same count, for every preset.

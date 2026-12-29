@@ -308,8 +308,13 @@ private theorem newPayloadStep_of_created_delayed {a b c : Node} {builder : Buil
     rwa [built] at h
   have served : Engine.getPayload b.config setup b.payloadStore getVersion pid = .ok response := got
   obtain ⟨stored, -, fork, -, -, pay, -, -⟩ := of_getPayload_eq_ok served
-  obtain ⟨state, j, attrs, post, block, hp, _, fc, found, good, build⟩ :=
+  obtain ⟨state, j, attrs, post, block, hp, _, fc, found, good, builds⟩ :=
     build_of_forkchoiceUpdatedBuildStep built empty stored
+  -- Either build that gives the stored one is a build on the head with some choices.
+  obtain ⟨_, _, build⟩ : ∃ choices transactions, buildPayloadOnChain
+      (b.chainAt state.headBlockHash post) version attrs choices transactions =
+        .ok ⟨response.stored.fork, response.stored.built⟩ := by
+    rcases builds with h | ⟨-, h⟩ <;> exact ⟨_, _, h⟩
   obtain ⟨_, _, _, _, _, _, run⟩ := buildPayload_of_buildPayloadOnChain build
   have paris : .paris ≤ response.stored.fork :=
     ((acceptsGetPayloadFork_eq_true_iff getVersion response.stored.fork).mp fork).2.2.1

@@ -67,6 +67,27 @@ theorem getPayload_eq_error_of_store_eq_none (config : ChainConfig) (setup : Tru
     getPayload config setup store version id = .error (.engine (.unknownPayload id)) := by
   simp [getPayload, h, throw, throwThe, MonadExceptOf.throw]
 
+/-- Unknown payload is the answer exactly when no build process has the ID. -/
+theorem getPayload_eq_unknownPayload_iff (config : ChainConfig) (setup : TrustedSetup)
+    (store : PayloadStore) (version : Nat) (id : PayloadId) :
+    -- The method answers `-38001` for the ID.
+    getPayload config setup store version id = .error (.engine (.unknownPayload id)) ↔
+      -- The store holds no build under the ID.
+      store id = none := by
+  refine ⟨fun h => ?_, getPayload_eq_error_of_store_eq_none config setup store version id⟩
+  cases hs : store id with
+  | none => rfl
+  | some stored =>
+    -- With a build, every later check fails with another error, or the method answers it.
+    simp only [getPayload, hs, bind, Except.bind, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw, Except.mapError] at h
+    repeat' split at h
+    all_goals first
+      | (cases h; done)
+      -- The bundle check fails only with a bundle error.
+      | rename_i hb
+        split at hb <;> simp_all
+
 /-- A returned payload is the stored block's, at its configured fork, with a checked bundle. -/
 theorem of_getPayload_eq_ok {config : ChainConfig} {setup : TrustedSetup}
     -- A store of builds, a version of the method, a payload ID and a response.

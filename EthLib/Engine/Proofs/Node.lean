@@ -1064,10 +1064,18 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
       -- The chain at the head ends with the head.
       ((node.forkchoiceUpdatedStep version params).2.chainAt state.headBlockHash
         post).recent.getLast? = some b.toRecentBlock ∧
-      -- The build on that chain, with the decoded attributes and the builder, gives the stored one.
-      buildPayloadOnChain ((node.forkchoiceUpdatedStep version params).2.chainAt
-        state.headBlockHash post) version decoded (builder decoded).1 (builder decoded).2 =
-          .ok ⟨stored.fork, stored.built⟩ := by
+      -- The build on that chain, with the attributes and the builder, gives the stored one.
+      (buildPayloadOnChain ((node.forkchoiceUpdatedStep version params).2.chainAt
+          state.headBlockHash post) version decoded (builder decoded).1 (builder decoded).2 =
+            .ok ⟨stored.fork, stored.built⟩ ∨
+        -- Or that build fails,
+        (∃ e, buildPayloadOnChain ((node.forkchoiceUpdatedStep version params).2.chainAt
+          state.headBlockHash post) version decoded (builder decoded).1 (builder decoded).2 =
+            .error e) ∧
+        -- and the build with the builder's choices and no transaction gives the stored one.
+        buildPayloadOnChain ((node.forkchoiceUpdatedStep version params).2.chainAt
+          state.headBlockHash post) version decoded (Builder.empty builder decoded).1 [] =
+            .ok ⟨stored.fork, stored.built⟩) := by
   -- So the theorems on a build on a chain apply to the stored build.
   simp only [forkchoiceUpdatedBuildStep] at hStep
   split at hStep
@@ -1086,13 +1094,20 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
     · rename_i state j hp
       split at hStored
       · rename_i decoded post hd hpost
+        obtain ⟨b, hbk, hv⟩ := validPostState_eq_some_iff.mp hpost
         split at hStored
         · rename_i fork built hb
           simp only [payloadStore, List.lookup, beq_self_eq_true, Option.some.injEq] at hStored
           subst hStored
-          obtain ⟨b, hbk, hv⟩ := validPostState_eq_some_iff.mp hpost
-          exact ⟨state, j, decoded, post, b, hp, hd, hbk, hv, recentTo_getLast? hbk, hb⟩
-        · simp [payloadStore, hMidNone] at hStored
+          exact ⟨state, j, decoded, post, b, hp, hd, hbk, hv, recentTo_getLast? hbk, .inl hb⟩
+        · rename_i e he
+          split at hStored
+          · rename_i fork built hb
+            simp only [payloadStore, List.lookup, beq_self_eq_true, Option.some.injEq] at hStored
+            subst hStored
+            exact ⟨state, j, decoded, post, b, hp, hd, hbk, hv, recentTo_getLast? hbk,
+              .inr ⟨⟨e, he⟩, hb⟩⟩
+          · simp [payloadStore, hMidNone] at hStored
       · simp [payloadStore, hMidNone] at hStored
     · simp [payloadStore, hMidNone] at hStored
   · rename_i hNot

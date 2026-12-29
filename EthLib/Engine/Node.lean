@@ -390,6 +390,11 @@ The transactions are in the form of an execution payload.
 Payload building leaves the transactions and the choices of a build to the node. -/
 abbrev Builder := (Σ fork, PayloadAttributes fork) → BuildChoices × List ByteArray
 
+/-- The builder with the choices of another, an empty blobs bundle and no transaction. -/
+def Builder.empty (builder : Builder) : Builder :=
+  fun attributes =>
+    ({ (builder attributes).1 with bundle := { blobs := [], commitments := [], proofs := [] } }, [])
+
 /-- The node after an update that answers a payload ID stores the build of that ID. -/
 def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
     (id : PayloadId) : Node :=
@@ -402,12 +407,15 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
     | .ok (state, some j) =>
       match payloadAttributesOfVersion version j, node.validPostState state.headBlockHash with
       | .ok decoded, some post =>
-        -- Step 2 starts from no transaction, and step 3 leaves the update of the set to the node.
+        let chain := node.chainAt state.headBlockHash post
+        -- Step 3 leaves the update of the transaction set to the node.
         --
         -- So the builder of the node gives the transactions, with its choices.
-        let (choices, transactions) := builder decoded
-        match buildPayloadOnChain (node.chainAt state.headBlockHash post) version decoded choices
-            transactions with
+        --
+        -- Step 2 recommends a first version with no transaction, which the update replaces.
+        --
+        -- EthLib keeps only the latest version: the builder's, else the one with no transaction.
+        match buildPayloadOnChain chain version decoded (builder decoded).1 (builder decoded).2 with
         | .ok ⟨fork, built⟩ =>
           -- From `engine_getPayloadV3`, steps 2 to 4 require a matching bundle.
           --
@@ -415,10 +423,28 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
           --
           -- Step 5 of that version recommends no override without a heuristic.
           let stored : StoredPayload :=
-            { fork, built, bundle := choices.bundle, shouldOverrideBuilder := false }
+            { fork, built, bundle := (builder decoded).1.bundle, shouldOverrideBuilder := false }
           { node with builds := (id, stored) :: node.builds }
-        -- The node stores nothing when the build fails, so a request for that ID then fails too.
-        | .error _ => node
+        | .error _ =>
+          -- The version with no transaction keeps the builder's other choices.
+          --
+          -- So it fails too when they do, for instance on extra data of more than 32 bytes.
+          match buildPayloadOnChain chain version decoded (Builder.empty builder decoded).1
+              (Builder.empty builder decoded).2 with
+          -- A version with no transaction has no blob, so its bundle is empty.
+          | .ok ⟨fork, built⟩ =>
+            let stored : StoredPayload :=
+              { fork, built, bundle := (Builder.empty builder decoded).1.bundle
+                shouldOverrideBuilder := false }
+            { node with builds := (id, stored) :: node.builds }
+          -- `engine_forkchoiceUpdatedV1`, step 10 then asks for an error object.
+          --
+          -- EthLib departs from it: the update has answered the ID already.
+          --
+          -- So the node stores nothing.
+          --
+          -- A later request then answers `-38001`, though the update said the build had begun.
+          | .error _ => node
       | _, _ => node
     | _ => node
 
@@ -426,7 +452,8 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
 
 The response and the node are those of the update.
 
-An update that answers a payload ID then stores the build of that ID, with the builder of the node.
+An update that answers a payload ID then stores the build of that ID, if one of its two builds
+succeeds.
 -/
 def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat) (params : Json) :
     Except EngineError ForkchoiceUpdatedResponse × Node :=
