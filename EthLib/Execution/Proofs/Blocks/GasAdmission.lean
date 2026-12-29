@@ -266,7 +266,11 @@ theorem admitted_of_applyTransactionsFromAccessList {env : BlockEnvironment fork
 
 /-! ## Gas and receipts of the access-list model
 
-[EIP-7928][index] assigns position `i + 1` to transaction `i`.
+If the state before the block holds every account's code, each run joins the builder.
+
+The fold then succeeds exactly when the summary fits, with the gas counts and receipts in order.
+
+[EIP-7928][index] gives transaction `i`, counting from 0, the position `i + 1`.
 
 Receipts use the [type][type], [status][status], [cumulative gas paid by senders][gas] and logs.
 
@@ -345,7 +349,7 @@ theorem applyTransactionsFromAccessList_of_fits
     (glam : .glamsterdam ≤ fork)
     -- The state before the block holds the code of each account.
     (available : pre.HasCodes)
-    -- Run `i` starts with the changes of the claimed list through position `i`.
+    -- Run `i`, counting from 0, starts with the changes of the claimed list through position `i`.
     (blocks : ∀ (i : Nat) (hi : i < rs.length), rs[i].block =
       { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
         storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
@@ -393,7 +397,7 @@ private theorem eq_of_passes {a b : IndependentTransaction}
   cases Except.ok.inj (ha.2.symm.trans hb.2)
   rfl
 
-/-- From Glamsterdam, the fold succeeds exactly when the summary of any consecutive groups fits. -/
+/-- From Glamsterdam, the fold succeeds exactly when the summary of the groups, in order, fits. -/
 theorem exists_applyTransactionsFromAccessList_iff
     -- The initial builder and groups of results in block order.
     (body : BodyState) {groups : List (List IndependentTransaction)}
@@ -401,7 +405,7 @@ theorem exists_applyTransactionsFromAccessList_iff
     (glam : .glamsterdam ≤ fork)
     -- The state before the block holds the code of each account.
     (available : pre.HasCodes)
-    -- Index `i` counts all earlier transactions, including those of earlier groups.
+    -- Transaction `i` of all groups, counting from 0, starts with the changes through position `i`.
     (blocks : ∀ (i : Nat) (hi : i < groups.flatten.length), groups.flatten[i].block =
       { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
         storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
