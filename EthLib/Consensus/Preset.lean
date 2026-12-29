@@ -380,6 +380,8 @@ structure Preset where
 
   So the period of an epoch never divides by 0. -/
   EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero : EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0 := by decide
+  /-- EthLib requires a positive target committee size because the committee count divides by it. -/
+  TARGET_COMMITTEE_SIZE_ne_zero : TARGET_COMMITTEE_SIZE ≠ 0 := by decide
   deriving DecidableEq, Repr
 
 namespace Preset
@@ -503,7 +505,8 @@ def minimal : Preset :=
     PTC_SIZE := 2 ^ 4
     MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 4
     SLOTS_PER_EPOCH_ne_zero := by decide
-    EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero := by decide }
+    EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero := by decide
+    TARGET_COMMITTEE_SIZE_ne_zero := by decide }
 
 end Preset
 

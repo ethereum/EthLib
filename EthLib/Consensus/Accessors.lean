@@ -322,7 +322,7 @@ def getSeed (state : BeaconState preset fork) (epoch : Epoch) (domainType : Doma
 
 /-- The number of committees in each slot, for a number of active validators.
 
-It aims at a target size of committee, from one up to the most committees in a slot. -/
+The preset ensures that both the slots per epoch and the target committee size are positive. -/
 def committeeCountOf (preset : Preset) (active : UInt64) : UInt64 :=
   -- Let `q = floor(floor(n / SLOTS_PER_EPOCH) / TARGET_COMMITTEE_SIZE)`, for `n` active validators.
   --

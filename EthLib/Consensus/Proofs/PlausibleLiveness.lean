@@ -171,7 +171,9 @@ theorem committees_of_size_le {fork : Base.Fork} (state : BeaconState preset for
 
 /-- The bounds on the preset that let a count of active validators bound every committee.
 
-The parameters of accountable safety give neither. -/
+Every preset has a positive target.
+
+The parameters of accountable safety do not ensure that twice the target fits. -/
 structure Preset.CommitteeSizesFit (preset : Preset) : Prop where
   /-- The target size of a committee is not zero. -/
   target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat

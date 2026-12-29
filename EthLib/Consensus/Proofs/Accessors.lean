@@ -934,6 +934,15 @@ theorem toNat_length_getActiveValidatorIndices {state : BeaconState preset fork}
   rw [Nat.toUInt64_eq, UInt64.toNat_ofNat',
     Nat.mod_eq_of_lt (length_getActiveValidatorIndices_lt within epoch)]
 
+/-- Checked division gives the committee count for every preset and active count. -/
+theorem committeeCountOf_eq_divChecked (preset : Preset) (active : UInt64) :
+    Except.ok (committeeCountOf preset active) = (do
+      let perSlot ← divChecked active preset.SLOTS_PER_EPOCH
+      let count ← divChecked perSlot preset.TARGET_COMMITTEE_SIZE
+      return max 1 (min preset.MAX_COMMITTEES_PER_SLOT count)) := by
+  simp [committeeCountOf, divChecked, preset.SLOTS_PER_EPOCH_ne_zero,
+    preset.TARGET_COMMITTEE_SIZE_ne_zero, bind, Except.bind, pure, Except.pure]
+
 /-- Each slot has at least one committee. -/
 theorem one_le_getCommitteeCountPerSlot (state : BeaconState preset fork) (epoch : Epoch) :
     1 ≤ getCommitteeCountPerSlot state epoch := by

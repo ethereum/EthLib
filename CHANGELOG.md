@@ -8469,6 +8469,14 @@ Not yet released.
   `Store.verifiedPayloadGasLimit_eq_none_iff` (new, same file) states that it finds none exactly when no payload of the store has the hash.
   `validateExecutionPayloadBid_eq`, `_eq_accept` and `_ignored` (`Consensus/Proofs/Gossip/Bid.lean`) take the premise `payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash = some parentGasLimit` in place of the one on `seen`.
 
+- In Lean, `Preset` (`Consensus/Preset.lean`) requires a nonzero `TARGET_COMMITTEE_SIZE`.
+  A zero target used to give one committee per slot.
+  The counts for mainnet and minimal stay the same.
+  `committeeCountOf_eq_divChecked` (new, `Consensus/Proofs/Accessors.lean`) proves that checked division gives the same count for every preset.
+  `Preset.targetCommitteeSize_toNat_pos` (new, `Consensus/Proofs/Preset.lean`) supplies the positivity premise of the committee size bounds.
+  When you change the target in a record update, set `TARGET_COMMITTEE_SIZE_ne_zero := by decide` for a positive literal or give a proof for a variable.
+  `Preset.mk` gains a final proof argument that defaults to `by decide`.
+
 - In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
   For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
   Migration: pass `fun validator member _ => capped validator member` for a bound over the whole registry, with one more `_` for `ProposersDrawEnd.of_atCap`.
