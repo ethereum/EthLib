@@ -832,28 +832,6 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard
 
 /-! ## The weighted churn -/
 
-/-- A quotient of `s` passes that of `t` by at most the quotient of their difference, and one. -/
-private theorem div_le_div_add_div_sub_add_one (s t q : Nat) :
-    s / q ≤ t / q + (s - t) / q + 1 := by
-  rcases Nat.eq_zero_or_pos q with rfl | positive
-  · simp
-  -- Each of `t` and `s - t` is below the next multiple of `q` after its quotient.
-  have below := Nat.lt_mul_div_succ t positive
-  have belowRest := Nat.lt_mul_div_succ (s - t) positive
-  have split : s ≤ t + (s - t) := by omega
-  have : s / q < t / q + (s - t) / q + 2 := by
-    rw [Nat.div_lt_iff_lt_mul positive]
-    generalize t / q = a at *
-    generalize (s - t) / q = b at *
-    generalize s - t = d at *
-    have sum : (a + b + 2) * q = q * (a + 1) + q * (b + 1) := by
-      rw [Nat.mul_comm, ← Nat.mul_add]
-      congr 1
-      omega
-    rw [sum]
-    omega
-  omega
-
 /-- The linear step of the Gloas envelope rate, with each churn and constant as a number. -/
 private theorem gloasRate_linear {least cap gloasCap unit exit consolidation windowElectra
     windowExit windowConsolidation share exitGrowth consolidationGrowth w : Nat}
@@ -861,7 +839,7 @@ private theorem gloasRate_linear {least cap gloasCap unit exit consolidation win
     (exits : max least windowExit ≤ exit + exitGrowth + unit)
     -- The window consolidation churn is at most `consolidation` plus a share and `unit`.
     (consolidations : windowConsolidation ≤ consolidation + consolidationGrowth + unit)
-    -- The Electra churn of the window is at most its Gloas exit churn.
+    -- The rounded Electra share of the window is at most its rounded Gloas exit share.
     (electraExits : windowElectra ≤ windowExit)
     -- The Electra consolidation churn of the window is at most its Gloas one.
     (electraConsolidations : max least share - cap ≤ windowConsolidation)
@@ -879,17 +857,7 @@ private theorem gloasRate_linear {least cap gloasCap unit exit consolidation win
       3 * exitGrowth + 3 * consolidationGrowth + 6 * unit + 4 := by
   omega
 
-/-- From Gloas, the envelope rate is three weighted churns plus an excess, for any config.
-
-The excess is three shares of the window's growth over the total at each of two quotients.
-
-Those are the Gloas exit quotient and the consolidation quotient.
-
-Six churns add one increment of rounding each, and the weighted churn rounds down by up to 4.
-
-The five order premises let each Gloas churn of the window bound its Electra churn.
-
-They hold in the mainnet and minimal configs. -/
+/-- From Gloas, the envelope rate is three weighted churns plus an excess, for ordered constants. -/
 theorem gloasEnvelopeRate_sub_le {x : ForkedBeaconState preset}
     -- The state `x` is at Gloas or later.
     (gloas : .glamsterdam ≤ x.fork) {total churn : UInt64}
@@ -897,18 +865,12 @@ theorem gloasEnvelopeRate_sub_le {x : ForkedBeaconState preset}
     (totalOk : getTotalActiveBalance x.state = .ok total)
     -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn config x.state = .ok churn)
-    -- The Gloas exit quotient is at most the Electra one, so its churn is at least as large.
-    (exitQuotient : config.CHURN_LIMIT_QUOTIENT_GLOAS ≤ config.CHURN_LIMIT_QUOTIENT)
-    -- The Gloas consolidation quotient is at most the Electra one.
-    (consolidationQuotient :
-      config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT ≤ config.CHURN_LIMIT_QUOTIENT)
-    -- The least Electra churn is at most the Electra activation and exit cap.
-    (leastCap : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA ≤
-      config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
-    -- One increment is at most that cap.
+    -- Both Gloas quotients are at most the Electra one, and the least churn at most the cap.
+    (order : GloasChurnOrder config)
+    -- One increment is at most the Electra activation and exit cap.
     (incrementCap : preset.EFFECTIVE_BALANCE_INCREMENT ≤
       config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
-    -- That cap is at most the Gloas activation cap.
+    -- The Electra activation and exit cap is at most the Gloas activation cap.
     (activationCap : config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT ≤
       config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS)
     -- An epoch `high` and any list `events` of balance events.
@@ -950,7 +912,9 @@ theorem gloasEnvelopeRate_sub_le {x : ForkedBeaconState preset}
     Apriori.gloasConsolidationChurn Apriori.activationExitChurn Apriori.balanceChurn
     consolidationRate
   simp only [↓reduceIte]
-  rw [UInt64.le_iff_toNat_le] at exitQuotient consolidationQuotient leastCap
+  have exitQuotient := UInt64.le_iff_toNat_le.mp order.exitShare
+  have consolidationQuotient := UInt64.le_iff_toNat_le.mp order.consolidationShare
+  have leastCap := UInt64.le_iff_toNat_le.mp order.floor
   rw [UInt64.le_iff_toNat_le] at incrementCap activationCap
   generalize activeStakeWindowWith (config := config) true x high events = stake
   generalize total.toNat = t at *
@@ -967,8 +931,15 @@ theorem gloasEnvelopeRate_sub_le {x : ForkedBeaconState preset}
   have grow : max u stake - t ≤ stake - t := by omega
   generalize max u stake = s at *
   -- Each Gloas churn of the window passes its churn at `x` by a share of the growth and one unit.
-  have exitShare := div_le_div_add_div_sub_add_one s t q
-  have consolidationShare := div_le_div_add_div_sub_add_one s t k
+  have split : s ≤ t + (s - t) := by omega
+  have exitShare : s / q ≤ t / q + (s - t) / q + 1 := by
+    refine (Nat.div_le_div_right split).trans ?_
+    rw [Nat.add_div exitPositive]
+    split <;> omega
+  have consolidationShare : s / k ≤ t / k + (s - t) / k + 1 := by
+    refine (Nat.div_le_div_right split).trans ?_
+    rw [Nat.add_div consolidationPositive]
+    split <;> omega
   have exitGrow : (s - t) / q ≤ (stake - t) / q := Nat.div_le_div_right grow
   have consolidationGrow : (s - t) / k ≤ (stake - t) / k := Nat.div_le_div_right grow
   have exitRound := Nat.div_mul_le_self (s / q) u
@@ -1028,8 +999,8 @@ theorem gloasEnvelopeRate_sub_le_mainnet {x : ForkedBeaconState Preset.mainnet}
         65536 +
         -- Six churns add one increment of rounding each, and the weighted churn up to 4 Gwei.
         6 * 10 ^ 9 + 4 := by
-  have general := gloasEnvelopeRate_sub_le gloas totalOk churnOk (by decide) (by decide)
-    (by decide) (by decide) (by decide) high events
+  have general := gloasEnvelopeRate_sub_le gloas totalOk churnOk GloasChurnOrder.mainnet
+    (by decide) (by decide) high events
   have exitQuotient : Config.mainnet.CHURN_LIMIT_QUOTIENT_GLOAS.toNat = 32768 := by decide
   have consolidationQuotient :
       Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
