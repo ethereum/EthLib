@@ -298,6 +298,7 @@ public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Consensus.Proofs.LightClient.FinalityRandomOracle
 public import EthLib.Consensus.Proofs.LightClient.ExecutionRandomOracle
 public import EthLib.Consensus.Proofs.LightClient.FullNode
+public import EthLib.Consensus.Proofs.LightClient.ShortestReplay
 public import EthLib.Consensus.Proofs.LightClient.Sync
 public import EthLib.Consensus.Proofs.LightClient.SyncCommitteeRandomOracle
 public import EthLib.Consensus.Proofs.LightClient.Unforgeable
