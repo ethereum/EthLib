@@ -7842,7 +7842,7 @@ No theorem relates either test to the justification of the target in a later sta
 `Consensus/Proofs/ForkChoiceNetworkModel.lean` states the network conditions that `Execution.mem_supportersOf_of_duty_epoch` and `Execution.isAncestor_getHead_of_duty_epoch` add to synchrony.
 `DelayFits` requires a vote sent at its deadline, delayed by the bound, to arrive before the next slot; `Prompt` requires every honest store to be up to date at each slot start from the start of the execution up to the bound, and, at each slot start later than the start of the execution, one millisecond before it.
 `BlocksAdmitted` assumes that a delayed block passing `validateOnBlock` also passes the rest of `onBlock`.
-Success of the receiver's head, cache, proposer-boost, shuffling and pulled-up-checkpoint computations remains unproved.
+Success of the receiver's head, cache, proposer-boost, shuffling and pulled-up-checkpoint computations remains unproved, except before Gloas under synchrony (below).
 
 The network model handles carried attestations and attester slashings as separate moves, each available only once the receiving store holds the enclosing block.
 Their rejection does not undo earlier successful moves.
@@ -7919,7 +7919,7 @@ The receiver's clock is no earlier than the proposer's.
 The data sources and the execution engine are one value for the whole execution, so the receiver's data availability and state transition give the proposer's verdicts.
 That is an idealization of the model: in PeerDAS each node samples its own columns, at its own time.
 `ProposalAt.onBlock_ok_of_synchronous` adds the rest of the handler, which is assumed to succeed, as `BlocksAdmitted` assumes it for every delayed block.
-The block needs its own admission assumption, since its proposer does not hold it yet.
+The block needs its own admission assumption, since its proposer does not hold it yet; before Gloas, `Execution.proposal_held_of_synchronous` (below) derives it.
 The head theorem concludes that later in the slot the head of the receiver is the block, that the finalized case above holds, or that roots collide: two honest stores, or the receiver and the block.
 `ProposalAt.finalizedOnChain` excludes the finalized case when the receiver's finalized checkpoint is the proposer's; no theorem excludes it otherwise.
 That would need every honest head to descend from the finalized block of every honest store, after the delay of delivery.
@@ -7943,10 +7943,13 @@ The theorem keeps these hypotheses:
 It proves `HonestHeadsExist` and `BlocksAdmitted` together by strong induction on time, or a collision or direct-safety evidence holds.
 The justified state at a time needs admission only strictly before it (`Execution.justifiedState_or_evidence_of_prior`), and a head gives admission at that time.
 It keeps the other premises of `Execution.honestHeadsExist_or_evidence`: prompt stores, validated votes, honest signers, the stake floors and ceiling, and the anchor facts.
-From Gloas the handler also processes the payload committee votes that the block carries; the proof does not cover them.
+The proof covers forks before Gloas only: from Gloas the handler also records payload timeliness and processes the payload committee votes of the block, and the head computation is proved total by another theorem with other premises.
+Synchrony is assumed from the start, not only after `GST`, because the justified-state step reads an honest vote for the justified target that may have been sent at any earlier time.
+The step from heads to admission needs no synchrony.
 `Execution.proposal_held_of_synchronous` (same file) derives the admission of the proposal itself, from the receiver's head, under the same premises.
 It concludes that one delay after an honest proposal, an up-to-date honest receiver holds the block at every later event.
-The other cases are the finalized case above, another block at the root, a collision, or direct-safety evidence.
+It assumes that the receiver's finalized checkpoint is the proposer's or lies on the parent's chain, as above, and that the root of the block is not the parent root of the anchor block.
+The other cases are another block at the root of the block, a collision, or direct-safety evidence.
 
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.

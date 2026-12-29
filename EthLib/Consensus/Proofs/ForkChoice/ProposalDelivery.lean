@@ -16,17 +16,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 
 Before Gloas, under synchrony, honest stores have heads and admit delayed valid blocks.
 
-The two facts are proved together by induction on time, so block admission is no longer assumed.
-
-Hence every up-to-date honest store holds an honest proposer's block one delay later, for good.
-
-The exceptions are a receiver that finalized off the block's chain, a collision, or evidence.
-
-The proof of the handler steps covers only forks before Gloas.
-
-From Gloas, the handler also processes the payload committee votes in the block, not covered here.
-
-The justified-state argument assumes synchrony from the start, not only after `GST`.
+Hence an up-to-date honest store holds an honest proposer's block one delay later, for good.
 -/
 
 @[expose] public section
@@ -37,14 +27,6 @@ open EthLib EthLib.Consensus EthLib.Consensus.Models.Network Base Uint64
   Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config}
-
-/-- A walk that ends reaches a held block at or before the slot. -/
-private theorem walk_end {store : Store preset fork} {node ancestor : ForkChoiceNode} {slot : Slot}
-    (walk : store.getAncestor node slot = .ok ancestor) :
-    ∃ b, store.blocks[ancestor.root]? = some b ∧ b.slot ≤ slot := by
-  induction walk using Store.getAncestor_ok_induction with
-  | stop node block found le => exact ⟨block, found, le⟩
-  | step _ _ _ _ _ _ _ _ _ ih => exact ih
 
 /-- The dependent slot does not fall as the epoch grows. -/
 private theorem dependentSlot_mono {a b : Epoch} {x y : Slot} (le : a ≤ b)
@@ -61,23 +43,6 @@ private theorem dependentSlot_mono {a b : Epoch} {x y : Slot} (le : a ≤ b)
   have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat
     (Nat.sub_le_sub_right le preset.MIN_SEED_LOOKAHEAD.toNat)
   omega
-
-/-- The dependent slot of the epoch of a slot fits in 64 bits. -/
-private theorem dependentSlot_exists (slot : Slot) :
-    ∃ x, computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) = .ok x := by
-  have fits : (saturatingSub (computeEpochAtSlot preset slot) preset.MIN_SEED_LOOKAHEAD).toNat *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
-    rw [toNat_saturatingSub, computeEpochAtSlot, UInt64.toNat_div]
-    have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat
-      (Nat.sub_le (slot.toNat / preset.SLOTS_PER_EPOCH.toNat) preset.MIN_SEED_LOOKAHEAD.toNat)
-    have := Nat.div_mul_le_self slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    have := slot.toNat_lt
-    omega
-  refine ⟨saturatingSub (.ofNat ((saturatingSub (computeEpochAtSlot preset slot)
-    preset.MIN_SEED_LOOKAHEAD).toNat * preset.SLOTS_PER_EPOCH.toNat)) 1, ?_⟩
-  unfold computeShufflingDependentSlot computeShufflingLookaheadStartSlot
-  rw [computeStartSlotAtEpoch_ok_iff.mpr ⟨fits, UInt64.toNat_ofNat_of_lt' fits⟩]
-  rfl
 
 /-- After the checks of a block, the rest of its handler needs only a head and these reads. -/
 private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -108,6 +73,7 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
     (pulledOk : processJustificationAndFinalization state = .ok pulled) :
     -- Then `addBlock` succeeds on the store.
     ∃ after, store.addBlock config checks sources signed root = .ok after := by
+  -- From Gloas the handler also records payload timeliness and processes payload committee votes.
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset current) := by
     simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
@@ -383,7 +349,8 @@ private theorem onBlock_of_run
     simp only [bind_ok_iff] at recorded
     obtain ⟨_, _, _, _, due, dueOk, _⟩ := recorded
     exact ⟨due, mapError_ok_iff.mp dueOk⟩
-  obtain ⟨dependent, dependentOk⟩ := dependentSlot_exists (preset := preset) current
+  obtain ⟨dependent, dependentOk⟩ :=
+    Store.exists_computeShufflingDependentSlot (preset := preset) current
   have anchorLe : anchorBlock.slot ≤ dependent := by
     have boosted := run.boostedOk
     unfold Store.updateProposerBoostRoot at boosted
@@ -415,7 +382,7 @@ private theorem onBlock_of_run
     simp only [bind_ok_iff, mapError_ok_iff] at read
     obtain ⟨x, xOk, a, walk, -⟩ := read
     rw [epEq] at xOk
-    obtain ⟨b, bFound, bLe⟩ := walk_end walk
+    obtain ⟨b, bFound, bLe⟩ := Store.getAncestor_le walk
     have bHeld : after.blocks[a.root]? = some b := by
       have recordedBlocks := recordedFrame.2.1
       rw [recordedBlocks, run.votedEq] at bFound
@@ -561,11 +528,11 @@ private theorem collision_mono {a b : ℕ} (le : a ≤ b) (collision : HonestCol
   obtain ⟨x, hx, y, hy, i, j, first, second, found⟩ := collision
   exact ⟨x, hx, y, hy, i, j, first.trans le, second.trans le, found⟩
 
-/-- Before Gloas, honest stores have heads and accept delayed blocks, with no premise on either. -/
+/-- Before Gloas, honest stores have heads and accept delayed blocks, with no admission premise. -/
 theorem Execution.honestHeads_and_blocksAdmitted_or_evidence {Δ last : ℕ}
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
-    -- Messages arrive within `Δ`.
+    -- Messages arrive within `Δ` from the start, as the vote for a justified target may be old.
     (sync : e.Synchronous Δ)
     -- A slot lasts a positive time.
     (slots : 0 < config.SLOT_DURATION_MS)
@@ -633,7 +600,7 @@ theorem Execution.honestHeads_and_blocksAdmitted_or_evidence {Δ last : ℕ}
       heads with admitted | bad
     · exact admitted
     · exact absurd (collision_mono le bad) collision
-  -- By induction on time, each up-to-date store has a head.
+  -- By strong induction on time, each up-to-date store has a head, so block admission is derived.
   have heads : ∀ t ≤ last, ∀ w ∈ J, ∀ k, (e.world k).time = t →
       UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
       ∃ hd, ((e.world k).state w).getHead config = .ok hd := by
@@ -647,6 +614,7 @@ theorem Execution.honestHeads_and_blocksAdmitted_or_evidence {Δ last : ℕ}
     obtain ⟨forward, nodes, tree⟩ := e.filteredTree_of_justifiedState anchored start sound
       slots (UInt64.le_of_eq anchorSlot) anchorBoundary seeds history hw k (absent w hw k inTime)
       stateOk
+    -- The head computation is proved total only before Gloas.
     exact Store.getHead_exists before forward (UInt64.le_of_eq anchorSlot) (absent w hw k inTime)
       parameters.slots scoreFits tree stateOk (ceiling w hw k _ state inTime stateOk)
   exact ⟨fun w hw k _ inTime upToDate => heads _ inTime w hw k rfl upToDate,
@@ -656,11 +624,11 @@ theorem Execution.honestHeads_and_blocksAdmitted_or_evidence {Δ last : ℕ}
 
 One delay after an honest proposal, each up-to-date honest store holds the block for good.
 
-No premise assumes block admission, head existence, or that the store holds its finalized block. -/
+No premise assumes block admission or that the receiver holds its finalized block. -/
 theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
-    -- Messages arrive within `Δ`.
+    -- Messages arrive within `Δ` from the start, as the vote for a justified target may be old.
     (sync : e.Synchronous Δ)
     -- A slot lasts a positive time.
     (slots : 0 < config.SLOT_DURATION_MS)
@@ -699,7 +667,6 @@ theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
     -- The epochs of 64-bit times plus the history of mixes fit in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    -- An honest validator proposes a block at the start of its slot, not the parent of the anchor.
     {v : ValidatorIndex}
     -- The proposing validator is honest.
     (honest : v ∈ J) {slot : Slot} {time n : ℕ}
@@ -709,7 +676,7 @@ theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
     {root : Root}
     -- `root` is the hash tree root of the proposed block.
     (rooted : SszType.hashTreeRoot block.message = .ok root)
-    -- The block is not the parent of the anchor block.
+    -- Assumed: the root of the block is not the parent root of the anchor block.
     (notAnchorParent : root ≠ anchorBlock.parentRoot)
     {u : ValidatorIndex}
     -- The receiving validator is honest.
@@ -720,16 +687,18 @@ theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
     (inTime : (e.world k).time ≤ last)
     -- The receiver is up to date at event `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
-      ((e.world k).state u)) :
+      ((e.world k).state u))
+    -- Its finalized checkpoint is the proposer's, or one on the chain that the block extends.
+    (finality : ((e.world k).state u).finalizedCheckpoint =
+        ((e.world n).state v).finalizedCheckpoint ∨
+      ((e.world n).state v).FinalizedOnChain block.message.parentRoot
+        ((e.world k).state u).finalizedCheckpoint slot) :
     -- The receiver holds the block then and at each later time.
     (∀ later, k ≤ later →
       ((e.world later).state u).blocks[root]? = some block.message) ∨
-    -- Or the receiver holds another block with the root of this one.
+    -- Or the receiver holds another block with the root of this one: a root collision.
     (∃ other, ((e.world k).state u).blocks[root]? = some other ∧
       other ≠ block.message ∧ SszType.hashTreeRoot other = .ok root) ∨
-    -- Or the receiver's finalized checkpoint is off the parent's chain, read by the proposer.
-    ¬ ((e.world n).state v).FinalizedOnChain block.message.parentRoot
-      ((e.world k).state u).finalizedCheckpoint slot ∨
     -- Or two honest stores collide on a root by `last`.
     HonestCollision (e := e) last ∨
     -- Or an honest store has two runs from the anchor that give direct-safety evidence.
@@ -738,12 +707,12 @@ theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
       anchorCtx signed roots absent bounded parameters genesis pre heldEarly enough terminal
       ceiling scoreFits seeds with ⟨heads, admitted⟩ | collision | evidence
   rotate_left
-  · exact .inr (.inr (.inr (.inl collision)))
-  · exact .inr (.inr (.inr (.inr evidence)))
+  · exact .inr (.inr (.inl collision))
+  · exact .inr (.inr (.inr evidence))
   obtain ⟨anchored, anchorSlot, -, start⟩ := anchorCtx
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
-  · exact .inr (.inr (.inr (.inl collision)))
+  · exact .inr (.inr (.inl collision))
   have atTime := proposal.atTime
   have timeLe : (e.world n).time ≤ (e.world k).time := by omega
   have finalizedKnown : ∃ finalizedBlock,
@@ -757,11 +726,12 @@ theorem Execution.proposal_held_of_synchronous {Δ last : ℕ}
   obtain ⟨after, step⟩ := proposal.accepted
   obtain ⟨run⟩ := Store.addBlock_run
     (Store.onBlock_addBlock rooted (by simp [proposal.fresh root rooted]) step)
-  -- A receiver finalized off the parent's chain is one of the cases.
-  by_cases onChain : ((e.world n).state v).FinalizedOnChain block.message.parentRoot
-      ((e.world k).state u).finalizedCheckpoint slot
-  swap
-  · exact .inr (.inr (.inl onChain))
+  -- The receiver's finalized checkpoint is on the chain that the block extends.
+  have onChain : ((e.world n).state v).FinalizedOnChain block.message.parentRoot
+      ((e.world k).state u).finalizedCheckpoint slot := by
+    rcases finality with same | chain
+    · exact same ▸ proposal.finalizedOnChain
+    · exact chain
   -- The receiver validates the block, and its head lets the rest of the handler pass.
   have accepted : ∃ next, ((e.world k).state u).onBlock config checks sources block =
       .ok next := by

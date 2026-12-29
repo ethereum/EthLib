@@ -152,7 +152,7 @@ private theorem isViableLeaf_exists
   split <;> exact ⟨_, rfl⟩
 
 /-- The viable nodes of a forward-reachable store can be computed. -/
-theorem Store.getFilteredNodeTree_exists
+private theorem getFilteredNodeTree_exists
     -- The handlers build the store from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     -- The anchor state has the properties that each valid block keeps.
@@ -305,7 +305,7 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
   rw [same]
   simp [Store.checkpointState, kept, pure, Except.pure]
 
-/-- An up-to-date honest store holds the state of its justified checkpoint, or evidence holds. -/
+/-- Given earlier block admission, an honest store has its justified state, or evidence holds. -/
 theorem Execution.justifiedState_or_evidence_of_prior {Δ : ℕ}
     -- The bound on the times that the assumptions read.
     {last : ℕ}
@@ -604,8 +604,7 @@ theorem Execution.filteredTree_of_justifiedState {anchor : Store preset fork}
   -- The justified block is held, as the store holds the justified state.
   obtain ⟨base, -, baseFound, -⟩ :=
     reached.checkpointStatesFromBlocks (Store.checkpointState_ok_iff.mp stateOk)
-  exact ⟨forward, Store.getFilteredNodeTree_exists forward sound slots anchorSlot anchorBoundary
-    unknown
+  exact ⟨forward, getFilteredNodeTree_exists forward sound slots anchorSlot anchorBoundary unknown
     seeds history (forward.reachable.known_of_blockState baseFound)⟩
 
 /-- Every up-to-date honest store in the interval has a head. -/
