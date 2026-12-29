@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, EIP-7928 access-list agreement replays an EIP-8141 frame batch ([#7621](https://github.com/ethereum/EthLib/pull/7621)).
+  `applyTransactions_frame_iff_of_agreesOnList` (new, `Execution/Proofs/Blocks/AccessListFrameReplay.lean`) takes two base states agreeing on the output list.
+  They must match on named accounts, their initial code hashes, and named storage slots.
+  One run yields that output under its base state exactly when the other does under its own.
+
 - In Lean on the PQ branch, EthLib derives both fast-confirmation stake ceilings from bounded slot histories ([#7619](https://github.com/ethereum/EthLib/pull/7619)).
   `Execution.checkpointHeadWeightCeiling_of_slotHistory` and `Execution.checkpointStakeCeiling_of_slotHistory` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/SlotHistoryCeilings.lean`) hold at a consensus fork with no upgrade through the horizon.
   They take the chain bounds at the anchor, for a chain budget at most the cap over a window that covers the horizon.
