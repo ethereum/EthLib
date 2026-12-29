@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueTail
@@ -668,6 +669,78 @@ theorem systemCall_dequeue
     (dequeues (Nat.le_trans (by decide) hfork))
     (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
     hcode hbounded
+
+/-! ## First-in, first-out delivery across blocks -/
+
+private theorem reads_record : ReadsRecord SLOTS_PER_REQUEST record := by
+  intro r s i h
+  have h0 := h 0 (by decide)
+  have h1 := h 1 (by decide)
+  have h2 := h 2 (by decide)
+  have h3 := h 3 (by decide)
+  simp only [firstSlot, SLOTS_PER_REQUEST, BitVec.ofNat_add, BitVec.ofNat_mul,
+    BitVec.add_zero] at h0 h1 h2 h3
+  simp only [record, BitVec.mul_comm (4 : U256)]
+  erw [h0, h1, h2, h3]
+  rfl
+
+/-- At the old tail, the new record holds the caller and both keys in input order. -/
+theorem record_afterAdd (caller : Address) {input : ByteArray} {read : U256 → U256}
+    -- The input has the required size.
+    (hsize : input.size = 96)
+    -- The new record fits below the end of storage.
+    (hfit : firstSlot SLOTS_PER_REQUEST (read 3).toNat + SLOTS_PER_REQUEST ≤ 2 ^ 256) :
+    -- The record comes entirely from this call, including after a drain.
+    record (afterAdd SLOTS_PER_REQUEST (requestWords caller input) read) (read 3) =
+      requestLog caller input := by
+  have word (j : Nat) (hj : j < SLOTS_PER_REQUEST) :=
+    afterAdd_word (width := SLOTS_PER_REQUEST) (words := requestWords caller input)
+      (j := j) rfl hfit hj
+  have h0 := word 0 (by decide)
+  have h1 := word 1 (by decide)
+  have h2 := word 2 (by decide)
+  have h3 := word 3 (by decide)
+  simp only [SLOTS_PER_REQUEST, BitVec.add_zero] at h0 h1 h2 h3
+  simp only [record, BitVec.mul_comm (4 : U256)]
+  erw [h0, h1, h2, h3]
+  -- Join the three consecutive words of calldata at offsets 0, 32 and 64.
+  change (wordBytes caller.toU256).extract 12 32 ++ wordBytes (loadWord input 0 32) ++
+    wordBytes (loadWord input 32 32) ++ wordBytes (loadWord input 64 32) = _
+  rw [wordBytes_loadWord_eq_extract (by omega), wordBytes_loadWord_eq_extract (by omega),
+    wordBytes_loadWord_eq_extract (by omega), requestLog]
+  have h := ByteArray.extract_zero_size (b := input)
+  rw [hsize] at h
+  simp [ByteArray.append_assoc, h]
+
+private theorem queueRules :
+    CONSOLIDATION_REQUEST.QueueRules SLOTS_PER_REQUEST requestWords requestLog where
+  positive := by decide
+  length := fun _ _ => rfl
+  reads := reads_record
+  fresh := fun caller _ _ => record_afterAdd caller
+  add := by
+    intro fork msg state steps ss paid
+    -- The paid branch of the frame rule gives the storage writes.
+    refine (spec_add (substate := ss) (returnData := .empty)
+      (Nat.le_trans (by decide) paid.active) paid.caller paid.writable paid.account
+      paid.size paid.fits paid.gas).consequence (fun _ h => h) ?_
+    intro evm h
+    have hp : pays (storageOf state msg.currentTarget) msg.value = true := paid.pays
+    rw [ite_eq_left hp] at h
+    exact h.2.2.1
+  system := systemCall_dequeue
+
+/-- Each system call returns up to two consolidations in order and keeps the rest. -/
+theorem fifo
+    -- The storage at both ends, the surviving calls and the bytes each system call returns.
+    {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+    -- The calls run in order, linked by the storage of the contract alone.
+    (run : CONSOLIDATION_REQUEST.Run SLOTS_PER_REQUEST initial events returns final) :
+    -- The returns and the records still queued follow the list model of the queue.
+    (returns, queuedRecords record final) =
+      delivery MAX_CONSOLIDATION_REQUESTS_PER_BLOCK requestLog
+        (queuedRecords record initial) events :=
+  run.fifo queueRules
 
 /-- Empty consolidation code after the withdrawal request call rejects the request phase.
 

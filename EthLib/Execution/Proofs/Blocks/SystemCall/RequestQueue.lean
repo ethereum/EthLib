@@ -1080,6 +1080,13 @@ open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Base (byteAtOrZero byteAtOrZero_append byteAtOrZero_extract ByteOrder.toBE
   ByteOrder.length_toList_toBE ByteOrder.toBE_mod)
 
+/-- A full word of calldata, read back as bytes, is the corresponding slice of the input. -/
+theorem wordBytes_loadWord_eq_extract {input : ByteArray} {s : Nat} (h : s + 32 ≤ input.size) :
+    wordBytes (loadWord input s 32) = input.extract s (s + 32) := by
+  have e := ByteArray.extract_zero_size (b := wordBytes (loadWord input s 32))
+  rw [size_wordBytes] at e
+  rw [← e, extract_wordBytes_loadWord (Nat.le_refl _) h]
+
 /-- A word shifted up by 96 bits starts with the last 20 bytes of the word. -/
 theorem byteAtOrZero_wordBytes_shl (c : U256) {i : Nat} (hi : i < 20) :
     byteAtOrZero (wordBytes (bitwiseShl 96#256 c)) i = byteAtOrZero (wordBytes c) (12 + i) := by

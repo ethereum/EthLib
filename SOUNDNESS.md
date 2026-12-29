@@ -3328,6 +3328,26 @@ Their `systemCall_set` and `systemCall_dequeue` theorems hold from each contract
 They require the specified bytecode at the contract's address.
 The queue theorems assume bounds on the storage counters, and the history theorem requires a block number from 1 to below `2^256`.
 
+`WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` cover the withdrawal and consolidation contracts.
+They give the bytes of every system call and the live records left in the queue at the end.
+`QueueContract.Run` links the storage after each paid frame whose writes survive, or after each end-of-block system call, to the storage before the next call.
+The caller supplies that sequence and the absence of other changes to that storage.
+The proofs require the installed code, bounded counters and record slots below `2^256`.
+Paid frames use the one-counter meter from Pectra, before Glamsterdam.
+They must meet the input, fee, fee-loop and gas bounds of the rule for a call that adds a request.
+That rule asks for at least 200,000 gas, which is more than a paying call needs.
+A history with a paid frame of less gas is outside these theorems.
+Additions from Glamsterdam, under the state gas meter of `spec_add_covered`, are not covered.
+The proofs do not extract surviving frames from a block or cover consensus processing.
+
+Each call at block end returns the first 16 withdrawals or two consolidations, or the whole queue if shorter.
+Two identical requests give two records, each at its own position.
+Each record holds the caller, then the public key or keys in input order.
+A withdrawal record ends with the amount, little-endian.
+The deployed EIP-7002 bytecode stores the amount big-endian and reverses it on output, whereas the pseudocode stores it little-endian.
+A drain resets the pointers without clearing the old records.
+A later addition overwrites every word of its record before it can be returned.
+
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
 Both ask that the execution gas held under the state gas meter fit a word.

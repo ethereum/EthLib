@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
+  `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.
+  They instantiate `QueueContract.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`), which compares the returns and `queuedRecords`, the live records of a request queue, with `delivery`, a list model of the queue.
+  It rests on `queuedRecords_of_append`, `queuedRecords_afterHead` and `queuedRecords_congr` (new, same file), which hold for any request queue whose writes have that shape.
+  Each system call takes the oldest 16 withdrawals or two consolidations, or all remaining requests if fewer.
+  The proofs require the deployed code, sufficient fees and gas, and bounded counters.
+  Record slots must not wrap, and no other change may reach the contract's storage between the calls.
+
 - In Lean, up to BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
   The EIP-3529 cap applies to the counter later.
   `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.

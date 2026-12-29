@@ -869,15 +869,11 @@ theorem record_afterAdd {input : ByteArray} {read : U256 → U256}
     BitVec.add_zero, List.foldl_nil, setSlot, BitVec.self_eq_add_right, BitVec.reduceEq,
     BitVec.one_eq_zero_iff, reduceCtorEq, h1, BitVec.add_right_inj, h2, ByteArray.data_extract,
     h3', h4, h5]
-  -- The bytes of each word are the bytes of the input that it reads.
-  have hw : ∀ s, s + 32 ≤ input.size →
-      wordBytes (loadWord input s 32) = input.extract s (s + 32) := fun s h => by
-    have e := ByteArray.extract_zero_size (b := wordBytes (loadWord input s 32))
-    rw [size_wordBytes] at e
-    rw [← e, extract_wordBytes_loadWord (Nat.le_refl _) h]
   simp only [INPUT_SIZE] at hsize
-  rw [hw 0 (by omega), hw 32 (by omega), hw 64 (by omega), hw 96 (by omega), hw 128 (by omega),
-    extract_wordBytes_loadWord (by decide) (by omega)]
+  -- The bytes of each word are the bytes of the input that it reads.
+  rw [wordBytes_loadWord_eq_extract (by omega), wordBytes_loadWord_eq_extract (by omega),
+    wordBytes_loadWord_eq_extract (by omega), wordBytes_loadWord_eq_extract (by omega),
+    wordBytes_loadWord_eq_extract (by omega), extract_wordBytes_loadWord (by decide) (by omega)]
   simp [ByteArray.extract_extract, ByteArray.append_assoc]
 
 /-! ## The system call -/
