@@ -121,6 +121,14 @@ private theorem foldr_byte_toNat (l : List UInt8) (short : l.length ≤ 8) :
       Nat.shiftLeft_eq]
     omega
 
+/-- The integers below `n` that pass a test count the same as a list and as a finite set. -/
+private theorem length_filter_range (n : Nat) (p : Nat → Bool) :
+    ((List.range n).filter p).length = ((Finset.range n).filter fun c => p c = true).card := by
+  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
+  congr 1
+  ext c
+  simp
+
 /-- Below `q G`, `q` times as many integers pass a test of their residue modulo `G` as below `G`.
 
 Each integer is its quotient and its residue. -/
@@ -156,66 +164,6 @@ private theorem card_filter_range_mod (q G : Nat) (R : Nat → Prop) [DecidableP
     have quotient : (a * G + r) / G = a := by
       rw [Nat.mul_comm, Nat.mul_add_div positive, Nat.div_eq_of_lt hp.2.1, Nat.add_zero]
     simp only [quotient, residue]
-
-/-- Each served group gives `w` served columns, so `w` times the served groups is at most those.
-
-Here `w` is `floor(NUMBER_OF_COLUMNS / G)`, the columns of each of the `G` groups.
-
-Distinct groups hold distinct columns, those of their residue modulo `G`, below the column count.
-
-It needs no premise: with no groups or no columns per group, the left side is zero. -/
-theorem mul_servedGroupCount_le (config : Config) (preset : Preset) (served : ColumnIndex → Bool) :
-    -- The columns per group times the served groups.
-    (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat *
-        servedGroupCount config preset served ≤
-      -- At most the served columns below the column count.
-      ((List.range preset.NUMBER_OF_COLUMNS.toNat).filter
-        fun column => served (UInt64.ofNat column)).length := by
-  -- Both counts, as finite sets.
-  have counted : servedGroupCount config preset served =
-      ((Finset.range config.NUMBER_OF_CUSTODY_GROUPS.toNat).filter fun r =>
-        groupServed config preset served (UInt64.ofNat r) = true).card := by
-    unfold servedGroupCount
-    rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-    congr 1
-    ext r
-    simp
-  have columns : ((List.range preset.NUMBER_OF_COLUMNS.toNat).filter
-        fun column => served (UInt64.ofNat column)).length =
-      ((Finset.range preset.NUMBER_OF_COLUMNS.toNat).filter fun c =>
-        served (UInt64.ofNat c) = true).card := by
-    rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-    congr 1
-    ext c
-    simp
-  rw [counted, columns, ← card_filter_range_mod]
-  refine Finset.card_le_card fun n member => ?_
-  simp only [Finset.mem_filter, Finset.mem_range] at member ⊢
-  obtain ⟨below, groupOk⟩ := member
-  -- The columns of all groups lie below the column count, which is below `2^64`.
-  have within : (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat *
-      config.NUMBER_OF_CUSTODY_GROUPS.toNat ≤ preset.NUMBER_OF_COLUMNS.toNat := by
-    rw [UInt64.toNat_div]
-    exact Nat.div_mul_le_self _ _
-  have columnCount := UInt64.toNat_lt preset.NUMBER_OF_COLUMNS
-  have positive : 0 < config.NUMBER_OF_CUSTODY_GROUPS.toNat :=
-    Nat.pos_of_ne_zero fun zero => by simp [zero] at below
-  have groupCount := UInt64.toNat_lt config.NUMBER_OF_CUSTODY_GROUPS
-  have residue := Nat.mod_lt n positive
-  have columnValue : (UInt64.ofNat n).toNat = n :=
-    UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)
-  have groupValue : (UInt64.ofNat (n % config.NUMBER_OF_CUSTODY_GROUPS.toNat)).toNat =
-      n % config.NUMBER_OF_CUSTODY_GROUPS.toNat :=
-    UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)
-  refine ⟨by omega, ?_⟩
-  -- The column `n` is one of the group of its residue, which is served.
-  unfold groupServed at groupOk
-  split at groupOk
-  · rename_i cols listed
-    refine List.all_eq_true.mp groupOk _ ((mem_computeColumnsForCustodyGroup listed _).mpr ?_)
-    rw [columnValue, groupValue]
-    exact ⟨by rw [Nat.mul_comm]; exact below, rfl⟩
-  · exact absurd groupOk Bool.false_ne_true
 
 /-- A byte as a digit of base 256. -/
 private def byteDigit : UInt8 ≃ Fin 256 :=
@@ -622,12 +570,8 @@ theorem prEvent_queryCustodyGroups_served_le (config : Config) (preset : Preset)
   -- The served groups, counted as a finite set.
   have counted : servedGroupCount config preset served =
       ((Finset.range config.NUMBER_OF_CUSTODY_GROUPS.toNat).filter fun r =>
-        groupServed config preset served (UInt64.ofNat r) = true).card := by
-    unfold servedGroupCount
-    rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-    congr 1
-    ext r
-    simp
+        groupServed config preset served (UInt64.ofNat r) = true).card :=
+    length_filter_range _ _
   rw [queryCustodyGroups]
   by_cases over : config.NUMBER_OF_CUSTODY_GROUPS < count
   · rw [ite_eq_left over]
@@ -675,11 +619,55 @@ theorem prEvent_queryCustodyGroups_served_le (config : Config) (preset : Preset)
         rw [searchBound, ← counted]
         simp
 
+/-- `w` times the served groups is at most the served columns: each served group gives `w`.
+
+Here `w` is `floor(NUMBER_OF_COLUMNS / G)`, the columns of each of the `G` groups.
+
+Distinct groups hold distinct columns, those of their residue modulo `G`, below the column count.
+
+It needs no premise: with no groups or no columns per group, the left side is zero. -/
+theorem mul_servedGroupCount_le (config : Config) (preset : Preset) (served : ColumnIndex → Bool) :
+    -- The columns per group times the served groups.
+    (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat *
+        servedGroupCount config preset served ≤
+      -- At most the served columns below the column count.
+      ((List.range preset.NUMBER_OF_COLUMNS.toNat).filter
+        fun column => served (UInt64.ofNat column)).length := by
+  -- Both counts, as finite sets.
+  rw [servedGroupCount, length_filter_range, length_filter_range, ← card_filter_range_mod]
+  refine Finset.card_le_card fun n member => ?_
+  simp only [Finset.mem_filter, Finset.mem_range] at member ⊢
+  obtain ⟨below, groupOk⟩ := member
+  -- The columns of all groups lie below the column count, which is below `2^64`.
+  have within : (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat *
+      config.NUMBER_OF_CUSTODY_GROUPS.toNat ≤ preset.NUMBER_OF_COLUMNS.toNat := by
+    rw [UInt64.toNat_div]
+    exact Nat.div_mul_le_self _ _
+  have columnCount := UInt64.toNat_lt preset.NUMBER_OF_COLUMNS
+  have positive : 0 < config.NUMBER_OF_CUSTODY_GROUPS.toNat :=
+    Nat.pos_of_ne_zero fun zero => by simp [zero] at below
+  have groupCount := UInt64.toNat_lt config.NUMBER_OF_CUSTODY_GROUPS
+  have residue := Nat.mod_lt n positive
+  have columnValue : (UInt64.ofNat n).toNat = n :=
+    UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)
+  have groupValue : (UInt64.ofNat (n % config.NUMBER_OF_CUSTODY_GROUPS.toNat)).toNat =
+      n % config.NUMBER_OF_CUSTODY_GROUPS.toNat :=
+    UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)
+  refine ⟨by omega, ?_⟩
+  -- The column `n` is one of the group of its residue, which is served.
+  unfold groupServed at groupOk
+  split at groupOk
+  · rename_i cols listed
+    refine List.all_eq_true.mp groupOk _ ((mem_computeColumnsForCustodyGroup listed _).mpr ?_)
+    rw [columnValue, groupValue]
+    exact ⟨by rw [Nat.mul_comm]; exact below, rfl⟩
+  · exact absurd groupOk Bool.false_ne_true
+
 /-- A node accepts its sample with probability at most `C(s / w, k) / C(G, k)`.
 
 Here the network serves at most `s` columns, and each of the `G` groups holds `w` columns.
 
-So it serves at most `s / w` groups, by `mul_servedGroupCount_le`. -/
+So it serves at most `s / w` groups, since each served group has its `w` columns served. -/
 theorem prEvent_queryCustodyGroups_served_le_of_withheld (config : Config) (preset : Preset)
     (nodeId : NodeID) (count : UInt64) (fuel : Nat)
     -- It needs `G` to divide `2^64`, so that a fresh digest gives every group the chance `1 / G`.
