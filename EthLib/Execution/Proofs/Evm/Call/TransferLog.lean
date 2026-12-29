@@ -169,4 +169,25 @@ theorem loggedFrom_append (address : Address) (logs more : List Log) :
     loggedFrom address (logs ++ more) = loggedFrom address logs + loggedFrom address more := by
   simp only [loggedFrom, List.filterMap_append, List.map_append, List.sum_append]
 
+/-- The [EIP-7708][eip7708] move of a positive amount to another account, if any.
+
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs
+-/
+def valueMove (sender recipient : Address) (amount : U256) : List LoggedMove :=
+  if amount = 0 ∨ sender = recipient then []
+  else [{ sender, recipient, amount := amount.toNat }]
+
+/-- From Glamsterdam, decoding the logs after a transfer appends exactly its move. -/
+theorem filterMap_loggedMove_pushTransferLog (hfork : .glamsterdam ≤ fork)
+    (logs : Array Log) (sender recipient : Address) (amount : U256) :
+    (pushTransferLog fork logs sender recipient amount).toList.filterMap loggedMove? =
+      logs.toList.filterMap loggedMove? ++ valueMove sender recipient amount := by
+  unfold valueMove
+  split
+  · rw [pushTransferLog_eq_self logs ‹_›, List.append_nil]
+  · obtain ⟨pos, other⟩ := not_or.mp ‹_›
+    rw [pushTransferLog_of_glamsterdam hfork logs pos other, Array.toList_push,
+      List.filterMap_append]
+    simp [loggedMove?_transferLog]
+
 end EthLib.Execution.Evm

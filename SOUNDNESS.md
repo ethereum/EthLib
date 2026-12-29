@@ -3821,15 +3821,15 @@ They read the sender and the recipient from the topics of a log, and the amount 
 They read only logs of the system address with the Transfer topic, two zero-prefixed address topics and 32 bytes of data.
 The balance equation alone cannot distinguish two transfers of 2 wei from one transfer of 4 wei between the same accounts.
 
-`applyTransaction_loggedMoves` (`Execution/Proofs/Blocks/LoggedMoves.lean`) proves that the receipt a transaction adds to the block records each transfer that took effect exactly once, in order.
+`processTransaction_loggedMoves` (`Execution/Proofs/Transactions/LoggedMoves.lean`) proves that the transfer logs of a transaction record each transfer that took effect exactly once, in order.
 Decoding its logs with `loggedMove?` gives the same list of senders, recipients and amounts as observing the execution with the gas meter of the fork.
-`observeTransactionMoves` (`Execution/Proofs/Transactions/LoggedMoves.lean`) starts with the transaction value and target.
+`observeTransactionMoves` (same file) starts with the transaction value and target.
 It reads child messages and their outcomes, and the beneficiary and balance change of SELFDESTRUCT, without reading logs.
 
 A transfer counts only for a positive amount between distinct accounts.
 A creation transfers its value before the init code runs.
 A failed frame discards all its moves, including those of successful children.
-The receipt has no logs if the outer message fails, even when the transaction enters the block.
+The outer message keeps no logs if it fails, even when the transaction enters the block.
 Ordinary LOG instructions and fees contribute no moves.
 
 Both proofs need premises on the system address, since code there could write a log that reads as a transfer log.
@@ -3837,6 +3837,7 @@ After the transaction that address has nonce 0 and no code, and the transaction 
 The premise on the nonce comes from the proof, which follows every address that has a nonce or code.
 Only the balance equation also assumes that the gas limit covers the least gas, which the checks of the block require.
 
+The receipt of the transaction holds the same logs (`applyTransaction_steps`, `Execution/Proofs/Blocks/Transition.lean`).
 Neither result covers what a block does outside its transactions.
 Withdrawals add ether without a log, and the logs of a system call enter no receipt.
 

@@ -1,10 +1,10 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.LogsGrow
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaidSteps
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.Observe
 public import EthLib.Execution.Proofs.Evm.Call.Supply
+public import EthLib.Execution.Proofs.Evm.Call.TransferLog
 
 /-!
 # Proofs: the transfers of a message and their logs
@@ -494,6 +494,27 @@ theorem processCreateMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
 
 /-! ## The moves of open frames -/
 
+/-- The value a call or creation transfers on entry, before any instruction runs. -/
+def messageMoves (message : Message fork) : List LoggedMove :=
+  -- DELEGATECALL can carry a positive value without transferring it.
+  if message.shouldTransferValue then
+    valueMove message.caller message.currentTarget message.value
+  else []
+
+/-- The first logs of a message with no prior logs record exactly its entry transfer. -/
+private theorem filterMap_loggedMove_entered (hfork : .glamsterdam ≤ fork)
+    {message : Message fork} {state entry : TransactionState} {substate initial : Substate}
+    (entered : Entered fork message state substate entry initial) (empty : substate.logs = #[]) :
+    initial.logs.toList.filterMap loggedMove? = messageMoves message := by
+  rcases entered with ⟨silent, -, rfl⟩ | ⟨transfer, -, rfl⟩
+  · by_cases moves : message.shouldTransferValue = true
+    · have zero : message.value = 0 := Classical.byContradiction fun h => silent ⟨moves, h⟩
+      simp [empty, messageMoves, moves, valueMove, zero]
+    · simp [empty, messageMoves, moves]
+  · change (pushTransferLog fork substate.logs _ _ _).toList.filterMap loggedMove? = _
+    rw [filterMap_loggedMove_pushTransferLog hfork, empty]
+    simp [messageMoves, transfer.1]
+
 /-- The moves of the current frame and the lists saved when each caller sent a message. -/
 structure MoveTrace where
   /-- The entry transfer and subsequent moves in execution order. -/
@@ -509,7 +530,7 @@ A halt before the transfer leaves the balance unchanged.
 
 [burn]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 -/
-def MoveTrace.stepMoves (evm after : Evm fork Meter) : List LoggedMove :=
+def selfdestructMoves (evm after : Evm fork Meter) : List LoggedMove :=
   let sender := evm.message.currentTarget
   if RunsSelfdestruct evm ∧ after.state.balanceOf sender ≠ evm.state.balanceOf sender then
     match evm.stack.val with
@@ -527,7 +548,7 @@ def MoveTrace.record (event : RunEvent fork Meter) (s : MoveTrace) : MoveTrace :
   -- Only SELFDESTRUCT can transfer value without a child.
   | .step evm (.ok (.next after)) =>
     -- Avoid copying the list at every ordinary instruction.
-    let moves := stepMoves evm after
+    let moves := selfdestructMoves evm after
     { s with moves := if moves.isEmpty then s.moves else s.moves ++ moves }
   | .step _ (.error _) => s
   -- The end follows code deposit for a creation.
@@ -541,16 +562,16 @@ def MoveTrace.record (event : RunEvent fork Meter) (s : MoveTrace) : MoveTrace :
 /-! ## The projection through a frame -/
 
 /-- A SELFDESTRUCT contributes the move from its stack and balance, unless it halts early. -/
-private theorem stepMoves_selfdestruct (hfork : .glamsterdam ≤ fork)
+private theorem filterMap_loggedMove_selfdestructStep (hfork : .glamsterdam ≤ fork)
     {evm after : Evm fork Meter} (runs : RunsSelfdestruct evm)
     (h : selfdestructStep fork evm = .ok after) :
     after.substate.logs.toList.filterMap loggedMove? =
-      evm.substate.logs.toList.filterMap loggedMove? ++ MoveTrace.stepMoves evm after := by
+      evm.substate.logs.toList.filterMap loggedMove? ++ selfdestructMoves evm after := by
   obtain ⟨word, rest, paid, stack, prior, -, -, ⟨refund, finished⟩ | ⟨error, rfl⟩⟩ :=
     selfdestructStep_eq_ok h
   · rw [finishSelfdestruct_logs finished, filterMap_loggedMove_pushTransferLog hfork,
       prior.logs, prior.message, getAccount_of_staticStep prior]
-    simp only [MoveTrace.stepMoves, runs, true_and, stack]
+    simp only [selfdestructMoves, runs, true_and, stack]
     split
     · rfl
     -- An unchanged balance rules out a positive transfer to another account.
@@ -571,7 +592,7 @@ private theorem stepMoves_selfdestruct (hfork : .glamsterdam ≤ fork)
       simp only [Ne.symm other, ↓reduceIte] at balance
       exact (pos (BitVec.eq_of_toNat_eq (Nat.add_left_cancel balance))).elim
   · have halted := prior.trans (staticStep_exceptionalHalt _ error)
-    simp only [MoveTrace.stepMoves, frameStepRules_balanceOf.static halted, ne_eq,
+    simp only [selfdestructMoves, frameStepRules_balanceOf.static halted, ne_eq,
       not_true_eq_false, and_false, ↓reduceIte, halted.logs, List.append_nil]
 
 /-- The trace agrees with the frame whenever the system address has no code or nonce. -/
@@ -587,16 +608,16 @@ private theorem agrees_next (hfork : .glamsterdam ≤ fork) {evm after : Evm for
   have before : ¬Settled fork evm.state SYSTEM_ADDRESS :=
     fun held => system (stepRules_settledLe.step h _ held)
   have recorded : (MoveTrace.record (.step evm (.ok (.next after))) s).moves =
-      s.moves ++ MoveTrace.stepMoves evm after := by
+      s.moves ++ selfdestructMoves evm after := by
     simp only [MoveTrace.record]
-    cases MoveTrace.stepMoves evm after <;> simp
+    cases selfdestructMoves evm after <;> simp
   rw [recorded]
   rw [← start before]
   rcases stepRules_settledLe.toOrdinaryStepRules.step h with
     ⟨runs, _, eq, sd⟩ | ⟨other, -⟩
   · cases eq
-    exact stepMoves_selfdestruct hfork runs sd
-  · simp only [MoveTrace.stepMoves, other, false_and, ↓reduceIte, List.append_nil]
+    exact filterMap_loggedMove_selfdestructStep hfork runs sd
+  · simp only [selfdestructMoves, other, false_and, ↓reduceIte, List.append_nil]
     exact sameMoves_step (fun code eq => before (eq ▸ hosts code)) other h
 
 /-- A run restores the stack of suspended callers even if it fails. -/

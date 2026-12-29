@@ -40,7 +40,6 @@ public import EthLib.Execution.Proofs.Blocks.Genesis
 public import EthLib.Execution.Proofs.Blocks.GenesisFile
 public import EthLib.Execution.Proofs.Blocks.Halts
 public import EthLib.Execution.Proofs.Blocks.JoinedAccessList
-public import EthLib.Execution.Proofs.Blocks.LoggedMoves
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
 public import EthLib.Execution.Proofs.Blocks.NoEmptyAccount

@@ -241,7 +241,10 @@ def observeTransactionMoves (env : BlockEnvironment fork) (block : BlockState)
   (processTransactionWith (M := StateT MoveTrace (Except EvmError))
     (fun event => modify (MoveTrace.record event)) env block included tx).run start
 
-/-- From Glamsterdam, the transfer logs list the moves that take effect, in order. -/
+/-- From Glamsterdam, the transfer logs list the observed moves in order, or none on failure.
+
+The system address must end with nonce 0 and no code, and no creation may have started there.
+-/
 theorem processTransaction_loggedMoves
     -- The fork uses transfer logs.
     (hfork : .glamsterdam ≤ fork)
