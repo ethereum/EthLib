@@ -14,11 +14,7 @@ Not yet released.
   It tracks a compounding validator at the cap (`AtCapElectra`, new, `Consensus/Proofs/Transition/Totality/AtCap.lean`) whose balance covers the cap and the leak, with empty queues of pending deposits and consolidations.
   `processEpoch_atCapElectra` (new, same file) keeps that validator through an epoch from Electra before Gloas, and `run_readyStages_atCapElectra` (new, same file) through the stages before the sync committee update.
   `Preset.capPenalty_le_of_funded` (`Consensus/Proofs/Transition/Totality/RunFromAltair.lean`) is now public.
-  `Preset.capPenalty`, `Preset.capDrain`, `Preset.capDrain_le` and `Preset.capDrain_mono` take the cap as a new argument after the configuration; pass `preset.MAX_EFFECTIVE_BALANCE` for the old value.
-  `Preset.capPenalty_le_of_funded` and `epoch_succ_of_last_slot` (`Consensus/Proofs/Transition/Totality/RunFromAltair.lean`) are now public.
-- In Lean, quiet-run totality hypotheses now extend from Electra through Fulu before the Gloas fork epoch ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
-  `runHypotheses_of_quiet_electra_fulu` (new, `Consensus/Proofs/Transition/Totality/RunFromElectra.lean`) proves `SignersEarly`, `DrawsAtCap`, `StatesSized`, and `EpochLimitBeforeAltair` for a quiet run tracking a compounding validator funded above `MAX_EFFECTIVE_BALANCE_ELECTRA + capDrainOf`.
-  `AtCapElectra`, `capPenaltyOf`, and `capDrainOf` (new, same file) state the compounding cap invariant and cumulative inactivity/flag penalty drain bound.
+
 - In Lean, from Electra, the on-chain aggregate of aggregates that gossip accepted at stores built from any anchors passes the committee and indexed checks, or SHA-256 collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
   `Store.Reachable.blockStates_eq_or_collision` (new, `Consensus/Proofs/ForkChoice/StoreAgreement.lean`) shows that two stores built by the handlers, from any anchors, hold one block and one state at a root where both hold a state, or give a SHA-256 collision there (`Store.TreeCollisionAt`, new, same file).
   `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read.
