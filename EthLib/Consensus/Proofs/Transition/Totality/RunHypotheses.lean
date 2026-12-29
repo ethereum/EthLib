@@ -68,14 +68,14 @@ From PQ the draws of the aggregation committees are assumed to end, in the form 
 No fact at the cap makes them end. -/
 structure EpochDraws (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) : Prop where
-  /-- From Altair before PQ, at a sync committee period, every read key is valid. -/
+  /-- From Altair before PQ, at a sync committee period, every key that the draw reads is valid. -/
   keys : .altair ≤ fork → fork < .pq →
     -- When the next epoch starts a sync committee period, a new committee is drawn.
     (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
     ∀ ready, run (action config checks) readyStages state = .ok ready →
       ∀ validator ∈ ready.validators.data,
         ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point
-  /-- From Altair before PQ, at a sync committee period, a capped validator is active next epoch. -/
+  /-- From Altair before PQ, at a period, a validator at the cap is active next epoch. -/
   sync : .altair ≤ fork → fork < .pq →
     (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
     -- The state that the draw reads must hold that validator.
@@ -195,7 +195,7 @@ Each draw must end under the bounds that the run proves on the state it reads.
 From Altair before PQ, at a sync committee period, every key of the state it reads must be valid. -/
 structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) : Prop where
-  /-- From Altair before PQ, at a sync committee period, every read key is valid. -/
+  /-- From Altair before PQ, at a sync committee period, every key that the draw reads is valid. -/
   keys : .altair ≤ fork → fork < .pq →
     (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
     ∀ ready, run (action config checks) readyStages state = .ok ready →
@@ -374,8 +374,8 @@ The Phase 0 beacon chain specification encodes a round number in one byte, §Hel
 theorem EpochDraws.drawsEnd {state : BeaconState preset fork} (fits : DrawFits preset fork)
     (draws : EpochDraws config checks state) : EpochDrawsEnd config checks state where
   keys := draws.keys
-  sync altair prePq boundary ready ran capped few room :=
-    SyncDrawEnds.of_atCap fits capped (draws.sync altair prePq boundary ready ran) few room
+  sync altair early boundary ready ran capped few room :=
+    SyncDrawEnds.of_atCap fits capped (draws.sync altair early boundary ready ran) few room
   proposers fulu synced ran capped few :=
     ProposersDrawEnd.of_atCap fits capped (draws.proposers fulu synced ran) few
   ptc gloas moved ran capped few room :=
