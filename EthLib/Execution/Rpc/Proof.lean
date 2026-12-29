@@ -158,13 +158,7 @@ def maxProofKeys : Nat := 1024
 
 /-- The proof of an address and some of its slots after a block, as `eth_getProof` gives it.
 
-A request with more than 1024 storage keys is an invalid parameter.
-
-The source does not bound how far back a node serves proofs.
-
-Here the node serves them at every block that it holds, so it never gives the error 4444.
-
-That error is for a node that drops old state. -/
+A request with more than 1024 storage keys is an invalid parameter. -/
 def accountProof (v : ChainView) (a : Address) (keys : List StorageKey) (p : BlockParam) :
     Except RpcError AccountProof :=
   -- The method: one slot for each key, in the order of the request, even for a key given twice.
@@ -175,8 +169,14 @@ def accountProof (v : ChainView) (a : Address) (keys : List StorageKey) (p : Blo
   if maxProofKeys < keys.length then
     .error (RpcError.invalidParams s!"storage keys: more than {maxProofKeys}")
   else
+  -- The source does not bound how far back a node serves proofs.
+  --
+  -- Here the node serves them at every block that it holds.
+  --
+  -- The method lists one error, 4444 for pruned history: a number below the lowest block gets it.
+  --
   -- EthLib's choice: code -32603 if the state gave no proof; no state reaches this branch.
-  v.ofBlock p fun r =>
+  v.ofBlockOrPruned p fun r =>
     (AccountProof.ofState Cryptography.Hash.Keccak.keccak256 r.postState a keys).mapError fun _ =>
       internalError.toRpcError (some "proof: the state has no proof")
 

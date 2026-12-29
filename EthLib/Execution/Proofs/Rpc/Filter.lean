@@ -106,15 +106,15 @@ theorem filterAddress_eq_ok_iff {j : Lean.Json} {o : Option (List Address)} :
 theorem filterOfJson_eq_ok_iff {j : Lean.Json} {f : Filter} :
     -- The reader gives the filter `f` exactly when the facts below hold.
     filterOfJson j = .ok f ↔
-      -- The value is an object with the members `fs`.
-      ∃ fs, fields "filter" j = .ok fs ∧
+      -- The value is an object with the members `fs`, those with the value `null` included.
+      ∃ fs, members "filter" j = .ok fs ∧
         -- A member `address` reads as the addresses; without it, the filter takes any address.
         (match fs.lookup "address" with
           | some a => filterAddress a = .ok f.address
           | none => f.address = none) ∧
-        -- A member `topics` reads as an array of topic positions; without it, there is none.
+        -- A member `topics` reads as `null` or an array of topic positions; without it, none.
         (match fs.lookup "topics" with
-          | some t => array "topics" filterTopic t = .ok f.topics
+          | some t => filterTopics t = .ok f.topics
           | none => f.topics = []) ∧
         -- The filter has at most four topic positions.
         f.topics.length ≤ 4 ∧
@@ -138,6 +138,53 @@ theorem filterOfJson_eq_ok_iff {j : Lean.Json} {f : Filter} :
     simp [pure, Except.pure, Option.mapM, map_ok_iff, bind_ok_iff, hash32_eq_ok_iff,
       ite_error_bind_eq_ok_iff]
   all_goals grind
+
+/-- A bound of a range does not read from `null`. -/
+private theorem blockNumberOrTagForRange_null_ne_ok (what : String) (b : BlockParam) :
+    blockNumberOrTagForRange what .null ≠ .ok b := by
+  simp [blockNumberOrTagForRange, blockNumberOrTag, blockTag, uint, uintDigits, hexDigits, bind,
+    Except.bind, reject, throw, throwThe, MonadExceptOf.throw]
+
+/-- A filter with `null` as its block hash, or as a bound, does not read.
+
+Without a block hash the schema allows `null` for neither bound.
+
+With one, a bound of any value is refused, EthLib's reading. -/
+theorem filterOfJson_isOk_of_null {j : Lean.Json} {fs : List (String × Lean.Json)}
+    {name : String}
+    -- The value is an object with the members `fs`.
+    (hfs : members "filter" j = .ok fs)
+    -- The field is a bound or the block hash.
+    (hname : name ∈ ["fromBlock", "toBlock", "blockHash"])
+    -- The object gives that field the value `null`.
+    (hnull : fs.lookup name = some .null) :
+    -- No filter reads from it.
+    (filterOfJson j).isOk = false := by
+  rcases h : filterOfJson j with _ | f
+  · rfl
+  exfalso
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hname
+  obtain ⟨fs', hfs', -, -, -, hblocks⟩ := filterOfJson_eq_ok_iff.mp h
+  obtain rfl : fs' = fs := Except.ok.inj (hfs'.symm.trans hfs)
+  split at hblocks
+  · rcases hname with rfl | rfl | rfl
+    · simp [hblocks.1] at hnull
+    · simp [hblocks.2.1] at hnull
+    · obtain ⟨hash, hj, -⟩ := hblocks.2.2
+      rename_i hh
+      rw [hh] at hnull
+      cases Option.some.inj hnull ▸ hj
+  · obtain ⟨fromBlock, toBlock, hfrom, hto, -⟩ := hblocks
+    rcases hname with rfl | rfl | rfl
+    · rw [hnull] at hfrom
+      obtain ⟨b, hb, -⟩ := map_ok_iff.mp (by simpa [Option.mapM] using hfrom)
+      exact blockNumberOrTagForRange_null_ne_ok _ b hb
+    · rw [hnull] at hto
+      obtain ⟨b, hb, -⟩ := map_ok_iff.mp (by simpa [Option.mapM] using hto)
+      exact blockNumberOrTagForRange_null_ne_ok _ b hb
+    · rename_i hh
+      rw [hh] at hnull
+      cases hnull
 
 /-- A log with fewer topics than a filter has topic positions does not match it.
 

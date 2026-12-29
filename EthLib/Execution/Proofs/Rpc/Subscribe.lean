@@ -25,6 +25,20 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base (Hash32)
 open EthLib.Serialization.JsonRpc (RpcError quantityJson quantityJson_inj toList_mkObj)
 
+/-- A receipts filter whose transaction hashes have the value `null` does not read. -/
+theorem receiptsFilterOfJson_isOk_of_null {j : Lean.Json} {fs : List (String × Lean.Json)}
+    -- The value is an object with the members `fs`.
+    (hfs : Serialization.JsonRpc.members "transaction receipts filter" j = .ok fs)
+    -- The object gives the transaction hashes the value `null`.
+    (hnull : fs.lookup "transactionHashes" = some .null) :
+    -- No filter reads from it.
+    (receiptsFilterOfJson j).isOk = false := by
+  unfold receiptsFilterOfJson
+  rw [hfs]
+  cases Serialization.JsonRpc.onlyKeys "transaction receipts filter" ["transactionHashes"] j <;>
+    simp [hnull, Except.isOk, Except.toBool, bind, Except.bind, Serialization.JsonRpc.array,
+      Serialization.JsonRpc.reject, throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
+
 /-- The logs that a subscription pushes are the log changes of its filter, in the same order. -/
 theorem SubscriptionKind.notifications_logs_eq_ok_iff {f : Filter} {old new : ChainView}
     {oldArrivals newArrivals : List PoolTransaction} {out : List Lean.Json} :

@@ -307,8 +307,8 @@ theorem rawBlockAccessList_eq_ok_iff {v : ChainView} {p : BlockParam} {raw : Byt
     v.rawBlockAccessList p = .ok raw ↔ ∃ r bal,
       v.resolve p = .ok (some r) ∧ .glamsterdam ≤ r.fork ∧
         r.accessList = some bal ∧ Codec.encode bal = .ok raw := by
-  change v.ofBlock p BlockRecord.rawBlockAccessList = .ok raw ↔ _
-  rw [ofBlock_eq_ok]
+  change v.ofBlockOrPruned p BlockRecord.rawBlockAccessList = .ok raw ↔ _
+  rw [ofBlockOrPruned_eq_ok]
   constructor
   · rintro ⟨r, hr, hraw⟩
     obtain ⟨bal, hf, hb, he⟩ := BlockRecord.rawBlockAccessList_eq_ok_iff.mp hraw
@@ -331,7 +331,7 @@ theorem blockAccessList_forms {v : ChainView} {p : BlockParam} {j : Json} {raw :
     (hr : v.rawBlockAccessList p = .ok raw) :
     ∃ r bal, v.resolve p = .ok (some r) ∧ r.accessList = some bal ∧
       blockAccessListOfJson j = .ok bal ∧ Codec.decode raw = .ok bal := by
-  obtain ⟨r, hresolve, hraw⟩ := ofBlock_eq_ok.mp hr
+  obtain ⟨r, hresolve, hraw⟩ := ofBlockOrPruned_eq_ok.mp hr
   rw [blockAccessList_of_resolve hp hresolve] at hj
   obtain ⟨bal, hb, hjson, hd⟩ := r.blockAccessList_forms hj hraw
   exact ⟨r, bal, hresolve, hb, hjson, hd⟩
@@ -400,7 +400,7 @@ theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool}
   refine ⟨raw, ?_, ?_, Codec.decode_encode he, Except.ok.inj hk⟩
   · rw [blockAccessList_of_resolve hne hp]
     exact BlockRecord.blockAccessList_eq_ok_iff.mpr ⟨bal, hf, hb, rfl⟩
-  · apply ofBlock_eq_ok.mpr
+  · apply ofBlockOrPruned_eq_ok.mpr
     exact ⟨v.canonical[i + 1], hp,
       BlockRecord.rawBlockAccessList_eq_ok_iff.mpr ⟨bal, hf, hb, he⟩⟩
 
@@ -449,7 +449,7 @@ theorem Valid.rawBlockAccessList_hash {v : ChainView} {checkSeal : Bool} (hv : v
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {raw : ByteArray}
     (hr : v.rawBlockAccessList p = .ok raw) :
     keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
-  obtain ⟨r, hresolve, hraw⟩ := ofBlock_eq_ok.mp hr
+  obtain ⟨r, hresolve, hraw⟩ := ofBlockOrPruned_eq_ok.mp hr
   obtain rfl : v.canonical[i + 1] = r := Option.some.inj (Except.ok.inj (hp.symm.trans hresolve))
   obtain ⟨bal, hb, he, -⟩ := BlockRecord.decode_of_rawBlockAccessList_eq_ok hraw
   have hk := hv.accessList_hash hi hf (BlockRecord.retainedAccessList_eq_ok_iff.mp hb).2

@@ -189,6 +189,18 @@ theorem Valid.number {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
     rw [(hv.link i hi).1, ih (by omega)]
     omega
 
+/-- In a valid view, no canonical block has a number below that of the lowest block. -/
+theorem Valid.byNumber_eq_none_of_lt {v : ChainView} {checkSeal : Bool}
+    (hv : v.Valid checkSeal) {n : Nat} (hlt : n < v.lowest.block.header.number) :
+    v.byNumber n = none := by
+  cases hf : v.byNumber n with
+  | none => rfl
+  | some r =>
+    have hn : r.block.header.number = n := by simpa using List.find?_some hf
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_of_find?_eq_some hf)
+    have := hv.number i hi
+    omega
+
 /-- In a valid view, each canonical block above the lowest has the block before it as parent. -/
 theorem Valid.parentHash {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) (i : Nat)
     (hi : i + 1 < v.canonical.length) :

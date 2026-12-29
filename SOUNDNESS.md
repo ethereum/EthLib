@@ -4287,6 +4287,7 @@ For an account in the state, it prepares the storage trie once and takes the pro
 
 A request with more than 1024 storage keys gets `-32602` before block resolution (`accountProof_tooManyKeys`).
 A request with at most 1024 keys proceeds to block resolution (`accountProof_of_le`).
+In a valid view, such a request at a number below the lowest block gets `4444`, the one error that the method lists (`Valid.accountProof_of_lt_lowest`).
 If the parameter resolves to a block, the node returns an answer (`accountProof_exists_ok`, `Execution/Proofs/Rpc/Proof.lean`).
 Repeated keys count separately and appear in request order (`accountProof_agree`).
 The method requires a node to take at least 1024 keys, and lets it limit the number above that.
@@ -11970,7 +11971,9 @@ The lowest block, side blocks and the pending block are inputs of the view, so n
 In a valid view, the raw receipts of a canonical block after the lowest have the receipts root of its header (`Valid.rawReceipts_eq_ok`, `Valid.rawReceipts_root`).
 The receipts of the lowest block, of side blocks and of the pending block are inputs of the view, so no theorem ties them to a header.
 No result schema of the getters allows `null`.
-Here an unknown block or transaction gets `-32001`, the code that the getter of a block access list in the same file requires for an unknown block.
+A number below the lowest block that the view holds gets `4444`, which every getter of a block lists for pruned history (`ofBlockOrPruned_of_lt_lowest`, `Valid.ofBlockOrPruned_of_lt_lowest`).
+A number at or above it that names no block gets `-32001` (`ofBlockOrPruned_of_lowest_le`), as do an unknown hash or tag and an unknown transaction.
+The getter of a block access list in the same file requires that code for an unknown block.
 
 The block access-list methods of those same API files return the JSON list or its EIP-7928 RLP bytes (`Execution/Rpc/AccessList.lean`).
 The JSON writer keeps all six account fields, including empty arrays, and writes storage keys and values as 32-byte data.
@@ -11986,7 +11989,7 @@ The proof uses the list built by execution and the state transition's check of i
 `Valid.dispatchMethod_blockAccessList_answers` proves that both dispatched replies recover the checked retained list and that the raw bytes hash to its header.
 The lowest block, side blocks and the pending block are inputs, so that hash guarantee does not cover their retained lists.
 
-An unknown block gives `null` to `eth_getBlockAccessList` and `-32001` to `debug_getRawBlockAccessList`.
+An unknown block gives `null` to `eth_getBlockAccessList` and `-32001` to `debug_getRawBlockAccessList`, or `4444` for a number below the lowest block.
 Both reject a block before Glamsterdam with `-32001`, and a missing retained list from that fork with `4444` (`retainedAccessList_of_lt`, `retainedAccessList_pruned`).
 The JSON method always gives `null` for `pending` (`blockAccessList_pending`).
 The source leaves `pending` open for the raw getter; it reads the pending record, as the other raw getters do.
@@ -12074,12 +12077,15 @@ The check runs after the bounds and the block hash are read, so their errors com
 
 `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as a filter, and the filter that each gives.
 An object reads exactly when its addresses and its topics read, it has at most four topic positions, and its blocks read.
-With `blockHash`, neither bound has a value other than `null`, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
+With `blockHash`, neither bound is present, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
 Without it, each present bound reads as a number or a tag other than `pending`, the schema `BlockNumberOrTagForRange` (`blockNumberOrTagForRange_eq_ok_iff`).
 So `{"toBlock": "pending"}` is refused as `{"fromBlock": "pending"}` is, and `{}` reads as a range with both bounds omitted.
 A member that the schema does not name is ignored.
-A member whose value is `null` counts as absent, EthLib's choice, so `{"blockHash": null}` reads as a range.
-The schema allows `null` only for `address`, `topics` and a topic position, and not for `fromBlock`, `toBlock` or `blockHash`.
+The schema allows `null` only for `address`, `topics` and a topic position.
+A filter with `null` as its block hash, or as a bound, is refused (`filterOfJson_isOk_of_null`).
+Without a block hash the schema allows `null` for neither bound.
+With one, a bound of any value is refused, EthLib's reading below, so `{"blockHash": H, "fromBlock": null}` is refused too.
+The value `null` as `topics` reads as no topic position, as an absent member does.
 Of the open cases above, a block hash with one bound alone is refused, EthLib's reading.
 The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and its comment names either one; the schema allows a block hash with any bound.
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
@@ -12092,6 +12098,7 @@ Only blocks at or above the lowest block of the new view count, since the blocks
 A block entered the chain when it left with the views swapped.
 The poll reports the selected logs of the blocks that left, with `removed: true`, then those of the blocks that entered.
 [`subscribe.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/subscribe.yaml) gives that flag to a subscription; applying it to a poll is EthLib's reading.
+The same file types the transaction hashes of a `transactionReceipts` subscription as an array, so `null` there is refused (`receiptsFilterOfJson_isOk_of_null`).
 
 Each reported removed log is a selected log of a block that left and that the filter reads (`Filter.changes_removed_sound`).
 Each added log is one of a block that entered (`Filter.changes_added_sound`).
@@ -12136,10 +12143,10 @@ It has no rule of deletion, so the answer leaves out the optional delete strateg
 In a valid view, a number names a block exactly when it lies between the reported oldest block and the head (`ChainView.Valid.resolve_number_iff`).
 So the methods of the six resources that read a block by number serve exactly that range.
 A range of `eth_getLogs` fails with `4444` exactly when it is in order, up to the head, and starts below the oldest block (`ChainView.filterBlocks_pruned_iff`, `ChainView.filterBlocks_pruned`, through `filterBlocks`).
-Below the oldest block, the state methods and the proofs answer `-32001`, and the block, transaction and receipt methods answer `null`.
+Below the oldest block, the state methods answer `-32001`, the proofs `4444` (`Valid.accountProof_of_lt_lowest`), and the block, transaction and receipt methods `null`.
 The traces need the parent block too, so `debug_traceBlockByNumber` answers `4444` at the oldest block and below it, except block 0 (`-32000`), and `debug_traceCall` answers `4444` below it.
 `debug_traceBlockByHash` answers `4444` for a held block whose parent is not canonical, such as the oldest block, and `-32000` for a hash that the view does not hold.
-The fee history and the raw getters answer `-32001` below it, and `eth_simulateV1` answers `-32000`.
+The fee history answers `-32001` below it, the raw getters of a block `4444` (`Valid.ofBlockOrPruned_of_lt_lowest`), and `eth_simulateV1` `-32000`.
 A side block below the lowest block is still served by its hash.
 
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).

@@ -255,6 +255,16 @@ def resolve (v : ChainView) : BlockParam → Except RpcError (Option BlockRecord
       if requireCanonical && (v.canonicalByHash h).isNone then .error notCanonical
       else .ok (some r)
 
+/-- The error for a block that the node does not hold, from a method that lists pruned history.
+
+A number below the lowest block that the node holds gets code 4444, any other block `otherwise`. -/
+def missingBlockError (v : ChainView) (p : BlockParam) (otherwise : RpcError) : RpcError :=
+  match p with
+  | .number n =>
+    if n < v.lowest.block.header.number then prunedHistoryUnavailable.toRpcError none
+    else otherwise
+  | _ => otherwise
+
 end ChainView
 
 end EthLib.Execution.Rpc

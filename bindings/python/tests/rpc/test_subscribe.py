@@ -165,13 +165,14 @@ def test_bad_parameters() -> None:
                     ("eth_subscribe", ["logs"]),
                     ("eth_subscribe", ["newPendingTransactions", "yes"]),
                     ("eth_subscribe", ["newHeads", {}]),
+                    ("eth_subscribe", ["transactionReceipts", {"transactionHashes": None}]),
                     ("eth_subscribe", []),
                     ("eth_unsubscribe", []),
                 ],
             )
         ]
     )
-    assert [answer["error"]["code"] for answer in answers] == [-32602] * 6
+    assert [answer["error"]["code"] for answer in answers] == [-32602] * 7
 
 
 def test_empty_filters() -> None:

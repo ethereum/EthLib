@@ -41,7 +41,8 @@ inductive SubscriptionKind where
 /-- The argument of `transactionReceipts`: an object with only the optional transaction hashes. -/
 def receiptsFilterOfJson (j : Json) : Read (Option (List Hash32)) := do
   onlyKeys "transaction receipts filter" ["transactionHashes"] j
-  let fs ← fields "transaction receipts filter" j
+  -- `subscribe.yaml`: the hashes are an array, so the value `null` is invalid.
+  let fs ← members "transaction receipts filter" j
   match fs.lookup "transactionHashes" with
   | none => pure none
   | some hs => some <$> array "transactionHashes" (hash32 "transaction hash") hs
