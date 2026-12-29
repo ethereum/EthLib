@@ -15,6 +15,7 @@ Not yet released.
   `apiSszOr500_bootstrapFor_eq_error_iff_of_small` (new, same file) gives the equivalence under that premise, with a nonempty logs bloom and sync committee.
   `lightClientBootstrap_maxSize_lt` and `apiSszOr500_bootstrapFor_eq_error_iff` (same file) now follow from them.
   No existing statement changes.
+
 - In Lean, EthLib proves an epoch deadline for finalized pending deposits from Fulu ([#7617](https://github.com/ethereum/EthLib/pull/7617)).
   `Run.pendingDeposit_read_by_deadline` (new, `Consensus/Proofs/Transition/DepositDeadline.lean`) takes a run from a Fulu or later state that a run from genesis reaches.
   A pending deposit with `place` deposits ahead of it is read in queue order by epoch `start + place / MAX_PENDING_DEPOSITS_PER_EPOCH + total / churn`, if the run passes that epoch.
