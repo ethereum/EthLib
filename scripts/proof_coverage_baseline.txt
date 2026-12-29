@@ -7961,6 +7961,7 @@ touched dencun EthLib.Consensus.applyWithdrawals
 touched pectra EthLib.Consensus.applyWithdrawals
 touched fusaka EthLib.Consensus.applyWithdrawals
 touched glamsterdam EthLib.Consensus.applyWithdrawals
+touched glamsterdam EthLib.Consensus.assembleGloasDataColumnSidecar
 touched phase0 EthLib.Consensus.attestationCommitteesSize
 touched altair EthLib.Consensus.attestationCommitteesSize
 touched bellatrix EthLib.Consensus.attestationCommitteesSize
@@ -8389,6 +8390,7 @@ touched dencun EthLib.Consensus.chooseHeaviest
 touched pectra EthLib.Consensus.chooseHeaviest
 touched fusaka EthLib.Consensus.chooseHeaviest
 touched glamsterdam EthLib.Consensus.chooseHeaviest
+touched glamsterdam EthLib.Consensus.columnEntries
 touched phase0 EthLib.Consensus.columnsValid
 touched altair EthLib.Consensus.columnsValid
 touched bellatrix EthLib.Consensus.columnsValid
@@ -10060,6 +10062,7 @@ touched dencun EthLib.Consensus.importBuiltDataColumnSidecars
 touched pectra EthLib.Consensus.importBuiltDataColumnSidecars
 touched fusaka EthLib.Consensus.importBuiltDataColumnSidecars
 touched glamsterdam EthLib.Consensus.importBuiltDataColumnSidecars
+touched glamsterdam EthLib.Consensus.importGloasColumnParts
 characterized phase0 EthLib.Consensus.inclusionAttesterReward
 characterized altair EthLib.Consensus.inclusionAttesterReward
 characterized bellatrix EthLib.Consensus.inclusionAttesterReward

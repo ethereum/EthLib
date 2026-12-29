@@ -8514,6 +8514,14 @@ Not yet released.
   `head?_serveBlocksByHead_eq_some_of_lookup` (new, same file) shows that a held head in those epochs comes first when the request takes a block, and `serveBlocksByHead_eq_nil_of_slot_lt` (new, same file) that a head below them gets no blocks.
   `slot_lt_windowStart_of_length_serveBlocksByHead_lt` (new, same file) shows that a short answer whose last block has a held parent stopped because that parent lies below those epochs.
 
+- In Lean, a Gloas node can assemble a full column from accepted partial messages.
+  `AcceptedColumnPart` (new, `Consensus/Gossip/ColumnAssembly.lean`) ties each message to the group and column for which gossip accepted it.
+  `assembleGloasDataColumnSidecar` (new, same file) takes the first cell and proof for each bid position from messages with the requested root, slot and column.
+  It returns no sidecar for a missing position or an empty bid.
+  `importGloasColumnParts` (new, same file) checks the full sidecar before it records the key or publishes on a subscribed subnet.
+  `assembleGloasDataColumnSidecar_isSome_iff` and `assembleGloasDataColumnSidecar_provenance` (new, `Consensus/Proofs/Gossip/ColumnAssembly.lean`) give the coverage condition and the source of each pair.
+  `importGloasColumnParts_of_checked` (new, same file) gives the publications and seen keys for each verdict.
+
 - In Lean, `serveColumnsByRoot` (new, `Consensus/ReqResp/ColumnServing.lean`) serves held Fulu data column sidecars by block root and column index ([#7323](https://github.com/ethereum/EthLib/pull/7323)).
   It serves the first held match for each pair in request order and skips missing pairs.
   `isValidDataColumnSidecarsByRootResponse_serveColumnsByRoot` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) proves that the response passes the check.

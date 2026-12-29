@@ -93,7 +93,7 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1563 | 103 |
 | pectra | 1589 | 103 |
 | fusaka | 1598 | 103 |
-| glamsterdam | 1710 | 113 |
+| glamsterdam | 1713 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -2392,6 +2392,22 @@ Before Gloas there are at most as many rows as the blob limit at the epoch of th
 From Gloas the bid holds one commitment per row.
 `verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock` shows that the sidecars of a block pass under the same two conditions.
 There the limit is at the epoch of the block, and the commitments are those of its bid.
+
+From Gloas, a node that supports [partial messages](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8136.md#backwards-compatibility) can assemble one column from several messages.
+Each `AcceptedColumnPart` (`Consensus/Gossip/ColumnAssembly.lean`) carries evidence that partial gossip accepted the message with its group and column, using the same store and trusted setup.
+For a known block, `assembleGloasDataColumnSidecar_isSome_iff` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) requires a nonempty bid and a set bit at every bid position across the matching messages.
+These conditions also suffice.
+Only messages for the requested root, slot and column count.
+`assembleGloasDataColumnSidecar_provenance` gives one cell and one proof per bid commitment, both from the same offset of one such message.
+The node takes the first pair at each position.
+It omits the optional comparison of overlapping pairs and assumes no agreement between them.
+
+Partial acceptance does not establish that the batch of all proofs passes.
+`importGloasColumnParts` (`Consensus/Gossip/ColumnAssembly.lean`) runs full gossip validation before it imports the assembled sidecar.
+`assembleGloasDataColumnSidecar_of_published` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) gives acceptance of that sidecar with the original seen keys, subnet and time.
+`importGloasColumnParts_of_checked` shows that only acceptance records the key, and then the node publishes exactly when it subscribes to the subnet.
+An incomplete column leaves the keys unchanged and gives nothing to publish.
+The router chooses which peers receive full messages.
 
 A node can build column sidecars itself: by rebuilding the data from at least half of the columns, or from the blobs that its execution layer returns for a block.
 It must then treat them as if gossip had sent them.
