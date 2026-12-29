@@ -6,6 +6,7 @@ public import EthLib.Execution.Network.CellProofs
 public import EthLib.Execution.Network.Cells
 public import EthLib.Execution.Network.Message
 public import EthLib.Execution.Network.Pool
+public import EthLib.Execution.Network.PooledCells
 public import EthLib.Execution.Network.Protocol
 public import EthLib.Execution.Network.Receipts
 public import EthLib.Execution.Network.Session

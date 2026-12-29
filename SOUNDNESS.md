@@ -5991,11 +5991,27 @@ Together, `checkCells_eq_ok_iff` and `CellMask.count_le_count_of_subset` give th
 Python's `ethlib.execution.network.check_cells` checks a Cells response against its GetCells request with the blob counts of the returned transactions.
 The tests in `bindings/python/tests/eth/test_eth71_72.py` cover an omitted transaction, a smaller bitmap, an empty answer and each shape error.
 
+`Message.verifyPooledCells` (`Execution/Network/PooledCells.lean`) checks a Cells reply against its GetCells request and the pooled transactions.
+Python's `ethlib.execution.network.verify_pooled_cells` takes the negotiated version and four message bodies.
+They are GetPooledTransactions, PooledTransactions, GetCells and Cells, in that order.
+The receiver checks the pooled exchange and looks up only the hashes in the Cells reply.
+For each hash it reads the first matching pooled item as a version 1 blob wrapper.
+Code 410 means the item is missing from the supplied data, which alone says nothing about the peer that sent the cells.
+Code 411 means the item fails to decode as that wrapper or fails `validateElided`.
+
+`transactionHash_of_decodeNetwork` (`Execution/Proofs/Network/PooledCells.lean`) shows that the wire hash of a decoded wrapper is the hash of its signed transaction.
+`elidedForms_source` gives one such validated wrapper from the pooled items per returned hash, in reply order.
+`Message.verifyPooledCells_eq_ok_iff` ties both checks to those same wrappers.
+The shape check counts the versioned hashes in each signed body.
+The proof check takes the commitments and proofs of each wrapper and uses the bitmap and groups of the reply.
+The result does not imply that a hash identifies a unique wrapper or that the transaction passes admission.
+The caller still decides what to do with the peer.
+
 `verifyCells` (`Execution/Network/CellProofs.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
 Its bitmap is that of the response, not that of the request.
 The caller gives the commitments and the cell proofs of each transaction in the order of the response, from an elided network form that passed `validateElided`.
 The check trusts that they belong to the transaction.
-It does not repeat the shape check against the request, which takes the blob counts of the caller, so the caller runs both.
+Callers that use the two checks separately must also check the shape against the request with the matching blob counts.
 The cell of blob `b` at the `i`-th marked index sits at place `popcount * b + i` of its group, as "Cells (0x15)" fixes.
 Its proof is proof `128 b + j` of the transaction, for its cell index `j`, as the network form of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594) orders the cell proofs.
 `getElem?_cellOpenings` (`Execution/Proofs/Network/CellProofs.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
@@ -17470,12 +17486,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 628 operations and 27 size constants.
-The Python extension calls 628 of the operations and 27 of the constants.
+Lean exports 629 operations and 27 size constants.
+The Python extension calls 629 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12893 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2881), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (21), `era1.c` (30), `ere.c` (39), `eth.c` (267), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1545), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (268), `trie.c` (128), `wrappers.h` (935), `x25519.c` (21).
+12904 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2881), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (21), `era1.c` (30), `ere.c` (39), `eth.c` (276), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1546), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (268), `trie.c` (128), `wrappers.h` (936), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

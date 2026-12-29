@@ -93,6 +93,19 @@ def verify_cells(
     )
 
 
+def verify_pooled_cells(
+    version: int, pool_request: bytes, pool_response: bytes, request: bytes, response: bytes
+) -> bool:
+    """
+    Check a GetCells and Cells exchange against GetPooledTransactions and PooledTransactions.
+
+    A failed opening returns False.
+    Other failures raise EthWireError.
+    Code 410 means a pooled transaction is missing and 411 means its elided wrapper is invalid.
+    """
+    return _native.eth_verify_pooled_cells(version, pool_request, pool_response, request, response)
+
+
 def wire_hash(tx: bytes) -> bytes:
     """The hash of the RLP item `tx` of a transaction, as it crosses the wire."""
     return _native.eth_wire_hash(tx)
@@ -147,5 +160,6 @@ __all__ = [
     "session",
     "snap",
     "verify_cells",
+    "verify_pooled_cells",
     "wire_hash",
 ]

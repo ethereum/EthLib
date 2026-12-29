@@ -110,8 +110,8 @@ def CellsError.code : CellsError → UInt32
   | .notAnswer => 406
   | .blobCount .. => 407
 
-/-- Whether a response of cells answers a request of the hashes `requested`. -/
-def checkCells (requested : List Hash32) (requestMask : CellMask) (blobs : List Nat)
+/-- Check the bitmap, hashes and group count before looking up any transaction. -/
+def checkCellsHeader (requested : List Hash32) (requestMask : CellMask)
     (hashes : List Hash32) (groups : List (List ByteArray)) (mask : CellMask) :
     Except CellsError Unit := do
   -- The request has the bitmap `requestMask`; the response bitmap is a subset of it.
@@ -122,15 +122,26 @@ def checkCells (requested : List Hash32) (requestMask : CellMask) (blobs : List 
   if !hashes.isSublist requested then throw .notRequested
   -- One group of cells for each transaction.
   if groups.length ≠ hashes.length then throw (.groupCount hashes.length groups.length)
+
+/-- Check the blob counts and the groups after the response header passes. -/
+def checkCellGroups (blobs : List Nat) (groups : List (List ByteArray)) (mask : CellMask) :
+    Except CellsError Unit := do
   -- `blobs` gives the number of blobs of each transaction of the response.
   --
   -- Not in the source: the caller gives one blob count for each transaction.
-  if blobs.length ≠ hashes.length then throw (.blobCount hashes.length blobs.length)
+  if blobs.length ≠ groups.length then throw (.blobCount groups.length blobs.length)
   -- The group holds one cell for each blob and each marked index.
   for (i, group, n) in (List.range groups.length).zip (groups.zip blobs) do
     if group.length ≠ n * mask.count then throw (.cellCount i (n * mask.count) group.length)
     -- Each cell is `B_2048`: it has 2048 bytes.
     for cell in group do
       if cell.size ≠ BYTES_PER_CELL then throw (.cellSize cell.size)
+
+/-- Whether a response of cells answers a request of the hashes `requested`. -/
+def checkCells (requested : List Hash32) (requestMask : CellMask) (blobs : List Nat)
+    (hashes : List Hash32) (groups : List (List ByteArray)) (mask : CellMask) :
+    Except CellsError Unit := do
+  checkCellsHeader requested requestMask hashes groups mask
+  checkCellGroups blobs groups mask
 
 end EthLib.Execution.Network

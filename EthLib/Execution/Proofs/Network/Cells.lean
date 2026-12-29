@@ -179,14 +179,14 @@ theorem checkCells_eq_ok_iff {requested : List Hash32} {requestMask : CellMask}
           groups[i].length = blobs[i] * mask.count ∧
             -- Each cell has `BYTES_PER_CELL` bytes, which is 2048.
             ∀ cell ∈ groups[i], cell.size = BYTES_PER_CELL := by
-  unfold checkCells
+  unfold checkCells checkCellsHeader checkCellGroups
   by_cases hm : mask.subset requestMask
   · by_cases hs : hashes.isSublist requested
     · by_cases hg : groups.length = hashes.length
       · by_cases hb : blobs.length = hashes.length
         · simp only [hm, hs, hg, hb, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ne_eq,
             not_true_eq_false, true_and, List.isSublist_iff_sublist.mp hs]
-          simp only [bind_unit_ok_iff, pure, Except.pure, and_true]
+          simp only [bind_unit_ok_iff, pure, Except.pure, and_true, true_and]
           -- No step of either loop stops it early, so each loop passes when each step does.
           rw [forIn_unit_ok_iff (fun x => by
             split <;> simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] <;>
@@ -212,7 +212,8 @@ theorem checkCells_eq_ok_iff {requested : List Hash32} {requestMask : CellMask}
               split <;> simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind])]
             intro cell hc
             simp [hcells cell hc]
-        · simp [hm, hs, hg, hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+        · simp [hm, hs, hg, hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+            pure, Except.pure]
       · simp [hm, hs, hg, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
     · have hs' : ¬ hashes.Sublist requested := fun h => hs (List.isSublist_iff_sublist.mpr h)
       simp [hm, hs, hs', throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
