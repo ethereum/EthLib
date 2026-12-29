@@ -8150,6 +8150,11 @@ Block agreement between honest stores is not assumed: `Execution.blocksAgree_or_
 The agreement of justified checkpoints across honest stores is not assumed either.
 `Execution.selectedCheckpointsAgree_or_evidence` derives it, or returns `CrossStoreJustifiedEvidence`.
 
+`Execution.checkpoints_agree_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) extends cross-store checkpoint agreement to equality of both epochs and roots.
+After one quiet network delay under partial synchrony, two up-to-date honest nodes in the same slot hold equal justified and finalized checkpoints.
+Otherwise the theorem returns `HonestCollision`, `CrossStoreJustifiedEvidence`, or `CrossStoreDirectSafetyEvidence`.
+It keeps the `BlocksAdmitted` assumption of the network model and requires neither node to have added a block since the common earlier event.
+
 Both headlines assume Byzantine stake below two thirds in every state where an up-to-date honest store counts votes (`ByzantineCountedStake anchorEpoch 0 time`).
 That covers each such state of an epoch after the anchor's, over the whole run up to `time`.
 `Execution.justifiedHonestlySigned` derives from it the honest signer of each justified checkpoint after the anchor's epoch.
