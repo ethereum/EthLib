@@ -547,7 +547,7 @@ theorem runHypotheses_of_quiet_altair
     have fundedStep := funded_next (preset := preset) (config := config)
       (total := (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat -
         (getCurrentEpoch forked.state).toNat) (by omega) funded leftBound
-    refine ⟨fun _ _ ready readyOk => ?_, fun _ _ ready readyOk => ?_,
+    refine ⟨fun _ _ _ ready readyOk => ?_, fun _ _ _ ready readyOk => ?_,
       fun fulu => absurd (Nat.lt_of_le_of_lt fulu holds.before) (by decide),
       fun gloas => absurd (Nat.lt_of_le_of_lt gloas holds.before) (by decide),
       fun pq => absurd (Nat.lt_of_le_of_lt pq holds.before) (by decide)⟩

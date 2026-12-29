@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib discharges PQ aggregation committee draw termination when every active validator sits at the draw cap ([#7608](https://github.com/ethereum/EthLib/pull/7608)).
+  `AggregationDrawsEnd.of_all_atCap` (new, `Consensus/Proofs/Transition/Totality/AggregationWindow.lean`) and `PqWindowDrawsEnd.of_all_atCap` (new, `Consensus/Proofs/Transition/Totality/UpgradePq.lean`) prove termination without a random-oracle assumption.
+
 - In Lean on the PQ branch, the loss on the first 32 ETH of a slashed non-compounding validator on mainnet from Electra through PQ is bounded until it may withdraw ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
   `slashingCost_le_of_run` (new, `Consensus/Proofs/AccountablePq/SlashingCost.lean`) bounds it by the initial penalty, 7,380 Gwei per epoch of missed votes, and one correlation penalty.
   It assumes a zero inactivity score before the slashing and an inactivity recovery rate at least the inactivity bias.
@@ -8559,6 +8562,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `EpochDraws.keys`, `EpochDraws.sync`, `EpochDrawsEnd.keys`, and `EpochDrawsEnd.sync` (`Consensus/Proofs/Transition/Totality/RunHypotheses.lean`) now require `fork < .pq` ([#7608](https://github.com/ethereum/EthLib/pull/7608)).
+  Migration: add a `fork < .pq` argument when constructing or projecting these fields.
 
 - In Lean on the PQ branch, the block access list names exactly the accessed accounts, now also in blocks with EIP-8141 frame transactions ([#7568](https://github.com/ethereum/EthLib/pull/7568)).
   `ApplyBodyRun.namesAccount_build_iff` (changed, `Execution/Proofs/Blocks/AccessListSupport.lean`) no longer takes the `regular` argument: drop it.
