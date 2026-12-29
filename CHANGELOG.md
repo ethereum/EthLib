@@ -13,11 +13,7 @@ Not yet released.
   `getPtc_eq_computePtc_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that a slot of the new last epoch reads `computePtc` on the state before the shift.
   `getPtc_eq_error_of_lt_previousEpoch` (new, same file) shows that a slot earlier than the previous epoch fails with `ptcSlotOutOfRange`.
   `fits_of_processPtcWindow` (now public, moved from `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives the 64-bit bounds that a successful shift checks.
-- In Lean, EthLib characterizes reading the payload timeliness committee window across the epoch shift ([#7606](https://github.com/ethereum/EthLib/pull/7606)).
-  `getPtc_eq_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that retained epochs read the same committee before and after `processPtcWindow`.
-  `getPtc_eq_computePtc_of_processPtcWindow` (new, same file) shows that slots in the fresh epoch one past the lookahead read `computePtc` on the pre-shift state.
-  `getPtc_eq_error_of_lt_previousEpoch` (new, same file) shows that slots earlier than the previous epoch fail with `ptcSlotOutOfRange`.
-  `getIndexedPayloadAttestation_eq_of_processPtcWindow` and `processPayloadAttestation_of_processPtcWindow` (new, same file) carry indexed form and acceptance across the shift for retained slots.
+
 - In Lean, from Gloas, the withdrawal accounting along a branch of the fork choice store takes its signed run and verified envelopes from the handlers ([#7593](https://github.com/ethereum/EthLib/pull/7593), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `GloasHistory.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) applies `VerifiedParents.withdrawal_accounting` to the branch from a held node back to an ancestor other than the anchor.
   `GloasHistory` (new, same file) records successful handlers without payload removals.
