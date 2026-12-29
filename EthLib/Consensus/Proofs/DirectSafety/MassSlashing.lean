@@ -26,16 +26,13 @@ If 12 million ETH with no exit yet is slashed in 225 epochs, at most 3,136,768 E
 
 That holds while no slashing follows the window.
 
-On Gloas, the exit and consolidation queues give the bound, at a ceiling on the active balance.
+On Gloas, [EIP-8061] uncaps the exit churn.
 
-That bound grows with the ceiling, since [EIP-8061] removes the cap on the exit churn.
+Both queues then bound that stake, given a ceiling on the active balance.
 
-The exit churn and the slashing rules follow the Electra beacon chain specification and [EIP-7251].
-
-The Gloas rules follow the Gloas beacon chain specification, [EIP-7732] and [EIP-8061].
+The rules follow the Electra and Gloas beacon chain specifications, [EIP-7251] and [EIP-8061].
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#specification
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 [EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
 -/
 
@@ -914,10 +911,12 @@ private theorem penalty_exit_le {checks : SignatureChecks}
     have d := penalty_due_bounds (E := currentEpochNat windowEnd.2) genesis
       ((before.append attack).append a) (Nat.le_trans hElectraEnd k.1) paid
     have := d.2.2.2 (run_slashingsZeroAfter a hElectraEnd pz fun i h =>
-      slashedAt_eq_true_iff.mpr (quiet i (slashedAt_eq_true_iff.mp ((run_persistence i b).2.2.1 h))))
+      slashedAt_eq_true_iff.mpr
+        (quiet i (slashedAt_eq_true_iff.mp ((run_persistence i b).2.2.1 h))))
     -- The payer is slashed at the end of the window, so its exit is already set there.
     have slashedEnd : slashedAt windowEnd.2 i = true :=
-      slashedAt_eq_true_iff.mpr (quiet i (slashedAt_eq_true_iff.mp ((run_persistence i b).2.2.1 d.1)))
+      slashedAt_eq_true_iff.mpr
+        (quiet i (slashedAt_eq_true_iff.mp ((run_persistence i b).2.2.1 d.1)))
     have assigned : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH := by
       have q := run_slashed_exit_assigned (before.append attack) genesis .mainnet (by decide) i
       unfold slashedAt slashedFlagAt exitEpochAt at *

@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, callers can bound the newly slashed stake that pays a correlation penalty on a mainnet Gloas run reached from genesis ([#7596](https://github.com/ethereum/EthLib/pull/7596)).
   `newlySlashedStake_exitBy_le_of_gloas` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the stake of validators that exit by a chosen epoch by `gloasDepartureBudget` (new, same file).
-  `FirstSlashingWithoutExit` (new, same file) asks that each validator have no exit at the start of its first slashing block, and takes its effective balance there as its weight; `newlySlashedStake_exitBy_le` now states its hypothesis with it, which unfolds to the same statement.
+  `FirstSlashingWithoutExit` (new, same file) asks that each validator have no exit at the start of its first slashing block, and takes its effective balance there as its weight.
+  `newlySlashedStake_exitBy_le` now states its hypothesis with it; the statement unfolds to the old one.
   Both queues contribute their eligible carry and a rate based on a caller-supplied ceiling on active balance.
   If no new slashing follows a window from Electra on that ends in Gloas, `correlationPenalty_exitEpoch_le_of_gloas` (new) puts each payer's exit within 12,031 epochs of the window end.
   `newlySlashedStake_paying_le_of_gloas` (new) applies the queue bound to the validators that `PaysCorrelationPenalty` (new) selects.
