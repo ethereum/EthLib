@@ -12,6 +12,7 @@ public import EthLib.Engine.Json
 public import EthLib.Engine.Jwt
 public import EthLib.Engine.NewPayload
 public import EthLib.Engine.Node
+public import EthLib.Engine.Node.Bodies
 public import EthLib.Engine.Node.View
 public import EthLib.Engine.Payload
 public import EthLib.Engine.PayloadBodies
