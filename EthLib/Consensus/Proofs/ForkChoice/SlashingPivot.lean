@@ -1,0 +1,541 @@
+module
+
+public import EthLib.Consensus.Proofs.ForkChoice.Handlers
+public import EthLib.Consensus.Proofs.ForkChoice.PayloadGhost
+public import EthLib.Consensus.Proofs.ForkChoice.Supporters
+
+/-!
+# Proofs: stake and boost margins when an attester slashing moves the head
+
+When `onAttesterSlashing` moves the LMD-GHOST head, the two walks split at a pivot node.
+
+The winning margins at the pivot sum to a positive swing explained by lost stake and boost.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus.Store
+
+open EthLib EthLib.Base EthLib.Consensus
+open EthLib.Consensus.Models (stake)
+
+section
+variable {p : Preset} {f : Base.Fork} {s : Store p f} {c : Config}
+  {J : BeaconState p f} {x : ForkChoiceNode} {w : Gwei}
+
+/-- Adding equivocators does not change `filterNodeTree`. -/
+private theorem filterNodeTree_addEquivocators (s : Store p f) (d : AttesterSlashing p f)
+    (c : Config) (n : ForkChoiceNode) :
+    (s.addEquivocators d).filterNodeTree c n = s.filterNodeTree c n := by
+  have leaf (n : ForkChoiceNode) : (s.addEquivocators d).isViableLeaf c n =
+      s.isViableLeaf c n := by
+    have same : (s.addEquivocators d).blocks = s.blocks := rfl
+    simp only [Store.isViableLeaf, Store.getCheckpointBlock, getAncestor_congr_blocks same]
+    rfl
+  induction eq : s.nodeRank n using Nat.strongRecOn generalizing n with
+  | _ rank ih =>
+    rw [Store.filterNodeTree, Store.filterNodeTree]
+    have kids : (s.addEquivocators d).getNodeChildren n = s.getNodeChildren n := rfl
+    have smaller (m : ForkChoiceNode) : (s.addEquivocators d).nodeRank m = s.nodeRank m := rfl
+    rw [kids]
+    apply congrArg (fun k => s.getNodeChildren n >>= k)
+    funext cs
+    simp only [leaf, smaller]
+    split
+    next => rfl
+    next =>
+      congr 2
+      funext m
+      split
+      next less =>
+        exact ih _ (by rwa [← eq]) m rfl
+      next => rfl
+
+/-- The validators named in both attestations of a slashing. -/
+private def jointSigners (d : AttesterSlashing p f) : Finset ValidatorIndex :=
+  d.attestation1.attestingIndices.data.toList.toFinset ∩
+    d.attestation2.attestingIndices.data.toList.toFinset
+
+/-- Total stake supporting a fork-choice node in the store. -/
+private def nodeSupport (s : Store p f) (J : BeaconState p f) (x : ForkChoiceNode) : Nat :=
+  stake (fun i => balanceAt J i.toNat) (s.supportersOf J x)
+
+/-- Stake lost by a fork-choice node from the joint signers of a slashing. -/
+private def lostStake (s : Store p f) (d : AttesterSlashing p f) (J : BeaconState p f)
+    (x : ForkChoiceNode) : Nat :=
+  stake (fun i => balanceAt J i.toNat) (s.supportersOf J x ∩ jointSigners d)
+
+/-- Adding equivocators removes exactly the stake of joint signers who supported the node. -/
+private theorem support_addEquivocators (s : Store p f) (d : AttesterSlashing p f)
+    (J : BeaconState p f) (x : ForkChoiceNode) :
+    nodeSupport (s.addEquivocators d) J x + lostStake s d J x = nodeSupport s J x := by
+  have vote (i : ValidatorIndex) : (s.addEquivocators d).voteCountsFor x i = true ↔
+      s.voteCountsFor x i = true ∧ i ∉ jointSigners d := by
+    have leaf (m : LatestMessage f) : (s.addEquivocators d).getSupportedNode m =
+        s.getSupportedNode m := rfl
+    have eq : (s.addEquivocators d).latestMessages = s.latestMessages := rfl
+    have same : (s.addEquivocators d).blocks = s.blocks := rfl
+    simp only [Store.voteCountsFor, eq, isAncestor_congr_blocks same, leaf, List.contains_iff_mem,
+      Store.mem_addEquivocators, jointSigners, Finset.mem_inter, List.mem_toFinset]
+    by_cases already : i ∈ s.equivocatingIndices
+    all_goals
+      by_cases joint : i ∈ d.attestation1.attestingIndices.data ∧
+        i ∈ d.attestation2.attestingIndices.data
+    all_goals
+      simp only [Array.mem_def] at joint
+      cases s.latestMessages[i]?
+    all_goals
+      simp only [Array.mem_def, already, joint, or_true, or_false,
+        reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true,
+        and_true, and_false, iff_self]
+  have sets : (s.addEquivocators d).supportersOf J x = s.supportersOf J x \ jointSigners d := by
+    ext i
+    simp only [Store.supportersOf, Finset.mem_sdiff, List.mem_toFinset, List.mem_map,
+      List.mem_filter, vote, Prod.exists]
+    grind
+  unfold nodeSupport lostStake stake
+  rw [sets, ← Finset.sum_union (Finset.disjoint_sdiff_inter _ _), Finset.sdiff_union_inter]
+
+/-- Proposer boost contribution to a fork-choice node. -/
+private def boostBonus (s : Store p f) (c : Config) (n : ForkChoiceNode) : Nat :=
+  if (s.isAncestor { root := s.proposerBoostRoot, payloadStatus := .pending } n).toOption =
+      some true then
+    if gl : .glamsterdam ≤ f then s.boostScoreOfGloas c gl else s.boostScore c
+  else 0
+
+/-- Adding equivocators keeps the boost contribution when the boost decision is unchanged. -/
+private theorem boostBonus_addEquivocators (d : AttesterSlashing p f)
+    (stable : ∀ gl : .glamsterdam ≤ f,
+      s.shouldApplyProposerBoost c gl = (s.addEquivocators d).shouldApplyProposerBoost c gl)
+    (n : ForkChoiceNode) :
+    boostBonus (s.addEquivocators d) c n = boostBonus s c n := by
+  have root : (s.addEquivocators d).proposerBoostRoot = s.proposerBoostRoot := rfl
+  have same : (s.addEquivocators d).blocks = s.blocks := rfl
+  simp only [boostBonus, root, isAncestor_congr_blocks same]
+  by_cases gl : .glamsterdam ≤ f
+  next =>
+    simp only [gl, reduceDIte, Store.boostScoreOfGloas, ← stable gl]
+    rfl
+  next =>
+    simp only [gl, reduceDIte]
+    rfl
+
+/-- Outside a previous-slot payload decision, node weight is supporter stake plus proposer boost. -/
+private theorem getWeight_eq_support_add_bonus
+    (source : s.checkpointState s.justifiedCheckpoint = .ok J)
+    (fits : J.RegistryIndexable)
+    (no : .glamsterdam ≤ f → s.isPreviousSlotPayloadDecision c x ≠ .ok true)
+    (hw : s.getWeight c s.justifiedTally x = .ok w) :
+    w.toNat = nodeSupport s J x + boostBonus s c x := by
+  have plain : (if .glamsterdam ≤ f then s.isPreviousSlotPayloadDecision c x
+      else pure false) = .ok false := by
+    split
+    next hf =>
+      cases r : s.isPreviousSlotPayloadDecision c x with
+      | error _ => simp [Store.getWeight, hf, r, bind, Except.bind] at hw
+      | ok val =>
+        cases val with
+        | false => rfl
+        | true => exact (no hf r).elim
+    next => rfl
+  have form : s.getWeight c s.justifiedTally x =
+      (s.scoreFromTally (s.tallyVotes J) x >>= fun a =>
+        (if gl : .glamsterdam ≤ f then s.shouldApplyProposerBoost c gl
+          else pure (decide (s.proposerBoostRoot ≠ Vector.replicate 32 0))) >>= fun b => do
+        if !b then return a else
+        let boosted : ForkChoiceNode := { root := s.proposerBoostRoot, payloadStatus := .pending }
+        let q ← if ← s.isAncestor boosted x then s.getProposerScore c else pure 0
+        (Uint64.addChecked a q).mapError .arith) := by
+    rw [Store.getWeight, Store.justifiedTally_of_state source]
+    split at plain
+    next hf =>
+      simp only [hf, reduceIte, reduceDIte, plain, bind, Except.bind, Bool.false_eq_true]
+    next hf =>
+      simp only [hf, reduceIte, reduceDIte, bind, Except.bind, pure, Except.pure,
+        Bool.false_eq_true]
+  rw [form] at hw
+  cases score : s.scoreFromTally (s.tallyVotes J) x with
+  | error _ => simp [score, bind, Except.bind] at hw
+  | ok a =>
+    rw [score] at hw
+    have step : nodeSupport s J x = a.toNat := Store.stake_supportersOf fits score
+    rw [step]
+    generalize hb : (if gl : .glamsterdam ≤ f then s.shouldApplyProposerBoost c gl
+      else (pure (decide (s.proposerBoostRoot ≠ Vector.replicate 32 0)) :
+        Except ForkChoiceError Bool)) = ctrl at hw
+    simp only [bind, Except.bind] at hw
+    cases ctrl with
+    | error _ => cases hw
+    | ok b =>
+      cases b with
+      | false =>
+        have h : a = w := Except.ok.inj hw
+        rw [h, boostBonus]
+        split
+        next =>
+          split at hb
+          next later =>
+            simp [later, Store.boostScoreOfGloas, hb]
+          next earlier =>
+            simp [pure, Except.pure] at hb
+            simp [earlier, Store.boostScore, hb]
+        next => rfl
+      | true =>
+        simp only [Bool.not_true, Bool.false_eq_true, reduceIte] at hw
+        cases anc : s.isAncestor { root := s.proposerBoostRoot, payloadStatus := .pending } x with
+        | error _ => simp [anc] at hw
+        | ok ancVal =>
+          cases ancVal
+          next =>
+            simp [anc, pure, Except.pure, Except.mapError] at hw
+            cases add : Uint64.addChecked a 0 with
+            | error _ => simp [add] at hw
+            | ok sum =>
+              simp only [add, Except.ok.injEq] at hw
+              subst w
+              simp [boostBonus, anc, Except.toOption, (Uint64.addChecked_ok_iff.mp add).2]
+          next =>
+            simp [anc, Except.mapError] at hw
+            cases prop : s.getProposerScore c with
+            | error _ => simp [prop] at hw
+            | ok q =>
+              cases add : Uint64.addChecked a q with
+              | error _ => simp [prop, add] at hw
+              | ok sum =>
+                simp only [prop, add, Except.ok.injEq] at hw
+                subst w
+                rw [(Uint64.addChecked_ok_iff.mp add).2]
+                split at hb
+                next later =>
+                  simp [boostBonus, anc, Except.toOption, later, Store.boostScoreOfGloas, hb, prop]
+                next earlier =>
+                  simp [pure, Except.pure] at hb
+                  simp [boostBonus, anc, Except.toOption, earlier, Store.boostScore, hb, prop]
+
+end
+
+section
+variable {p : Preset} {f : Base.Fork} {s t : Store p f} {c : Config}
+  {x y parent h h' : ForkChoiceNode} {w z u v : Gwei}
+  {nodes kids : List ForkChoiceNode} {a b : Except ForkChoiceError VoteTally}
+
+/-- Unfold one step of a successful `getHeadFrom` walk. -/
+private theorem getHeadFrom_step (walk : s.getHeadFrom c a nodes parent = .ok h) :
+    ∃ opt, s.heaviestChild c a nodes parent = .ok opt ∧
+      match opt with
+      | none => parent = h
+      | some x => s.nodeRank x < s.nodeRank parent ∧ s.getHeadFrom c a nodes x = .ok h := by
+  rw [Store.getHeadFrom] at walk
+  cases read : s.heaviestChild c a nodes parent with
+  | error _ => simp [read, bind, Except.bind] at walk
+  | ok o =>
+    refine ⟨o, rfl, ?_⟩
+    cases o with
+    | none => simpa [read, bind, Except.bind, pure, Except.pure] using walk
+    | some x =>
+      simp only [read, bind, Except.bind] at walk
+      split at walk
+      next lt => exact ⟨lt, walk⟩
+      next => cases walk
+
+/-- Two stores with the same node children stop at the same parents. -/
+private theorem heaviestChild_eq_none_iff_of_children_eq {l r : Option ForkChoiceNode}
+    (same : s.getNodeChildren parent = t.getNodeChildren parent)
+    (one : s.heaviestChild c a nodes parent = .ok l)
+    (two : t.heaviestChild c b nodes parent = .ok r) : l = none ↔ r = none := by
+  obtain ⟨cs, xs, hc, hx, hl⟩ := heaviestChild_eq one
+  obtain ⟨cs', ys, hc', hy, hr⟩ := heaviestChild_eq two
+  subst l r
+  cases Except.ok.inj (hc.symm.trans (same.trans hc'))
+  rw [chooseHeaviest_eq_none, chooseHeaviest_eq_none, ← List.length_eq_zero_iff,
+    ← List.length_eq_zero_iff, mapM_ok_length hx, mapM_ok_length hy]
+
+/-- A chosen heaviest child is viable and ranks at least as high as every viable sibling. -/
+private theorem heaviestChild_wins
+    -- The store lists these children of the parent.
+    (children : s.getNodeChildren parent = .ok kids)
+    -- The walk selects the child `x`.
+    (win : s.heaviestChild c a nodes parent = .ok (some x)) :
+    -- The winner and each rival occur in the same list of viable children.
+    let viable := kids.filter (fun n => decide (n ∈ nodes))
+    x ∈ viable ∧ ∀ y, y ∈ viable →
+      -- Both weights and both tie breakers are available.
+      ∃ w z tx ty, s.getWeight c a x = .ok w ∧ s.getWeight c a y = .ok z ∧
+        s.tiebreaker c x = .ok tx ∧ s.tiebreaker c y = .ok ty ∧
+        -- The winner ranks at least as high as the rival.
+        (compareWeighted { node := x, weight := w, tiebreaker := tx }
+          { node := y, weight := z, tiebreaker := ty }).isGE := by
+  obtain ⟨cs, ws, hc, hw, choice⟩ := heaviestChild_eq win
+  cases Except.ok.inj (hc.symm.trans children)
+  obtain ⟨w, tx, mx, ge⟩ := chooseHeaviest_some choice
+  obtain ⟨k, member, read⟩ := mapM_ok_mem hw _ mx
+  obtain ⟨eq, wx, tieX⟩ := weighNode_ok_iff.mp read
+  change x = k at eq
+  subst k
+  refine ⟨member, fun y mem => ?_⟩
+  obtain ⟨n, mz, ok⟩ := exists_mem_of_mapM_ok hw mem
+  obtain ⟨eq, wy, tieY⟩ := weighNode_ok_iff.mp ok
+  subst y
+  exact ⟨w, n.weight, tx, n.tiebreaker, wx, wy, tieX, tieY, ge _ mz⟩
+
+/-- Two walks on the same tree that reach different heads split at some pivot node. -/
+private theorem exists_pivot_of_getHeadFrom_ne
+    -- Both walks see the same children.
+    (same : ∀ n, s.getNodeChildren n = t.getNodeChildren n)
+    -- The starting node is viable whenever the tree is nonempty.
+    (start : nodes ≠ [] → parent ∈ nodes)
+    -- The first walk reaches its head from the parent.
+    (left : s.getHeadFrom c a nodes parent = .ok h)
+    -- The second walk reaches a different head from that parent.
+    (right : t.getHeadFrom c b nodes parent = .ok h')
+    -- The two heads differ.
+    (moved : h ≠ h') :
+    -- From some node the two walks reach those heads,
+    ∃ q x y, q ∈ nodes ∧
+      s.getHeadFrom c a nodes q = .ok h ∧ t.getHeadFrom c b nodes q = .ok h' ∧
+      -- but choose different children there.
+      s.heaviestChild c a nodes q = .ok (some x) ∧
+      t.heaviestChild c b nodes q = .ok (some y) ∧ x ≠ y := by
+  induction parent using Store.getHeadFrom.induct s with
+  | _ q ih =>
+    obtain ⟨l, hl, stepL⟩ := getHeadFrom_step left
+    obtain ⟨r, hr, stepR⟩ := getHeadFrom_step right
+    have iff := heaviestChild_eq_none_iff_of_children_eq (same q) hl hr
+    cases l with
+    | none =>
+      cases iff.mp rfl
+      exact (moved (stepL.symm.trans stepR)).elim
+    | some x =>
+      cases r with
+      | none => cases iff.mpr rfl
+      | some y =>
+        have mem := mem_nodes_of_heaviestChild hl
+        by_cases eq : x = y
+        next =>
+          subst y
+          exact ih _ stepL.1 (fun _ => mem) stepL.2 stepR.2
+        next => exact ⟨q, x, y, start (List.ne_nil_of_mem mem), left, right, hl, hr, eq⟩
+
+/-- Empty and full payload children of the same block have distinct tie breakers. -/
+private theorem tiebreaker_empty_ne_full {r : Root} {tx ty : UInt8} (gl : .glamsterdam ≤ f)
+    (hx : s.tiebreaker c { root := r, payloadStatus := .empty } = .ok tx)
+    (hy : s.tiebreaker c { root := r, payloadStatus := .full } = .ok ty) :
+    tx ≠ ty := by
+  have same : s.isPreviousSlotPayloadDecision c { root := r, payloadStatus := .full } =
+      s.isPreviousSlotPayloadDecision c { root := r, payloadStatus := .empty } := rfl
+  simp only [Store.tiebreaker, gl, reduceDIte, reduceIte, Store.getPayloadStatusTiebreaker,
+    same, bind, Except.bind, pure, Except.pure] at hx hy
+  cases dec : s.isPreviousSlotPayloadDecision c { root := r, payloadStatus := .empty } with
+  | error _ => simp [dec] at hx
+  | ok b =>
+    cases ext : s.shouldExtendPayload c gl r with
+    | error _ =>
+      cases b
+      all_goals simp [dec, ext, PayloadStatus.code] at hx hy
+      subst tx ty
+      decide
+    | ok q =>
+      cases b
+      all_goals cases q
+      all_goals
+        simp [dec, ext, PayloadStatus.code] at hx hy
+        subst tx ty
+        decide
+
+/-- Distinct siblings with one root have distinct tie breakers; siblings share payload decisions. -/
+private theorem tiebreaker_ne_of_siblings {tx ty : UInt8}
+    (children : s.getNodeChildren parent = .ok kids) (mx : x ∈ kids) (my : y ∈ kids) (diff : x ≠ y)
+    (hx : s.tiebreaker c x = .ok tx) (hy : s.tiebreaker c y = .ok ty) :
+    (x.root = y.root → tx ≠ ty) ∧ (.glamsterdam ≤ f →
+      (s.isPreviousSlotPayloadDecision c x = .ok true ↔
+       s.isPreviousSlotPayloadDecision c y = .ok true)) := by
+  have pending (n : ForkChoiceNode) (e : n.payloadStatus = .pending) :
+      s.isPreviousSlotPayloadDecision c n ≠ .ok true := by
+    simp [Store.isPreviousSlotPayloadDecision, bind_ok_iff, pure, Except.pure, e]
+  have both (a : x.payloadStatus = .pending) (b : y.payloadStatus = .pending) :
+      x.root = y.root → tx ≠ ty := by
+    intro eq
+    apply (diff _).elim
+    cases x
+    cases y
+    simp only at eq a b
+    simp [eq, a, b]
+  by_cases gl : .glamsterdam ≤ f
+  next =>
+    by_cases hp : parent.payloadStatus = .pending
+    next =>
+      cases Except.ok.inj (children.symm.trans (Store.getNodeChildren_of_pending gl hp))
+      let empty : ForkChoiceNode := { root := parent.root, payloadStatus := .empty }
+      let full : ForkChoiceNode := { root := parent.root, payloadStatus := .full }
+      have member (n : ForkChoiceNode) (inKids : n ∈
+          (empty :: if s.isPayloadVerified gl parent.root then [full] else [])) :
+          n = empty ∨ n = full := by
+        split at inKids
+        all_goals simp only [List.mem_cons, List.not_mem_nil, or_false] at inKids
+        all_goals tauto
+      rcases member x mx with rfl | rfl
+      all_goals rcases member y my with rfl | rfl
+      next => exact (diff rfl).elim
+      next => exact ⟨fun _ => tiebreaker_empty_ne_full gl hx hy, fun _ => Iff.rfl⟩
+      next => exact ⟨fun _ => (tiebreaker_empty_ne_full gl hy hx).symm, fun _ => Iff.rfl⟩
+      next => exact (diff rfl).elim
+    next =>
+      have a := ((mem_getNodeChildren_of_gloas gl hp children).mp mx).1
+      have b := ((mem_getNodeChildren_of_gloas gl hp children).mp my).1
+      exact ⟨both a b, fun _ => iff_of_false (pending x a) (pending y b)⟩
+  next =>
+    have lt : f < .glamsterdam := Nat.lt_of_not_ge gl
+    exact ⟨both ((mem_getNodeChildren lt children).mp mx).1
+      ((mem_getNodeChildren lt children).mp my).1, fun h => (gl h).elim⟩
+
+/-- Two opposite rankings with distinct tie-breaking keys force a positive total margin. -/
+private theorem swing_pos_of_compareWeighted_isGE {tx ty : UInt8}
+    (diff : x.root = y.root → tx ≠ ty)
+    (first : (compareWeighted { node := x, weight := w, tiebreaker := tx }
+      { node := y, weight := z, tiebreaker := ty }).isGE)
+    (last : (compareWeighted { node := y, weight := v, tiebreaker := ty }
+      { node := x, weight := u, tiebreaker := tx }).isGE) :
+    z ≤ w ∧ u ≤ v ∧ 0 < (w.toNat - z.toNat) + (v.toNat - u.toNat) := by
+  have one := toLex_le_of_compareWeighted_tiebreaker first
+  have two := toLex_le_of_compareWeighted_tiebreaker last
+  simp only [Prod.Lex.toLex_le_toLex] at one two
+  have unique : rootValue (some x.root) = rootValue (some y.root) → tx.toNat ≠ ty.toNat :=
+    fun h he => diff (rootValue_some_injective h) (UInt8.toNat_inj.mp he)
+  rw [UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le]
+  omega
+
+end
+
+/-- When an attester slashing moves the head, lost stake and boost explain a positive swing. -/
+theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
+    {c : Config} {k : SignatureChecks}
+    {s t : Store p f} {d : AttesterSlashing p f} {J : BeaconState p f} {h h' : ForkChoiceNode}
+    -- The handler accepts the slashing.
+    (accepted : s.onAttesterSlashing c k d = .ok t)
+    -- The store holds the state of its justified checkpoint.
+    (source : s.checkpointState s.justifiedCheckpoint = .ok J)
+    -- Each validator position fits a 64-bit index.
+    (fits : J.RegistryIndexable)
+    -- Fork choice succeeds before the update.
+    (before : s.getHead c = .ok h)
+    -- It also succeeds after the update.
+    (after : t.getHead c = .ok h')
+    -- The heads differ as nodes.
+    (moved : h ≠ h') :
+    -- The double signers are the intersection of the two attesting sets.
+    let doubleSigners := d.attestation1.attestingIndices.data.toList.toFinset ∩
+      d.attestation2.attestingIndices.data.toList.toFinset
+    -- Their stake counts only where they supported the node before the update.
+    let loss (n : ForkChoiceNode) :=
+      stake (fun i => balanceAt J i.toNat) (s.supportersOf J n ∩ doubleSigners)
+    -- Each store decides whether the node receives the proposer boost.
+    let bonus (r : Store p f) (n : ForkChoiceNode) :=
+      if (r.isAncestor { root := r.proposerBoostRoot, payloadStatus := .pending } n).toOption =
+          some true then
+        if gl : .glamsterdam ≤ f then r.boostScoreOfGloas c gl else r.boostScore c
+      else 0
+    -- Each walk uses its own tally.
+    let oldTally := s.justifiedTally
+    let newTally := t.justifiedTally
+    -- There is a pivot parent with two different choices.
+    ∃ (nodes : List ForkChoiceNode) (parent x y : ForkChoiceNode) (w z u v : Gwei),
+      -- Both stores return the same list of viable nodes.
+      s.getFilteredNodeTree c = .ok nodes ∧
+      t.getFilteredNodeTree c = .ok nodes ∧
+      parent ∈ nodes ∧
+      -- Both walks from the parent return their respective heads.
+      s.getHeadFrom c oldTally nodes parent = .ok h ∧
+      t.getHeadFrom c newTally nodes parent = .ok h' ∧
+      -- The choice changes from `x` to `y`.
+      s.heaviestChild c oldTally nodes parent = .ok (some x) ∧
+      t.heaviestChild c newTally nodes parent = .ok (some y) ∧
+      x ≠ y ∧
+      -- The first store weighs both children.
+      s.getWeight c oldTally x = .ok w ∧
+      s.getWeight c oldTally y = .ok z ∧
+      -- The second store weighs the same two children.
+      t.getWeight c newTally x = .ok u ∧
+      t.getWeight c newTally y = .ok v ∧
+      -- Each winner weighs at least as much as the other child.
+      z ≤ w ∧
+      u ≤ v ∧
+      -- The swing is the sum of the two winning margins.
+      let swing := (w.toNat - z.toNat) + (v.toNat - u.toNat)
+      -- At least one margin is positive.
+      0 < swing ∧
+      -- The two losses and the four boosts account for the whole swing.
+      swing + loss y + bonus t x + bonus s y = loss x + bonus s x + bonus t y ∧
+      -- Before Gloas or with the same boost decision, the stake losses alone explain it.
+      ((∀ gl : .glamsterdam ≤ f,
+          s.shouldApplyProposerBoost c gl = t.shouldApplyProposerBoost c gl) →
+        bonus t x = bonus s x ∧ bonus t y = bonus s y ∧
+        swing + loss y = loss x ∧ loss y < loss x) := by
+  have eq := (Store.onAttesterSlashing_eq_ok_iff.mp accepted).2.2
+  subst t
+  have treeEq : (s.addEquivocators d).getFilteredNodeTree c = s.getFilteredNodeTree c :=
+    filterNodeTree_addEquivocators s d c _
+  have rootEq : (s.addEquivocators d).justifiedCheckpoint = s.justifiedCheckpoint := rfl
+  rw [Store.getHead, treeEq, rootEq] at after
+  rw [Store.getHead] at before
+  cases tree : s.getFilteredNodeTree c with
+  | error _ => simp [tree, bind, Except.bind] at before
+  | ok nodes =>
+    simp only [tree, bind, Except.bind] at before after
+    split at before
+    next empty =>
+      rw [ite_eq_left empty] at after
+      exact (moved (Except.ok.inj (before.symm.trans after))).elim
+    next ne =>
+      rw [ite_eq_right ne] at after
+      obtain ⟨q, x, y, mem, left, right, win, newWin, diff⟩ :=
+        exists_pivot_of_getHeadFrom_ne (s := s) (t := s.addEquivocators d) (fun _ => rfl)
+          (filterNodeTree_self tree) before after moved
+      obtain ⟨cs, _, children, _⟩ := heaviestChild_eq win
+      obtain ⟨mx, high⟩ := heaviestChild_wins children win
+      have children' : (s.addEquivocators d).getNodeChildren q = .ok cs := children
+      obtain ⟨my, high'⟩ := heaviestChild_wins children' newWin
+      obtain ⟨w, z, tx, ty, wx, wy, hx, hy, first⟩ := high y my
+      obtain ⟨v, u, ty', tx', vy, vx, hy', hx', last⟩ := high' x mx
+      change s.tiebreaker c y = .ok ty' at hy'
+      change s.tiebreaker c x = .ok tx' at hx'
+      cases Except.ok.inj (hy.symm.trans hy')
+      cases Except.ok.inj (hx.symm.trans hx')
+      obtain ⟨keys, decision⟩ := tiebreaker_ne_of_siblings children (List.mem_filter.mp mx).1
+        (List.mem_filter.mp my).1 diff hx hy
+      obtain ⟨oldLe, newLe, pos⟩ := swing_pos_of_compareWeighted_isGE keys first last
+      refine ⟨nodes, q, x, y, w, z, u, v, rfl, treeEq.trans tree, mem, left, right,
+        win, newWin, diff, wx, wy, vx, vy, oldLe, newLe, pos, ?_⟩
+      -- A payload decision for the previous slot would give both winners zero weight.
+      have noX (gl : .glamsterdam ≤ f) (yes : s.isPreviousSlotPayloadDecision c x = .ok true) :
+          False := by
+        have yes' : (s.addEquivocators d).isPreviousSlotPayloadDecision c y = .ok true :=
+          (decision gl).mp yes
+        have e1 := Except.ok.inj (wx.symm.trans (getWeight_of_payloadDecision gl yes))
+        have e2 := Except.ok.inj (vy.symm.trans (getWeight_of_payloadDecision gl yes'))
+        rw [e1, e2] at pos
+        simp at pos
+      have noY (gl : .glamsterdam ≤ f) (yes : s.isPreviousSlotPayloadDecision c y = .ok true) :
+          False := noX gl ((decision gl).mpr yes)
+      have src : (s.addEquivocators d).checkpointState (s.addEquivocators d).justifiedCheckpoint =
+          .ok J := source
+      have e1 := getWeight_eq_support_add_bonus source fits noX wx
+      have e2 := getWeight_eq_support_add_bonus source fits noY wy
+      have e3 := getWeight_eq_support_add_bonus src fits noX vx
+      have e4 := getWeight_eq_support_add_bonus src fits noY vy
+      have lx := support_addEquivocators s d J x
+      have ly := support_addEquivocators s d J y
+      rw [UInt64.le_iff_toNat_le] at oldLe newLe
+      have total : (w.toNat - z.toNat) + (v.toNat - u.toNat) + lostStake s d J y +
+          boostBonus (s.addEquivocators d) c x + boostBonus s c y =
+          lostStake s d J x + boostBonus s c x +
+            boostBonus (s.addEquivocators d) c y := by omega
+      refine ⟨total, fun stable => ?_⟩
+      have bx := boostBonus_addEquivocators d stable x
+      have by' := boostBonus_addEquivocators d stable y
+      rw [bx, by'] at total
+      have gap : (w.toNat - z.toNat) + (v.toNat - u.toNat) + lostStake s d J y =
+          lostStake s d J x := by omega
+      have more : lostStake s d J y < lostStake s d J x := by omega
+      exact ⟨bx, by', gap, more⟩
+
+end EthLib.Consensus.Store
