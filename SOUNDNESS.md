@@ -13718,9 +13718,9 @@ The SSZ answer of the bootstrap (`Consensus/Exports/BeaconApiLightClient.lean`) 
 So under a preset with such a sync committee, the SSZ answer of a served bootstrap gets code 500.
 `apiSszOr500_bootstrap_of_large` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that case, for every bootstrap of such a preset with a nonempty logs bloom.
 `maxSize_lightClientHeader_le` (same file) bounds a light client header by `B + E + 572` bytes at every fork of any preset, where `B` is `BYTES_PER_LOGS_BLOOM` and `E` is `MAX_EXTRA_DATA_BYTES`.
-The bound is exact from Deneb to Fulu; before Capella a header takes 112 bytes, and from Gloas 496.
+Its proof computes each fork: the bound is exact from Deneb to Fulu, a header takes 112 bytes before Capella and 496 from Gloas.
 `lightClientBootstrap_maxSize_lt_of_small` (same file) shows that every encoding of a bootstrap stays below `2^32` bytes at every fork, when `48 S + max(B + E + 816, 896) < 2^32` for `S` the `SYNC_COMMITTEE_SIZE`.
-From Electra to Fulu the largest bootstrap takes exactly `48 S + B + E + 816` bytes, earlier forks take less, and from Gloas it takes `48 S + 896`.
+By its proof, the largest bootstrap takes exactly `48 S + B + E + 816` bytes from Electra to Fulu, less at earlier forks, and `48 S + 896` from Gloas.
 `apiSszOr500_bootstrapFor_eq_error_iff_of_small` then shows that under that premise, and a nonempty logs bloom and sync committee, the SSZ answer refuses exactly when the bootstrap does.
 For a preset that fails that premise with a sync committee below 89478485 keys, no theorem says which bootstraps get code 500.
 `lightClientBootstrap_maxSize_lt` and `apiSszOr500_bootstrapFor_eq_error_iff` are the cases of the mainnet and minimal presets, so a served bootstrap never gets code 500 in SSZ there.

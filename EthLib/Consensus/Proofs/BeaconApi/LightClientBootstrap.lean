@@ -609,9 +609,7 @@ private theorem fixedSize_syncCommittee (preset : Preset) :
 
 Here `S` is `SYNC_COMMITTEE_SIZE`, `B` is `BYTES_PER_LOGS_BLOOM` and `E` is `MAX_EXTRA_DATA_BYTES`.
 
-Before Gloas a bootstrap takes at most `48 S + B + E + 816` bytes, and from Electra exactly that.
-
-From Gloas it takes `48 S + 896` bytes. -/
+Before Gloas a bootstrap takes at most `48 S + B + E + 816` bytes, and from Gloas `48 S + 896`. -/
 theorem lightClientBootstrap_maxSize_lt_of_small
     -- The larger of the two sizes is below `2^32`.
     (small : 48 * preset.SYNC_COMMITTEE_SIZE.toNat +
@@ -711,7 +709,7 @@ Its keys and aggregate key then take `2^32` bytes or more, wider than an SSZ con
 
 The bound is not tight: the header and the branch make a slightly smaller committee fail too.
 
-So the SSZ bootstrap equivalence above cannot drop its size premise, which fails here. -/
+So the SSZ equivalence for small presets cannot drop its size premise, which fails here. -/
 theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     -- A sync committee holds 89478485 keys or more, of 48 bytes each.
     (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
