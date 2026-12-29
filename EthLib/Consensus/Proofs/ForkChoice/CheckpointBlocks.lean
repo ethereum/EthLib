@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
+import EthLib.Consensus.Proofs.Preset
 
 /-!
 # Proofs: the checkpoints of each block state name ancestors of that block
@@ -1586,31 +1587,31 @@ theorem Store.ForwardReachable.pulledUpHeadState_epoch {store : Store preset for
     rw [epochEq] at rawLe
     exact UInt64.le_antisymm (UInt64.le_iff_toNat_le.mpr rawLe) (UInt64.not_lt.mp notOld)
 
-/-! ## The epoch of a pulled-up origin of the justified checkpoint -/
+/-! ## The epoch of a pulled-up origin of a store checkpoint -/
 
-/-- A checkpoint from the anchor, from a held state, or from the pull-up of a held block.
+/-- A checkpoint from the anchor, from a field of a held state, or from that field of a pull-up.
 
-The epoch of that block satisfies `bound`. -/
-private def FromHeld (store : Store preset fork) (checkpoint : Checkpoint)
-    (bound : Epoch → Prop) : Prop :=
+The epoch of the pulled-up block satisfies `bound`. -/
+private def FromHeld (store : Store preset fork) (field : BeaconState preset fork → Checkpoint)
+    (checkpoint : Checkpoint) (bound : Epoch → Prop) : Prop :=
   (∃ root, Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok root ∧
     checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
   (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
-    checkpoint = state.currentJustifiedCheckpoint) ∨
+    checkpoint = field state) ∨
   ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
     store.blocks[root]? = some block ∧ store.blockStates[root]? = some state ∧
     processJustificationAndFinalization state = .ok pulled ∧
-    checkpoint = pulled.currentJustifiedCheckpoint ∧
+    checkpoint = field pulled ∧
     bound (computeEpochAtSlot preset block.slot)
 
 /-- A checkpoint from the anchor or a held block keeps that origin as the store grows. -/
 private theorem FromHeld.mono
-    -- The stores before and after, a checkpoint, and two bounds on an epoch.
-    {store after : Store preset fork} {checkpoint : Checkpoint}
-    {bound weaker : Epoch → Prop}
+    -- The stores before and after, a field, a checkpoint, and two bounds on an epoch.
+    {store after : Store preset fork} {field : BeaconState preset fork → Checkpoint}
+    {checkpoint : Checkpoint} {bound weaker : Epoch → Prop}
     -- In the store before, the checkpoint comes from the anchor or a held block, under `bound`.
-    (held : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store checkpoint
-      bound)
+    (held : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store field
+      checkpoint bound)
     -- The store after keeps every block of the store before.
     (blocks : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
       after.blocks[r]? = some b)
@@ -1620,30 +1621,96 @@ private theorem FromHeld.mono
     -- Each epoch that satisfies `bound` satisfies `weaker`.
     (weaken : ∀ epoch, bound epoch → weaker epoch) :
     -- In the store after, it comes from the anchor or a held block, under `weaker`.
-    FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after checkpoint
+    FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after field checkpoint
       weaker := by
   rcases held with anchored | ⟨r, s, found, eq⟩ | ⟨r, b, s, p, known, found, run, eq, le⟩
   · exact .inl anchored
   · exact .inr (.inl ⟨r, s, states r s found, eq⟩)
   · exact .inr (.inr ⟨r, b, s, p, blocks r b known, states r s found, run, eq, weaken _ le⟩)
 
-/-- The justified checkpoint comes from before the current epoch; the pending one from no later. -/
-private def Origins (store : Store preset fork) (epoch : Epoch) : Prop :=
-  FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store
-      store.justifiedCheckpoint (· < epoch) ∧
-    FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store
-      store.unrealizedJustifiedCheckpoint (· ≤ epoch)
+/-- A realized checkpoint from before the epoch, and its pending one from no later. -/
+private def OriginsOf (store : Store preset fork) (field : BeaconState preset fork → Checkpoint)
+    (realized pending : Checkpoint) (epoch : Epoch) : Prop :=
+  FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store field realized
+      (· < epoch) ∧
+    FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store field pending
+      (· ≤ epoch)
 
-/-- Replacing the unrealized checkpoints keeps the pending one, or adopts the given one. -/
+/-- The origins of the justified checkpoints and of the finalized checkpoints. -/
+private def Origins (store : Store preset fork) (epoch : Epoch) : Prop :=
+  OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) store
+      (·.currentJustifiedCheckpoint) store.justifiedCheckpoint
+      store.unrealizedJustifiedCheckpoint epoch ∧
+    OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) store
+      (·.finalizedCheckpoint) store.finalizedCheckpoint store.unrealizedFinalizedCheckpoint epoch
+
+/-- Replacing the unrealized checkpoints keeps each, or adopts the given one. -/
 private theorem updateUnrealized_cases (s : Store preset fork) (j f : Checkpoint) :
-    (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint =
+    ((s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint =
         s.unrealizedJustifiedCheckpoint ∨
-      (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint = j := by
+      (s.updateUnrealizedCheckpoints j f).unrealizedJustifiedCheckpoint = j) ∧
+    ((s.updateUnrealizedCheckpoints j f).unrealizedFinalizedCheckpoint =
+        s.unrealizedFinalizedCheckpoint ∨
+      (s.updateUnrealizedCheckpoints j f).unrealizedFinalizedCheckpoint = f) := by
   rw [Store.updateUnrealizedCheckpoints_eq]
   dsimp only
-  split
-  · exact .inr rfl
-  · exact .inl rfl
+  constructor <;> split
+  all_goals first | exact .inr rfl | exact .inl rfl
+
+/-- Importing a new block keeps the origins of one pair of checkpoints. -/
+private theorem OriginsOf.block
+    -- The stores before and after, a field and an epoch.
+    {before after : Store preset fork} {field : BeaconState preset fork → Checkpoint}
+    {epoch : Epoch}
+    -- The realized and pending checkpoints before the block, before the pull-up, and after.
+    {realized pending baseRealized basePending realizedAfter pendingAfter : Checkpoint}
+    -- The new block at `blockRoot`, its state and the pull-up of that state.
+    {blockRoot : Root} {block : BeaconBlock preset fork} {state pulled : BeaconState preset fork}
+    -- The store after keeps every block of the store before.
+    (keepBlocks : ∀ (r : Root) (b : BeaconBlock preset fork), before.blocks[r]? = some b →
+      after.blocks[r]? = some b)
+    -- It keeps every block state of the store before.
+    (keepStates : ∀ (r : Root) (s : BeaconState preset fork), before.blockStates[r]? = some s →
+      after.blockStates[r]? = some s)
+    -- The store after holds the new block.
+    (newBlock : after.blocks[blockRoot]? = some block)
+    -- It holds the state of the new block.
+    (newState : after.blockStates[blockRoot]? = some state)
+    -- Justification and finalization on that state give its pull-up.
+    (run : processJustificationAndFinalization state = .ok pulled)
+    -- The block is of the epoch or earlier.
+    (blockLe : computeEpochAtSlot preset block.slot ≤ epoch)
+    -- The store before has the origins of the pair.
+    (old : OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) before field
+      realized pending epoch)
+    -- Before the pull-up, the realized checkpoint stays or becomes that of the state.
+    (baseR : baseRealized = realized ∨ baseRealized = field state)
+    -- Before the pull-up, the pending checkpoint stays.
+    (baseP : basePending = pending)
+    -- After, the realized one stays, or becomes the pull-up's for a block of an earlier epoch.
+    (afterR : realizedAfter = baseRealized ∨
+      realizedAfter = field pulled ∧ computeEpochAtSlot preset block.slot < epoch)
+    -- After, the pending checkpoint stays or becomes the pull-up's.
+    (afterP : pendingAfter = basePending ∨ pendingAfter = field pulled) :
+    -- The store after has the origins of the pair.
+    OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) after field
+      realizedAfter pendingAfter epoch := by
+  have pulledHeld (bound : Epoch → Prop) (holds : bound (computeEpochAtSlot preset block.slot)) :
+      FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after field
+        (field pulled) bound :=
+    .inr (.inr ⟨blockRoot, block, state, pulled, newBlock, newState, run, rfl, holds⟩)
+  have oldR := old.1.mono keepBlocks keepStates (fun _ h => h)
+  have oldP := old.2.mono keepBlocks keepStates (fun _ h => h)
+  refine ⟨?_, ?_⟩
+  · rcases afterR with rfl | ⟨rfl, earlier⟩
+    · rcases baseR with rfl | rfl
+      · exact oldR
+      · exact .inr (.inl ⟨blockRoot, state, newState, rfl⟩)
+    · exact pulledHeld _ earlier
+  · rcases afterP with rfl | rfl
+    · rw [baseP]
+      exact oldP
+    · exact pulledHeld _ blockLe
 
 /-- Importing a block keeps the origins. -/
 private theorem origins_block
@@ -1662,11 +1729,12 @@ private theorem origins_block
     (added : before.onBlock config checks sources signed = .ok after) :
     -- The store after has the origins at the same epoch.
     Origins (anchorState := anchorState) (anchorBlock := anchorBlock) after epoch := by
-  -- The new justified checkpoint is the state's, or its pull-up for a block of an earlier epoch.
   have original := added
-  -- The new pending checkpoint is the pull-up.
+  -- The new realized checkpoints are the state's, or its pull-up for a block of an earlier epoch.
+  --
+  -- The new pending checkpoints are the pull-up's.
   rcases Store.onBlock_pulledUp added with rfl | ⟨blockRoot, state, pulled, base, now, hashed,
-      fresh, blockFields, fields, run, nowOk, baseJ, -, baseU, moved⟩
+      fresh, blockFields, fields, run, nowOk, baseJ, baseF, baseU, baseUF, moved⟩
   · exact old
   cases Except.ok.inj (nowOk.symm.trans clock)
   obtain ⟨⟨current, currentOk, slotLe⟩, _⟩ := Store.onBlock_checks hashed fresh original
@@ -1688,83 +1756,85 @@ private theorem origins_block
   have newState : after.blockStates[blockRoot]? = some state := by
     rw [fields, getElem?_insert_root]
     simp
-  have pulledHeld (bound : Epoch → Prop) (holds : bound (computeEpochAtSlot preset
-      signed.message.slot)) :
-      FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after
-        pulled.currentJustifiedCheckpoint bound :=
-    .inr (.inr ⟨blockRoot, signed.message, state, pulled, newBlock, newState, run, rfl, holds⟩)
-  have oldJ := old.1.mono keepBlocks keepStates (fun _ h => h)
-  have oldU := old.2.mono keepBlocks keepStates (fun _ h => h)
-  -- The store before the pull-up, with the realized update from the new state.
-  have baseJ : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after
-      base.justifiedCheckpoint (· < epoch) := by
-    rcases baseJ with eq | eq
-    · rw [eq]
-      exact oldJ
-    · rw [eq]
-      exact .inr (.inl ⟨blockRoot, state, newState, rfl⟩)
-  have baseU : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after
-      base.unrealizedJustifiedCheckpoint (· ≤ epoch) := by
-    rw [baseU]
-    exact oldU
-  have pending : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after
-      (base.updateUnrealizedCheckpoints pulled.currentJustifiedCheckpoint
-        pulled.finalizedCheckpoint).unrealizedJustifiedCheckpoint (· ≤ epoch) := by
-    rcases updateUnrealized_cases base pulled.currentJustifiedCheckpoint
-      pulled.finalizedCheckpoint with eq | eq
-    · rw [eq]
-      exact baseU
-    · rw [eq]
-      exact pulledHeld _ blockLe
+  have pending := updateUnrealized_cases base pulled.currentJustifiedCheckpoint
+    pulled.finalizedCheckpoint
   rcases moved with ⟨earlier, rfl⟩ | ⟨-, rfl⟩
-  · refine ⟨?_, ?_⟩
-    · rcases Store.updateCheckpoints_justifiedCheckpoint _ pulled.currentJustifiedCheckpoint
-        pulled.finalizedCheckpoint with eq | eq
-      · rw [eq, Store.updateUnrealizedCheckpoints_justifiedCheckpoint]
-        exact baseJ
-      · rw [eq]
-        exact pulledHeld _ earlier
+  · refine ⟨OriginsOf.block keepBlocks keepStates newBlock newState run blockLe old.1 baseJ baseU
+        ((Store.updateCheckpoints_justifiedCheckpoint _ _ _).imp (·.trans (by simp))
+          fun eq => ⟨eq, earlier⟩) ?_,
+      OriginsOf.block keepBlocks keepStates newBlock newState run blockLe old.2 baseF baseUF
+        ((Store.updateCheckpoints_finalizedCheckpoint _ _ _).imp (·.trans (by simp))
+          fun eq => ⟨eq, earlier⟩) ?_⟩
     · rw [Store.updateCheckpoints_unrealizedJustifiedCheckpoint]
-      exact pending
-  · refine ⟨?_, pending⟩
-    rw [Store.updateUnrealizedCheckpoints_justifiedCheckpoint]
-    exact baseJ
+      exact pending.1
+    · rw [Store.updateCheckpoints_unrealizedFinalizedCheckpoint]
+      exact pending.2
+  · exact ⟨OriginsOf.block keepBlocks keepStates newBlock newState run blockLe old.1 baseJ baseU
+        (.inl (by simp)) pending.1,
+      OriginsOf.block keepBlocks keepStates newBlock newState run blockLe old.2 baseF baseUF
+        (.inl (by simp)) pending.2⟩
 
-/-- Forward clocks keep the origins of both justified fields. -/
+/-- Forward clocks keep the origins of the justified and the finalized checkpoints. -/
 private theorem origins_forward {store : Store preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
     (forward : Store.ForwardReachable config anchorState anchorBlock store) :
     ∃ current, store.getCurrentSlot config = .ok current ∧
       Origins (anchorState := anchorState) (anchorBlock := anchorBlock) store
         (computeEpochAtSlot preset current) := by
+  -- A step that keeps every block and block state keeps the origins of a pair.
+  have keep {s t : Store preset fork} {field : BeaconState preset fork → Checkpoint}
+      {realized pending : Checkpoint} {epoch : Epoch}
+      (blocks : t.blocks = s.blocks) (states : t.blockStates = s.blockStates)
+      (old : OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) s field
+        realized pending epoch) :
+      OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) t field
+        realized pending epoch :=
+    ⟨old.1.mono (fun _ _ k => blocks ▸ k) (fun _ _ k => states ▸ k) (fun _ k => k),
+      old.2.mono (fun _ _ k => blocks ▸ k) (fun _ _ k => states ▸ k) (fun _ k => k)⟩
   induction forward with
   | anchor made =>
     refine ⟨anchorState.slot, getCurrentSlot_getForkchoiceStore slots made, ?_⟩
     obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
-    exact ⟨.inl ⟨anchorRun.anchorRoot, anchorRun.anchorRootOk, anchorRun.justifiedCheckpointOk⟩,
-      .inl ⟨anchorRun.anchorRoot, anchorRun.anchorRootOk,
-        anchorRun.unrealizedJustifiedCheckpointOk⟩⟩
+    have anchored (checkpoint : Checkpoint)
+        (eq : checkpoint = { epoch := getCurrentEpoch anchorState, root := anchorRun.anchorRoot })
+        {s : Store preset fork} {field : BeaconState preset fork → Checkpoint}
+        {bound : Epoch → Prop} :
+        FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) s field checkpoint
+          bound :=
+      .inl ⟨anchorRun.anchorRoot, anchorRun.anchorRootOk, eq⟩
+    exact ⟨⟨anchored _ anchorRun.justifiedCheckpointOk,
+        anchored _ anchorRun.unrealizedJustifiedCheckpointOk⟩,
+      anchored _ anchorRun.finalizedCheckpointOk,
+        anchored _ anchorRun.unrealizedFinalizedCheckpointOk⟩
   | tick _ le tick ih =>
-    obtain ⟨old, clock, oldJ, oldU⟩ := ih
-    obtain ⟨current, currentOk, slotLe, same, justified, _⟩ :=
-      Store.onTick_justifiedCheckpoint_of_unrealized positive clock le tick
+    obtain ⟨old, clock, oldJ, oldF⟩ := ih
+    obtain ⟨current, currentOk, slotLe, sameU, sameUF, justified, finalized, -⟩ :=
+      Store.onTick_realizes positive clock le tick
     have epochLe : computeEpochAtSlot preset old ≤ computeEpochAtSlot preset current :=
       UInt64.le_iff_toNat_le.mpr (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp slotLe))
     have frame := Store.onTick_frame tick
-    refine ⟨current, currentOk, ?_, ?_⟩
-    · rcases justified with eq | ⟨eq, cross⟩
-      · rw [eq]
-        exact oldJ.mono (fun r b h => by rw [frame.2.2.1]; exact h)
-          (fun r s h => by rw [frame.2.2.2]; exact h)
-          (fun _ h => UInt64.lt_of_lt_of_le h epochLe)
-      · rw [eq]
-        exact oldU.mono (fun r b h => by rw [frame.2.2.1]; exact h)
-          (fun r s h => by rw [frame.2.2.2]; exact h)
-          (fun _ h => UInt64.lt_of_le_of_lt h cross)
-    · rw [same]
-      exact oldU.mono (fun r b h => by rw [frame.2.2.1]; exact h)
-        (fun r s h => by rw [frame.2.2.2]; exact h)
-        (fun _ h => UInt64.le_trans h epochLe)
+    -- A tick keeps the pending checkpoint, and may realize it across an epoch.
+    have step {s t : Store preset fork} {field : BeaconState preset fork → Checkpoint}
+        {realized pending realizedAfter pendingAfter : Checkpoint}
+        (blocks : t.blocks = s.blocks) (states : t.blockStates = s.blockStates)
+        (held : OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) s field
+          realized pending (computeEpochAtSlot preset old))
+        (same : pendingAfter = pending)
+        (moved : realizedAfter = realized ∨ realizedAfter = pending ∧
+          computeEpochAtSlot preset old < computeEpochAtSlot preset current) :
+        OriginsOf (anchorState := anchorState) (anchorBlock := anchorBlock) t field
+          realizedAfter pendingAfter (computeEpochAtSlot preset current) := by
+      have mono {checkpoint : Checkpoint} {bound weaker : Epoch → Prop}
+          (held : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) s field
+            checkpoint bound) (weaken : ∀ epoch, bound epoch → weaker epoch) :=
+        held.mono (fun _ _ k => blocks ▸ k) (fun _ _ k => states ▸ k) weaken
+      subst same
+      refine ⟨?_, mono held.2 (fun _ h => UInt64.le_trans h epochLe)⟩
+      rcases moved with rfl | ⟨rfl, cross⟩
+      · exact mono held.1 (fun _ h => UInt64.lt_of_lt_of_le h epochLe)
+      · exact mono held.2 (fun _ h => UInt64.lt_of_le_of_lt h cross)
+    exact ⟨current, currentOk, step frame.2.2.1 frame.2.2.2 oldJ sameU justified,
+      step frame.2.2.1 frame.2.2.2 oldF sameUF finalized⟩
   | block previous added ih =>
     obtain ⟨current, clock, h⟩ := ih
     exact ⟨current, (Store.onBlock_sameClock added).getCurrentSlot.trans clock,
@@ -1774,20 +1844,16 @@ private theorem origins_forward {store : Store preset fork}
     obtain ⟨current, clock, h⟩ := ih
     refine ⟨current, (Store.onAttestation_sameClock attested).getCurrentSlot.trans clock, ?_⟩
     have frame := Store.onAttestation_frame attested
-    rw [Origins, frame.2.2.2.1.justified, frame.2.2.2.1.unrealizedJustified]
-    exact ⟨h.1.mono (fun r b k => by rw [frame.2.1]; exact k)
-        (fun r s k => by rw [frame.2.2.1]; exact k) (fun _ k => k),
-      h.2.mono (fun r b k => by rw [frame.2.1]; exact k)
-        (fun r s k => by rw [frame.2.2.1]; exact k) (fun _ k => k)⟩
+    rw [Origins, frame.2.2.2.1.justified, frame.2.2.2.1.unrealizedJustified,
+      frame.2.2.2.1.finalized, frame.2.2.2.1.unrealizedFinalized]
+    exact ⟨keep frame.2.1 frame.2.2.1 h.1, keep frame.2.1 frame.2.2.1 h.2⟩
   | attesterSlashing _ slashed ih =>
     obtain ⟨current, clock, h⟩ := ih
     refine ⟨current, (Store.onAttesterSlashing_sameClock slashed).getCurrentSlot.trans clock, ?_⟩
     have frame := Store.onAttesterSlashing_frame slashed
-    rw [Origins, frame.2.2.2.1.justified, frame.2.2.2.1.unrealizedJustified]
-    exact ⟨h.1.mono (fun r b k => by rw [frame.2.1]; exact k)
-        (fun r s k => by rw [frame.2.2.1]; exact k) (fun _ k => k),
-      h.2.mono (fun r b k => by rw [frame.2.1]; exact k)
-        (fun r s k => by rw [frame.2.2.1]; exact k) (fun _ k => k)⟩
+    rw [Origins, frame.2.2.2.1.justified, frame.2.2.2.1.unrealizedJustified,
+      frame.2.2.2.1.finalized, frame.2.2.2.1.unrealizedFinalized]
+    exact ⟨keep frame.2.1 frame.2.2.1 h.1, keep frame.2.1 frame.2.2.1 h.2⟩
   | payloadAttestation _ voted ih =>
     obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
     exact ih
@@ -1819,7 +1885,7 @@ theorem Store.ForwardReachable.justified_origins_epoch
       store.justifiedCheckpoint = pulled.currentJustifiedCheckpoint ∧
       -- That block is of an epoch before the current epoch of the store.
       computeEpochAtSlot preset block.slot < computeEpochAtSlot preset current := by
-  obtain ⟨now, nowOk, origins, _⟩ := origins_forward positive slots forward
+  obtain ⟨now, nowOk, ⟨origins, -⟩, -⟩ := origins_forward positive slots forward
   cases Except.ok.inj (currentOk.symm.trans nowOk)
   exact origins
 
@@ -1848,7 +1914,32 @@ theorem Store.ForwardReachable.unrealizedJustified_origins_epoch
       store.unrealizedJustifiedCheckpoint = pulled.currentJustifiedCheckpoint ∧
       -- That block is of the current epoch of the store or earlier.
       computeEpochAtSlot preset block.slot ≤ computeEpochAtSlot preset current := by
-  obtain ⟨now, nowOk, _, origins⟩ := origins_forward positive slots forward
+  obtain ⟨now, nowOk, ⟨-, origins⟩, -⟩ := origins_forward positive slots forward
+  cases Except.ok.inj (currentOk.symm.trans nowOk)
+  exact origins
+
+/-- The finalized checkpoint of a forward-reachable store comes from one of three places. -/
+theorem Store.ForwardReachable.finalized_origins_epoch
+    -- The store is reachable from the anchor by handlers whose ticks never set the time back.
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    {current : Slot}
+    -- The current slot of the store is `current`.
+    (currentOk : store.getCurrentSlot config = .ok current) :
+    -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
+    (∃ root, hashTreeRoot anchorBlock = .ok root ∧
+      store.finalizedCheckpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
+    -- The second is the finalized checkpoint of a held state.
+    (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
+      store.finalizedCheckpoint = state.finalizedCheckpoint) ∨
+    -- The third is that checkpoint after justification and finalization on a held block's state.
+    ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
+      store.blocks[root]? = some block ∧ store.blockStates[root]? = some state ∧
+      processJustificationAndFinalization state = .ok pulled ∧
+      store.finalizedCheckpoint = pulled.finalizedCheckpoint ∧
+      -- That block is of an epoch before the current epoch of the store.
+      computeEpochAtSlot preset block.slot < computeEpochAtSlot preset current := by
+  obtain ⟨now, nowOk, -, origins, -⟩ := origins_forward preset.slotsPerEpoch_toNat_pos
+    (Store.slotDuration_pos currentOk) forward
   cases Except.ok.inj (currentOk.symm.trans nowOk)
   exact origins
 

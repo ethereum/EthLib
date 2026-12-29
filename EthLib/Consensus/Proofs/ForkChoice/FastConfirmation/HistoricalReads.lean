@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalTransport
+import EthLib.Consensus.Proofs.Preset
 
 /-!
 # Finalized-prefix family for historical-anchor transport
@@ -252,29 +253,59 @@ public theorem Execution.crossStoreFinality_or_evidence {anchor : Store preset f
 
 /-- A block and state an honest sender holds reach each up-to-date honest receiver a delay later.
 
-The sender reads the receiver's finalized checkpoint at the block; both events are by `last`. -/
-public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset fork} {last : ℕ}
-    (sync : e.Synchronous Δ) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+The delay runs from `GST` and from an event since which the sender adds no block.
+
+Both reads are by `last`.
+
+The sender reads the receiver's finalized checkpoint at the block. -/
+public theorem Execution.carrier_delivered {GST Δ : ℕ} {anchor : Store preset fork} {last : ℕ}
+    -- The execution is partially synchronous, with stabilisation time `GST` and delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of historical roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (admitted : BlocksAdmitted e 0 Δ last)
+    -- Through `last`, a block held `Δ` before, which passes its checks, passes the block handler.
+    (admitted : BlocksAdmitted e GST Δ last)
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores agree on the block at each common root.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
-    {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {m k : ℕ}
-    (mBound : (e.world m).time ≤ last) (late : (e.world m).time + Δ ≤ (e.world k).time)
+    {u w : ValidatorIndex}
+    -- The sender `u` and the receiver `w` are honest.
+    (sender : u ∈ J) (receiver : w ∈ J) {m n k : ℕ}
+    -- The sender holds at event `n` the blocks it held at event `m`.
+    (quiet : ((e.world n).state u).blocks = ((e.world m).state u).blocks)
+    -- The time of event `n` is at most `last`.
+    (nBound : (e.world n).time ≤ last)
+    -- The time of event `k` is at least `Δ` past the later of `GST` and the time of event `m`.
+    (late : max (e.world m).time GST + Δ ≤ (e.world k).time)
+    -- The time of event `k` is at most `last`.
     (bounded : (e.world k).time ≤ last)
+    -- The receiver's store at event `k` is up to date.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    (known : ((e.world m).state u).blocks[root]? = some block)
-    (stored : ((e.world m).state u).blockStates[root]? = some state)
-    (final : ((e.world m).state u).getCheckpointBlock root
+    -- The sender holds `block` at `root` at event `n`.
+    (known : ((e.world n).state u).blocks[root]? = some block)
+    -- It holds `state` for that block.
+    (stored : ((e.world n).state u).blockStates[root]? = some state)
+    -- From `root`, the sender reads the receiver's finalized checkpoint.
+    (final : ((e.world n).state u).getCheckpointBlock root
       ((e.world k).state w).finalizedCheckpoint.epoch =
         .ok ((e.world k).state w).finalizedCheckpoint.root) :
+    -- The receiver holds the block and its state at event `k`.
     ((e.world k).state w).blocks[root]? = some block ∧
       ((e.world k).state w).blockStates[root]? = some state := by
   have reachedW := e.reachable (fun x hx => (start x hx).symm ▸ Store.Reachable.anchor anchored)
@@ -283,22 +314,128 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
   have finalizedKnown := reachedW.finalized_known sound (UInt64.le_of_eq anchorSlot) positive
     window (e.anchor_stateRoot_nonzero anchored start nonzero receiver bounded)
   rcases e.blocks_of_partiallySynchronous sync admitted anchored sender receiver (start u sender)
-      (start w receiver) (by simpa using late) bounded upToDate finalizedKnown known final with
+      (start w receiver) late bounded upToDate finalizedKnown (quiet ▸ known)
+      (Store.getCheckpointBlock_of_blocks (fun found => quiet ▸ found) final) with
     ⟨held, -⟩ | ⟨a, ha, b, hb, i, j, hi, hj, _, ⟨r, left, right⟩, found⟩
   · -- The receiver's state for the block is the sender's.
     obtain ⟨post, postFound, -, -⟩ := reachedW.blockStatesFromParents held
     have same := e.blockStates_eq anchored (start u sender) (start w receiver)
-      (agree u sender w receiver m k mBound bounded) stored postFound
+      (agree u sender w receiver n k nBound bounded) stored postFound
     subst post
     exact ⟨held, postFound⟩
   · obtain ⟨leftFound, rightFound, different⟩ := Store.findBlockCollision_held found
     exact absurd (agree a ha b hb i j hi hj r left right leftFound rightFound) different
 
-/-- An honest sender's checkpoint epoch is at most a later up-to-date receiver's justified epoch. -/
-private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
+/-- The state or block that gives a quiet sender's checkpoint reaches an up-to-date receiver.
+
+The receiver reads a delay later, and its finalized epoch is below the checkpoint's. -/
+private theorem Execution.origin_delivered {GST Δ : ℕ} {anchor : Store preset fork} {last : ℕ}
+    -- The execution is partially synchronous, with stabilisation time `GST` and delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of historical roots covers two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Through `last`, a block held `Δ` before, which passes its checks, passes the block handler.
+    (admitted : BlocksAdmitted e GST Δ last)
+    -- The fork-choice store built from the anchor state and block is `anchor`.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores agree on the block at each common root.
+    (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
+      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ((e.world i).state a).blocks[r]? = some left →
+      ((e.world j).state b).blocks[r]? = some right → left = right)
+    {field : BeaconState preset fork → Checkpoint}
+    -- The field reads one of the three checkpoints of a state.
+    (member : ∀ state, field state ∈ [state.currentJustifiedCheckpoint,
+      state.previousJustifiedCheckpoint, state.finalizedCheckpoint])
+    {u w : ValidatorIndex}
+    -- The sender `u` and the receiver `w` are honest.
+    (sender : u ∈ J) (receiver : w ∈ J) {m n k : ℕ}
+    -- The sender holds at event `n` the blocks it held at event `m`.
+    (quiet : ((e.world n).state u).blocks = ((e.world m).state u).blocks)
+    -- The time of event `n` is at most `last`.
+    (inTime : (e.world n).time ≤ last)
+    -- The time of event `k` is at least `Δ` past the later of `GST` and the time of event `m`.
+    (late : max (e.world m).time GST + Δ ≤ (e.world k).time)
+    -- The time of event `k` is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store at event `k` is up to date.
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    {bound : Epoch → Prop} {checkpoint : Checkpoint}
+    -- The checkpoint is the anchor's: the anchor state's epoch and the anchor block's root.
+    (origin : (∃ root, Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok root ∧
+        checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
+      -- Or it is the field of a state the sender holds.
+      (∃ (root : Root) (state : BeaconState preset fork),
+        ((e.world n).state u).blockStates[root]? = some state ∧ checkpoint = field state) ∨
+      -- Or it is that field after justification and finalization on a held block's state.
+      ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
+        ((e.world n).state u).blocks[root]? = some block ∧
+        ((e.world n).state u).blockStates[root]? = some state ∧
+        processJustificationAndFinalization state = .ok pulled ∧
+        checkpoint = field pulled ∧ bound (computeEpochAtSlot preset block.slot))
+    -- The receiver's finalized epoch is before the checkpoint's epoch.
+    (below : ((e.world k).state w).finalizedCheckpoint.epoch < checkpoint.epoch)
+    -- In the sender's store, the checkpoint's root reads the receiver's finalized checkpoint.
+    (final : ((e.world n).state u).getCheckpointBlock checkpoint.root
+      ((e.world k).state w).finalizedCheckpoint.epoch =
+        .ok ((e.world k).state w).finalizedCheckpoint.root) :
+    -- The receiver holds the state that gives the checkpoint.
+    (∃ (root : Root) (state : BeaconState preset fork),
+      ((e.world k).state w).blockStates[root]? = some state ∧ checkpoint = field state) ∨
+    -- Or it holds the block and the state whose pull-up gives it.
+    ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
+      ((e.world k).state w).blocks[root]? = some block ∧
+      ((e.world k).state w).blockStates[root]? = some state ∧
+      processJustificationAndFinalization state = .ok pulled ∧
+      checkpoint = field pulled ∧ bound (computeEpochAtSlot preset block.slot) := by
+  have reached (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=
+    e.reachable (fun x hx => (start x hx).symm ▸ Store.Reachable.anchor anchored) i v honest
+  have reachedU := reached u sender n
+  have reachedW := reached w receiver k
+  have aligned : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq anchorSlot
+  have later : getCurrentEpoch anchorState < checkpoint.epoch :=
+    UInt64.lt_of_le_of_lt reachedW.anchor_le_finalized below
+  have notZero := anchorState_hash_nonzero anchored start nonzero sender inTime
+  -- A held block that reads the checkpoint reaches the receiver, with the sender's state.
+  have carry {root : Root} {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+      (known : ((e.world n).state u).blocks[root]? = some block)
+      (stored : ((e.world n).state u).blockStates[root]? = some state)
+      (read : ((e.world n).state u).getCheckpointBlock root checkpoint.epoch =
+        .ok checkpoint.root) :=
+    e.carrier_delivered sync positive window admitted anchored sound anchorSlot start nonzero
+      agree sender receiver quiet inTime late bounded upToDate known stored
+      ((Store.getCheckpointBlock_trans read (UInt64.le_of_lt below)).trans final)
+  rcases origin with ⟨root, _, same⟩ | ⟨root, state, stored, same⟩ |
+      ⟨root, block, state, pulled, known, stored, run, same, earlier⟩
+  · rw [same] at later
+    exact (UInt64.lt_irrefl _ later).elim
+  · obtain ⟨block, known⟩ := reachedU.known_of_blockState stored
+    have read := (reachedU.getCheckpointBlock_of_blockState sound aligned positive window stored
+      (.inl (same ▸ member state)) later).resolve_right notZero
+    exact .inl ⟨root, state, (carry known stored read.1).2, same⟩
+  · have read := (reachedU.getCheckpointBlock_of_blockState sound aligned positive window stored
+      (.inr ⟨pulled, run, same ▸ member pulled⟩) later).resolve_right notZero
+    obtain ⟨blockHeld, stateHeld⟩ := carry known stored read.1
+    exact .inr ⟨root, block, state, pulled, blockHeld, stateHeld, run, same, earlier⟩
+
+/-- An honest sender's checkpoint epoch is at most a later up-to-date receiver's justified epoch.
+
+At its read, the sender holds the blocks it held a delay before the receiver reads. -/
+public theorem Execution.held_epoch_le_justified_of_late {GST Δ : ℕ}
     {anchor : Store preset fork} {last : ℕ}
-    -- The execution is synchronous with delay `Δ`.
-    (sync : e.Synchronous Δ)
+    -- The execution is partially synchronous, with stabilisation time `GST` and delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
     -- A slot has a positive duration.
     (slots : 0 < config.SLOT_DURATION_MS)
     -- An epoch has at least one slot.
@@ -306,7 +443,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
     -- The buffer of historical roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- Through `last`, a block held `Δ` before, which passes its checks, passes the block handler.
-    (admitted : BlocksAdmitted e 0 Δ last)
+    (admitted : BlocksAdmitted e GST Δ last)
     -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- The anchor state has the properties that each valid block keeps.
@@ -326,9 +463,13 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
     -- The sender `u` is honest.
     (sender : u ∈ J)
     -- The receiver `w` is honest.
-    (receiver : w ∈ J) {m k : ℕ}
-    -- The time of event `k` is at least `Δ` after the time of event `m`.
-    (late : (e.world m).time + Δ ≤ (e.world k).time)
+    (receiver : w ∈ J) {m n k : ℕ}
+    -- The sender holds at event `n` the blocks it held at event `m`.
+    (quiet : ((e.world n).state u).blocks = ((e.world m).state u).blocks)
+    -- The time of event `n` is at most `last`.
+    (inTime : (e.world n).time ≤ last)
+    -- The time of event `k` is at least `Δ` past the later of `GST` and the time of event `m`.
+    (late : max (e.world m).time GST + Δ ≤ (e.world k).time)
     -- The time of event `k` is at most `last`.
     (bounded : (e.world k).time ≤ last)
     -- The receiver's store at event `k` is up to date.
@@ -343,67 +484,125 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
         checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
       -- Or it is the current justified checkpoint of a state the sender holds.
       (∃ (root : Root) (state : BeaconState preset fork),
-        ((e.world m).state u).blockStates[root]? = some state ∧
+        ((e.world n).state u).blockStates[root]? = some state ∧
         checkpoint = state.currentJustifiedCheckpoint) ∨
       -- Or it is that checkpoint after justification and finalization on a held block's state.
       ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
-        ((e.world m).state u).blocks[root]? = some block ∧
-        ((e.world m).state u).blockStates[root]? = some state ∧
+        ((e.world n).state u).blocks[root]? = some block ∧
+        ((e.world n).state u).blockStates[root]? = some state ∧
         processJustificationAndFinalization state = .ok pulled ∧
         checkpoint = pulled.currentJustifiedCheckpoint ∧
         -- That block is of an epoch before the receiver's current epoch.
         computeEpochAtSlot preset block.slot < computeEpochAtSlot preset receiverSlot)
     -- In the sender's store, the checkpoint's root reads the receiver's older finalized one.
     (final : ((e.world k).state w).finalizedCheckpoint.epoch < checkpoint.epoch →
-      ((e.world m).state u).getCheckpointBlock checkpoint.root
+      ((e.world n).state u).getCheckpointBlock checkpoint.root
         ((e.world k).state w).finalizedCheckpoint.epoch =
           .ok ((e.world k).state w).finalizedCheckpoint.root) :
     -- The checkpoint's epoch is at most the receiver's justified epoch at event `k`.
     checkpoint.epoch ≤ ((e.world k).state w).justifiedCheckpoint.epoch := by
-  have forward (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=
-    e.forwardReachable (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored)
-      i v honest
-  have reachedU := (forward u sender m).reachable
-  have reachedW := (forward w receiver k).reachable
-  have mBound : (e.world m).time ≤ last := by omega
-  have aligned : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq anchorSlot
+  have forward := e.forwardReachable
+    (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored) k w receiver
   -- The receiver may have finalized the epoch already.
   by_cases covered : checkpoint.epoch ≤ ((e.world k).state w).finalizedCheckpoint.epoch
-  · exact UInt64.le_trans covered (reachedW.finalized_le_justified sound)
+  · exact UInt64.le_trans covered (forward.reachable.finalized_le_justified sound)
   have below := UInt64.not_le.mp covered
-  have later : getCurrentEpoch anchorState < checkpoint.epoch :=
-    UInt64.lt_of_le_of_lt reachedW.anchor_le_finalized below
-  have notZero := anchorState_hash_nonzero anchored start nonzero sender mBound
-  have finalRead := final below
-  -- A held block that reads the checkpoint reaches the receiver.
-  have carry {root : Root} {state : BeaconState preset fork} {block : BeaconBlock preset fork}
-      (known : ((e.world m).state u).blocks[root]? = some block)
-      (stored : ((e.world m).state u).blockStates[root]? = some state)
-      (read : ((e.world m).state u).getCheckpointBlock root checkpoint.epoch =
-        .ok checkpoint.root) :
-      ((e.world k).state w).blocks[root]? = some block ∧
-        ((e.world k).state w).blockStates[root]? = some state := by
-    refine Execution.carrier_delivered sync positive window admitted anchored sound anchorSlot start
-      nonzero agree sender receiver mBound late bounded upToDate known stored ?_
-    rw [Store.getCheckpointBlock_trans read (UInt64.le_of_lt below)]
-    exact finalRead
-  -- The block of that state reaches the receiver, whose justified epoch is then at least as late.
-  rcases origin with ⟨root, _, same⟩ | ⟨root, state, stored, same⟩ |
-      ⟨root, block, state, pulled, known, stored, run, same, earlier⟩
-  · rw [same] at later
-    exact (UInt64.lt_irrefl _ later).elim
-  · obtain ⟨block, known⟩ := reachedU.known_of_blockState stored
-    have read := (reachedU.getCheckpointBlock_of_blockState sound aligned positive window stored
-      (.inl (by simp [same])) later).resolve_right notZero
-    obtain ⟨_, held⟩ := carry known stored read.1
-    rw [same]
-    exact reachedW.justified_le_of_blockState sound held
-  · have read := (reachedU.getCheckpointBlock_of_blockState sound aligned positive window stored
-      (.inr ⟨pulled, run, by simp [same]⟩) later).resolve_right notZero
-    obtain ⟨blockHeld, stateHeld⟩ := carry known stored read.1
-    rw [same]
-    exact (forward w receiver k).justified_le_of_pulledUp sound positive slots receiverSlotOk
-      blockHeld stateHeld run earlier
+  -- The state or block behind the checkpoint reaches the receiver.
+  rcases e.origin_delivered (field := (·.currentJustifiedCheckpoint))
+      (bound := (· < computeEpochAtSlot preset receiverSlot)) sync positive window admitted
+      anchored sound anchorSlot start nonzero agree (fun _ => by simp) sender receiver quiet
+      inTime late bounded upToDate origin below (final below) with
+    ⟨root, state, held, same⟩ | ⟨root, block, state, pulled, known, held, run, same, earlier⟩
+  · rw [same]
+    exact forward.reachable.justified_le_of_blockState sound held
+  · rw [same]
+    exact forward.justified_le_of_pulledUp sound positive slots receiverSlotOk known held run
+      earlier
+
+/-- An honest sender's checkpoint epoch is at most a later up-to-date receiver's finalized epoch.
+
+At its read, the sender holds the blocks it held a delay before the receiver reads. -/
+public theorem Execution.held_epoch_le_finalized_of_late {GST Δ : ℕ}
+    {anchor : Store preset fork} {last : ℕ}
+    -- The execution is partially synchronous, with stabilisation time `GST` and delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- The buffer of historical roots covers two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Through `last`, a block held `Δ` before, which passes its checks, passes the block handler.
+    (admitted : BlocksAdmitted e GST Δ last)
+    -- The fork-choice store built from the anchor state and block is `anchor`.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores agree on the block at each common root.
+    (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
+      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ((e.world i).state a).blocks[r]? = some left →
+      ((e.world j).state b).blocks[r]? = some right → left = right)
+    {u w : ValidatorIndex}
+    -- The sender `u` is honest.
+    (sender : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {m n k : ℕ}
+    -- The sender holds at event `n` the blocks it held at event `m`.
+    (quiet : ((e.world n).state u).blocks = ((e.world m).state u).blocks)
+    -- The time of event `n` is at most `last`.
+    (inTime : (e.world n).time ≤ last)
+    -- The time of event `k` is at least `Δ` past the later of `GST` and the time of event `m`.
+    (late : max (e.world m).time GST + Δ ≤ (e.world k).time)
+    -- The time of event `k` is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store at event `k` is up to date.
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    {receiverSlot : Slot}
+    -- The current slot of the receiver's store at event `k` is `receiverSlot`.
+    (receiverSlotOk : ((e.world k).state w).getCurrentSlot config = .ok receiverSlot)
+    {checkpoint : Checkpoint}
+    -- The checkpoint is the anchor's: the anchor state's epoch and the anchor block's root.
+    (origin : (∃ root, Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok root ∧
+        checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
+      -- Or it is the finalized checkpoint of a state the sender holds.
+      (∃ (root : Root) (state : BeaconState preset fork),
+        ((e.world n).state u).blockStates[root]? = some state ∧
+        checkpoint = state.finalizedCheckpoint) ∨
+      -- Or it is that checkpoint after justification and finalization on a held block's state.
+      ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
+        ((e.world n).state u).blocks[root]? = some block ∧
+        ((e.world n).state u).blockStates[root]? = some state ∧
+        processJustificationAndFinalization state = .ok pulled ∧
+        checkpoint = pulled.finalizedCheckpoint ∧
+        -- That block is of an epoch before the receiver's current epoch.
+        computeEpochAtSlot preset block.slot < computeEpochAtSlot preset receiverSlot)
+    -- In the sender's store, the checkpoint's root reads the receiver's older finalized one.
+    (final : ((e.world k).state w).finalizedCheckpoint.epoch < checkpoint.epoch →
+      ((e.world n).state u).getCheckpointBlock checkpoint.root
+        ((e.world k).state w).finalizedCheckpoint.epoch =
+          .ok ((e.world k).state w).finalizedCheckpoint.root) :
+    -- The checkpoint's epoch is at most the receiver's finalized epoch at event `k`.
+    checkpoint.epoch ≤ ((e.world k).state w).finalizedCheckpoint.epoch := by
+  have forward := e.forwardReachable
+    (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored) k w receiver
+  by_cases covered : checkpoint.epoch ≤ ((e.world k).state w).finalizedCheckpoint.epoch
+  · exact covered
+  have below := UInt64.not_le.mp covered
+  -- The state or block behind the checkpoint reaches the receiver.
+  rcases e.origin_delivered (field := (·.finalizedCheckpoint))
+      (bound := (· < computeEpochAtSlot preset receiverSlot)) sync preset.slotsPerEpoch_toNat_pos
+      window admitted
+      anchored sound anchorSlot start nonzero agree (fun _ => by simp) sender receiver quiet
+      inTime late bounded upToDate origin below (final below) with
+    ⟨root, state, held, same⟩ | ⟨root, block, state, pulled, known, held, run, same, earlier⟩
+  · rw [same]
+    exact (forward.reachable.ordered_finalized sound).2 held
+  · rw [same]
+    exact forward.finalized_le_of_pulledUp sound receiverSlotOk known held run earlier
 
 /-- An up-to-date honest receiver's justified epoch is at least an honest sender's finalized one. -/
 private theorem Execution.finalized_epoch_le_justified_of_late {Δ : ℕ} {anchor : Store preset fork}
@@ -469,7 +668,8 @@ private theorem Execution.finalized_epoch_le_justified_of_late {Δ : ℕ} {ancho
   -- The sender's finalized epoch is at most its justified one, which reaches the receiver.
   refine UInt64.le_trans ((forward u sender n).reachable.finalized_le_justified sound)
     (e.held_epoch_le_justified_of_late sync slots positive window admitted anchored sound
-      anchorSlot start nonzero agree sender receiver late bounded upToDate currentWOk ?_ ?_)
+      anchorSlot start nonzero agree sender receiver rfl nBound (by simpa using late) bounded
+      upToDate currentWOk ?_ ?_)
   · rcases (forward u sender n).justified_origins_epoch positive slots currentUOk with
       anchorCase | stateCase | ⟨root, block, state, pulled, known, stored, run, same, earlier⟩
     · exact .inl anchorCase
@@ -520,7 +720,8 @@ public theorem Execution.unrealized_epoch_le_justified_of_late {Δ : ℕ}
   have forward := e.forwardReachable
     (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored) m u sender
   refine e.held_epoch_le_justified_of_late sync slots positive window admitted anchored sound
-    anchorSlot start nonzero agree sender receiver late bounded upToDate receiverSlotOk ?_ final
+    anchorSlot start nonzero agree sender receiver rfl (by omega) (by simpa using late) bounded
+    upToDate receiverSlotOk ?_ final
   -- The pending checkpoint comes from the anchor, a held state, or a held block's pull-up.
   rcases forward.unrealizedJustified_origins_epoch positive slots senderSlotOk with
     anchorCase | stateCase | ⟨root, block, state, pulled, known, stored, run, same, earlier⟩

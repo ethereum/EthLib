@@ -8150,11 +8150,6 @@ Block agreement between honest stores is not assumed: `Execution.blocksAgree_or_
 The agreement of justified checkpoints across honest stores is not assumed either.
 `Execution.selectedCheckpointsAgree_or_evidence` derives it, or returns `CrossStoreJustifiedEvidence`.
 
-`Execution.checkpoints_agree_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) extends cross-store checkpoint agreement to equality of both epochs and roots.
-After one quiet network delay under partial synchrony, two up-to-date honest nodes in the same slot hold equal justified and finalized checkpoints.
-Otherwise the theorem returns `HonestCollision`, `CrossStoreJustifiedEvidence`, or `CrossStoreDirectSafetyEvidence`.
-It keeps the `BlocksAdmitted` assumption of the network model and requires neither node to have added a block since the common earlier event.
-
 Both headlines assume Byzantine stake below two thirds in every state where an up-to-date honest store counts votes (`ByzantineCountedStake anchorEpoch 0 time`).
 That covers each such state of an epoch after the anchor's, over the whole run up to `time`.
 `Execution.justifiedHonestlySigned` derives from it the honest signer of each justified checkpoint after the anchor's epoch.
@@ -8810,6 +8805,12 @@ The walk then gives the same result in both stores, or `Store.findBlockCollision
 For two reachable stores, `Store.findBlockCollision_valid` shows that those two blocks differ and both have that root as their hash tree root.
 So the alternative is a collision of the hash tree root of blocks.
 No theorem yet shows that the store of an honest node holds those blocks.
+
+`Execution.checkpoints_agree_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) gives two honest nodes equal justified and finalized checkpoints, epoch and root.
+Both nodes are up to date and in one epoch, and read at least one network delay after `GST` and after an event since which neither added a block.
+Otherwise it returns `HonestCollision`, `CrossStoreJustifiedEvidence` or `CrossStoreDirectSafetyEvidence`.
+It assumes `BlocksAdmitted`, and it takes no bound on Byzantine stake.
+Its other premises are those of `Execution.crossStoreFinality_or_evidence` and `Execution.selectedCheckpointsAgree_or_evidence`, among them the horizon, the stake floors and `HeldStatesBeforeUpgrade`.
 
 ### Balance-weighted draws
 
