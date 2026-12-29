@@ -22,37 +22,6 @@ open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState BlockState)
 open RequestQueue SystemContract
 
-namespace BuilderExits
-
-/-- The record at the old tail holds the caller and the full key, even after a drain. -/
-theorem record_afterAdd (caller : Address) {input : ByteArray} {read : U256 → U256}
-    -- The key has 48 bytes.
-    (hsize : input.size = 48)
-    -- All three slots of the record fit.
-    (hfit : firstSlot SLOTS_PER_REQUEST (read 3).toNat + SLOTS_PER_REQUEST ≤ 2 ^ 256) :
-    -- Reading the new record gives the same bytes as the log.
-    record (afterAdd SLOTS_PER_REQUEST (requestWords caller input) read) (read 3) =
-      requestLog caller input := by
-  have word (j : Nat) (hj : j < SLOTS_PER_REQUEST) :=
-    afterAdd_word (width := SLOTS_PER_REQUEST) (words := requestWords caller input)
-      (j := j) rfl hfit hj
-  have h0 := word 0 (by decide)
-  have h1 := word 1 (by decide)
-  have h2 := word 2 (by decide)
-  simp only [SLOTS_PER_REQUEST, BitVec.add_zero] at h0 h1 h2
-  simp only [record, BitVec.mul_comm (3 : U256)]
-  erw [h0, h1, h2]
-  -- The last word contributes only its first 16 bytes.
-  change (wordBytes caller.toU256).extract 12 32 ++ wordBytes (loadWord input 0 32) ++
-    (wordBytes (loadWord input 32 32)).extract 0 16 = _
-  rw [wordBytes_loadWord_eq_extract (by omega), extract_wordBytes_loadWord (by decide) (by omega),
-    requestLog]
-  have h := ByteArray.extract_zero_size (b := input)
-  rw [hsize] at h
-  simp [ByteArray.append_assoc, h]
-
-end BuilderExits
-
 namespace BuilderQueue
 
 /-- The two queues of [EIP-8282][requests] have different record layouts and payment rules.
@@ -82,6 +51,11 @@ def Kind.encode : Kind → Address → ByteArray → ByteArray
   | .deposit => fun _ input =>
     input.extract 0 80 ++ ⟨(input.extract 80 88).data.reverse⟩ ++ input.extract 88 184
   | .exit => requestLog
+
+/-- The execution gas, before the storage scale, that the add rule of each contract needs. -/
+def Kind.addGas : Kind → Nat
+  | .deposit => 300000
+  | .exit => 200000
 
 private def Kind.words : Kind → Address → ByteArray → List U256
   | .deposit => fun _ => BuilderDeposits.requestWords
@@ -154,8 +128,7 @@ structure Submission (k : Kind) {fork : Fork} (msg : Message fork) (state : Tran
     FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
       (effectiveExcess k.contract.targetPerBlock (storageOf state msg.currentTarget)) steps
   /-- The execution gas covers the writes and 100 gas per step of the fee loop. -/
-  gas : (match k with | .deposit => 300000 | .exit => 200000) * storageGasScale fork +
-    100 * steps ≤ meter.gasLeft
+  gas : k.addGas * storageGasScale fork + 100 * steps ≤ meter.gasLeft
   /-- The gas held by the meter fits a word. -/
   gasFits : GasMeter.gasHeld meter < 2 ^ 256
   /-- The message bounds the gas held by the meter. -/
@@ -310,7 +283,7 @@ theorem Drain.result
   dsimp only
   rw [funext writes.1, ← afterSystemCall_eq, bytes, dequeued_eq_take_queuedRecords]
   refine ⟨ok, rfl, ?_, rfl, rfl⟩
-  apply queuedRecords_afterHead_of_eq _ (reads_record k) call.slots
+  apply queuedRecords_of_agree_afterHead _ (reads_record k) call.slots
   intro slot h0 h1
   simp only [setSlot, h0, h1, ite_false]
 

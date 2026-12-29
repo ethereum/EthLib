@@ -298,7 +298,7 @@ theorem queuedRecords_afterHead
   exact absurd h4 (by decide)
 
 /-- Writing the excess and count after moving the head leaves the same suffix. -/
-theorem queuedRecords_afterHead_of_eq
+theorem queuedRecords_of_agree_afterHead
     -- The limit of the contract.
     (max : Nat)
     -- Each record reads only its own slots.
@@ -340,7 +340,7 @@ theorem queuedRecords_afterDequeue
     (hfit : firstSlot width (read 3).toNat ≤ 2 ^ 256) :
     -- The records still in storage start after the returned prefix.
     queuedRecords record (afterDequeue max target read) = (queuedRecords record read).drop max := by
-  apply queuedRecords_afterHead_of_eq max locality hfit
+  apply queuedRecords_of_agree_afterHead max locality hfit
   intro slot h0 h1
   rw [← deq_store max target read (afterHead read (numDequeued max read)) rfl]
   simp only [setSlot, h0, h1, ite_false]

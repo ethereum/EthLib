@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Amsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
+  Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
+  Callers link surviving submissions and system calls by storage.
+  They supply the installed code, the payment checks and bounds on the fee loop, counters and slots.
+  Each submission needs 1,500,000 execution gas for a deposit or 1,000,000 for an exit, plus 100 per fee step.
+  The fee counts the earlier submissions since the last system call.
+  A nonempty system input still drains the queue and inhibits submissions until an empty input clears the inhibitor.
+  `RequestQueue.afterAdd_counters`, `RequestQueue.queuedRecords_of_agree_afterHead` (new, `QueueFifo.lean`) and `BuilderExits.record_afterAdd` (new, `BuilderExits.lean`) give the counters after an addition, the live suffix after a call that moves the head, and the new exit record.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, the transfer logs of a transaction list the value transfers that took effect, in order and with repetitions ([#7582](https://github.com/ethereum/EthLib/pull/7582)).
   These come from its messages and SELFDESTRUCT; fees give no transfer log.
   `processTransaction_loggedMoves` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) relates the transaction output to `observeTransactionMoves` (new, same file), which follows execution without reading logs.
@@ -26,7 +36,6 @@ Not yet released.
   It assumes that the two hashes of the latest bid differ and that the signer holds the key that the state names.
   `newPayloadRequestJson_of_consensusPayload` (new, same file) shows that the envelope writes the `engine_newPayloadV5` parameters of the response.
   `Withdrawals.sized_of_ge` (new, `Consensus/Proofs/Containers/Execution.lean`) shows that from Gloas a withdrawal list fits the length word of its root.
-  No existing statement changes.
 
 - In Lean, a snap node can rebuild the accounts, nonzero slots and root of one trusted pivot from checked ranges, without the original addresses or slot keys ([#7578](https://github.com/ethereum/EthLib/pull/7578)).
   `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatRange.lean`) takes a reference flat state with that root and a node that starts with empty account and storage maps.
@@ -140,14 +149,6 @@ Not yet released.
   `BeaconRoots.Opening.response_of_written` (new, same file) covers direct reads with at least 5,100 gas, zero value and no authorizations.
   A later write to the same slots invalidates the old timestamp even if both roots are equal.
   `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) keep a storage invariant through a system call or a transaction whose frames meet a condition.
-
-- In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Amsterdam builder queue.
-  Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
-  Callers link surviving submissions and system calls by storage.
-  They supply the installed code, the payment checks and bounds on gas, the fee loop, counters and slots.
-  The fee counts earlier submissions in the block.
-  A nonempty system input still drains the queue and inhibits submissions until an empty input clears the inhibitor.
-  No existing statement changes.
 
 - In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
   `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.

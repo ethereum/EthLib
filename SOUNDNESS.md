@@ -3366,10 +3366,10 @@ These sufficient bounds give no credit for the reservoir.
 
 Amsterdam sends empty input to both contracts.
 The [system call of EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call) states a gas limit of 30,000,000.
-EthLib gives the call that much execution gas plus the reservoir for 16 new slots required by [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions).
+EthLib gives the call that much execution gas, and models the extra gas of [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions) as a reservoir for 16 new slots.
 For any input whose size fits a word, the contract drains up to the cap and resets the count.
 A nonempty input sets the inhibitor even when records remain.
-A rejected submission, including one while inhibited, reverts and leaves storage unchanged.
+A rejected submission, including one while inhibited, reverts and leaves the storage of the contract unchanged.
 The next empty system input clears the inhibitor.
 The proofs do not select surviving frames, prescribe a contract replacement or establish consensus acceptance.
 
