@@ -140,20 +140,12 @@ theorem stateTransition_baseFee_mul_txGas_lt {chain : BlockChain} {fork : Fork}
   rw [Nat.mul_comm included.gasPrice] at hMul
   omega
 
-/-- A block that passes its transition has a target of at least 2500, so at least 8.
-
-Its gas limit is at least 5000, the floor of §4.4.4 of the [Yellow Paper][yp].
-
-[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
+/-- A block that passes its transition has a target of at least 2500, so at least 8. -/
 private theorem eight_le_target_of_stateTransition {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post) :
     8 ≤ block.header.gasLimit / ELASTICITY_MULTIPLIER := by
-  obtain ⟨_, -, -, hLimit⟩ := stateTransition_checkGasLimitAcross h
-  -- The last check of the gas limit rule is the floor `H_l >= 5000`.
-  simp only [Fees.GasLimit.checkGasLimitAcross, Fees.GasLimit.checkGasLimit, Bool.and_eq_true,
-    decide_eq_true_eq] at hLimit
-  have floor := hLimit.2
+  have floor := stateTransition_limitMinimum_le_gasLimit h
   unfold Fees.GasLimit.LIMIT_MINIMUM at floor
   unfold ELASTICITY_MULTIPLIER
   omega

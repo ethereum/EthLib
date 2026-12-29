@@ -605,7 +605,7 @@ theorem calculateBaseFeePerGas_lt_two_pow_64
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 
-/-- With a target of at least 8, the next base fee stays below `2^64` for a larger supply.
+/-- From a target of 8, the next base fee stays below `2^64` when the fee and the supply are small.
 
 The fee of the parent is below `2^64`, and `supply / (t + 1)` is below `7 * 2^61`.
 

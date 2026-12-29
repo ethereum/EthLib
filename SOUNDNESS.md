@@ -15413,7 +15413,7 @@ The base fee rises only after a block above its target, and that block burns its
 So from London to before Glamsterdam, the base fee that a block passes on is at most its own, or the fee after a full block at `S / (t + 1)` (`stateTransition_expectedBaseFee_le`, `Proofs/Blocks/BaseFeeBound.lean`).
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `7 * 2^61` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
-The block has a gas limit of at least 5000, by §4.4.4 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), so its target is at least 2500, more than the 8 that the bound needs.
+The block has a gas limit of at least 5000, by §4.4.4 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), so its target is at least 2500, more than the 8 that the bound needs (`stateTransition_limitMinimum_le_gasLimit`, `Proofs/Blocks/BodyGas.lean`).
 Then a full block raises the fee by at most 9/64 of itself, or by 1 (`calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target`, `Proofs/Fees/BaseFee.lean`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
 On mainnet that sum is more than the ether in circulation.

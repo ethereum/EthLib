@@ -8773,7 +8773,8 @@ Not yet released.
 
 - In Lean, the base fee that an accepted block passes on stays below `2^64` while the supply before it plus the ether it creates, over its target plus one, is below `7 * 2^61`, up from `2^63` ([#7610](https://github.com/ethereum/EthLib/pull/7610)).
   `stateTransition_expectedBaseFee_lt_two_pow_64` and `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths` (`Execution/Proofs/Blocks/BaseFeeBound.lean`) take that weaker premise.
-  The gas limit floor of 5000 gives a target of at least 2500, so at least 8, and a full block then raises the fee by at most 9/64 of itself, or by 1 (`calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target`, new, `Execution/Proofs/Fees/BaseFee.lean`).
+  An accepted block has a gas limit of at least 5000 (`stateTransition_limitMinimum_le_gasLimit`, new, `Execution/Proofs/Blocks/BodyGas.lean`), so a target of at least 2500.
+  From a target of 8, a full block raises the fee by at most 9/64 of itself, or by 1 (`calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target`, new, `Execution/Proofs/Fees/BaseFee.lean`).
   A caller with the old premise gets the new one by `omega`.
 
 - In Lean, from Fulu, the proposer read of a state returns a validator exactly when the lookahead names it at the state's slot ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
