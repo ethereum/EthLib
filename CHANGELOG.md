@@ -16,7 +16,7 @@ Not yet released.
   If it came alone, standalone slashings must still be open at the receiver (EIP-8560 from Fulu).
   Its signers must be in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`, new).
   `Execution.mem_equivocatingIndices_of_le` (new, same file) proves equivocator lists only grow.
-  `Execution.equivocatingIndices_contains_eq_of_quiet` concludes that two quiet up-to-date honest nodes agree on equivocator membership.
+
 - In Lean, before Gloas under synchrony, an honest proposer's block reaches every up-to-date honest store one delay later, without assuming `BlocksAdmitted` ([#7635](https://github.com/ethereum/EthLib/pull/7635)).
   The receiver's finalized checkpoint is assumed to be the proposer's or on the parent's chain, and the block's root not the anchor's parent root.
   The receiver then holds the block at every later event.
