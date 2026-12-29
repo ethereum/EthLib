@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Rpc.Trace
 public import EthLib.Execution.Proofs.Transactions.Failed
-import EthLib.Execution.Proofs.Transactions.FirstFrameRel
+import EthLib.Execution.Proofs.Transactions.StorageAt
 
 /-!
 # Authorization refund of a failed set-code transaction
