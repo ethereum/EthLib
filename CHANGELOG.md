@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the SSZ answer of a light client bootstrap refuses exactly when the bootstrap does, for any preset whose sync committee is small enough.
+  `maxSize_lightClientHeader_le` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) bounds a light client header by `BYTES_PER_LOGS_BLOOM + MAX_EXTRA_DATA_BYTES + 572` bytes at every fork of any preset.
+  `lightClientBootstrap_maxSize_lt_of_small` (new, same file) keeps every encoding of a bootstrap below `2^32` bytes when `48 S + max(B + E + 816, 896) < 2^32`, with `S` the sync committee size, `B` the logs bloom size and `E` the extra data limit.
+  `apiSszOr500_bootstrapFor_eq_error_iff_of_small` (new, same file) gives the equivalence under that premise, with a nonempty logs bloom and sync committee.
+  `lightClientBootstrap_maxSize_lt` and `apiSszOr500_bootstrapFor_eq_error_iff` (same file) now follow from them; their statements do not change.
+  No existing statement changes.
 - In Lean, EthLib proves an epoch deadline for finalized pending deposits from Fulu ([#7617](https://github.com/ethereum/EthLib/pull/7617)).
   `Run.pendingDeposit_read_by_deadline` (new, `Consensus/Proofs/Transition/DepositDeadline.lean`) takes a run from a Fulu or later state that a run from genesis reaches.
   A pending deposit with `place` deposits ahead of it is read in queue order by epoch `start + place / MAX_PENDING_DEPOSITS_PER_EPOCH + total / churn`, if the run passes that epoch.
