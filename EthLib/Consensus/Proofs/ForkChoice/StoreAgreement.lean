@@ -2,19 +2,23 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
+public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 import EthLib.Base.Except
+import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.Transition.Execution
 import EthLib.Consensus.Proofs.Transition.Slot
 import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
-# Proofs: two stores from one anchor agree on the states of shared blocks
+# Proofs: two stores agree on the states of shared blocks
 
-Both stores run one setting of the signature checks.
+From one anchor, both stores run one setting of the signature checks.
 
 The other outcome is two different blocks at one root, which is a hash collision.
 
 The stores may have judged payloads with different execution engines.
+
+From any two anchors, the other outcome is a SHA-256 collision at the shared root.
 -/
 
 @[expose] public section
@@ -149,5 +153,85 @@ theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : Signatu
     have advanced := Except.ok.inj (advancedOk.symm.trans advancedOk')
     conv at processed => lhs; rw [advanced]
     exact .inl (agree_processBlock _ _ _ _ processed processed')
+
+/-! ## Two stores from any anchors -/
+
+open Serialization.Ssz in
+/-- At `root`, the SSZ trees of two stores' blocks, or of their states, give a SHA-256 collision.
+
+The search over the messages of the two trees finds it. -/
+def Store.TreeCollisionAt (first second : Store preset fork) (root : Root) : Prop :=
+  ∃ leftTree rightTree x y,
+    -- The two trees are those of the blocks that the stores hold at `root`,
+    ((∃ leftBlock rightBlock : BeaconBlock preset fork,
+        first.blocks[root]? = some leftBlock ∧ second.blocks[root]? = some rightBlock ∧
+        valueTree (SszType.desc (BeaconBlock preset fork)) (SszType.toValue leftBlock) =
+          .ok leftTree ∧
+        valueTree (SszType.desc (BeaconBlock preset fork)) (SszType.toValue rightBlock) =
+          .ok rightTree) ∨
+      -- or those of the states that they hold at `root`.
+      (∃ leftState rightState : BeaconState preset fork,
+        first.blockStates[root]? = some leftState ∧ second.blockStates[root]? = some rightState ∧
+        valueTree (SszType.desc (BeaconState preset fork)) (SszType.toValue leftState) =
+          .ok leftTree ∧
+        valueTree (SszType.desc (BeaconState preset fork)) (SszType.toValue rightState) =
+          .ok rightTree)) ∧
+    -- The search finds a message of each tree, and the two are distinct with one digest.
+    findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
+    x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y
+
+open Serialization.Ssz in
+/-- Two stores from any anchors hold one block and one state for a root that both have a state for.
+
+The other outcome is a SHA-256 collision at that root.
+
+Each store keeps a block at its hash tree root, and its state at the block's state root. -/
+theorem Store.Reachable.blockStates_eq_or_collision
+    -- The SSZ laws of blocks and states need these preset lengths to be positive.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    {firstConfig secondConfig : Config}
+    {firstAnchor secondAnchor : BeaconState preset fork}
+    {firstAnchorBlock secondAnchorBlock : BeaconBlock preset fork}
+    {first second : Store preset fork}
+    -- The handlers build the first store from its anchor.
+    (one : Store.Reachable firstConfig firstAnchor firstAnchorBlock first)
+    -- They build the second from its own anchor, under its own config.
+    (two : Store.Reachable secondConfig secondAnchor secondAnchorBlock second)
+    {root : Root} {left right : BeaconState preset fork}
+    -- The first store holds the state `left` for `root`.
+    (leftFound : first.blockStates[root]? = some left)
+    -- The second holds `right` for it.
+    (rightFound : second.blockStates[root]? = some right) :
+    -- The blocks at `root` are equal and so are the states,
+    (first.blocks[root]? = second.blocks[root]? ∧ left = right) ∨
+      -- or the two stores give a SHA-256 collision at `root`.
+      Store.TreeCollisionAt first second root := by
+  -- Both blocks hash to `root`.
+  obtain ⟨leftBlock, leftKnown⟩ := one.known_of_blockState leftFound
+  obtain ⟨rightBlock, rightKnown⟩ := two.known_of_blockState rightFound
+  have leftRoot := one.root leftKnown
+  have rightRoot := two.root rightKnown
+  rcases SszType.hashTreeRoot_binding (SszType.sized_of_hashTreeRoot leftRoot)
+      (SszType.sized_of_hashTreeRoot rightRoot) leftRoot rightRoot with
+    rfl | ⟨leftTree, rightTree, leftOk, rightOk, x, y, collision⟩
+  swap
+  · exact .inr ⟨leftTree, rightTree, x, y,
+      .inl ⟨leftBlock, rightBlock, leftKnown, rightKnown, leftOk, rightOk⟩, collision⟩
+  -- So both states hash to the state root of that one block.
+  have leftStateRoot := one.blockState_root leftKnown leftFound
+  have rightStateRoot := two.blockState_root rightKnown rightFound
+  rcases SszType.hashTreeRoot_binding (SszType.sized_of_hashTreeRoot leftStateRoot)
+      (SszType.sized_of_hashTreeRoot rightStateRoot) leftStateRoot rightStateRoot with
+    rfl | ⟨leftTree, rightTree, leftOk, rightOk, x, y, collision⟩
+  · exact .inl ⟨leftKnown.trans rightKnown.symm, rfl⟩
+  · exact .inr ⟨leftTree, rightTree, x, y,
+      .inr ⟨left, right, leftFound, rightFound, leftOk, rightOk⟩, collision⟩
 
 end EthLib.Consensus

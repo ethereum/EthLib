@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.OnChainAggregate
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
+public import EthLib.Consensus.Proofs.ForkChoice.StoreAgreement
 
 /-!
 # Proofs: from Electra, the common state of an on-chain aggregate from one store
@@ -13,6 +14,8 @@ The endpoint is the state after the slots, the slashings and given attestations 
 This module takes the common state from one store, which also gives the runs from it.
 
 The given attestations are a parameter, so the results apply at an actual inclusion in particular.
+
+When the handlers build the gossip stores from any anchors, the checks pass or SHA-256 collides.
 -/
 
 @[expose] public section
@@ -195,6 +198,130 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor
   rw [slotEpoch] at final voteInRing blockInRing
   exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 final lookahead voteInRing blockInRing
+
+/-- **From Electra, the joined aggregate passes two checks, or two stores collide in SHA-256.**
+
+Each signed aggregate names the store at which gossip accepted it. -/
+theorem Store.Reachable.onChainAggregate_checks_or_collision_of_gossip
+    -- The SSZ laws of blocks and states need these preset lengths to be positive.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    {signedAggregates : List (SignedAggregateAndProof preset fork)}
+    {gossipStore : SignedAggregateAndProof preset fork → Store preset fork}
+    {data : AttestationData} {attestation : Attestation preset fork}
+    {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
+    {voteNode parentNode ancestor parentAncestor : ForkChoiceNode} {voteSlot parentSlotWalk : Slot}
+    {common parent advanced input proposersDone first block : BeaconState preset fork}
+    {inclusion : BeaconBlock preset fork} {parentSlot : Slot}
+    -- At an actual inclusion, `earlier` holds the attestations before the aggregate in the block.
+    {earlier : List (Attestation preset fork)}
+    -- Assume that the signed aggregates share one data.
+    (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
+    -- Assume that the handlers build each gossip store, from an anchor and config of its own,
+    (accepted : ∀ signed ∈ signedAggregates,
+      (∃ (gossipConfig : Config) (gossipAnchor : BeaconState preset fork)
+        (gossipAnchorBlock : BeaconBlock preset fork),
+        Store.Reachable gossipConfig gossipAnchor gossipAnchorBlock (gossipStore signed)) ∧
+      -- and that gossip accepts it there under the including store's config, as one network does.
+      ∃ (seen : Seen) (statuses : PayloadStatuses) (currentTimeMs : UInt64),
+        validateAggregateAndProof config .bls seen (gossipStore signed) statuses signed
+          currentTimeMs = .ok .accept)
+    -- Assume that the preset allows under `2^24` committees in an epoch, as mainnet and minimal do.
+    (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
+    -- Assume that their committees differ.
+    (distinct : ((signedAggregates.map (·.message.aggregate)).flatMap fun aggregate =>
+        getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- Assume that they join into `attestation`.
+    (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
+      .ok (some attestation))
+    -- Assume that the anchor block is not after the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Assume that the handlers build the including store.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- Assume that the including store's state for the vote is `state`.
+    (voteState : store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch =
+      .ok state)
+    -- Assume that the node `voteNode` is the voted block.
+    (voteRoot : voteNode.root = data.beaconBlockRoot)
+    -- Assume that the walk back from the voted block to the slot `voteSlot` ends at `ancestor`.
+    (voteWalk : store.getAncestor voteNode voteSlot = .ok ancestor)
+    -- Assume that the node `parentNode` is the including block's parent.
+    (parentRoot : parentNode.root = inclusion.parentRoot)
+    -- Assume that the walk back from that parent to `parentSlotWalk` ends at `parentAncestor`.
+    (parentWalk : store.getAncestor parentNode parentSlotWalk = .ok parentAncestor)
+    -- Assume that the two walks meet: they end at one block.
+    (sameAncestor : parentAncestor.root = ancestor.root)
+    -- Assume that the store holds the state `common` of the block where they meet.
+    (commonFound : store.blockStates[ancestor.root]? = some common)
+    -- Assume that the store holds the state `parent` of the including block's parent.
+    (parentHeld : store.blockStates[inclusion.parentRoot]? = some parent)
+    -- Assume that the slots up to the including block's slot take `parent` to `advanced`.
+    (slotsOk : processSlots config checks parent inclusion.slot = .ok advanced)
+    -- Assume that the including block starts its operations at `input`, from `advanced`.
+    (started : OperationsInput config checks engine advanced inclusion input)
+    -- Assume that its proposer slashings take `input` to `proposersDone`.
+    (proposers : inclusion.body.proposerSlashings.data.toList.foldlM
+      (processProposerSlashing config checks) input = .ok proposersDone)
+    -- Assume that its attester slashings then take `proposersDone` to `first`.
+    (slashings : inclusion.body.attesterSlashings.data.toList.foldlM
+      (processAttesterSlashing config checks) proposersDone = .ok first)
+    -- Assume that the attestations of `earlier` then take `first` to `block`.
+    (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok block)
+    -- Assume that the target epoch is at most the epoch of `common` plus `MIN_SEED_LOOKAHEAD`.
+    (final : data.target.epoch.toNat ≤
+      -- The bound is real: branches that split this far before the target can differ in committees.
+      (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- Assume that the preset fixes activity at least as far ahead, as mainnet and minimal do.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- Assume that the vote state is before the seed's mix of the target epoch is written again.
+    (voteInRing : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Assume the same of `block`.
+    (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The on-chain aggregate passes the committee check at `block`.
+    (checkAttestationCommittees block attestation = .ok () ∧
+      -- It has an indexed form `indexed` at `block`.
+      ∃ indexed, getIndexedAttestation block attestation = .ok indexed ∧
+        -- That indexed form passes the indexed check with the BLS checks at `block`.
+        isValidIndexedAttestation config .bls block indexed = .ok true) ∨
+    -- Or the store of one aggregate and the including store collide at the voted root.
+    ∃ signed ∈ signedAggregates,
+      Store.TreeCollisionAt store (gossipStore signed) data.beaconBlockRoot := by
+  -- Either the store of some aggregate collides with the including store, or none does.
+  by_cases collides : ∃ signed ∈ signedAggregates,
+      Store.TreeCollisionAt store (gossipStore signed) data.beaconBlockRoot
+  · exact .inr collides
+  refine .inl (Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor electra sameData
+    (fun signed member => ?_) small shuffles distinct joined anchorSlot reachable voteState
+    voteRoot voteWalk parentRoot parentWalk sameAncestor commonFound parentHeld slotsOk started
+    proposers slashings attested final lookahead voteInRing blockInRing)
+  -- Gossip read a state of the voted block at its store.
+  obtain ⟨⟨_, _, _, gossipReachable⟩, seen, statuses, currentTimeMs, acceptedOne⟩ :=
+    accepted signed member
+  obtain ⟨_, _, _, inCommittee⟩ :=
+    (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp acceptedOne
+  obtain ⟨_, gossipRead, -⟩ := AggregateChecksPass.of_accept inCommittee
+  rw [sameData signed member] at gossipRead
+  obtain ⟨left, start, leftFound, startOk, advancedOk⟩ :=
+    Store.blockStateAtEpoch_eq_ok_iff.mp voteState
+  obtain ⟨right, -, rightFound, -⟩ := Store.blockStateAtEpoch_eq_ok_iff.mp gossipRead
+  -- With no collision, that store holds the including store's state for the voted block.
+  rcases reachable.blockStates_eq_or_collision gossipReachable leftFound rightFound with
+    ⟨-, rfl⟩ | collision
+  · exact ⟨seen, gossipStore signed, statuses, currentTimeMs, acceptedOne,
+      Store.blockStateAtEpoch_eq_ok_iff.mpr ⟨left, start, rightFound, startOk, advancedOk⟩⟩
+  · exact absurd ⟨signed, member, collision⟩ collides
 
 /-- **From Electra, if two blocks share a target checkpoint, the aggregate passes two checks.** -/
 theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
