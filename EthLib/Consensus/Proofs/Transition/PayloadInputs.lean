@@ -13,6 +13,8 @@ The checks of a payload and of a bid read a few fields of the state.
 
 Most steps of a block keep all of these fields, when they succeed.
 
+Empty slots keep the latest execution payload header, even across an epoch boundary.
+
 From Gloas, the steps of a block after its withdrawals keep what it records for the payload.
 
 The latest bid after a block from Gloas has a block hash other than its parent hash.
@@ -201,6 +203,41 @@ theorem payloadInputs_epochPrefix {config : Config} {checks : SignatureChecks}
   intro k member a b ok
   exact (EpochStage.action_cases.mp ok).payloadInputs
     ⟨ne_of_mem_of_not_mem member (by decide), ne_of_mem_of_not_mem member (by decide)⟩
+
+/-- Empty slots keep the latest execution payload header, even across an epoch boundary. -/
+theorem processSlots_latestExecutionPayloadHeader {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slot : Slot}
+    (advanced : processSlots config checks state slot = .ok after) :
+    after.latestExecutionPayloadHeader = state.latestExecutionPayloadHeader := by
+  refine relation_of_processSlots (fun s t => t.latestExecutionPayloadHeader =
+    s.latestExecutionPayloadHeader) (fun _ => rfl) (fun a b => b.trans a) ?_ advanced
+  intro s t step
+  obtain ⟨run, rfl⟩ := advanceSlot_steps step
+  have cached : run.cached.latestExecutionPayloadHeader = s.latestExecutionPayloadHeader := by
+    obtain ⟨_, same⟩ := processSlot_ok run.cachedOk
+    rw [same]
+  change run.epoched.latestExecutionPayloadHeader = _
+  refine Eq.trans ?_ cached
+  rcases processEpochIfLastSlot_cases run.epochedOk with ⟨_, epoch⟩ | ⟨_, same⟩
+  · refine (processEpoch_trace epoch).transport
+      (fun a b : BeaconState preset fork =>
+        b.latestExecutionPayloadHeader = a.latestExecutionPayloadHeader)
+      (fun _ => rfl) (fun one two => Eq.trans two one) ?_
+    intro stage _ a b ok
+    have edge := EpochStage.action_cases.mp ok
+    -- The reset and the lookahead change other inputs of a payload.
+    by_cases reset : stage = .randaoReset
+    · subst stage
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge
+      rfl
+    by_cases look : stage = .proposerLookahead
+    · subst stage
+      simp only [EpochStage.Edge] at edge
+      split at edge
+      · rw [processProposerLookahead_frame edge]
+      · rw [edge]
+    exact (edge.payloadInputs ⟨reset, look⟩).latestExecutionPayloadHeader
+  · rw [same]
 
 /-! ## The requests of a parent payload -/
 

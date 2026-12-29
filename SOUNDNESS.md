@@ -9184,8 +9184,8 @@ Sepolia configures a terminal block hash, which is checked first, and Hoodi has 
 The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
 No theorem covers the payload that the execution layer builds.
 The safe and finalized blocks come from the fork choice.
-The theorems below cover them from Electra under their hypotheses.
-They leave open the earlier forks, including the transition from proof of work.
+The theorems below cover them from Capella under their hypotheses.
+They leave open Bellatrix, where the payload checks and the head of the proposer depend on whether the merge is complete.
 
 The Python suite checks each case of the terminal block search, the configured terminal block hash, the withdrawals and the parent root against values worked out in the test from the guides.
 It also checks a terminal block whose parent hash is zero, below, at and above the terminal total difficulty (`test_merge_block_on_genesis`).
@@ -9217,7 +9217,7 @@ If it reaches these checks, it answers `-38002` when a nonzero hash is off the c
 It gives the same error, for a state that is not valid, when a hash is zero and the finalized block that it knows is a payload.
 The [note of `ForkchoiceStateV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#forkchoicestatev1) allows a zero hash only until the transition block is finalized.
 
-At a single fork from Electra through Fulu, `forkchoiceUpdated_ne_error_of_prepareExecutionPayload` (`Engine/Proofs/ForkchoiceConsistent.lean`) rules out a state error for the update that a proposer prepares on the selected head.
+At a single fork from Capella through Fulu, `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (`Engine/Proofs/ForkchoiceConsistent.lean`) rules out a state error for the update that a proposer prepares on the selected head.
 The handlers build the store from an anchor block no later than its state.
 Some leaf must be viable.
 The proposer advances the head state to the proposal slot and takes both hashes from the store.
@@ -9225,10 +9225,10 @@ The safe block must be the head or an ancestor, and neither the safe nor the fin
 This excludes finality at the genesis epoch, so the head selection gives the ancestry of the finalized block.
 
 Each beacon block carries a payload at these forks.
-For each non-anchor block in the store, the payload names the latest execution hash of the parent state as its parent.
+For each non-anchor block in the store, the payload names the latest execution hash of the parent state as its parent, as the [Capella payload step](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/capella/beacon-chain.md#modified-process_execution_payload) checks.
 Its own hash becomes the latest one in the block state (`Store.Reachable.blockState_payloadHashes`, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
 Empty slots keep that header, even across epochs.
-So the update names the payload of the head block.
+So the update names the payload of the head block, which the [Capella proposer](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/capella/validator.md#executionpayload) reads from the latest header as its head.
 Parent hashes link it to the safe and finalized payloads.
 If the execution layer holds the head, it must record each payload on that branch above the anchor with its parent hash.
 It must hold no block at the zero hash.

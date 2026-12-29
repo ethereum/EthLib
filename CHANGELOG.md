@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Shapella through Fusaka, a proposer can rule out `-38002` for the forkchoice update it prepares on the selected head ([#7576](https://github.com/ethereum/EthLib/pull/7576)).
+  `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) derives execution ancestry when some leaf is viable and the safe block is the head or an ancestor.
+  The store must be reachable at one fork with the anchor block no later than its state.
+  Neither the safe nor the finalized block may be the anchor.
+  If the execution layer holds the head, it must record each payload above the anchor on that branch with its parent hash.
+  It must hold no block at the zero hash.
+  `processExecutionPayload_blockHash` (new, `Consensus/Proofs/Transition/Execution.lean`) gives the hash that the payload step writes.
+  `processSlots_latestExecutionPayloadHeader` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) keeps the latest payload header across missed slots.
+  `Store.Reachable.blockState_payloadHashes` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) links consecutive payloads of the store.
+  `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots.
 - In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
   `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
   The state before the block must hold each account's code.
@@ -433,17 +443,6 @@ Not yet released.
   The run starts from a state that holds the committee of the slot (and, for the subnets, the validator), and ends at most one slot after the slot.
   `mem_syncSubcommitteePubkeys_of_subnet` and `syncSubcommitteePubkeys_length` (new, `Consensus/Proofs/Gossip/SyncCommittee.lean`) show that a key with a seat on the subnet of a subcommittee is a key of that subcommittee, and that a slice has one key per seat.
   The proofs also use `getValidator_pubkey_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`), `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`), `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) and `SigningContextKept.signAtEpoch_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`).
-  No existing statement changes.
-
-- In Lean, a proposer at Pectra or Fusaka can rule out `-38002` for the forkchoice update it prepares on the selected head.
-  `forkchoiceUpdated_ne_error_of_prepareExecutionPayload` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) derives execution ancestry when some leaf is viable and the safe block is the head or an ancestor.
-  The store must be reachable at one fork with the anchor block no later than its state.
-  Neither the safe nor the finalized block may be the anchor.
-  If the execution layer holds the head, it must record each payload above the anchor on that branch with its parent hash.
-  It must hold no block at the zero hash.
-  `processExecutionPayload_blockHash` (new, `Consensus/Proofs/Transition/Execution.lean`) gives the hash that the payload step writes.
-  `Store.Reachable.blockState_payloadHashes` and `processSlots_latestExecutionPayloadHeader` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) link consecutive payloads across missed slots.
-  `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots.
   No existing statement changes.
 
 - In Lean, from Gloas, the state checks of a forkchoice update give no error to the update that a proposer prepares from its own store ([#7454](https://github.com/ethereum/EthLib/pull/7454)).

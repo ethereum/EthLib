@@ -8,7 +8,6 @@ public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Proofs.Transition.PayloadInputs
 public import EthLib.Engine.PreparePayload
-import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 
 /-!
 # Proofs: the forkchoice update of a proposer
@@ -270,10 +269,10 @@ theorem prepareExecutionPayload_eq_ok_some {state : BeaconState preset fork}
     exact ⟨headed, rfl, rfl, mapError_ok_iff.mp timed, mapError_ok_iff.mp mixed, rfl,
       payloadAttributesWithdrawals_spec withdrawn, payloadAttributesParentRoot_spec rooted⟩
 
-/-- In Electra and Fulu, the update names the latest payload from before the empty slots. -/
+/-- From Capella to Fulu, the update names the latest payload from before the empty slots. -/
 theorem headBlockHash_of_prepareExecutionPayload
-    -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The fork is Capella or later.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     {checks : SignatureChecks} {post state : BeaconState preset fork} {slot : Slot}
     -- The proposer advances the state of the head to the slot of the proposal.
     (advanced : processSlots config checks post slot = .ok state)
@@ -285,7 +284,6 @@ theorem headBlockHash_of_prepareExecutionPayload
     -- The head is the latest execution block of the original state.
     update.headBlockHash = (post.latestExecutionPayloadHeader range).blockHash := by
   have headed := (prepareExecutionPayload_eq_ok_some prepared).1
-  have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
   rw [payloadHeadBlockHash_of_merged (.inl capella), Except.ok.injEq, Option.some.injEq,
     processSlots_latestExecutionPayloadHeader advanced] at headed
   exact headed.symm

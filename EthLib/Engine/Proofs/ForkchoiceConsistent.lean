@@ -14,13 +14,13 @@ import EthLib.Engine.Proofs.ForkchoiceUpdated
 import EthLib.Engine.Proofs.PreparePayload
 
 /-!
-# Proofs: from Electra, the forkchoice update of a proposer passes the state checks
+# Proofs: from Capella, the forkchoice update of a proposer passes the state checks
 
 A proposer takes the safe and the finalized hash of its update from its own fork choice store.
 
 Step 5 of [`engine_forkchoiceUpdatedV1`][fcu] requires both on the chain of the head.
 
-In Electra and Fulu, payloads link the chains when the execution layer records their parents.
+From Capella to Fulu, payloads link the chains when the execution layer records their parents.
 
 From Gloas the bids link the chains when the execution layer holds the verified payloads.
 
@@ -243,10 +243,10 @@ private theorem forkchoiceUpdated_ne_error_of_mem_chainOf
   · exact off ⟨by simp [zeroOrOnChainOf, onChainOf_eq, safeOn],
       by simp [zeroOrOnChainOf, onChainOf_eq, finalOn]⟩
 
-/-- In Electra and Fulu, a beacon ancestor supplies a payload on the execution chain. -/
+/-- From Capella to Fulu, a beacon ancestor supplies a payload on the execution chain. -/
 private theorem payloadHash_mem_chainOf
-    -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
@@ -264,8 +264,8 @@ private theorem payloadHash_mem_chainOf
     (held : ∀ (ancestor : Root) (b : BeaconBlock preset fork),
       store.isAncestor { root := top } { root := ancestor } = .ok true →
       store.blocks[ancestor]? = some b → b ≠ anchorBlock →
-      let payload := b.body.executionPayload range
-      (tree[payload.blockHash]?).map (·.parentHash) = some payload.parentHash) :
+      (tree[(b.body.executionPayload range).blockHash]?).map (·.parentHash) =
+        some (b.body.executionPayload range).parentHash) :
     -- The execution chain from the latest header at the top contains the ancestor's payload.
     (block.body.executionPayload range).blockHash ∈
       chainOf tree (post.latestExecutionPayloadHeader range).blockHash := by
@@ -275,7 +275,7 @@ private theorem payloadHash_mem_chainOf
   | _ rank ih =>
   have topOther := ne_anchor_of_isAncestor anchorSlot reachable topFound found other descends
   obtain ⟨latest, parentState, parentStored, extendsParent⟩ :=
-    reachable.blockState_payloadHashes electra range.2 topFound stored topOther
+    reachable.blockState_payloadHashes capella topFound stored topOther
   rw [latest]
   obtain ⟨known, knownFound, names⟩ := Option.map_eq_some_iff.mp
     (held top topBlock (Store.isAncestor_self topFound) topFound topOther)
@@ -292,10 +292,14 @@ private theorem payloadHash_mem_chainOf
     (fun ancestor b d => held ancestor b (Store.isAncestor_of_parent topFound parentFound low d))
     parent parentFound rfl
 
-/-- In Electra and Fulu, the state checks give no error to a proposer on its selected head. -/
-theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayload
-    -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+/-- From Capella to Fulu, the state checks give no error to a proposer on its selected head.
+
+The fork choice gives the ancestry of the finalized block; that of the safe block is assumed.
+
+The checks can still answer `SYNCING` or `INVALID`, or skip an update below the finalized block. -/
+theorem forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is no later than its state.
@@ -332,14 +336,14 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayload
       ∀ (root : Root) (b : BeaconBlock preset fork),
       store.isAncestor { root := head.root } { root } = .ok true →
       store.blocks[root]? = some b → b ≠ anchorBlock →
-      let payload := b.body.executionPayload range
-      (tree[payload.blockHash]?).map (·.parentHash) = some payload.parentHash)
-    -- The execution layer holds no block at the zero hash.
+      (tree[(b.body.executionPayload range).blockHash]?).map (·.parentHash) =
+        some (b.body.executionPayload range).parentHash)
+    -- The execution layer holds no block at the zero hash, a Keccak-256 preimage of zero.
     (zeroFree : tree[ZERO_HASH]? = none)
     {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
     -- The state checks give no error.
     forkchoiceUpdated transition tree finalized update ≠ .error error := by
-  have headed := headBlockHash_of_prepareExecutionPayload electra advanced prepared
+  have headed := headBlockHash_of_prepareExecutionPayload capella advanced prepared
   obtain ⟨-, rfl, rfl, -⟩ := prepareExecutionPayload_eq_ok_some prepared
   refine forkchoiceUpdated_ne_error_of_mem_chainOf zeroFree (fun known => ?_) error
   have one {root : Root} {hash : Hash32}
@@ -352,7 +356,7 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayload
     simp only [Store.executionBlockHashAt, Store.block_ok_iff.mpr found, before, bind, Except.bind,
       pure, Except.pure, ↓reduceDIte, Except.ok.injEq] at read
     rw [← read, headed]
-    exact payloadHash_mem_chainOf electra reachable anchorSlot found
+    exact payloadHash_mem_chainOf capella reachable anchorSlot found
       (fun same => pastAnchor root among (same ▸ found)) stored below (held known)
   exact ⟨one (by simp) safeBelow safeRead, one (by simp)
     (isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable

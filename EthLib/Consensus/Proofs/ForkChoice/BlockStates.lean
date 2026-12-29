@@ -394,47 +394,12 @@ theorem Store.Reachable.blockState_header
   · simpa [message] using run.block.rootOk rfl
   · simpa [message] using latestBlockHeader_processBlock run.block.processedOk
 
-/-- Empty slots keep the latest execution payload header, even across an epoch boundary. -/
-theorem processSlots_latestExecutionPayloadHeader {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {slot : Slot}
-    (advanced : processSlots config checks state slot = .ok after) :
-    after.latestExecutionPayloadHeader = state.latestExecutionPayloadHeader := by
-  refine relation_of_processSlots (fun s t => t.latestExecutionPayloadHeader =
-    s.latestExecutionPayloadHeader) (fun _ => rfl) (fun a b => b.trans a) ?_ advanced
-  intro s t step
-  obtain ⟨run, rfl⟩ := advanceSlot_steps step
-  have cached : run.cached.latestExecutionPayloadHeader = s.latestExecutionPayloadHeader := by
-    obtain ⟨_, same⟩ := processSlot_ok run.cachedOk
-    rw [same]
-  change run.epoched.latestExecutionPayloadHeader = _
-  refine Eq.trans ?_ cached
-  rcases processEpochIfLastSlot_cases run.epochedOk with ⟨_, epoch⟩ | ⟨_, same⟩
-  · refine (processEpoch_trace epoch).transport
-      (fun a b : BeaconState preset fork =>
-        b.latestExecutionPayloadHeader = a.latestExecutionPayloadHeader)
-      (fun _ => rfl) (fun one two => Eq.trans two one) ?_
-    intro stage _ a b ok
-    have edge := EpochStage.action_cases.mp ok
-    -- The reset and the lookahead change other inputs of a payload.
-    by_cases reset : stage = .randaoReset
-    · subst stage
-      obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge
-      rfl
-    by_cases look : stage = .proposerLookahead
-    · subst stage
-      simp only [EpochStage.Edge] at edge
-      split at edge
-      · rw [processProposerLookahead_frame edge]
-      · rw [edge]
-    exact (edge.payloadInputs ⟨reset, look⟩).latestExecutionPayloadHeader
-  · rw [same]
-
-/-- In Electra and Fulu, the payload links the latest execution hashes of two block states. -/
+/-- From Capella to Fulu, the payload links the latest execution hashes of two block states. -/
 theorem Store.Reachable.blockState_payloadHashes
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block.
     (found : store.blocks[root]? = some block)
@@ -443,8 +408,6 @@ theorem Store.Reachable.blockState_payloadHashes
     -- The block is not the anchor.
     (other : block ≠ anchorBlock) :
     -- The latest header holds the block hash of the payload.
-    let range : .bellatrix ≤ fork ∧ fork < .glamsterdam :=
-      ⟨Nat.le_trans (by decide) electra, before⟩
     (state.latestExecutionPayloadHeader range).blockHash =
         (block.body.executionPayload range).blockHash ∧
       -- The store holds the parent state.
@@ -452,7 +415,6 @@ theorem Store.Reachable.blockState_payloadHashes
         -- The payload extends the latest payload of that state.
         (block.body.executionPayload range).parentHash =
           (parent.latestExecutionPayloadHeader range).blockHash := by
-  intro range
   obtain ⟨post, postOk, -, produced⟩ := reachable.blockStatesFromParents found
   rw [stored, Option.some.injEq] at postOk
   subst post
@@ -460,7 +422,6 @@ theorem Store.Reachable.blockState_payloadHashes
   obtain ⟨transition, rfl⟩ := stateTransition_steps transitioned
   obtain ⟨run, result⟩ := processBlock_ok transition.block.processedOk
   obtain ⟨execution, -, revealed⟩ := run.exists_execution range.1
-  have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
   have paid := execution.payloadOk range (.inl capella)
   constructor
   · -- The reveal, vote, operations and sync aggregate keep the header the payload wrote.
@@ -475,7 +436,7 @@ theorem Store.Reachable.blockState_payloadHashes
   · refine ⟨parent, held, ?_⟩
     -- The payload check reads the header left by the parent, even after missed slots.
     have headed := run.input.headedOk
-    rw [run.input.parentedBefore before] at headed
+    rw [run.input.parentedBefore range.2] at headed
     have withdrawn := payloadInputs_processWithdrawals (execution.withdrawnOk capella)
     have kept := withdrawn.latestExecutionPayloadHeader.trans
       (payloadInputs_processBlockHeader headed).latestExecutionPayloadHeader
