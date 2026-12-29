@@ -119,6 +119,13 @@ Not yet released.
   They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
   `authorizationRefund_eq_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the sum in terms of nonemptiness when no such authority holds an empty account.
 
+- In Lean, from Gloas, callers can derive both payload committee majorities from timely honest sends under partial synchrony.
+  The receiver must be up to date in the voted slot, with the voted state and valid messages.
+  For each bit, exclude positions that later negative votes can overwrite on the wire or in admitted blocks.
+  More than half the committee positions must remain for each bit (`Execution.ptcMajorities_of_partiallySynchronous`, new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`).
+  `ProposalAt.extendsPayload_of_ptcSends` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies both counts to the next honest proposal under the existing synchrony, stake and viability conditions.
+  No existing statement changes.
+
 - In Lean, after skipped slots, an honest proposer extends a timely payload even when its backers vote again in a later epoch ([#7546](https://github.com/ethereum/EthLib/pull/7546), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states it.
   Each later voter and the proposer must be up to date with the block in the slot after the first votes.

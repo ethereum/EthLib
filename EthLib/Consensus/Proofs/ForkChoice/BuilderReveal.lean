@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoost
+public import EthLib.Consensus.Proofs.ForkChoice.PtcRetention
 public import EthLib.Consensus.Proofs.Transition.PaymentReleaseBlock
 import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.DutySupport
 import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
@@ -783,6 +784,46 @@ theorem ProposalAt.extendsPayload_of_timely_of_votes
     found nextOk sync fits agree deadline votes stateOk active margin tree fullIn
   exact proposal.extendsPayload_of_timely anchored start anchorSlot honest unknown found nextOk
     times timely data available tree fullIn through
+
+/-- The next honest proposer extends the payload when both majorities survive later votes. -/
+theorem ProposalAt.extendsPayload_of_ptcSends
+    -- The payload committee has a delivery bound after stabilization.
+    {GST delay k : ℕ} (delivery : e.PartiallySynchronous GST delay)
+    -- Event k is no later than the proposal.
+    (later : k ≤ n)
+    -- The proposer was up to date at k.
+    (ready : UpToDate config checks sources (e.world k).time ((e.world k).view v)
+      ((e.world k).state v))
+    {voted : BeaconState preset fork}
+    -- It held the state of the voted block.
+    (held : ((e.world k).state v).blockStates[root]? = some voted)
+    -- The votes concern the slot immediately before the proposal.
+    (slot : voted.slot = block.slot)
+    {ptc : PayloadTimelinessCommittee preset}
+    -- The state gives the payload committee for that slot.
+    (seats : getPtc config voted gloas block.slot = .ok ptc)
+    -- Timely positive sends cover both bits, with separate bounds on later negative votes.
+    (times : PtcSupport e gloas v root voted ptc GST delay k n .timeliness)
+    -- More than half the positions retain a positive timeliness vote.
+    (timely : ptcThreshold preset < times.retained.card)
+    -- The availability votes can come from other positions.
+    (data : PtcSupport e gloas v root voted ptc GST delay k n .availability)
+    -- More than half retain a positive availability vote.
+    (available : ptcThreshold preset < data.retained.card)
+    -- The full node is viable, so the proposer verified the payload.
+    (fullIn : { root, payloadStatus := .full } ∈ nodes) :
+    -- The proposal names the block as parent.
+    signed.message.parentRoot = root ∧
+      -- Its bid builds on the payload.
+      (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (block.body.signedExecutionPayloadBid gloas).message.blockHash := by
+  have initial : Store.Reachable config anchorState anchorBlock (e.start v) :=
+    start v honest ▸ Store.Reachable.anchor anchored
+  rw [← slot] at seats
+  obtain ⟨_, _, ht, ct, ha, ca⟩ := e.ptcMajorities_of_partiallySynchronous delivery honest
+    initial ready held seats later times timely data available
+  exact proposal.extendsPayload_of_timely_of_votes anchored start anchorSlot honest unknown found
+    nextOk sync fits agree deadline votes stateOk active margin tree ht ct ha ca fullIn
 
 omit agree in
 /-- A lasting honest stake lead keeps the child and the parent's full node on later honest heads. -/
