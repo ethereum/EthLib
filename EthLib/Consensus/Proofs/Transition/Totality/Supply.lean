@@ -193,7 +193,7 @@ private theorem rise_le_epochIssuance {total increment : Nat} (positive : 0 < to
 /-- The base reward per increment is the increment times the factor over the root of the total.
 
 It succeeds when the total is at least one positive increment and the product fits. -/
-private theorem getBaseRewardPerIncrement_eq
+theorem getBaseRewardPerIncrement_eq
     (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     (fits : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     {total : Gwei} (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total) :
@@ -320,7 +320,7 @@ theorem supply_le_of_mem_stagesBetween {config : Config} {checks : SignatureChec
   supply_le_of_action (by revert member; cases stage <;> decide) computed
 
 /-- From Altair, the steps after the rewards raise no supply. -/
-private theorem supply_le_of_tail {config : Config} {checks : SignatureChecks}
+theorem supply_le_of_tail {config : Config} {checks : SignatureChecks}
     (altair : .altair ≤ fork)
     (trace : EpochTrace (action config checks) (stagesAfter .rewards) state after) :
     balanceSum after + pendingDepositSum after ≤ balanceSum state + pendingDepositSum state := by

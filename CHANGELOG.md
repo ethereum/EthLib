@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the net issuance of a mainnet run in Electra and Fulu grows at most as the square root of a stake cap, plus a slashing allowance ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
+  `netIssuance_le_of_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) bounds it per epoch, while the effective stake stays within a percentage of the active stake.
+  Net issuance is the rise of the balances and the pending deposits, with the payload withdrawals added back and the deposits taken off.
+  The allowance is one 4096th of each newly slashed effective balance, what the slashings pay as rewards.
+  `Run.payloadWithdrawals` and `Run.slashedRise` (new, same file) sum the withdrawals and the newly slashed effective balance of a run.
+  `processBlock_supply_add_withdrawals_le` and `payloadWithdrawalAmount` (new, `Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) keep the supply bound of a block with its payload withdrawals added back.
+  `syncRewardCap_le_of_total` (new, same file) bounds the sync rewards of a block by the total active balance; `syncRewardCap_le` now follows from it.
+  `processRewardsAndPenalties_measure_le_of_participating_share` (new, `Consensus/Proofs/Transition/EpochRewards.lean`) bounds the rewards pass when each flag counts at most a percentage of the active increments; `processRewardsAndPenalties_measure_le_of_participating_le` is now its case at 100%.
+  `supply_le_of_tail` and `getBaseRewardPerIncrement_eq` (`Consensus/Proofs/Transition/Totality/Supply.lean`) are now public.
+  No existing statement changes.
+
 - In Lean, passing trie proofs at one index tie a transaction hash to its position and decoded receipt ([#7553](https://github.com/ethereum/EthLib/pull/7553)).
   `receiptProof_of_transactionHash` (new, `Execution/Proofs/Blocks/ReceiptProof.lean`) proves this for any body that runs and passes the checks of its header.
   Either the index holds a transaction with that hash and the receipt proof decodes to its receipt, or a search returns a Keccak-256 collision.
