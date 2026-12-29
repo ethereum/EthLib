@@ -8813,10 +8813,11 @@ A bound over a run then needs a collision term, or an argument that those inputs
 ### Proposer duties after a slashing
 
 A validator already slashed at the start of a Gloas run can still have proposer duties.
-Entries drawn before the slashing, under Fulu or under Gloas, can still name that validator, because [EIP-7917](https://eips.ethereum.org/EIPS/eip-7917#specification) never redraws an entry.
+Entries drawn under Fulu, or under Gloas before the slashing, can still name that validator, because [EIP-7917](https://eips.ethereum.org/EIPS/eip-7917#specification) never redraws an entry.
 `Run.proposerLookahead_iff_of_slashed` (`Consensus/Proofs/Transition/SlashedProposers.lean`) compares the initial and final lookaheads.
 For each slot at or after the final state's slot, the final lookahead names the validator exactly when the initial one does.
-The direction from the initial lookahead is the retention of entries along any run; the other direction is new.
+The direction from the initial lookahead holds along any run, because a run keeps each entry it covers.
+The other direction needs the slashing.
 `Run.getBeaconProposerIndex_iff_of_slashed` gives the same test for the proposer at the slot reached, even if the slot has no block.
 From Gloas, [EIP-8045](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8045.md#specification) drops slashed validators from each new draw, and the slashed flag stays set, so no new draw names the validator.
 `proposerLookahead_advanceSlot_drawn` (`Consensus/Proofs/Transition/ProposerLookahead.lean`) shows that each entry a slot step adds comes from the draw for the last epoch of the new lookahead.

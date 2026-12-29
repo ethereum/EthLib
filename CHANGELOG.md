@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a validator already slashed when a Gloas run starts keeps exactly its remaining duties in the initial proposer lookahead and gets no new ones ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
+- In Lean, a validator already slashed when a Gloas run starts proposes only at the slots that the initial proposer lookahead gives it ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
   `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.
   `Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block at any of those assigned slots.
   `Run.getBeaconProposerIndex_ne_of_slashed_of_lookahead_passed` excludes the validator from epoch `e + MIN_SEED_LOOKAHEAD + 1` onward when the run starts in epoch `e`.

@@ -56,7 +56,7 @@ private theorem proposerLookahead_of_advanceSlot_of_slashed
 
 variable {first : BeaconState preset .glamsterdam} {last : ForkedBeaconState preset}
 
-/-- The remaining lookahead entries of a slashed validator are exactly its initial ones. -/
+/-- The remaining entries of a validator slashed at the start are exactly its initial ones. -/
 theorem Run.proposerLookahead_iff_of_slashed
     -- The run starts on Gloas.
     (run : Run config checks ⟨.glamsterdam, first⟩ last)
@@ -101,7 +101,7 @@ theorem Run.proposerLookahead_iff_of_slashed
     exact run.proposerLookahead_getElem? (by dsimp only; decide)
       (Nat.le_trans low (Nat.le_trans (slot_le_of_chainSteps run.chainSteps) early)) found early
 
-/-- A run computes a slashed proposer exactly at the slots that already named it at the start. -/
+/-- A validator slashed at the start is the proposer at the slot reached iff the start names it. -/
 theorem Run.getBeaconProposerIndex_iff_of_slashed
     -- The run starts on Gloas.
     (run : Run config checks ⟨.glamsterdam, first⟩ last)
@@ -154,7 +154,7 @@ theorem Run.proposerLookahead_ne_of_block_of_slashed
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     -- No upgrade is due before the block.
     {due : upgradeDue config ⟨fork, before⟩ = false}
-    -- The block succeeds with the state root check.
+    -- The block succeeds with its signature and state root checked.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
     -- The run contains this block step.
     (member : run.Contains (.block engine signed due ok)) :

@@ -198,8 +198,9 @@ theorem proposerLookaheadShifted_advanceSlot
     rw [Nat.succ_div_of_mod_ne_zero mod]
     exact ⟨Nat.le_refl _, fun _ _ _ _ _ => by simp only [same]⟩
 
-/-- From Fulu, an entry that one slot adds past the old lookahead comes from a draw on the new
-state, for the last epoch that the new lookahead covers. -/
+/-- From Fulu, each entry that one slot adds past the old lookahead comes from a fresh draw.
+
+That draw is on the new state, for the last epoch that the new lookahead covers. -/
 theorem proposerLookahead_advanceSlot_drawn
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
