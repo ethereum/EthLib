@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, repeated Fusaka (EIP-7918) blob excess updates under constant load and parent base fee follow two linear regimes around the reserve threshold ([#7571](https://github.com/ethereum/EthLib/pull/7571)).
-  `excessBlobGasTrajectory`, `excessBlobGasTrajectory_eq_of_belowReserve`, `excessBlobGasTrajectory_add_eq_of_not_belowReserve`, `excessBlobGasTrajectory_eq_of_not_belowReserve`, `exists_crossing_excessBlobGasTrajectory` and `exists_belowReserve_excessBlobGasTrajectory` (new, `Execution/Proofs/Fees/BlobExcessTrajectory.lean`) prove linear growth below the reserve threshold, linear drift above it, a finite crossing time with a bounded post-crossing band, and finite-time drain from above under sub-target load.
+- In Lean, the excess blob gas over many blocks with the same blob gas used and parent base fee follows two linear regimes around the EIP-7918 reserve threshold ([#7571](https://github.com/ethereum/EthLib/pull/7571)).
+  `iterate_calcExcessBlobGas_of_below`, `iterate_calcExcessBlobGas_of_not_below_of_le` and `iterate_calcExcessBlobGas_of_not_below_of_ge` (new, `Execution/Proofs/Fees/BlobExcessTrajectory.lean`) give the excess after `n` blocks in each regime.
+  `iterate_calcExcessBlobGas_crossing` gives the block at which an excess under the target crosses the threshold, and the band it then stays in; `exists_le_iterate_calcExcessBlobGas_lt` bounds the blocks an excess above the threshold takes to fall below it.
   No existing statement changes.
 
 - In Lean, the net issuance of a mainnet run in Electra and Fulu grows at most as the square root of a stake cap, plus a slashing allowance ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
