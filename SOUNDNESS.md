@@ -16461,8 +16461,6 @@ So `DrawsEnd` needs at least one active validator for each draw.
 From Gloas, each proposer draw needs at least one active validator who is unslashed.
 `processSlotsAcross_exists_ok_emptyGenesisState` shows that the hypotheses can hold together with an empty registry before Altair.
 `runHypotheses_of_quiet_altair` (`Proofs/Transition/Totality/RunFromAltair.lean`) gives `SignersEarly`, `DrawsAtCap` and `EpochLimitBeforeAltair` for a run from Altair that ends before the Electra fork epoch; `DrawsAtCap.drawsEnd` turns the second into `DrawsEnd`.
-`runHypotheses_of_quiet_electra_fulu` (`Proofs/Transition/Totality/RunFromElectra.lean`) extends these four quiet-run totality hypotheses to runs from Electra or Fulu ending before the Gloas fork epoch.
-It tracks a compounding validator funded to stay at `MAX_EFFECTIVE_BALANCE_ELECTRA`.
 It needs a state where no one has voted, every key is valid, every inactivity score is bounded, and one validator at the cap has a balance that covers the leak.
 The preset must also have aligned caps, a cap above the ejection balance and positive inactivity quotients, which mainnet has.
 `processSlotsAcross_exists_ok_altairWitnessState` (`Proofs/Transition/Totality/AltairWitness.lean`) applies it to a mainnet state at the Altair fork epoch with one validator of `10^5` ETH.
@@ -16470,6 +16468,10 @@ Every slot advance from that state up to the last slot before the Electra fork e
 The leak and the missed-vote penalties take at most about `9.886 * 10^4` ETH in that time, so the effective balance stays at 32 ETH.
 The witness is a valid state under the mainnet preset, but no mainnet genesis leads to it: it has one validator and no history.
 No witness yet covers a run across the Electra fork epoch.
+`runHypotheses_of_quiet_electra` (`Proofs/Transition/Totality/RunFromElectra.lean`) gives the four hypotheses for a run from Electra or Fulu that ends before the Gloas fork epoch.
+It needs the same state and preset, with a compounding validator at the cap of Electra, and empty queues of pending deposits and consolidations.
+The last epoch of the run plus the seed lookahead must also stay below the far future epoch.
+No witness yet covers a run from Electra.
 
 `processSlotsAcross_exists_ok_of_chain` (`Proofs/Transition/Totality/ChainRun.lean`) extends the run theorem to a chain with blocks.
 Each block of the chain is one that the transition accepts.

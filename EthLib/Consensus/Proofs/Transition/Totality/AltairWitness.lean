@@ -251,12 +251,13 @@ theorem altairWitness_effective : effectiveBalanceSum altairWitnessState ≤ 2 ^
 
 /-- The balance of the witness covers the cap and the drain of the epochs before Electra. -/
 private theorem witness_funded {epochs : Nat} (within : epochs ≤ 289791) :
-    Preset.mainnet.MAX_EFFECTIVE_BALANCE.toNat + Preset.mainnet.capDrain Config.mainnet 0 epochs ≤
+    Preset.mainnet.MAX_EFFECTIVE_BALANCE.toNat +
+        Preset.mainnet.capDrain Config.mainnet Preset.mainnet.MAX_EFFECTIVE_BALANCE 0 epochs ≤
       (10 ^ 14 : Gwei).toNat := by
   have root : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt = 31622 :=
     (Nat.eq_sqrt.mpr ⟨by decide, by decide⟩).symm
-  have drain := (Preset.capDrain_mono Preset.mainnet Config.mainnet 0 within).trans
-    (Preset.capDrain_le Preset.mainnet Config.mainnet 0 289791)
+  have drain := (Preset.capDrain_mono Preset.mainnet Config.mainnet _ 0 within).trans
+    (Preset.capDrain_le Preset.mainnet Config.mainnet Preset.mainnet.MAX_EFFECTIVE_BALANCE 0 289791)
   rw [root] at drain
   refine (Nat.add_le_add_left drain _).trans ?_
   decide

@@ -20,29 +20,30 @@ open Base EpochStage EpochTrace
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Altair, the most that a number of epochs take from a validator at the cap.
+/-- From Altair, the most that a number of epochs take from a validator at most at a cap.
 
 The scores start at most at a bound, and rise by at most the bias in each epoch.
 
 So epoch `k` of the run, counted from one, reads scores at most the bound plus `k` times the bias.
 -/
-def Preset.capDrain (preset : Preset) (config : Config) (scoreStart : Nat) : Nat → Nat
+def Preset.capDrain (preset : Preset) (config : Config) (cap : Gwei) (scoreStart : Nat) :
+    Nat → Nat
   | 0 => 0
-  | epochs + 1 => preset.capDrain config scoreStart epochs +
-      preset.capPenalty config (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * (epochs + 1))
+  | epochs + 1 => preset.capDrain config cap scoreStart epochs +
+      preset.capPenalty config cap (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * (epochs + 1))
 
 /-- The drain of a number of epochs is at most its terms summed before rounding down. -/
 theorem Preset.capDrain_le
-    -- A preset, a configuration, a bound on the scores at the start and a number of epochs.
-    (preset : Preset) (config : Config) (scoreStart epochs : Nat) :
+    -- A preset, a configuration, a cap, a bound on the scores at the start and a number of epochs.
+    (preset : Preset) (config : Config) (cap : Gwei) (scoreStart epochs : Nat) :
     -- The drain of the epochs is at most the sum of two terms.
-    preset.capDrain config scoreStart epochs ≤
+    preset.capDrain config cap scoreStart epochs ≤
       -- The flags cost one base reward of the cap, at a total of one increment, in each epoch.
-      epochs * (preset.MAX_EFFECTIVE_BALANCE.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+      epochs * (cap.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt)) +
       -- The penalties cost the cap times the sum of the scores, over the bias times a quotient.
-      preset.MAX_EFFECTIVE_BALANCE.toNat * (epochs * scoreStart +
+      cap.toNat * (epochs * scoreStart +
           -- The scores sum to `epochs * scoreStart` plus the bias times 1 + 2 + ... + `epochs`.
           config.INACTIVITY_SCORE_BIAS.toNat * (epochs * (epochs + 1) / 2)) /
         (config.INACTIVITY_SCORE_BIAS.toNat *
@@ -63,13 +64,13 @@ theorem Preset.capDrain_le
         rw [Nat.mul_comm, Nat.succ_mul, Nat.succ_mul]
         omega
       rw [double, Nat.add_mul_div_right _ _ (by omega)]
-    have split : preset.MAX_EFFECTIVE_BALANCE.toNat * (epochs * scoreStart +
+    have split : cap.toNat * (epochs * scoreStart +
           config.INACTIVITY_SCORE_BIAS.toNat * (epochs * (epochs + 1) / 2)) / divisor +
-        preset.MAX_EFFECTIVE_BALANCE.toNat *
+        cap.toNat *
           (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * (epochs + 1)) / divisor ≤
-        (preset.MAX_EFFECTIVE_BALANCE.toNat * (epochs * scoreStart +
+        (cap.toNat * (epochs * scoreStart +
           config.INACTIVITY_SCORE_BIAS.toNat * (epochs * (epochs + 1) / 2)) +
-        preset.MAX_EFFECTIVE_BALANCE.toNat *
+        cap.toNat *
           (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * (epochs + 1))) / divisor :=
       Nat.div_add_div_le_add_div
     rw [← Nat.mul_add] at split
@@ -85,9 +86,9 @@ theorem Preset.capDrain_le
 /-! ## The facts that a run from Altair keeps -/
 
 /-- The drain grows with the number of epochs. -/
-theorem Preset.capDrain_mono (preset : Preset) (config : Config) (scoreStart : Nat)
+theorem Preset.capDrain_mono (preset : Preset) (config : Config) (cap : Gwei) (scoreStart : Nat)
     {fewer more : Nat} (le : fewer ≤ more) :
-    preset.capDrain config scoreStart fewer ≤ preset.capDrain config scoreStart more := by
+    preset.capDrain config cap scoreStart fewer ≤ preset.capDrain config cap scoreStart more := by
   induction more with
   | zero => rw [Nat.le_zero.mp le]
   | succ more previous =>
@@ -96,26 +97,25 @@ theorem Preset.capDrain_mono (preset : Preset) (config : Config) (scoreStart : N
     · exact Nat.le_refl _
 
 /-- A balance funded for more epochs pays the penalty of the next epoch above the cap. -/
-private theorem funded_next
-    -- A bound on the scores at the start, two numbers of epochs, a balance and what is left.
-    {scoreStart epochs total balance left : Nat}
+theorem Preset.capPenalty_le_of_funded
+    -- A cap, a bound on the scores at the start, two numbers of epochs, a balance and what is left.
+    {cap : Gwei} {scoreStart epochs total balance left : Nat}
     -- At least one more epoch is funded.
     (more : epochs + 1 ≤ total)
     -- The balance is at least the cap plus the drain of all the funded epochs.
-    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart total ≤
-      balance)
+    (funded : cap.toNat + preset.capDrain config cap scoreStart total ≤ balance)
     -- The balance is at most what is left plus the drain of the epochs so far.
-    (held : balance ≤ left + preset.capDrain config scoreStart epochs) :
+    (held : balance ≤ left + preset.capDrain config cap scoreStart epochs) :
     -- What is left is at least the cap plus the penalty of the next epoch.
-    preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capPenalty config
+    cap.toNat + preset.capPenalty config cap
         (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * epochs +
           config.INACTIVITY_SCORE_BIAS.toNat) ≤ left := by
-  have grown := preset.capDrain_mono config scoreStart more
+  have grown := preset.capDrain_mono config cap scoreStart more
   simp only [Preset.capDrain, Nat.mul_succ, ← Nat.add_assoc] at grown
   omega
 
 /-- A slot whose successor starts an epoch moves to the next epoch, within the run. -/
-private theorem crossing {slot limit epochLength : Nat} (within : slot + 1 ≤ limit)
+theorem epoch_succ_of_last_slot {slot limit epochLength : Nat} (within : slot + 1 ≤ limit)
     (last : (slot + 1) % epochLength = 0) :
     (slot + 1) / epochLength = slot / epochLength + 1 ∧
       (slot + 1) / epochLength ≤ limit / epochLength := by
@@ -259,7 +259,7 @@ private structure Tracked (config : Config) (origin index : Nat) (validator : Va
   later : origin ≤ (getCurrentEpoch reached.state).toNat
   /-- The balance lost at most the drain of the epochs since the origin. -/
   held : ∃ left, reached.state.balances.data[index]? = some left ∧
-    balance.toNat ≤ left.toNat + preset.capDrain config scoreStart
+    balance.toNat ≤ left.toNat + preset.capDrain config preset.MAX_EFFECTIVE_BALANCE scoreStart
       ((getCurrentEpoch reached.state).toNat - origin)
   /-- Every score rose by at most the bias in each epoch since the origin. -/
   scored : ∀ score ∈ (reached.state.inactivityScores altair).data, score.toNat ≤
@@ -280,7 +280,8 @@ private theorem Tracked.of_advanceSlot
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
     -- The balance is at least the cap plus the drain of the epochs up to that of the last slot.
-    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
+    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat +
+      preset.capDrain config preset.MAX_EFFECTIVE_BALANCE scoreStart
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
     -- The next slot is at most the last slot.
     (within : state.slot.toNat + 1 ≤ limit)
@@ -311,9 +312,9 @@ private theorem Tracked.of_advanceSlot
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last
       simpa [UInt64.toNat_mod, run.next_toNat] using this
-    obtain ⟨succ, bounded⟩ := crossing within lastNat
+    obtain ⟨succ, bounded⟩ := epoch_succ_of_last_slot within lastNat
     obtain ⟨left, leftHeld, leftBound⟩ := held
-    have fundedStep := funded_next (preset := preset) (config := config)
+    have fundedStep := Preset.capPenalty_le_of_funded (preset := preset) (config := config)
       (total := limit / preset.SLOTS_PER_EPOCH.toNat - origin) (by omega) funded leftBound
     obtain ⟨found', after, afterHeld, drop⟩ := processEpoch_atCap altair before
       aligned ejection quotients epochedOk found atCap leftHeld scored fundedStep
@@ -371,7 +372,8 @@ private theorem Tracked.of_advanceSlotAcross
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
     -- The balance is at least the cap plus the drain of the epochs up to that of the last slot.
-    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
+    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat +
+      preset.capDrain config preset.MAX_EFFECTIVE_BALANCE scoreStart
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
     -- The epoch of the last slot is before the Electra fork epoch.
     (electra : limit / preset.SLOTS_PER_EPOCH.toNat < config.ELECTRA_FORK_EPOCH.toNat)
@@ -430,7 +432,8 @@ private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : 
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
     -- The balance is at least the cap plus the drain of the epochs up to that of the last slot.
-    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
+    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat +
+      preset.capDrain config preset.MAX_EFFECTIVE_BALANCE scoreStart
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
     -- The epoch of the last slot is before the Electra fork epoch.
     (electra : limit / preset.SLOTS_PER_EPOCH.toNat < config.ELECTRA_FORK_EPOCH.toNat) :
@@ -493,7 +496,8 @@ theorem runHypotheses_of_quiet_altair
     (beforeElectra : (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat)
     -- Its balance is at least the cap plus the drain of the epochs that the run crosses.
-    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
+    (funded : preset.MAX_EFFECTIVE_BALANCE.toNat +
+      preset.capDrain config preset.MAX_EFFECTIVE_BALANCE scoreStart
       ((forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat -
         (getCurrentEpoch forked.state).toNat) ≤ balance.toNat) :
     -- In the first two epochs, the signers hold at most the active balance.
@@ -542,13 +546,13 @@ theorem runHypotheses_of_quiet_altair
       rw [cachedEq]
       rfl
     -- The slot ends its epoch, and the next epoch is within the run.
-    obtain ⟨succ, bounded⟩ := crossing (limit := forked.state.slot.toNat + count)
+    obtain ⟨succ, bounded⟩ := epoch_succ_of_last_slot (limit := forked.state.slot.toNat + count)
       (by omega) last
     have epochNow := getCurrentEpoch_toNat reached.state
     have later := holds.later
     have bound := UInt64.toNat_lt config.ELECTRA_FORK_EPOCH
     obtain ⟨left, leftHeld, leftBound⟩ := holds.held
-    have fundedStep := funded_next (preset := preset) (config := config)
+    have fundedStep := Preset.capPenalty_le_of_funded (preset := preset) (config := config)
       (total := (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat -
         (getCurrentEpoch forked.state).toNat) (by omega) funded leftBound
     refine ⟨fun _ _ ready readyOk => ?_, fun _ _ ready readyOk => ?_,
