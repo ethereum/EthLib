@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
+  Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
+  Callers link surviving submissions and system calls by storage.
+  They supply the installed code, the payment checks and bounds on the fee loop, counters and slots.
+  The proofs assume 1,500,000 execution gas per deposit or 1,000,000 per exit, plus 100 per fee step.
+  The fee adds the earlier submissions since the last system call, above the target, to the stored excess.
+  A nonempty system input still drains the queue and inhibits submissions until an empty input clears the inhibitor.
+  `RequestQueue.afterAdd_counters` and `RequestQueue.queuedRecords_of_agree_afterHead` (new, `QueueFifo.lean`) give the counters after an addition and the live suffix after the head moves.
+  `BuilderExits.record_afterAdd` (new, `BuilderExits.lean`) gives the new exit record.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, the transfer logs of a transaction list the value transfers that took effect, in order and with repetitions ([#7582](https://github.com/ethereum/EthLib/pull/7582)).
   These come from its messages and SELFDESTRUCT; fees give no transfer log.
   `processTransaction_loggedMoves` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) relates the transaction output to `observeTransactionMoves` (new, same file), which follows execution without reading logs.

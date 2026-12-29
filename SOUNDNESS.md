@@ -3348,6 +3348,31 @@ The deployed EIP-7002 bytecode stores the amount big-endian and reverses it on o
 A drain resets the pointers without clearing the old records.
 A later addition overwrites every word of its record before it can be returned.
 
+For the two Glamsterdam builder contracts, `BuilderQueue.Run.fifo` (`Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the returned bytes and the live records after any sequence of calls.
+Each system call takes the oldest 64 deposits or 16 exits, or the whole queue if shorter.
+Identical records keep their separate positions.
+In the returned bytes, a deposit record holds the 184 input bytes with the eight amount bytes reversed to little-endian.
+An exit record holds the 20 bytes of the caller followed by the 48 bytes of the key.
+
+The caller supplies the surviving frames in order, the system calls and the storage links between them.
+The proofs require the installed code, ordered pointers, and bounds that prevent the counters and record slots from wrapping.
+A submission must have the right input size and a writable frame.
+The fee loop must fit its step and arithmetic bounds unless the contract is inhibited.
+The fee uses the stored excess plus the count above the target before the submission.
+An accepted deposit must also meet the minimum stake and pay it with the fee.
+The gas held by the initial meter of the frame must fit a word and stay within the gas of the message.
+The execution gas left must cover 1,500,000 gas for a deposit or 1,000,000 for an exit, plus 100 per fee step.
+These sufficient bounds give no credit for the reservoir.
+
+The [system call of EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call) follows EIP-7002, so a block sends empty input to both contracts.
+It states a gas limit of 30,000,000.
+EthLib gives the call that much execution gas, and models the extra gas of [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions) as a reservoir for 16 new slots.
+For any input whose size fits a word, the contract drains up to the cap and resets the count.
+A nonempty input sets the inhibitor even when records remain.
+A rejected submission, including one while inhibited, reverts and leaves the storage of the contract unchanged.
+The next empty system input clears the inhibitor.
+The proofs do not select surviving frames, prescribe a contract replacement or establish consensus acceptance.
+
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
 Both ask that the execution gas held under the state gas meter fit a word.

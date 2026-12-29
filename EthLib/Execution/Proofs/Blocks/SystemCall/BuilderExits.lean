@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddPath
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 
 /-!
 # Proofs: the builder exit contract of EIP-8282 does what its EIP describes
@@ -627,5 +628,32 @@ theorem systemCall_dequeue
       exact spec_dequeue (Nat.le_trans (by decide) hfork) hcaller hstatic
         (htarget ▸ hacc) (htarget ▸ hread) (hdata' ▸ hdata)
         (by have := storageGasScale_le fork; simp only [hgas, SYSTEM_TRANSACTION_GAS]; omega)
+
+/-- The record at the old tail holds the caller and the full key, whatever its slots held. -/
+theorem record_afterAdd (caller : Address) {input : ByteArray} {read : U256 → U256}
+    -- The key has 48 bytes.
+    (hsize : input.size = 48)
+    -- All three slots of the record fit.
+    (hfit : firstSlot SLOTS_PER_REQUEST (read 3).toNat + SLOTS_PER_REQUEST ≤ 2 ^ 256) :
+    -- Reading the new record gives the same bytes as the log.
+    record (afterAdd SLOTS_PER_REQUEST (requestWords caller input) read) (read 3) =
+      requestLog caller input := by
+  have word (j : Nat) (hj : j < SLOTS_PER_REQUEST) :=
+    afterAdd_word (width := SLOTS_PER_REQUEST) (words := requestWords caller input)
+      (j := j) rfl hfit hj
+  have h0 := word 0 (by decide)
+  have h1 := word 1 (by decide)
+  have h2 := word 2 (by decide)
+  simp only [SLOTS_PER_REQUEST, BitVec.add_zero] at h0 h1 h2
+  simp only [record, BitVec.mul_comm (3 : U256)]
+  erw [h0, h1, h2]
+  -- The last word contributes only its first 16 bytes.
+  change (wordBytes caller.toU256).extract 12 32 ++ wordBytes (loadWord input 0 32) ++
+    (wordBytes (loadWord input 32 32)).extract 0 16 = _
+  rw [wordBytes_loadWord_eq_extract (by omega), extract_wordBytes_loadWord (by decide) (by omega),
+    requestLog]
+  have h := ByteArray.extract_zero_size (b := input)
+  rw [hsize] at h
+  simp [ByteArray.append_assoc, h]
 
 end EthLib.Execution.Blocks.BuilderExits
