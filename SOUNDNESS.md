@@ -16461,6 +16461,8 @@ So `DrawsEnd` needs at least one active validator for each draw.
 From Gloas, each proposer draw needs at least one active validator who is unslashed.
 `processSlotsAcross_exists_ok_emptyGenesisState` shows that the hypotheses can hold together with an empty registry before Altair.
 `runHypotheses_of_quiet_altair` (`Proofs/Transition/Totality/RunFromAltair.lean`) gives `SignersEarly`, `DrawsAtCap` and `EpochLimitBeforeAltair` for a run from Altair that ends before the Electra fork epoch; `DrawsAtCap.drawsEnd` turns the second into `DrawsEnd`.
+`runHypotheses_of_quiet_electra_fulu` (`Proofs/Transition/Totality/RunFromElectra.lean`) extends these four quiet-run totality hypotheses to runs from Electra or Fulu ending before the Gloas fork epoch.
+It tracks a compounding validator funded to stay at `MAX_EFFECTIVE_BALANCE_ELECTRA`.
 It needs a state where no one has voted, every key is valid, every inactivity score is bounded, and one validator at the cap has a balance that covers the leak.
 The preset must also have aligned caps, a cap above the ejection balance and positive inactivity quotients, which mainnet has.
 `processSlotsAcross_exists_ok_altairWitnessState` (`Proofs/Transition/Totality/AltairWitness.lean`) applies it to a mainnet state at the Altair fork epoch with one validator of `10^5` ETH.

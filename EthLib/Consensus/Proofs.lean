@@ -528,6 +528,7 @@ public import EthLib.Consensus.Proofs.Transition.Totality.Run
 public import EthLib.Consensus.Proofs.Transition.Totality.RunBounds
 public import EthLib.Consensus.Proofs.Transition.Totality.RunHypotheses
 public import EthLib.Consensus.Proofs.Transition.Totality.RunFromAltair
+public import EthLib.Consensus.Proofs.Transition.Totality.RunFromElectra
 public import EthLib.Consensus.Proofs.Transition.Totality.RunStep
 public import EthLib.Consensus.Proofs.Transition.Totality.RunUpgrades
 public import EthLib.Consensus.Proofs.Transition.Totality.Shape

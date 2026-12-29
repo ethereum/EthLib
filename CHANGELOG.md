@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, quiet-run totality hypotheses now extend from Electra through Fulu before the Gloas fork epoch ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
+  `runHypotheses_of_quiet_electra_fulu` (new, `Consensus/Proofs/Transition/Totality/RunFromElectra.lean`) proves `SignersEarly`, `DrawsAtCap`, `StatesSized`, and `EpochLimitBeforeAltair` for a quiet run tracking a compounding validator funded above `MAX_EFFECTIVE_BALANCE_ELECTRA + capDrainOf`.
+  `AtCapElectra`, `capPenaltyOf`, and `capDrainOf` (new, same file) state the compounding cap invariant and cumulative inactivity/flag penalty drain bound.
 - In Lean, from Electra, the on-chain aggregate of aggregates that gossip accepted at stores built from any anchors passes the committee and indexed checks, or SHA-256 collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
   `Store.Reachable.blockStates_eq_or_collision` (new, `Consensus/Proofs/ForkChoice/StoreAgreement.lean`) shows that two stores built by the handlers, from any anchors, hold one block and one state at a root where both hold a state, or give a SHA-256 collision there (`Store.TreeCollisionAt`, new, same file).
   `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read.
