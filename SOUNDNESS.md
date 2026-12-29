@@ -9113,6 +9113,12 @@ It assumes that the store holds the voted block and the parent of the including 
 That block's state is the common state, and the store gives the runs from it to the vote state and to the endpoint.
 It assumes that the store's state for the vote, `blockStateAtEpoch` as EthLib's gossip reads it, is the state that gossip read.
 Gossip reads each aggregate at its own store, which this theorem does not assume built by the handlers.
+`Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (same file) discharges that premise when the handlers build each gossip store, from any anchor and config.
+Gossip must accept there under the including store's config, because the theorem compares the vote states that this config gives.
+Its other outcome is a SHA-256 collision between the blocks, or the states, that the store of one aggregate and the including store hold at the voted root.
+It reads `Store.Reachable.blockStates_eq_or_collision` (`Consensus/Proofs/ForkChoice/StoreAgreement.lean`): two stores built by the handlers, from any anchors, hold one block and one state for a root that both have a state for, or give such a collision there.
+Each store keeps a block at its hash tree root and the block's state at its state root, the anchor included, since the store's constructor checks that the anchor state is the anchor block's state.
+So an anchor state advanced past its block's slot, as checkpoint sync may serve, builds no store, and the theorem says nothing of it.
 The including block may be on another branch than the voted block, with another target root.
 It assumes that the target epoch is at most the epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
 The bound is not only a limit of the proof: when the branches split more than `MIN_SEED_LOOKAHEAD` epochs before the target epoch, their committees for it can differ.
@@ -9138,8 +9144,7 @@ It derives the state of the vote, the target of the voted block and, from Gloas,
 The state of the vote is the one EthLib's gossip reads, the voted block's state advanced to the target epoch, not the head state that consensus-specs reads, as above.
 From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
 The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
-It does not cover stores that remove blocks whose payloads the engine later finds invalid.
-`Store.Reachable.onChainAggregate_checks_of_gossip_cross_store` (`Consensus/Proofs/OnChainAggregateCrossStore.lean`) covers stores built from different anchors, via `Store.Reachable.blockStateAtEpoch_eq_or_collision`.
+It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
