@@ -9226,7 +9226,7 @@ So, under its hypotheses, `validateMergeBlock_of_payloadHeadBlockHash_of_difficu
 On every network that EthLib configures, the check accepts and refuses the same blocks as before.
 Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
 The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
-No theorem covers the payload that the execution layer builds.
+Before Gloas, the link from preparation to block processing assumes that the payload follows the update.
 The safe and finalized blocks come from the fork choice.
 The theorems below cover them from Capella under their hypotheses.
 They leave open Bellatrix, where the payload checks and the head of the proposer depend on whether the merge is complete.
@@ -9344,8 +9344,8 @@ It proves the checks of the roots, the builder, the mix, the gas limit, the bloc
 It proves the signature check from the premise that the builder signs with the key of the signer of the envelope.
 That theorem takes the time, the slot number and the withdrawals of the payload as premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
 That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root.
-The answer of the execution engine of the checking node stays a premise too.
-`envelopePayloadForSlot_of_prepareExecutionPayloadGloas` derives that premise for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
+The answer of the execution engine of the checking node stays a separate premise of that theorem.
+`envelopePayloadForSlot_of_prepareExecutionPayloadGloas` derives the slot checks for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
 No theorem proves the converse: a payload that fits the state after the block need not carry the attributes.
 The block must pass block processing from the state that the proposer gave to `prepareExecutionPayloadGloas`.
 The theorem rests on `payloadExpectedWithdrawals_processBlock`, which shows that from Gloas the steps of a block after its withdrawal step keep the slot, the genesis time and the recorded withdrawals.
@@ -9372,7 +9372,24 @@ The payload must also carry the time, the slot number and the withdrawals of the
 The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`.
 The theorem covers only the checks of the time, the slot number and the withdrawals in `verifyExecutionPayloadEnvelope`.
 The other checks, the signature and the answer of the execution engine stay as in `verifyExecutionPayloadEnvelope_of_payloadForSlot`.
-As in the payload preparation above, no theorem covers the payload that the execution layer builds.
+
+`verifyExecutionPayloadEnvelope_of_getPayload` (`Engine/Proofs/GloasEnvelope.lean`) proves both the slot checks and engine acceptance for a build that `engine_getPayloadV6` serves.
+The execution chain must end at the selected head, and that parent must pass the terminal check.
+The build must succeed on this chain with the prepared attributes and give the stored build of the response.
+This includes a fallback build with no transactions.
+The bid must use the returned payload, requests and commitments, so its parent hash follows from the build.
+The two hashes of the latest bid must still differ.
+On a full parent the block must still carry the stored parent requests.
+The block must pass processing from the preparation state and commit to the resulting state.
+The signer must sign the corresponding envelope with the key that this state names.
+
+The preset must specify a 256-byte logs Bloom filter and allow the extra data and the counts of transactions, withdrawals and commitments.
+EthLib keeps the transaction count limit in its Gloas type, although [EIP-7688](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types) drops that limit.
+The withdrawal limit fits in 64 bits, so the count fits the 256-bit word of the root.
+The request lists must decode as consensus requests, including any builder deposits and exits.
+The envelope then writes the same four parameters of `engine_newPayloadV5`, including the block access list, slot and versioned hashes in order.
+The proof uses validation on the chain itself.
+A cached `VALID` answer alone gives no such result, and the theorem gives no guarantee for arbitrary external builders or for payment.
 
 The Python suite builds the envelope of a fork choice case at Gloas from its block, payload and requests, and compares it with the envelope of the case.
 It also builds the self-built bid of that block and compares it with the bid of the block.
