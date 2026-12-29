@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib derives both fast-confirmation stake ceilings from bounded slot histories ([#7619](https://github.com/ethereum/EthLib/pull/7619)).
+  `Execution.checkpointHeadWeightCeiling_of_slotHistory` and `Execution.checkpointStakeCeiling_of_slotHistory` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/SlotHistoryCeilings.lean`) hold at every consensus fork when the chain budget fits the target cap.
+  `SlotHistoryBounded` (new, same file) states the per-slot deposit, registry-load, signer, and backlog bounds on honest stores through the deadline.
 - In Lean on the PQ branch, from Gloas, at most one previous-slot block can move the head away from LMD-GHOST with the boost ([#7618](https://github.com/ethereum/EthLib/pull/7618)).
   `Store.exists_previousSlot_override` (new, `Consensus/Proofs/ForkChoice/PreviousSlotOverride.lean`) assumes known parents below their children, the justified state in the store, some viable node and a head.
   Such a block is contested: its slot is the previous slot, and both its empty and its full node lead to a viable leaf.

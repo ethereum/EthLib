@@ -8190,6 +8190,8 @@ A genesis state built from deposits is within the bands of hysteresis (`Genesis.
 The reserve is loose before Altair: a Phase 0 block pays no proposer for its attestations, yet `proposerCredit` still counts the recent base rewards, and the block proposers of an epoch are likely among its includers.
 So it may overstate the drift before Altair; whether it fits the confirmation margin is open at every fork.
 
+`Execution.checkpointHeadWeightCeiling_of_slotHistory` and `Execution.checkpointStakeCeiling_of_slotHistory` (`Consensus/Proofs/ForkChoice/FastConfirmation/SlotHistoryCeilings.lean`) derive both ceilings at any consensus fork from `SlotHistoryBounded` and `ChainHolds` when the chain budget fits the cap.
+
 From Gloas and before PQ, a room at genesis and a bound on the anchor's epoch can replace `room`.
 `Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom` (`Consensus/Proofs/ForkChoice/FastConfirmationSafety.lean`) takes instead, from Gloas and before PQ, `GenesisRegistryRoom` of the genesis state through the epoch after the horizon.
 It also takes, from Gloas, `anchorInHorizon`, that the anchor's epoch is at most the epoch after the horizon.
