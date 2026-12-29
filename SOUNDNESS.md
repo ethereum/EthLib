@@ -5992,15 +5992,16 @@ Python's `ethlib.execution.network.check_cells` checks a Cells response against 
 The tests in `bindings/python/tests/eth/test_eth71_72.py` cover an omitted transaction, a smaller bitmap, an empty answer and each shape error.
 
 `Message.verifyPooledCells` (`Execution/Network/PooledCells.lean`) checks a Cells reply against its GetCells request and the pooled transactions.
-Python's `ethlib.execution.network.verify_pooled_cells` takes the negotiated version and four message bodies.
-They are GetPooledTransactions, PooledTransactions, GetCells and Cells, in that order.
-The receiver checks the pooled exchange and looks up only the hashes in the Cells reply.
+Python's `ethlib.execution.network.verify_pooled_cells` takes the negotiated version and three message bodies.
+They are PooledTransactions, GetCells and Cells, in that order.
+The pooled transactions can come from another peer than the cells, as the sampling of EIP-8070 allows, so their own exchange is checked apart.
+The receiver looks up only the hashes in the Cells reply.
 For each hash it reads the first matching pooled item as a version 1 blob wrapper.
 Code 410 means the item is missing from the supplied data, which alone says nothing about the peer that sent the cells.
 Code 411 means the item fails to decode as that wrapper or fails `validateElided`.
 
 `transactionHash_of_decodeNetwork` (`Execution/Proofs/Network/PooledCells.lean`) shows that the wire hash of a decoded wrapper is the hash of its signed transaction.
-`elidedForms_source` gives one such validated wrapper from the pooled items per returned hash, in reply order.
+`elidedForms_source` gives one such validated wrapper per returned hash, in reply order, decoded from the first pooled item with that hash.
 `Message.verifyPooledCells_eq_ok_iff` ties both checks to those same wrappers.
 The shape check counts the versioned hashes in each signed body.
 The proof check takes the commitments and proofs of each wrapper and uses the bitmap and groups of the reply.

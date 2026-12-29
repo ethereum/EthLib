@@ -25,20 +25,17 @@ open EthLib.Cryptography.Kzg (TrustedSetup)
 open EthLib.Serialization.Rlp (Encoded)
 open EthLib.Execution.Transactions (NetworkBlobTransaction decodeNetwork validateElided)
 
-/-- A failed pooled exchange, unavailable transaction data or a failed cell check. -/
+/-- Unavailable transaction data or a failed cell check. -/
 inductive PooledCellsError where
-  /-- The pooled response does not answer its request. -/
-  | pool (error : PoolError)
-  /-- The local response lacks a transaction that the Cells reply names. -/
+  /-- The pooled transactions lack a transaction that the Cells reply names. -/
   | missing (hash : Hash32)
   /-- The matching item is not a valid elided blob wrapper. -/
   | invalid (hash : Hash32)
   /-- The Cells reply fails its shape check or the batch check rejects an input. -/
   | cells (error : CellProofError)
 
-/-- The pooled and cell checks keep their codes. -/
+/-- The cell checks keep their codes, and the other codes follow the last one, 409. -/
 def PooledCellsError.code : PooledCellsError → UInt32
-  | .pool e => e.code
   | .missing _ => 410
   | .invalid _ => 411
   | .cells e => e.code
@@ -50,7 +47,7 @@ def elidedForms (txs : List Encoded) (hashes : List Hash32) :
   let items := txs.map fun tx => (wireHash tx, tx)
   hashes.mapM fun hash => do
     let some (_, item) := items.find? (fun entry => entry.1 == hash) | throw (.missing hash)
-    -- A typed transaction crosses the wire as an RLP byte string.
+    -- EIP-2976: a typed transaction crosses the wire as an RLP byte string.
     let .bytes bytes := item.item | throw (.invalid hash)
     -- eth/72 uses the version 1 wrapper introduced at Fusaka.
     let form ← (decodeNetwork .fusaka bytes).mapError fun _ => .invalid hash
@@ -58,19 +55,20 @@ def elidedForms (txs : List Encoded) (hashes : List Hash32) :
     (validateElided form).mapError fun _ => .invalid hash
     return form
 
-/-- Check the shape and cell proofs of an eth/72 reply against a pooled exchange.
+/-- Check the shape and cell proofs of an eth/72 reply against pooled transactions.
+
+`pooled` holds the transactions in their eth/72 PooledTransactions form, from any peer.
 
 The caller handles transaction admission and any action on the peer. -/
-def Message.verifyPooledCells (setup : TrustedSetup)
-    (poolRequest poolResponse request response : Message) : Except PooledCellsError Bool := do
+def Message.verifyPooledCells (setup : TrustedSetup) (pooled : List Encoded)
+    (request response : Message) : Except PooledCellsError Bool := do
   match request, response with
   | .getCells i requested requestMask, .cells j hashes groups mask =>
     -- Reject an unrelated reply before consulting local data.
     if i ≠ j then throw (.cells (.shape .notAnswer))
     (checkCellsHeader requested requestMask hashes groups mask).mapError (.cells ∘ .shape)
-    (checkPooledResponse poolRequest poolResponse).mapError .pool
     -- The reply can omit transactions, so follow its hashes, in its order.
-    let forms ← elidedForms poolResponse.encodedItems hashes
+    let forms ← elidedForms pooled hashes
     -- Count the versioned hashes in the signed body, since the wrapper has no blobs.
     let counts := forms.map fun w => w.tx.blobVersionedHashes.length
     (checkCellGroups counts groups mask).mapError (.cells ∘ .shape)

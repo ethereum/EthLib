@@ -272,5 +272,5 @@ py_eth_verify_pooled_cells(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_verify_pooled_cells, args, 5, ETH_WIRE_ERROR);
+  return call_pyvalue_export(eth_verify_pooled_cells, args, 4, ETH_WIRE_ERROR);
 }

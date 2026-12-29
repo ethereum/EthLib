@@ -325,25 +325,25 @@ def verifyCellsExport (args : PyValue) : Result PyValue :=
 instance : ExportError PooledCellsError where
   code := PooledCellsError.code
   message
-    | .pool e => poolMessage e
     | .missing hash => s!"no pooled transaction for hash {hex hash}"
     | .invalid hash => s!"invalid elided blob transaction for hash {hex hash}"
     | .cells e => cellProofMessage e
 
-/-- Decode both exchanges at the negotiated version and check the cells against the pooled data. -/
-def verifyPooledCellsOf (args : UInt64 × ByteArray × ByteArray × ByteArray × ByteArray) :
+/-- Decode the messages at the negotiated version and check the cells against the pooled data. -/
+def verifyPooledCellsOf (args : UInt64 × ByteArray × ByteArray × ByteArray) :
     Result Bool := do
-  let (version, poolRequest, poolResponse, request, response) := args
+  let (version, pooled, request, response) := args
   let v ← readVersion version
   let req ← toResult none (Message.decode v GET_CELLS_ID request)
   let resp ← toResult none (Message.decode v CELLS_ID response)
-  let poolReq ← toResult none (Message.decode v GET_POOLED_TRANSACTIONS_ID poolRequest)
-  let poolResp ← toResult none (Message.decode v POOLED_TRANSACTIONS_ID poolResponse)
+  let txs ← toResult none (Message.decode v POOLED_TRANSACTIONS_ID pooled)
   let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
     UnreadArgument.mk s!"trusted setup: {e.message}")
-  toResult none (Message.verifyPooledCells setup poolReq poolResp req resp)
+  toResult none (Message.verifyPooledCells setup txs.encodedItems req resp)
 
-/-- Whether the Cells reply passes with the transactions of the pooled exchange.
+/-- Whether the Cells reply passes with the transactions of a PooledTransactions message.
+
+A setup that does not load has code 0, and a rejected KZG input has code 409.
 
 Code 410 means a transaction is missing and 411 means its elided wrapper is invalid. -/
 @[export eth_verify_pooled_cells]

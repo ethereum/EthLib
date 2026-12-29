@@ -93,17 +93,13 @@ def verify_cells(
     )
 
 
-def verify_pooled_cells(
-    version: int, pool_request: bytes, pool_response: bytes, request: bytes, response: bytes
-) -> bool:
-    """
-    Check a GetCells and Cells exchange against GetPooledTransactions and PooledTransactions.
-
-    A failed opening returns False.
-    Other failures raise EthWireError.
-    Code 410 means a pooled transaction is missing and 411 means its elided wrapper is invalid.
-    """
-    return _native.eth_verify_pooled_cells(version, pool_request, pool_response, request, response)
+def verify_pooled_cells(version: int, pooled: bytes, request: bytes, response: bytes) -> bool:
+    """Whether a Cells reply answers its GetCells request and opens with pooled transactions."""
+    # `pooled` is the data of a PooledTransactions message, from any peer, at `version`.
+    # A cell that does not open returns False; any other fault raises EthWireError.
+    # Code 0 is a setup that does not load, and code 409 a rejected KZG input.
+    # Code 410 means a pooled transaction is missing and 411 means its elided wrapper is invalid.
+    return _native.eth_verify_pooled_cells(version, pooled, request, response)
 
 
 def wire_hash(tx: bytes) -> bytes:
