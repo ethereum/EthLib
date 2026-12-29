@@ -24,6 +24,8 @@ In a valid view, take a canonical block after the lowest.
 Suppose that its Bloom filter excludes the addresses or a topic position of a filter.
 
 Then the block has no log that the filter selects.
+
+One filter can replace a nonempty list of filters exactly when their logs are closed under splicing.
 -/
 
 public section
@@ -686,5 +688,254 @@ theorem getLogs_hash_eq_of_byHash_eq
   getLogs_eq_of_filterBlocks_eq sameConfig (by simp [mode, filterBlocks, sameBlock])
 
 end ChainView
+
+
+/-! ## One filter for a list of filters -/
+
+/-- Whether an address or topic slot of a filter takes a value: null or an empty list takes any. -/
+private def slotTakes {α : Type} [BEq α] (slot : Option (List α)) (a : α) : Bool :=
+  match slot with
+  | none => true
+  | some xs => xs.isEmpty || xs.contains a
+
+/-- One slot takes exactly the values that some slot of a nonempty list takes. -/
+private theorem exists_slotTakes_iff_any {α : Type} [BEq α] [LawfulBEq α]
+    (slots : List (Option (List α))) (ne : slots ≠ []) :
+    ∃ slot, ∀ a, slotTakes slot a ↔ ∃ s ∈ slots, slotTakes s a := by
+  induction slots with
+  | nil => contradiction
+  | cons x xs ih =>
+    by_cases he : xs = []
+    · subst xs
+      exact ⟨x, by simp⟩
+    obtain ⟨y, hy⟩ := ih he
+    -- It is enough to join the first slot with the joined rest.
+    suffices ∃ z, ∀ a, slotTakes z a ↔ slotTakes x a ∨ slotTakes y a by
+      obtain ⟨z, hz⟩ := this
+      exact ⟨z, fun a => by simp [hz, hy]⟩
+    cases x with
+    | none => exact ⟨none, by simp [slotTakes]⟩
+    | some x =>
+      cases y with
+      | none => exact ⟨none, by simp [slotTakes]⟩
+      | some y =>
+        -- An empty list takes any value, so the join does too; otherwise append the lists.
+        by_cases h : x = [] ∨ y = []
+        · exact ⟨none, by rcases h with rfl | rfl <;> simp [slotTakes]⟩
+        · exact ⟨some (x ++ y), by simp [slotTakes, (not_or.mp h).1, (not_or.mp h).2]⟩
+
+/-- Whether the topic positions of a filter take a topic list, as selection checks them. -/
+private def takesTopics (positions : List (Option (List Hash32))) (ts : List Hash32) : Prop :=
+  positions.length ≤ ts.length ∧ (positions.zip ts).all fun z => Filter.takesTopic z.1 z.2
+
+/-- Positions take a nonempty topic list by the first slot and the rest. -/
+private theorem takesTopics_cons (slot : Option (List Hash32))
+    (positions : List (Option (List Hash32))) (t : Hash32) (ts : List Hash32) :
+    takesTopics (slot :: positions) (t :: ts) ↔ slotTakes slot t ∧ takesTopics positions ts := by
+  have eq : Filter.takesTopic slot t = slotTakes slot t := by cases slot <;> rfl
+  simp [takesTopics, eq, and_left_comm]
+
+/-- Positions that take two topic lists take the first one's prefix before the second's suffix. -/
+private theorem takesTopics_splice (positions : List (Option (List Hash32)))
+    (xs ys : List Hash32) (n : Nat) (hx : takesTopics positions xs)
+    (hy : takesTopics positions ys) : takesTopics positions (xs.take n ++ ys.drop n) := by
+  induction n generalizing xs ys positions with
+  | zero => simpa
+  | succ n ih =>
+    cases positions with
+    | nil => simp [takesTopics]
+    | cons a positions =>
+      cases xs with
+      | nil => simp [takesTopics] at hx
+      | cons x xs =>
+        cases ys with
+        | nil => simp [takesTopics] at hy
+        | cons y ys =>
+          obtain ⟨ha, hx⟩ := (takesTopics_cons ..).mp hx
+          simpa only [List.take_succ_cons, List.drop_succ_cons, List.cons_append,
+            takesTopics_cons] using
+            And.intro ha (ih positions xs ys hx ((takesTopics_cons ..).mp hy).2)
+
+/-- Whether the topic positions of some filter of a list take a topic list. -/
+private def someTakesTopics (lists : List (List (Option (List Hash32)))) (ts : List Hash32) :
+    Prop :=
+  ∃ positions ∈ lists, takesTopics positions ts
+
+/-- Every slot takes some value. -/
+private theorem exists_slotTakes {α : Type} [BEq α] [LawfulBEq α] [Inhabited α]
+    (slot : Option (List α)) : ∃ a, slotTakes slot a := by
+  cases slot with
+  | none => exact ⟨default, rfl⟩
+  | some l =>
+    cases l with
+    | nil => exact ⟨default, rfl⟩
+    | cons x _ => exact ⟨x, by simp [slotTakes]⟩
+
+/-- Every list of topic positions takes some topic list. -/
+private theorem exists_takesTopics (positions : List (Option (List Hash32))) :
+    ∃ ts, takesTopics positions ts := by
+  induction positions with
+  | nil => exact ⟨[], by simp [takesTopics]⟩
+  | cons a positions ih =>
+    obtain ⟨t, h⟩ := exists_slotTakes a
+    obtain ⟨ts, hs⟩ := ih
+    exact ⟨t :: ts, (takesTopics_cons ..).mpr ⟨h, hs⟩⟩
+
+/-- Without an empty list of positions, some filter takes a nonempty list by its first slot. -/
+private theorem someTakesTopics_cons (lists : List (List (Option (List Hash32))))
+    (hn : [] ∉ lists) (t : Hash32) (ts : List Hash32) :
+    someTakesTopics lists (t :: ts) ↔
+      ∃ positions ∈ lists,
+        slotTakes (positions.headD none) t ∧ takesTopics positions.tail ts := by
+  apply exists_congr
+  intro positions
+  apply and_congr_right
+  intro h
+  cases positions with
+  | nil => contradiction
+  | cons a positions => exact takesTopics_cons ..
+
+/-- Topic positions closed under splicing are taken by one list of positions, by induction. -/
+private theorem exists_takesTopics_iff_some (n : Nat) (lists : List (List (Option (List Hash32))))
+    (bound : ∃ positions ∈ lists, positions.length ≤ n)
+    (mix : ∀ x y, someTakesTopics lists x → someTakesTopics lists y → ∀ i ≤ x.length,
+      someTakesTopics lists (x.take i ++ y.drop i)) :
+    ∃ positions, ∀ ts, takesTopics positions ts ↔ someTakesTopics lists ts := by
+  induction n generalizing lists with
+  | zero =>
+    -- Some filter has no position, so it takes every topic list.
+    obtain ⟨positions, hb, h⟩ := bound
+    have : positions = [] := by simpa using h
+    subst positions
+    exact ⟨[], fun ts => ⟨fun h => ⟨[], hb, h⟩, fun _ => by simp [takesTopics]⟩⟩
+  | succ n ih =>
+    by_cases hnil : [] ∈ lists
+    · exact ⟨[], fun ts => ⟨fun h => ⟨[], hnil, h⟩, fun _ => by simp [takesTopics]⟩⟩
+    -- The tails take a list exactly when the full positions take it after some first topic.
+    have tail (xs) : someTakesTopics (lists.map List.tail) xs ↔
+        ∃ t, someTakesTopics lists (t :: xs) := by
+      constructor
+      · rintro ⟨_, hm, hf⟩
+        obtain ⟨positions, hb, rfl⟩ := List.mem_map.mp hm
+        obtain ⟨t, ht⟩ := exists_slotTakes (positions.headD none)
+        exact ⟨t, (someTakesTopics_cons lists hnil ..).mpr ⟨positions, hb, ht, hf⟩⟩
+      · rintro ⟨t, h⟩
+        obtain ⟨positions, hb, _, hf⟩ := (someTakesTopics_cons lists hnil ..).mp h
+        exact ⟨_, List.mem_map_of_mem hb, hf⟩
+    obtain ⟨z, hz, sz⟩ := bound
+    have bnd : ∃ positions ∈ lists.map List.tail, positions.length ≤ n :=
+      ⟨_, List.mem_map_of_mem hz, by rw [List.length_tail]; omega⟩
+    -- The tails are closed under splicing too, so the induction joins them.
+    have mixTail : ∀ x y, someTakesTopics (lists.map List.tail) x →
+        someTakesTopics (lists.map List.tail) y → ∀ i ≤ x.length,
+        someTakesTopics (lists.map List.tail) (x.take i ++ y.drop i) := by
+      intro x y hx hy i hi
+      obtain ⟨a, ha⟩ := (tail x).mp hx
+      obtain ⟨b, hb⟩ := (tail y).mp hy
+      exact (tail _).mpr ⟨a, by simpa using mix _ _ ha hb (i + 1) (by simpa)⟩
+    obtain ⟨q, hq⟩ := ih (lists.map List.tail) bnd mixTail
+    -- The first position joins the first slots of the filters.
+    obtain ⟨a, ha⟩ := exists_slotTakes_iff_any (lists.map (·.headD none)) (by
+      have ne : lists ≠ [] := by intro e; simp [e] at hz
+      simpa)
+    refine ⟨a :: q, ?_⟩
+    intro ts
+    cases ts with
+    | nil =>
+      refine ⟨by simp [takesTopics], ?_⟩
+      rintro ⟨positions, hb, hf⟩
+      exact (hnil ((show positions = [] by simpa [takesTopics] using hf) ▸ hb)).elim
+    | cons t ts =>
+      rw [takesTopics_cons, ha, hq, tail]
+      constructor
+      · -- Splice at the first position: the first topic of one list, the rest of another.
+        rintro ⟨⟨_, hm, h⟩, u, hu⟩
+        obtain ⟨positions, hb, rfl⟩ := List.mem_map.mp hm
+        obtain ⟨ys, hy⟩ := exists_takesTopics positions.tail
+        have ht := (someTakesTopics_cons lists hnil t ys).mpr ⟨positions, hb, h, hy⟩
+        simpa using mix _ _ ht hu 1 (by simp)
+      · intro h
+        obtain ⟨positions, hb, ht, _⟩ := (someTakesTopics_cons lists hnil ..).mp h
+        exact ⟨⟨_, List.mem_map_of_mem hb, ht⟩, t, h⟩
+
+/-- A filter selects a log exactly when its address slot and its topic positions take it. -/
+private theorem selects_iff_slotTakes (f : Filter) (l : Log) :
+    f.selects l ↔ slotTakes f.address l.address ∧ takesTopics f.topics l.topics := by
+  unfold Filter.selects
+  cases f.address <;> simp [slotTakes, takesTopics, Bool.and_eq_true, and_assoc]
+
+/-- Whether some filter of a list takes an address and a topic list. -/
+private def someSelects (fs : List Filter) (a : Address) (ts : List Hash32) : Prop :=
+  ∃ f ∈ fs, slotTakes f.address a ∧ takesTopics f.topics ts
+
+/-- Some filter of a list selects a log exactly when it takes the log's address and topics. -/
+private theorem any_selects_iff (fs : List Filter) (l : Log) :
+    fs.any (fun f => f.selects l) ↔ someSelects fs l.address l.topics := by
+  simp [List.any_eq_true, selects_iff_slotTakes, someSelects]
+
+/-- The topic positions of some filter take a list exactly when it pairs with some address. -/
+private theorem someTakesTopics_map_topics_iff (fs : List Filter) (ts : List Hash32) :
+    someTakesTopics (fs.map Filter.topics) ts ↔ ∃ a, someSelects fs a ts := by
+  constructor
+  · rintro ⟨_, hm, h⟩
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hm
+    obtain ⟨a, ha⟩ := exists_slotTakes f.address
+    exact ⟨a, f, hf, ha, h⟩
+  · rintro ⟨a, f, hf, _, h⟩
+    exact ⟨_, List.mem_map_of_mem hf, h⟩
+
+/-- Some filter selects exactly the logs of a nonempty list of filters iff splices stay selected. -/
+theorem Filter.exists_selects_eq_any_iff
+    -- A nonempty list of filters.
+    (fs : List Filter) (ne : fs ≠ []) :
+    -- A selected log stays selected when its topics past any cut give way to another one's suffix.
+    --
+    -- At the cut zero, every selected address goes with every selected topic list.
+    (∀ x y : Log, fs.any (·.selects x) = true → fs.any (·.selects y) = true → ∀ i : Nat,
+        fs.any (·.selects { x with topics := x.topics.take i ++ y.topics.drop i }) = true) ↔
+    -- Some filter selects the same logs.
+    ∃ f : Filter, f.selects = fun l => fs.any (·.selects l) := by
+  constructor
+  · intro h
+    -- The splice condition on an address and two topic lists.
+    have mix (a b : Address) (x y : List Hash32) (hx : someSelects fs a x)
+        (hy : someSelects fs b y) (i : Nat) :
+        someSelects fs a (x.take i ++ y.drop i) :=
+      (any_selects_iff fs _).mp
+        (h { address := a, topics := x, data := .empty }
+          { address := b, topics := y, data := .empty }
+          ((any_selects_iff fs _).mpr hx) ((any_selects_iff fs _).mpr hy) i)
+    -- Join the topic positions, then the addresses.
+    obtain ⟨g, hg⟩ := List.exists_mem_of_ne_nil fs ne
+    have bnd : ∃ positions ∈ fs.map Filter.topics, positions.length ≤ g.topics.length :=
+      ⟨_, List.mem_map_of_mem hg, Nat.le_refl _⟩
+    obtain ⟨ts, ht⟩ := exists_takesTopics_iff_some _ _ bnd (by
+      intro x y hx hy i _
+      obtain ⟨a, hx⟩ := (someTakesTopics_map_topics_iff fs x).mp hx
+      obtain ⟨b, hy⟩ := (someTakesTopics_map_topics_iff fs y).mp hy
+      exact (someTakesTopics_map_topics_iff fs _).mpr ⟨a, mix a b x y hx hy i⟩)
+    obtain ⟨addr, ha⟩ := exists_slotTakes_iff_any (fs.map Filter.address) (by simpa)
+    -- Selection does not read the blocks, so any blocks do.
+    let f : Filter := { blocks := .range none none, address := addr, topics := ts }
+    refine ⟨f, ?_⟩
+    funext l
+    apply Bool.eq_iff_iff.mpr
+    rw [selects_iff_slotTakes, any_selects_iff]
+    change slotTakes addr l.address ∧ takesTopics ts l.topics ↔ _
+    rw [ha, ht, someTakesTopics_map_topics_iff]
+    constructor
+    · -- Splice at the cut zero: the address of one selected log, the topics of another.
+      rintro ⟨⟨_, hm, hv⟩, b, hb⟩
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
+      obtain ⟨x, hx⟩ := exists_takesTopics k.topics
+      simpa using mix l.address b x l.topics ⟨k, hk, hv, hx⟩ hb 0
+    · rintro ⟨k, hk, hv, hx⟩
+      exact ⟨⟨_, List.mem_map_of_mem hk, hv⟩, l.address, k, hk, hv, hx⟩
+  · rintro ⟨f, eq⟩ x y hx hy i
+    have hx' : f.selects x = true := (congrFun eq x).trans hx
+    have hy' : f.selects y = true := (congrFun eq y).trans hy
+    rw [← congrFun eq]
+    rw [selects_iff_slotTakes] at hx' hy' ⊢
+    exact ⟨hx'.1, takesTopics_splice _ _ _ _ hx'.2 hy'.2⟩
 
 end EthLib.Execution.Rpc

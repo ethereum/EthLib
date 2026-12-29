@@ -12235,6 +12235,12 @@ The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
 The addresses read from `null`, one address or an array of addresses, each in either case (`filterAddress_eq_ok_iff`).
 
+`Filter.exists_selects_eq_any_iff` (`Execution/Proofs/Rpc/Filter.lean`) states when one filter selects exactly the logs that some filter of a nonempty list selects.
+This holds exactly when a selected log stays selected after its topics past any cut are replaced by those of another selected log.
+At the cut zero, every selected address goes with every selected topic list.
+Selection reads only the address and the topics, so the blocks of the filters play no part.
+It is proved under two of EthLib's readings: an empty address or topic list takes any value, and a log has a topic at each position of the filter (`Filter.selects_eq_false_of_length_lt`).
+
 The node also keeps the filters of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml) between calls (`Execution/Rpc/FilterChanges.lean`).
 A poll of a log filter compares the chain view of its last poll with the current one, and reports their difference.
 A block left the chain when it was canonical in the old view and its hash is not canonical in the new one (`ChainView.mem_leftBlocks`).

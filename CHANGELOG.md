@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, some RPC log filter selects exactly the logs that some filter of a nonempty list selects, exactly when a selected log stays selected after its topics past any cut become those of another selected log ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
+  `Filter.exists_selects_eq_any_iff` (new, `Execution/Proofs/Rpc/Filter.lean`) states it; selection does not read the blocks, so they play no part.
+
 - In Lean, the bound on net staking issuance also holds for mainnet runs within Gloas ([#7581](https://github.com/ethereum/EthLib/pull/7581)).
   `netIssuance_le_of_gloas_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) includes builder balances alongside validator balances and pending deposits.
   It requires a run from genesis, at most `2^40` entries in each final registry and the same stake bounds as in Electra and Fulu.
