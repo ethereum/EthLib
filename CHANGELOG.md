@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib bounds previous-slot payload overrides of the boosted LMD-GHOST head from Gloas through PQ ([#7618](https://github.com/ethereum/EthLib/pull/7618)).
+  `Store.Reachable.exists_previousSlot_override` (new, `Consensus/Proofs/ForkChoice/PreviousSlotOverride.lean`) shows that at most one previous-slot payload choice on the boosted model path can change the head.
+  When no such contested choice lies on that path, the store head matches the boosted model head directly.
+  Otherwise, restarting the model at the status chosen by `shouldExtendPayload` recovers the store head.
+  That head agrees with the unadjusted model head exactly when `shouldExtendPayload` matches the weight comparison.
+
 - In Lean on the PQ branch, the balance of an unslashed exited validator from Electra to Heze falls only by its own withdrawals ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
   `exitedValidator_balance_le_add_withdrawals` (new, `Consensus/Proofs/DirectSafety/ExitedBalance.lean`) assumes a sync committee period that starts after the Altair fork epoch, at or after the exit, and has ended.
   It also assumes a positive withdrawal delay in the configuration, and that this delay has passed since the exit.
