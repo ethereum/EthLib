@@ -11788,6 +11788,7 @@ The tests read back a result of version 6 built from the example of version 5 wi
 
 The results of `engine_getPayloadBodies` and `engine_getBlobs` are written and read in the specification (`Engine/PayloadBodies.lean`, `Engine/GetBlobs.lean`).
 A body reads back from its JSON at its version, and so does each answer of each version (`bodyV1OfJson_json`, `bodyV2OfJson_json`, `payloadBodiesV1OfJson_json` and `payloadBodiesV2OfJson_json`, `Proofs/PayloadBodies.lean`).
+`payloadBodiesByHash_optimal_replay` (`Proofs/PayloadBodiesReplay.lean`) proves that a collection of `engine_getPayloadBodiesByHash` calls decides agreement on overlapping `engine_getPayloadBodiesByRange` queries exactly when its within-limit pages cover every occupied hash, and that first-occurrence packing attains both call and hash lower bounds.
 The reader drops a field whose value is `null`.
 So a missing field and a `null` field read the same, and the round trip needs no hypothesis.
 A blob with its proof or with its cell proofs reads back (`blobAndProofV1OfJson_json`, `blobAndProofV2OfJson_json`, `Proofs/GetBlobs.lean`).

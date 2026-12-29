@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib proves minimum by-hash call and hash bounds for replaying overlapping Engine payload body ranges ([#7627](https://github.com/ethereum/EthLib/pull/7627)).
+  `payloadBodiesByHash_optimal_replay` (new, `Engine/Proofs/PayloadBodiesReplay.lean`) proves that a collection of `engine_getPayloadBodiesByHash` (V1/V2) calls decides agreement on overlapping `engine_getPayloadBodiesByRange` queries exactly when its within-limit pages cover every occupied block hash, and that first-occurrence packing attains both lower bounds while reconstructing all range replies.
+
 - In Lean, a proposer slashing that one node accepts on gossip does, on a state of another node, what slashing its proposer does ([#7622](https://github.com/ethereum/EthLib/pull/7622)).
   `processProposerSlashing_eq_slashValidator_of_validateProposerSlashing` (new, `Consensus/Proofs/Gossip/ProposerSlashingPortability.lean`) holds at any preset, for two stores built from one anchor state whose registry holds the proposer.
   It applies to a held state of the second node advanced to a slot, before the steps of a block, where the proposer is still slashable.
