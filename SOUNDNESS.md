@@ -8843,7 +8843,12 @@ A bound over a whole run would sum the bounds of its searches, and needs each dr
 A draw input and the seed input of a slot both hash 40 bytes.
 So the input of one search may be the seed input of another slot.
 The oracle search also leaves every draw input of its seed in the cache, not only those a search reads.
-A bound over a run then needs a collision term, or an argument that those inputs differ, and no theorem gives one.
+`Consensus/Proofs/Accessors/SearchRunRandomOracle.lean` closes that multi-search and collision gap over one shared cached random oracle.
+`querySearch_cache_preserved_outside` and `querySearch_caches_drawInput` give the exact two-sided cache footprint of one search.
+`prEvent_querySearch_run_fails_le` and `prEvent_queryProposerSearch_run_fails_le` sum the single-search bounds across distinct fresh seeds.
+`prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` interleave 40-byte slot-seed derivation with each search, adding the collision term `(m * |F| + m * (m - 1) / 2) / 2^256`.
+`getSeed_input_ne_drawInput_bytes` separates 44-byte epoch seed inputs from 40-byte draw inputs.
+The schedule of candidates, balances, orders, epoch seeds, and slots remains fixed non-adaptively before execution.
 
 ### Proposer duties after a slashing
 
