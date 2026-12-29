@@ -16006,7 +16006,8 @@ As above, `c` is the number of places of a block on a full parent.
 Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).
 At each step, `Run.builderBacklog` (`Consensus/Proofs/Transition/BuilderBacklog.lean`) adds the number of entries that the step appends.
 For a block on a full parent it then subtracts `c`, stopping at zero.
-The result bounds the queue length after the run (`Run.builderPendingWithdrawals_size_le_builderBacklog`, same file).
+From the exact length at the start, the result is the queue length after the run (`Run.builderPendingWithdrawals_size_eq_builderBacklog`, same file).
+From a larger bound, it is at least as large (`Run.builderBacklog_mono`, same file), so it bounds the queue length.
 
 Unused places cannot serve later arrivals.
 Count the arrivals `A` and the blocks on full parents `F` in the run, then count them again in each suffix.

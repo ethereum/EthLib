@@ -9,7 +9,7 @@ import Mathlib.Data.List.Forall2
 
 Bounds on how many builder withdrawals precede a newly released proposer payment.
 
-[EIP-7732] releases a payment at an epoch boundary or before a block charges withdrawals.
+[EIP-7732] releases a payment when its payload is included on chain, or at an epoch boundary.
 
 An unused place in a block cannot pay a later arrival.
 
@@ -25,7 +25,9 @@ open Base
 variable {config : Config} {checks : SignatureChecks} {preset : Preset}
   {x y z : ForkedBeaconState preset}
 
-/-- The queue bound after a run from an initial bound, for a fixed fork from Gloas on. -/
+/-- The queue length after a run, from a starting length or a bound on it.
+
+The run stays within one fork, Gloas or later. -/
 def Run.builderBacklog (initial : Nat) {first last : ForkedBeaconState preset} :
     Run config checks first last → Nat
   | .nil => initial
@@ -33,6 +35,15 @@ def Run.builderBacklog (initial : Nat) {first last : ForkedBeaconState preset} :
     -- Append first, then use up to `MAX_WITHDRAWALS_PER_PAYLOAD - 1` places on a full parent.
     pre.builderBacklog initial + step.queuedBuilderWithdrawals.length -
       (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * step.onFullParent.toNat
+
+/-- A larger starting bound gives a larger backlog. -/
+theorem Run.builderBacklog_mono (run : Run config checks x y) {small large : Nat}
+    (le : small ≤ large) : run.builderBacklog small ≤ run.builderBacklog large := by
+  induction run with
+  | nil => exact le
+  | snoc pre step ih =>
+    simp only [Run.builderBacklog]
+    omega
 
 /-- Each block on a full parent removes at most its number of places from the backlog. -/
 private theorem Run.builderBacklog_append_le (pre : Run config checks x y)
@@ -48,6 +59,8 @@ private theorem Run.builderBacklog_append_le (pre : Run config checks x y)
     omega
 
 /-- A bound holds exactly when it covers the excess of arrivals over places in every suffix.
+
+Over the whole run, it also covers the initial bound.
 
 Each block on a full parent has `MAX_WITHDRAWALS_PER_PAYLOAD - 1` places. -/
 theorem Run.builderBacklog_le_iff
@@ -97,16 +110,18 @@ theorem Run.builderBacklog_le_iff
 variable {fork : Fork} {gloas : .glamsterdam ≤ fork}
   {first before after last : BeaconState preset fork}
 
-/-- A bound on the opening queue gives a bound on the final queue within one fork from Gloas on. -/
-theorem Run.builderPendingWithdrawals_size_le_builderBacklog
-    (run : Run config checks { fork, state := first } { fork, state := last })
-    {initial : Nat} (start : (first.builderPendingWithdrawals gloas).data.size ≤ initial) :
-    (last.builderPendingWithdrawals gloas).data.size ≤ run.builderBacklog initial := by
+/-- From the opening queue length, the backlog is the final queue length within one fork.
+
+The fork is Gloas or later. -/
+theorem Run.builderPendingWithdrawals_size_eq_builderBacklog
+    (run : Run config checks { fork, state := first } { fork, state := last }) :
+    (last.builderPendingWithdrawals gloas).data.size =
+      run.builderBacklog (first.builderPendingWithdrawals gloas).data.size := by
   generalize same : ({ fork, state := last } : ForkedBeaconState preset) = target at run
   induction run generalizing last with
   | nil =>
     cases same
-    exact start
+    rfl
   | @snoc middle _ pre step ih =>
     subst same
     -- Forks never decrease, so the step stays in the same fork.
