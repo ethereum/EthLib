@@ -1,15 +1,20 @@
 -- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.ReachableForks
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoost
 
 /-!
 # Proofs: previous-slot payload override of boosted LMD-GHOST
 
-From Gloas through PQ, at most one previous-slot payload choice corrects the boosted head.
+From Gloas, with parents below children, the store head is the boosted LMD-GHOST head.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732
+The exception is a contested block of the previous slot on that model path; at most one lies there.
+
+There the payload decision of [EIP-7732][eip-7732] picks the full or the empty node.
+
+The model restarted from that node returns the store head.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 -/
 
 @[expose] public section
@@ -24,8 +29,11 @@ variable {p : Preset} {jf f : Fork} {cfg : Config} {s : Store p} {j : BeaconStat
 
 -- A common checked successor slot fixes the height without a monotone clock assumption.
 private theorem same_height (lower : s.ParentsBelow) (f : Fork) {r t : Root}
-    (hr : s.isPreviousSlotPayloadDecision cfg ⟨r, .full⟩ = .ok true)
-    (ht : s.isPreviousSlotPayloadDecision cfg ⟨t, .full⟩ = .ok true) :
+    -- The block r is from the previous slot.
+    (hr : s.isPreviousSlotPayloadDecision cfg { root := r, payloadStatus := .full } = .ok true)
+    -- So is the block t.
+    (ht : s.isPreviousSlotPayloadDecision cfg { root := t, payloadStatus := .full } = .ok true) :
+    -- Their pending nodes have the same height.
     (nodeTree lower f).height (some r, none) = (nodeTree lower f).height (some t, none) := by
   obtain ⟨_, a, _, ha, sa, ca⟩ := isPreviousSlotPayloadDecision_eq_true hr
   obtain ⟨_, b, _, hb, sb, cb⟩ := isPreviousSlotPayloadDecision_eq_true ht
@@ -47,8 +55,10 @@ private theorem ordinary_key (lower : s.ParentsBelow) (gloas : .glamsterdam ≤ 
     -- Two distinct siblings survive filtering.
     (hc : c ∈ cs.filter (· ∈ ns)) (hd : d ∈ cs.filter (· ∈ ns)) (ne : c ≠ d)
     -- The parent is not a pending node with both previous-slot alternatives.
-    (free : ∀ r, x.toModel = (some r, none) → ⟨r, .empty⟩ ∈ ns → ⟨r, .full⟩ ∈ ns →
-      s.isPreviousSlotPayloadDecision cfg ⟨r, .full⟩ ≠ .ok true)
+    (free : ∀ r, x.toModel = (some r, none) →
+      { root := r, payloadStatus := .empty } ∈ ns →
+      { root := r, payloadStatus := .full } ∈ ns →
+      s.isPreviousSlotPayloadDecision cfg { root := r, payloadStatus := .full } ≠ .ok true)
     -- The store weighs c successfully.
     {y : WeightedNode} (ok : s.weighNode cfg f (s.justifiedTally f) c = .ok y) :
     -- Its comparison key agrees with the boosted model.
@@ -69,9 +79,11 @@ private theorem ordinary_key (lower : s.ParentsBelow) (gloas : .glamsterdam ≤ 
       exact status ((mem_getNodeChildren_of_gloas gloas h read).mp hc.1).1
     rw [getNodeChildren_of_pending gloas pending, Except.ok.injEq] at read
     subst cs
-    have pair : ∀ n ∈ (⟨x.root, .empty⟩ :: if s.isPayloadVerified x.root then
-        [⟨x.root, .full⟩] else [] : List ForkChoiceNode),
-        n = ⟨x.root, .empty⟩ ∨ n = ⟨x.root, .full⟩ := by
+    have pair : ∀ n ∈ ({ root := x.root, payloadStatus := .empty } ::
+        if s.isPayloadVerified x.root then [{ root := x.root, payloadStatus := .full }] else []
+        : List ForkChoiceNode),
+        n = { root := x.root, payloadStatus := .empty } ∨
+          n = { root := x.root, payloadStatus := .full } := by
       cases s.isPayloadVerified x.root <;> simp
     have full := isPreviousSlotPayloadDecision_of_previous (status := .full) held succ now
       (by decide)
@@ -93,7 +105,9 @@ private theorem ordinary_key (lower : s.ParentsBelow) (gloas : .glamsterdam ≤ 
 -- In the model the two statuses compete on weight, with full winning equality.
 private theorem model_choice {ν : Type} (V : Finset ν) (w : ν → ℕ)
     (G : View ν (Option Root × Status) (nodeTree lower f)) {r : Root}
+    -- Both statuses of r are children of its pending node.
     (both : ∀ b : Bool, (some r, some b) ∈ children G (some r, none)) (b : Bool) :
+    -- The walk through status b ends where the walk from the pending node does iff b wins.
     ghost V w G nodeOrder (some r, some b) = ghost V w G nodeOrder (some r, none) ↔
       (b = true ↔ weight V w G (some r, some false) ≤ weight V w G (some r, some true)) := by
   have nonempty : (children G (some r, none)).Nonempty := ⟨_, both true⟩
@@ -126,18 +140,19 @@ private theorem model_choice {ν : Type} (V : Finset ν) (w : ν → ℕ)
 -- The full child in a successful comparison forces the payload read to succeed.
 private theorem store_choice (gloas : .glamsterdam ≤ f) {r : Root} {y : ForkChoiceNode}
     -- The empty alternative survives.
-    (empty : ⟨r, .empty⟩ ∈ ns)
+    (empty : { root := r, payloadStatus := .empty } ∈ ns)
     -- The block is from the previous slot.
-    (prev : s.isPreviousSlotPayloadDecision cfg ⟨r, .full⟩ = .ok true)
+    (prev : s.isPreviousSlotPayloadDecision cfg { root := r, payloadStatus := .full } = .ok true)
     -- The walk chose y from the pending node of r.
-    (pick : s.heaviestChild cfg f (s.justifiedTally f) ns ⟨r, .pending⟩ = .ok (some y))
+    (pick : s.heaviestChild cfg f (s.justifiedTally f) ns { root := r, payloadStatus := .pending } =
+      .ok (some y))
     {cs : List ForkChoiceNode} {ws : List WeightedNode}
     -- These are its children.
-    (read : s.getNodeChildren f ⟨r, .pending⟩ = .ok cs)
+    (read : s.getNodeChildren f { root := r, payloadStatus := .pending } = .ok cs)
     -- All viable children were weighed.
     (mapped : (cs.filter (· ∈ ns)).mapM (s.weighNode cfg f (s.justifiedTally f)) = .ok ws)
     -- The full child is among them.
-    (mem : ⟨r, .full⟩ ∈ cs.filter (· ∈ ns)) :
+    (mem : { root := r, payloadStatus := .full } ∈ cs.filter (· ∈ ns)) :
     -- The payload decision gives exactly the status of y.
     ∃ b : Bool, s.shouldExtendPayload cfg f r = .ok b ∧ y.toModel = (some r, some b) := by
   obtain ⟨_, _, ok⟩ := exists_mem_of_mapM_ok mapped mem
@@ -163,55 +178,57 @@ private theorem store_choice (gloas : .glamsterdam ≤ f) {r : Root} {y : ForkCh
     rw [← pick]
     cases b <;> rfl
 
-/-- From Gloas, at most one previous-slot payload choice corrects the boosted model head. -/
-theorem Store.Reachable.exists_previousSlot_override {p : Preset} {af jf f : Fork} {cfg : Config}
-    {a : BeaconState p af} {z : BeaconBlock p af} {s : Store p}
-    {j : BeaconState p jf} {ns : List ForkChoiceNode} {h : ForkChoiceNode}
-    -- Handlers can run at different forks. The anchor block is no later than its state.
-    (reach : Store.Reachable cfg a z s) (ordered : z.slot ≤ a.slot)
-    -- The anchor parent is unknown. The head query uses Gloas or a later fork.
-    (absent : s.blocks[z.parentRoot]? = none) (gloas : .glamsterdam ≤ f)
+/-- From Gloas, at most one contested previous-slot block on the model path can move the head.
+
+Without one, the head is the boosted model head; with one, the model restarts at the chosen node.
+
+That head is the model head exactly when the chosen node is the heavier one, full on a tie. -/
+theorem Store.exists_previousSlot_override {p : Preset} {jf f : Fork} {cfg : Config}
+    {s : Store p} {j : BeaconState p jf} {ns : List ForkChoiceNode} {h : ForkChoiceNode}
+    -- Known parents have earlier slots than their children.
+    (lower : s.ParentsBelow)
+    -- The head query uses Gloas or a later fork.
+    (gloas : .glamsterdam ≤ f)
     -- The store has the justified state.
     (justified : s.checkpointState s.justifiedCheckpoint = .ok ⟨jf, j⟩)
+    -- The nodes from the justified block that lead to a viable leaf are `ns`.
+    (tree : s.getFilteredNodeTree cfg f = .ok ns)
     -- At least one node survives filtering.
-    (tree : s.getFilteredNodeTree cfg f = .ok ns) (nonempty : ns ≠ [])
+    (nonempty : ns ≠ [])
     -- The head computation succeeds.
     (headOk : s.getHead cfg f = .ok h) :
-    -- Known parents have earlier slots than their children.
-    ∃ lower : s.ParentsBelow,
-      -- Run ordinary GHOST with the effective boost, including at previous-slot nodes.
-      let G := (Store.nodeView lower f ns).withBoost (s.boostedNode cfg f)
-      let V := (Store.voters j).insertNone
-      let w := boostStake (balanceAt j) (s.boostScoreOfGloas cfg f)
-      let g := ghost V w G Store.nodeOrder
-      let m := g (some s.justifiedCheckpoint.root, none)
-      ∃ pivot : Option Root,
-        -- Only the model path and the viable alternatives determine the pivot.
-        (∀ r : Root, pivot = some r ↔
-          (⟨r, .empty⟩ : ForkChoiceNode) ∈ ns ∧
-          (⟨r, .full⟩ : ForkChoiceNode) ∈ ns ∧
-          s.isPreviousSlotPayloadDecision cfg ⟨r, .full⟩ = .ok true ∧
-          (Store.nodeTree lower f).Ancestor (some r, none) m) ∧
-        -- With no such choice, the model returns the store head.
-        (pivot = none → h.toModel = m) ∧
-        ∀ r : Root, pivot = some r →
-          -- Otherwise restart at the selected status. A model tie goes to full.
-          ∃ b : Bool, s.shouldExtendPayload cfg f r = .ok b ∧
-            h.toModel = g (some r, some b) ∧
-            (h.toModel = m ↔ (b = true ↔
-              weight V w G (some r, some false) ≤ weight V w G (some r, some true))) := by
-  have lower : s.ParentsBelow := by
-    rcases reach.linked ordered with linked | known
-    · exact (linked f).parentsBelow
-    rw [Std.TreeMap.contains_eq_isSome_getElem?, absent] at known
-    cases known
+    -- Run ordinary GHOST with the effective boost, including at previous-slot nodes.
+    let G := (Store.nodeView lower f ns).withBoost (s.boostedNode cfg f)
+    let V := (Store.voters j).insertNone
+    let w := boostStake (balanceAt j) (s.boostScoreOfGloas cfg f)
+    let g := ghost V w G Store.nodeOrder
+    let m := g (some s.justifiedCheckpoint.root, none)
+    ∃ pivot : Option Root,
+      -- The pivot is the block on the model path with both statuses kept, from the previous slot.
+      (∀ r : Root, pivot = some r ↔
+        ({ root := r, payloadStatus := .empty } : ForkChoiceNode) ∈ ns ∧
+        ({ root := r, payloadStatus := .full } : ForkChoiceNode) ∈ ns ∧
+        s.isPreviousSlotPayloadDecision cfg { root := r, payloadStatus := .full } = .ok true ∧
+        (Store.nodeTree lower f).Ancestor (some r, none) m) ∧
+      -- With no such choice, the model returns the store head.
+      (pivot = none → h.toModel = m) ∧
+      ∀ r : Root, pivot = some r →
+        -- Otherwise the payload decision selects a status.
+        ∃ b : Bool, s.shouldExtendPayload cfg f r = .ok b ∧
+          -- The model restarted at that status returns the store head.
+          h.toModel = g (some r, some b) ∧
+          -- That head is the model head iff the status wins on weight, full on a tie.
+          (h.toModel = m ↔ (b = true ↔
+            weight V w G (some r, some false) ≤ weight V w G (some r, some true))) := by
   let T := nodeTree lower f
   let G := (nodeView lower f ns).withBoost (s.boostedNode cfg f)
   let V := (voters j).insertNone
   let w := boostStake (balanceAt j) (s.boostScoreOfGloas cfg f)
   let g := ghost V w G nodeOrder
-  let contested := fun r : Root => (⟨r, .empty⟩ : ForkChoiceNode) ∈ ns ∧
-    (⟨r, .full⟩ : ForkChoiceNode) ∈ ns ∧ s.isPreviousSlotPayloadDecision cfg ⟨r, .full⟩ = .ok true
+  let contested := fun r : Root =>
+    ({ root := r, payloadStatus := .empty } : ForkChoiceNode) ∈ ns ∧
+    ({ root := r, payloadStatus := .full } : ForkChoiceNode) ∈ ns ∧
+    s.isPreviousSlotPayloadDecision cfg { root := r, payloadStatus := .full } = .ok true
   have closed := filterNodeTree_closed (T := T) (·.toModel) tree
     fun _ _ _ ok _ mem => isChild_of_mem_getNodeChildren gloas ok mem
   have both (r : Root) (c : contested r) (b : Bool) :
@@ -288,8 +305,9 @@ theorem Store.Reachable.exists_previousSlot_override {p : Preset} {af jf f : For
       (below.trans edge.ancestor) next
     by_cases here : ∃ r, x.toModel = (some r, none) ∧ contested r
     · obtain ⟨r, atRoot, c⟩ := here
-      obtain rfl : x = ⟨r, .pending⟩ := ForkChoiceNode.toModel_injective atRoot
-      have full := (visible (y := ⟨r, .full⟩)).mp (both r c true)
+      obtain rfl : x = { root := r, payloadStatus := .pending } :=
+        ForkChoiceNode.toModel_injective atRoot
+      have full := (visible (y := { root := r, payloadStatus := .full })).mp (both r c true)
       obtain ⟨b, ext, selected⟩ := store_choice gloas c.1 c.2.2 pick read mapped full
       -- All contests have the same height. The selected child already exceeds it.
       have noneLeft : piv = none := by
@@ -351,7 +369,7 @@ theorem Store.Reachable.exists_previousSlot_override {p : Preset} {af jf f : For
     fun h => nonempty (List.isEmpty_iff.mp h.2)
   simp only [getHead, tree, bind, Except.bind, valid, ↓reduceIte] at headOk
   obtain ⟨pivot, spec, plain, restart⟩ := path _ (.refl _) headOk
-  refine ⟨lower, pivot, fun r => ?_, plain, restart⟩
+  refine ⟨pivot, fun r => ?_, plain, restart⟩
   rw [spec]
   refine ⟨fun ⟨⟨e, a, d⟩, _, up⟩ => ⟨e, a, d, up⟩, ?_⟩
   rintro ⟨e, a, d, up⟩
