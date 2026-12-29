@@ -14,9 +14,8 @@ Not yet released.
   It assumes a zero inactivity score before the slashing and an inactivity recovery rate at least the inactivity bias.
   Along the run, it assumes no inactivity leak, no sync committee seat, at least 30 million ETH active, and a bound on the slashed balance.
   It also assumes a positive withdrawability delay and a registry within its limit of `2^40` validators.
-  Along the run, it assumes no inactivity leak, no sync committee seat, and at least 30 million ETH active.
-- In Lean on the PQ branch, a slashed non-compounding validator on mainnet from Electra through PQ bounds its total balance loss until withdrawal ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
-  `slashingCost_lt_of_isolated_slashing` (new, same file) shows that when at most 512 ETH are slashed in the window, a 32 ETH validator loses strictly less than 0.07 ETH over 8,192 epochs.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the child block of a full parent carries the execution requests that the parent bid commits to ([#7565](https://github.com/ethereum/EthLib/pull/7565)).
   It holds when the two blocks are at most one fork upgrade apart, and it needs no payload envelope.
   `parentExecutionRequests_root_of_stateTransitionAcross` (new, `Consensus/Proofs/Transition/ParentRequestsRecovery.lean`) assumes fork epochs in order and a state before the parent on the fork schedule.
