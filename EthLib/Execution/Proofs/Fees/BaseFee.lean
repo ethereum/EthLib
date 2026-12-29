@@ -605,13 +605,15 @@ theorem calculateBaseFeePerGas_lt_two_pow_64
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 
-/-- The next base fee stays below `2^64` when the fee and `supply / (t + 1)` are small.
+/-- With a target of at least 8, the next base fee stays below `2^64` for a larger supply.
 
 The fee of the parent is below `2^64`, and `supply / (t + 1)` is below `7 * 2^61`.
 
-Here the parent's gas cost at most `supply` wei at its fee, and its target `t` is at least 8.
+Here the parent's gas cost at most `supply` wei at its fee, and `t` is its target.
 
-Then a full parent raises the fee by at most 9/64 of itself, or by 1. -/
+A full parent raises the fee by at most 9/64 of itself, or by 1.
+
+And 73/64 of `7 * 2^61` is below `2^64`. -/
 theorem calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target
     {parentGasLimit parentGasUsed parentBaseFeePerGas supply : Nat}
     -- The parent uses at most its gas limit.
@@ -622,7 +624,7 @@ theorem calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target
     (fee : parentBaseFeePerGas < 2 ^ 64)
     -- The parent's target is at least 8.
     (target : 8 ≤ parentGasLimit / ELASTICITY_MULTIPLIER)
-    -- `supply / (t + 1)` is below `7 * 2^61`.
+    -- The supply over the parent's target plus one is below `7 * 2^61`.
     (small : supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
     -- The next base fee stays below `2^64`.
     calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas < 2 ^ 64 := by

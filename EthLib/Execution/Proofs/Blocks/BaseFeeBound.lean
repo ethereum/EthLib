@@ -140,7 +140,7 @@ theorem stateTransition_baseFee_mul_txGas_lt {chain : BlockChain} {fork : Fork}
   rw [Nat.mul_comm included.gasPrice] at hMul
   omega
 
-/-- A block that passes its transition has a target of at least 8.
+/-- A block that passes its transition has a target of at least 2500, so at least 8.
 
 Its gas limit is at least 5000, the floor of §4.4.4 of the [Yellow Paper][yp].
 
@@ -195,7 +195,7 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64
     (h : stateTransition chain block checkSeal = .ok post)
     -- The block's own base fee is below `2^64`.
     (fee : block.header.baseFeePerGas hLondon < 2 ^ 64)
-    -- The supply plus the created ether, over the target plus one, is below `7 * 2^61`.
+    -- The supply before it plus created ether, over the target plus one, is below `7 * 2^61`.
     (small : (chain.state.supply + createdWei block) /
       (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
     -- The base fee that the block passes on is below `2^64`.

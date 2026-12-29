@@ -15413,7 +15413,7 @@ The base fee rises only after a block above its target, and that block burns its
 So from London to before Glamsterdam, the base fee that a block passes on is at most its own, or the fee after a full block at `S / (t + 1)` (`stateTransition_expectedBaseFee_le`, `Proofs/Blocks/BaseFeeBound.lean`).
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `7 * 2^61` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
-The block has a gas limit of at least 5000, by §4.4.4 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), so its target is at least 8.
+The block has a gas limit of at least 5000, by §4.4.4 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), so its target is at least 2500, more than the 8 that the bound needs.
 Then a full block raises the fee by at most 9/64 of itself, or by 1 (`calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target`, `Proofs/Fees/BaseFee.lean`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
 On mainnet that sum is more than the ether in circulation.
@@ -15425,9 +15425,10 @@ The burn is the sum of `base_fee_per_gas · gas_used` over the table [`canonical
 The withdrawals are the sum of `withdrawal_amount`, in Gwei, over the table [`canonical_beacon_block_withdrawal`](https://github.com/ethpandaops/xatu-data/blob/ce82fa6c7c1d01682f793c42d81e7b2cbbeeea19/SCHEMA.md#canonical_beacon_block_withdrawal), up to that block.
 With this `S`, `S / (t + 1)` is below `7 * 2^61` from a target of about 10.7 million gas.
 The gas limit of that block is 60 million, a target of 30 million.
-Before that block, `S` was at most the 122.37 million ether plus the 54.72 million withdrawn, about `1.78 · 10^26` wei.
-The first number has not grown since the Merge, the withdrawals only grow, and the burn only lowers `S`.
-So up to that block, the premise holds for every target of at least 11 million gas, such as the target of about 15 million from London to 3 February 2025.
+Before that block, `S` was at most the 122.37 million ether plus the 54.72 million withdrawn, about `1.771 · 10^26` wei.
+The first number grew only until the Merge, the withdrawals only grow, and the burn only lowers `S`.
+So up to that block, the premise holds for every target of at least 11 million gas.
+That covers the target of about 15 million from London to 3 February 2025.
 From Glamsterdam, the gas used of the header counts the gas before the refunds, by EIP-7778, and the burn counts the gas after them.
 A refund is at most a fifth of the gas that a transaction uses before the refund, by EIP-3529.
 So the burn covers at least four fifths of the gas used of the header, and the same bounds hold with `5 S / 4` in place of `S` (`stateTransition_expectedBaseFee_le_five_fourths`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths`, same file).
