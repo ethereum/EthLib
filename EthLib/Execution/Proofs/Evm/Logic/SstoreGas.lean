@@ -16,7 +16,8 @@ Then the gas left must pay the execution price.
 
 Last, the gas left and the reservoir must pay both prices, state gas included ([EIP-8037][e8037]).
 
-When all three pass, a write to a known slot gives the next frame with its exact meter.
+When all three pass and the account exists, a write to a known slot of the account gives the
+next frame with its exact meter.
 
 [e2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
 [e8037s]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#pre-state-and-post-state-gas-validation
@@ -283,6 +284,9 @@ theorem step_sstore_of_enough_gas {f : Fork}
       y.output = x.output ∧
       -- The return data stays the same.
       y.returnData = x.returnData ∧
+      -- The state is the write of the new word after the read of the slot.
+      (x.state.recordStorageRead x.message.currentTarget (U256.toBeBytes fact.key)).setStorage
+        x.message.currentTarget (U256.toBeBytes fact.key) v = .ok y.state ∧
       -- The target still exists.
       y.state.accountExists y.message.currentTarget = true ∧
       -- The slot is warm and holds the new word with the same original word.
@@ -331,7 +335,7 @@ theorem step_sstore_of_enough_gas {f : Fork}
     rw [TransactionState.getStorageOriginal_setStorage write]
     rfl
   refine ⟨_, Step.next go dispatch, go, ok, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    ?_, ?_, rfl, meter, ?_⟩
+    write, ?_, ?_, rfl, meter, ?_⟩
   · change s.accountExists x.message.currentTarget = true
     rw [TransactionState.accountExists, account]
     exact live

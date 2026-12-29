@@ -10,8 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
-  `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account, with execution gas above the stipend and enough gas for both charges.
+  `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account, with execution gas above the stipend and covering the execution price, and with the reservoir enough for both charges.
   It gives the execution gas left, the reservoir and the spill separately, so a proof can price the next write.
+  The state is the write after the read of the slot.
   The written slot becomes warm, the substate changes only in its accessed keys and refund counter, and every other slot keeps its value and warmth.
   No existing public statement changes.
 

@@ -2913,11 +2913,12 @@ These frames say nothing of the logs, the accessed addresses and the other field
 
 From Glamsterdam, `Logic.step_sstore_of_enough_gas` (`Execution/Proofs/Evm/Logic/SstoreGas.lean`) gives one step under the state gas meter.
 The frame must be running, free of errors and allowed to write.
-The target account must exist, and the stack must hold the key of a known slot above the new word.
+The target account must exist, and the stack must hold the key of a known slot of the frame's account above the new word.
 The execution gas alone, without the reservoir by EIP-8037, must exceed the stipend of 2300 of EIP-2200.
 It must also cover the price of EIP-8038.
 Together the execution gas and the reservoir must cover that price and the state gas of EIP-8037.
-The step gives the new word, keeps the original word, makes the slot warm and adjusts the refund counter.
+The step gives the state of the write after the read of the slot.
+It holds the new word, keeps the original word, makes the slot warm and adjusts the refund counter.
 The rest of the substate stays.
 Every other slot keeps its word and warmth, and all accounts stay the same.
 The resulting meter gives the execution gas left, the reservoir and the spill.
