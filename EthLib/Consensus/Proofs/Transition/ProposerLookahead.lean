@@ -206,10 +206,8 @@ theorem proposerLookahead_advanceSlot_drawn
     (fulu : .fusaka ≤ fork)
     -- The slot step takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after)
-    -- The slot lies in or after the new current epoch.
-    {slot : Nat} {proposer : ValidatorIndex} (low : currentEpochStart after ≤ slot)
     -- The old lookahead does not cover the slot.
-    (beyond : currentEpochStart state +
+    {slot : Nat} {proposer : ValidatorIndex} (beyond : currentEpochStart state +
       (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ slot)
     -- The new lookahead names `proposer` for the slot.
     (found : (after.proposerLookahead fulu)[slot - currentEpochStart after]? = some proposer) :
@@ -231,7 +229,7 @@ theorem proposerLookahead_advanceSlot_drawn
         currentEpochStart state + preset.SLOTS_PER_EPOCH.toNat := by
       simp only [currentEpochStart, getCurrentEpoch_toNat]
       rw [nextSlot_epoch_of_boundary run.next_toNat boundary, Nat.add_mul, Nat.one_mul]
-    rw [moved] at low found inside
+    rw [moved] at found inside
     -- The slot falls in the last epoch of the new lookahead, which the epoch step draws.
     obtain ⟨_, last, counted, drawn, row⟩ := processEpoch_proposerLookahead_last fulu epoch
     let start := preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat

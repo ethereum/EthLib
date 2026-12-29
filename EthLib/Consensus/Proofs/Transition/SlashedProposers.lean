@@ -49,7 +49,7 @@ private theorem proposerLookahead_of_advanceSlot_of_slashed
     exact found
   -- A slot past the old lookahead comes from a draw, which excludes slashed validators.
   obtain ⟨_, _, -, drawn, member⟩ :=
-    proposerLookahead_advanceSlot_drawn fulu ok low (Nat.le_of_not_lt covered) found
+    proposerLookahead_advanceSlot_drawn fulu ok (Nat.le_of_not_lt covered) found
   obtain ⟨v, read, clean⟩ := (getBeaconProposerIndices_spec gloas drawn index member).2
   rw [slashedFlag, getValidator_eq_ok_iff.mpr read] at marked
   exact absurd ((Except.ok.inj marked).symm.trans clean) (by decide)
@@ -154,7 +154,7 @@ theorem Run.proposerLookahead_ne_of_block_of_slashed
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     -- No upgrade is due before the block.
     {due : upgradeDue config ⟨fork, before⟩ = false}
-    -- The block succeeds with its signature and state root checked.
+    -- The block succeeds with its state root checked.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
     -- The run contains this block step.
     (member : run.Contains (.block engine signed due ok)) :
