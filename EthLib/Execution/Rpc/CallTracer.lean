@@ -98,7 +98,7 @@ structure CallFrame where
 
   It is the gas limit for the frame of the transaction, and 0 for SELFDESTRUCT.
 
-  From Glamsterdam, it is the execution gas, without the reservoir of state gas. -/
+  From Glamsterdam, a nested frame has its execution gas, without the reservoir of state gas. -/
   gas : Nat
   /-- The gas that the frame used.
 
