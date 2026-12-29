@@ -4074,6 +4074,10 @@ Two transactions, or two withdrawals, with the same bytes are equal, so `transac
 `receiptsRoot_binding` does so for receipts, since the byte of every transaction type is below `0x80` and a list starts at `0xc0`.
 `prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
 The root of a list takes its hash in any monad, so the experiment runs it with a hash that queries the oracle.
+
+`receiptProof_of_transactionHash` (`Execution/Proofs/Blocks/ReceiptProof.lean`) joins two passing trie proofs at one index for a block that passes `stateTransitionWith` with no observer.
+When the transaction proof returns bytes hashing to the given hash, they are the encoded transaction at that index.
+The receipt proof then decodes to its receipt, or one of the searches returns a Keccak-256 collision.
 It then queries the inputs of the binding search at the key of every index below the longer length.
 Such lists then leave a collision of the oracle among the queried proof nodes.
 `Q` counts every hash call of the experiment, and it grows at least as the square of the longer length, since each index rebuilds both proofs.
