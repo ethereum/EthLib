@@ -6,22 +6,12 @@ public import Mathlib.Logic.Function.Iterate
 /-!
 # Proofs: the excess blob gas over many blocks, around the EIP-7918 reserve
 
-These results repeat the excess update ([EIP-7918][eip-7918]) with the same blob gas used and
-parent base fee in each block.
+The excess update ([EIP-4844][eip-4844], [EIP-7918][eip-7918]) repeats with fixed inputs.
 
-Write `T` for the target blob gas and `u` for the blob gas used.
+Each block has the same blob gas used and parent base fee: a steady state, not a real chain run.
 
-Write `s` for the slope `u * (max - target) / max`.
-
-- From Fusaka, below the reserve price and from the target, each block adds `s`.
-- At every fork, at or above the reserve price, each block adds `u - T`, or takes off `T - u`.
-- From Fusaka, under the target with a positive `s`, the excess climbs to the reserve threshold.
-  It crosses it at a known block, and then stays near it or drops to 0.
-- At every fork, under the target, the excess falls below the threshold within a known bound.
-
-The reserve holds exactly below some threshold under every blob schedule, as the bound proofs show.
-
-[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#specification
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#header-extension
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#functions
 -/
 
 @[expose] public section
@@ -32,7 +22,9 @@ open EthLib.Base
 
 variable {fork : Fork} {blobSchedule : BlobSchedule} {blobGasUsed parentBaseFeePerGas initial : Nat}
 
-/-- Below the reserve price, from Fusaka and from the target, each block adds the reserve slope. -/
+/-- From Fusaka, below the reserve price, each block adds `u * (max - target) / max`.
+
+Here `u` is the blob gas used, and the first excess plus `u` is at least the target blob gas. -/
 theorem iterate_calcExcessBlobGas_of_below
     -- The fork is Fusaka or later.
     (fusaka : fork ≥ .fusaka)
@@ -58,35 +50,40 @@ theorem iterate_calcExcessBlobGas_of_below
         calcExcessBlobGas_of_below fusaka (by omega) belowN, Nat.succ_mul]
       omega
 
-/-- At or above the reserve price and at most at the target, each block takes off `T - u`. -/
+/-- Without the reserve price and with `u` at most `T`, each block takes off `T - u`, down to 0.
+
+Here `T` is the target blob gas and `u` the blob gas used.
+
+The reserve price applies only from Fusaka, so before Fusaka this is the EIP-4844 rule. -/
 theorem iterate_calcExcessBlobGas_of_not_below_of_le
     -- The blob gas used is at most the target blob gas.
     (atMostTarget : blobGasUsed ≤ GAS_PER_BLOB * blobSchedule.target.toNat)
     -- The number of blocks.
     (n : Nat)
-    -- None of the first `n` excesses is below the reserve price.
-    (notBelow : ∀ m < n, ¬ BelowReserve blobSchedule
+    -- The reserve price applies to none of the first `n` excesses.
+    (notBelow : ∀ m < n, ¬ (fork ≥ .fusaka ∧ BelowReserve blobSchedule
       ((calcExcessBlobGas fork blobSchedule · blobGasUsed parentBaseFeePerGas)^[m] initial)
-      parentBaseFeePerGas) :
+      parentBaseFeePerGas)) :
     -- The excess after `n` blocks is the first excess minus `n * (T - u)`, at least 0.
     (calcExcessBlobGas fork blobSchedule · blobGasUsed parentBaseFeePerGas)^[n] initial =
       initial - n * (GAS_PER_BLOB * blobSchedule.target.toNat - blobGasUsed) := by
   induction n with
   | zero => simp
   | succ n ih =>
-      have notBelowN := notBelow n (by omega)
-      rw [Function.iterate_succ_apply', calcExcessBlobGas_eq_sub fun h => notBelowN h.2,
+      rw [Function.iterate_succ_apply', calcExcessBlobGas_eq_sub (notBelow n (by omega)),
         ih fun m lt => notBelow m (by omega), Nat.succ_mul]
       omega
 
-/-- At or above the reserve price and at least at the target, each block adds `u - T`.
+/-- Without the reserve price and with `u` at least `T`, each block adds `u - T`.
 
-The excess never falls, so it stays at or above the reserve price. -/
+Here `T` is the target blob gas and `u` the blob gas used.
+
+The excess never falls, so the reserve price never applies again. -/
 theorem iterate_calcExcessBlobGas_of_not_below_of_ge
     -- The blob gas used is at least the target blob gas.
     (atLeastTarget : GAS_PER_BLOB * blobSchedule.target.toNat ≤ blobGasUsed)
-    -- The first excess is at or above the reserve price.
-    (notBelow : ¬ BelowReserve blobSchedule initial parentBaseFeePerGas)
+    -- The reserve price does not apply to the first excess.
+    (notBelow : ¬ (fork ≥ .fusaka ∧ BelowReserve blobSchedule initial parentBaseFeePerGas))
     -- The number of blocks.
     (n : Nat) :
     -- The excess after `n` blocks is the first excess plus `n * (u - T)`.
@@ -95,18 +92,20 @@ theorem iterate_calcExcessBlobGas_of_not_below_of_ge
   induction n with
   | zero => simp
   | succ n ih =>
-      -- The excess after `n` blocks is at least the first, so the reserve still fails.
-      have notBelowN : ¬ BelowReserve blobSchedule
+      -- The excess after `n` blocks is at least the first, so the reserve still does not apply.
+      have notBelowN : ¬ (fork ≥ .fusaka ∧ BelowReserve blobSchedule
           ((calcExcessBlobGas fork blobSchedule · blobGasUsed parentBaseFeePerGas)^[n] initial)
-          parentBaseFeePerGas :=
-        fun below => notBelow (belowReserve_of_le (by rw [ih]; omega) below)
-      rw [Function.iterate_succ_apply', calcExcessBlobGas_eq_sub fun h => notBelowN h.2, ih,
+          parentBaseFeePerGas) :=
+        fun h => notBelow ⟨h.1, belowReserve_of_le (by rw [ih]; omega) h.2⟩
+      rw [Function.iterate_succ_apply', calcExcessBlobGas_eq_sub notBelowN, ih,
         Nat.succ_mul]
       omega
 
-/-- Under the target, an excess below the reserve threshold climbs to it, crosses, and stays near.
+/-- From Fusaka, with `u` under `T`, an excess below the reserve threshold climbs to it and stays.
 
-The crossing block is `⌈(threshold - initial) / s⌉`, for `s = u * (max - target) / max`.
+Here `T` is the target blob gas, `u` the blob gas used, and `s` is `u * (max - target) / max`.
+
+The crossing block is `⌈(threshold - initial) / s⌉`.
 
 From there on, the excess is within `T - u` below and `s` above the threshold, or is 0. -/
 theorem iterate_calcExcessBlobGas_crossing
@@ -122,7 +121,7 @@ theorem iterate_calcExcessBlobGas_crossing
       blobSchedule.max.toNat)
     -- The blob gas used is below the target blob gas.
     (belowTarget : blobGasUsed < GAS_PER_BLOB * blobSchedule.target.toNat)
-    -- The first excess plus the blob gas used is at least the target blob gas.
+    -- The first excess plus the blob gas used is at least the target, else later excesses are 0.
     (aboveTarget : GAS_PER_BLOB * blobSchedule.target.toNat ≤ initial + blobGasUsed)
     -- The first excess is below the threshold.
     (startBelow : initial < threshold) :
@@ -212,9 +211,11 @@ theorem iterate_calcExcessBlobGas_crossing
   have := band (n - crossing)
   rwa [show crossing + (n - crossing) = n by omega] at this
 
-/-- Under the target, the excess falls below the reserve threshold within a known number of blocks.
+/-- With `u` under `T` and a base fee above 16 wei, the excess soon falls below the threshold.
 
-That number is `(initial - threshold) / (T - u) + 1`. -/
+That number is `(initial - threshold) / (T - u) + 1`.
+
+Here `T` is the target blob gas and `u` the blob gas used. -/
 theorem exists_le_iterate_calcExcessBlobGas_lt
     -- The reserve threshold.
     {threshold : Nat}
@@ -241,7 +242,7 @@ theorem exists_le_iterate_calcExcessBlobGas_lt
   · -- Otherwise every block takes off `T - u`, which passes the gap to the threshold.
     refine ⟨_, Nat.le_refl _, ?_⟩
     rw [iterate_calcExcessBlobGas_of_not_below_of_le (Nat.le_of_lt belowTarget) _
-      fun m lt below => early ⟨m, lt, below⟩, Nat.succ_mul]
+      fun m lt below => early ⟨m, lt, below.2⟩, Nat.succ_mul]
     have := Nat.div_add_mod' (initial - threshold)
       (GAS_PER_BLOB * blobSchedule.target.toNat - blobGasUsed)
     have := Nat.mod_lt (initial - threshold)
