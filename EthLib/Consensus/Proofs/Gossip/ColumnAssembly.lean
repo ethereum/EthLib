@@ -8,7 +8,11 @@ public import EthLib.Consensus.Proofs.Gossip.CrossSeed
 /-!
 # Coverage and provenance of a Gloas column assembled from partial messages
 
-Each output position gets its cell and proof from the same accepted message.
+For a known block, a column exists exactly when the bid is nonempty and messages cover it.
+
+Each position gets its cell and proof from the same offset of one matching message.
+
+Only full acceptance records the key or publishes the column.
 -/
 
 @[expose] public section
@@ -18,96 +22,93 @@ namespace EthLib.Consensus
 open Base Cryptography.Kzg Networking.Gossip
 open DataAvailability (ColumnIndex)
 
-variable {preset : Preset} {fork : Fork} {setup : TrustedSetup} {store : Store preset fork}
+variable {preset : Preset} {fork : Fork} {store : Store preset fork}
   {gloas : .glamsterdam ≤ fork} {group : PartialDataColumnGroupID fork} {index : ColumnIndex}
-  {parts : List (AcceptedColumnPart setup store gloas)} {block : BeaconBlock preset fork}
+  {messages : List (PartialColumnMessage preset fork)} {block : BeaconBlock preset fork}
   {sidecar : DataColumnSidecar preset fork} {i : Nat}
 
-/-- The message names the requested block, slot and column. -/
-def AcceptedColumnPart.Matches (part : AcceptedColumnPart setup store gloas)
-    (group : PartialDataColumnGroupID fork) (index : ColumnIndex) : Prop :=
-  part.group.beaconBlockRoot = group.beaconBlockRoot ∧
-    part.group.slot gloas = group.slot gloas ∧ part.index = index
-
 /-- Each entry reads all three lists of one matching message at the same offset. -/
-theorem mem_columnEntries_iff {cell : Cell} {proof : KZGProof} :
+theorem mem_partialColumnEntries_iff {cell : Cell} {proof : KZGProof} :
     -- Position i carries this pair.
-    (i, cell, proof) ∈ columnEntries group index parts ↔
+    (i, cell, proof) ∈ partialColumnEntries gloas group index messages ↔
       -- A message in the input has the requested key.
-      ∃ part ∈ parts, part.Matches group index ∧
+      ∃ message ∈ messages, message.Matches gloas group index ∧
         -- Offset k names blob i.
-        ∃ k : Nat, part.sidecar.blobIndices[k]? = some i ∧
+        ∃ k : Nat, message.sidecar.blobIndices[k]? = some i ∧
           -- The cell is at k.
-          part.sidecar.partialColumn.data[k]? = some cell ∧
+          message.sidecar.partialColumn.data[k]? = some cell ∧
           -- Its proof is at k too.
-          part.sidecar.kzgProofs.data[k]? = some proof := by
-  simp only [columnEntries, List.mem_flatMap, AcceptedColumnPart.Matches]
-  refine exists_congr fun part => and_congr_right fun _ => ?_
-  split
-  · rename_i same
-    simp only [same, true_and, List.mem_iff_getElem?, List.getElem?_zip_eq_some,
+          message.sidecar.kzgProofs.data[k]? = some proof := by
+  simp only [partialColumnEntries, List.mem_flatMap]
+  refine exists_congr fun message => and_congr_right fun _ => ?_
+  by_cases same : message.Matches gloas group index
+  · simp only [same, ite_true, true_and, List.mem_iff_getElem?, List.getElem?_zip_eq_some,
       Array.getElem?_toList]
-  · rename_i other
-    simp [other]
+  · simp [same]
 
-/-- Looking up a pair succeeds exactly when a matching message sets its bit. -/
-private theorem lookup_columnEntries_isSome_iff :
-    ((columnEntries group index parts).lookup i).isSome ↔
-      ∃ part ∈ parts, part.Matches group index ∧
-        part.sidecar.cellsPresentBitmap.bits[i]? = some true := by
+/-- With passing counts, a pair is found exactly when a matching message sets its bit. -/
+private theorem lookup_partialColumnEntries_isSome_iff
+    (counts : ∀ message ∈ messages, partialCountsOutcome message.sidecar = .accept) :
+    ((partialColumnEntries gloas group index messages).lookup i).isSome ↔
+      ∃ message ∈ messages, message.Matches gloas group index ∧
+        message.sidecar.cellsPresentBitmap.bits[i]? = some true := by
   rw [List.lookup_isSome_iff]
   constructor
   · rintro ⟨⟨j, cell, proof⟩, mem, eq⟩
     change (i == j) = true at eq
-    obtain ⟨part, member, same, k, pos, _⟩ := mem_columnEntries_iff.mp mem
-    refine ⟨part, member, same, PartialDataColumnSidecar.mem_blobIndices_iff.mp ?_⟩
+    obtain ⟨message, member, same, k, pos, _⟩ := mem_partialColumnEntries_iff.mp mem
+    refine ⟨message, member, same, PartialDataColumnSidecar.mem_blobIndices_iff.mp ?_⟩
     exact Array.mem_iff_getElem?.mpr ⟨k, by rwa [beq_iff_eq.mp eq]⟩
-  · rintro ⟨part, member, same, bit⟩
+  · rintro ⟨message, member, same, bit⟩
     obtain ⟨k, pos⟩ := Array.mem_iff_getElem?.mp
       (PartialDataColumnSidecar.mem_blobIndices_iff.mpr bit)
-    -- The first check of partial gossip gives both lengths, so neither zip loses this bit.
-    have accepted := part.accepted
-    unfold validateGloasPartialDataColumnSidecar at accepted
-    rw [ValidationResult.andThenM_eq_ok_accept] at accepted
-    have counts := partialCountsOutcome_eq_accept.mp accepted.1
+    -- The counts give both lengths, so neither zip loses this bit.
+    have passed := partialCountsOutcome_eq_accept.mp (counts message member)
     have lt := (Array.getElem?_eq_some_iff.mp pos).choose
     rw [PartialDataColumnSidecar.blobIndices_size] at lt
-    have hc : k < part.sidecar.partialColumn.data.size := counts.2.1.symm ▸ lt
-    have hp : k < part.sidecar.kzgProofs.data.size := counts.2.2.symm ▸ lt
-    exact ⟨(i, _, _), mem_columnEntries_iff.mpr
-      ⟨part, member, same, k, pos, Array.getElem?_eq_getElem hc, Array.getElem?_eq_getElem hp⟩,
-      by simp⟩
+    have hc : k < message.sidecar.partialColumn.data.size := passed.2.1.symm ▸ lt
+    have hp : k < message.sidecar.kzgProofs.data.size := passed.2.2.symm ▸ lt
+    exact ⟨(i, _, _), mem_partialColumnEntries_iff.mpr
+      ⟨message, member, same, k, pos, Array.getElem?_eq_getElem hc,
+        Array.getElem?_eq_getElem hp⟩, by simp⟩
 
-/-- A nonempty bid gives a column exactly when matching messages cover every position. -/
+/-- For a known block and passing counts, a column exists exactly when the bid is nonempty and
+matching messages cover every position. -/
 theorem assembleGloasDataColumnSidecar_isSome_iff
-    (known : store.blocks[group.beaconBlockRoot]? = some block) :
-    (assembleGloasDataColumnSidecar group index parts).isSome ↔
+    -- The store holds the block of the group.
+    (known : store.blocks[group.beaconBlockRoot]? = some block)
+    -- Every message passes the count checks of partial gossip.
+    (counts : ∀ message ∈ messages, partialCountsOutcome message.sidecar = .accept) :
+    (assembleGloasDataColumnSidecar store gloas group index messages).isSome ↔
+      -- The bid is nonempty.
       (block.bidCommitments gloas).data.size ≠ 0 ∧
+        -- Each bid position has its bit set in some matching message.
         ∀ i < (block.bidCommitments gloas).data.size,
-          ∃ part ∈ parts, part.Matches group index ∧
-            part.sidecar.cellsPresentBitmap.bits[i]? = some true := by
+          ∃ message ∈ messages, message.Matches gloas group index ∧
+            message.sidecar.cellsPresentBitmap.bits[i]? = some true := by
   unfold assembleGloasDataColumnSidecar
   by_cases empty : (block.bidCommitments gloas).data.size = 0
-  · simp only [known, guard, empty, ne_eq, not_true_eq_false, ite_false, bind, Option.bind,
-      failure, Alternative.failure, Option.isSome_none, Bool.false_eq_true, false_and]
+  · simp [known, Array.eq_empty_of_size_eq_zero empty]
   -- There is one lookup for each position, even when more than one message covers it.
-  simp only [known, guard, empty, ne_eq, not_false_eq_true, ite_true, bind, Option.bind, true_and]
-  have cover := isSome_mapM_iff (g := fun i => (columnEntries group index parts).lookup i)
+  simp only [known, Option.bind_eq_bind, Option.bind_some, empty, ne_eq, not_false_eq_true,
+    guard_true, true_and]
+  have cover := isSome_mapM_iff
+    (g := fun i => (partialColumnEntries gloas group index messages).lookup i)
     (xs := List.range (block.bidCommitments gloas).data.size)
-  simp only [List.mem_range, lookup_columnEntries_isSome_iff] at cover
+  simp only [List.mem_range, lookup_partialColumnEntries_isSome_iff counts] at cover
   rw [← cover]
   cases found : (List.range (block.bidCommitments gloas).data.size).mapM
-      (fun i => (columnEntries group index parts).lookup i) with
-  | none => rfl
+      (fun i => (partialColumnEntries gloas group index messages).lookup i) with
+  | none => simp
   | some pairs =>
     have len := mapM_some_length found
     rw [List.length_range] at len
     simp [len]
 
-/-- Every pair in the assembled column comes from the corresponding blob of a matching part. -/
+/-- Every pair in the assembled column comes from the same offset of one matching message. -/
 theorem assembleGloasDataColumnSidecar_provenance
     -- The inputs give a full sidecar.
-    (built : assembleGloasDataColumnSidecar group index parts = some sidecar) :
+    (built : assembleGloasDataColumnSidecar store gloas group index messages = some sidecar) :
     -- The sidecar names the requested block.
     sidecar.beaconBlockRoot gloas = group.beaconBlockRoot ∧
       -- It has the requested slot.
@@ -120,29 +121,30 @@ theorem assembleGloasDataColumnSidecar_provenance
         sidecar.column.data.size = (block.bidCommitments gloas).data.size ∧
         -- There is one proof per bid commitment.
         sidecar.kzgProofs.data.size = (block.bidCommitments gloas).data.size ∧
-        -- At each position in the bid, a matching input supplies the pair.
+        -- At each position in the bid, a matching message supplies the pair.
         ∀ i < (block.bidCommitments gloas).data.size,
-          ∃ part ∈ parts, part.Matches group index ∧
-            -- The packed offset k of that input names position i.
-            ∃ k : Nat, part.sidecar.blobIndices[k]? = some i ∧
+          ∃ message ∈ messages, message.Matches gloas group index ∧
+            -- The packed offset k of that message names position i.
+            ∃ k : Nat, message.sidecar.blobIndices[k]? = some i ∧
               -- The cell is the one at k.
-              sidecar.column.data[i]? = part.sidecar.partialColumn.data[k]? ∧
+              sidecar.column.data[i]? = message.sidecar.partialColumn.data[k]? ∧
               -- The proof is the one at k.
-              sidecar.kzgProofs.data[i]? = part.sidecar.kzgProofs.data[k]? := by
+              sidecar.kzgProofs.data[i]? = message.sidecar.kzgProofs.data[k]? := by
   cases known : store.blocks[group.beaconBlockRoot]? with
   | none => simp [assembleGloasDataColumnSidecar, known] at built
   | some block =>
-    have nonempty := (assembleGloasDataColumnSidecar_isSome_iff known).mp
-      (Option.isSome_iff_exists.mpr ⟨_, built⟩) |>.1
-    simp only [assembleGloasDataColumnSidecar, known, guard, ite_eq_left nonempty, bind,
-      Option.bind] at built
+    by_cases empty : (block.bidCommitments gloas).data.size = 0
+    · simp [assembleGloasDataColumnSidecar, known, Array.eq_empty_of_size_eq_zero empty] at built
+    simp only [assembleGloasDataColumnSidecar, known, Option.bind_eq_bind, Option.bind_some, empty,
+      ne_eq, not_false_eq_true, guard_true] at built
     cases mapped : (List.range (block.bidCommitments gloas).data.size).mapM
-        (fun i => (columnEntries group index parts).lookup i) with
+        (fun i => (partialColumnEntries gloas group index messages).lookup i) with
     | none => simp [mapped] at built
     | some pairs =>
       have len := mapM_some_length mapped
       rw [List.length_range] at len
-      simp only [mapped, len, dite_true, pure, Option.some.injEq] at built
+      simp only [mapped, len, Option.pure_def, Option.bind_some, dite_true,
+        Option.some.injEq] at built
       subst sidecar
       refine ⟨rfl, rfl, rfl, block, rfl, by simp [len], by simp [len], ?_⟩
       intro i hi
@@ -152,31 +154,35 @@ theorem assembleGloasDataColumnSidecar_provenance
       obtain ⟨cell, proof, atPair⟩ : ∃ c p, pairs[i]? = some (c, p) := ⟨_, _, atPair⟩
       rw [List.getElem?_range hi, atPair, Option.bind_some] at read
       obtain ⟨left, right, eq, _⟩ := List.lookup_eq_some_iff.mp read.symm
-      have mem : (i, cell, proof) ∈ columnEntries group index parts := by simp [eq]
-      obtain ⟨part, member, same, k, pos, hc, hp⟩ := mem_columnEntries_iff.mp mem
-      refine ⟨part, member, same, k, pos, ?_, ?_⟩ <;>
+      have mem : (i, cell, proof) ∈ partialColumnEntries gloas group index messages := by
+        simp [eq]
+      obtain ⟨message, member, same, k, pos, hc, hp⟩ := mem_partialColumnEntries_iff.mp mem
+      refine ⟨message, member, same, k, pos, ?_, ?_⟩ <;>
         simp only [List.getElem?_toArray, List.getElem?_map, atPair, Option.map_some, hc, hp]
 
-variable {config : Config} {subscribed : List SubnetID} {seen seen' : Seen}
+variable {config : Config} {setup : TrustedSetup} {subscribed : List SubnetID} {seen seen' : Seen}
   {currentTimeMs subnetId : UInt64} {outcome : Option ValidationResult}
   {published : List (SubnetID × DataColumnSidecar preset fork)}
 
-/-- A missing pair leaves the seen keys unchanged and gives nothing to publish. -/
-theorem importGloasColumnParts_of_none
-    (missing : assembleGloasDataColumnSidecar group index parts = none) :
-    importGloasColumnParts config subscribed seen group index parts currentTimeMs subnetId =
-      .ok (none, [], seen) := by
+/-- With no full column, the import leaves the seen keys unchanged and publishes nothing. -/
+theorem importGloasColumnParts_of_assemble_eq_none
+    (missing : assembleGloasDataColumnSidecar store gloas group index messages = none) :
+    importGloasColumnParts config setup store gloas subscribed seen group index messages
+      currentTimeMs subnetId = .ok (none, [], seen) := by
   simp [importGloasColumnParts, missing, pure, Except.pure]
 
-/-- Full acceptance records the key and publishes exactly on a subscribed subnet. -/
+/-- With a full column, the import returns the verdict of the full check.
+
+Only acceptance records the key, and then the node publishes exactly when it subscribes. -/
 theorem importGloasColumnParts_of_checked {result : ValidationResult}
     -- The inputs give a full sidecar.
-    (built : assembleGloasDataColumnSidecar group index parts = some sidecar)
+    (built : assembleGloasDataColumnSidecar store gloas group index messages = some sidecar)
     -- The full gossip check gives a verdict.
     (checked : validateGloasDataColumnSidecar config setup seen store gloas sidecar
       currentTimeMs subnetId = .ok result) :
     -- The import returns that verdict.
-    importGloasColumnParts config subscribed seen group index parts currentTimeMs subnetId =
+    importGloasColumnParts config setup store gloas subscribed seen group index messages
+        currentTimeMs subnetId =
       .ok (some result,
         -- It sends the sidecar only on acceptance and subscription.
         if result = .accept ∧ subnetId ∈ subscribed then [(subnetId, sidecar)] else [],
@@ -198,23 +204,25 @@ theorem importGloasColumnParts_of_checked {result : ValidationResult}
       pure, Except.pure]
   · simp [valid, pure, Except.pure]
 
-/-- Every publication comes from assembly and passes full gossip validation. -/
-theorem assembleGloasDataColumnSidecar_of_published
+/-- Every publication is the assembled column, accepted by the full check, on its subnet. -/
+theorem importGloasColumnParts_of_mem_published
     -- The import returns a list of publications.
-    (ran : importGloasColumnParts config subscribed seen group index parts currentTimeMs subnetId =
-      .ok (outcome, published, seen'))
+    (ran : importGloasColumnParts config setup store gloas subscribed seen group index messages
+      currentTimeMs subnetId = .ok (outcome, published, seen'))
     -- The sidecar is in that list.
     {subnet : SubnetID} (sent : (subnet, sidecar) ∈ published) :
     -- It is the sidecar assembled from the input messages.
-    assembleGloasDataColumnSidecar group index parts = some sidecar ∧
+    assembleGloasDataColumnSidecar store gloas group index messages = some sidecar ∧
       -- The full check accepts it, including the batch of all its proofs.
       validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
         .ok .accept ∧
-      -- The node subscribes to the subnet.
-      subnet ∈ subscribed := by
-  cases built : assembleGloasDataColumnSidecar group index parts with
+      -- It goes out on the subnet that the full check accepted.
+      subnet = subnetId ∧
+      -- The node subscribes to that subnet.
+      subnetId ∈ subscribed := by
+  cases built : assembleGloasDataColumnSidecar store gloas group index messages with
   | none =>
-    rw [importGloasColumnParts_of_none built] at ran
+    rw [importGloasColumnParts_of_assemble_eq_none built] at ran
     cases ran
     cases sent
   | some full =>
@@ -227,7 +235,7 @@ theorem assembleGloasDataColumnSidecar_of_published
       split at sent
       · rename_i yes
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp sent)
-        exact ⟨rfl, yes.1 ▸ checked, yes.2⟩
+        exact ⟨rfl, yes.1 ▸ checked, rfl, yes.2⟩
       · cases sent
 
 end EthLib.Consensus

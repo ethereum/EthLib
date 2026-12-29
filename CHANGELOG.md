@@ -8294,6 +8294,13 @@ Not yet released.
 
 ### Additions
 
+- In Lean, a Gloas node can assemble a full column from partial messages ([#7599](https://github.com/ethereum/EthLib/pull/7599)).
+  `assembleGloasDataColumnSidecar` (new, `Consensus/Gossip/ColumnAssembly.lean`) takes the first cell and proof for each bid position from messages with the requested root, slot and column.
+  It returns no sidecar for an unknown block, an empty bid or a missing position.
+  `importGloasColumnParts` (new, same file) checks the full sidecar before it records the key or publishes on a subscribed subnet.
+  `assembleGloasDataColumnSidecar_isSome_iff` and `assembleGloasDataColumnSidecar_provenance` (new, `Consensus/Proofs/Gossip/ColumnAssembly.lean`) give the coverage condition and the source of each pair.
+  `importGloasColumnParts_of_checked` (new, same file) gives the publications and seen keys for each verdict, and `importGloasColumnParts_of_mem_published` (new, same file) shows that every publication passed the full check on its subnet.
+  `partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that an accepted partial sidecar passes its count checks.
 - From eth/71 on, and on snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Glamsterdam headers ([#7595](https://github.com/ethereum/EthLib/pull/7595)).
   Give one header per requested position, including repeated hashes and any tail the peer omits.
   `Message.checkAccessListsResponse` and `SnapMessage.checkAccessListsResponse` (new, `Execution/Network/Message.lean` and `Execution/Network/Snap.lean`) check the ID, the header hashes, the entry count and each present list.
@@ -8513,14 +8520,6 @@ Not yet released.
   `lookup_eq_some_of_mem_serveBlocksByHead` and `windowStart_le_slot_of_mem_serveBlocksByHead` (new, same file) show that each served block is held under its root and lies in those epochs.
   `head?_serveBlocksByHead_eq_some_of_lookup` (new, same file) shows that a held head in those epochs comes first when the request takes a block, and `serveBlocksByHead_eq_nil_of_slot_lt` (new, same file) that a head below them gets no blocks.
   `slot_lt_windowStart_of_length_serveBlocksByHead_lt` (new, same file) shows that a short answer whose last block has a held parent stopped because that parent lies below those epochs.
-
-- In Lean, a Gloas node can assemble a full column from accepted partial messages.
-  `AcceptedColumnPart` (new, `Consensus/Gossip/ColumnAssembly.lean`) ties each message to the group and column for which gossip accepted it.
-  `assembleGloasDataColumnSidecar` (new, same file) takes the first cell and proof for each bid position from messages with the requested root, slot and column.
-  It returns no sidecar for a missing position or an empty bid.
-  `importGloasColumnParts` (new, same file) checks the full sidecar before it records the key or publishes on a subscribed subnet.
-  `assembleGloasDataColumnSidecar_isSome_iff` and `assembleGloasDataColumnSidecar_provenance` (new, `Consensus/Proofs/Gossip/ColumnAssembly.lean`) give the coverage condition and the source of each pair.
-  `importGloasColumnParts_of_checked` (new, same file) gives the publications and seen keys for each verdict.
 
 - In Lean, `serveColumnsByRoot` (new, `Consensus/ReqResp/ColumnServing.lean`) serves held Fulu data column sidecars by block root and column index ([#7323](https://github.com/ethereum/EthLib/pull/7323)).
   It serves the first held match for each pair in request order and skips missing pairs.

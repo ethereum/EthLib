@@ -1914,6 +1914,14 @@ theorem validateGloasPartialDataColumnSidecar_of_failed
   unfold validateGloasPartialDataColumnSidecar
   simp [counts, known, failed, pure, Except.pure]
 
+/-- From Gloas the counts of an accepted partial sidecar pass. -/
+theorem partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar
+    (accepted : validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
+      .ok .accept) :
+    partialCountsOutcome sidecar = .accept := by
+  unfold validateGloasPartialDataColumnSidecar at accepted
+  exact (ValidationResult.andThenM_eq_ok_accept.mp accepted).1
+
 end GloasPartial
 
 end EthLib.Consensus
