@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
+public import EthLib.Consensus.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 public import EthLib.Engine.Proofs.ExecutionEngine
@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.Withdrawal
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
+import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Execution.Proofs.Blocks.SystemCall
 
@@ -331,7 +332,7 @@ variable {anchorState : BeaconState preset .glamsterdam}
   {anchorBlock : BeaconBlock preset .glamsterdam} {store : Store preset .glamsterdam}
 
 /-- Forgetting the fixed checks and the concrete engines gives a reachable store. -/
-theorem reachable (history : GloasHistory config checks anchorState anchorBlock store) :
+private theorem reachable (history : GloasHistory config checks anchorState anchorBlock store) :
     Store.Reachable config anchorState anchorBlock store := by
   induction history with
   | anchor made => exact .anchor made

@@ -17,7 +17,6 @@ Not yet released.
   The anchor block must be no later than its state.
   `RunOnBranch` (new, same file) ties each block of the run to the store.
   `FullParentsStored` (new, same file) ties each full parent to the envelope message and state that the store holds at its root.
-  `GloasHistory.reachable` (new, same file) forgets the fixed checks and the concrete engines.
   `Step.fullParentRoots` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives the parent root of a block on a full parent.
   `Store.onBlock_blockStates_of_found` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) keeps the state of a known root through a block, and `Store.Reachable.getAncestor_induction` (new, `BlockRuns.lean`) carries a property along the ancestor walk.
   `Store.BlockStatesFromParents.rules` (`BlockStates.lean`) is now public.
