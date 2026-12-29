@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Electra, aggregates that gossip accepted at stores built from other anchors pass the on-chain checks, or SHA-256 collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
+- In Lean, from Electra, the on-chain aggregate of aggregates that gossip accepted at stores built from any anchors passes the committee and indexed checks, or SHA-256 collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
   `Store.Reachable.blockStates_eq_or_collision` (new, `Consensus/Proofs/ForkChoice/StoreAgreement.lean`) shows that two stores built by the handlers, from any anchors, hold one block and one state at a root where both hold a state, or give a SHA-256 collision there (`Store.TreeCollisionAt`, new, same file).
-  `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read: the handlers build the store of each aggregate, from any anchor.
+  `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read.
+  The handlers build the store of each aggregate, from any anchor and config, and gossip accepts there under the including store's config.
+  The conclusion gains the collision outcome.
 - In Lean, from Electra, gossip aggregates from stores with different anchors pass on-chain checks, or a hash collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
   `Store.Reachable.blockStateAtEpoch_eq_or_collision` (new, `Consensus/Proofs/OnChainAggregateCrossStore.lean`) proves two reachable stores agree at any shared root, or yield a SHA-256 collision.
   `Store.Reachable.onChainAggregate_checks_of_gossip_cross_store` (new, same file) lifts `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` across distinct anchors.

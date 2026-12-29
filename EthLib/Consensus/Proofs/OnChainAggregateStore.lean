@@ -15,7 +15,7 @@ This module takes the common state from one store, which also gives the runs fro
 
 The given attestations are a parameter, so the results apply at an actual inclusion in particular.
 
-Gossip may accept the aggregates at stores that the handlers build from other anchors.
+When the handlers build the gossip stores from any anchors, the checks pass or SHA-256 collides.
 -/
 
 @[expose] public section
@@ -199,7 +199,7 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor
   exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 final lookahead voteInRing blockInRing
 
-/-- **From Electra, aggregates accepted at stores from any anchors pass two checks, or collide.**
+/-- **From Electra, the joined aggregate passes two checks, or two stores collide in SHA-256.**
 
 Each signed aggregate names the store at which gossip accepted it. -/
 theorem Store.Reachable.onChainAggregate_checks_or_collision_of_gossip
@@ -279,6 +279,7 @@ theorem Store.Reachable.onChainAggregate_checks_or_collision_of_gossip
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok block)
     -- Assume that the target epoch is at most the epoch of `common` plus `MIN_SEED_LOOKAHEAD`.
     (final : data.target.epoch.toNat ≤
+      -- The bound is real: branches that split this far before the target can differ in committees.
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- Assume that the preset fixes activity at least as far ahead, as mainnet and minimal do.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -288,12 +289,13 @@ theorem Store.Reachable.onChainAggregate_checks_or_collision_of_gossip
     -- Assume the same of `block`.
     (blockInRing : (getCurrentEpoch block).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    -- The on-chain aggregate passes the committee check at `block`,
+    -- The on-chain aggregate passes the committee check at `block`.
     (checkAttestationCommittees block attestation = .ok () ∧
-      -- and it has an indexed form at `block` that passes the indexed check with the BLS checks.
+      -- It has an indexed form `indexed` at `block`.
       ∃ indexed, getIndexedAttestation block attestation = .ok indexed ∧
+        -- That indexed form passes the indexed check with the BLS checks at `block`.
         isValidIndexedAttestation config .bls block indexed = .ok true) ∨
-    -- Or the store of one aggregate and the including store give a SHA-256 collision at the vote.
+    -- Or the store of one aggregate and the including store collide at the voted root.
     ∃ signed ∈ signedAggregates,
       Store.TreeCollisionAt store (gossipStore signed) data.beaconBlockRoot := by
   -- Either the store of some aggregate collides with the including store, or none does.

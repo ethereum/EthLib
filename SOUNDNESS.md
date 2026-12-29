@@ -9115,10 +9115,10 @@ It assumes that the store's state for the vote, `blockStateAtEpoch` as EthLib's 
 Gossip reads each aggregate at its own store, which this theorem does not assume built by the handlers.
 `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (same file) discharges that premise when the handlers build each gossip store, from any anchor and config.
 Gossip must accept there under the including store's config, because the theorem compares the vote states that this config gives.
-Its other outcome is a SHA-256 collision between the blocks, or the states, that the store of one aggregate and the including store hold at the voted root.
+Its other outcome is a SHA-256 collision between hash inputs of the SSZ trees of the blocks, or of the states, that the store of one aggregate and the including store hold at the voted root.
 It reads `Store.Reachable.blockStates_eq_or_collision` (`Consensus/Proofs/ForkChoice/StoreAgreement.lean`): two stores built by the handlers, from any anchors, hold one block and one state for a root that both have a state for, or give such a collision there.
-Each store keeps a block at its hash tree root and the block's state at its state root, the anchor included, since the store's constructor checks that the anchor state is the anchor block's state.
-So an anchor state advanced past its block's slot, as checkpoint sync may serve, builds no store, and the theorem says nothing of it.
+Each store keeps a block at its hash tree root and the block's state at its state root, the anchor included, since the store's constructor checks that the anchor block's state root is the hash tree root of the anchor state.
+So an anchor state advanced past its block's slot builds no store unless SHA-256 collides, and the theorem says nothing of it.
 The including block may be on another branch than the voted block, with another target root.
 It assumes that the target epoch is at most the epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
 The bound is not only a limit of the proof: when the branches split more than `MIN_SEED_LOOKAHEAD` epochs before the target epoch, their committees for it can differ.
