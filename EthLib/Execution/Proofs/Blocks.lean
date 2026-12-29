@@ -52,6 +52,7 @@ public import EthLib.Execution.Proofs.Blocks.History
 public import EthLib.Execution.Proofs.Blocks.Ommers
 public import EthLib.Execution.Proofs.Blocks.ReadsAlike
 public import EthLib.Execution.Proofs.Blocks.Receipt
+public import EthLib.Execution.Proofs.Blocks.ReceiptProof
 public import EthLib.Execution.Proofs.Blocks.Replay
 public import EthLib.Execution.Proofs.Blocks.Rewards
 public import EthLib.Execution.Proofs.Blocks.Reaches

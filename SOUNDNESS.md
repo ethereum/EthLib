@@ -4094,6 +4094,17 @@ The first trie may be fixed before the run, so the same bound covers a second tr
 That bound is still `Q^2 / N`, not a sharper fixed-target bound.
 `Q` counts every hash call of the experiment, repeats included, and the extraction makes many: each proof level rebuilds its subtree.
 
+`verifyProof_indexedRoot` (`Execution/Proofs/Blocks/Roots.lean`) applies `verifyProof_sound` to the plain trie of a list.
+A proof of the key `RLP(i)` that passes against the root of the list gives item `i`, or nothing past the end.
+Otherwise `findProofCollision` returns a collision between the proof, as read, and the trie's own proof of the key.
+`receiptProof_of_transactionHash` (`Execution/Proofs/Blocks/ReceiptProof.lean`) joins two such proofs at one index, for a body that runs and passes the checks of its header.
+The transaction proof must show bytes, and the receipt proof may give any answer.
+Then the transaction at that index encodes to those bytes, its hash is their hash, and the receipt proof shows bytes that decode to its receipt.
+Otherwise one of the two searches returns a Keccak-256 collision.
+The theorem covers the receipt that the trie commits to.
+The gas used by the transaction alone and the log positions of an RPC receipt also depend on the receipts before it.
+No probability bound covers these searches; the random-oracle bounds above cover two tries or two lists with one root.
+
 `verifyAccountRange_complete` and `verifyStorageRanges_complete` (`Execution/Proofs/Network/SnapRangeComplete.lean`) prove that honest snap answers from secured tries pass their checks, or `findCrossCollision` returns a Keccak-256 collision among proof nodes.
 The keys are listed by increasing hash, and the proof contains the proofs of the start and the last entry.
 That order assumes the keys of each trie have distinct Keccak-256 hashes; no search returns two keys with one hash.

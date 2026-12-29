@@ -17,6 +17,8 @@ An empty list has the root of the empty trie.
 So a block with no transactions, receipts or withdrawals has that root for each list.
 
 Two lists with one root are equal, or a search over their indices finds a Keccak-256 collision.
+
+A proof that passes against the root of a list gives the item at its index, or a collision.
 -/
 
 @[expose] public section
@@ -274,6 +276,37 @@ theorem indexedRoot_binding {values₁ values₂ : List ByteArray} {root' : Hash
       ∃ pair, findIndexedCollision keccak256 values₁ values₂ = some pair ∧
         IsCollision keccak256 pair :=
   indexedRootM_binding keccak256 hroot₁ hroot₂
+
+/-! ## A proof of one index -/
+
+/-- A passing proof of key `RLP(i)` against the root of a list gives item `i`, or a collision. -/
+theorem verifyProof_indexedRoot {values : List ByteArray} {root' : Hash32}
+    -- The list has the root `root'`.
+    (rooted : indexedRoot values = .ok root')
+    -- Any index `i`, possibly past the end, and its key `RLP(i)`.
+    {i : Nat} {key : ByteArray} (named : Codec.encode i = .ok key)
+    -- A proof of the key and the value that it gives.
+    {proof : List ByteArray} {answer : Option ByteArray}
+    -- The proof passes against the root, with unhashed keys.
+    (passes : verifyProof keccak256 root' false key proof = .ok answer) :
+    -- Either the proof gives item `i`, or none past the end.
+    answer = values[i]? ∨
+      -- Or the entries of the list give a plain trie, with its own proof `honest` of the key.
+      ∃ entries honest pair, indexedEntries values = .ok entries ∧
+        getProof keccak256 { secured := false, data := entries } key = .ok honest ∧
+        -- The search finds a pair between the proof, as read, and that honest proof.
+        findProofCollision keccak256 (readNodes keccak256 root' proof) honest = some pair ∧
+        -- That pair is a collision of Keccak-256.
+        IsCollision keccak256 pair := by
+  obtain ⟨entries, keyed, trie⟩ := indexedRoot_eq_ok_iff.mp rooted
+  obtain ⟨honest, own⟩ := getProof_ok keccak256 trie key
+  rcases verifyProof_sound keccak256 (trie := { secured := false, data := entries })
+      trie own (indexedEntries_nodup keyed) passes with
+    ⟨-, right⟩ | ⟨pair, found, collides⟩ | ⟨pair, found, -⟩
+  · exact .inl (right.trans (valueAt_of_indexedEntries keccak256 keyed named))
+  · exact .inr ⟨entries, honest, pair, keyed, own, found, collides⟩
+  -- The path search runs only on a secured trie, so here it returns nothing.
+  · simp [findPathCollision] at found
 
 /-! ## The roots of typed lists -/
 
