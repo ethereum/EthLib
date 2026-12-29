@@ -18,8 +18,6 @@ The bound on a chosen-message forger of the game holds for it, with the image te
 
 It reaches EthLib only if the identity behaves as a bijective random oracle.
 
-With `H` the identity on 32-byte digests, one query to `Π` forges with probability close to 1.
-
 P-256 has no low-s rule, so the normal form of `s` is the identity.
 
 Source: [Fersch, Kiltz, Poettering, CCS 2016][fkp], §3.1, §4, Theorems 1 and 2.
@@ -156,7 +154,9 @@ theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256
 
 /-! ## A forger on raw digests
 
-With `H` the identity on 32-byte digests, forging needs no signature, so the bound needs a hash.
+With `H` the identity on 32-byte digests, forging needs no signature.
+
+So for that `H` the bound above cannot be small.
 -/
 
 /-- The key-only forger on raw digests: it reads `t` from `Π` at `g + X` and signs `t` by `(t, t)`.
@@ -356,19 +356,16 @@ private theorem prEvent_key_ne_zero_and_neg_one :
 
 /-- **The key-only forger on raw digests wins with advantage `(n - 2)/n · (2^256 - 2)/2^256`.**
 
-It wins when the key `x` is neither `0` nor `-1`, and `t` is nonzero.
-
-`n` is the order of the base point (SEC 2 v2 §2.4.2).
-
-`Π` permutes the `2^256` strings of 32 bytes.
-
-The advantage does not depend on the fuel, since the forger asks for no signature. -/
+It wins when the key `x` is neither `0` nor `-1`, and `t` is nonzero. -/
 theorem forgeAdvantage_digestForger
-    -- Take any bound on the nonces tried by a signing query.
+    -- Take any bound on the nonces tried by a signing query: the forger asks for no signature.
     (fuel : Nat) :
-    -- The forger wins on raw digests with advantage `((n - 2) / n) * ((2^256 - 2) / 2^256)`.
+    -- The key avoids `0` and `-1` with chance `(n - 2) / n`, for `n` of SEC 2 v2 §2.4.2.
+    --
+    -- The key `0` is possible only because the game draws the key from all scalars.
     forgeAdvantage (ecdsaScheme id) fuel digestForger =
       (((Fn.modulus - 2 : Nat) : ℝ≥0∞) / Fn.modulus) *
+        -- `t` is nonzero with chance `(2^256 - 2) / 2^256`, for `Π` on integers below `2^256`.
         ((((2 ^ 256 - 2 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞))) := by
   have hexp : forgeAdvantage (ecdsaScheme id) fuel digestForger =
       Pr{let π ← $ᵗ (Equiv.Perm Bits256); let x ← $ᵗ (ZMod Fn.modulus)}[

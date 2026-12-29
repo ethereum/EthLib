@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a key-only forger breaks P-256 ECDSA on raw 32-byte digests with probability close to 1, so the bound of the unforgeability game needs a hash ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
+- In Lean, a key-only forger wins the unforgeability game of P-256 ECDSA on raw 32-byte digests with probability close to 1 ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
+  So with `H` the identity, the bound of the game cannot be small.
   `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) asks `Π` once (`digestForger_perm_bound`) and asks for no signature (`digestForger_sign_bound`).
   `forgeAdvantage_digestForger` (new, same file) gives its exact advantage with `H` the identity, `(n - 2) / n · (2^256 - 2) / 2^256`, for any fuel.
 
