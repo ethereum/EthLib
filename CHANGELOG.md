@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib proves that every light client update run has a shortest replay per learned sync committee period ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
+  `exists_shortest_lightClient_replay` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) extracts one update per period crossing from the bootstrap store.
+  The replay preserves every query's signing committee and every strict finality advance.
+  `LightClientStore.knownPeriodHorizon`, `LightClientUpdate.learnsCommitteeAt`, `initializeLightClientStore_knownPeriodHorizon`, `knownPeriodHorizon_le_add_steps`, and `lt_knownPeriodHorizon_iff` (new, same file) characterize how the known period horizon advances.
 - In Lean, from Fulu, custody sampling with a random oracle is bounded from the number of served columns, for any configuration and preset where the custody group count `G` divides `2^64` and is at most the column count ([#7614](https://github.com/ethereum/EthLib/pull/7614)).
   `mul_servedGroupCount_le` (new, `Consensus/Proofs/DataAvailability/SamplingRandomOracle.lean`) shows that the columns per group times the served groups is at most the served columns below `NUMBER_OF_COLUMNS`.
   `prEvent_queryCustodyGroups_served_le_of_withheld` (new, same file) bounds the chance that a node accepts by `C(floor(s / w), k) / C(G, k)`, when at most `s` columns are served, `G` divides `2^64` and each of the `G` groups holds `w > 0` columns.

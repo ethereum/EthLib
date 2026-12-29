@@ -10230,6 +10230,8 @@ That threshold is half the larger count of signers, of the previous period and o
 A newer finalized header signed by two thirds of the committee then replaces it if that header is newer still.
 `processLightClientUpdate_finalizedHeader` gives the finalized header after an update, which moves only with two thirds of the committee.
 `processLightClientUpdate_maxActiveParticipants` gives both counts of signers after an update.
+`exists_shortest_lightClient_replay` (`Consensus/Proofs/LightClient/ShortestReplay.lean`) extracts a shortest replay of one update per learned sync committee period.
+It preserves every query's signing committee and every strict finality advance (`knownPeriodHorizon_le_add_steps`, `lt_knownPeriodHorizon_iff`, same file).
 They move back a period when a newer finalized header enters the next period.
 That needs two thirds of the committee, and a store that knows the next committee.
 `applyLightClientUpdate_eq_ok_iff` states when applying an update succeeds, and the store that it returns.
