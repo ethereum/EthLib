@@ -35,6 +35,7 @@ Not yet released.
   `processSlots_latestExecutionPayloadHeader` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) keeps the latest payload header across missed slots.
   `Store.Reachable.blockState_payloadHashes` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) links consecutive payloads of the store.
   `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots, once the merge is complete.
+  No existing statement changes.
 
 - In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
   `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
