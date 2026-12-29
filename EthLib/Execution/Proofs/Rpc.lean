@@ -39,6 +39,7 @@ public import EthLib.Execution.Proofs.Rpc.Eip3155
 public import EthLib.Execution.Proofs.Rpc.Transaction
 public import EthLib.Execution.Proofs.Rpc.TransactionInfo
 public import EthLib.Execution.Proofs.Rpc.TxPool
+public import EthLib.Execution.Proofs.Rpc.TxPoolHead
 
 /-!
 # `EthLib.Execution.Proofs.Rpc`
