@@ -8771,6 +8771,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the base fee that an accepted block passes on stays below `2^64` while the supply over its target plus one is below `7 * 2^61`, up from `2^63` ([#7610](https://github.com/ethereum/EthLib/pull/7610)).
+  `stateTransition_expectedBaseFee_lt_two_pow_64` and `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths` (`Execution/Proofs/Blocks/BaseFeeBound.lean`) take that weaker premise.
+  The gas limit floor of 5000 gives a target of at least 8, so a full block raises the fee by at most 9/64 of itself, or by 1 (`calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target`, new, `Execution/Proofs/Fees/BaseFee.lean`).
+  A caller with the old premise gets the new one by `omega`.
+
 - In Lean, from Fulu, the proposer read of a state returns a validator exactly when the lookahead names it at the state's slot ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
   `getBeaconProposerIndex_eq_ok_iff_proposerLookahead` (`Consensus/Proofs/Transition/ProposerLookahead.lean`) replaces `getBeaconProposerIndex_of_proposerLookahead`, which gave only one direction.
   It drops the hypothesis that an epoch has a slot: with no slot, the lookahead is empty and the read fails.

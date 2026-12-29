@@ -605,12 +605,14 @@ theorem calculateBaseFeePerGas_lt_two_pow_64
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 
-/-- The next base fee stays below `2^64` with a wider bound when the gas limit is at least 16.
+/-- The next base fee stays below `2^64` when the fee and `supply / (t + 1)` are small.
 
-With a gas limit of at least 16, the target is at least 8.
+The fee of the parent is below `2^64`, and `supply / (t + 1)` is below `7 * 2^61`.
 
-So the quotient bound widens by 7/4, from `2^63` to `7 * 2^61`. -/
-theorem calculateBaseFeePerGas_lt_two_pow_64_of_gasLimit
+Here the parent's gas cost at most `supply` wei at its fee, and its target `t` is at least 8.
+
+Then a full parent raises the fee by at most 9/64 of itself, or by 1. -/
+theorem calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target
     {parentGasLimit parentGasUsed parentBaseFeePerGas supply : Nat}
     -- The parent uses at most its gas limit.
     (used : parentGasUsed ≤ parentGasLimit)
@@ -618,22 +620,22 @@ theorem calculateBaseFeePerGas_lt_two_pow_64_of_gasLimit
     (paid : parentBaseFeePerGas * parentGasUsed ≤ supply)
     -- The parent's own base fee is below `2^64`.
     (fee : parentBaseFeePerGas < 2 ^ 64)
-    -- The parent's gas limit is at least 16, so its target is at least 8.
-    (gasLimit : 16 ≤ parentGasLimit)
+    -- The parent's target is at least 8.
+    (target : 8 ≤ parentGasLimit / ELASTICITY_MULTIPLIER)
     -- `supply / (t + 1)` is below `7 * 2^61`.
     (small : supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
     -- The next base fee stays below `2^64`.
     calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas < 2 ^ 64 := by
   refine Nat.lt_of_le_of_lt (calculateBaseFeePerGas_le_of_mul_le used paid)
     (Nat.max_lt.mpr ⟨fee, ?_⟩)
-  -- With target at least 8, the fee rises by at most `(f + f / 8) / 8`, or by 1.
+  -- After a full parent, the fee rises by at most `(f + f / t) / 8`, or by 1.
   have rise := calculateBaseFeePerGas_le_of_le_gasLimit
     (supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1)) (Nat.le_refl parentGasLimit)
-  have ht : 8 ≤ parentGasLimit / ELASTICITY_MULTIPLIER := by
-    unfold ELASTICITY_MULTIPLIER; omega
   generalize supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1) = f at rise small
-  generalize parentGasLimit / ELASTICITY_MULTIPLIER = t at rise ht
-  have hdiv : f / t * 8 ≤ f := Nat.le_trans (Nat.mul_le_mul_left _ ht) (Nat.div_mul_le_self f t)
+  generalize parentGasLimit / ELASTICITY_MULTIPLIER = t at rise target
+  -- With `t` at least 8, `f / t` is at most an eighth of `f`.
+  have hdiv : f / t * 8 ≤ f :=
+    Nat.le_trans (Nat.mul_le_mul_left _ target) (Nat.div_mul_le_self f t)
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 

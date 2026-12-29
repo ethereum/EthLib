@@ -15412,7 +15412,9 @@ The gas price is at most a fee field of the transaction, which is a word.
 The base fee rises only after a block above its target, and that block burns its base fee for each unit of its gas out of the supply before it.
 So from London to before Glamsterdam, the base fee that a block passes on is at most its own, or the fee after a full block at `S / (t + 1)` (`stateTransition_expectedBaseFee_le`, `Proofs/Blocks/BaseFeeBound.lean`).
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
-It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
+It stays below `2^64` while `S / (t + 1)` stays below `7 * 2^61` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
+The block has a gas limit of at least 5000, by §4.4.4 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), so its target is at least 8.
+Then a full block raises the fee by at most 9/64 of itself, or by 1 (`calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target`, `Proofs/Fees/BaseFee.lean`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
 On mainnet that sum is more than the ether in circulation.
 The deposit contract keeps the ether of each deposit, and each withdrawal credits new ether to an account ([EIP-4895](https://eips.ethereum.org/EIPS/eip-4895#specification)), so that ether counts twice.
@@ -15421,19 +15423,17 @@ That is about the 122.37 million ether of the genesis and the mining rewards, le
 The first number is the `EthSupply` field of [Etherscan's `ethsupply2`](https://docs.etherscan.io/api-reference/endpoint/ethsupply2), fixed since the Merge.
 The burn is the sum of `base_fee_per_gas · gas_used` over the table [`canonical_execution_block`](https://github.com/ethpandaops/xatu-data/blob/ce82fa6c7c1d01682f793c42d81e7b2cbbeeea19/SCHEMA.md#canonical_execution_block) of the Xatu data, up to that block.
 The withdrawals are the sum of `withdrawal_amount`, in Gwei, over the table [`canonical_beacon_block_withdrawal`](https://github.com/ethpandaops/xatu-data/blob/ce82fa6c7c1d01682f793c42d81e7b2cbbeeea19/SCHEMA.md#canonical_beacon_block_withdrawal), up to that block.
-With this `S`, `S / (t + 1)` is below `2^63` from a target of about 18.7 million gas.
+With this `S`, `S / (t + 1)` is below `7 * 2^61` from a target of about 10.7 million gas.
 The gas limit of that block is 60 million, a target of 30 million.
-The sum was smaller in the past, and mainnet has not always met this premise.
-With a target of about 15 million, most blocks from early November 2024 to 3 February 2025 did not, by their gas limits and the sums over the same tables.
-So the `2^64` bound says nothing about them.
+Before that block, `S` was at most the 122.37 million ether plus the 54.72 million withdrawn, about `1.78 · 10^26` wei.
+The first number has not grown since the Merge, the withdrawals only grow, and the burn only lowers `S`.
+So up to that block, the premise holds for every target of at least 11 million gas, such as the target of about 15 million from London to 3 February 2025.
 From Glamsterdam, the gas used of the header counts the gas before the refunds, by EIP-7778, and the burn counts the gas after them.
 A refund is at most a fifth of the gas that a transaction uses before the refund, by EIP-3529.
 So the burn covers at least four fifths of the gas used of the header, and the same bounds hold with `5 S / 4` in place of `S` (`stateTransition_expectedBaseFee_le_five_fourths`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths`, same file).
 These forms hold from London, since before Glamsterdam the burn covers all the gas used of the header.
-With the same `S`, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 23.4 million gas, also below that target of 30 million.
-Almost no mainnet block from London, on 5 August 2021, to 21 July 2025 met the premise of this form, by the same data.
-When the gas limit is at least 16, the target is at least 8.
-Then the quotient bound widens by 7/4, from `2^63` to `7 * 2^61` (`calculateBaseFeePerGas_lt_two_pow_64_of_gasLimit` in `Proofs/Fees/BaseFee.lean`, and `stateTransition_expectedBaseFee_lt_two_pow_64_of_gasLimit`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths_of_gasLimit` in `Proofs/Blocks/BaseFeeBound.lean`).
+With the same `S`, `5 S / 4 / (t + 1)` is below `7 * 2^61` from a target of about 13.4 million gas, also below that target of 30 million.
+With the bound on `S` before that block, it holds for every target of at least 13.8 million gas, so also for the target of about 15 million.
 A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
 From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
 A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
