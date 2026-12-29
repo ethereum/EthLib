@@ -20,6 +20,7 @@ Not yet released.
   `builderDepositAmount` and `builderBalanceSum_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDepositSum.lean`) bound the rise of the builder balances in a parent payload by its builder deposit requests.
   `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
   No existing public statement changes.
+
 - In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
   Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
   Callers link surviving submissions and system calls by storage.
