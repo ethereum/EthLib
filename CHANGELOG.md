@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
+  `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account, with execution gas above the stipend and enough gas for both charges.
+  It gives the execution gas left, the reservoir and the spill separately, so a proof can price the next write.
+  The written slot becomes warm, the substate changes only in its accessed keys and refund counter, and every other slot keeps its value and warmth.
+  No existing public statement changes.
+
 - In Lean, iterated gossipsub counter decay has a closed form ([#7585](https://github.com/ethereum/EthLib/pull/7585)).
   `decayCounter_iterate_succ` (new, `Networking/Proofs/Gossip/Score.lean`) shows that `n + 1` decays of a nonnegative counter equal one decay by the factor to the power `n + 1`, for a factor in `[0, 1]`.
   `decayCounter_iterate_eq_zero_iff` (new, same file) shows that, for such a factor and a positive threshold, `n + 1` decays of any counter give zero exactly when `value * factor ^ (n + 1) < decayToZero`.
@@ -27,7 +33,6 @@ Not yet released.
   `BuilderDebtSettled.balanceSum_add_builderBalanceSum_applyExpectedWithdrawals` (new, `Consensus/Proofs/Transition/BuilderWithdrawalSum.lean`) shows that settled builder debt lets the expected withdrawals leave both registries in full.
   `builderDepositAmount` and `builderBalanceSum_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDepositSum.lean`) bound the rise of the builder balances in a parent payload by its builder deposit requests.
   `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
-  No existing public statement changes.
 
 - In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
   Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
@@ -274,9 +279,6 @@ Not yet released.
   It halts when the gas left is at most the stipend or below the execution price.
   It also halts when the gas left and the reservoir are below the execution price plus the state gas.
   Otherwise the step writes the slot, adds the refund and takes the execution price from the gas held.
-  With enough gas, `step_sstore_of_enough_gas` (new, same file) gives the next frame from a known slot.
-  It gives the execution gas left, the reservoir and the spill separately, so a proof can price the next write.
-  The written slot becomes warm and every other slot keeps its value and warmth.
 
 - In Lean, the weak subjectivity period has lower bounds for any configuration, in Electra and Fulu and from Gloas ([#7512](https://github.com/ethereum/EthLib/pull/7512)).
   `le_computeWeakSubjectivityPeriodElectra` (new, `Consensus/Proofs/WeakSubjectivity.lean`) gives at least the delay plus `Q / 20` epochs from `Q m` of total active balance, for the churn quotient `Q` and the minimum churn `m`.

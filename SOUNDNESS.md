@@ -2905,23 +2905,25 @@ It makes the slot warm.
 `Logic.sstore_stored` proves that from Berlin to before Glamsterdam, SSTORE to the key of such a fact writes it and makes it warm.
 It needs a frame that may change the state, more than 2300 gas, and the account of the frame in the base state.
 It pays the price of EIP-2200 with the prices of EIP-2929 from the facts of the slot, and adds the refund of the write.
-
-From Glamsterdam, `Logic.step_sstore_of_enough_gas` (`Execution/Proofs/Evm/Logic/SstoreGas.lean`) gives one step under the state gas meter.
-The frame must be running, free of errors and allowed to write.
-The target account must exist, and the stack must hold the key of a known slot above the new word.
-The execution gas alone must exceed 2300 and cover the price of EIP-8038.
-Together the execution gas and the reservoir must cover that price and the state gas of EIP-8037.
-The step gives the new word, keeps the original word, makes the slot warm and adjusts the refund counter.
-Every other slot keeps its word and warmth, and all accounts stay the same.
-The resulting meter gives the execution gas left, the reservoir and the spill.
-The spill counts state gas drawn from execution gas and still owed to it.
-A state charge draws from the reservoir first, and a refill repays the spill first.
-
 `Logic.StoppedStored.of_known` proves that a rule that halts and keeps the state and the substate keeps every fact.
 `Logic.stop_stored` proves that STOP keeps every fact.
 `Logic.returndatasize_stored` proves that from Byzantium RETURNDATASIZE pushes the size of the return data and keeps every fact.
 `Logic.returndatacopy_stored` proves that from Byzantium RETURNDATACOPY of a range within the return data writes it as a fact of memory.
 These frames say nothing of the logs, the accessed addresses and the other fields of the substate.
+
+From Glamsterdam, `Logic.step_sstore_of_enough_gas` (`Execution/Proofs/Evm/Logic/SstoreGas.lean`) gives one step under the state gas meter.
+The frame must be running, free of errors and allowed to write.
+The target account must exist, and the stack must hold the key of a known slot above the new word.
+The execution gas alone, without the reservoir by EIP-8037, must exceed the stipend of 2300 of EIP-2200.
+It must also cover the price of EIP-8038.
+Together the execution gas and the reservoir must cover that price and the state gas of EIP-8037.
+The step gives the new word, keeps the original word, makes the slot warm and adjusts the refund counter.
+The rest of the substate stays.
+Every other slot keeps its word and warmth, and all accounts stay the same.
+The resulting meter gives the execution gas left, the reservoir and the spill.
+The spill counts state gas drawn from execution gas and still owed to it.
+A state charge draws from the reservoir first, and a refill repays the spill first.
+
 `Logic.AccountFact` gives the address, the nonce, the balance and the code of an account that exists.
 `Logic.Change` names the slots that a message may touch and the addresses whose balances it may move.
 It also names the addresses whose accounts it may remake, by a creation or a change of a nonce or a code.

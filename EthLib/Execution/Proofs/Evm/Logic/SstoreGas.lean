@@ -16,6 +16,8 @@ Then the gas left must pay the execution price.
 
 Last, the gas left and the reservoir must pay both prices, state gas included ([EIP-8037][e8037]).
 
+When all three pass, a write to a known slot gives the next frame with its exact meter.
+
 [e2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
 [e8037s]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#pre-state-and-post-state-gas-validation
 [e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
@@ -285,9 +287,13 @@ theorem step_sstore_of_enough_gas {f : Fork}
       y.state.accountExists y.message.currentTarget = true ∧
       -- The slot is warm and holds the new word with the same original word.
       ({ fact with current := v, access := .warm } : SlotFact).Holds y.state y.substate ∧
-      -- The signed refund adjusts the counter.
-      y.substate.refundCounter = x.substate.refundCounter +
-        sstoreRefund f fact.original fact.current v ∧
+      -- The slot joins the accessed keys, the refund adjusts the counter, and the rest stays.
+      y.substate = { x.substate with
+        accessedStorageKeys := x.substate.accessedStorageKeys.insert x.message.currentTarget
+          ((x.substate.accessedStorageKeys.getD x.message.currentTarget ∅).insert
+            (U256.toBeBytes fact.key))
+        refundCounter := x.substate.refundCounter +
+          sstoreRefund f fact.original fact.current v } ∧
       -- The frame pays the execution price and the excess.
       y.gas = { q with
         gasLeft := q.gasLeft - sstoreCost f fact.original fact.current v fact.access - excess
