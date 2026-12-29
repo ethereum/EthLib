@@ -7939,6 +7939,10 @@ The theorem keeps these hypotheses:
 - the store holds the state of the justified checkpoint, the block is viable, and the votes against it weigh less than the proposer score;
 - the receiver holds no block at the parent root of the anchor.
 
+`Execution.honestHeads_and_blocksAdmitted_or_evidence` (`Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) removes the `BlocksAdmitted` assumption before Gloas under synchrony.
+It derives both `HonestHeadsExist` and `BlocksAdmitted` jointly by induction on time, or a collision or direct-safety evidence holds.
+`Execution.proposal_held_of_synchronous` (same file) proves that one delay after an honest proposal every up-to-date honest store holds that block for good.
+
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.
 The synchronous head theorems state the dependent-root condition of the boost as that condition on blocks.

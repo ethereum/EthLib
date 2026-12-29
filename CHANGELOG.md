@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Gloas under synchrony, an honest proposer's block reaches every up-to-date honest store one delay later without assuming `BlocksAdmitted` ([#7635](https://github.com/ethereum/EthLib/pull/7635)).
+  `Execution.honestHeads_and_blocksAdmitted_or_evidence` (new, `Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) proves `HonestHeadsExist` and `BlocksAdmitted` jointly, or evidence holds.
+  `Execution.proposal_held_of_synchronous` (new, same file) concludes that every up-to-date honest store holds the proposed block for good, or evidence holds.
+  `Store.getFilteredNodeTree_exists`, `Execution.justifiedState_or_evidence_of_prior`, and `Execution.filteredTree_of_justifiedState` are now public in `Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean`.
 - In Lean, over a run whose steps start at Electra or Fulu, the execution supply, the consensus balances and pending deposits, and the fees burned in the run rise by at most the deposits and the reward bounds ([#7636](https://github.com/ethereum/EthLib/pull/7636)).
   `combined_supply_le` (new, `Engine/Proofs/Supply.lean`) joins `processBlock_supply_add_withdrawals_le`, `processEpoch_supply_le` and `stateTransition_supply_le`.
   Deposits count on both layers.
