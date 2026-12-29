@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, EthLib proves minimum `txpool_content` probes for bounded head-nonce changes ([#7628](https://github.com/ethereum/EthLib/pull/7628)).
-  `servePool_window_probes` (new, `Execution/Proofs/Rpc/TxPoolProbes.lean`) reduces `txpool_content` / `txpool_status` / `txpool_contentFrom` suite agreement to one combined `txpool_content` call and an interval condition on head nonces, and for any 64-bit closed nonce windows constructs a minimal probe sublist with at most two transactions per sender while characterizing all valid replacement probes.
+- In Lean, a change of the head changes the `txpool_content` answer exactly when a pooled nonce lies between the old and the new next nonce of its sender ([#7628](https://github.com/ethereum/EthLib/pull/7628)).
+  `poolSplit_eq_iff` (new, `Execution/Proofs/Rpc/TxPoolHead.lean`) states this for the split into pending and queued transactions.
+  `servePool_txpoolContent_eq_iff` (new) shows that the `txpool_content` answer determines the split, and `servePool_eq_of_poolSplitAtHead_eq` (new) that the split determines the answer of every txpool method.
 
 - In Lean, a proposer slashing that one node accepts on gossip does, on a state of another node, what slashing its proposer does ([#7622](https://github.com/ethereum/EthLib/pull/7622)).
   `processProposerSlashing_eq_slashValidator_of_validateProposerSlashing` (new, `Consensus/Proofs/Gossip/ProposerSlashingPortability.lean`) holds at any preset, for two stores built from one anchor state whose registry holds the proposer.
