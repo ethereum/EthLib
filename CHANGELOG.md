@@ -8475,6 +8475,7 @@ Not yet released.
   They now conclude that the build with the builder gives the stored one.
   Otherwise that build fails, and the build with the builder's choices and no transaction gives it.
   Split that disjunction where the old build fact was used.
+
 - In Lean, `Preset` (`Consensus/Preset.lean`) gains the field `TARGET_COMMITTEE_SIZE_ne_zero`, so a preset can no longer hold a zero target committee size ([#7549](https://github.com/ethereum/EthLib/pull/7549)).
   The committee count divides by the target, and a zero target used to give one committee per slot where the specification fails.
   `divChecked_committeeCount_eq_ok` (new, `Consensus/Proofs/Accessors.lean`) proves that both divisions of the count succeed when checked, and give the same count, for every preset.
