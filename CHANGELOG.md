@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib bounds balance loss of an unslashed exited validator from Electra up to PQ ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
+  `exitedValidator_balance_le_add_withdrawals` (new, `Consensus/Proofs/DirectSafety/ExitedBalance.lean`) shows that once a full sync committee period past exit and the withdrawal delay have passed, the validator stays unslashed with no sync committee seat and its balance falls only by withdrawals paid to its own credential address.
+
 - In Lean on the PQ branch, the loss on the first 32 ETH of a slashed non-compounding validator on mainnet from Electra through PQ is bounded until it may withdraw ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
   `slashingCost_le_of_run` (new, `Consensus/Proofs/AccountablePq/SlashingCost.lean`) bounds it by the initial penalty, 7,380 Gwei per epoch of missed votes, and one correlation penalty.
   It assumes a zero inactivity score before the slashing and an inactivity recovery rate at least the inactivity bias.
