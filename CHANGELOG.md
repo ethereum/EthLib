@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Gloas, at most one previous-slot block can move the head away from LMD-GHOST with the boost ([#7618](https://github.com/ethereum/EthLib/pull/7618)).
+  `Store.exists_previousSlot_override` (new, `Consensus/Proofs/ForkChoice/PreviousSlotOverride.lean`) assumes known parents below their children, the justified state in the store, some viable node and a head.
+  Such a block is contested: its slot is the previous slot, and both its empty and its full node lead to a viable leaf.
+  When no contested block lies on the path of the model, the store head is the model head.
+  Otherwise the store head is the model head from the node that the payload decision picks.
+  That head is the model head exactly when the decision picks the heavier node of the model, full on a tie.
+
 - In Lean on the PQ branch, the balance of an unslashed exited validator from Electra to Heze falls only by its own withdrawals ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
   `exitedValidator_balance_le_add_withdrawals` (new, `Consensus/Proofs/DirectSafety/ExitedBalance.lean`) assumes a sync committee period that starts after the Altair fork epoch, at or after the exit, and has ended.
   It also assumes a positive withdrawal delay in the configuration, and that this delay has passed since the exit.
