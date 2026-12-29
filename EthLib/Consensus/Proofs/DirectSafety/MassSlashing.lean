@@ -1,20 +1,30 @@
 module
 
-public import EthLib.Consensus.Proofs.DirectSafety.IntervalBounds
+public import EthLib.Consensus.Proofs.Mutators
+public import EthLib.Consensus.Proofs.Transition.EpochDecomposition
+public import EthLib.Consensus.Proofs.Transition.Trace
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import EthLib.Consensus.Proofs.Transition.DepartureQueue.Window
 import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 import EthLib.Consensus.Proofs.Transition.ChainRoots
 import EthLib.Consensus.Proofs.Transition.SlashedExit
 import EthLib.Consensus.Proofs.Transition.SlashedFlags
+import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 import EthLib.Consensus.Proofs.Transition.ValidatorStep
 import Batteries.Data.UInt
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
 # Mass slashing correlation-penalty escape
 
-On Electra and Fulu, newly slashed stake beyond exit churn escapes the correlation penalty.
+On Electra and Fulu, slashed stake that the exit churn pushes late escapes the correlation penalty.
 
-For example, if 12 million ETH is slashed in 225 epochs, at least 8.86 million ETH never pays it.
+For example, if 12 million ETH is slashed over 225 epochs, at least 8.86 million ETH escapes.
+
+The exit churn and the slashing rules follow the Electra beacon chain specification and [EIP-7251].
+
+[EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#specification
 -/
 
 set_option autoImplicit false
@@ -23,48 +33,41 @@ namespace EthLib.Consensus.DirectSafety
 
 open EthLib EthLib.Base EthLib.Consensus EpochStage EpochTrace
 
-private abbrev MainnetConfig := Config.mainnet
-private abbrev MainnetState := BeaconState .mainnet
-private abbrev MainnetForked := ForkedBeaconState .mainnet
-
 /-- The first fork is at least Electra and the second is before Gloas. -/
 private abbrev ElectraFulu (f g : Fork) : Prop := .pectra ≤ f ∧ g < .glamsterdam
 
 section Helpers
 
-variable {f g : Fork} {s t u : MainnetState f} {H E i : ℕ} {j : ValidatorIndex}
-  {v w : Validator} {K : SignatureChecks} {o x y m n z : MainnetForked}
-  {r : Run MainnetConfig K x y}
+variable {f g : Fork} {s t u : BeaconState .mainnet f} {horizon E i : ℕ} {j : ValidatorIndex}
+  {v w : Validator} {checks : SignatureChecks} {o x y m n z : ForkedBeaconState .mainnet}
+  {r : Run Config.mainnet checks x y}
 
 /-- Whether validator `i` is marked slashed in state `s`. -/
-private def slashedAt (s : MainnetState f) (i : ℕ) : Bool :=
-  (s.validators.data[i]?.map (·.slashed)).getD false
+private def slashedAt (s : BeaconState .mainnet f) (i : ℕ) : Bool :=
+  (slashedFlagAt s i).getD false
 
 /-- The exit epoch of validator `i` in state `s`, defaulting to `FAR_FUTURE_EPOCH`. -/
-private def exitEpochAt (s : MainnetState f) (i : ℕ) : Epoch :=
+private def exitEpochAt (s : BeaconState .mainnet f) (i : ℕ) : Epoch :=
   (s.validators.data[i]?.map (·.exitEpoch)).getD FAR_FUTURE_EPOCH
 
 /-- The effective balance of validator `i` in state `s`, defaulting to zero. -/
-private def effBalAt (s : MainnetState f) (i : ℕ) : ℕ :=
+private def effectiveBalanceAt (s : BeaconState .mainnet f) (i : ℕ) : ℕ :=
   (s.validators.data[i]?.map (·.effectiveBalance.toNat)).getD 0
 
 /-- The current epoch of state `s` as a natural number. -/
-private def epochNat (s : MainnetState f) : ℕ := (getCurrentEpoch s).toNat
+private def currentEpochNat (s : BeaconState .mainnet f) : ℕ := (getCurrentEpoch s).toNat
 
 /-- Slashings vector, slot, and exit-queue fields are unchanged. -/
-private def QueueUnchanged (s t : MainnetState f) : Prop :=
+private def QueueUnchanged (s t : BeaconState .mainnet f) : Prop :=
   t.slashings = s.slashings ∧ t.slot = s.slot ∧
     t.earliestExitEpoch = s.earliestExitEpoch ∧
     t.exitBalanceToConsume = s.exitBalanceToConsume
 
 /-- Queue fields and validator registry entries are unchanged. -/
-private def RegistryUnchanged (s t : MainnetState f) : Prop :=
+private def RegistryUnchanged (s t : BeaconState .mainnet f) : Prop :=
   QueueUnchanged s t ∧ t.validators.data = s.validators.data
 
-private theorem pure_ok_iff {α ε} {a b : α} : (pure a : Except ε α) = .ok b ↔ a = b := by
-  simp [pure, Except.pure]
-
-private theorem RegistryUnchanged.refl (s : MainnetState f) : RegistryUnchanged s s :=
+private theorem RegistryUnchanged.refl (s : BeaconState .mainnet f) : RegistryUnchanged s s :=
   ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
 
 private theorem RegistryUnchanged.trans (a : RegistryUnchanged s t) (b : RegistryUnchanged t u) :
@@ -72,62 +75,69 @@ private theorem RegistryUnchanged.trans (a : RegistryUnchanged s t) (b : Registr
   unfold RegistryUnchanged QueueUnchanged at *
   grind
 
-/-- Remaining exit churn capacity up to epoch `H` at 256 ETH per epoch. -/
-private def churnBudget (H : ℕ) (s : MainnetState f) : ℕ :=
+/-- Exit churn left through epoch `horizon`: the carry, then 256 ETH per epoch.
+
+The first exit epoch is the current one plus 5, as the activation exit delay sets.
+
+The Electra beacon chain specification caps the exit churn at `2^8 * 10^9` Gwei on mainnet. -/
+private def churnBudget (horizon : ℕ) (s : BeaconState .mainnet f) : ℕ :=
   if e : .pectra ≤ f then
-    let start := max (s.earliestExitEpoch e).toNat (epochNat s + 4)
-    if start ≤ H then (s.exitBalanceToConsume e).toNat + (H - start) * 256000000000 else 0
+    let start := max (s.earliestExitEpoch e).toNat (currentEpochNat s + 4)
+    if start ≤ horizon then (s.exitBalanceToConsume e).toNat + (horizon - start) * 256000000000
+    else 0
   else 0
 
 /-- Slashings vector is preserved and exit churn budget does not grow. -/
-private structure ChurnMono (s : MainnetState f) (t : MainnetState g) : Prop where
+private structure ChurnMono (s : BeaconState .mainnet f) (t : BeaconState .mainnet g) : Prop where
   slashingsEq : t.slashings = s.slashings
-  budgetLe : ∀ H, churnBudget H t ≤ churnBudget H s
+  budgetLe : ∀ horizon, churnBudget horizon t ≤ churnBudget horizon s
 
-private theorem ChurnMono.trans {u : MainnetState g} (a : ChurnMono s t) (b : ChurnMono t u) :
+private theorem ChurnMono.trans {u : BeaconState .mainnet g} (a : ChurnMono s t)
+    (b : ChurnMono t u) :
     ChurnMono s u :=
-  ⟨b.1.trans a.1, fun H => Nat.le_trans (b.2 H) (a.2 H)⟩
+  ⟨b.1.trans a.1, fun horizon => Nat.le_trans (b.2 horizon) (a.2 horizon)⟩
 
 private theorem churnMono_of_unchanged (h : QueueUnchanged s t := by exact ⟨rfl, rfl, rfl, rfl⟩) :
     ChurnMono s t :=
-  ⟨h.1, fun H => (show churnBudget H t = churnBudget H s by
-    by_cases e : .pectra ≤ f <;> simp [churnBudget, epochNat, getCurrentEpoch, h.2, e]).le⟩
+  ⟨h.1, fun horizon => (show churnBudget horizon t = churnBudget horizon s by
+    by_cases e : .pectra ≤ f <;> simp [churnBudget, currentEpochNat, getCurrentEpoch, h.2, e]).le⟩
 
 /-- One validator entry is updated while slashings stay fixed and churn budget does not grow. -/
-private abbrev ValidatorUpdated (s t : MainnetState f) (i : ℕ) (w : Validator) : Prop :=
+private abbrev ValidatorUpdated (s t : BeaconState .mainnet f) (i : ℕ) (w : Validator) : Prop :=
   ChurnMono s t ∧ t.validators.data = s.validators.data.setIfInBounds i w
 
-/-- Scheduling an exit that lands by epoch `H` spends that balance from the churn budget. -/
+/-- Scheduling an exit that lands by epoch `horizon` spends that balance from the churn budget. -/
 private theorem churn_update_le (e : ElectraFulu f f) {a : Gwei} {exitEp : Epoch}
-    (ok : computeExitEpochAndUpdateChurn MainnetConfig s e.1 a = .ok (t, exitEp)) :
+    (ok : computeExitEpochAndUpdateChurn Config.mainnet s e.1 a = .ok (t, exitEp)) :
     ChurnMono s t ∧ t.validators.data = s.validators.data ∧
-      ∀ H, (if exitEp.toNat ≤ H then a.toNat else 0) + churnBudget H t ≤ churnBudget H s := by
+      ∀ horizon, (if exitEp.toNat ≤ horizon then a.toNat else 0) + churnBudget horizon t ≤
+        churnBudget horizon s := by
   have ⟨r, hr⟩ := computeExitEpochAndUpdateChurn_steps ok
   cases hr
-  suffices h : _ from ⟨⟨rfl, fun H => Nat.le_trans (Nat.le_add_left ..) (h H)⟩, rfl, h⟩
-  intro H
+  suffices h : _ from ⟨⟨rfl, fun horizon => Nat.le_trans (Nat.le_add_left ..) (h horizon)⟩, rfl, h⟩
+  intro horizon
   have cap : r.perEpochChurn.toNat ≤ 256000000000 := by
     have h := r.perEpochChurnOk
     have g : ¬ Fork.glamsterdam ≤ f := Nat.not_le.mpr e.2
     simp only [exitChurnLimitAtFork, g, ↓reduceIte, getActivationExitChurnLimit,
-      bind_ok_iff, pure_ok_iff] at h
+      bind_ok_iff, pure_eq_ok, Except.ok.injEq] at h
     have ⟨w, _, h⟩ := h
     rw [← h, UInt64.toNat_min]
     exact min_le_left ..
   have ⟨_, hFirst⟩ := computeActivationExitEpoch_ok_iff.mp r.firstEpochOk
-  change _ = epochNat s + 5 at hFirst
+  change _ = currentEpochNat s + 5 at hFirst
   have placedBound E l := placeInChurnQueue_window_le _ [⟨r.firstEpoch, r.perEpochChurn, a⟩]
     E l r.epoch r.left (by simpa using cap)
   simp only [List.foldlM, bind_pure, List.map, List.sum_cons, List.sum_nil,
     Nat.add_zero] at placedBound
   simp only [churnBudget, e.1, ↓reduceDIte]
-  change _ + (if max r.epoch.toNat (epochNat s + 4) ≤ H then _ else 0) ≤ _
+  change _ + (if max r.epoch.toNat (currentEpochNat s + 4) ≤ horizon then _ else 0) ≤ _
   by_cases h : s.earliestExitEpoch e.1 < r.firstEpoch
-  · have hAdd : (getCurrentEpoch s + 4).toNat = epochNat s + 4 := by
+  · have hAdd : (getCurrentEpoch s + 4).toNat = currentEpochNat s + 4 := by
       have := r.firstEpoch.toNat_lt
-      simp [epochNat] at *
+      simp [currentEpochNat] at *
       omega
-    have hMax {E} (hE : E.toNat < epochNat s + 5) : max E r.firstEpoch = r.firstEpoch := by
+    have hMax {E} (hE : E.toNat < currentEpochNat s + 5) : max E r.firstEpoch = r.firstEpoch := by
       rw [← UInt64.toNat_inj, UInt64.toNat_max]
       omega
     have hlt : getCurrentEpoch s + 4 < r.firstEpoch := by
@@ -155,16 +165,16 @@ private theorem validatorUpdated_setValidator (ok : s.setValidator j w = .ok t) 
 /-- Initiating an exit updates at most one validator and spends churn when it had no exit yet. -/
 private theorem initiateValidatorExit_spend (e : ElectraFulu f f)
     -- Initiating an exit succeeds.
-    (ok : initiateValidatorExit MainnetConfig s j = .ok t) :
+    (ok : initiateValidatorExit Config.mainnet s j = .ok t) :
     -- The validator is updated in place without changing its slash flag or effective balance.
     ∃ v w, ValidatorUpdated s t j.toNat w ∧ s.validators.data[j.toNat]? = some v ∧
       w.slashed = v.slashed ∧ w.effectiveBalance = v.effectiveBalance ∧
       -- Its exit epoch is assigned and stays unchanged if it was already assigned.
       w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ (v.exitEpoch ≠ FAR_FUTURE_EPOCH → w = v) ∧
-      -- When it had no exit yet, an exit landing by `H` spends its balance from the churn budget.
+      -- With no exit yet, an exit landing by `horizon` spends its balance from the churn budget.
       (v.exitEpoch = FAR_FUTURE_EPOCH →
-        ∀ H, (if w.exitEpoch.toNat ≤ H then v.effectiveBalance.toNat else 0) +
-          churnBudget H t ≤ churnBudget H s) := by
+        ∀ horizon, (if w.exitEpoch.toNat ≤ horizon then v.effectiveBalance.toNat else 0) +
+          churnBudget horizon t ≤ churnBudget horizon s) := by
   obtain ⟨v, a, ⟨h, rfl⟩ | ⟨far, q, exitEp, d, hq, hw, hs⟩⟩ := initiateValidatorExit_ok ok
   all_goals have a := getValidator_eq_ok_iff.mp a
   · exact ⟨v, v, ⟨churnMono_of_unchanged, by
@@ -177,20 +187,21 @@ private theorem initiateValidatorExit_spend (e : ElectraFulu f f)
   refine ⟨v, { v with exitEpoch := exitEp, withdrawableEpoch := d },
     ⟨.trans (t := q) ⟨c.1.1, c.1.2⟩ p.1, k ▸ p.2⟩, a, rfl, rfl, ?_,
     fun k => absurd far k,
-    fun _ H => Nat.le_trans (Nat.add_le_add_left (p.1.2 H) _) (c.2.2 H)⟩
+    fun _ horizon => Nat.le_trans (Nat.add_le_add_left (p.1.2 horizon) _) (c.2.2 horizon)⟩
   rintro ⟨⟩
   exact absurd (Uint64.addChecked_ok_iff.mp hw).1 (by decide)
 
 /-- Non-slashing state step: churn budget never grows, slash flags and assigned exits stay fixed. -/
-private structure NonSlashingStep (s t : MainnetState f) : Prop extends ChurnMono s t where
+private structure NonSlashingStep (s t : BeaconState .mainnet f) : Prop extends ChurnMono s t where
   fixed : ∀ i, slashedAt t i = slashedAt s i ∧
     (exitEpochAt s i ≠ FAR_FUTURE_EPOCH → exitEpochAt t i = exitEpochAt s i)
 
 private theorem NonSlashingStep.of_unchanged
     (h : RegistryUnchanged s t := by exact .refl _) : NonSlashingStep s t :=
-  ⟨churnMono_of_unchanged h.1, fun i => by simp [slashedAt, exitEpochAt, h.2]⟩
+  ⟨churnMono_of_unchanged h.1, fun i => by simp [slashedAt, slashedFlagAt, exitEpochAt, h.2]⟩
 
-private theorem NonSlashingStep.refl (s : MainnetState f) : NonSlashingStep s s := .of_unchanged
+private theorem NonSlashingStep.refl (s : BeaconState .mainnet f) : NonSlashingStep s s :=
+  .of_unchanged
 
 private theorem NonSlashingStep.trans (a : NonSlashingStep s t) (b : NonSlashingStep t u) :
     NonSlashingStep s u :=
@@ -200,12 +211,12 @@ private theorem NonSlashingStep.of_set (h : s.validators.data[i]? = some v)
     (k : ValidatorUpdated s t i w) (a : w.slashed = v.slashed)
     (b : v.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch = v.exitEpoch) : NonSlashingStep s t :=
   ⟨k.1, fun idx => by
-    simp only [slashedAt, exitEpochAt, k.2, Array.getElem?_setIfInBounds]
+    simp only [slashedAt, slashedFlagAt, exitEpochAt, k.2, Array.getElem?_setIfInBounds]
     have := (Array.getElem?_eq_some_iff.mp h).1
     split <;> simp_all⟩
 
 private theorem NonSlashingStep.of_exit (e : ElectraFulu f f)
-    (ok : initiateValidatorExit MainnetConfig s j = .ok t) : NonSlashingStep s t :=
+    (ok : initiateValidatorExit Config.mainnet s j = .ok t) : NonSlashingStep s t :=
   have ⟨_, _, k, h, r, _, _, y, _⟩ := initiateValidatorExit_spend e ok
   .of_set h k r fun z => by rw [y z]
 
@@ -214,7 +225,7 @@ private theorem NonSlashingStep.of_add {k : Cryptography.Bls.BLSPubkey} {c : Byt
   have p := addValidatorToRegistry_validators_eq_push ok
   obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
   refine ⟨churnMono_of_unchanged, fun i => ?_⟩
-  unfold slashedAt exitEpochAt
+  unfold slashedAt slashedFlagAt exitEpochAt
   rw [p, Array.getElem?_push]
   by_cases hi : i < s.validators.data.size
   · simp [hi, Nat.ne_of_lt hi]
@@ -229,7 +240,7 @@ private theorem registryUnchanged_of_setBalance (h : ∃ b, s.setBalance j b = .
   exact .refl _
 
 private theorem NonSlashingStep.of_requests {b : BeaconBlockBody .mainnet f} {e : ElectraFulu f f}
-    (ok : processExecutionRequests MainnetConfig s b e = .ok t) : NonSlashingStep s t := by
+    (ok : processExecutionRequests Config.mainnet s b e = .ok t) : NonSlashingStep s t := by
   refine processExecutionRequests_step_of NonSlashingStep .refl .trans
     (fun h => ?_) (fun ok => ?_) (fun ok => ?_) ok
   · obtain ⟨_, rfl⟩ := processDepositRequest_ok h
@@ -243,7 +254,8 @@ private theorem NonSlashingStep.of_requests {b : BeaconBlockBody .mainnet f} {e 
       · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at ok
         obtain ⟨⟨q, _⟩, h, _, _, _, _, rfl⟩ := ok
         have c := churn_update_le e h
-        exact .trans (t := q) ⟨c.1, fun i => by simp [slashedAt, exitEpochAt, c.2.1]⟩ .of_unchanged
+        exact .trans (t := q)
+          ⟨c.1, fun i => by simp [slashedAt, slashedFlagAt, exitEpochAt, c.2.1]⟩ .of_unchanged
       · cases ok
         exact .of_unchanged
   · rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, h⟩ | ⟨_, _, _, _, a, h⟩
@@ -259,7 +271,7 @@ private theorem NonSlashingStep.of_requests {b : BeaconBlockBody .mainnet f} {e 
         p.2⟩ rfl fun h => absurd a.sourceStays h) .of_unchanged
 
 private theorem NonSlashingStep.of_deposit {d : Deposit}
-    (ok : processDeposit MainnetConfig K s d = .ok t) : NonSlashingStep s t := by
+    (ok : processDeposit Config.mainnet checks s d = .ok t) : NonSlashingStep s t := by
   have ⟨_, _, n, _, h⟩ := processDeposit_ok ok
   refine .trans (t := { s with eth1DepositIndex := n }) .of_unchanged ?_
   rcases applyDeposit_cases h with h | ⟨_, _, _, rfl | ⟨-, a⟩, -, rfl⟩ | ⟨_, h⟩
@@ -272,7 +284,8 @@ private theorem NonSlashingStep.of_deposit {d : Deposit}
     · exact .of_add h
 
 private theorem NonSlashingStep.of_attest (e : ElectraFulu f f) {a : Attestation .mainnet f}
-    {p : Slot} (ok : processAttestation MainnetConfig K s p a = .ok t) : NonSlashingStep s t := by
+    {p : Slot} (ok : processAttestation Config.mainnet checks s p a = .ok t) :
+    NonSlashingStep s t := by
   rw [processAttestation_of_altair (Nat.le_trans (by decide) e.1)] at ok
   obtain ⟨r, rfl⟩ := processAttestationAltair_steps ok
   rw [r.result_writes]
@@ -282,7 +295,7 @@ private theorem NonSlashingStep.of_attest (e : ElectraFulu f f) {a : Attestation
 
 private theorem registryUnchanged_of_input (g : f < .glamsterdam)
     {E : ExecutionEngine .mainnet f} {b : BeaconBlock .mainnet f}
-    (h : OperationsInput MainnetConfig K E s b t) : RegistryUnchanged s t := by
+    (h : OperationsInput Config.mainnet checks E s b t) : RegistryUnchanged s t := by
   refine h.step_of RegistryUnchanged .refl .trans (fun g' _ => absurd g' (Nat.not_le.mpr g))
     (fun h => ?_) (fun _ h => processBlockExecution_of_writes RegistryUnchanged (.refl _) .trans
       (fun ok => ?_) (fun _ _ => .refl _) h) (fun h => ?_) (fun h => ?_)
@@ -297,43 +310,47 @@ private theorem registryUnchanged_of_input (g : f < .glamsterdam)
   · have ⟨_, _, r⟩ := processEth1Data_eq h
     exact r ▸ .refl _
 
-/-- Total effective balance of already-slashed validators in `S` plus remaining churn budget. -/
-private def potential (H : ℕ) (S : Finset ℕ) (W : ℕ → ℕ) (s : MainnetState f) : ℕ :=
-  ∑ i ∈ S, (if slashedAt s i then W i else 0) + churnBudget H s
+/-- The weights of the slashed members, plus the churn budget left through `horizon`. -/
+private def potential (horizon : ℕ) (members : Finset ℕ) (weight : ℕ → ℕ)
+    (s : BeaconState .mainnet f) : ℕ :=
+  ∑ i ∈ members, (if slashedAt s i then weight i else 0) + churnBudget horizon s
 
-/-- The potential never grows when newly slashed members of `S` had no exit and land by `H`. -/
-private def PotentialLaw (s : MainnetState f) (t : MainnetState g) : Prop :=
-  ∀ H (S : Finset ℕ) W,
-    (∀ i ∈ S, slashedAt s i = false → slashedAt t i = true →
-      exitEpochAt s i = FAR_FUTURE_EPOCH ∧ (exitEpochAt t i).toNat ≤ H ∧ W i = effBalAt s i) →
-    potential H S W t ≤ potential H S W s
+/-- The potential never grows if newly slashed members had no exit, weigh and exit by `horizon`.
+
+Each weighs its effective balance before the slashing. -/
+private def PotentialLaw (s : BeaconState .mainnet f) (t : BeaconState .mainnet g) : Prop :=
+  ∀ horizon (members : Finset ℕ) weight,
+    (∀ i ∈ members, slashedAt s i = false → slashedAt t i = true →
+      exitEpochAt s i = FAR_FUTURE_EPOCH ∧ (exitEpochAt t i).toNat ≤ horizon ∧
+        weight i = effectiveBalanceAt s i) →
+    potential horizon members weight t ≤ potential horizon members weight s
 
 /-- Either the slashings vector is unchanged or some validator became newly slashed. -/
-private def SlashingsOrNewSlashed (s t : MainnetState f) : Prop :=
+private def SlashingsOrNewSlashed (s t : BeaconState .mainnet f) : Prop :=
   t.slashings = s.slashings ∨ ∃ i, slashedAt s i = false ∧ slashedAt t i = true
 
-/-- Block-operation slashing invariant. -/
-private structure SlashingStep (s t : MainnetState f) : Prop where
+/-- The potential never grows, balances and set exits stay, and new slashings get an exit. -/
+private structure SlashingStep (s t : BeaconState .mainnet f) : Prop where
   law : PotentialLaw s t
   slashings : SlashingsOrNewSlashed s t
-  fields : ∀ i, effBalAt t i = effBalAt s i ∧
+  fields : ∀ i, effectiveBalanceAt t i = effectiveBalanceAt s i ∧
     (exitEpochAt s i ≠ FAR_FUTURE_EPOCH → exitEpochAt t i = exitEpochAt s i) ∧
     (slashedAt t i = slashedAt s i ∧ exitEpochAt t i = exitEpochAt s i ∨
       slashedAt t i = true ∧ exitEpochAt t i ≠ FAR_FUTURE_EPOCH)
 
-private theorem SlashingStep.refl (s : MainnetState f) : SlashingStep s s :=
+private theorem SlashingStep.refl (s : BeaconState .mainnet f) : SlashingStep s s :=
   ⟨fun _ _ _ _ => Nat.le_refl _, .inl rfl, fun _ => by simp⟩
 
 private theorem SlashingStep.trans (a : SlashingStep s t) (b : SlashingStep t u) :
     SlashingStep s u := by
   have c := a.fields
   have d := b.fields
-  refine ⟨fun H S W h => Nat.le_trans (b.law H S W fun i m => by grind [h i m])
-    (a.law H S W fun i m => by grind [h i m]),
+  refine ⟨fun horizon S W h => Nat.le_trans (b.law horizon S W fun i m => by grind [h i m])
+    (a.law horizon S W fun i m => by grind [h i m]),
     by grind [a.slashings, b.slashings, SlashingsOrNewSlashed], fun i => by grind⟩
 
 private theorem SlashingStep.of_slash (e : ElectraFulu f f)
-    (ok : slashValidator MainnetConfig s j = .ok t)
+    (ok : slashValidator Config.mainnet s j = .ok t)
     (o : getValidator s j = .ok v) (n : isSlashableValidator v (getCurrentEpoch s) = true) :
     SlashingStep s t := by
   replace n : v.slashed = false := by simp_all [isSlashableValidator]
@@ -350,8 +367,8 @@ private theorem SlashingStep.of_slash (e : ElectraFulu f f)
   have h := (registryUnchanged_of_setBalance (decreaseBalance_ok r.loweredOk)).trans
     ((registryUnchanged_of_setBalance (increaseBalance_ok r.raisedOk)).trans
       (registryUnchanged_of_setBalance (increaseBalance_ok r.whistleblowerPaidOk)))
-  have hBudget H : churnBudget H r.whistleblowerPaid ≤ churnBudget H r.exited :=
-    Nat.le_trans ((churnMono_of_unchanged h.1).2 H) (m.1.2 H)
+  have hBudget horizon : churnBudget horizon r.whistleblowerPaid ≤ churnBudget horizon r.exited :=
+    Nat.le_trans ((churnMono_of_unchanged h.1).2 horizon) (m.1.2 horizon)
   have hVal (idx : ℕ) : r.whistleblowerPaid.validators.data[idx]? =
       if j.toNat = idx then
         some { r.validator with
@@ -365,34 +382,34 @@ private theorem SlashingStep.of_slash (e : ElectraFulu f f)
   generalize r.whistleblowerPaid = t at *
   generalize j.toNat = J at *
   have a : slashedAt s J = false ∧ exitEpochAt s J = v.exitEpoch ∧
-      effBalAt s J = v.effectiveBalance.toNat := by
-    simp [slashedAt, exitEpochAt, effBalAt, o, n]
+      effectiveBalanceAt s J = v.effectiveBalance.toNat := by
+    simp [slashedAt, slashedFlagAt, exitEpochAt, effectiveBalanceAt, o, n]
   have b : slashedAt t J = true ∧ exitEpochAt t J = r.validator.exitEpoch ∧
-      effBalAt t J = v.effectiveBalance.toNat := by
-    simp [slashedAt, exitEpochAt, effBalAt, hVal, q]
+      effectiveBalanceAt t J = v.effectiveBalance.toNat := by
+    simp [slashedAt, slashedFlagAt, exitEpochAt, effectiveBalanceAt, hVal, q]
   have ne idx (hNe : J ≠ idx) :
       slashedAt t idx = slashedAt s idx ∧ exitEpochAt t idx = exitEpochAt s idx ∧
-        effBalAt t idx = effBalAt s idx := by
-    simp [slashedAt, exitEpochAt, effBalAt, hVal, hNe]
-  refine ⟨fun H S W h => ?_, .inr ⟨_, a.1, b.1⟩, fun idx => ?_⟩
+        effectiveBalanceAt t idx = effectiveBalanceAt s idx := by
+    simp [slashedAt, slashedFlagAt, exitEpochAt, effectiveBalanceAt, hVal, hNe]
+  refine ⟨fun horizon S W h => ?_, .inr ⟨_, a.1, b.1⟩, fun idx => ?_⟩
   · have kSum : ∑ i ∈ S, (if slashedAt t i then W i else 0) ≤
         ∑ i ∈ S, ((if slashedAt s i then W i else 0) + if J = i then W i else 0) :=
       Finset.sum_le_sum fun i _ => by grind [ne i]
     rw [Finset.sum_add_distrib, Finset.sum_ite_eq] at kSum
-    have hB := hBudget H
+    have hB := hBudget horizon
     unfold potential
     split at kSum
     · have h := h _ ‹_› a.1 b.1
-      have := p (a.2.1 ▸ h.1) H
+      have := p (a.2.1 ▸ h.1) horizon
       rw [ite_eq_left (b.2.1 ▸ h.2.1)] at this
       omega
-    · have := p'.2 H
+    · have := p'.2 horizon
       omega
   · grind [ne idx]
 
 private theorem processBlock_potentialLaw (e : ElectraFulu f f)
     {E : ExecutionEngine .mainnet f} {b : BeaconBlock .mainnet f}
-    (ok : processBlock MainnetConfig K E s b = .ok t) :
+    (ok : processBlock Config.mainnet checks E s b = .ok t) :
     PotentialLaw s t ∧ SlashingsOrNewSlashed s t := by
   have ⟨x, y, _, _, _, p, ⟨z, q, a⟩, c⟩ := processBlock_parts_of RegistryUnchanged
     (fun x y => ∃ z, SlashingStep x z ∧ NonSlashingStep z y) RegistryUnchanged
@@ -415,20 +432,20 @@ private theorem processBlock_potentialLaw (e : ElectraFulu f f)
       exact .refl _) ok
   replace a := a.trans (.of_unchanged c)
   have hPre i : slashedAt x i = slashedAt s i ∧ exitEpochAt x i = exitEpochAt s i ∧
-      effBalAt x i = effBalAt s i := by
-    simp [slashedAt, exitEpochAt, effBalAt, p.2]
+      effectiveBalanceAt x i = effectiveBalanceAt s i := by
+    simp [slashedAt, slashedFlagAt, exitEpochAt, effectiveBalanceAt, p.2]
   have hPost i := a.fixed i
-  refine ⟨fun H S W k => ?_, ?_⟩
-  · have hLaw := q.law H S W fun i m => by grind [k i m, q.fields i]
-    have := (churnMono_of_unchanged p.1).2 H
-    have := a.budgetLe H
+  refine ⟨fun horizon S W k => ?_, ?_⟩
+  · have hLaw := q.law horizon S W fun i m => by grind [k i m, q.fields i]
+    have := (churnMono_of_unchanged p.1).2 horizon
+    have := a.budgetLe horizon
     simp only [potential, (hPre _).1, (hPost _).1] at *
     omega
   · unfold SlashingsOrNewSlashed
     grind [q.slashings, a.slashingsEq, p.1.1, SlashingsOrNewSlashed]
 
 private theorem processRegistryUpdates_nonSlashing (e : ElectraFulu f f)
-    (ok : processRegistryUpdates MainnetConfig s = .ok t) : NonSlashingStep s t :=
+    (ok : processRegistryUpdates Config.mainnet s = .ok t) : NonSlashingStep s t :=
   processRegistryUpdates_invariant_of_electra e.1 (NonSlashingStep s) (fun _ _ a j b p ok =>
     p.trans (by
       simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
@@ -448,51 +465,52 @@ private theorem processRegistryUpdates_nonSlashing (e : ElectraFulu f f)
         exact .of_unchanged)) (.refl _) ok
 
 private theorem edge_churnBudget_le {k : EpochStage} (e : ElectraFulu f f)
-    (ok : Edge MainnetConfig K k s t) : churnBudget H t ≤ churnBudget H s := by
+    (ok : Edge Config.mainnet checks k s t) : churnBudget horizon t ≤ churnBudget horizon s := by
   by_cases r : k = .registry
   · subst r
-    exact (processRegistryUpdates_nonSlashing e ok).budgetLe H
-  · simp [churnBudget, epochNat, getCurrentEpoch, ok.exitQueue r, ok.slot_eq, e.1]
+    exact (processRegistryUpdates_nonSlashing e ok).budgetLe horizon
+  · simp [churnBudget, currentEpochNat, getCurrentEpoch, ok.exitQueue r, ok.slot_eq, e.1]
 
 private theorem churnBudget_slot_succ_le {nextSlot : Slot}
     (h : nextSlot.toNat = s.slot.toNat + 1) :
-    churnBudget H { s with slot := nextSlot } ≤ churnBudget H s := by
-  have k : epochNat s ≤ epochNat { s with slot := nextSlot } := by
-    simp only [epochNat, getCurrentEpoch_toNat, h]
+    churnBudget horizon { s with slot := nextSlot } ≤ churnBudget horizon s := by
+  have k : currentEpochNat s ≤ currentEpochNat { s with slot := nextSlot } := by
+    simp only [currentEpochNat, getCurrentEpoch_toNat, h]
     exact Nat.div_le_div_right (by omega)
   unfold churnBudget
-  generalize epochNat _ = a at *
-  generalize epochNat _ = b at *
+  generalize currentEpochNat _ = a at *
+  generalize currentEpochNat _ = b at *
   grind
 
 private theorem processUpgrades_churnMono (e : ElectraFulu x.1 y.1)
-    (ok : processUpgrades MainnetConfig K x = .ok y) : ChurnMono x.2 y.2 := by
+    (ok : processUpgrades Config.mainnet checks x = .ok y) : ChurnMono x.2 y.2 := by
   refine (processUpgrades_induction
-    (property := fun z : MainnetForked => z.1 < .glamsterdam → .pectra ≤ z.1 ∧ ChurnMono x.2 z.2)
+    (property := fun z : ForkedBeaconState .mainnet =>
+      z.1 < .glamsterdam → .pectra ≤ z.1 ∧ ChurnMono x.2 z.2)
     (fun {p q} held ok g => ?_) (fun _ => ⟨e.1, rfl, fun _ => Nat.le_refl _⟩) ok e.2).2
   have ⟨a, c, b⟩ := held (Nat.lt_trans q.2 g)
   have ⟨f, s⟩ := p
   cases f
   case pectra =>
-    simp only [upgradeNext, bind_ok_iff, pure_ok_iff] at ok
+    simp only [upgradeNext, bind_ok_iff, pure_eq_ok, Except.ok.injEq] at ok
     obtain ⟨_, ok, rfl⟩ := ok
-    simp only [upgradeToFulu, bind_ok_iff, pure_ok_iff] at ok
+    simp only [upgradeToFulu, bind_ok_iff, pure_eq_ok, Except.ok.injEq] at ok
     obtain ⟨_, _, rfl⟩ := ok
     exact ⟨show Fork.pectra ≤ .fusaka by decide, c, b⟩
   case fusaka =>
-    simp only [upgradeNext, bind_ok_iff, pure_ok_iff] at ok
+    simp only [upgradeNext, bind_ok_iff, pure_eq_ok, Except.ok.injEq] at ok
     obtain ⟨_, ok, rfl⟩ := ok
     exact absurd g (by dsimp only; decide)
   all_goals first
     | (simp only [upgradeNext] at ok; cases ok; done)
     | exact absurd a (by simp; decide)
 
-/-- Slashings vector and slot are unchanged across epoch stages avoiding `slashingsReset`. -/
-private def SlashingsSlotUnchanged (s t : MainnetState f) : Prop :=
+/-- The slashings vector and the slot are unchanged. -/
+private def SlashingsSlotUnchanged (s t : BeaconState .mainnet f) : Prop :=
   t.slashings = s.slashings ∧ t.slot = s.slot
 
 private theorem epochTrace_slashingsSlotUnchanged (e : ElectraFulu f f) {l : List EpochStage}
-    (n : .slashingsReset ∉ l) (r : EpochTrace (action MainnetConfig K) l s t) :
+    (n : .slashingsReset ∉ l) (r : EpochTrace (action Config.mainnet checks) l s t) :
     SlashingsSlotUnchanged s t :=
   r.transport SlashingsSlotUnchanged (fun _ => ⟨rfl, rfl⟩)
     (fun a b => ⟨b.1.trans a.1, b.2.trans a.2⟩) fun k m _ _ ok => by
@@ -508,12 +526,12 @@ private theorem epochTrace_slashingsSlotUnchanged (e : ElectraFulu f f) {l : Lis
       · exact (ok.slashingsHistory ⟨ne_of_mem_of_not_mem m n, h⟩).1
 
 /-- Entries of the slashings vector for epochs strictly after `E` up to the current epoch are 0. -/
-private def SlashingsZeroAfter (E : ℕ) (s : MainnetState f) : Prop :=
-  ∀ k, E < k → k ≤ epochNat s → s.slashings.elements.toList[k % 8192]? = some 0
+private def SlashingsZeroAfter (E : ℕ) (s : BeaconState .mainnet f) : Prop :=
+  ∀ k, E < k → k ≤ currentEpochNat s → s.slashings.elements.toList[k % 8192]? = some 0
 
 private theorem advanceSlotAcross_budget_and_zero (e : ElectraFulu x.1 y.1)
-    (ok : advanceSlotAcross MainnetConfig K x = .ok y) :
-    (∀ H, churnBudget H y.2 ≤ churnBudget H x.2) ∧
+    (ok : advanceSlotAcross Config.mainnet checks x = .ok y) :
+    (∀ horizon, churnBudget horizon y.2 ≤ churnBudget horizon x.2) ∧
       (SlashingsZeroAfter E x.2 → SlashingsZeroAfter E y.2) := by
   have ⟨f, s⟩ := x
   have ⟨t, sO, uO⟩ := bind_ok_iff.mp ok
@@ -522,19 +540,22 @@ private theorem advanceSlotAcross_budget_and_zero (e : ElectraFulu x.1 y.1)
   have ⟨q, p⟩ := processUpgrades_churnMono (x := ⟨f, r.result⟩) e uO
   have ⟨w, hc⟩ := processSlot_ok r.cachedOk
   have c : RegistryUnchanged s r.cached := hc ▸ .refl _
-  have a : epochNat y.2 = r.next.toNat / 32 :=
+  have a : currentEpochNat y.2 = r.next.toNat / 32 :=
     (getCurrentEpoch_toNat _).trans (by rw [processUpgrades_slot uO]; rfl)
-  have b : epochNat s = s.slot.toNat / 32 := getCurrentEpoch_toNat s
+  have b : currentEpochNat s = s.slot.toNat / 32 := getCurrentEpoch_toNat s
   have n : _ = s.slot.toNat + 1 := r.next_toNat
   have hMod {n : UInt64} : (n % 32).toNat = n.toNat % 32 := UInt64.toNat_mod ..
-  have hEpoch : ((∀ H, churnBudget H r.epoched ≤ churnBudget H r.cached) ∧
+  have hEpoch : ((∀ horizon, churnBudget horizon r.epoched ≤ churnBudget horizon r.cached) ∧
       r.epoched.slot = r.cached.slot) ∧ (SlashingsZeroAfter E s →
-      ∀ k, E < k → k ≤ epochNat y.2 → r.epoched.slashings.elements.toList[k % 8192]? = some 0) := by
+      ∀ k, E < k → k ≤ currentEpochNat y.2 →
+        r.epoched.slashings.elements.toList[k % 8192]? = some 0) := by
     rcases processEpochIfLastSlot_cases r.epochedOk with ⟨d, o⟩ | ⟨d, o⟩
     · refine ⟨(processEpoch_trace o).transport
-        (fun (s t : MainnetState f) => (∀ H, churnBudget H t ≤ churnBudget H s) ∧ t.slot = s.slot)
+        (fun (s t : BeaconState .mainnet f) =>
+          (∀ horizon, churnBudget horizon t ≤ churnBudget horizon s) ∧ t.slot = s.slot)
         (fun _ => ⟨fun _ => Nat.le_refl _, rfl⟩)
-        (fun a b => ⟨fun H => Nat.le_trans (b.1 H) (a.1 H), b.2.trans a.2⟩) fun _ _ _ _ ok =>
+        (fun a b => ⟨fun horizon => Nat.le_trans (b.1 horizon) (a.1 horizon), b.2.trans a.2⟩)
+        fun _ _ _ _ ok =>
           ⟨fun _ => edge_churnBudget_le g (EpochStage.action_cases.mp ok),
             (EpochStage.action_cases.mp ok).slot_eq⟩, fun z k l h => ?_⟩
       have ⟨u, v, t1, o, t2⟩ := processEpoch_cut .slashingsReset o
@@ -555,13 +576,13 @@ private theorem advanceSlotAcross_budget_and_zero (e : ElectraFulu x.1 y.1)
       · have : k ≠ N.toNat := fun h => ‹¬ _› (by rw [h])
         rw [p1, c.1.1]
         exact z k l (by omega)
-    · refine ⟨⟨fun H => by rw [o], by rw [o]⟩, fun z k l h => ?_⟩
+    · refine ⟨⟨fun horizon => by rw [o], by rw [o]⟩, fun z k l h => ?_⟩
       have : r.next.toNat % 32 ≠ 0 := fun h => d (UInt64.toNat_inj.mp (hMod.trans h))
       rw [o, c.1.1]
       exact z k l (by omega)
-  exact ⟨fun H => Nat.le_trans (p H) (Nat.le_trans (churnBudget_slot_succ_le (by
-      rw [n, hEpoch.1.2, c.1.2.1])) (Nat.le_trans (hEpoch.1.1 H)
-        ((churnMono_of_unchanged c.1).2 H))),
+  exact ⟨fun horizon => Nat.le_trans (p horizon) (Nat.le_trans (churnBudget_slot_succ_le (by
+      rw [n, hEpoch.1.2, c.1.2.1])) (Nat.le_trans (hEpoch.1.1 horizon)
+        ((churnMono_of_unchanged c.1).2 horizon))),
     fun z k l h => by rw [q]; exact hEpoch.2 z k l h⟩
 
 private theorem foldlM_addChecked_zero :
@@ -571,12 +592,12 @@ private theorem foldlM_addChecked_zero :
       rw [h a (by simp), List.foldlM_cons]
       exact foldlM_addChecked_zero l fun x m => h x (by simp [m])
 
-/-- Paying a correlation penalty requires a nonzero slashings entry and withdrawability in range. -/
+/-- A correlation penalty needs a nonzero slashings entry and withdrawal within 4,096 epochs. -/
 private theorem processSlashings_pays (e : ElectraFulu f f) (ix : s.RegistryIndexable)
     (ok : processSlashings s = .ok t) (n : t.balances.data[i]? ≠ s.balances.data[i]?) :
     (∃ x ∈ s.slashings.elements.toList, x ≠ 0) ∧
       ∃ v, s.validators.data[i]? = some v ∧ v.slashed = true ∧
-        v.withdrawableEpoch.toNat ≤ epochNat s + 4096 := by
+        v.withdrawableEpoch.toNat ≤ currentEpochNat s + 4096 := by
   have ⟨T, S, _, h, f⟩ := processSlashings_balances_of_electra e.1 ix ok
   have l : i < s.validators.data.size := by
     by_contra l
@@ -603,7 +624,7 @@ private theorem processSlashings_pays (e : ElectraFulu f f) (ix : s.RegistryInde
     split <;> simp +contextual [Uint64.saturatingSub, eq_comm]
 
 private theorem slashings_all_zero_of_full_window (z : SlashingsZeroAfter E s)
-    (h : E + 8192 ≤ epochNat s) : ∀ x ∈ s.slashings.elements.toList, x = 0 := by
+    (h : E + 8192 ≤ currentEpochNat s) : ∀ x ∈ s.slashings.elements.toList, x = 0 := by
   intro x m
   obtain ⟨j, l, rfl⟩ := List.getElem_of_mem m
   have k : j < 8192 := by simpa using! l
@@ -611,20 +632,20 @@ private theorem slashings_all_zero_of_full_window (z : SlashingsZeroAfter E s)
   simpa [show (E + 1 + (j + 8192 - (E + 1) % 8192) % 8192) % 8192 = j by omega,
     show j < Preset.mainnet.EPOCHS_PER_SLASHINGS_VECTOR.toNat from k] using this
 
-/-- Every exiting validator's withdrawable epoch lags its exit epoch by at least 256 epochs. -/
-private def ExitWithdrawableDelay (s : MainnetState f) : Prop :=
+/-- An exiting validator is withdrawable the 256-epoch Phase 0 delay after its exit, or later. -/
+private def ExitWithdrawableDelay (s : BeaconState .mainnet f) : Prop :=
   ∀ (i : ℕ) (v : Validator), s.validators.data[i]? = some v →
     v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat + 256 ≤ v.withdrawableEpoch.toNat
 
-/-- Invariant preserved across epoch stages before `slashings`. -/
-private def PreSlashingsInv (s t : MainnetState f) : Prop :=
+/-- Slash flags and assigned exits stay, and indexability and the withdrawal delay persist. -/
+private def PreSlashingsInv (s t : BeaconState .mainnet f) : Prop :=
   (∀ i, slashedAt t i = slashedAt s i ∧
     (exitEpochAt s i ≠ FAR_FUTURE_EPOCH → exitEpochAt t i = exitEpochAt s i)) ∧
   (s.RegistryIndexable → t.RegistryIndexable) ∧
   (ExitWithdrawableDelay s → ExitWithdrawableDelay t)
 
 private theorem epochTrace_preSlashingsInv (e : ElectraFulu f f)
-    (r : EpochTrace (action MainnetConfig K) (stagesBefore .slashings) s t) :
+    (r : EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) s t) :
     PreSlashingsInv s t :=
   r.transport PreSlashingsInv
     (fun _ => ⟨fun _ => ⟨rfl, fun _ => rfl⟩, id, id⟩)
@@ -635,30 +656,34 @@ private theorem epochTrace_preSlashingsInv (e : ElectraFulu f f)
       by_cases h : k = .registry
       · subst h
         exact (processRegistryUpdates_nonSlashing e ok).fixed i
-      · simp [slashedAt, exitEpochAt, ok.validators_eq
+      · simp [slashedAt, slashedFlagAt, exitEpochAt, ok.validators_eq
           ⟨h, ne_of_mem_of_not_mem m (by decide), ne_of_mem_of_not_mem m (by decide)⟩]
 
-/-- Paying a correlation penalty at state `z` bounds the exit epoch and the zero-window age. -/
-private theorem penalty_due_bounds (gen : Genesis MainnetConfig K o)
-    (r : Run MainnetConfig K o z) (e : ElectraFulu z.1 z.1)
+/-- A penalty paid from `z` means an exit within 3,840 epochs of `z`.
+
+If the vector is zero after epoch `E`, then `z` is also before `E + 8192`. -/
+private theorem penalty_due_bounds (gen : Genesis Config.mainnet checks o)
+    (r : Run Config.mainnet checks o z) (e : ElectraFulu z.1 z.1)
     (h : ∃ c s t, processSlot z.2 = .ok c ∧
-      EpochTrace (action MainnetConfig K) (stagesBefore .slashings) c s ∧
+      EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) c s ∧
       processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]?) :
-    exitEpochAt z.2 i ≠ FAR_FUTURE_EPOCH ∧ (exitEpochAt z.2 i).toNat ≤ epochNat z.2 + 3840 ∧
-      (SlashingsZeroAfter E z.2 → epochNat z.2 < E + 8192) := by
+    exitEpochAt z.2 i ≠ FAR_FUTURE_EPOCH ∧ (exitEpochAt z.2 i).toNat ≤ currentEpochNat z.2 + 3840 ∧
+      (SlashingsZeroAfter E z.2 → currentEpochNat z.2 < E + 8192) := by
   have ⟨c, s, t, a, b, o, n⟩ := h
   obtain ⟨w, rfl⟩ := processSlot_ok a
   have ⟨p1, p2, p3⟩ := epochTrace_preSlashingsInv e b
   have ⟨q1, q2⟩ := epochTrace_slashingsSlotUnchanged e (by decide) b
   have ⟨⟨x, x1, x2⟩, v, v1, v2, v3⟩ :=
     processSlashings_pays e (p2 (r.invariant gen.invariant).registryIndexable) o n
-  have k : slashedAt z.2 i = true := (p1 i).1.symm.trans (by simp [slashedAt, v1, v2])
+  have k : slashedAt z.2 i = true :=
+    (p1 i).1.symm.trans (by simp [slashedAt, slashedFlagAt, v1, v2])
   have k' : exitEpochAt z.2 i ≠ FAR_FUTURE_EPOCH := by
     have q := run_slashed_exit_assigned r gen .mainnet (by decide) i
-    unfold slashedAt exitEpochAt at *
+    unfold slashedAt slashedFlagAt exitEpochAt at *
     cases h : z.2.validators.data[i]? <;> simp_all
   have q : exitEpochAt z.2 i = v.exitEpoch := ((p1 i).2 k').symm.trans (by simp [exitEpochAt, v1])
-  have es : epochNat s = epochNat z.2 := by simp [epochNat, getCurrentEpoch, q2]
+  have es : currentEpochNat s = currentEpochNat z.2 := by
+    simp [currentEpochNat, getCurrentEpoch, q2]
   refine ⟨k', ?_, fun hZero => ?_⟩
   · have := p3 (r.exit_withdrawable_delay gen) i v v1 (q ▸ k')
     rw [q]
@@ -666,29 +691,29 @@ private theorem penalty_due_bounds (gen : Genesis MainnetConfig K o)
   · by_contra h
     exact x2 (slashings_all_zero_of_full_window hZero (by omega) x (q1 ▸ x1))
 
-private theorem run_persistence (i : ℕ) (r : Run MainnetConfig K x y) :
-    x.fork ≤ y.fork ∧ epochNat x.2 ≤ epochNat y.2 ∧
+private theorem run_persistence (i : ℕ) (r : Run Config.mainnet checks x y) :
+    x.fork ≤ y.fork ∧ currentEpochNat x.2 ≤ currentEpochNat y.2 ∧
       (slashedAt x.2 i = true → slashedAt y.2 i = true) ∧
       (exitEpochAt x.2 i ≠ FAR_FUTURE_EPOCH → exitEpochAt y.2 i = exitEpochAt x.2 i) := by
   refine ⟨fork_le_of_chainSteps r.chainSteps,
     UInt64.le_iff_toNat_le.mp (EthLib.Consensus.Internal.CapStep.run r .mainnet).1.forward, ?_⟩
   have a := r.registryLifecycle.validators i
   have b := r.slashedPersistence i
-  unfold slashedAt exitEpochAt
+  unfold slashedAt slashedFlagAt exitEpochAt
   cases k : x.2.validators.data[i]? with
   | none => simp
   | some v =>
     obtain ⟨w, a, c⟩ := a v k
     simpa [a] using ⟨by simpa [a] using b v k, c.exitEpoch⟩
 
-private theorem run_fork_le (r : Run MainnetConfig K x y) :
-    x.1 ≤ y.1 := (run_persistence 0 r).1
+private theorem run_fork_le (r : Run Config.mainnet checks x y) : x.1 ≤ y.1 :=
+  fork_le_of_chainSteps r.chainSteps
 
-private theorem step_slashed_assigns_exit (st : Step MainnetConfig K x y)
+private theorem step_slashed_assigns_exit (st : Step Config.mainnet checks x y)
     (a : slashedAt x.2 i = false) (b : slashedAt y.2 i = true) :
     exitEpochAt y.2 i ≠ FAR_FUTURE_EPOCH := by
   have q := (EthLib.Consensus.Internal.CapStep.run (Run.nil.snoc st) .mainnet).1
-  unfold slashedAt exitEpochAt at *
+  unfold slashedAt slashedFlagAt exitEpochAt at *
   cases k : y.2.validators.data[i]? with
   | none => simp [k] at b
   | some w =>
@@ -696,9 +721,9 @@ private theorem step_slashed_assigns_exit (st : Step MainnetConfig K x y)
     cases j : x.2.validators.data[i]? with
     | none => exact q.appended (by decide) i w (by simpa using j) k b
     | some v => exact ((q.withdrawal i v w j k).2 (by decide)
-        (by simpa [slashedAt, j] using a) b).1
+        (by simpa [slashedAt, slashedFlagAt, j] using a) b).1
 
-private theorem step_potential_and_zero (st : Step MainnetConfig K x y)
+private theorem step_potential_and_zero (st : Step Config.mainnet checks x y)
     (e : ElectraFulu x.1 y.1) :
     PotentialLaw x.2 y.2 ∧
       ((∀ i, slashedAt y.2 i = true → slashedAt x.2 i = true) →
@@ -706,10 +731,10 @@ private theorem step_potential_and_zero (st : Step MainnetConfig K x y)
   cases st with
   | slot ok =>
     have ⟨a, b⟩ := advanceSlotAcross_budget_and_zero (E := E) e ok
-    exact ⟨fun H S W _ => by
+    exact ⟨fun horizon S W _ => by
       simp only [potential,
         show ∀ i, slashedAt y.2 i = slashedAt x.2 i from slashedFlagAt_advanceSlotAcross ok]
-      exact Nat.add_le_add_left (a H) _, fun _ => b⟩
+      exact Nat.add_le_add_left (a horizon) _, fun _ => b⟩
   | block _ b _ ok =>
     obtain ⟨r, rfl⟩ := applySignedBlock_steps ok
     have ⟨l, q⟩ := processBlock_potentialLaw e r.processedOk
@@ -722,10 +747,10 @@ private theorem step_potential_and_zero (st : Step MainnetConfig K x y)
     · grind
 
 /-- A step of the run slashes validator `i`, which had no exit epoch and effective balance `w`. -/
-private def NewlySlashedIn (r : Run MainnetConfig K x y) (i w : ℕ) : Prop :=
-  ∃ (u v : MainnetForked) (st : Step MainnetConfig K u v), r.Contains st ∧
+private def NewlySlashedIn (r : Run Config.mainnet checks x y) (i w : ℕ) : Prop :=
+  ∃ (u v : ForkedBeaconState .mainnet) (st : Step Config.mainnet checks u v), r.Contains st ∧
     slashedAt u.2 i = false ∧ exitEpochAt u.2 i = FAR_FUTURE_EPOCH ∧
-    slashedAt v.2 i = true ∧ w = effBalAt u.2 i
+    slashedAt v.2 i = true ∧ w = effectiveBalanceAt u.2 i
 
 private theorem NewlySlashedIn.endpoints {w} (h : NewlySlashedIn r i w) :
     slashedAt x.2 i = false ∧ slashedAt y.2 i = true ∧ exitEpochAt y.2 i ≠ FAR_FUTURE_EPOCH := by
@@ -735,11 +760,11 @@ private theorem NewlySlashedIn.endpoints {w} (h : NewlySlashedIn r i w) :
   have l := run_persistence i (Run.nil.snoc st)
   grind [run_persistence i q', step_slashed_assigns_exit st a b]
 
-private theorem run_potential_le (r : Run MainnetConfig K x y) (e : ElectraFulu x.1 y.1)
+private theorem run_potential_le (r : Run Config.mainnet checks x y) (e : ElectraFulu x.1 y.1)
     (W : ℕ → ℕ) (S : Finset ℕ)
     (h : ∀ i ∈ S, slashedAt y.2 i = true →
-      NewlySlashedIn r i (W i) ∧ (exitEpochAt y.2 i).toNat ≤ H) :
-    potential H S W y.2 ≤ potential H S W x.2 := by
+      NewlySlashedIn r i (W i) ∧ (exitEpochAt y.2 i).toNat ≤ horizon) :
+    potential horizon S W y.2 ≤ potential horizon S W x.2 := by
   induction r with
   | nil => exact Nat.le_refl _
   | @snoc m n r st ih =>
@@ -747,7 +772,8 @@ private theorem run_potential_le (r : Run MainnetConfig K x y) (e : ElectraFulu 
     have l := Nat.lt_of_le_of_lt (k 0).1 e.2
     have j i (q : i ∈ S) (a : slashedAt n.2 i = true) :
         slashedAt m.2 i = true ∧ NewlySlashedIn r i (W i) ∨
-        slashedAt m.2 i = false ∧ exitEpochAt m.2 i = FAR_FUTURE_EPOCH ∧ W i = effBalAt m.2 i := by
+        slashedAt m.2 i = false ∧ exitEpochAt m.2 i = FAR_FUTURE_EPOCH ∧
+          W i = effectiveBalanceAt m.2 i := by
       have ⟨u, v, st', c, d⟩ := (h i q a).1
       cases c with
       | last => grind
@@ -755,16 +781,16 @@ private theorem run_potential_le (r : Run MainnetConfig K x y) (e : ElectraFulu 
           u, v, st', c, d⟩
     refine Nat.le_trans
       ((step_potential_and_zero (E := 0) st ⟨Nat.le_trans e.1 (run_fork_le r), e.2⟩).1
-        H S W fun i q a b => ?_)
+        horizon S W fun i q a b => ?_)
       (ih ⟨e.1, l⟩ fun i q a => ?_)
     · grind [j i q b, h i q b]
     · have b := (k i).2.2.1 a
       have c := (j i q b).resolve_right (by simp [a])
       exact ⟨c.2, (k i).2.2.2 (c.2.endpoints).2.2 ▸ (h i q b).2⟩
 
-private theorem run_slashingsZeroAfter (r : Run MainnetConfig K m y) (e : ElectraFulu m.1 y.1)
+private theorem run_slashingsZeroAfter (r : Run Config.mainnet checks m y) (e : ElectraFulu m.1 y.1)
     (q : ∀ i, slashedAt y.2 i = true → slashedAt m.2 i = true) :
-    SlashingsZeroAfter (epochNat m.2) y.2 := by
+    SlashingsZeroAfter (currentEpochNat m.2) y.2 := by
   induction r with
   | nil => exact fun k a b => absurd a (by omega)
   | @snoc a b r st ih =>
@@ -779,9 +805,11 @@ end Helpers
 public section
 
 open Classical in
-/-- In a mainnet run from Electra through Fulu, newly slashed stake beyond exit churn escapes.
+/-- On a mainnet run from Electra to before Gloas, slashed stake beyond the exit churn escapes.
 
-Stake beyond 256 ETH per epoch during the window and 12,028 epochs after never pays the penalty. -/
+Stake beyond 256 ETH per epoch, for the window plus 12,028 epochs, pays no correlation penalty.
+
+The claim holds along the run, which brings no new slashing after the window. -/
 theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
     -- The genesis state, start of the slashing window, end of the slashing window, and end state.
     {genesisState windowStart windowEnd finalState : ForkedBeaconState .mainnet}
@@ -791,23 +819,23 @@ theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
     (before : Run .mainnet checks genesisState windowStart)
     -- Slashing window run from `windowStart` to `windowEnd`.
     (attack : Run .mainnet checks windowStart windowEnd)
-    -- Suffix run after the slashing window with no further slashings.
+    -- Suffix run after the slashing window.
     (after : Run .mainnet checks windowEnd finalState)
     -- The slashing window begins at or after Electra.
     (electra : .pectra ≤ windowStart.fork)
     -- The run finishes before Gloas.
-    (fulu : finalState.fork < .glamsterdam)
+    (beforeGloas : finalState.fork < .glamsterdam)
     -- No validator is newly slashed after the slashing window.
     (quiet : ∀ i, slashedFlagAt finalState.state i = some true →
       slashedFlagAt windowEnd.state i = some true)
-    -- The set of validators newly slashed during the window and their effective balances.
+    -- Validators newly slashed during the window, and their effective balances then.
     (slashedSet : Finset ℕ) (weight : ℕ → ℕ)
     -- Each validator in the set is newly slashed during the window with no prior exit epoch.
-    (hit : ∀ i ∈ slashedSet, ∃ a b, ∃ (st : Step .mainnet checks a b) (v : Validator),
+    (newlySlashed : ∀ i ∈ slashedSet, ∃ a b, ∃ (st : Step .mainnet checks a b) (v : Validator),
       attack.Contains st ∧ a.state.validators.data[i]? = some v ∧ v.slashed = false ∧
       v.exitEpoch = FAR_FUTURE_EPOCH ∧ weight i = v.effectiveBalance.toNat ∧
       slashedFlagAt b.state i = some true) :
-    -- Validator `i` loses balance at the slashings stage of an epoch transition along the run.
+    -- From some state of the run, the epoch stages through slashings change the balance of `i`.
     let pays (i : ℕ) := ∃ z,
       ((∃ (a : Run .mainnet checks windowStart z) (b : Run .mainnet checks z windowEnd),
           attack = a.append b) ∨
@@ -816,26 +844,29 @@ theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
       ∃ c s t, processSlot z.state = .ok c ∧
         EpochTrace (action .mainnet checks) (stagesBefore .slashings) c s ∧
         processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]?
-    -- Total newly slashed stake that never pays a correlation penalty.
+    -- The stake of the set that pays no correlation penalty along the run.
     let free := ∑ i ∈ slashedSet with ¬ pays i, weight i
     -- Epoch of a forked beacon state as a natural number.
     let epoch (z : ForkedBeaconState .mainnet) := (getCurrentEpoch z.state).toNat
-    -- Total slashed stake is at most the churn capacity across the window plus the escaping stake.
+    -- The stake is at most `free` plus the Electra mainnet exit churn cap of 256 ETH per epoch.
     ∑ i ∈ slashedSet, weight i ≤
       256 * 10 ^ 9 * (epoch windowEnd + 12028 - epoch windowStart) + free := by
   intro pays free epoch
-  have hSlashedIff {z : MainnetForked} {i} :
+  have hSlashedIff {z : ForkedBeaconState .mainnet} {i} :
       slashedFlagAt z.2 i = some true ↔ slashedAt z.2 i = true := by
-    unfold slashedFlagAt slashedAt
+    unfold slashedAt slashedFlagAt
     cases z.2.validators.data[i]? <;> simp
   have hHit i (m : i ∈ slashedSet) : NewlySlashedIn attack i (weight i) := by
-    have ⟨a, b, st, v, c, h, p, q, r, k⟩ := hit i m
-    exact ⟨a, b, st, c, by simp [slashedAt, h, p], by simp [exitEpochAt, h, q],
-      hSlashedIff.mp k, by simp [effBalAt, h, r]⟩
-  have hEndLt := Nat.lt_of_le_of_lt (run_fork_le after) fulu
+    have ⟨a, b, st, v, c, h, p, q, r, k⟩ := newlySlashed i m
+    exact ⟨a, b, st, c, by simp [slashedAt, slashedFlagAt, h, p], by simp [exitEpochAt, h, q],
+      hSlashedIff.mp k, by simp [effectiveBalanceAt, h, r]⟩
+  have hEndLt := Nat.lt_of_le_of_lt (run_fork_le after) beforeGloas
   have hElectraEnd := Nat.le_trans electra (run_fork_le attack)
   have hEndpoints i m := (hHit i m).endpoints
-  have hPot := run_potential_le (H := epoch windowEnd + 12031) attack ⟨electra, hEndLt⟩ weight
+  -- A payer pays within 8,191 epochs of the window, and exits 3,840 epochs later at most.
+  --
+  -- Phase 0 sets 3,840: half the 8,192-epoch slashings vector less the 256-epoch delay.
+  have hPot := run_potential_le (horizon := epoch windowEnd + 12031) attack ⟨electra, hEndLt⟩ weight
     (slashedSet.filter (¬ ¬ pays ·)) fun i h _ => by
       have ⟨h, d⟩ := Finset.mem_filter.mp h
       refine ⟨hHit i h, ?_⟩
@@ -844,10 +875,10 @@ theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
         have pz := Nat.lt_of_le_of_lt k.1 hEndLt
         have d := penalty_due_bounds (E := 0) genesis (before.append a)
           ⟨Nat.le_trans electra (run_fork_le a), pz⟩ d
-        have : epochNat z.2 ≤ epoch windowEnd := k.2.1
+        have : currentEpochNat z.2 ≤ epoch windowEnd := k.2.1
         rw [k.2.2.2 d.1]
         omega
-      · have pz := Nat.lt_of_le_of_lt (run_fork_le b) fulu
+      · have pz := Nat.lt_of_le_of_lt (run_fork_le b) beforeGloas
         have k := run_persistence i a
         have d := penalty_due_bounds (E := epoch windowEnd) genesis
           ((before.append attack).append a) ⟨Nat.le_trans hElectraEnd k.1, pz⟩ d
@@ -858,11 +889,12 @@ theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
   have hCarry := (DirectSafety.queueCarry_le_of_run before genesis .nil electra
     (Nat.lt_of_le_of_lt (run_fork_le attack) hEndLt) electra 0 (fun _ h => by cases h)).1
   change _ ≤ 256000000000 at hCarry
+  -- Exits start 5 epochs after the window starts, and the carried churn adds one epoch.
   have hBudgetStart :
       churnBudget (epoch windowEnd + 12031) windowStart.2 ≤
         256 * 10 ^ 9 * (epoch windowEnd + 12028 - epoch windowStart) := by
     simp only [churnBudget, electra, ↓reduceDIte,
-      show epochNat windowStart.2 = epoch windowStart from rfl]
+      show currentEpochNat windowStart.2 = epoch windowStart from rfl]
     split <;> omega
   have hSplit : free + _ = _ := Finset.sum_filter_add_sum_filter_not ..
   rw [potential, potential,

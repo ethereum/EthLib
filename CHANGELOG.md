@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, newly slashed stake beyond exit churn escapes the correlation penalty on Electra and Fulu runs ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
-  `slashedStake_escape_correlationPenalty_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds total newly slashed stake by 256 ETH per epoch during the slashing window plus 12,028 epochs afterward, plus the stake that never pays a correlation penalty.
+- In Lean, newly slashed stake beyond the exit churn escapes the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
+  `slashedStake_escape_correlationPenalty_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake by 256 ETH per epoch for the slashing window plus 12,028 epochs, plus the stake that pays no correlation penalty along the run.
   It assumes each validator in the set had no prior exit epoch and no validator is newly slashed after the window.
   No existing statement changes.
 - In Lean, the final writes of a failed EIP-7702 set-code transaction before Glamsterdam give its authorization refund, with no assumption on the code of the authorities ([#7572](https://github.com/ethereum/EthLib/pull/7572)).
