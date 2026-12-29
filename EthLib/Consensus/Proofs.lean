@@ -361,6 +361,7 @@ public import EthLib.Consensus.Proofs.Transition.BlockLedger
 public import EthLib.Consensus.Proofs.Transition.BlockRewards
 public import EthLib.Consensus.Proofs.Transition.BranchKeys
 public import EthLib.Consensus.Proofs.Transition.BranchLedger
+public import EthLib.Consensus.Proofs.Transition.BuilderBacklog
 public import EthLib.Consensus.Proofs.Transition.BuilderDebt
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtBid
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtBlock
