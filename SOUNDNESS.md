@@ -8806,6 +8806,12 @@ For two reachable stores, `Store.findBlockCollision_valid` shows that those two 
 So the alternative is a collision of the hash tree root of blocks.
 No theorem yet shows that the store of an honest node holds those blocks.
 
+`Execution.checkpoints_agree_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) gives two honest nodes equal justified and finalized checkpoints, epoch and root.
+Both nodes are up to date and in one epoch, and read at least one network delay after `GST` and after an event since which neither added a block.
+Otherwise it returns `HonestCollision`, `CrossStoreJustifiedEvidence` or `CrossStoreDirectSafetyEvidence`.
+It assumes `BlocksAdmitted`, and it takes no bound on Byzantine stake.
+Its other premises are those of `Execution.crossStoreFinality_or_evidence` and `Execution.selectedCheckpointsAgree_or_evidence`, among them the horizon, the stake floors and `HeldStatesBeforeUpgrade`.
+
 ### Balance-weighted draws
 
 `Consensus/Proofs/Accessors/DrawProbability.lean` samples one digest uniformly from the 32-byte values.

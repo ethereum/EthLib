@@ -743,7 +743,7 @@ private theorem Execution.heldFinalized_read {anchor : Store preset fork}
     | @block signed _ added =>
       have original := added
       rcases Store.onBlock_pulledUp added with same | ⟨blockRoot, inserted, pulled, base, now,
-          hashed, fresh, blocks, states, run, -, -, baseFinalized, -, moved⟩
+          hashed, fresh, blocks, states, run, -, -, baseFinalized, -, -, moved⟩
       · exact absurd (same ▸ held) old
       have heldAt := held
       rw [states, Std.TreeMap.getElem?_insert] at heldAt

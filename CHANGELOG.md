@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two up-to-date honest nodes in one epoch, quiet for one network delay past `GST`, hold equal justified and finalized checkpoints, or evidence holds ([#7632](https://github.com/ethereum/EthLib/pull/7632)).
+  Quiet means that neither node added a block since the event that the delay counts from; the evidence is a collision, or direct-safety evidence (a stake inequality or a hash collision) on runs from the anchor.
+  `Execution.checkpoints_agree_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) assumes `BlocksAdmitted` and takes the premises of `Execution.crossStoreFinality_or_evidence` and `Execution.selectedCheckpointsAgree_or_evidence`.
+  `Execution.held_epoch_le_finalized_of_late` (new) and `Execution.held_epoch_le_justified_of_late` (now public, both in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalReads.lean`) bound such a sender's checkpoint epoch by the later receiver's justified or finalized epoch.
+  `Store.ForwardReachable.finalized_origins_epoch` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) traces the finalized checkpoint to the anchor, a held state or the pull-up of a block of an earlier epoch.
+
 - In Lean, searches over one random oracle fail with chance at most the sum of their bounds, plus a collision term when each seed is the answer for its slot ([#7630](https://github.com/ethereum/EthLib/pull/7630)).
   `prEvent_querySearch_run_fails_le` (new, `Consensus/Proofs/Accessors/SearchRunRandomOracle.lean`) sums the bounds of searches with distinct seeds given before the run.
   `prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` (new, same file) add `(m * |F| + C(m, 2)) / 2^256` to the sum of the bounds of `m` searches whose seed hashes the epoch seed and the slot.
@@ -8862,6 +8868,13 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, when the store adds a block, the store before the pull-up keeps its unrealized finalized checkpoint, and a held block reaches a later receiver under partial synchrony ([#7632](https://github.com/ethereum/EthLib/pull/7632)).
+  `Store.onBlock_pulledUp` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) states it after the unrealized justified checkpoint, so its patterns take one more component.
+  `Store.onTick_realizes` (same file, now public) also states that the finalized checkpoint stays, or takes the unrealized one across an epoch.
+  `Execution.carrier_delivered` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalReads.lean`) takes partial synchrony, and reads the sender at an event `n` whose blocks are those of the event `m` that the delay counts from.
+  A synchronous caller passes `rfl` for those blocks and its delay bound through `simpa`.
+  `Store.onTick_justifiedCheckpoint_of_unrealized` is removed; its conclusion is part of `Store.onTick_realizes`.
 
 - In Lean, the signing key of a validated endpoint matches the leaf that a listener authenticates, as well as the leaf that a dialer authenticates ([#7615](https://github.com/ethereum/EthLib/pull/7615)).
   `authenticated_publicKeyMatches` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) takes an optional expected peer ID, and its peer's configuration is named `peerConfig`.
