@@ -257,19 +257,17 @@ theorem _root_.EthLib.Consensus.Store.ReachableWithSourcesAndRemovals.sampled_of
     (of_decide_eq_true held)
   exact ⟨block, found, slot, sources, allow, sidecars, returned, sampled, all _ sampled⟩
 
-/-- The chain of a fork choice node gives a list of blocks to serve columns from.
+/-- The chain after removals gives a list of blocks to serve columns from.
 
 The list has the blocks of the chain above the anchor block that have blobs.
 
 From Gloas it leaves out a block whose payload the chain skipped, which a caller may still list. -/
-theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_columnBlocks
+theorem _root_.EthLib.Consensus.Store.ReachableWithInvalidPayloads.getAncestorRoots_columnBlocks
     {node : ForkChoiceNode} {anchorRoot : Root} {head : BeaconBlock preset fork}
     -- The anchor block slot does not exceed the anchor state slot.
-    --
-    -- The theorems on the chain of a store need this premise, and this theorem passes it on.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The store is reachable from the anchor state and anchor block.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The anchor block hashes to `anchorRoot`.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
     -- The store knows the block of the node.
@@ -337,5 +335,47 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_columnBlocks
     · subst itself
       exact full gloas rfl
     · exact reachable.isPayloadVerified_of_isAncestor_full gloas anchorSlot (onChain gloas) itself
+
+/-- The chain of a fork choice node gives a list of blocks to serve columns from.
+
+The list has the blocks of the chain above the anchor block that have blobs.
+
+From Gloas it leaves out a block whose payload the chain skipped, which a caller may still list. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_columnBlocks
+    {node : ForkChoiceNode} {anchorRoot : Root} {head : BeaconBlock preset fork}
+    -- The anchor block slot does not exceed the anchor state slot.
+    --
+    -- The theorems on the chain of a store need this premise, and this theorem passes it on.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is reachable from the anchor state and anchor block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block hashes to `anchorRoot`.
+    (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
+    -- The store knows the block of the node.
+    (found : store.blocks[node.root]? = some head)
+    -- From Gloas, when the node is full, the store has verified the payload of its block.
+    (full : ∀ gloas : .glamsterdam ≤ fork, node.payloadStatus = .full →
+      store.isPayloadVerified gloas node.root = true) :
+    -- The walk from the node back to the anchor block lists the roots `above`, oldest first.
+    ∃ (above : List Root) (blocks : List (Slot × Root)),
+      store.getAncestorRoots node.root anchorRoot = .ok above ∧
+      -- The slots increase along the list `blocks`.
+      blocks.Pairwise (fun a b => a.1 < b.1) ∧
+      -- The list has a slot and a root exactly when the walk passes the root and two facts hold.
+      (∀ slot root, (slot, root) ∈ blocks ↔ root ∈ above ∧
+        -- The block at that root has the slot, and it has at least one blob.
+        (∃ block, store.blocks[root]? = some block ∧ block.slot = slot ∧
+          BeaconApi.blockCommitments block ≠ []) ∧
+        -- From Gloas, the payload of that block is part of the chain of the node.
+        ∀ _ : .glamsterdam ≤ fork,
+          store.isAncestor node { root, payloadStatus := .full } = .ok true) ∧
+      -- The store knows each listed block at its slot, and the block is not the anchor block.
+      ∀ entry ∈ blocks, ∃ block, store.blocks[entry.2]? = some block ∧ block.slot = entry.1 ∧
+        block ≠ anchorBlock ∧
+          -- The block has at least one blob, and from Gloas the store has verified its payload.
+          BeaconApi.blockCommitments block ≠ [] ∧
+            ∀ gloas : .glamsterdam ≤ fork, store.isPayloadVerified gloas entry.2 = true :=
+  reachable.reachableWithInvalidPayloads.getAncestorRoots_columnBlocks
+    anchorSlot anchorRooted found full
 
 end EthLib.Consensus.Proofs.ReqResp.ColumnServing

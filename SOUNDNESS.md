@@ -6515,14 +6515,26 @@ EthLib does not model the storage of a node, so no theorem says that the node ke
 The [Fulu networking text](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/fulu/p2p-interface.md#datacolumnsidecarsbyrange-v1) asks this of a client for a range of recent epochs.
 It says that "Clients MUST keep a record of data column sidecars seen on the epoch range `data_column_serve_range`".
 
-`Store.Reachable.getAncestorRoots_columnBlocks` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) gives such a list for the chain of any fork choice node, such as the head.
+`Store.ReachableWithInvalidPayloads.getAncestorRoots_columnBlocks` (`Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) builds the list from the final store, even after invalid payload removals.
+The caller gives the root of the anchor block and a fork choice node whose block the store knows.
+The anchor block must be at or before the slot of the anchor state.
+If any block survives, the anchor block survives too (`Store.ReachableWithInvalidPayloads.anchor_of_known`, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
+`Store.ReachableWithInvalidPayloads.getAncestorRoots_chain` (`Consensus/Proofs/ReqResp/ServingReachable.lean`) gives the chain above the anchor, oldest first.
+
 At Fulu the list has exactly the blocks of that chain above the anchor block that have blobs, each at its slot.
 From Gloas it has exactly those of them whose payload is part of the chain.
 Whether a list has a block whose payload the chain skipped is the choice of the caller, and this list has none.
 `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` covers such a block too, once the store has verified its payload.
-From Gloas, when the fork choice node has a full payload, the theorem needs that payload verified, as a full head has (`isPayloadVerified_of_getHead`, `Consensus/Proofs/ForkChoice/Head.lean`).
-The theorem on the list needs an anchor block that is not after the anchor state.
-The theorem on the chain needs this too (`Store.Reachable.getAncestorRoots_chain`, `Consensus/Proofs/ReqResp/ServingReachable.lean`).
+
+From Gloas, if the starting node is full, the caller must show that the store has verified its payload.
+A full head meets this premise (`isPayloadVerified_of_getHead`, `Consensus/Proofs/ForkChoice/Head.lean`).
+For each full ancestor below it the proof derives verification (`Store.ReachableWithInvalidPayloads.isPayloadVerified_of_isAncestor_full`, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`).
+A child that builds on its parent's payload can only enter the store after the store has verified that payload.
+Removing that payload would remove the child too (`parentVerified_of_onInvalidPayload`, `Consensus/Proofs/ForkChoice/Optimistic.lean`).
+So each surviving block other than the anchor still has an earlier parent, with its payload verified if the child built on it (`Store.ReachableWithInvalidPayloads.parent_of_ne_anchor`, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`).
+
+For a run with allowed sources, the list thus meets the block premises of `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange`.
+The caller still supplies the sampling premise for the requested columns that the node holds.
 The slots of the list of the chain increase, so `serveColumnsByRange_eq_sidecars_iff` (`Consensus/Proofs/ReqResp/ColumnServing.lean`) applies to it.
 By that theorem the answer has each requested column that the node holds, for each listed block of the range up to the limit.
 So an empty answer does not follow the rule when the range has a listed block and the node holds a requested column.
@@ -6532,7 +6544,6 @@ At Fulu no handler checks the columns of the anchor block.
 From Gloas the handler of envelopes checks them against the bid in the anchor state, and no premise ties that bid to the anchor block.
 No theorem covers the columns that a node backfills below the anchor block, or adds to older blocks when its custody count grows.
 A store holds the blocks of one fork, so no theorem covers a chain that crosses from Fulu into Gloas.
-`Store.Reachable.getAncestorRoots_columnBlocks` takes a run without removals, so no theorem gives the list of the chain of a store after a removal.
 No theorem says that the slot in a returned sidecar is that of the item.
 At Fulu the root of its header is that of the block, which fixes the slot up to a SHA-256 collision.
 From Gloas the data check reads neither the slot nor the root that a sidecar names.

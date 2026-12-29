@@ -236,19 +236,18 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
   obtain ⟨held, heldFound, -⟩ := read payload ((chainPayloads_sublist _ _).subset mem)
   exact ⟨held, heldFound, (reaches heldFound).mpr ⟨_, mem, rfl⟩⟩
 
-/-- From Gloas, a reachable store has verified the payload of each full ancestor below a node.
+/-- From Gloas the payloads of full ancestors below a node are verified, even after removals.
 
-The node itself is left out: a full node need not have a verified payload.
-
-The anchor block, or a block whose envelope has not arrived, has none. -/
-theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_full
+The starting node can be full even when the store has yet to verify its payload. -/
+theorem
+    _root_.EthLib.Consensus.Store.ReachableWithInvalidPayloads.isPayloadVerified_of_isAncestor_full
     {node : ForkChoiceNode} {root : Root}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- The anchor block slot does not exceed the anchor state slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The store is reachable from the anchor state and anchor block.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The full node of the block at `root` is an ancestor of the node.
     (ancestor : store.isAncestor node { root, payloadStatus := .full } = .ok true)
     -- That ancestor is not the node itself.
@@ -267,10 +266,33 @@ theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_
     refine ih reached fun same => ?_
     obtain ⟨rfl, full⟩ := ForkChoiceNode.mk.inj (same.trans reached.symm)
     -- The walk never steps down from the anchor block, since no known block is below it.
-    rcases reachable.anchor_or_parentVerified gloas _ _ found with rfl | ⟨held, heldFound, ok⟩
-    · exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
-    · rw [parentFound, Option.some.injEq] at heldFound
-      exact ok (heldFound ▸ full)
+    have other : block ≠ anchorBlock := fun same =>
+      absurd (reachable.anchor_of_known anchorSlot parentFound).1 (UInt64.not_le.mpr (same ▸ lower))
+    obtain ⟨held, heldFound, -, ok⟩ := reachable.parent_of_ne_anchor anchorSlot found other
+    rw [parentFound, Option.some.injEq] at heldFound
+    exact ok gloas (heldFound ▸ full)
+
+/-- From Gloas, a reachable store has verified the payload of each full ancestor below a node.
+
+The node itself is left out: a full node need not have a verified payload.
+
+The anchor block, or a block whose envelope has not arrived, has none. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_full
+    {node : ForkChoiceNode} {root : Root}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The anchor block slot does not exceed the anchor state slot.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is reachable from the anchor state and anchor block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The full node of the block at `root` is an ancestor of the node.
+    (ancestor : store.isAncestor node { root, payloadStatus := .full } = .ok true)
+    -- That ancestor is not the node itself.
+    (below : node ≠ { root, payloadStatus := .full }) :
+    -- The store has verified the payload of that block.
+    store.isPayloadVerified gloas root = true :=
+  reachable.reachableWithInvalidPayloads.isPayloadVerified_of_isAncestor_full
+    gloas anchorSlot ancestor below
 
 /-! ## The messages in a range answer -/
 

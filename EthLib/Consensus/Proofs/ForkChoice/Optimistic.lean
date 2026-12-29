@@ -973,6 +973,51 @@ theorem parent_of_onInvalidPayload {block : BeaconBlock preset fork}
     · exact parentFound
     · exact parent_of_removeBlocks members found parentFound lower
 
+/-- A surviving child of a full parent keeps the verification of the parent's payload. -/
+theorem parentVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
+    -- The latest valid hash, the resulting store and the bound on the fork.
+    {latestValidHash : Option Hash32} {after : Store preset fork} {gloas : .glamsterdam ≤ fork}
+    -- The removal takes the store to `after`.
+    (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
+    {root : Root} {child parent : BeaconBlock preset fork}
+    -- The child stays in the store.
+    (found : after.blocks[root]? = some child)
+    -- Before the removal the store knows the parent.
+    (parentFound : store.blocks[child.parentRoot]? = some parent)
+    -- The parent sits at an earlier slot.
+    (lower : parent.slot < child.slot)
+    -- The child builds on the parent's payload.
+    (full : parentPayloadStatus child parent = .full)
+    -- The store has verified that payload.
+    (verified : store.isPayloadVerified gloas child.parentRoot = true) :
+    -- The payload stays verified.
+    after.isPayloadVerified gloas child.parentRoot = true := by
+  have kept := parent_of_onInvalidPayload invalidated found parentFound lower
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨before, -⟩ | ⟨_, first, removed⟩
+  · exact verified
+  · exact absurd gloas (Nat.not_le_of_lt before)
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
+  · exact verified
+  -- The removal drops no block at the parent root.
+  change (store.removeBlocks roots).blocks[child.parentRoot]? = some parent at kept
+  rw [removeBlocks_blocks] at kept
+  have stays : child.parentRoot ∉ roots := fun mem => by simp [mem] at kept
+  -- If the parent's own payload were the first invalid one, the child would leave too.
+  have other : child.parentRoot ≠ first := by
+    rintro rfl
+    have known := blocks_of_removeBlocks (roots := roots) (store := store) found
+    have dropped : root ∈ roots := by
+      refine (members root).mpr ⟨by simp [Std.TreeMap.contains_eq_isSome_getElem?, known],
+        (isAncestor_full_iff gloas).mpr ⟨parent, parentFound, ?_⟩⟩
+      rw [getAncestor_parent_of_slot_lt known parentFound lower, full]
+    change (store.removeBlocks roots).blocks[root]? = some child at found
+    simp [removeBlocks_blocks, dropped] at found
+  simp only [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?] at verified ⊢
+  obtain ⟨_, present⟩ := Option.isSome_iff_exists.mp verified
+  rw [Std.TreeMap.getElem?_filter', removeBlocks_payloads, ite_eq_right (by simpa using stays),
+    present]
+  simp [other]
+
 /-- From Gloas, the removal on a payload keeps each known parent below its child. -/
 theorem ParentsBelow.removeFullDescendants {gloas : .glamsterdam ≤ fork} {first : Root}
     {after : Store preset fork} (below : store.ParentsBelow)
