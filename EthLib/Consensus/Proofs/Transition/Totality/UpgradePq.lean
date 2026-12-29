@@ -148,7 +148,7 @@ That window holds the aggregation committees of the current epoch and of the see
 
 They are drawn on the new state, whose validators have their PQ keys and the exits of the upgrade.
 
-When every active validator over the lookahead sits at the cap, those draws end unconditionally. -/
+No fact at the cap makes them end, so a run assumes that they do. -/
 def PqWindowDrawsEnd (config : Config) (pre : BeaconState preset .hegota) : Prop :=
   -- The new state is the one that the other parts of the upgrade give.
   ∀ validators payments withdrawals ptcWindow,
@@ -177,81 +177,6 @@ theorem computeValidators_effective_le {pre : BeaconState preset .hegota}
   obtain ⟨position, inside, rfl⟩ := Array.getElem_of_mem member
   rw [(migrated position (same ▸ inside)).kept.2.1]
   exact capped _ (Array.getElem_mem _)
-
-/-- The first PQ window draws end when every active validator over the lookahead sits at the cap. -/
-theorem PqWindowDrawsEnd.of_all_atCap {pre : BeaconState preset .hegota}
-    -- The products of the draw fit in 64 bits and the shuffle has at most 256 rounds.
-    (fits : DrawFits preset .pq)
-    -- An epoch has at least one slot.
-    (perEpochPos : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- Every active validator in each lookahead epoch sits at the PQ draw cap.
-    (allAtCap : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
-      ∀ validator ∈ pre.validators.data,
-        isActiveValidator validator (getCurrentEpoch pre + offset.toUInt64) →
-          validator.effectiveBalance.toNat = drawCap preset .pq) :
-    -- The draws of the first PQ window end.
-    PqWindowDrawsEnd config pre := by
-  intro validators payments withdrawals ptcWindow validatorsOk _ _ _ offset within _ few
-  obtain ⟨same, -, migrated⟩ := computeValidators_ok validatorsOk
-  have postCap : ∀ v' ∈ validators,
-      isActiveValidator v' (getCurrentEpoch pre + offset.toUInt64) →
-        v'.effectiveBalance.toNat = drawCap preset .pq := by
-    intro v' v'Mem v'Act
-    obtain ⟨pos, inside, rfl⟩ := Array.getElem_of_mem v'Mem
-    have preInside : pos < pre.validators.data.size := same ▸ inside
-    have mig := migrated pos preInside
-    have preMem : pre.validators.data[pos] ∈ pre.validators.data := Array.getElem_mem preInside
-    unfold PqMigrated at mig
-    cases h : (validatorPqData pre)[pos.toUInt64]? with
-    | some pqData =>
-      rw [h] at mig
-      have eqAct :
-          validators[pos].activationEpoch = pre.validators.data[pos].activationEpoch := by
-        rw [mig]
-      have eqExit : validators[pos].exitEpoch = pre.validators.data[pos].exitEpoch := by
-        rw [mig]
-      have eqBal :
-          validators[pos].effectiveBalance = pre.validators.data[pos].effectiveBalance := by
-        rw [mig]
-      rw [eqBal]
-      exact allAtCap offset within _ preMem (by
-        unfold isActiveValidator at v'Act ⊢
-        rw [← eqAct, ← eqExit]
-        exact v'Act)
-    | none =>
-      rw [h] at mig
-      have eqAct :
-          validators[pos].activationEpoch = pre.validators.data[pos].activationEpoch := by
-        rw [mig.2]
-      have eqExit : validators[pos].exitEpoch =
-          min pre.validators.data[pos].exitEpoch (getCurrentEpoch pre) := by
-        rw [mig.2]
-      have eqBal :
-          validators[pos].effectiveBalance = pre.validators.data[pos].effectiveBalance := by
-        rw [mig.2]
-      rw [eqBal]
-      have preAct : isActiveValidator pre.validators.data[pos]
-          (getCurrentEpoch pre + offset.toUInt64) := by
-        unfold isActiveValidator at v'Act ⊢
-        rw [eqAct, eqExit] at v'Act
-        rw [Bool.and_eq_true] at v'Act ⊢
-        obtain ⟨h1, h2⟩ := v'Act
-        have leExit : (min pre.validators.data[pos].exitEpoch (getCurrentEpoch pre)).toNat ≤
-            pre.validators.data[pos].exitEpoch.toNat := by
-          simp only [min]
-          split
-          · exact Nat.le_refl _
-          · rename_i hle
-            rw [UInt64.le_iff_toNat_le] at hle
-            omega
-        rw [decide_eq_true_iff, UInt64.lt_iff_toNat_lt] at h2
-        exact ⟨h1, decide_eq_true_iff.mpr
-          (UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_lt_of_le h2 leExit))⟩
-      exact allAtCap offset within _ preMem preAct
-  exact AggregationDrawsEnd.of_all_atCap fits perEpochPos
-    (by simp only [upgradePqFields, Serialization.Ssz.RootedForkList.ofData]; exact postCap)
-    (by simp only [upgradePqFields, Serialization.Ssz.RootedForkList.ofData]; exact few)
-
 
 /-- The draws of the first window end on the new state under a cap on the old one.
 

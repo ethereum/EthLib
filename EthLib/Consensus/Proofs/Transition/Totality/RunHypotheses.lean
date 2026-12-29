@@ -40,7 +40,7 @@ Take a run with the BLS checks from a Phase 0 genesis of deposits.
 
 A theorem gives the key premise of the draws at each state that it reaches.
 
-It holds once the roots of the slot are cached, without the fork and period conditions.
+Before PQ, it holds once the roots of the slot are cached, without the Altair and period conditions.
 
 Before Altair, the inactivity penalty grows with the epochs since the last finality.
 
@@ -65,7 +65,7 @@ Each draw reads the state that the stages before it reach.
 
 From PQ the draws of the aggregation committees are assumed to end, in the form the epoch reads.
 
-When every active validator sits at the cap, those draws end unconditionally. -/
+No fact at the cap makes them end. -/
 structure EpochDraws (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) : Prop where
   /-- From Altair before PQ, at a sync committee period, every read key is valid. -/
@@ -75,7 +75,7 @@ structure EpochDraws (config : Config) (checks : SignatureChecks)
     ∀ ready, run (action config checks) readyStages state = .ok ready →
       ∀ validator ∈ ready.validators.data,
         ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point
-  /-- From Altair before PQ, at a sync committee period, a capped validator is active. -/
+  /-- From Altair before PQ, at a sync committee period, a capped validator is active next epoch. -/
   sync : .altair ≤ fork → fork < .pq →
     (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
     -- The state that the draw reads must hold that validator.
@@ -150,6 +150,8 @@ def UpgradeDraws (config : Config) (forked : ForkedBeaconState preset) : Prop :=
         ∃ index ∈ members, ∃ validator, getValidator pre index = .ok validator ∧
           validator.effectiveBalance.toNat = drawCap preset .fusaka
   -- The upgrade to PQ draws the aggregation committees of those epochs, on the new state.
+  --
+  -- No fact at the cap makes them end, so their end is assumed.
   | ⟨.hegota, pre⟩ => PqWindowDrawsEnd config pre
   | _ => True
 
@@ -190,7 +192,7 @@ Each draw reads the state that the stages before it reach.
 
 Each draw must end under the bounds that the run proves on the state it reads.
 
-From Altair, at a sync committee period, every key of the state it reads must also be valid. -/
+From Altair before PQ, at a sync committee period, every key of the state it reads must be valid. -/
 structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) : Prop where
   /-- From Altair before PQ, at a sync committee period, every read key is valid. -/
