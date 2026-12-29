@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, passing trie proofs at one index tie a transaction hash to its position and decoded receipt ([#7553](https://github.com/ethereum/EthLib/pull/7553)).
   `receiptProof_of_transactionHash` (new, `Execution/Proofs/Blocks/ReceiptProof.lean`) proves this for any body that runs and passes the checks of its header.
-  Either the index holds that transaction and the receipt proof decodes to its receipt, or a search returns a Keccak-256 collision.
+  Either the index holds a transaction with that hash and the receipt proof decodes to its receipt, or a search returns a Keccak-256 collision.
   It rests on `verifyProof_indexedRoot` (new, `Execution/Proofs/Blocks/Roots.lean`): a passing proof of the key `RLP(i)` against the root of a list gives item `i`, or a collision.
   `applyTransactions_getElem?_receipts` and `transactionsRoot_of_runBody` (new, `Execution/Proofs/Blocks/Transition.lean`) give the typed receipt at each index and the transactions root of a checked body.
   No existing statement changes.

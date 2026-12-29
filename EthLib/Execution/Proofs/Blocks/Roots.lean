@@ -279,7 +279,7 @@ theorem indexedRoot_binding {values₁ values₂ : List ByteArray} {root' : Hash
 
 /-! ## A proof of one index -/
 
-/-- A proof of key `RLP(i)` that passes against the root of a list gives item `i`, or collides. -/
+/-- A passing proof of key `RLP(i)` against the root of a list gives item `i`, or a collision. -/
 theorem verifyProof_indexedRoot {values : List ByteArray} {root' : Hash32}
     -- The list has the root `root'`.
     (rooted : indexedRoot values = .ok root')
@@ -305,7 +305,7 @@ theorem verifyProof_indexedRoot {values : List ByteArray} {root' : Hash32}
     ⟨-, right⟩ | ⟨pair, found, collides⟩ | ⟨pair, found, -⟩
   · exact .inl (right.trans (valueAt_of_indexedEntries keccak256 keyed named))
   · exact .inr ⟨entries, honest, pair, keyed, own, found, collides⟩
-  -- A plain trie has no two keys with one path, so the path search returns nothing.
+  -- The path search runs only on a secured trie, so here it returns nothing.
   · simp [findPathCollision] at found
 
 /-! ## The roots of typed lists -/

@@ -9,7 +9,14 @@ import EthLib.Execution.Proofs.Blocks.BodyGas
 
 Passing trie proofs at one index tie a transaction hash to its position and decoded receipt.
 
-The only alternative is a named Keccak-256 collision in one of the two proof searches.
+Otherwise one of the two proof searches returns a Keccak-256 collision.
+
+Equations (36) to (38) of the [Yellow Paper][yp], Shanghai version, key both tries by `RLP(i)`.
+
+[EIP-2718][eip-2718] makes the value of a typed transaction or receipt its typed bytes.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
 -/
 
 @[expose] public section
@@ -22,7 +29,7 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Trie EthLib.Serialization.Rlp
 open EthLib.Execution.Transactions
 
-/-- Passing trie proofs at an index give the transaction there its hash and decoded receipt. -/
+/-- Passing proofs at one index give its transaction, hash and receipt, or a hash collision. -/
 theorem receiptProof_of_transactionHash {fork : Fork}
     {chain : BlockChain} {block : Block fork Transaction} {result : BodyResult fork}
     -- The body of the block runs to `result`.
@@ -34,7 +41,7 @@ theorem receiptProof_of_transactionHash {fork : Fork}
     (named : Codec.encode i = .ok key)
     {hash : Hash32} {txProof receiptProof : List ByteArray}
     {txBytes : ByteArray} {receiptAnswer : Option ByteArray}
-    -- The transaction proof passes against the transactions root, and shows `txBytes`.
+    -- The transaction proof passes against the transactions root of the header, showing `txBytes`.
     (txPasses : verifyProof keccak256 block.header.transactionsRoot false key txProof =
       .ok (some txBytes))
     -- The shown bytes hash to `hash`.
@@ -42,30 +49,40 @@ theorem receiptProof_of_transactionHash {fork : Fork}
     -- The receipt proof passes against the receipts root of the header.
     (receiptPasses : verifyProof keccak256 block.header.receiptRoot false key receiptProof =
       .ok receiptAnswer) :
-    -- Either the index holds a transaction, encoded as the shown bytes, with the hash `hash`,
+    -- Either the index holds a transaction `tx`,
     (∃ tx receipt receiptBytes,
       block.transactions[i]? = some tx ∧
+      -- it encodes to the shown bytes,
       encodeTransaction tx = .ok txBytes ∧
+      -- its hash is `hash`,
       transactionHash tx = .ok hash ∧
-      -- and the receipt proof shows bytes that decode to the receipt of the body at the index,
+      -- the body records the receipt `receipt` at the index, typed by `tx`,
       result.output.receipts[i]? = some (tx.type, receipt) ∧
+      -- the receipt proof shows bytes,
       receiptAnswer = some receiptBytes ∧
+      -- and those bytes decode to that receipt;
       decodeReceipt fork receiptBytes = .ok (tx.type, receipt)) ∨
-    -- or the transaction proof search finds a Keccak-256 collision,
+    -- or the transactions encode to `values`, with trie entries `entries`,
     (∃ values entries honest pair,
       block.transactions.mapM encodeTransaction = .ok values ∧
       indexedEntries values = .ok entries ∧
+      -- the plain trie of those entries has its own proof `honest` of the key,
       getProof keccak256 { secured := false, data := entries } key = .ok honest ∧
+      -- the search finds a pair between the transaction proof, as read, and that proof,
       findProofCollision keccak256
         (readNodes keccak256 block.header.transactionsRoot txProof) honest = some pair ∧
+      -- and that pair is a collision of Keccak-256;
       IsCollision keccak256 pair) ∨
-    -- or the receipt proof search finds a Keccak-256 collision.
+    -- or the receipts encode to `values`, with trie entries `entries`,
     ∃ values entries honest pair,
       result.output.receipts.mapM (fun entry => encodeReceipt entry.1 entry.2) = .ok values ∧
       indexedEntries values = .ok entries ∧
+      -- the plain trie of those entries has its own proof `honest` of the key,
       getProof keccak256 { secured := false, data := entries } key = .ok honest ∧
+      -- the search finds a pair between the receipt proof, as read, and that proof,
       findProofCollision keccak256
         (readNodes keccak256 block.header.receiptRoot receiptProof) honest = some pair ∧
+      -- and that pair is a collision of Keccak-256.
       IsCollision keccak256 pair := by
   obtain ⟨txValues, txCoded, txIndexed⟩ :=
     transactionsRoot_eq_ok_iff.mp (transactionsRoot_of_runBody body checks)
