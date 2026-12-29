@@ -16,7 +16,7 @@ Not yet released.
   `CoversPool.join_of_mem` (new, `Consensus/Proofs/VotePacking.lean`) shows that every entry in a minimum cover joins its whole group, and `receivedAttestations_eq_self` (new, same file) keeps a delivered list whole.
   `foldlM_processAttestation_of_accepted_from` and `DiffersByAttestationWrites` (`Consensus/Proofs/HonestAttestationList.lean`) are now public, and the list induction also hands each step its successful prefix.
   No existing public statement changes.
-  Each input voter whose target root matches the state keeps the target flag through the last entry.
+
 - In Lean, from Capella through Fulu, the state checks give no error to the forkchoice update that a proposer prepares from its own store ([#7576](https://github.com/ethereum/EthLib/pull/7576)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayload` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) assumes that the safe and the finalized block are the head block or ancestors of it, other than the anchor block.
   `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (new, same file) derives the ancestry of the finalized block for the head that the fork choice selects, when some leaf is viable.
