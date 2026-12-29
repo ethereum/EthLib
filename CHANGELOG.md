@@ -76,7 +76,8 @@ Not yet released.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
 
-- In Lean, from Pectra through BPO5, callers can calculate the exact EIP-7702 credit to the refund counter, before the EIP-3529 cap, from the state after buying gas and the original authorization list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
+- In Lean, from Pectra through BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
+  The EIP-3529 cap applies to the counter later.
   `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
   `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
   They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
