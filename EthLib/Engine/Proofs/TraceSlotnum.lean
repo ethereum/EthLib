@@ -6,9 +6,9 @@ public import EthLib.Execution.Proofs.Rpc.TraceSlotnum
 /-!
 # Proofs: SLOTNUM in the trace of a verified Gloas envelope
 
-Verification checks the slot of the payload against the beacon state.
+The check of an envelope compares the slot of its payload with the slot of the beacon state.
 
-[EIP-7843] carries it through the block header to the opcode.
+[EIP-7843] passes that slot through the engine API and the block header to the opcode.
 
 [EIP-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#specification
 -/
@@ -35,8 +35,9 @@ theorem VerifiedParent.traceBlock_slotnum
     -- The conversion uses the verified payload.
     (built : payloadBlock parent.chain.config parent.signed.message.payload root lists =
       some ⟨.glamsterdam, block⟩)
-    -- The trace of that block succeeds on some chain.
+    -- Take any chain and the transaction traces.
     {chain : BlockChain} {traces : List TransactionTrace}
+    -- The trace of that block succeeds on that chain.
     (traced : traceBlock options chain block = .ok traces)
     -- Take any transaction in that trace.
     (i : Nat) (hi : i < traces.length) :

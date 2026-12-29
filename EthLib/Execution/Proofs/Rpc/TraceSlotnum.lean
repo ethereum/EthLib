@@ -22,7 +22,7 @@ open EthLib.Execution.Blocks
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions
 
-/-- A completed SLOTNUM costs 2, and the very next entry is at its depth with the slot pushed. -/
+/-- A completed SLOTNUM costs 2, and the very next entry has the same depth and the slot on top. -/
 @[expose] public def SlotnumPushesSlot (slot : U256) (logs : Array StructLog) : Prop :=
   ∀ i entry, logs[i]? = some entry → entry.op = "SLOTNUM" → entry.error = none →
     entry.gasCost = 2 ∧ ∃ stack next,
@@ -34,7 +34,7 @@ private abbrev GlamsterdamFrame := Evm .glamsterdam StateGasMeter
 private def slotWord (env : BlockEnvironment .glamsterdam) : U256 :=
   BitVec.ofNat 256 (env.slotNumber (by decide)).toNat
 
--- A PUSH, DUP, SWAP or LOG with a numerical suffix cannot have this name.
+-- Only SLOTNUM has this name: a PUSH, DUP, SWAP or LOG differs in its first two letters.
 private theorem op_of_slotnum {byte : UInt8} {op : Option Op}
     (h : mnemonicOf .glamsterdam byte op = "SLOTNUM") : op = some .slotnum := by
   have initial := congrArg (fun s => s.toList.take 2) h
@@ -52,11 +52,11 @@ private theorem slotnum_next
     {evm : GlamsterdamFrame} {result} (running : evm.running = true)
     -- This is the actual result of the step.
     (stepped : step .glamsterdam evm = result)
-    -- The logger identifies SLOTNUM and the step has no error.
+    -- The opcode at the program counter is SLOTNUM and the step has no error.
     (op : stepOp evm = some .slotnum) (ok : stepError result = none) :
     -- The step costs two units of execution gas.
     stepCost evm result = 2 ∧
-      -- The same frame keeps running with code.
+      -- The same frame keeps running with code, at the same depth.
       ∃ after : GlamsterdamFrame, result = .ok (.next after) ∧ after.running = true ∧
         after.code.size ≠ 0 ∧ after.message.depth = evm.message.depth ∧
         -- The slot is on top of the old stack.
@@ -127,7 +127,7 @@ private theorem Tracks.push
     {e : StructLog} (depth : e.depth = evm.message.depth + 1)
     -- It records the same stack in reverse order.
     (stack : e.stack = some evm.stack.val.reverse)
-    -- The condition on the next observation.
+    -- This condition must hold at the next observation.
     {p : Nat → List U256 → Prop}
     -- A completed SLOTNUM costs 2 and leaves the expected stack for the next step.
     (last : e.op = "SLOTNUM" → e.error = none →
@@ -308,7 +308,8 @@ private theorem process_done
           obtain rfl := stateT_pure_state hj
           exact fresh
         · simp only [hd] at hj
-          obtain rfl := processMessageWith_match_state (fun _ _ => ⟨_, rfl⟩) (fun _ => ⟨_, rfl⟩) hj
+          obtain rfl := processMessageWith_match_state (fun _ _ => ⟨_, rfl⟩)
+            (fun _ => ⟨_, rfl⟩) hj
           exact fresh
       | none =>
         simp only [hp] at hj
@@ -366,7 +367,7 @@ private theorem traceRun_done
   · exact keeps.1 _ _ _ _ _ _ _ h before
   · exact keeps.2 _ _ _ _ _ _ _ h before
 
-/-- In an unlimited block trace with stacks, each completed SLOTNUM pushes the header slot. -/
+/-- In a block trace with no step limit that records stacks, SLOTNUM pushes the header slot. -/
 public theorem traceBlock_slotnum
     -- The block and its transaction traces.
     {chain : BlockChain} {block : Block .glamsterdam Transaction} {traces : List TransactionTrace}

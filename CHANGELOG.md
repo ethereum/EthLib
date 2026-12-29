@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, each completed SLOTNUM in an unlimited Amsterdam block trace with stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
-  The next entry has the same depth and the previous stack with the block slot appended, even in a nested call.
+- In Lean, each completed SLOTNUM in a Glamsterdam block trace with no step limit that records stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
+  The very next entry has the same depth and the previous stack with the header slot appended, even in a nested call or creation.
   `SlotnumPushesSlot` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
   `traceBlock_slotnum` (new, same file) proves it for the header slot.
   For a Gloas envelope verified with the concrete engine, `VerifiedParent.traceBlock_slotnum` (new, `Engine/Proofs/TraceSlotnum.lean`) identifies that slot with the beacon state slot.

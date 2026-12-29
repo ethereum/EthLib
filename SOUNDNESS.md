@@ -12808,13 +12808,14 @@ The source leaves these points open, and EthLib picks:
 - A named tracer other than `callTracer` fails as an invalid parameter, since the source puts its output out of its scope; `timeout` and `debug` change no answer, nor does `tracerConfig` of the opcode logger.
 - The traced block replays the start of the body, then each transaction twice, once traced and once plain.
 
-In a successful Amsterdam block trace with `limit = 0` and `disableStack = false`, each SLOTNUM entry without an error costs 2 execution gas.
+In a successful Glamsterdam block trace with `limit = 0` and `disableStack = false`, each SLOTNUM entry without an error costs 2 execution gas, the price that [EIP-7843](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#gas-cost) sets.
 The very next entry exists at the same depth, even in a nested call or creation.
 Its stack is the previous stack with the header slot appended, since the logger records the stack before each step, bottom first (`traceBlock_slotnum`, `Execution/Proofs/Rpc/TraceSlotnum.lean`).
 This includes the implicit STOP after a final SLOTNUM.
 A failed SLOTNUM can end its frame, and a step limit can omit the next entry.
 
-For a signed Gloas envelope verified against a beacon state with the concrete execution engine, the word is the slot of that state.
+Take a signed Gloas envelope verified against a beacon state with the concrete execution engine.
+Then the word that SLOTNUM pushes is the slot of that state.
 `VerifiedParent.traceBlock_slotnum` (`Engine/Proofs/TraceSlotnum.lean`) gives this result for any successful trace of the block converted from that payload.
 It assumes the supplied signature checks and says nothing about the slot of a simulated block.
 
