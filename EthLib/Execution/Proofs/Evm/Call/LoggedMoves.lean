@@ -2,17 +2,18 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.LogsPaidSteps
 public import EthLib.Execution.Proofs.Evm.Call.NoAccount
-public import EthLib.Execution.Proofs.Evm.Call.TransferLog
+public import EthLib.Execution.Proofs.Evm.Call.Observe
 public import EthLib.Execution.Proofs.Evm.Call.Supply
+public import EthLib.Execution.Proofs.Evm.Call.TransferLog
 
 /-!
-# Proofs: the transfer logs of a message give the change of every balance
+# Proofs: the transfers of a message and their logs
 
 From Glamsterdam, a message or SELFDESTRUCT that moves a positive amount elsewhere logs it.
 
 [EIP-7708][e7708] specifies this log.
 
-So the logs that a call or a creation passes on say how the balance of every address changed.
+The logs that a call or creation passes on give its transfers in order and each balance change.
 
 That needs the system address to end with nonce 0 and no code.
 
@@ -352,6 +353,23 @@ private theorem callLogged_rollbackOnError (hfork : .glamsterdam ≤ fork) {mess
     rw [passed, ← empty]
     exact (movesLogged_entered hfork entered).trans (moved system)
 
+omit [GasMeter Meter] in
+/-- A successful code write preserves settled accounts because the new address has a nonce. -/
+private theorem settledLe_initCode {message : Message fork} {prepared state : TransactionState}
+    {substate : Substate} {meter : Meter} {evm : Evm fork Meter}
+    -- Preparation gave the new address a nonce.
+    (nonce : (prepared.getAccount message.currentTarget).nonce ≠ 0)
+    -- The init code lowered no nonce and kept the message.
+    (ran : CallSettled message prepared substate meter evm)
+    -- The new account takes the code.
+    (coded : evm.state.setCode fork evm.message.currentTarget evm.output = .ok state) :
+    -- Each settled address stays settled.
+    SettledLe fork evm.state state := by
+  refine settledLe_setCode (fun _ => ?_) coded
+  rw [ran.2]
+  exact UInt64.pos_iff_ne_zero.mp (UInt64.lt_of_lt_of_le
+    (UInt64.pos_iff_ne_zero.mpr nonce) (ran.1.1.2 message.currentTarget))
+
 /-- A creation gives what it must, once its init code does. -/
 private theorem createLogged_depositCode (hfork : .glamsterdam ≤ fork) {message : Message fork}
     {state prepared : TransactionState} {substate : Substate} {meter : Meter}
@@ -371,7 +389,7 @@ private theorem createLogged_depositCode (hfork : .glamsterdam ≤ fork) {messag
   have nonce := nonce_ne_zero_prepareCreation guard started dragon
   obtain ⟨settled, moved⟩ := ran fun _ => settled_of_getAccount (.inl nonce)
   refine ⟨createSettled_depositCode guard started settled deposited, fun empty system => ?_⟩
-  obtain ⟨⟨⟨-, nonces⟩, block⟩, target⟩ := settled
+  have block := settled.1.2
   rcases depositCode_cases_error deposited with ⟨back, failed⟩ | ⟨ended, ok, substate, kept⟩
   -- A creation that fails puts back the state and passes on no log.
   · simp only [passedLogs, Option.isSome_iff_ne_none.mpr failed, ↓reduceIte, back]
@@ -389,11 +407,8 @@ private theorem createLogged_depositCode (hfork : .glamsterdam ≤ fork) {messag
       rcases kept with same | coded
       · rw [same]
         exact ⟨.refl _, fun _ => rfl⟩
-      · refine ⟨settledLe_setCode (fun _ => ?_) coded,
+      · exact ⟨settledLe_initCode nonce settled coded,
           TransactionState.balanceOf_setCode coded⟩
-        rw [target]
-        exact UInt64.pos_iff_ne_zero.mp (UInt64.lt_of_lt_of_le
-          (UInt64.pos_iff_ne_zero.mpr nonce) (nonces message.currentTarget))
     rw [passed]
     exact (wiped.trans (moved empty fun held => system (settles _ held))).trans
       (.of_eq balances rfl)
@@ -477,5 +492,415 @@ theorem processCreateMessage_balanceOf_add_loggedFrom [LawfulGasMeter Meter]
       state.balanceOf address + loggedTo address (passedLogs ended.val).toList :=
   ((processMessage_logged hfork message.gas).2 message state substate meter held rfl ended h
     guard).2 empty system address
+
+/-! ## The moves of open frames -/
+
+/-- The value a call or creation transfers on entry, before any instruction runs. -/
+def messageMoves (message : Message fork) : List LoggedMove :=
+  -- DELEGATECALL can carry a positive value without transferring it.
+  if message.shouldTransferValue then
+    valueMove message.caller message.currentTarget message.value
+  else []
+
+/-- The first logs of a message with no prior logs record exactly its entry transfer. -/
+private theorem filterMap_loggedMove_entered (hfork : .glamsterdam ≤ fork)
+    {message : Message fork} {state entry : TransactionState} {substate initial : Substate}
+    (entered : Entered fork message state substate entry initial) (empty : substate.logs = #[]) :
+    initial.logs.toList.filterMap loggedMove? = messageMoves message := by
+  rcases entered with ⟨silent, -, rfl⟩ | ⟨transfer, -, rfl⟩
+  · by_cases moves : message.shouldTransferValue = true
+    · have zero : message.value = 0 := Classical.byContradiction fun h => silent ⟨moves, h⟩
+      simp [empty, messageMoves, moves, valueMove, zero]
+    · simp [empty, messageMoves, moves]
+  · change (pushTransferLog fork substate.logs _ _ _).toList.filterMap loggedMove? = _
+    rw [filterMap_loggedMove_pushTransferLog hfork, empty]
+    simp [messageMoves, transfer.1]
+
+/-- The moves of the current frame and the lists saved when each caller sent a message. -/
+structure MoveTrace where
+  /-- The entry transfer and subsequent moves in execution order. -/
+  moves : List LoggedMove
+  /-- The suspended callers, nearest first. -/
+  saved : List (List LoggedMove)
+
+/-- A SELFDESTRUCT that changes the sender's balance transfers its old balance to the beneficiary.
+
+A halt before the transfer leaves the balance unchanged.
+
+A transfer to self leaves the balance unchanged.
+
+[EIP-8246][burn] keeps this for a contract created in the same transaction.
+
+[burn]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
+-/
+def selfdestructMoves (evm after : Evm fork Meter) : List LoggedMove :=
+  let sender := evm.message.currentTarget
+  if RunsSelfdestruct evm ∧ after.state.balanceOf sender ≠ evm.state.balanceOf sender then
+    match evm.stack.val with
+    | word :: _ =>
+      valueMove sender (Base.toAddressMasked word) (evm.state.getAccount sender).balance
+    | [] => []
+  else []
+
+/-- Observe the value transfers of a run from Glamsterdam, without reading its logs. -/
+def MoveTrace.record (event : RunEvent fork Meter) (s : MoveTrace) : MoveTrace :=
+  match event with
+  -- Save the caller's moves before the child transfers its value.
+  | .step _ (.ok (.child _ message _)) =>
+    { moves := messageMoves message, saved := s.moves :: s.saved }
+  -- Only SELFDESTRUCT can transfer value without a child.
+  | .step evm (.ok (.next after)) =>
+    -- Append only when SELFDESTRUCT moved value, so ordinary instructions copy nothing.
+    let moves := selfdestructMoves evm after
+    { s with moves := if moves.isEmpty then s.moves else s.moves ++ moves }
+  | .step _ (.error _) => s
+  -- The end follows code deposit for a creation.
+  | .ended child =>
+    match s.saved with
+    | parent :: rest =>
+      -- A failed child loses the moves of all its descendants as well.
+      { moves := parent ++ (if child.error.isSome then [] else s.moves), saved := rest }
+    | [] => s
+
+/-! ## Decoded logs through a frame -/
+
+/-- A SELFDESTRUCT contributes the move from its stack and balance, unless it halts early. -/
+private theorem filterMap_loggedMove_selfdestructStep (hfork : .glamsterdam ≤ fork)
+    {evm after : Evm fork Meter} (runs : RunsSelfdestruct evm)
+    (h : selfdestructStep fork evm = .ok after) :
+    after.substate.logs.toList.filterMap loggedMove? =
+      evm.substate.logs.toList.filterMap loggedMove? ++ selfdestructMoves evm after := by
+  obtain ⟨word, rest, paid, stack, prior, -, -, ⟨refund, finished⟩ | ⟨error, rfl⟩⟩ :=
+    selfdestructStep_eq_ok h
+  · rw [finishSelfdestruct_logs finished, filterMap_loggedMove_pushTransferLog hfork,
+      prior.logs, prior.message, getAccount_of_staticStep prior]
+    simp only [selfdestructMoves, runs, true_and, stack]
+    split
+    · rfl
+    -- An unchanged balance rules out a positive transfer to another account.
+    rename_i same
+    obtain ⟨run, rfl⟩ := finishSelfdestruct_steps finished
+    have moved := run.stateOk
+    rw [selfdestructTransfer_of_glamsterdam hfork] at moved
+    have balance := TransactionState.balanceOf_moveEther moved evm.message.currentTarget
+    have eq : run.state.balanceOf evm.message.currentTarget =
+        evm.state.balanceOf evm.message.currentTarget := Decidable.byContradiction same
+    rw [eq, prior.message, getAccount_of_staticStep prior, frameStepRules_balanceOf.static prior]
+      at balance
+    unfold valueMove
+    split
+    · rfl
+    · rename_i active
+      obtain ⟨pos, other⟩ := not_or.mp active
+      simp only [Ne.symm other, ↓reduceIte] at balance
+      exact (pos (BitVec.eq_of_toNat_eq (Nat.add_left_cancel balance))).elim
+  · have halted := prior.trans (staticStep_exceptionalHalt _ error)
+    simp only [selfdestructMoves, frameStepRules_balanceOf.static halted, ne_eq,
+      not_true_eq_false, and_false, ↓reduceIte, halted.logs, List.append_nil]
+
+/-- The trace agrees with the frame whenever the system address has nonce 0 and no code. -/
+private def Agrees (evm : Evm fork Meter) (s : MoveTrace) : Prop :=
+  ¬Settled fork evm.state SYSTEM_ADDRESS →
+    evm.substate.logs.toList.filterMap loggedMove? = s.moves
+
+/-- A step without a child keeps the trace in agreement with the frame. -/
+private theorem agrees_next (hfork : .glamsterdam ≤ fork) {evm after : Evm fork Meter}
+    {s : MoveTrace} (hosts : FrameHosts evm) (start : Agrees evm s)
+    (h : step fork evm = .ok (.next after)) :
+    Agrees after (MoveTrace.record (.step evm (.ok (.next after))) s) := by
+  intro system
+  have before : ¬Settled fork evm.state SYSTEM_ADDRESS :=
+    fun held => system (stepRules_settledLe.step h _ held)
+  have recorded : (MoveTrace.record (.step evm (.ok (.next after))) s).moves =
+      s.moves ++ selfdestructMoves evm after := by
+    simp only [MoveTrace.record]
+    cases selfdestructMoves evm after <;> simp
+  rw [recorded]
+  rw [← start before]
+  rcases stepRules_settledLe.toOrdinaryStepRules.step h with
+    ⟨runs, _, eq, sd⟩ | ⟨other, -⟩
+  · cases eq
+    exact filterMap_loggedMove_selfdestructStep hfork runs sd
+  · simp only [selfdestructMoves, other, false_and, ↓reduceIte, List.append_nil]
+    exact sameMoves_step (fun code eq => before (eq ▸ hosts code)) other h
+
+/-- A run keeps the callers' saved moves, and on success its trace agrees with the frame. -/
+private def MovesEnd (saved : List (List LoggedMove)) (evm : Evm fork Meter) (s : MoveTrace) :
+    Prop :=
+  s.saved = saved ∧ (evm.error = none → Agrees evm s)
+
+omit [GasMeter Meter] in
+/-- A frame that ends as the trace says passes on its moves, or none on failure. -/
+private theorem MovesEnd.passed {saved : List (List LoggedMove)} {evm : Evm fork Meter}
+    {s : MoveTrace} (ended : MovesEnd saved evm s)
+    (system : ¬Settled fork evm.state SYSTEM_ADDRESS) :
+    (passedLogs evm).toList.filterMap loggedMove? = if evm.error.isSome then [] else s.moves := by
+  unfold passedLogs
+  split
+  · rfl
+  · exact ended.2 (Option.not_isSome_iff_eq_none.mp ‹_›) system
+
+/-- Resuming appends exactly the moves that survive the child's outcome. -/
+private theorem agrees_resume {evm caller child after : Evm fork Meter}
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The caller runs code at a settled address and its trace agrees before the step.
+    {s t : MoveTrace} (hosts : FrameHosts evm) (start : Agrees evm s)
+    -- The step sends a message.
+    (sent : step fork evm = .ok (.child caller message resume))
+    -- The child preserves every settled account of its caller.
+    (kept : SettledLe fork caller.state child.state)
+    -- The child returns with the caller's moves still saved.
+    (ended : MovesEnd (s.moves :: s.saved) child t)
+    -- The caller resumes.
+    (resumed : resume child = .ok after) :
+    -- The resumed frame keeps both properties.
+    FrameHosts after ∧ Agrees after (MoveTrace.record (.ended child) t) := by
+  have same := sameContext_of_step_eq_child sent resumed
+  have rules := (stepRules_settledLe.and stepRules_messageCode).step sent
+  have settled := rules.1.1.trans kept
+  constructor
+  · apply hosts.of_rel
+    rw [same.state, state_incorporateChild, same.message, message_incorporateChild,
+      same.code, code_incorporateChild]
+    exact ⟨settled, rules.1.2⟩
+  intro system
+  rw [same.state, state_incorporateChild] at system
+  have before : ¬Settled fork evm.state SYSTEM_ADDRESS := fun held => system (settled _ held)
+  -- SELFDESTRUCT never sends a child message.
+  have ordinary : ¬RunsSelfdestruct evm := by
+    rcases stepRules_settledLe.toOrdinaryStepRules.step sent with ⟨-, _, eq, -⟩ | ⟨hs, -⟩
+    · cases eq
+    · exact hs
+  have sentMoves : SameMoves evm caller :=
+    (sameMoves_step (fun code eq => before (eq ▸ hosts code)) ordinary sent).1
+  rw [same.logs, logs_incorporateChild, Array.toList_append, List.filterMap_append,
+    show caller.substate.logs.toList.filterMap loggedMove? = _ from sentMoves,
+    start before, ended.passed system]
+  simp only [MoveTrace.record, ended.1]
+
+/-- A run keeps the callers' saved moves, and on success its decoded logs equal its trace. -/
+private theorem runFrameWith_moves [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ fork)
+    {bound : Nat}
+    {runChild : MessageRunnerIn (StateT MoveTrace (Except EvmError)) fork Meter bound}
+    -- The runner supplies the same guarantee for each message sent by a step.
+    (children : ∀ evm caller message resume lt s r, FrameHosts evm →
+      step fork evm = .ok (.child caller message resume) →
+      runChild caller message lt { moves := messageMoves message, saved := s } = .ok r →
+      SettledLe fork caller.state r.1.val.state ∧ MovesEnd s r.1.val r.2)
+    -- The frame starts within its gas bound, in agreement with the trace.
+    (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
+    {s : MoveTrace} (hosts : FrameHosts evm) (start : Agrees evm s)
+    {r : { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } × MoveTrace}
+    -- The observer sees every step and the end of every child.
+    (run : runFrameWith (fun event => modify (MoveTrace.record event)) (step fork)
+      (step_decreases fork) bound runChild evm within s = .ok r) :
+    -- Each suspended caller keeps its list and a successful frame agrees with the trace.
+    MovesEnd s.saved r.1.val r.2 := by
+  induction h : measure evm using Nat.strongRecOn generalizing evm s r with
+  | _ n ih =>
+  subst h
+  generalize hm : runFrameWith (fun event => modify (MoveTrace.record event))
+    (step fork) (step_decreases fork) bound runChild evm within = m at run
+  rw [runFrameWith] at hm
+  by_cases running : evm.running
+  · simp only [running, dite_true] at hm
+    split at hm <;> rename_i hs <;> subst hm
+    · rename_i e
+      by_cases aborts : e.aborts <;> simp only [aborts, ↓reduceIte] at run <;> cases run
+      exact ⟨rfl, fun ok => by cases ok⟩
+    · exact ih _ (step_decreases fork running hs) _ _
+        (hosts.of_rel ((stepRules_settledLe.and stepRules_messageCode).step hs))
+        (agrees_next hfork hosts start hs) run rfl
+    · rename_i caller message resume
+      obtain ⟨_, observed, run⟩ := Base.stateT_bind_eq_ok run
+      cases observed
+      obtain ⟨⟨⟨child, used⟩, t⟩, hr, run⟩ := Base.stateT_bind_eq_ok run
+      obtain ⟨_, closed, run⟩ := Base.stateT_bind_eq_ok run
+      cases closed
+      obtain ⟨kept, ended⟩ := children _ _ _ _ _ (s.moves :: s.saved) _ hosts hs hr
+      have pop : (MoveTrace.record (.ended child) t).saved = s.saved := by
+        have saved : t.saved = s.moves :: s.saved := ended.1
+        simp only [MoveTrace.record, saved]
+      dsimp only at run
+      cases resumed : resume child with
+      | error e =>
+        -- A failure to resume halts the parent, whose caller will discard its entire list.
+        rw [runFrameWith_match_error resumed] at run
+        by_cases aborts : e.aborts <;> simp only [aborts, ↓reduceIte] at run <;> cases run
+        exact ⟨pop, fun ok => by cases ok⟩
+      | ok after =>
+        rw [runFrameWith_match_ok resumed] at run
+        obtain ⟨host, agree⟩ := agrees_resume hosts start hs kept ended resumed
+        rw [← pop]
+        exact ih _ ((step_decreases fork running hs).2 child _ used resumed) _ _
+          host agree run rfl
+  · simp only [running] at hm
+    subst hm
+    cases run
+    exact ⟨rfl, fun _ => start⟩
+
+/-! ## Calls and creations with an observer -/
+
+/-- Rolling back on error keeps the saved moves of the callers. -/
+private theorem MovesEnd.rollback {saved : List (List LoggedMove)} {evm : Evm fork Meter}
+    {s : MoveTrace} (ended : MovesEnd saved evm s) (state : TransactionState) :
+    MovesEnd saved (rollbackOnError state evm) s := by
+  rcases rollbackOnError_cases state evm with ⟨failed, back⟩ | ⟨-, back⟩ <;> rw [back]
+  · exact ⟨ended.1, fun ok => absurd ok (Option.isSome_iff_ne_none.mp failed)⟩
+  · exact ended
+
+/-- Observe calls and creations together, since init code runs as a call with the same gas. -/
+private theorem process_moves [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ fork) (n : Nat) :
+    -- The message holds the gas that the induction counts down.
+    ∀ m : Message fork, m.gas = n →
+    -- The call starts with no logs and runs code only at a settled address.
+    (∀ (u : TransactionState) (v : Substate) (b : Meter) held saved r,
+      Hosts fork m u → v.logs = #[] →
+      processMessageWith (M := StateT MoveTrace (Except EvmError)) fork
+        (fun e => modify (MoveTrace.record e)) m u v b held
+          { moves := messageMoves m, saved } = .ok r → MovesEnd saved r.1.val r.2) ∧
+    -- A creation starts at an address below the nonce limit.
+    (∀ (u : TransactionState) (v : Substate) (b : Meter) held saved r,
+      (u.getAccount m.currentTarget).nonce ≠ MAX_NONCE → v.logs = #[] →
+      processCreateMessageWith (M := StateT MoveTrace (Except EvmError)) fork
+        (fun e => modify (MoveTrace.record e)) m u v b held
+          { moves := messageMoves m, saved } = .ok r → MovesEnd saved r.1.val r.2) := by
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+  intro m gas
+  refine (and_iff_left_of_imp ?_).mpr ?_
+  rotate_left
+  · intro u v b held saved r hosts empty wrapped
+    rw [processMessageWith] at wrapped
+    obtain ⟨r', run, rfl⟩ := Base.stateT_map_eq_ok_value wrapped
+    clear wrapped
+    dsimp only at run ⊢
+    apply MovesEnd.rollback
+    -- The entry transfer precedes every step, even when a precompile runs.
+    split at run <;> rename_i ht <;>
+      obtain ⟨⟨entry, mid⟩, first, run⟩ := Base.stateT_bind_eq_ok run
+    case' isTrue =>
+      obtain rfl := Base.stateT_liftExcept_state first
+      have entered : Entered fork m u v entry _ :=
+        .inr ⟨ht, Base.mapError_ok_iff.mp (Base.stateT_liftExcept_value first), rfl⟩
+    case' isFalse =>
+      cases first
+      have entered : Entered fork m u v (startState fork m u) v := .inl ⟨ht, rfl, rfl⟩
+    all_goals
+      dsimp only at run
+      have logs := filterMap_loggedMove_entered hfork entered empty
+      rcases hp : precompileAddress fork m with _ | address
+      · simp only [hp] at run
+        refine runFrameWith_moves hfork (bound := m.gas)
+          (fun evm caller child resume lt s result host sent h => ?_) _ held
+          (fun code => (settledLe_entered entered).1.1 _ (hosts code)) (fun _ => logs) run
+        have lower : child.gas < n := gas ▸ lt
+        -- Erasing the observer gives the settled accounts of the ordinary run.
+        cases target : child.target <;> simp only [target] at h
+        · have guard := step_eq_child_create_nonce_ne sent target
+          have plain := processCreateMessageWith_modify (Meter := Meter) MoveTrace.record child
+            caller.state caller.substate.child (GasMeter.start child.gas child.reservoir)
+            (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
+            { moves := messageMoves child, saved := s }
+          rw [h] at plain
+          exact ⟨settledLe_processCreateMessage guard (ended := result.1) plain.symm,
+            (ih _ lower child rfl).2 _ _ _ _ _ _ guard rfl h⟩
+        · have plain := processMessageWith_modify (Meter := Meter) MoveTrace.record child
+            caller.state caller.substate.child (GasMeter.start child.gas child.reservoir)
+            (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
+            { moves := messageMoves child, saved := s }
+          rw [h] at plain
+          exact ⟨settledLe_processMessage (ended := result.1) plain.symm,
+            (ih _ lower child rfl).1 _ _ _ _ _ _
+              (step_eq_child_hosts host sent (by simp [target])) rfl h⟩
+      -- A precompile neither sends a child nor changes the logs.
+      · simp only [hp] at run
+        split at run
+        · cases run
+          exact ⟨rfl, fun _ _ => logs⟩
+        generalize hx : processMessageWith.match_1 _ _ _ _ _ = act at run
+        split at hx <;> rename_i hr <;> subst act
+        · cases run
+          refine ⟨rfl, fun _ _ => ?_⟩
+          dsimp only
+          rw [(staticStep_runPrecompile hr).logs]
+          first | rw [ite_eq_left ht] | rw [ite_eq_right ht]
+          exact logs
+        · cases run
+          exact ⟨rfl, fun _ _ => logs⟩
+  intro call u v b held saved r guard empty run
+  obtain ⟨a, last⟩ := r
+  rw [processCreateMessageWith] at run
+  obtain ⟨⟨prepared, mid⟩, first, run⟩ := Base.stateT_bind_eq_ok run
+  obtain rfl := Base.stateT_liftExcept_state first
+  have prep := Base.stateT_liftExcept_value first
+  have nonce := nonce_ne_zero_prepareCreation guard prep (Nat.le_trans (by decide) hfork)
+  have hosts : Hosts fork m prepared := fun _ => settled_of_getAccount (.inl nonce)
+  obtain ⟨⟨⟨evm, used⟩, t⟩, h, dep⟩ := Base.stateT_bind_eq_ok run
+  have ended : MovesEnd saved evm t := call _ _ _ _ _ _ hosts empty h
+  dsimp only at dep
+  -- A failure during code deposit discards the moves even if the init code succeeded.
+  obtain ⟨after, hd, dep⟩ := processCreateMessageWith_match_eq_ok (fun _ _ => rfl) dep
+  cases dep
+  refine ⟨ended.1, fun ok system => ?_⟩
+  rcases depositCode_cases_error hd with ⟨-, failed⟩ | ⟨success, -, same, kept⟩
+  · exact absurd ok failed
+  · change after.substate.logs.toList.filterMap loggedMove? = last.moves
+    rw [same]
+    apply ended.2 success
+    intro settled
+    apply system
+    rcases kept with eq | coded
+    · exact eq.symm ▸ settled
+    · have plain : processMessage fork m prepared v b held = .ok ⟨evm, used⟩ := by
+        rw [← processMessageWith_modify MoveTrace.record _ _ _ _ _
+          { moves := messageMoves m, saved }, h]
+        rfl
+      have kept := ((processMessage_logged hfork n).1 m prepared v b held gas _ plain hosts).1
+      exact settledLe_initCode nonce kept coded _ settled
+
+/-- From Glamsterdam, a call with fresh logs passes on exactly its committed moves. -/
+theorem processMessageWith_loggedMoves [LawfulGasMeter Meter]
+    -- EIP-7708 applies.
+    (hfork : .glamsterdam ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas} {saved : List (List LoggedMove)} {r}
+    -- Code runs only at an address with a nonce or code.
+    (hosts : Hosts fork message state)
+    -- The frame starts with no logs.
+    (empty : substate.logs = #[])
+    -- Observe the run from its entry transfer.
+    (h : processMessageWith (M := StateT MoveTrace (Except EvmError)) fork
+      (fun event => modify (MoveTrace.record event)) message state substate meter held
+      { moves := messageMoves message, saved } = .ok r)
+    -- The system address ends with nonce 0 and no code.
+    (system : ¬Settled fork r.1.val.state SYSTEM_ADDRESS) :
+    -- Only a successful message passes on its moves, in order.
+    (passedLogs r.1.val).toList.filterMap loggedMove? =
+      if r.1.val.error.isSome then [] else r.2.moves :=
+  ((process_moves hfork _ message rfl).1 _ _ _ _ _ _ hosts empty h).passed system
+
+/-- From Glamsterdam, a creation with fresh logs passes on exactly its committed moves. -/
+theorem processCreateMessageWith_loggedMoves [LawfulGasMeter Meter]
+    -- EIP-7708 applies.
+    (hfork : .glamsterdam ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas} {saved : List (List LoggedMove)} {r}
+    -- The new address can start with an increased nonce.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
+    -- The frame starts with no logs.
+    (empty : substate.logs = #[])
+    -- Observe the run from its entry transfer.
+    (h : processCreateMessageWith (M := StateT MoveTrace (Except EvmError)) fork
+      (fun event => modify (MoveTrace.record event)) message state substate meter held
+      { moves := messageMoves message, saved } = .ok r)
+    -- The system address ends with nonce 0 and no code.
+    (system : ¬Settled fork r.1.val.state SYSTEM_ADDRESS) :
+    -- Only a successful message passes on its moves, in order.
+    (passedLogs r.1.val).toList.filterMap loggedMove? =
+      if r.1.val.error.isSome then [] else r.2.moves :=
+  ((process_moves hfork _ message rfl).2 _ _ _ _ _ _ guard empty h).passed system
 
 end EthLib.Execution.Evm
