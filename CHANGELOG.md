@@ -9,10 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Filter.selects_imp_any_iff_finite` (new, `Execution/Proofs/Rpc/Filter.lean`) characterizes when a list of RPC log filters covers another by a finite grid built with a fresh sentinel address and topic ([#7602](https://github.com/ethereum/EthLib/pull/7602)).
+  `ChainView.matchingLogs_of_any_selects` (new, same file) shows that when the list covers the filter and each filter succeeds on the blocks, one receipt scan over blocks matched by any filter of the list serves the covered filter.
+  No existing public statement changes.
+
 - In Lean, BLOBHASH returns zero exactly for an index at or past the end of the blob hashes ([#7601](https://github.com/ethereum/EthLib/pull/7601)).
   This holds when each hash has a nonzero first byte, as the KZG version byte of a valid blob transaction is.
   `blobHash_eq_zero_iff` (new, `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`) states it, so a contract can count the blobs from the zero word.
-  No existing public statement changes.
 
 - In Lean, a validator already slashed when a Gloas run starts proposes only at the slots that the initial proposer lookahead gives it ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
   `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.

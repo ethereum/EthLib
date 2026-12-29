@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Rpc.Receipt
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Blocks.Unfold
 import EthLib.Base.Proofs.Except
+import EthLib.Base.Proofs.MapM
 import EthLib.Execution.Proofs.Rpc.Base
 import EthLib.Serialization.Proofs.JsonRpc
 
@@ -937,5 +938,225 @@ theorem Filter.exists_selects_eq_any_iff
     rw [← congrFun eq]
     rw [selects_iff_slotTakes] at hx' hy' ⊢
     exact ⟨hx'.1, takesTopics_splice _ _ _ _ hx'.2 hy'.2⟩
+
+
+
+/-! ## Finite cover test and shared receipt scan -/
+
+/-- The finite test values of one address or topic slot: its listed entries, or a fresh sentinel. -/
+private def slotChoices {α : Type} (sentinel : α) (slot : Option (List α)) : List α :=
+  if slot.getD [] = [] then [sentinel] else slot.getD []
+
+/-- The finite test topic lists built from a filter's topic positions using a fresh sentinel. -/
+private def topicRows (sentinel : Hash32) :
+    List (Option (List Hash32)) → List (List Hash32) :=
+  List.foldr (fun q ts => (slotChoices sentinel q).flatMap fun y => ts.map (y :: ·)) [[]]
+
+/-- A slot takes a value exactly when the slot is empty or lists the value. -/
+private theorem slotTakes_iff_getD {α : Type} [BEq α] [LawfulBEq α]
+    (slot : Option (List α)) (x : α) :
+    slotTakes slot x = true ↔ slot.getD [] = [] ∨ x ∈ slot.getD [] := by
+  cases slot with
+  | none => simp [slotTakes]
+  | some xs =>
+    cases xs with
+    | nil => simp [slotTakes]
+    | cons y ys => simp [slotTakes]
+
+/-- Every value in the finite choice list of a slot is taken by that slot. -/
+private theorem slotTakes_of_mem_slotChoices {α : Type} [BEq α] [LawfulBEq α]
+    (sentinel : α) (slot : Option (List α)) {x : α} (mem : x ∈ slotChoices sentinel slot) :
+    slotTakes slot x = true := by
+  rw [slotTakes_iff_getD]
+  unfold slotChoices at mem
+  split at mem
+  · left; assumption
+  · right; exact mem
+
+/-- Every generated topic row is taken by the filter's topic positions. -/
+private theorem takesTopics_of_mem_topicRows (sentinel : Hash32)
+    (positions : List (Option (List Hash32))) {ts : List Hash32}
+    (mem : ts ∈ topicRows sentinel positions) :
+    takesTopics positions ts := by
+  induction positions generalizing ts with
+  | nil => simp [takesTopics]
+  | cons q rest ih =>
+    simp only [topicRows, List.foldr_cons, List.mem_flatMap, List.mem_map] at mem
+    obtain ⟨y, hy, us, hus, rfl⟩ := mem
+    exact (takesTopics_cons ..).mpr ⟨slotTakes_of_mem_slotChoices sentinel q hy, ih hus⟩
+
+/-- A topic list taken by the filter projects to a generated row whose acceptance transfers back. -/
+private theorem exists_topicRow_of_takesTopics (sentinel : Hash32)
+    (positions : List (Option (List Hash32))) (ts : List Hash32)
+    (taken : takesTopics positions ts) :
+    ∃ row ∈ topicRows sentinel positions,
+      ∀ other : List (Option (List Hash32)),
+        (∀ q ∈ other, sentinel ∉ q.getD []) →
+        takesTopics other row → takesTopics other ts := by
+  induction positions generalizing ts with
+  | nil =>
+    refine ⟨[], by simp [topicRows], fun other _ taken' => ?_⟩
+    cases other with
+    | nil => simp [takesTopics]
+    | cons _ _ =>
+      have hlen := taken'.1
+      simp at hlen
+  | cons q rest ih =>
+    cases ts with
+    | nil =>
+      have hlen := taken.1
+      simp at hlen
+    | cons t us =>
+      obtain ⟨ht, hus⟩ := (takesTopics_cons ..).mp taken
+      obtain ⟨row, hrow, transport⟩ := ih us hus
+      let v := if q.getD [] = [] then sentinel else t
+      have hv : v ∈ slotChoices sentinel q := by
+        unfold v slotChoices
+        split
+        · simp
+        · rename_i hne
+          rcases (slotTakes_iff_getD q t).mp ht with he | hm
+          · exact absurd he hne
+          · exact hm
+      refine ⟨v :: row, ?_, ?_⟩
+      · simp only [topicRows, List.foldr_cons, List.mem_flatMap, List.mem_map]
+        exact ⟨v, hv, row, hrow, rfl⟩
+      · intro other fresh taken'
+        cases other with
+        | nil => simp [takesTopics]
+        | cons c cs =>
+          obtain ⟨hc, hcs⟩ := (takesTopics_cons ..).mp taken'
+          refine (takesTopics_cons ..).mpr
+            ⟨?_, transport cs (fun w hw => fresh w (by simp [hw])) hcs⟩
+          rw [slotTakes_iff_getD] at hc ⊢
+          have out := fresh c (by simp)
+          unfold v at hc
+          split at hc
+          · rcases hc with he | hm
+            · exact Or.inl he
+            · exact absurd hm out
+          · exact hc
+
+/-- A list of filters covers another exactly when it covers a finite grid built with sentinels.
+
+Selection does not read the blocks of any filter, so they play no part. -/
+theorem Filter.selects_imp_any_iff_finite (f : Filter) (gs : List Filter)
+    -- A sentinel address and a sentinel topic.
+    (sentinelAddr : Address) (sentinelTopic : Hash32)
+    -- No filter in `gs` names the sentinel address.
+    (freshAddr : ∀ g ∈ gs, sentinelAddr ∉ g.address.getD [])
+    -- No topic slot of any filter in `gs` names the sentinel topic.
+    (freshTopic : ∀ g ∈ gs, ∀ q ∈ g.topics, sentinelTopic ∉ q.getD []) :
+    -- Every log that `f` selects is selected by some filter of `gs`.
+    (∀ l : Log, f.selects l = true → ∃ g ∈ gs, g.selects l = true) ↔
+      -- Every `(x, ts)` in the finite address-and-topic grid of `f` is selected by some `g ∈ gs`.
+      ∀ x ∈ (if f.address.getD [] = [] then [sentinelAddr] else f.address.getD []),
+        ∀ ts ∈ f.topics.foldr
+          (fun q ts => (if q.getD [] = [] then [sentinelTopic] else q.getD []).flatMap
+            fun y => ts.map (y :: ·))
+          [[]],
+          ∃ g ∈ gs, g.selects { address := x, topics := ts, data := .empty } = true := by
+  constructor
+  · intro cover x hx ts hts
+    apply cover
+    rw [selects_iff_slotTakes]
+    exact ⟨slotTakes_of_mem_slotChoices sentinelAddr f.address hx,
+      takesTopics_of_mem_topicRows sentinelTopic f.topics hts⟩
+  · intro grid l sel
+    obtain ⟨haddr, htopics⟩ := (selects_iff_slotTakes f l).mp sel
+    obtain ⟨row, hrow, transport⟩ := exists_topicRow_of_takesTopics sentinelTopic f.topics l.topics
+      htopics
+    let v := if f.address.getD [] = [] then sentinelAddr else l.address
+    have hv : v ∈ slotChoices sentinelAddr f.address := by
+      unfold v slotChoices
+      split
+      · simp
+      · rename_i hne
+        rcases (slotTakes_iff_getD f.address l.address).mp haddr with he | hm
+        · exact absurd he hne
+        · exact hm
+    obtain ⟨g, hg, hit⟩ := grid v hv row hrow
+    obtain ⟨gaddr, gtopics⟩ := (selects_iff_slotTakes g _).mp hit
+    refine ⟨g, hg, (selects_iff_slotTakes g l).mpr
+      ⟨?_, transport g.topics (freshTopic g hg) gtopics⟩⟩
+    rw [slotTakes_iff_getD] at gaddr ⊢
+    have out := freshAddr g hg
+    unfold v at gaddr
+    split at gaddr
+    · rcases gaddr with he | hm
+      · exact Or.inl he
+      · exact absurd hm out
+    · exact gaddr
+
+/-- Filtering a receipt scan from a superset predicate keeps the filter's matching logs. -/
+private theorem mapM_receiptInfos_of_subset {config : ChainConfig} {f : Filter}
+    {active : BlockRecord → Bool} (keep : ∀ r, f.selectsIn r = true → active r = true)
+    {blocks : List BlockRecord} {rows : List (List ReceiptInfo)}
+    (ok : (blocks.filter active).mapM (·.receiptInfos config) = .ok rows) :
+    ∃ kept, (blocks.filter f.selectsIn).mapM (·.receiptInfos config) = .ok kept ∧
+      (kept.flatten.flatMap (·.logs)).filter (f.selects ·.log) =
+        (rows.flatten.flatMap (·.logs)).filter (f.selects ·.log) := by
+  induction blocks generalizing rows with
+  | nil =>
+    simp only [List.filter_nil, List.mapM_nil, pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    exact ⟨[], rfl, rfl⟩
+  | cons r rest ih =>
+    rw [List.filter_cons] at ok ⊢
+    cases ha : active r with
+    | true =>
+      simp only [ha, ↓reduceIte] at ok
+      obtain ⟨is, tail, hr, htail, rfl⟩ := mapM_cons_ok.mp ok
+      obtain ⟨kept, hkept, heq⟩ := ih htail
+      cases hs : f.selectsIn r with
+      | true =>
+        refine ⟨is :: kept, ?_, ?_⟩
+        · simp only [↓reduceIte]
+          exact mapM_cons_ok.mpr ⟨is, kept, hr, hkept, rfl⟩
+        · simp only [List.flatten_cons, List.flatMap_append, List.filter_append, heq]
+      | false =>
+        refine ⟨kept, ?_, ?_⟩
+        · simpa only [hs, Bool.false_eq_true, ↓reduceIte] using hkept
+        · simp only [List.flatten_cons, List.flatMap_append, List.filter_append,
+            filter_logs_eq_nil hr hs, List.nil_append, heq]
+    | false =>
+      simp only [ha, Bool.false_eq_true, ↓reduceIte] at ok
+      have hs : f.selectsIn r = false := by
+        cases h : f.selectsIn r with
+        | false => rfl
+        | true => exact absurd (keep r h) (by simp [ha])
+      simpa only [hs, Bool.false_eq_true, ↓reduceIte] using ih ok
+
+/-- When a list of filters covers `f` and each succeeds on `blocks`, one receipt scan serves `f`. -/
+theorem ChainView.matchingLogs_of_any_selects {v : ChainView} {f : Filter} {gs : List Filter}
+    {blocks : List BlockRecord}
+    -- Every log that `f` selects is selected by some filter of `gs`.
+    (cover : ∀ l : Log, f.selects l = true → ∃ g ∈ gs, g.selects l = true)
+    -- Each filter of `gs` succeeds when reading its matching logs on `blocks`.
+    (ok : ∀ g ∈ gs, ∃ logs, v.matchingLogs g blocks = .ok logs) :
+    -- One receipt scan over blocks selected by any `g ∈ gs` succeeds and filters to `f`'s answer.
+    ∃ rows,
+      (blocks.filter fun r => gs.any (·.selectsIn r)).mapM (·.receiptInfos v.config) = .ok rows ∧
+      v.matchingLogs f blocks = .ok ((rows.flatten.flatMap (·.logs)).filter (f.selects ·.log)) := by
+  let active : BlockRecord → Bool := fun r => gs.any (·.selectsIn r)
+  have sub : ∀ r, f.selectsIn r = true → active r = true := by
+    intro r hit
+    simp only [Filter.selectsIn, List.any_eq_true] at hit
+    obtain ⟨pair, hp, l, hl, hsel⟩ := hit
+    obtain ⟨g, hg, gsel⟩ := cover l hsel
+    refine List.any_eq_true.mpr ⟨g, hg, ?_⟩
+    simp only [Filter.selectsIn, List.any_eq_true]
+    exact ⟨pair, hp, l, hl, gsel⟩
+  have allOk : ∀ r ∈ blocks.filter active, ∃ is, r.receiptInfos v.config = .ok is := by
+    intro r hr
+    obtain ⟨hmem, hact⟩ := List.mem_filter.mp hr
+    obtain ⟨g, hg, hsel⟩ := List.any_eq_true.mp hact
+    obtain ⟨_, hmatch⟩ := ok g hg
+    obtain ⟨_, hmap, -⟩ := matchingLogs_eq_ok hmatch
+    exact mapM_ok_of_mem hmap r (List.mem_filter.mpr ⟨hmem, hsel⟩)
+  obtain ⟨rows, hrows⟩ := mapM_exists_ok allOk
+  obtain ⟨kept, hkept, heq⟩ := mapM_receiptInfos_of_subset sub hrows
+  refine ⟨rows, hrows, ?_⟩
+  simp [ChainView.matchingLogs, hkept, heq, bind, Except.bind, pure, Except.pure]
 
 end EthLib.Execution.Rpc
