@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a continuous history of successful deposit calls bounds the validator registry at every prefix of a run from genesis.
+  When the legacy deposits and decoded requests match that history, the registry has at most `2^32 - 1` entries.
+  `DepositHistory.validators_size_le_of_contains` (new, `Engine/Proofs/ValidatorDeposits.lean`) supplies the Gloas withdrawal floor's `2^40` bound for any step in the run.
 - In Lean, the exit churn bounds the slashed stake that can pay the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
   `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.
   `correlationPenalty_exitEpoch_le` (new, same file) shows that a validator paying a correlation penalty exits within 12,031 epochs of the end of the slashing window, when no slashing follows it.
