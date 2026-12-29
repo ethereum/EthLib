@@ -13,6 +13,8 @@ Not yet released.
   `processBlock_builderKeyBalance_eq` (new, `Consensus/Proofs/Transition/BuilderKeyBalance.lean`) shows that for any builder key, closing balances plus the block's withdrawals from those builders equal opening balances plus the credited suffix of matching parent builder deposits.
   Every matching deposit counts when one registry index holds the key before and after the block.
   Otherwise counting starts at the first deposit with an accepted signature.
+  That choice reads the registry after the block.
+  The theorem assumes the builder debt invariant, a positive builder exit delay, at least two slots in an epoch, and registries of at most `2^40` entries at the end of the block.
   The theorem assumes the builder debt invariant, positive builder deposits and registries of at most `2^40` entries at the end of the block.
   Every matching deposit counts when the key holds a common registry index at both ends, and otherwise counting starts at the first deposit with an accepted signature.
 - In Lean, EthLib shows what the payload timeliness committee window gives a slot after the epoch shift, and which slots it refuses ([#7606](https://github.com/ethereum/EthLib/pull/7606)).

@@ -11,9 +11,10 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 
 [EIP-8282] tops up a known key without a signature, and registers a new key only with one.
 
-A new key may take the index of an exited builder with a balance of 0.
+A new key may take the index of a builder that has exited and been fully withdrawn ([EIP-7732]).
 
 [EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-index-reuse
 -/
 
 @[expose] public section
@@ -32,45 +33,63 @@ private def builderKeyBalance (key : BLSPubkey) (builder : Builder) : Nat :=
 private def builderKeyBalanceSum (key : BLSPubkey) (builders : Array Builder) : Nat :=
   (builders.toList.map (builderKeyBalance key)).sum
 
-/-- One deposit write modifies a single row and only displaces a zero balance. -/
-private def BuilderDepositWrite (before after : Array Builder) (key : BLSPubkey)
+/-- One deposit writes a single row, left unreusable, over the same key or a reusable row. -/
+private def BuilderDepositWrite (epoch : Epoch) (before after : Array Builder) (key : BLSPubkey)
     (amount : Nat) (valid : Prop) : Prop :=
   ∃ (index : Nat) (builder : Builder), after[index]? = some builder ∧ builder.pubkey = key ∧
-    amount ≤ builder.balance.toNat ∧
+    isReusableBuilder epoch builder = false ∧
     ((before[index]?).map Builder.pubkey = some key ∨ valid) ∧
-    (∀ old : Builder, before[index]? = some old → 0 < old.balance.toNat → old.pubkey = key) ∧
+    (∀ old : Builder, before[index]? = some old → isReusableBuilder epoch old = false →
+      old.pubkey = key) ∧
     (∀ other, index ≠ other → after[other]? = before[other]?) ∧
     ∀ target, builderKeyBalanceSum target after =
       builderKeyBalanceSum target before + if key = target then amount else 0
 
 /-- Updating one registry row satisfies the single-row deposit write specification. -/
-private theorem builderDepositWrite_set {builders : Array Builder} {index amount : Nat}
-    {key : BLSPubkey} {valid : Prop} {builder : Builder}
+private theorem builderDepositWrite_set {epoch : Epoch} {builders : Array Builder}
+    {index amount : Nat} {key : BLSPubkey} {valid : Prop} {builder : Builder}
     (inside : index < builders.size) (sameKey : builder.pubkey = key)
-    (old : builders[index].pubkey = key ∨ builders[index].balance = 0 ∧ valid)
+    (unreusable : isReusableBuilder epoch builder = false)
+    (old : builders[index].pubkey = key ∨ isReusableBuilder epoch builders[index] = true ∧ valid)
     (added : builder.balance.toNat = builders[index].balance.toNat + amount) :
-    BuilderDepositWrite builders (builders.set index builder) key amount valid := by
-  refine ⟨index, builder, Array.getElem?_set_self inside, sameKey, by omega, ?_, ?_,
+    BuilderDepositWrite epoch builders (builders.set index builder) key amount valid := by
+  refine ⟨index, builder, Array.getElem?_set_self inside, sameKey, unreusable, ?_, ?_,
     fun _ ne => Array.getElem?_set_ne inside ne, fun target => ?_⟩
   · rw [Array.getElem?_eq_getElem inside, Option.map_some]
     exact old.imp (congrArg some) And.right
   · simp only [Array.getElem?_eq_getElem inside, Option.some.injEq]
-    rintro _ rfl pos
-    exact old.resolve_right fun zero => by simp [zero.1] at pos
+    rintro _ rfl kept
+    exact old.resolve_right fun reusable => by simp [reusable.1] at kept
   · have sumEq := sum_set_add (l := builders.toList.map (builderKeyBalance target))
       (i := index) (by simpa using inside) (builderKeyBalance target builder)
     simp only [List.getElem_map, Array.getElem_toList] at sumEq
     simp only [builderKeyBalanceSum, Array.toList_set, List.map_set]
     have delta : builderKeyBalance target builder =
         builderKeyBalance target builders[index] + if key = target then amount else 0 := by
-      rcases old with eq | ⟨zero, -⟩
+      rcases old with eq | ⟨reusable, -⟩
       · by_cases same : key = target <;> simp [builderKeyBalance, sameKey, eq, added, same]
-      · simp [builderKeyBalance, sameKey, added, zero]
+      · simp only [isReusableBuilder, Bool.and_eq_true, beq_iff_eq] at reusable
+        simp [builderKeyBalance, sameKey, added, reusable.2]
     omega
+
+/-- A builder that has not started to exit is not reusable before the far future epoch. -/
+private theorem isReusableBuilder_eq_false_of_far {epoch : Epoch} {builder : Builder}
+    (notFar : epoch ≠ FAR_FUTURE_EPOCH) (far : builder.withdrawableEpoch = FAR_FUTURE_EPOCH) :
+    isReusableBuilder epoch builder = false := by
+  have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+  have below := epoch.toNat_lt
+  have apart : epoch.toNat ≠ FAR_FUTURE_EPOCH.toNat := fun same => notFar (UInt64.toNat_inj.mp same)
+  simp only [isReusableBuilder, far, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+    UInt64.le_iff_toNat_le]
+  omega
 
 /-- A builder-prefixed deposit writes one row, or changes nothing for a new key it rejects. -/
 private theorem processBuilderDepositRequest_write {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} {request : BuilderDepositRequest}
+    -- An exit takes a positive delay before its builder is withdrawable.
+    (delay : 0 < config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat)
+    -- The current epoch is not the far future epoch.
+    (notFar : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH)
     -- The request carries the builder withdrawal prefix.
     (cred : isBuilderWithdrawalCredential request.withdrawalCredentials = true)
     -- Processing the deposit request succeeds.
@@ -80,8 +99,8 @@ private theorem processBuilderDepositRequest_write {gloas : .glamsterdam ≤ for
     -- Either an absent key with an unaccepted signature leaves the state unchanged.
     (after = state ∧ request.pubkey ∉ builderKeys state gloas ∧ sig ≠ some true) ∨
       -- Or one registry row receives the deposit amount.
-      BuilderDepositWrite (state.builders gloas).data (after.builders gloas).data
-        request.pubkey request.amount.toNat (sig = some true) := by
+      BuilderDepositWrite (getCurrentEpoch state) (state.builders gloas).data
+        (after.builders gloas).data request.pubkey request.amount.toNat (sig = some true) := by
   unfold processBuilderDepositRequest at ok
   simp only [cred, Bool.true_eq_false, ↓reduceIte] at ok
   cases found : findBuilderByPubkey state gloas request.pubkey with
@@ -89,12 +108,37 @@ private theorem processBuilderDepositRequest_write {gloas : .glamsterdam ≤ for
     simp only [found, bind_ok_iff, liftAccessor_ok] at ok
     obtain ⟨_, -, rest⟩ := ok
     have hit := beq_iff_eq.mp (Array.findFinIdx?_eq_some_iff.mp found).1
-    split at rest <;>
-    · simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
+    have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+    split at rest
+    · rename_i exited
+      simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
         pure, Except.pure, Except.ok.injEq] at rest
-      obtain ⟨_, -, balance, balanceOk, rfl⟩ := rest
-      exact .inr (builderDepositWrite_set index.isLt hit (.inl hit)
+      obtain ⟨withdrawable, withdrawableOk, balance, balanceOk, rfl⟩ := rest
+      -- An exited builder with a balance of 0 becomes withdrawable only after the delay.
+      have later := (addChecked_ok_iff.mp withdrawableOk).2
+      refine .inr (builderDepositWrite_set index.isLt hit ?_ (.inl hit)
         (addChecked_ok_iff.mp balanceOk).2)
+      simp only [isReusableBuilder, Bool.and_eq_false_iff, decide_eq_false_iff_not,
+        UInt64.le_iff_toNat_le]
+      omega
+    · rename_i kept
+      simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
+        pure, Except.pure, Except.ok.injEq] at rest
+      obtain ⟨_, rfl, balance, balanceOk, rfl⟩ := rest
+      have added := (addChecked_ok_iff.mp balanceOk).2
+      refine .inr (builderDepositWrite_set index.isLt hit ?_ (.inl hit) added)
+      by_cases far : (state.builders gloas).data[index].withdrawableEpoch = FAR_FUTURE_EPOCH
+      · exact isReusableBuilder_eq_false_of_far notFar far
+      -- A builder that has started to exit and keeps its epoch has a positive balance.
+      have positive : (state.builders gloas).data[index].balance ≠ 0 := fun zero => kept ⟨far, zero⟩
+      simp only [isReusableBuilder, Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+      right
+      intro zero
+      apply positive
+      apply UInt64.toNat_inj.mp
+      have := congrArg UInt64.toNat zero
+      simp only [UInt64.toNat_zero] at this ⊢
+      omega
   | none =>
     simp only [found, bind_ok_iff] at ok
     obtain ⟨accepted, sigOk, rest⟩ := ok
@@ -112,12 +156,15 @@ private theorem processBuilderDepositRequest_write {gloas : .glamsterdam ≤ for
       split at rest
       · rename_i inside
         cases rest
-        have zero := isReusableBuilder_of_getIndexForNewBuilder_lt inside
+        have reusable := isReusableBuilder_of_getIndexForNewBuilder_lt inside
+        have zero := reusable
         simp only [isReusableBuilder, Bool.and_eq_true, beq_iff_eq] at zero
-        exact builderDepositWrite_set inside rfl (.inr ⟨zero.2, valid⟩) (by simp [zero.2])
+        exact builderDepositWrite_set inside rfl (isReusableBuilder_eq_false_of_far notFar rfl)
+          (.inr ⟨reusable, valid⟩) (by simp [zero.2])
       · cases rest
-        refine ⟨(state.builders gloas).data.size, _, Array.getElem?_push_size, rfl, Nat.le_refl _,
-          .inr valid, ?_, fun other ne => ?_, fun target => ?_⟩
+        refine ⟨(state.builders gloas).data.size, _, Array.getElem?_push_size, rfl,
+          isReusableBuilder_eq_false_of_far notFar rfl, .inr valid, ?_, fun other ne => ?_,
+          fun target => ?_⟩
         · simp
         · simp [Array.getElem?_push, Ne.symm ne]
         · simp [builderKeyBalanceSum, builderKeyBalance]
@@ -140,19 +187,21 @@ private theorem builderKeys_getElem? (state : BeaconState preset fork)
       ((state.builders gloas).data[index]?).map Builder.pubkey := by
   rw [builderKeys, List.getElem?_map, Array.getElem?_toList]
 
-/-- Positive balances protect their indices against reuse, and the credited suffix gives the sum. -/
+/-- Unreusable builders keep their indices, and the credited suffix gives the sum. -/
 private theorem foldlM_processBuilderDepositRequest_keyBalance {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} (key : BLSPubkey)
     {requests : List BuilderDepositRequest}
-    -- Every builder-prefixed deposit in the list has a positive amount.
-    (pos : ∀ d ∈ requests, isBuilderWithdrawalCredential d.withdrawalCredentials = true →
-      0 < d.amount.toNat)
+    -- An exit takes a positive delay before its builder is withdrawable.
+    (delay : 0 < config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat)
+    -- The preset has at least two slots in an epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- Processing all requests in order takes `state` to `after`.
     (ok : requests.foldlM (processBuilderDepositRequest config checks · gloas ·) state =
       .ok after) :
-    -- Positive opening balances protect their registry indices against reuse.
+    -- Builders not reusable at the start keep their registry indices.
     (∀ (index : Nat) (builder : Builder), (state.builders gloas).data[index]? = some builder →
-      0 < builder.balance.toNat → (builderKeys after gloas)[index]? = some builder.pubkey) ∧
+      isReusableBuilder (getCurrentEpoch state) builder = false →
+        (builderKeys after gloas)[index]? = some builder.pubkey) ∧
     -- The closing balance sum for `key` adds the credited deposit suffix.
     builderKeyBalanceSum key (after.builders gloas).data =
       builderKeyBalanceSum key (state.builders gloas).data +
@@ -166,13 +215,18 @@ private theorem foldlM_processBuilderDepositRequest_keyBalance {gloas : .glamste
   | cons d rest ih =>
     rw [List.foldlM_cons, bind_ok_iff] at ok
     obtain ⟨middle, step, restOk⟩ := ok
-    obtain ⟨pins, sumEq⟩ := ih (fun a ha => pos a (List.mem_cons_of_mem _ ha)) restOk
+    obtain ⟨pins, sumEq⟩ := ih restOk
+    -- A deposit keeps the slot, so the reuse test reads one epoch through the list.
+    have epoch : getCurrentEpoch middle = getCurrentEpoch state := by
+      simp only [getCurrentEpoch, (payloadInputs_processBuilderDepositRequest step).slot]
+    rw [epoch] at pins
     cases cred : isBuilderWithdrawalCredential d.withdrawalCredentials
     · have eq := processBuilderDepositRequest_of_not_builder (config := config) (checks := checks)
         (state := state) (gloas := gloas) cred
       cases Except.ok.inj (step.symm.trans eq)
       exact ⟨pins, by simpa [creditedBuilderDepositAmount, cred] using sumEq⟩
-    rcases processBuilderDepositRequest_write cred step with ⟨eq, absent, bad⟩ | write
+    rcases processBuilderDepositRequest_write delay (getCurrentEpoch_ne_farFuture twoSlots state)
+      cred step with ⟨eq, absent, bad⟩ | write
     · subst middle
       refine ⟨pins, ?_⟩
       by_cases same : d.pubkey = key
@@ -181,17 +235,16 @@ private theorem foldlM_processBuilderDepositRequest_keyBalance {gloas : .glamste
           fun mem => absent (List.of_mem_zip mem).1
         simpa [creditedBuilderDepositAmount, cred, same, lost, List.dropWhile_cons, bad] using sumEq
       · simpa [creditedBuilderDepositAmount, cred, same] using sumEq
-    obtain ⟨index, builder, atRow, sameKey, enough, old, kept, other, delta⟩ := write
+    obtain ⟨index, builder, atRow, sameKey, unreusable, old, kept, other, delta⟩ := write
     have lasts : (builderKeys after gloas)[index]? = some d.pubkey := by
       rw [← sameKey]
-      exact pins index builder atRow
-        (Nat.lt_of_lt_of_le (pos d List.mem_cons_self cred) enough)
+      exact pins index builder atRow unreusable
     refine ⟨?_, ?_⟩
-    · intro j oldBuilder found positive
+    · intro j oldBuilder found held
       by_cases sameIdx : index = j
       · subst j
-        rw [kept oldBuilder found positive, lasts]
-      · exact pins j oldBuilder ((other j sameIdx).trans found) positive
+        rw [kept oldBuilder found held, lasts]
+      · exact pins j oldBuilder ((other j sameIdx).trans found) held
     rw [sumEq, delta, Nat.add_assoc]
     apply congrArg (_ + ·)
     by_cases same : d.pubkey = key
@@ -247,9 +300,10 @@ private theorem processParentExecutionPayload_builderKeyBalance {gloas : .glamst
     {body : BeaconBlockBody preset fork}
     -- Processing the parent execution payload succeeds.
     (ok : processParentExecutionPayload config checks state gloas body = .ok after)
-    -- Every builder-prefixed parent deposit has a positive amount.
-    (pos : ∀ d ∈ ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList,
-      isBuilderWithdrawalCredential d.withdrawalCredentials = true → 0 < d.amount.toNat) :
+    -- An exit takes a positive delay before its builder is withdrawable.
+    (delay : 0 < config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat)
+    -- The preset has at least two slots in an epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
     -- The closing balance sum for `key` adds the credited parent deposit suffix.
     builderKeyBalanceSum key (after.builders gloas).data =
       builderKeyBalanceSum key (state.builders gloas).data +
@@ -263,7 +317,7 @@ private theorem processParentExecutionPayload_builderKeyBalance {gloas : .glamst
   have before := (builderFrame_validatorRequests dep wd cons).builders.trans
     (settleParentPayment_builders settle)
   obtain ⟨keys, bal⟩ := foldlM_processBuilderExitRequest_keyBalance key exit
-  have sumEq := (foldlM_processBuilderDepositRequest_keyBalance key pos add).2
+  have sumEq := (foldlM_processBuilderDepositRequest_keyBalance key delay twoSlots add).2
   unfold builderKeys at keys sumEq ⊢
   simp only [before] at sumEq
   simpa only [keys, bal] using sumEq
@@ -334,14 +388,14 @@ theorem processBlock_builderKeyBalance_eq {gloas : .glamsterdam ≤ fork}
     (ok : processBlock config checks engine state block = .ok after)
     -- The builder debt invariant holds at the start, so no builder withdrawal is cut short.
     (debt : BuilderDebtCovered state gloas)
-    -- Assumed, as no block bounds it: at most `2^40` final validators, the Gloas builder flag.
+    -- Assumed, as no block bounds it: at most `2^40` final validators (EIP-7732, §Index flags).
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
-    -- Assumed: at most `2^40` final builders (Gloas beacon chain spec, §Constants, Index flags).
+    -- Assumed: at most `2^40` final builders, so each flagged index names one builder.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
-    -- Assumed, unchecked by consensus: a positive builder deposit (EIP-8282, §Deposit requests).
-    (positive :
-      ∀ d ∈ ((block.body.parentExecutionRequests gloas).builderDeposits gloas).data.toList,
-      isBuilderWithdrawalCredential d.withdrawalCredentials = true → 0 < d.amount.toNat)
+    -- The builder exit delay is positive: `2^6` epochs on mainnet (EIP-7732, §Time parameters).
+    (delay : 0 < config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- Any builder key: held by one row, by none, or, in a state no run reaches, by several.
     (key : BLSPubkey) :
     -- The parent builder deposits of the block in order.
@@ -391,7 +445,7 @@ theorem processBlock_builderKeyBalance_eq {gloas : .glamsterdam ≤ fork}
   obtain ⟨keys, paid⟩ := processWithdrawals_builderKeyBalance key
     (debt.headed parentedOk headedOk).1 (Nat.le_trans grows validatorsFit) (size ▸ buildersFit)
     withdrawnOk
-  have sumEq := processParentExecutionPayload_builderKeyBalance key parentedOk positive
+  have sumEq := processParentExecutionPayload_builderKeyBalance key parentedOk delay twoSlots
   unfold builderKeys at keys sumEq
   rw [header] at keys paid
   simp only [full, ← recorded, ← final] at paid keys
