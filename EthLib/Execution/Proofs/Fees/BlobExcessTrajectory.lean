@@ -101,17 +101,17 @@ theorem iterate_calcExcessBlobGas_of_not_below_of_ge
         Nat.succ_mul]
       omega
 
-/-- From Fusaka, with `u` under `T`, an excess below the reserve threshold climbs to it and stays.
+/-- From Fusaka, with `u` under `T`, an excess below the reserve threshold climbs past it.
 
 Here `T` is the target blob gas, `u` the blob gas used, and `s` is `u * (max - target) / max`.
 
 The crossing block is `⌈(threshold - initial) / s⌉`.
 
-From there on, the excess is within `T - u` below and `s` above the threshold, or is 0. -/
+From there on, it stays within `T - u` below and `s` above the threshold, or drops to 0 for good. -/
 theorem iterate_calcExcessBlobGas_crossing
     -- The fork is Fusaka or later.
     (fusaka : fork ≥ .fusaka)
-    -- The reserve threshold.
+    -- The reserve threshold; the proofs on the size of the blob fee exponential give one.
     {threshold : Nat}
     -- The reserve condition holds exactly below the threshold.
     (belowIff : ∀ excess,
@@ -211,9 +211,9 @@ theorem iterate_calcExcessBlobGas_crossing
   have := band (n - crossing)
   rwa [show crossing + (n - crossing) = n by omega] at this
 
-/-- With `u` under `T` and a base fee above 16 wei, the excess soon falls below the threshold.
+/-- With `u` under `T` and a base fee above 16 wei, the excess falls below the threshold in time.
 
-That number is `(initial - threshold) / (T - u) + 1`.
+It does within `(initial - threshold) / (T - u) + 1` blocks.
 
 Here `T` is the target blob gas and `u` the blob gas used. -/
 theorem exists_le_iterate_calcExcessBlobGas_lt
