@@ -708,7 +708,7 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
   exact (applyTransactions_last_cumulativeGasUsed body.txsOk).trans
     (applyTransactions_gasUsed_of_lt hFork body.txsOk).symm
 
-/-- From Glamsterdam, the header gas plus the smaller gas total is the receipt gas plus the excesses.
+/-- From Glamsterdam, the header gas plus the smaller gas total is the receipt gas plus excesses.
 
 The receipt objects do not show the counts or the excesses. -/
 theorem Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam {v : ChainView} {checkSeal : Bool}

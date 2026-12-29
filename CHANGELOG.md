@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, from Glamsterdam, EthLib states the exact gap between the RPC receipt gas of a block and the gas in its header ([#7594](https://github.com/ethereum/EthLib/pull/7594)).
   `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves it for a canonical block after the lowest in a valid view, given its receipt objects.
-  The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excess of each transaction: its two counts together less the gas its sender pays.
+  The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excesses.
+  The excess of a transaction is its two counts together less the gas its sender pays.
   The receipt objects do not show those counts or excesses.
   `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives the excesses in order from the run, including failed messages; from Glamsterdam, it is the exact gap, for the last receipt, in the bound of `applyTransactions_cumulativeGasUsed_le_add`.
   `transactionBlockGas_eq_gasUsed_add_excess` (new, `Execution/Proofs/Transactions/Settlement.lean`) gives the excess of one transaction in closed form.
