@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).
   `Execution.mem_equivocatingIndices_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves it stays known at every later event.
-  It assumes that standalone slashings are open at the receiver (EIP-8560 from Fulu), unless they were already closed at the sender.
+  If the sender took a standalone slashing naming the validator while open, standalone slashings must still be open at the receiver (EIP-8560 from Fulu).
   The receiver must hold each held block of the sender that carries a slashing naming the validator.
   Each slashing naming the validator that the sender accepted before that event must have its signers in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`, new).
   `Execution.mem_equivocatingIndices_of_le` (new, same file) proves equivocator lists only grow.

@@ -10,7 +10,9 @@ import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 An equivocator known to one honest node reaches every up-to-date honest node.
 
-It arrives one delay after the later of that event and GST, under the assumptions below.
+It arrives one delay after the later of that event and GST.
+
+The receiver must hold any block that carried the slashing, and share a state that has its signers.
 
 The validator then stays on the receiver's list at every later event.
 -/
@@ -25,7 +27,9 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {sources : BlockSources preset fork} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 
-/-- A slashing accepted by one store passes on another through a shared state with its signers. -/
+/-- A slashing accepted by one store passes on another, through a shared state with its signers.
+
+The state lies on the walk back from the justified block of each store. -/
 theorem Store.onAttesterSlashing_of_common_ancestor
     -- The anchor block is at or before the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -169,9 +173,9 @@ theorem Execution.mem_equivocatingIndices_of_le
       | attesterSlashing _ slashed =>
         exact (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mpr (.inl ih)
 
-/-- An equivocator known to one honest node reaches another up-to-date node one delay later.
+/-- An equivocator known to one honest node reaches an up-to-date honest node and stays there.
 
-The delay counts from the later of the sender's event and GST. -/
+It arrives one delay after the later of the sender's event and GST. -/
 theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     {anchor : Store preset fork}
     -- The shared anchor store is built from the anchor state and block.
@@ -196,11 +200,15 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     -- At event k the receiving node has processed all messages in its view.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    -- Standalone slashings are open at the receiver, or were closed at the sender before n.
-    (openSlashings : StandaloneSlashingsOpen config ((e.world k).state u) ∨
-      ∀ m < n, ¬ StandaloneSlashingsOpen config ((e.world m).state v))
     {i : ValidatorIndex}
-    -- The receiver holds each block the sender held at n that carries a slashing naming `i` twice.
+    -- Standalone slashings are open at the receiver if the sender took one naming `i` while open.
+    (openSlashings : ∀ m < n, ∀ slashing : AttesterSlashing preset fork,
+      i ∈ slashing.attestation1.attestingIndices.data →
+      i ∈ slashing.attestation2.attestingIndices.data →
+      .attesterSlashing slashing ∈ (e.world m).view v →
+      StandaloneSlashingsOpen config ((e.world m).state v) →
+      StandaloneSlashingsOpen config ((e.world k).state u))
+    -- The receiver holds each block the sender held at n with a slashing naming `i` in both votes.
     (blocks : ∀ (signed : SignedBeaconBlock preset fork) (root : Root),
       SszType.hashTreeRoot signed.message = .ok root →
       ((e.world n).state v).blocks.contains root →
@@ -208,7 +216,7 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
         i ∈ slashing.attestation1.attestingIndices.data ∧
         i ∈ slashing.attestation2.attestingIndices.data) →
       ((e.world k).state u).blocks.contains root)
-    -- A slashing naming `i` twice that moves the sender before n has signers in a shared state.
+    -- Each slashing naming `i` in both votes that moved the sender before n has a shared state.
     (shared : ∀ m < n, ∀ slashing : AttesterSlashing preset fork,
       i ∈ slashing.attestation1.attestingIndices.data →
       i ∈ slashing.attestation2.attestingIndices.data →
@@ -257,7 +265,7 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
       ((e.world k).state u) (((e.world k).state u).addEquivocators slashing) := by
     rcases source with ⟨mem, opened⟩ | ⟨signed, root, mem, hashed, holds, carried⟩
     · -- A standalone slashing moved the sender, so slashings were open there.
-      have receiverOpen := openSlashings.resolve_right fun closed => closed m lt opened
+      have receiverOpen := openSlashings m lt slashing one two mem opened
       exact .attesterSlashing ⟨sync.2.2 m k order v hv u hu _ mem bound, receiverOpen⟩ ok
     · refine .blockAttesterSlashing (sync.2.2 m k order v hv u hu _ mem bound) hashed
         (blocks signed root hashed ?_ ⟨slashing, carried, one, two⟩) carried ok
