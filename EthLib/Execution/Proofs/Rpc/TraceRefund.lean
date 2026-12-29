@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.Transactions.FailedSetCodeRefund
 /-!
 # Proofs: the authorization refund in the opcode trace
 
-Up to BPO5, the opcode logger records the refund of the authorizations of a call.
+Up to BPO5, the opcode logger holds the refund of the authorizations of a call.
 
 It is the refund that the first frame of the call starts with.
 
@@ -34,6 +34,7 @@ private theorem authorizationRefund_processMessageCallWith (config : TraceConfig
     (h : processMessageCallWith (Meter := Nat) (M := StateT Tracer (Except EvmError))
       (fun event => modify (Tracer.observe config event)) chainId message state substate auths
       paid (fun refund => modify (Tracer.authorize refund)) tracer = .ok r) :
+    -- The tracer at the end holds the refund of the first frame.
     r.2.authorizationRefund = first.refund := by
   rw [processMessageCallWith, hfirst] at h
   dsimp only at h
@@ -96,26 +97,26 @@ theorem authorizationRefund_traceRun
   rw [last, stateT_liftExcept_state hd, stateT_liftExcept_state hs]
   exact saved
 
-/-- Up to BPO5, the opcode trace of a failed set-code transaction records the refund of its writes. -/
+/-- Up to BPO5, the trace of a failed set-code transaction records the refund of its writes. -/
 theorem authorizationRefund_traceRun_of_failed_setCode
     -- Before Glamsterdam, authorizations earn a refund for existing accounts.
     (hf : fork < .glamsterdam) (config : TraceConfig)
     -- The environment, the block state, the gas used so far and the set-code transaction.
     {env : BlockEnvironment fork} {block : BlockState} {used : BlockGas}
-    {tx : SetCodeTransaction} {included : Included} {out traced : TransactionOutput}
-    {tracer : Tracer}
+    {tx : SetCodeTransaction} {included : Included} {out : TransactionOutput} {tracer : Tracer}
     -- The transaction passes inclusion with its recovered sender.
     (hi : checkInclusion env.chainId env used (.ofBlock block) (.setCode tx) = .ok included)
-    -- Processing returns an output rather than aborting.
-    (hr : processTransaction env block included (.setCode tx) = .ok out)
+    -- The trace returns `out` and `tracer`.
+    (htrace : traceRun config env block included (.setCode tx) = .ok (out, tracer))
     -- The output reports a failed call.
-    (he : out.error.isSome = true)
-    -- The trace returns `traced` and `tracer`.
-    (htrace : traceRun config env block included (.setCode tx) = .ok (traced, tracer)) :
+    (he : out.error.isSome = true) :
     -- The tracer holds the refund read from the nonce rises in the writes of the output.
     tracer.authorizationRefund = failedSetCodeRefund block included.sender out := by
+  -- The trace gives the output of the plain run.
+  have hr := traceRun_output config env block included (.setCode tx) some {}
+  rw [htrace] at hr
   obtain ⟨target, bought, message, first, htarget, hbought, hmessage, hfirst, hrefund⟩ :=
-    refund_transactionFirstFrame_of_failed_setCode hf hi hr he
+    refund_transactionFirstFrame_of_failed_setCode hf hi hr.symm he
   exact (authorizationRefund_traceRun hf config htarget hbought hmessage rfl hfirst htrace).trans
     hrefund
 

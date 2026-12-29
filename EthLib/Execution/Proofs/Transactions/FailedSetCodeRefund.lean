@@ -7,17 +7,15 @@ import EthLib.Execution.Proofs.Transactions.Inclusion
 /-!
 # Proofs: the authorization refund of a failed set-code transaction
 
-Up to BPO5, a set-code transaction whose call fails keeps each authorization that it accepted.
+Up to BPO5, a failed set-code transaction keeps each accepted authorization ([EIP-7702][eip7702]).
 
-Its final writes then give the refund of those authorizations, before the cap of EIP-3529.
+Its final writes then give their refund, with no assumption on the code of the authorities.
 
-Unlike the count from the list, this reads no code, so it needs no assumption on the authorities.
-
-The refund then fixes the gas used, with the cap of EIP-3529 and the call data floor of EIP-7623.
-
-Source: [EIP-7702, Behavior][eip7702], steps 7 and 9.
+The refund fixes the gas used, with the cap of [EIP-3529][eip3529] and the floor of [EIP-7623][eip7623].
 
 [eip7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior
+[eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
+[eip7623]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7623.md#specification
 -/
 
 namespace EthLib.Execution.Transactions
@@ -36,7 +34,9 @@ def failedSetCodeRefund (block : BlockState) (sender : Address) (out : Transacti
     -- EIP-7702 step 7 credits `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST`, 25000 - 12500 gas.
     12500 * ((out.state.getAccount address).nonce.toNat -
       (getAccount (.ofBlock block) address).nonce.toNat -
-      -- The purchase of gas raises the nonce of the sender, and no credit creates an account.
+      -- The purchase of gas raises the nonce of the sender; a tuple that creates an account earns 0.
+      --
+      -- Step 7 credits an authority that is not empty; like the specs, EthLib tests existence.
       if address = sender ∨ accountExists (.ofBlock block) address = false then 1 else 0)).sum
 
 end
@@ -44,7 +44,7 @@ end
 variable {fork : Fork} {env : BlockEnvironment fork} {block : BlockState} {used : BlockGas}
   {tx : SetCodeTransaction} {included : Included} {out : TransactionOutput}
 
-/-- The final writes of a failed set-code transaction hold every nonce that its list raises. -/
+/-- The list of a failed set-code transaction credits the refund that its final writes give. -/
 private theorem refund_eq_failedSetCodeRefund {bought : TransactionState} {done : Delegations Nat}
     {accessed paid : Std.ExtTreeSet Address} {meter : Nat}
     -- The nonce of the sender is not the greatest nonce of EIP-2681.
@@ -61,6 +61,7 @@ private theorem refund_eq_failedSetCodeRefund {bought : TransactionState} {done 
     -- Each nonce of the output is the one that the list leaves.
     (hnonce : ∀ address,
       (out.state.getAccount address).nonce = (done.state.getAccount address).nonce) :
+    -- The list credits the refund that the writes give.
     done.refund = failedSetCodeRefund block included.sender out := by
   have bump : (bought.getAccount included.sender).nonce.toNat =
       ((ofBlock block).getAccount included.sender).nonce.toNat + 1 := by
@@ -103,10 +104,16 @@ private theorem refund_eq_failedSetCodeRefund {bought : TransactionState} {done 
     split <;> split <;> simp_all
 
 /-- Up to BPO5, a failed set-code transaction starts its frame and ends its call with the refund. -/
-private theorem failedSetCode_run (hf : fork < .glamsterdam)
+private theorem failedSetCode_run
+    -- Before Glamsterdam, authorizations earn a refund for existing accounts.
+    (hf : fork < .glamsterdam)
+    -- The transaction passes inclusion with its recovered sender.
     (hi : checkInclusion env.chainId env used (.ofBlock block) (.setCode tx) = .ok included)
+    -- Processing returns an output rather than aborting.
     (hr : processTransaction env block included (.setCode tx) = .ok out)
+    -- The output reports a failed call.
     (he : out.error.isSome = true) :
+    -- The run takes a target, buys the gas, builds its message and runs the call.
     ∃ target bought message output first,
       messageTarget included.sender
           ((ofBlock block).getAccount included.sender).nonce.toNat (.setCode tx) = .ok target ∧
@@ -122,7 +129,9 @@ private theorem failedSetCode_run (hf : fork < .glamsterdam)
             reservoir := (allocateGas fork (.setCode tx) included.intrinsicGas).reservoir }
           bought (startSubstate fork env.coinbase included.sender target (.setCode tx))
           tx.authorizations (paidWrites included.sender target (.setCode tx)) = .ok output ∧
+      -- It prepares a first frame.
       transactionFirstFrame Nat (.setCode tx) env included bought target message = .ok first ∧
+      -- The frame and the call hold the refund that the writes give.
       first.refund = failedSetCodeRefund block included.sender out ∧
       output.refund = failedSetCodeRefund block included.sender out := by
   have guard := checkInclusion_sender_nonce_ne hi
@@ -178,9 +187,7 @@ private theorem gasUsed_eq_max {f : Fork} (hp : .pectra ≤ f) (sender : Address
 
 public section
 
-/-- Up to BPO5, the first frame of a failed set-code transaction holds the refund of its writes.
-
-The call keeps that refund, since its frame fails. -/
+/-- Up to BPO5, the first frame of a failed set-code transaction holds the refund of its writes. -/
 theorem refund_transactionFirstFrame_of_failed_setCode
     -- Before Glamsterdam, authorizations earn a refund for existing accounts.
     (hf : fork < .glamsterdam)
@@ -210,7 +217,7 @@ theorem refund_transactionFirstFrame_of_failed_setCode
 
 /-- Up to BPO5, the refund that the writes give fixes the gas used of a failed set-code transaction.
 
-It is the call data floor or the gross gas less the capped refund, whichever is larger. -/
+It caps the refund at a fifth of the gas used before it, which already holds the call data floor. -/
 theorem processTransaction_gasUsed_of_failed_setCode
     -- Before Glamsterdam, authorizations earn a refund for existing accounts.
     (hf : fork < .glamsterdam)
@@ -220,7 +227,7 @@ theorem processTransaction_gasUsed_of_failed_setCode
     (hr : processTransaction env block included (.setCode tx) = .ok out)
     -- The output reports a failed call.
     (he : out.error.isSome = true) :
-    -- The refund is at most a fifth of the gross gas, and the floor applies last.
+    -- EIP-3529 caps the refund at a fifth of the gas used, and EIP-7623 sets the floor.
     out.gasUsed = max (calldataFloor fork included.sender (.setCode tx))
       (out.gasBeforeRefund - min (out.gasBeforeRefund / 5)
         (failedSetCodeRefund block included.sender out)) := by

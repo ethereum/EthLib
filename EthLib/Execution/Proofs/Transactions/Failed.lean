@@ -180,7 +180,7 @@ private theorem refundFromNonces_accept {next : Delegations Meter} {auth : Autho
   rw [ite_eq_left existsNow]
   split <;> omega
 
-/-- The refund is the sum of the credits from nonce increases over any list that holds them. -/
+/-- The refund is the sum of the credits over a list of distinct addresses with each raised nonce. -/
 theorem refund_foldlM_applyAuthorization
     -- The fork still credits authorizations.
     (pre : fork < .glamsterdam)
@@ -263,7 +263,8 @@ private theorem mem_recoveredAuthorities_of_nonce_lt :
       by_cases e : address = authority
       · subst e
         exact mem List.mem_cons_self scope recovered
-      · exact absurd (congrArg State.Account.nonce (same.getAccount_eq (by simpa using e))).symm moved
+      · exact absurd
+          (congrArg State.Account.nonce (same.getAccount_eq (by simpa using e))).symm moved
 
 /-- Up to BPO5, the list and the state after buying gas determine the authorization refund. -/
 theorem refund_applyAuthorizations {state : State.TransactionState}
