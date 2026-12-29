@@ -52,7 +52,7 @@ def consensusCommitments (r : GetPayloadResponse) {gloas : .glamsterdam ≤ r.st
   { data := r.stored.bundle.commitments.toArray
     bound := withinBound_forkLimit_same (by simpa using fits.commitments) }
 
-/-- The consensus V4 payload of the response, with the access list and slot of the build. -/
+/-- The consensus payload of the response, with the access list and slot of the build. -/
 def consensusPayload (r : GetPayloadResponse) {gloas : .glamsterdam ≤ r.stored.fork}
     -- The preset has the 256-byte logs Bloom filter of the V4 payload.
     (bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256)
@@ -87,9 +87,9 @@ private theorem withdrawals_consensusPayload {bloom : preset.BYTES_PER_LOGS_BLOO
 
 /-- The request of an envelope writes the V5 parameters of the response. -/
 theorem newPayloadRequestJson_of_consensusPayload
-    -- Assumed: the preset has the 256-byte logs Bloom filter of the V4 payload.
+    -- The preset has the 256-byte logs Bloom filter of the V4 payload.
     (bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256)
-    -- Assumed: the response fits the preset.
+    -- The response fits the SSZ bounds of the preset.
     (fits : r.GloasBounds preset gloas)
     -- The envelope to check.
     {envelope : ExecutionPayloadEnvelope preset r.stored.fork}
@@ -183,16 +183,16 @@ theorem verifyExecutionPayloadEnvelope_of_getPayload
     -- Assumed: the chain ends at the execution head selected by the proposer.
     (selected : ∀ parent, chain.recent.getLast? = some parent →
       parent.header.hash = .ok update.headBlockHash)
-    -- Assumed: that parent passes the terminal check.
+    -- That parent passes the terminal check.
     (terminal : ∀ parent, chain.recent.getLast? = some parent →
       passesTerminalCheck transition totalDifficulty parent = true)
     -- The build uses the prepared attributes, with any transactions, none included.
     (built : buildPayload chain attributes choices transactions = .ok r.stored.built)
     -- The engine serves the build at version 6.
     (served : getPayload chain.config setup builds 6 pid = .ok r)
-    -- Assumed: the preset has the 256-byte logs Bloom filter of the V4 payload.
+    -- The preset has the 256-byte logs Bloom filter of the V4 payload.
     (bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256)
-    -- Assumed: the response fits the preset.
+    -- The response fits the SSZ bounds of the preset.
     (fits : r.GloasBounds preset gloas)
     -- Assumed: the consensus layer decodes the served request lists.
     (decoded : getExecutionRequests r.stored.built.requests = .ok requests)

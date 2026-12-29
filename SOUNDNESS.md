@@ -9343,7 +9343,7 @@ From Gloas the parent, header, RANDAO and bid steps each change one of them, and
 It proves the checks of the roots, the builder, the mix, the gas limit, the block hash, the requests and the parent hash, and the bound on the blob commitments of the bid.
 It proves the signature check from the premise that the builder signs with the key of the signer of the envelope.
 That theorem takes the time, the slot number and the withdrawals of the payload as premises, in `EnvelopePayloadForSlot`, as the check reads them in the state after the block.
-That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root.
+That premise also asks that the count of the expected withdrawals fit the 256-bit word mixed into their root, which `Withdrawals.sized_of_ge` proves from Gloas.
 The answer of the execution engine of the checking node stays a separate premise of that theorem.
 `envelopePayloadForSlot_of_prepareExecutionPayloadGloas` derives the slot checks for a payload that carries the time, the slot number and the withdrawals of the attributes of `prepareExecutionPayloadGloas`.
 No theorem proves the converse: a payload that fits the state after the block need not carry the attributes.
@@ -9369,7 +9369,7 @@ On an empty parent the derivation also needs the latest block hash to be the par
 `payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas` takes this as a premise, but the theorem derives it from block processing, with `latestBlockHash_of_parentEmpty_processBlock`.
 The bid check asks the bid of the block to build on the latest block hash, and the parent step on an empty parent leaves that hash as it is.
 The payload must also carry the time, the slot number and the withdrawals of the attributes, which the execution layer builds.
-The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`.
+The count of the expected withdrawals must fit the 256-bit word mixed into their root, as in `EnvelopePayloadForSlot`; `Withdrawals.sized_of_ge` proves it.
 The theorem covers only the checks of the time, the slot number and the withdrawals in `verifyExecutionPayloadEnvelope`.
 The other checks, the signature and the answer of the execution engine stay as in `verifyExecutionPayloadEnvelope_of_payloadForSlot`.
 
