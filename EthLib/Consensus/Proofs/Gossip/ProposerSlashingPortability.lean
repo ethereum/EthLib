@@ -17,9 +17,11 @@ public import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
 /-!
 # Proofs: cross-node portability of accepted proposer slashings
 
-A proposer slashing that one node accepts on gossip slashes its proposer on another node.
+A proposer slashing that one node accepts on gossip is valid evidence on another node.
 
-This holds on any branch of the other node where the proposer is still slashable.
+The other node can take a held state and advance it to a later slot, before any block step.
+
+Processing the slashing there slashes the proposer, if the proposer is still slashable.
 -/
 
 @[expose] public section
@@ -51,7 +53,7 @@ private theorem checkHeaderSignature_of_isValidHeaderSignature
 private theorem accepted {store : Store preset fork} {seen : Seen} {slashing : ProposerSlashing}
     -- The proposer slashing passes gossip validation.
     (ok : validateProposerSlashing config checks seen store slashing = .ok .accept) :
-    -- The head state holds the proposer and both headers carry valid signatures.
+    -- The head state holds the proposer, the headers conflict, and both signatures are valid.
     ∃ state proposer, store.headState config = .ok state ∧
       state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
         some proposer ∧
@@ -247,7 +249,7 @@ private theorem chain_of_held {limits : BlockLimits}
       stateLe.trans_lt (early next scheduled)]
     exact transitioned
 
-/-- A held state keeps the signing context of the anchor state. -/
+/-- A consensus run reaches a held state from the anchor state. -/
 private theorem held_context {checks : SignatureChecks}
     -- The store is forward-reachable from the anchor.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
@@ -274,7 +276,9 @@ private theorem held_context {checks : SignatureChecks}
 
 Both nodes build their stores from one anchor state, and the proposer is in its registry.
 
-This holds at any preset, on a state of a branch of the other node advanced to a slot. -/
+It holds at any preset, on a held state of the other node advanced to a slot, before a block.
+
+No upgrade to a later consensus fork may be due at either node. -/
 theorem processProposerSlashing_eq_slashValidator_of_validateProposerSlashing
     {checks : SignatureChecks} {anchorBlock' : BeaconBlock preset fork}
     {here there : Store preset fork}
@@ -357,19 +361,21 @@ variable {fork : Fork} {genesis : ForkedBeaconState Preset.mainnet}
   {anchorBlock anchorBlock' : BeaconBlock Preset.mainnet fork}
   {here there : Store Preset.mainnet fork}
 
-/-- From Fulu, a proposer slashing that one mainnet node accepts succeeds on a branch of another.
+/-- From Fulu, a proposer slashing that one mainnet node accepts succeeds on a state of another.
 
-The anchor state follows genesis and is within the mainnet chain bounds, for 6500 epochs.
+The anchor state follows genesis and is within the mainnet chain bounds, from an epoch up to `2^40`.
 
 It assumes the signer bound, the block limits and the allowance on every branch of the other. -/
 theorem processProposerSlashing_of_validateProposerSlashing
     -- The fork of the chain is from Fulu.
-    (fulu : .fusaka ≤ fork) (consensus : fork.consensus = fork)
+    (fulu : .fusaka ≤ fork)
+    -- It is a consensus fork, not a fork that only changes the blob parameters.
+    (consensus : fork.consensus = fork)
     -- The genesis state starts a valid mainnet chain.
     (begins : Genesis Config.mainnet .bls genesis)
     -- A run reaches the shared anchor state from genesis.
     (first : Run Config.mainnet .bls genesis ⟨fork, anchorState⟩)
-    -- The starting epoch is bounded.
+    -- The first epoch of the chain is at most `2^40`.
     {startEpoch blocks : Nat} (started : startEpoch ≤ 2 ^ 40)
     -- The shared anchor state satisfies the mainnet chain bounds.
     (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
@@ -392,9 +398,7 @@ theorem processProposerSlashing_of_validateProposerSlashing
     -- No successor consensus fork is due at the second node.
     (thereEarly : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
       thereSlot.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-    -- The second node lies within the 6500-epoch chain window.
-    (within : thereSlot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
-    -- Every non-anchor block of the second node satisfies the block limits.
+    -- Assume that every block of the second node but its anchor block keeps the block limits.
     (bounded : ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
       there.blocks[root]? = some block → block ≠ anchorBlock' →
         BlockBounded BlockLimits.mainnet block.body)
@@ -414,8 +418,12 @@ theorem processProposerSlashing_of_validateProposerSlashing
     (registered : slashing.signedHeader1.message.proposerIndex.toNat <
       anchorState.validators.data.size)
     {root : Root} {parent state : BeaconState Preset.mainnet fork} {slot : Slot}
-    -- The second node holds the parent state on some branch and targets a non-future slot.
-    (held : there.blockStates[root]? = some parent) (notFuture : slot ≤ thereSlot)
+    -- The second node holds the parent state on some branch.
+    (held : there.blockStates[root]? = some parent)
+    -- The target slot is not after the current slot of the second node.
+    (notFuture : slot ≤ thereSlot)
+    -- The epoch of the target slot is at most 6500 epochs past the first epoch of the chain.
+    (within : slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
     -- Advancing the held state to the target slot succeeds.
     (advanced : processSlots Config.mainnet .bls parent slot = .ok state)
     {validator : Validator}
@@ -438,12 +446,10 @@ theorem processProposerSlashing_of_validateProposerSlashing
   have spentLe := allowance _ _ held _ _ reaches
   obtain ⟨later, atSlot⟩ := processSlots_slot advanced
   have ahead := UInt64.lt_iff_toNat_lt.mp later
-  have slotWithin := (Nat.div_le_div_right (c := Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-    slotLe).trans within
   have conditions := (chainConditions_mainnet started).spend spentLe
   have parentHolds := ChainHolds.of_chainReaches (chainConditions_mainnet started) (Nat.le_refl _)
     (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds reaches
-    spentLe ((Nat.div_le_div_right ahead.le).trans slotWithin)
+    spentLe ((Nat.div_le_div_right ahead.le).trans within)
   have across : processSlotsAcross Config.mainnet .bls ⟨fork, parent⟩ slot =
       .ok ⟨fork, state⟩ := by
     rw [processSlotsAcross_of_before fun next scheduled =>
@@ -451,7 +457,7 @@ theorem processProposerSlashing_of_validateProposerSlashing
     rfl
   obtain ⟨-, run⟩ := processSlotsAcross_ok_iff.mp across
   have stateHolds := ChainHolds.of_advanceSlotsAcross conditions (Nat.le_refl _) _ parentHolds
-    (by dsimp only; rw [Nat.add_sub_cancel' ahead.le]; exact slotWithin)
+    (by dsimp only; rw [Nat.add_sub_cancel' ahead.le]; exact within)
     (fun steps below => signers _ _ held steps (by dsimp only at below ⊢; omega)) run
   -- The state follows genesis, so its proposer is a validator of the registry.
   obtain ⟨toParent⟩ := held_context thereReached slots thereAnchor thereNow thereEarly held
