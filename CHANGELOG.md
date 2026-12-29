@@ -8493,6 +8493,7 @@ Not yet released.
   `ofBlockOrPruned_of_lt_lowest`, `Valid.ofBlockOrPruned_of_lt_lowest`, `ofBlockOrPruned_of_lowest_le` and `ofBlockOrPruned_eq_ok` (new, `Execution/Proofs/Rpc/Raw.lean`) state the answers of the lookup.
   `Valid.byNumber_eq_none_of_lt` (new, `Execution/Proofs/Rpc/View.lean`) and `Valid.accountProof_of_lt_lowest` (new, `Execution/Proofs/Rpc/Proof.lean`) support and apply them.
   `filterOfJson_isOk_of_null` (new, `Execution/Proofs/Rpc/Filter.lean`) and `receiptsFilterOfJson_isOk_of_null` (new, `Execution/Proofs/Rpc/Subscribe.lean`) state the rejections.
+
 - In Lean and in the Python bindings, gossip checks attestations, aggregates and payload attestation messages in the state of the block they vote for ([#7563](https://github.com/ethereum/EthLib/pull/7563)).
   `validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) check the committee index after the clock and target checks.
   The two vote topics check the subnet there too.
