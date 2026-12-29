@@ -357,7 +357,7 @@ variable {p : Preset} {c : Config} {K : SignatureChecks} {f : Fork} {s t u : Bea
 
 The Electra beacon chain specification sets this limit in `get_pending_partial_withdrawals`.
 
-The `- 1` keeps one place free, which the validator sweep after it requires. -/
+The `- 1` leaves at least one place for the validator sweep after it. -/
 private abbrev partialPlaces (p : Preset) : ℕ :=
   -- On mainnet `min(2^3, 2^4 - 1) = 8`: Electra §Presets, Withdrawals processing.
   --
@@ -370,7 +370,9 @@ Each of these entries is withdrawable.
 
 An entry whose validator is still eligible gets the next withdrawal of `W`; any other is dropped.
 
-`J n` counts the withdrawals of `W` that go to the first `n` entries. -/
+`J n` counts the withdrawals of `W` that go to the first `n` entries.
+
+Positions past the end of the queue are not constrained. -/
 def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdrawal) (k : ℕ) :
     Prop :=
   ∃ J : ℕ → ℕ, J 0 = 0 ∧ ∀ n < k, ∀ x : PendingPartialWithdrawal,
@@ -390,8 +392,10 @@ def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdr
       else J (n + 1) = J n
 
 /-- The withdrawals of a payload before Gloas: how far they read the queue, and what they pay. -/
-private theorem getExpectedWithdrawals_readsQueue {cap : .shapella ≤ f} (el : .pectra ≤ f)
-    (g : f < .glamsterdam)
+private theorem getExpectedWithdrawals_readsQueue {cap : .shapella ≤ f}
+    -- The fork is from Electra and before Gloas.
+    (el : .pectra ≤ f) (g : f < .glamsterdam)
+    -- The expected withdrawals of the state are `e`.
     {e : ExpectedWithdrawals} (ok : getExpectedWithdrawals s cap = .ok e) :
     -- If the first `m` entries of the queue are due, the payload reads `min m c` of them.
     (∀ m ≤ (s.pendingPartialWithdrawals el).data.toList.length,
@@ -621,8 +625,9 @@ private theorem processUpgrades_queue_kept {x y : ForkedBeaconState p}
 
 /-- A slot step before Gloas. -/
 private theorem advanceSlotAcross_queue {x y : ForkedBeaconState p}
-    -- The slot step succeeds, into a fork before Gloas.
+    -- The slot step succeeds.
     (ok : advanceSlotAcross c K x = .ok y)
+    -- Its fork is before Gloas.
     (g : y.fork < .glamsterdam) :
     -- It keeps the queue sorted.
     (QueueSorted c x.state → QueueSorted c y.state) ∧
@@ -764,7 +769,7 @@ theorem Run.pendingPartialWithdrawals_sorted
       (fun v w => v.withdrawableEpoch ≤ w.withdrawableEpoch) :=
   ((Run.queueSorted genesis run early) electra).1.imp UInt64.le_iff_toNat_le.mpr
 
-/-- Along a run from genesis, from Electra to before Gloas, each queued entry is due in time.
+/-- Along a run from genesis, from Electra to before Gloas, each queued entry has a due bound.
 
 It is due by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`. -/
 theorem Run.pendingPartialWithdrawal_withdrawableEpoch_le
@@ -782,7 +787,9 @@ theorem Run.pendingPartialWithdrawal_withdrawableEpoch_le
 
 /-- From Electra to before Gloas, a due queued partial withdrawal is processed by a deadline.
 
-With `i` entries ahead and `i < c * n`, a block reads it by the `n`-th block after it is due.
+Let `c` be `min(MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP, MAX_WITHDRAWALS_PER_PAYLOAD - 1)`.
+
+With `i` entries ahead and `n` blocks after it is due, `i < c * n` makes a block read it.
 
 It pays the entry up to the excess balance if its validator is still eligible, else drops it. -/
 theorem pendingPartialWithdrawal_processed_by_deadline

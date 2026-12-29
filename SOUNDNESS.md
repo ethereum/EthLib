@@ -16176,8 +16176,8 @@ Before Gloas, each payload reads that queue before any other withdrawal.
 Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, the limit that the Electra beacon chain specification then sets in `get_pending_partial_withdrawals`.
 The Electra beacon chain specification sets `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` to `2^3` on mainnet (§Presets, Withdrawals processing).
 The Capella one sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` (§Presets, Execution), so `c` is 8.
-Take an entry at position `i` of the queue at some state from Electra on, counted from zero, and suppose it is withdrawable once the run has reached a later state.
-If the run from that later state on has `n` blocks and `i < c * n`, a block between the first state and the end of the run reads the entry.
+Take an entry at position `i` of the queue at some state from Electra on, counted from zero, and suppose it is withdrawable once the run has reached a state at or after it.
+If the run from that state on has `n` blocks and `i < c * n`, a block between the first state and the end of the run reads the entry.
 The payload of that block pays it, up to the balance above `MIN_ACTIVATION_BALANCE`, if its validator is still eligible for a partial withdrawal; otherwise the entry is dropped with no withdrawal.
 The proof uses that the queue stays sorted by withdrawable epoch along such a run (`Run.pendingPartialWithdrawals_sorted`, same file), since a request joins its end at an epoch that never moves back.
 `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (same file) bounds the withdrawable epoch of each entry by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
