@@ -12221,6 +12221,22 @@ The theorem states the purchase on that state; that the run of the transaction s
 From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
 As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
 
+From Glamsterdam, take a canonical block after the lowest block in a valid view and its receipt objects.
+Let `R` be the sum of their `gasUsed` fields, `E` the total execution gas and `S` the total state gas.
+The header records `H = max(E, S)`, by [Block-level gas accounting](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#block-level-gas-accounting) in EIP-8037.
+For each transaction, `u` is its gas limit less the gas left and the state gas reservoir left.
+Let `f` be its call data floor and `s` its net state gas, with negative values counted as zero.
+`q` is the lesser of the refund counter and `floor(u / 5)`, and the sender pays `max(u - q, f)`, by [Transaction gas used](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-gas-used).
+Its execution count is `max(u - s, f)` and its state count is `s`, by [Integration with EIP-7778](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778).
+The two counts together exceed the sender's gas by `max(u, f + s) - max(u - q, f)` (`transactionBlockGas_eq_gasUsed_add_excess`, `Proofs/Transactions/Settlement.lean`).
+A floor at least as high as `u` masks the whole refund.
+
+`Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (`Proofs/Rpc/Receipt.lean`) proves that `H + min(E, S)` equals `R` plus the sum of these excesses.
+It derives each term from the transaction and its message after the preceding transactions ran (`GasExcesses`, `Proofs/Blocks/BodyGas.lean`).
+A failed message still contributes, and an empty block has both totals zero.
+So the receipt sum exceeds the header gas exactly when the sum of the excesses is below `min(E, S)`.
+The receipt objects show neither `min(E, S)` nor the excesses, so this equation does not give the header gas from them alone.
+
 The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
 That is `2^17`, from [Parameters](https://eips.ethereum.org/EIPS/eip-4844#parameters) in EIP-4844, which counts the hashes in [Gas accounting](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting).
 Each of their blob fields carries the price per blob gas of the block, so their blob fees add up to their blob gas times that price (`sum_blobFee_receiptInfos`).

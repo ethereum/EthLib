@@ -179,6 +179,14 @@ theorem applyTransactions_unfold {fork : Fork} (env : BlockEnvironment fork) (bo
         ⟨body, .zero, 0, [], [], []⟩ :=
   rfl
 
+/-- A run of transactions with one more is the run of the others, then that one at its index. -/
+theorem applyTransactions_append {fork : Fork} {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {tx : Transaction} {overrides : BodyOverrides} :
+    applyTransactions env body (transactions ++ [tx]) overrides =
+      applyTransactions env body transactions overrides >>= fun before =>
+        applyTransaction env transactions.length before tx overrides := by
+  simp [applyTransactions_unfold, List.zipIdx_append, List.foldlM_append]
+
 /-- The body of a block with no observer unfolds to its steps in the monad of errors. -/
 theorem applyBody_unfold {fork : Fork}
     -- The chain configuration and the block environment.

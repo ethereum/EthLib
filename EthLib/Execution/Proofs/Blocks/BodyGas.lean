@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.StateGas
+import Mathlib.Data.List.Induction
 import EthLib.Execution.Proofs.Fees.GasLimit
 
 /-!
@@ -243,6 +244,75 @@ theorem applyTransactions_last_cumulativeGasUsed {env : BlockEnvironment fork} {
   -- Each step appends a receipt with the updated total, whatever the earlier receipts hold.
   obtain ⟨run, rfl⟩ := applyTransaction_steps hStep
   simp [makeReceipt]
+
+/-- From Glamsterdam, the excess of each transaction: its two block counts less its sender's gas.
+
+Each excess comes from the message of the transaction at that position in the body. -/
+def GasExcesses (env : BlockEnvironment fork) (body : BodyState) (transactions : List Transaction)
+    (excesses : List Nat) : Prop :=
+  excesses.length = transactions.length ∧
+    ∀ i (hi : i < transactions.length), ∃ before,
+      -- The transactions before this one give its starting state and the gas counts so far.
+      applyTransactions env body (transactions.take i) = .ok before ∧
+      -- The inclusion check and the transaction run on that state, even if the message fails.
+      ∃ step : ApplyTransactionRun env i before transactions[i] {},
+      ∃ target bought message output settled,
+        TransactionRun StateGasMeter env before.block step.included transactions[i] step.out
+          target bought message output settled ∧
+        -- The gas used before the refund and the floor: the limit less the gas left in both pools.
+        let used := transactions[i].gas.toNat - (output.gasLeft + output.reservoir)
+        excesses[i]? = some (blockGasExcess used (gasRefund fork used output.refund)
+          (calldataFloor fork step.included.sender transactions[i]) output.stateGasUsed.toNat)
+
+/-- From Glamsterdam, the two gas counts sum to the cumulative gas plus the excesses. -/
+theorem applyTransactions_gas_eq_cumulativeGasUsed_add_excesses {env : BlockEnvironment fork}
+    -- The starting body, its transactions and the output.
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    -- The block counts execution gas before refunds and state gas separately.
+    (hFork : .glamsterdam ≤ fork)
+    -- The body accepts every transaction.
+    (h : applyTransactions env body transactions = .ok output) :
+    -- Each transaction gives its own excess.
+    ∃ excesses, GasExcesses env body transactions excesses ∧
+      -- Adding them to the gas paid by senders gives the sum of the two counts.
+      output.gas.execution + output.gas.state = output.cumulativeGasUsed + excesses.sum := by
+  -- Add one transaction at the end so that the earlier runs keep their starting states.
+  induction transactions using List.reverseRecOn generalizing output with
+  | nil =>
+    cases h
+    exact ⟨[], ⟨rfl, fun _ hi => absurd hi (Nat.not_lt_zero _)⟩, rfl⟩
+  | append_singleton rest tx ih =>
+    rw [applyTransactions_append] at h
+    obtain ⟨before, hBefore, hStep⟩ := bind_ok_iff.mp h
+    obtain ⟨excesses, ⟨hlen, hRuns⟩, hSum⟩ := ih hBefore
+    obtain ⟨step, rfl⟩ := applyTransaction_steps hStep
+    -- Read the gas and the refund from the very message that the body settled.
+    have ran := step.outOk
+    rw [processTransaction_of_glamsterdam hFork] at ran
+    obtain ⟨target, bought, message, call, settled, hRun⟩ := runTransaction_eq_ok ran
+    let used := tx.gas.toNat - (call.gasLeft + call.reservoir)
+    let excess := blockGasExcess used (gasRefund fork used call.refund)
+      (calldataFloor fork step.included.sender tx) call.stateGasUsed.toNat
+    refine ⟨excesses ++ [excess], ⟨by simp [hlen], ?_⟩, ?_⟩
+    · intro i hi
+      simp only [List.length_append, List.length_singleton] at hi
+      rcases Nat.lt_or_ge i rest.length with earlier | last
+      · rw [List.take_append_of_le_length (Nat.le_of_lt earlier),
+          List.getElem_append_left earlier,
+          List.getElem?_append_left (show i < excesses.length by omega)]
+        exact hRuns i earlier
+      · obtain rfl : i = rest.length := by omega
+        have hLast : (rest ++ [tx])[rest.length] = tx := by simp
+        rw [List.take_left, hLast]
+        exact ⟨before, hBefore, step, target, bought, message, call, settled, hRun, by
+          simp [hlen, excess, used]⟩
+    · obtain ⟨-, -, -, -, hGas, hSettle, -⟩ := hRun
+      have hTx : step.out.blockGas.execution + step.out.blockGas.state =
+          step.out.gasUsed + excess := by
+        rw [hGas, settleGas_gasUsed hSettle]
+        exact transactionBlockGas_eq_gasUsed_add_excess hFork _ _ _ _ _
+      simp only [BlockGas.add, List.sum_append, List.sum_singleton]
+      omega
 
 /-- Each transaction of a body that runs passes the inclusion check of its block.
 

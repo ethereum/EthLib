@@ -440,6 +440,42 @@ theorem transactionBlockGas_execution_add_state {fork : Fork} (hFork : fork ≥ 
   simp only [transactionBlockGas, hFork, ↓reduceIte]
   omega
 
+/-- The closed form of the gas by which, from Glamsterdam, the two block counts exceed the paid gas.
+
+It takes the gas used before the refund, the refund granted, the call data floor and the state gas.
+
+Before Glamsterdam the two counts are the paid gas, so the real gap is 0 there.
+
+The counts follow [Integration with EIP-7778][counts] in EIP-8037.
+
+The gas that the sender pays follows [Transaction gas used][paid] there.
+
+[counts]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
+[paid]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-gas-used -/
+def blockGasExcess (used refund floor state : Nat) : Nat :=
+  max used (floor + state) - max (used - refund) floor
+
+/-- From Glamsterdam, the two counts together equal the sender's gas plus the excess. -/
+theorem transactionBlockGas_eq_gasUsed_add_excess {fork : Fork}
+    -- The block counts execution gas before refunds and state gas separately.
+    (hFork : .glamsterdam ≤ fork)
+    -- The gas left includes the reservoir, and the refund counter is still uncapped.
+    (sender : Address) (tx : Transaction) (gasLeft refundCounter : Nat) (stateGasUsed : Int) :
+    -- The two counts and the gas used before the refund and the floor.
+    let counts := transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed
+    let used := tx.gas.toNat - gasLeft
+    -- The sender gets the refund of the fork back, and the floor can mask that refund.
+    counts.execution + counts.state = gasUsed fork sender tx gasLeft refundCounter +
+      blockGasExcess used (gasRefund fork used refundCounter) (calldataFloor fork sender tx)
+        stateGasUsed.toNat := by
+  have hLondon : .london ≤ fork := Nat.le_trans (by decide) hFork
+  have hPectra : .pectra ≤ fork := Nat.le_trans (by decide) hFork
+  dsimp only
+  rw [transactionBlockGas_execution_add_state hFork]
+  simp only [gasUsed, gasRefund_eq_min, maxRefundQuotient, hLondon, hPectra, ↓reduceIte,
+    blockGasExcess]
+  omega
+
 /-- With no state gas, as before Glamsterdam, the gas used in the header is the execution gas. -/
 theorem BlockGas.gasUsed_of_state_eq_zero {counts : BlockGas} (h : counts.state = 0) :
     counts.gasUsed = counts.execution := by
