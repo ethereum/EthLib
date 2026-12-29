@@ -12945,6 +12945,11 @@ The endpoint came after the Fulu fork, and [beacon-APIs#687](https://github.com/
 `syncDuties_seats_eq_syncSeats` shows that the seats of a sync duty are exactly those of its key in the committee of the period, in order.
 The same theorem shows that each duty has at least one seat.
 `syncDuties_seats` follows from it: each seat of a sync duty holds the key of the validator.
+`syncDuties_eq_of_run` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) shows that along a run from Altair a sync duties answer stays the same, error or not.
+It needs each requested index that names a validator at the end of the run to name one at the start.
+The period of the epoch must be at least that of the last state and at most the one after that of the first.
+So an answer for the current period stays the same while the run remains in that period.
+An answer for the next period also stays after the boundary, where the next committee becomes the current one.
 `dependentRoot_genesis` shows that the dependent root of the first two epochs, with a lag of one, is the genesis root.
 `dependentRoot_genesis_zero` shows the same for epoch 0 without a lag.
 `dependentRoot_eq` unfolds the case past the underflow: the block root at the slot before the start of the epoch a lag before.
