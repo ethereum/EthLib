@@ -1,9 +1,12 @@
 module
 
 public import EthLib.Base.Proofs.Fork
+public import EthLib.Cryptography.Kzg.VersionedHash
 public import EthLib.Execution.Evm.Instructions.EnvironmentData
 public import EthLib.Execution.Proofs.Evm.Step
 public import EthLib.Execution.Proofs.Fees.BlobBaseFee
+import EthLib.Base.Proofs.ByteOrder
+import EthLib.Base.Proofs.U256
 
 /-!
 # Proofs: `Evm.Instructions.EnvironmentData`
@@ -132,6 +135,26 @@ theorem blobHash_of_lt {hashes : List Cryptography.Kzg.VersionedHash} {index : U
     (h : index.toNat < hashes.length) :
     blobHash hashes index = U256.fromBeBytes hashes[index.toNat].bytes := by
   simp [blobHash, List.getElem?_eq_getElem h]
+
+/-- If every hash starts with the KZG version byte, a blob index has hash 0 exactly when out of range.
+
+A valid blob transaction has such hashes, so a contract can count its blobs from the zero word.
+
+Sources: "Opcode to get versioned hashes" and "Execution layer validation" of [EIP-4844][eip4844].
+
+[eip4844]: https://eips.ethereum.org/EIPS/eip-4844#opcode-to-get-versioned-hashes -/
+theorem blobHash_eq_zero_iff {hashes : List Cryptography.Kzg.VersionedHash} {index : U256}
+    -- Every hash starts with the KZG version byte `0x01`, as EIP-4844 validation requires.
+    (versions : ∀ hash ∈ hashes, hash.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG) :
+    -- The word is zero exactly when the index is at or past the end of the list.
+    blobHash hashes index = 0 ↔ hashes.length ≤ index.toNat := by
+  refine ⟨fun zero => Nat.le_of_not_lt fun inRange => ?_, blobHash_of_le⟩
+  -- An in-range hash reads back as its own bytes, whose first byte is `0x01`, not 0.
+  have firstByte := congrArg (fun word => (U256.toBeBytes word)[0]) zero
+  rw [blobHash_of_lt inRange, U256.toBeBytes_fromBeBytes, versions _ (List.getElem_mem inRange)]
+    at firstByte
+  simp [U256.toBeBytes, Base.ByteOrder.getElem_toBE, Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG]
+    at firstByte
 
 /-- An opcode of the environment has an instruction exactly from the fork that adds it.
 
