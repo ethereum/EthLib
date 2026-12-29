@@ -2264,6 +2264,12 @@ theorem sortedSet_sorted (indices : List ValidatorIndex) :
   rw [sortedSet, List.pairwise_reverse]
   exact (sortedSet_spec indices).1
 
+/-- The set of a list is empty exactly when the list is. -/
+@[simp]
+theorem sortedSet_eq_nil_iff {indices : List ValidatorIndex} :
+    sortedSet indices = [] ↔ indices = [] := by
+  simp only [List.eq_nil_iff_forall_not_mem, mem_sortedSet]
+
 /-- The attesters of a committee have a value exactly when the bits reach each of its members.
 
 That value is then the members whose bit is set, in the order of the committee. -/
@@ -2293,6 +2299,25 @@ theorem committeeAttesters_eq_error_iff {bits : Array Bool} {offset : Nat}
   split
   · exact ⟨fun computed => ⟨‹_›, by cases computed; rfl⟩, fun ⟨_, named⟩ => by rw [named]⟩
   · exact ⟨nofun, fun ⟨short, _⟩ => by omega⟩
+
+/-- The attesters of a committee are none exactly when no bit of a member is set. -/
+theorem committeeAttesters_eq_nil_iff {bits : Array Bool} {offset : Nat}
+    {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
+    -- The attesters of the committee, from the bit at `offset` on, are `attesters`.
+    (computed : committeeAttesters bits offset committee = .ok attesters) :
+    -- There are none exactly when the bit of each member is unset.
+    attesters = [] ↔ ∀ seat < committee.size, bits.getD (offset + seat) false = false := by
+  obtain ⟨-, rfl⟩ := committeeAttesters_eq_ok_iff.mp computed
+  rw [List.filterMap_eq_nil_iff]
+  constructor
+  · intro none seat below
+    have := none (committee[seat], seat) (List.mem_zipIdx_iff_getElem?.mpr (by simp [below]))
+    simpa using this
+  · rintro unset ⟨member, seat⟩ mem
+    have found := List.mem_zipIdx_iff_getElem?.mp mem
+    have below : seat < committee.size := by
+      simpa using (List.getElem?_eq_some_iff.mp found).1
+    simp [unset seat below]
 
 /-- The attesters of a committee are its members whose bit is set, from the offset. -/
 theorem mem_committeeAttesters_iff {bits : Array Bool} {offset : Nat}
@@ -2736,6 +2761,91 @@ theorem getAttestingIndices_sorted {state : BeaconState preset fork}
     repeat' (split at computed; · cases computed)
     cases computed
     exact sortedSet_sorted _
+
+/-- With one bit per committee member, an attestation has no signer exactly when no bit is set. -/
+theorem attestingIndicesOf_eq_nil_iff {attestation : Attestation preset fork} {perSlot : UInt64}
+    {active : Array ValidatorIndex} {shuffled : Array UInt64} {index : CommitteeIndex}
+    {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
+    -- From Electra the committee bits name the one committee `index`, before it the data does.
+    (named : if electra : .pectra ≤ fork then
+        getCommitteeIndices (attestation.committeeBits electra) = [index]
+      else attestation.data.index = index)
+    -- That committee, cut from the shuffle, is `committee`.
+    (read : beaconCommitteeOf preset attestation.data.slot index perSlot active shuffled =
+      .ok committee)
+    -- The attestation has one bit for each member of the committee.
+    (sized : attestation.aggregationBits.bits.size = committee.size)
+    -- The signers of the attestation are `attesters`.
+    (computed : attestingIndicesOf attestation perSlot active shuffled = .ok attesters) :
+    -- There are none exactly when no bit is set.
+    attesters = [] ↔ attestation.aggregationBits.bits.any id = false := by
+  -- The signers are the set of the attesters of the committee.
+  have here : ∃ listed, committeeAttesters attestation.aggregationBits.bits 0 committee =
+      .ok listed ∧ attesters = sortedSet listed := by
+    unfold attestingIndicesOf at computed
+    split at computed
+    · rename_i electra
+      simp only [electra, dite_true] at named
+      simp only [named, committeesAttestersOf, read, bind, Except.bind, pure, Except.pure]
+        at computed
+      cases listedOk : committeeAttesters attestation.aggregationBits.bits 0 committee with
+      | error e => simp [listedOk] at computed
+      | ok listed => exact ⟨listed, rfl, by simpa [listedOk] using computed.symm⟩
+    · rename_i electra
+      simp only [electra, dite_false] at named
+      simp only [named, read, bind, Except.bind, pure, Except.pure] at computed
+      split at computed
+      · cases computed
+      rename_i listed listedOk
+      exact ⟨listed, listedOk, (Except.ok.inj computed).symm⟩
+  obtain ⟨listed, listedOk, rfl⟩ := here
+  rw [sortedSet_eq_nil_iff, committeeAttesters_eq_nil_iff listedOk, Array.any_eq_false]
+  -- Each seat of the committee is a position of the bits, and the reverse.
+  constructor
+  · intro unset seat below
+    simpa [Array.getD, below] using unset seat (sized ▸ below)
+  · intro unset seat below
+    have inside : seat < attestation.aggregationBits.bits.size := sized ▸ below
+    simpa [Array.getD, inside] using unset seat inside
+
+/-- A state's attestation with a bit per member has no signer exactly when no bit is set. -/
+theorem getAttestingIndices_eq_nil_iff {state : BeaconState preset fork}
+    {attestation : Attestation preset fork} {index : CommitteeIndex}
+    {committee : Array ValidatorIndex} {attesters : List ValidatorIndex}
+    -- From Electra the committee bits name the one committee `index`, before it the data does.
+    (named : if electra : .pectra ≤ fork then
+        getCommitteeIndices (attestation.committeeBits electra) = [index]
+      else attestation.data.index = index)
+    -- That committee, read from the state, is `committee`.
+    (read : getBeaconCommittee state attestation.data.slot index = .ok committee)
+    -- The attestation has one bit for each member of the committee.
+    (sized : attestation.aggregationBits.bits.size = committee.size)
+    -- The signers of the attestation are `attesters`.
+    (computed : getAttestingIndices state attestation = .ok attesters) :
+    -- There are none exactly when no bit is set.
+    attesters = [] ↔ attestation.aggregationBits.bits.any id = false := by
+  cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) with
+  | ok pair =>
+    rw [getAttestingIndices_of_attesterShuffle shuffleOk] at computed
+    rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk] at read
+    exact attestingIndicesOf_eq_nil_iff named read sized computed
+  | error fault =>
+    -- A nonempty committee would read a shuffle with a value, so the committee is empty.
+    have empty : committee.size = 0 := by
+      rcases Nat.eq_zero_or_pos committee.size with zero | nonempty
+      · exact zero
+      · obtain ⟨_, _, ok⟩ := attesterShuffle_ok_of_getBeaconCommittee read nonempty
+        rw [shuffleOk] at ok
+        cases ok
+    have noBit : attestation.aggregationBits.bits.any id = false := by
+      rw [Array.any_eq_false]
+      intro i inside
+      omega
+    refine ⟨fun _ => noBit, fun _ => ?_⟩
+    rcases getAttestingIndices_ok computed with none | ⟨_, _, ok, _⟩
+    · exact none
+    · rw [shuffleOk] at ok
+      cases ok
 
 /-- The pass that drops repeats adds at most one index for each index it reads. -/
 theorem length_foldl_keepNew_le (indices kept : List ValidatorIndex) :
