@@ -8,24 +8,9 @@ public import EthLib.Execution.Proofs.Blocks.Supply
 /-!
 # Proofs: combined consensus and execution ether supply bound
 
-The execution supply, the consensus balances and pending deposits, and the burned fees grow by at
-most the deposits and the rewards, over a run whose steps start at Electra or Fulu.
+From Electra to Fulu, both supplies and the burned fees rise by at most deposits and reward bounds.
 
-The wei that an execution block creates is the Gwei of the withdrawals of its beacon payload.
-
-The consensus layer takes the same Gwei out of its balances, so the withdrawals cancel.
-
-A deposited amount stays in the deposit contract on the execution layer.
-
-The consensus layer counts it again as a pending deposit, so the bound adds the deposits.
-
-Before Electra, the consensus bound with the withdrawals added back is not stated.
-
-From Gloas, by [EIP-7732], the payload leaves the beacon block and builder balances hold ether.
-
-The last state may be at Gloas after an upgrade, and its builder balances are not counted.
-
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+The withdrawals cancel: the execution layer creates in wei the Gwei that consensus takes out.
 -/
 
 @[expose] public section
@@ -37,14 +22,16 @@ open EthLib.Execution.Blocks EthLib.Execution.State EthLib.Execution.Transaction
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- The wei that the execution block of a beacon payload creates is its withdrawals in wei. -/
+/-- From Electra to Fulu, the wei that the block of a beacon payload creates is its withdrawals. -/
 theorem createdWei_of_payloadBlock
     -- The fork is Electra or Fulu.
     (range : .pectra ≤ fork ∧ fork < .glamsterdam)
+    -- A chain configuration, a beacon block body, its parent root and its request lists.
     {chainConfig : ChainConfig}
     {body : BeaconBlockBody preset fork}
     {root : Since .dencun fork Root}
     {requests : Since .pectra fork (List ByteArray)}
+    -- A fork of the execution layer and a block at that fork.
     {executionFork : Fork}
     {block : Block executionFork EthLib.Execution.Transactions.Transaction}
     -- The execution block is built from the consensus payload.
@@ -101,6 +88,7 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
           preset.epochIssuance active.toNat else 0) := by
   simp only [advanceSlotAcross, bind_ok_iff] at computed
   obtain ⟨middle, advanced, upgraded⟩ := computed
+  -- A fork upgrade does not raise the consensus supply.
   have crossed := (processUpgrades_supply_le upgraded).1
   refine crossed.trans ?_
   obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
@@ -116,6 +104,7 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
   have altair : Fork.altair ≤ forked.fork := Nat.le_trans (by decide) range.1
   have within := BeaconState.registryWithinLimit_of_lt range.2 run.cached
   show balanceSum run.epoched + pendingDepositSum run.epoched ≤ _
+  -- Only the last slot of an epoch runs the epoch processing.
   rcases processEpochIfLastSlot_cases run.epochedOk with ⟨boundary, epoch⟩ | ⟨-, epoch⟩
   · have ends : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       rw [← run.next_toNat, ← UInt64.toNat_mod, boundary]
@@ -139,21 +128,24 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
   · rw [epoch, same.1, same.2.1]
     exact Nat.le_add_right _ _
 
-/-- Over a run of slots and blocks, both supplies plus burned fees grow by at most `added`.
-
-Deposits count on both layers, and `added` counts each once more. -/
+/-- From Electra to Fulu, both supplies plus the burned fees rise over a run by at most `added`. -/
 theorem combined_supply_le
     -- The effective balance increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The increment times the base reward factor fits in 64 bits.
     (perIncrement :
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The run length, the beacon states, the execution chains, and the added and burned amounts.
     {n : Nat} {forked : Nat → ForkedBeaconState preset} {chains : Nat → BlockChain}
     {added burned : Nat → Nat}
     -- Each step starts at Electra or Fulu, and is a slot advance or a block on both layers.
+    --
+    -- Before Electra, the consensus bound with the withdrawals added back is not stated.
+    --
+    -- From Gloas, by EIP-7732, the payload leaves the beacon block and builders hold ether.
     (steps : ∀ k < n,
       ∃ (range : .pectra ≤ (forked k).fork ∧ (forked k).fork < .glamsterdam),
-      -- A slot step advances the consensus state and keeps the execution chain.
+      -- A slot step advances the consensus state, keeps the execution chain and burns nothing.
       (advanceSlotAcross config checks (forked k) = .ok (forked (k + 1)) ∧
         chains (k + 1) = chains k ∧ burned k = 0 ∧
         -- The effective balance sum fits in 64 bits.
@@ -194,7 +186,9 @@ theorem combined_supply_le
               storageClears := ∅ } = .ok output ∧
           burned k = burnedWei (blockEnvironment (chains k).config hashes block.header)
             output.toBodyOutput) ∧
-        -- The step adds the deposits of the block, and the bound on its slashing rewards.
+        -- The step adds the deposits of the block, counted again on the consensus layer.
+        --
+        -- It adds the bound on the slashing rewards.
         added k = blockDepositAmount signed.message.body +
           (slashedBalanceSum after - slashedBalanceSum (forked k).state) /
             (parameters preset (forked k).fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
@@ -208,6 +202,8 @@ theorem combined_supply_le
               (forked k).state) / 448 +
           syncRewardCap preset (forked k).state) :
     -- Both supplies in wei plus the burned fees end at most `added` in wei above where they start.
+    --
+    -- The last state may be at Gloas after an upgrade, and its builder balances are not counted.
     (chains n).state.supply +
         (balanceSum (forked n).state + pendingDepositSum (forked n).state) * GWEI_TO_WEI +
         ((List.range n).map burned).sum ≤
@@ -235,8 +231,10 @@ theorem combined_supply_le
       have one := processBlock_supply_add_withdrawals_le range run.processedOk
       rw [show run.processed = after from same.symm] at one
       obtain ⟨hashes', output', recent', body', grown⟩ := stateTransition_supply_le ran
+      -- The transition runs the same body, so its burned fees are those of the step.
       cases recent.symm.trans recent'
       cases body.symm.trans body'
+      -- The created wei are the payload withdrawals, which the consensus bound adds back.
       rw [← fees, createdWei_of_payloadBlock range made] at grown
       have scaled := Nat.mul_le_mul_right GWEI_TO_WEI one
       rw [reached, most]

@@ -89,7 +89,8 @@ theorem VerifiedParent.executed (parent : VerifiedParent preset config checks) :
     (executionEngine_accepts_iff_of_gloas (by decide)).mp accepted
   obtain ⟨-, -, hashes, output, _, recent, applied, -, -, result⟩ := stateTransition_eq_ok passed
   obtain ⟨body, rfl⟩ := applyBody_steps applied
-  refine ⟨block, ⟨bound, lists, encoded, built⟩, withdrawals_of_payloadBlock (by decide) (by decide) built,
+  refine ⟨block, ⟨bound, lists, encoded, built⟩,
+    withdrawals_of_payloadBlock (by decide) (by decide) built,
     hashes, recent, body, result ▸ passed, ?_⟩
   -- The body joins the same transaction state that the withdrawal operation returns.
   obtain ⟨tx, ran, joined⟩ := body.withdrawnOk (by decide)
