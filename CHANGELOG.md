@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a validator already slashed when a Gloas run starts keeps exactly its remaining duties in the initial proposer lookahead and gets no new ones ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
+  `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.
+  `Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block at any of those assigned slots.
+  `Run.getBeaconProposerIndex_ne_of_slashed_of_lookahead_passed` excludes the validator from epoch `e + MIN_SEED_LOOKAHEAD + 1` onward when the run starts in epoch `e`.
+  `proposerLookahead_advanceSlot_drawn` (new, `Consensus/Proofs/Transition/ProposerLookahead.lean`) shows that each entry a slot step adds to the lookahead comes from a draw on the new state, and `proposerLookaheadShifted_advanceSlot` (same file) is now public.
 - In Lean, callers can bound the newly slashed stake that pays a correlation penalty on a mainnet Gloas run reached from genesis ([#7596](https://github.com/ethereum/EthLib/pull/7596)).
   `newlySlashedStake_exitBy_le_of_gloas` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the stake of validators that exit by a chosen epoch by `gloasDepartureBudget` (new, same file).
   `FirstSlashingWithoutExit` (new, same file) asks that each validator have no exit at the start of its first slashing block, and takes its effective balance there as its weight.
@@ -132,11 +137,6 @@ Not yet released.
   Overlapping or repeated replies give the same accounts, nonzero slots and root in any order.
   The only exception to these guarantees is a Keccak-256 collision that a range search returns.
   `FlatState.stateRoot_congr` and `FlatState.storageRoot_congr` (new, `Execution/Proofs/Network/SnapFlatState.lean`) show that the same accounts and the same words give the same roots.
-
-- In Lean, a validator already slashed when a Gloas run starts keeps exactly the remaining duties in the initial proposer lookahead.
-  `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.
-  `Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block at any of those assigned slots.
-  On the mainnet preset, `Run.getBeaconProposerIndex_ne_of_slashed_of_two_epochs_le` excludes the validator from epoch `e + 2` onward when the run starts in epoch `e`.
 
 - In Lean, from Gloas, the next honest proposer extends a payload when more than half the payload committee positions keep a timely positive vote outside a caller-given loss set ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `PtcSupport.votes_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`) shows that each position with a timely honest positive vote still counts at a later event, unless a later negative vote can reach it.
@@ -8702,6 +8702,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Fulu, the proposer read of a state returns a validator exactly when the lookahead names it at the state's slot ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
+  `getBeaconProposerIndex_eq_ok_iff_proposerLookahead` (`Consensus/Proofs/Transition/ProposerLookahead.lean`) replaces `getBeaconProposerIndex_of_proposerLookahead`, which gave only one direction.
+  It drops the hypothesis that an epoch has a slot: with no slot, the lookahead is empty and the read fails.
+  Callers use its `.mpr` and drop that argument.
 - In Lean, the cap penalty and the cap drain of a run take the cap as an argument, so that the run from Electra reuses them at the cap of compounding credentials ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
   `Preset.capPenalty`, `Preset.capDrain`, `Preset.capDrain_le` and `Preset.capDrain_mono` (`Consensus/Proofs/Transition/Totality/AtCap.lean` and `RunFromAltair.lean`) take it after the configuration.
   Pass `preset.MAX_EFFECTIVE_BALANCE` for the old value.

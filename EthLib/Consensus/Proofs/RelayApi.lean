@@ -468,7 +468,7 @@ theorem validatorsResponse_proposer {config : Config} {checks : SignatureChecks}
     {entry : ValidatorsResponseEntry} (listed : entry ∈ validatorsResponse state fulu registry)
     (advanced : processSlots config checks state entry.slot = .ok after) :
     getBeaconProposerIndex after = .ok entry.validatorIndex := by
-  obtain ⟨nonzero, low, found⟩ := lookahead_of_mem listed
+  obtain ⟨-, low, found⟩ := lookahead_of_mem listed
   obtain ⟨-, reached⟩ := processSlots_slot advanced
   have shifted : ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩ := by
     obtain ⟨_, run⟩ := processSlots_ok_iff.mp advanced
@@ -484,7 +484,7 @@ theorem validatorsResponse_proposer {config : Config} {checks : SignatureChecks}
       exact Nat.div_mul_le_self _ _)
     (by dsimp only; omega)
   dsimp only at kept
-  apply getBeaconProposerIndex_of_proposerLookahead fulu nonzero
+  apply (getBeaconProposerIndex_eq_ok_iff_proposerLookahead fulu).mpr
   rw [reached, kept]
   exact found
 
@@ -493,9 +493,9 @@ theorem validatorsResponse_proposer_self {state : BeaconState preset fork}
     {fulu : .fusaka ≤ fork} {registry : Registry} {entry : ValidatorsResponseEntry}
     (listed : entry ∈ validatorsResponse state fulu registry) (current : entry.slot = state.slot) :
     getBeaconProposerIndex state = .ok entry.validatorIndex := by
-  obtain ⟨nonzero, -, found⟩ := lookahead_of_mem listed
+  obtain ⟨-, -, found⟩ := lookahead_of_mem listed
   rw [current] at found
-  exact getBeaconProposerIndex_of_proposerLookahead fulu nonzero found
+  exact (getBeaconProposerIndex_eq_ok_iff_proposerLookahead fulu).mpr found
 
 /-! ## The registration of a key -/
 

@@ -1,14 +1,14 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead
-public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.RootLinks
+import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
 # Remaining proposer duties of a slashed validator
 
-[EIP-7917] keeps each cached assignment until its slot.
+[EIP-7917] never redraws a lookahead entry: each epoch step only moves it one epoch closer.
 
 From Gloas, [EIP-8045] excludes slashed validators from new draws.
 
@@ -41,46 +41,18 @@ private theorem proposerLookahead_of_advanceSlot_of_slashed
     (s.proposerLookahead (Nat.le_trans (by decide) gloas))[slot - currentEpochStart s]? =
       some index := by
   have fulu : .fusaka ≤ fork := Nat.le_trans (by decide) gloas
-  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
-  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
-  have epochedOk := run.epochedOk
-  rw [cachedEq] at epochedOk
-  obtain ⟨boundary, epoch⟩ | ⟨inner, same⟩ := processEpochIfLastSlot_cases epochedOk
-  · -- The first slot of the new epoch is one epoch past the old origin.
-    have moved : currentEpochStart run.result =
-        currentEpochStart s + preset.SLOTS_PER_EPOCH.toNat := by
-      simp only [currentEpochStart, getCurrentEpoch_toNat]
-      rw [nextSlot_epoch_of_boundary run.next_toNat boundary, Nat.add_mul, Nat.one_mul]
-    rw [moved] at low found
-    let k := slot - (currentEpochStart s + preset.SLOTS_PER_EPOCH.toNat)
-    change (run.epoched.proposerLookahead fulu)[k]? = some index at found
-    by_cases kept : k + preset.SLOTS_PER_EPOCH.toNat <
-        (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat
-    · -- A retained entry was one epoch farther along in the old lookahead.
-      rw [processEpoch_proposerLookahead fulu epoch kept] at found
-      rw [show slot - currentEpochStart s = k + preset.SLOTS_PER_EPOCH.toNat by
-        unfold k
-        omega]
-      exact found
-    -- The last epoch comes from a draw on the resulting registry.
-    obtain ⟨_, last, -, drawn, row⟩ := processEpoch_proposerLookahead_last fulu epoch
-    let start := preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat
-    have inside := (Vector.getElem?_eq_some_iff.mp found).1
-    rw [Nat.add_mul, Nat.one_mul] at inside kept
-    have pos := row (k - start) (by unfold start; omega)
-    rw [show start + (k - start) = k by unfold start; omega] at pos
-    have eq := Option.some.inj (found.symm.trans pos)
-    obtain ⟨v, read, clean⟩ := (getBeaconProposerIndices_spec gloas drawn index
-      (by rw [eq]; simp)).2
-    change slashedFlag run.epoched index = .ok true at marked
-    rw [slashedFlag, getValidator_eq_ok_iff.mpr read] at marked
-    exact absurd ((Except.ok.inj marked).symm.trans clean) (by decide)
-  · -- Within an epoch the slot moves, but the lookahead and its origin stay fixed.
-    have unmoved : currentEpochStart run.result = currentEpochStart s := by
-      simp only [currentEpochStart, getCurrentEpoch_toNat]
-      rw [nextSlot_epoch_of_inside run.next_toNat inner]
-    rw [unmoved, AdvanceSlotRun.result, same] at found
+  have shifted := proposerLookaheadShifted_advanceSlot (fork := fork) ok
+  by_cases covered : slot < currentEpochStart s +
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat
+  · -- A slot that both lookaheads cover keeps its entry.
+    rw [← shifted.2 fulu fulu slot low covered]
     exact found
+  -- A slot past the old lookahead comes from a draw, which excludes slashed validators.
+  obtain ⟨_, _, -, drawn, member⟩ :=
+    proposerLookahead_advanceSlot_drawn fulu ok low (Nat.le_of_not_lt covered) found
+  obtain ⟨v, read, clean⟩ := (getBeaconProposerIndices_spec gloas drawn index member).2
+  rw [slashedFlag, getValidator_eq_ok_iff.mpr read] at marked
+  exact absurd ((Except.ok.inj marked).symm.trans clean) (by decide)
 
 variable {first : BeaconState preset .glamsterdam} {last : ForkedBeaconState preset}
 
@@ -131,48 +103,44 @@ theorem Run.proposerLookahead_iff_of_slashed
 
 /-- A run computes a slashed proposer exactly at the slots that already named it at the start. -/
 theorem Run.getBeaconProposerIndex_iff_of_slashed
-    (run : Run config checks ⟨.glamsterdam, first⟩ last)
-    (marked : slashedFlag first index = .ok true) :
-    getBeaconProposerIndex last.state = .ok index ↔
-      (first.proposerLookahead (by decide))[last.state.slot.toNat - currentEpochStart first]? =
-        some index := by
-  rw [← run.proposerLookahead_iff_of_slashed marked (Nat.le_refl _)]
-  have fulu : .fusaka ≤ last.fork :=
-    Nat.le_trans (by dsimp only; decide) (fork_le_of_chainSteps run.chainSteps)
-  -- The proposer read uses the slot's position within its epoch.
-  have pos : last.state.slot.toNat - currentEpochStart last.state =
-      (last.state.slot % preset.SLOTS_PER_EPOCH).toNat := by
-    rw [currentEpochStart, getCurrentEpoch_toNat, UInt64.toNat_mod]
-    have := Nat.mod_add_div' last.state.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-    omega
-  simp only [getBeaconProposerIndex, fulu, ↓reduceDIte, pos]
-  split
-  · rename_i zero
-    simp [zero, throw, throwThe, MonadExceptOf.throw]
-  · rename_i nonzero
-    rw [Vector.getElem?_eq_getElem (Nat.lt_of_lt_of_le (toNat_mod_lt nonzero)
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))]
-    simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq]
-
-/-- On mainnet a validator slashed at the start cannot be the proposer two epochs on or later. -/
-theorem Run.getBeaconProposerIndex_ne_of_slashed_of_two_epochs_le
-    -- The states use the mainnet preset.
-    {first : BeaconState .mainnet .glamsterdam} {last : ForkedBeaconState .mainnet}
     -- The run starts on Gloas.
     (run : Run config checks ⟨.glamsterdam, first⟩ last)
-    -- The validator is already slashed.
+    -- The validator is slashed in the initial state.
+    (marked : slashedFlag first index = .ok true) :
+    -- The last state computes the validator as its proposer.
+    getBeaconProposerIndex last.state = .ok index ↔
+      -- This holds exactly when the initial lookahead names it for the slot reached.
+      (first.proposerLookahead (by decide))[last.state.slot.toNat - currentEpochStart first]? =
+        some index := by
+  rw [getBeaconProposerIndex_eq_ok_iff_proposerLookahead
+    (Nat.le_trans (by dsimp only; decide) (fork_le_of_chainSteps run.chainSteps))]
+  exact run.proposerLookahead_iff_of_slashed marked (Nat.le_refl _)
+
+/-- A validator slashed at the start is never the proposer after the initial lookahead ends.
+
+The lookahead covers the initial epoch and the `MIN_SEED_LOOKAHEAD` epochs after it. -/
+theorem Run.getBeaconProposerIndex_ne_of_slashed_of_lookahead_passed
+    -- The run starts on Gloas.
+    (run : Run config checks ⟨.glamsterdam, first⟩ last)
+    -- The validator is slashed in the initial state.
     (marked : slashedFlag first index = .ok true)
-    -- The run reaches at least the second epoch after its initial epoch.
-    (later : (getCurrentEpoch first).toNat + 2 ≤ (getCurrentEpoch last.state).toNat) :
+    -- The run reaches an epoch past those that the initial lookahead covers.
+    (later : (getCurrentEpoch first).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤
+      (getCurrentEpoch last.state).toNat) :
     -- The proposer read cannot return this validator.
     getBeaconProposerIndex last.state ≠ .ok index := by
   intro read
   have inside := (Vector.getElem?_eq_some_iff.mp
     ((run.getBeaconProposerIndex_iff_of_slashed marked).mp read)).1
-  -- Mainnet stores 64 entries from the first slot of the initial epoch.
-  change last.state.slot.toNat - (getCurrentEpoch first).toNat * 32 < 64 at inside
-  rw [getCurrentEpoch_toNat last.state] at later
-  change (getCurrentEpoch first).toNat + 2 ≤ last.state.slot.toNat / 32 at later
+  rw [currentEpochStart, getCurrentEpoch_toNat first] at inside
+  rw [getCurrentEpoch_toNat last.state, getCurrentEpoch_toNat first] at later
+  -- The lookahead holds an entry, so an epoch has at least one slot.
+  have pos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
+    Nat.pos_of_ne_zero fun zero => by simp only [zero, Nat.mul_zero] at inside; omega
+  have reached := (Nat.le_div_iff_mul_le pos).mp later
+  have start := Nat.div_mul_le_self first.slot.toNat preset.SLOTS_PER_EPOCH.toNat
+  rw [Nat.add_mul, Nat.add_mul, Nat.one_mul] at reached
+  rw [Nat.add_mul, Nat.one_mul] at inside
   omega
 
 /-- No block of the run occupies a slot assigned to an initially slashed validator. -/
