@@ -1659,6 +1659,93 @@ private theorem sum_flag_weights :
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat).sum = 54 := by
   decide
 
+/-- From Altair, the rewards pass raises a measure by at most `54/64 * (share/100)^2` base rewards.
+
+Each flag counts at most `share` percent of the active increments.
+
+The Altair beacon chain specification sets the weights, §Constants, Incentivization weights. -/
+theorem processRewardsAndPenalties_measure_le_of_participating_share {config : Config}
+    -- The deltas at one position raise `measure` by at most the reward there.
+    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
+    (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
+    {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
+    (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- Each flag has as `indices` the active unslashed validators that set it in the previous epoch.
+    (weighed : ∀ flagIndex, ∃ indices,
+      getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
+          (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
+        getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    -- A percentage of the active increments.
+    {share : Nat}
+    -- Each flag counts at most `share` percent of the whole increments of `total`.
+    (kept : ∀ flagIndex,
+      100 * ((participatingBalance flagIndex).toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ≤
+        share * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat))
+    -- The increment is above zero.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- Scaled by `64 * 100^2`, the measure rises by at most `54 * share^2` base rewards.
+    640000 * measure after ≤ 640000 * measure state +
+      -- Here `increments` is the number of whole increments in `total`.
+      54 * share ^ 2 *
+        (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat) := by
+  have bound :=
+    processRewardsAndPenalties_measure_le raise altair indexable computed active per weighed
+  have denominator : WEIGHT_DENOMINATOR.toNat = 64 := by decide
+  rw [denominator] at bound
+  have positive : 0 < total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
+    Nat.div_pos (UInt64.le_iff_toNat_le.mp
+      (le_getTotalBalance (getTotalActiveBalance_ok active))) increment
+  -- Each flag counts at most `share` percent of the active increments, squared.
+  have flags : 10000 * ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
+      PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+        ((participatingBalance flagIndex).toNat /
+          preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum ≤
+      54 * (perIncrement.toNat *
+        (share * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ^ 2) := by
+    rw [← sum_flag_weights, ← sum_map_mul_right, ← sum_map_mul_left]
+    refine sum_map_le_sum_map fun flagIndex _ => ?_
+    have counted := kept flagIndex
+    generalize PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat = weight
+    generalize (participatingBalance flagIndex).toNat /
+      preset.EFFECTIVE_BALANCE_INCREMENT.toNat = flagged at counted ⊢
+    generalize share * _ = bound at counted ⊢
+    calc 10000 * (weight * perIncrement.toNat * flagged ^ 2) =
+        weight * (perIncrement.toNat * (100 * flagged) ^ 2) := by
+          rw [Nat.mul_pow, show (100 : Nat) ^ 2 = 10000 from rfl]
+          ac_rfl
+      _ ≤ weight * (perIncrement.toNat * bound ^ 2) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left counted 2))
+  -- From here on the active increments are one number, and the rest rearranges products.
+  generalize total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat = increments at *
+  generalize ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
+      PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+        ((participatingBalance flagIndex).toNat /
+          preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum = rewards at bound flags
+  refine Nat.le_of_mul_le_mul_right ?_ positive
+  have scale : (640000 : Nat) = 10000 * 64 := rfl
+  calc 640000 * measure after * increments = 10000 * (measure after * (increments * 64)) := by
+        rw [scale]
+        ac_rfl
+    _ ≤ 10000 * (measure state * (increments * 64) + rewards) := Nat.mul_le_mul_left _ bound
+    _ = 640000 * measure state * increments + 10000 * rewards := by
+        rw [Nat.mul_add, scale]
+        ac_rfl
+    _ ≤ 640000 * measure state * increments +
+        54 * (perIncrement.toNat * (share * increments) ^ 2) := Nat.add_le_add_left flags _
+    _ = (640000 * measure state + 54 * share ^ 2 * (increments * perIncrement.toNat)) *
+        increments := by
+        rw [Nat.add_mul, Nat.mul_pow, Nat.pow_two increments]
+        ac_rfl
+
 /-- From Altair, the rewards pass raises a measure by at most 54/64 of the base rewards.
 
 The Altair beacon chain specification sets the weights, §Constants, Incentivization weights. -/
@@ -1690,42 +1777,12 @@ theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Conf
     measure after ≤ measure state +
       -- Here `increments` is the number of whole increments in `total`.
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 := by
-  have bound :=
-    processRewardsAndPenalties_measure_le raise altair indexable computed active per weighed
-  have denominator : WEIGHT_DENOMINATOR.toNat = 64 := by decide
-  rw [denominator] at bound
-  have positive : 0 < total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
-    Nat.div_pos (UInt64.le_iff_toNat_le.mp
-      (le_getTotalBalance (getTotalActiveBalance_ok active))) increment
-  -- Each flag counts at most every active increment.
-  have flags : ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
-      PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
-        ((participatingBalance flagIndex).toNat /
-          preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum ≤
-      ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
-        PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat).sum *
-        (perIncrement.toNat * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
-          (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat))) := by
-    rw [← sum_map_mul_right]
-    refine sum_map_le_sum_map fun flagIndex _ => ?_
-    have share : (participatingBalance flagIndex).toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
-        total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
-      Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp (kept flagIndex))
-    rw [Nat.pow_two, Nat.mul_assoc]
-    exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.mul_le_mul share share))
-  rw [sum_flag_weights] at flags
-  -- From here on the active increments are one number, and the rest rearranges products.
-  generalize total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat = increments at *
-  have combined : measure after * 64 * increments ≤
-      (measure state * 64 + increments * perIncrement.toNat * 54) * increments := by
-    calc measure after * 64 * increments = measure after * (increments * 64) := by ac_rfl
-      _ ≤ measure state * (increments * 64) +
-          54 * (perIncrement.toNat * (increments * increments)) :=
-        Nat.le_trans bound (Nat.add_le_add_left flags _)
-      _ = (measure state * 64 + increments * perIncrement.toNat * 54) * increments := by
-        rw [Nat.add_mul]
-        ac_rfl
-  have cancelled := Nat.le_of_mul_le_mul_right combined positive
+  have bound := processRewardsAndPenalties_measure_le_of_participating_share (share := 100) raise
+    altair indexable computed active per weighed
+    (fun flagIndex => Nat.mul_le_mul_left 100
+      (Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp (kept flagIndex)))) increment
+  generalize total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat =
+    rewards at bound ⊢
   omega
 
 /-- From Altair, the rewards pass raises the balance sum by at most 54/64 of the base rewards.

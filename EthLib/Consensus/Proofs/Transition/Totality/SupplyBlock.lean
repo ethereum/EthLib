@@ -1357,6 +1357,12 @@ private theorem blockDepositAmount_eq (body : BeaconBlockBody preset fork) :
   · simp only [gloas, ↓reduceDIte]
     omega
 
+/-- From Electra to Fulu, the Gwei of the withdrawals in the execution payload of a block body. -/
+def payloadWithdrawalAmount (body : BeaconBlockBody preset fork)
+    (range : .pectra ≤ fork ∧ fork < .glamsterdam) : Nat :=
+  ((body.executionPayload ⟨Nat.le_trans (by decide) range.1, range.2⟩).withdrawals
+    (Nat.le_trans (by decide) range.1)).data.toList.map (·.amount.toNat) |>.sum
+
 end Amounts
 
 /-! ## The block -/
@@ -1387,6 +1393,52 @@ private theorem rise_operationsInput {engine : ExecutionEngine preset fork}
   have whole := paid.trans <| (fixed_header run.headedOk).rise.trans <| executed.trans <|
     (fixed_randao run.revealedOk).rise.trans voted
   simpa using whole
+
+/-- From Electra to Fulu, the steps before the operations pay the payload withdrawals in full.
+
+They keep the slashed balances and the pending deposits. -/
+private theorem supply_add_withdrawals_operationsInput {engine : ExecutionEngine preset fork}
+    {state input : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (range : .pectra ≤ fork ∧ fork < .glamsterdam)
+    (started : OperationsInput config checks engine state block input) :
+    input.slashings = state.slashings ∧
+      supply input + payloadWithdrawalAmount block.body range = supply state := by
+  obtain ⟨run, rfl⟩ := started.exists_run
+  have header := fixed_header run.headedOk
+  rw [run.parentedBefore range.2] at header
+  have randao := fixed_randao run.revealedOk
+  have eth1 := fixed_eth1 run.votedOk
+  obtain ⟨executionRun, executed⟩ :=
+    processBlockExecution_ok (run.executedOk (Nat.le_trans (by decide) range.1))
+  obtain ⟨expected, expectedOk, listed, applied⟩ := processWithdrawals_expected range.2
+    (executionRun.withdrawnOk (Nat.le_trans (by decide) range.1))
+  have paid := balanceSum_applyExpectedWithdrawals expectedOk applied
+  have notGloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le.mpr range.2
+  simp only [notGloas, false_and, ↓reduceIte, ← listed] at paid
+  -- The withdrawals lower balances only, so they keep the slashed balances and the queue.
+  have kept : executionRun.withdrawn.slashings = run.headed.slashings ∧
+      executionRun.withdrawn.pendingDeposits = run.headed.pendingDeposits := by
+    refine applyExpectedWithdrawals_of_setters
+      (fun a b => b.slashings = a.slashings ∧ b.pendingDeposits = a.pendingDeposits)
+      (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
+      (fun applied => ?_) ?_ ?_ ?_ ?_ ?_ ?_ applied
+    · obtain ⟨_, ⟨_, _, rfl⟩ | ⟨-, lowered⟩⟩ := applyWithdrawal_cases applied
+      · exact ⟨rfl, rfl⟩
+      · obtain ⟨_, set⟩ := decreaseBalance_ok lowered
+        obtain ⟨_, rfl⟩ := setBalance_ok set
+        exact ⟨rfl, rfl⟩
+    all_goals exact fun _ _ => ⟨rfl, rfl⟩
+  have pending : pendingDepositSum executionRun.withdrawn = pendingDepositSum run.headed :=
+    pendingDepositSum_eq_of_pendingDeposits kept.2
+  refine ⟨?_, ?_⟩
+  · change run.voted.slashings = _
+    rw [eth1.2.2.1, randao.2.2.1, executed]
+    exact kept.1.trans header.2.2.1
+  · change supply run.voted + _ = _
+    rw [eth1.same, randao.same, executed, ← header.same]
+    change balanceSum executionRun.withdrawn + pendingDepositSum executionRun.withdrawn + _ = _
+    unfold supply payloadWithdrawalAmount
+    omega
 
 /-- The changes of credentials do not raise the supply. -/
 private theorem rise_blsToExecutionChanges {s t : BeaconState preset fork}
@@ -1972,7 +2024,11 @@ private theorem processBlock_rise
       --
       -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
       Rise (blockDepositAmount block.body + (high - low) / 448 + syncRewardCap preset state)
-        state after := by
+        state after ∧
+      -- The same rise without the parent payload holds from the state before the operations.
+      ∃ input, OperationsInput config checks engine state block input ∧
+        Rise (ownAmount block.body + (high - low) / 448 + syncRewardCap preset state)
+          input after := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
   have started := OperationsInput.of_run run.input
   -- A slashing moves at most the whistleblower reward into the balances, beyond its penalty.
@@ -2018,9 +2074,9 @@ private theorem processBlock_rise
       potential altair first perIncrement.toNat attested, low.le, grown, high, ?_, ?_⟩
     · rw [← steady.effectiveBalanceSum_eq]
       exact potential_le altair first perIncrement.toNat attested
-    · have whole := head.trans (slashed.trans ((votes.trans tail).trans syncRise))
-      refine whole.mono (Nat.le_of_eq ?_)
-      omega
+    · have rest := slashed.trans ((votes.trans tail).trans syncRise)
+      refine ⟨(head.trans rest).mono (Nat.le_of_eq ?_), _, started, rest.mono (Nat.le_of_eq ?_)⟩
+      all_goals omega
   · -- Before Altair no sync aggregate runs, so the block ends with the operations.
     have same : after = run.operated :=
       processed.trans (run.result_of_lt_altair (Nat.lt_of_not_le altair))
@@ -2029,16 +2085,16 @@ private theorem processBlock_rise
     refine ⟨0, 0, ?_, Nat.le_refl _, ?_, Nat.zero_le _, ?_⟩
     · simp [flagRewardWeight, altair]
     · exact Nat.zero_le _
-    · have whole := head.trans (slashed.trans (votes.trans tail))
-      refine whole.mono (Nat.le_of_eq ?_)
-      simp [syncRewardCap, altair]
+    · have rest := slashed.trans (votes.trans tail)
+      refine ⟨(head.trans rest).mono (Nat.le_of_eq ?_), _, started, rest.mono (Nat.le_of_eq ?_)⟩
+      all_goals simp [syncRewardCap, altair]
 
 /-- A block does not lower the slashed balances. -/
 theorem processBlock_slashedBalanceSum_mono {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     slashedBalanceSum state ≤ slashedBalanceSum after := by
-  obtain ⟨_, _, _, _, _, _, rise⟩ := processBlock_rise computed
+  obtain ⟨_, _, _, _, _, _, rise, -⟩ := processBlock_rise computed
   exact rise.1
 
 /-- A block raises the balances plus the pending deposits by a bounded amount. -/
@@ -2064,12 +2120,53 @@ theorem processBlock_supply_le
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
         -- The bound on what the sync aggregate pays.
         syncRewardCap preset state := by
-  obtain ⟨low, high, lowLe, -, highLe, -, rise⟩ := processBlock_rise computed
+  obtain ⟨low, high, lowLe, -, highLe, -, rise, -⟩ := processBlock_rise computed
   have share := Nat.div_le_div_right (c := 448) (show high - low ≤
     flagRewardWeight preset (blockPerIncrement preset state) after -
       flagRewardWeight preset (blockPerIncrement preset state) state by omega)
   have bound := rise.2
   unfold supply quotient at bound
+  omega
+
+/-- From Electra to Fulu, a block keeps the bound on the supply with its withdrawals added back.
+
+The withdrawals of the execution payload leave the balances in full. -/
+theorem processBlock_supply_add_withdrawals_le
+    -- An execution engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The fork is Electra or Fulu.
+    (range : .pectra ≤ fork ∧ fork < .glamsterdam)
+    -- The block takes `state` to `after`.
+    (computed : processBlock config checks engine state block = .ok after) :
+    -- The supply after the block plus the Gwei withdrawn by its payload is at most four terms.
+    balanceSum after + pendingDepositSum after + payloadWithdrawalAmount block.body range ≤
+      -- The supply before, and the Gwei of the deposits and deposit requests of the block.
+      balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
+        -- What the slashings pay: the rise of the slashed balances over the whistleblower quotient.
+        (slashedBalanceSum after - slashedBalanceSum state) /
+          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
+        -- The rise of the flag weight at the base reward of `state`, over 448.
+        (flagRewardWeight preset (blockPerIncrement preset state) after -
+          flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
+        -- The bound on what the sync aggregate pays.
+        syncRewardCap preset state := by
+  obtain ⟨low, high, lowLe, -, highLe, -, -, input, started, rise⟩ := processBlock_rise computed
+  obtain ⟨slashings, paid⟩ := supply_add_withdrawals_operationsInput range started
+  have same : slashedBalanceSum input = slashedBalanceSum state := by
+    unfold slashedBalanceSum
+    rw [slashings]
+  have share := Nat.div_le_div_right (c := 448) (show high - low ≤
+    flagRewardWeight preset (blockPerIncrement preset state) after -
+      flagRewardWeight preset (blockPerIncrement preset state) state by omega)
+  have notGloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le.mpr range.2
+  have own : ownAmount block.body = blockDepositAmount block.body := by
+    rw [blockDepositAmount_eq]
+    simp [parentAmount, notGloas]
+  have bound := rise.2
+  unfold supply quotient at bound
+  unfold supply at paid
+  rw [same, own] at bound
   omega
 
 /-- A block raises the balances plus the pending deposits by at most a cap. -/
@@ -2088,7 +2185,7 @@ theorem processBlock_supply_le_cap
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         -- A bound on the rewards of the block.
         blockRewardCap preset state := by
-  obtain ⟨low, high, -, -, -, highCap, rise⟩ := processBlock_rise computed
+  obtain ⟨low, high, -, -, -, highCap, rise, -⟩ := processBlock_rise computed
   have share := Nat.div_le_div_right (c := 448) (Nat.le_trans (Nat.sub_le high low) highCap)
   have bound := rise.2
   unfold supply quotient at bound
@@ -2122,7 +2219,7 @@ theorem processBlock_flagRewardWeight_le {engine : ExecutionEngine preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     flagRewardWeight preset (blockPerIncrement preset state) state ≤
       flagRewardWeight preset (blockPerIncrement preset state) after := by
-  obtain ⟨low, high, lowLe, lowHigh, highLe, -, -⟩ := processBlock_rise computed
+  obtain ⟨low, high, lowLe, lowHigh, highLe, -, -, -⟩ := processBlock_rise computed
   omega
 
 /-- A block keeps the total active balance, with its errors.
@@ -2436,23 +2533,19 @@ theorem flagRewardWeight_le_flagWeightBound {state : BeaconState preset fork} {b
   exact Nat.mul_le_mul_right 54 (Nat.mul_le_mul
     (Nat.mul_le_mul_left 2 (Nat.div_le_div_right budgeted)) (blockPerIncrement_le state))
 
-/-- The sync bound covers the cap of the sync aggregate, for effective balances within the budget.
+/-- The sync bound covers the cap of the sync aggregate, for an active total within the budget.
 
-The budget must cover one increment. -/
-theorem syncRewardCap_le {state : BeaconState preset fork} {budget : Nat}
-    (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget) :
+It reads only the total that the state computes, when it computes one. -/
+theorem syncRewardCap_le_of_total {state : BeaconState preset fork} {budget : Nat}
+    (budgeted : ∀ total, getTotalActiveBalance state = .ok total → total.toNat ≤ budget) :
     syncRewardCap preset state ≤ syncRewardBound preset budget := by
-  have sumLe : effectiveBalanceSum state ≤ budget := le_trans (le_max_right _ _) budgeted
-  have incLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget :=
-    le_trans (le_max_left _ _) budgeted
   unfold syncRewardCap syncRewardBound
   by_cases altair : .altair ≤ fork
   · simp only [altair, ↓reduceIte]
     cases totalState : getTotalActiveBalance state with
     | error => simp
     | ok total =>
-      obtain ⟨-, high⟩ := getTotalActiveBalance_bounds totalState
-      have totalLe : total.toNat ≤ budget := le_trans high (max_le incLe sumLe)
+      have totalLe := budgeted total totalState
       cases perState : getBaseRewardPerIncrement preset total with
       | error => simp only [perState]; exact Nat.zero_le _
       | ok per =>
@@ -2467,6 +2560,15 @@ theorem syncRewardCap_le {state : BeaconState preset fork} {budget : Nat}
         simp only [perState]
         gcongr
   · simp [altair]
+
+/-- The sync bound covers the cap of the sync aggregate, for effective balances within the budget.
+
+The budget must cover one increment. -/
+theorem syncRewardCap_le {state : BeaconState preset fork} {budget : Nat}
+    (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget) :
+    syncRewardCap preset state ≤ syncRewardBound preset budget :=
+  syncRewardCap_le_of_total fun _ totalState =>
+    (getTotalActiveBalance_bounds totalState).2.trans budgeted
 
 /-- The cap on the rewards of a block is within the bounds on the flags and on the sync aggregate.
 
