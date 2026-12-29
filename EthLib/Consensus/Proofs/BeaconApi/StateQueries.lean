@@ -80,7 +80,7 @@ theorem stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
     (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root blockRoot : Root} {state : BeaconState preset fork}
     -- The query by state root `root` gives the state after the block at `blockRoot`.
-    (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
+    (resolved : resolveStateId config checks store (.root root) = some (blockRoot, state)) :
     -- The state hashes to `root`.
     stateRoot state = .ok root := by
   simp only [resolveStateId, blockOfStateRoot, stateAfterBlock, Option.bind_eq_some_iff,
@@ -104,7 +104,7 @@ theorem stateRoot_resolveStateId_root
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {root blockRoot : Root} {state : BeaconState preset fork}
     -- The query by state root `root` gives the state after the block at `blockRoot`.
-    (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
+    (resolved : resolveStateId config checks store (.root root) = some (blockRoot, state)) :
     -- The state hashes to `root`.
     stateRoot state = .ok root :=
   (stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
@@ -117,7 +117,7 @@ theorem resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads
     -- The state root queried at the Beacon API.
     (root : Root) :
     -- The query finds no state exactly when no kept block names `root` as its state root.
-    resolveStateId config store (.root root) = none ↔
+    resolveStateId config checks store (.root root) = none ↔
       ∀ (key : Root) (block : BeaconBlock preset fork), store.blocks[key]? = some block →
         block.stateRoot ≠ root := by
   simp only [resolveStateId, blockOfStateRoot, stateAfterBlock, Option.bind_eq_none_iff,
@@ -139,6 +139,39 @@ theorem resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads
     have named := List.find?_some hfind
     simp only [decide_eq_true_eq] at named
     exact (absent key block mem named).elim
+
+/-- In a reachable store, a slot that names a block names the state after that block. -/
+theorem resolveStateId_slot_of_resolveBlockId
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot) {slot : Slot} {root : Root}
+    -- The slot names the block at `root` on the chain of the head.
+    (named : resolveBlockId config store (.slot slot) = some root) :
+    -- The slot names the state after that block, when the store keeps one.
+    resolveStateId config checks store (.slot slot) = stateAfterBlock store root := by
+  obtain ⟨head, node, block, headOk, walk, rfl, found, atSlot⟩ := resolveBlockId_slot named
+  obtain ⟨headBlock, headFound, stopsOrAbove⟩ := Store.getAncestor_ok_cases walk
+  have headFound : store.blocks[head.root]? = some headBlock := headFound
+  -- The head block is at or after the slot: the walk stops at once or starts above the slot.
+  have early : slot ≤ headBlock.slot := by
+    rcases stopsOrAbove with stops | ⟨above, -⟩
+    · rw [Store.getAncestor_of_le (node := { root := head.root }) headFound stops,
+        Except.ok.injEq] at walk
+      subst walk
+      rw [headFound, Option.some.injEq] at found
+      rw [found, atSlot]
+      exact UInt64.le_refl _
+    · exact UInt64.le_of_lt (UInt64.not_le.mp above)
+  simp only [resolveStateId, headRoot, stateAtSlotOnChain, stateAfterBlock, headOk,
+    Except.toOption, Option.map_some, Option.bind_eq_bind, Option.bind_some, headFound,
+    UInt64.not_lt.mpr early, ↓reduceIte, walk]
+  cases kept : store.blockStates[node.root]? with
+  | none => simp
+  | some state =>
+    -- The state kept after the block is at the slot of the block.
+    have keptSlot : state.slot = slot := atSlot ▸ reachable.blockState_slot_eq anchorSlot found kept
+    simp [keptSlot, advanceToSlot]
 
 /-- The genesis state from deposits has each finality checkpoint at epoch 0 with the zero root. -/
 theorem finalityCheckpoints_genesis {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
@@ -390,9 +423,10 @@ theorem finalityCheckpoints_of_resolveStateId {eth1BlockHash : Hash32}
     -- A chain of slots, upgrades and blocks leads from the genesis state to the anchor state.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
-    {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    {slotChecks : SignatureChecks} {stateId : StateId} {root : Root}
+    {state : BeaconState preset fork}
     -- The identifier names the state `state` in the store, after the block of root `root`.
-    (resolved : resolveStateId config store stateId = some (root, state)) :
+    (resolved : resolveStateId config slotChecks store stateId = some (root, state)) :
     -- A finalized checkpoint at epoch 0 is reported with the zero root.
     (state.finalizedCheckpoint.epoch = 0 →
         (finalityCheckpoints state).finalized =
@@ -404,9 +438,14 @@ theorem finalityCheckpoints_of_resolveStateId {eth1BlockHash : Hash32}
       -- A current justified checkpoint at epoch 0 is reported with the zero root.
       (state.currentJustifiedCheckpoint.epoch = 0 →
         (finalityCheckpoints state).currentJustified =
-            { epoch := 0, root := Vector.replicate 32 0 }) :=
-  (((GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 initialized).of_chainSteps
-    steps).of_reachable reachable (blockStates_of_resolveStateId resolved)).finalityCheckpoints
+            { epoch := 0, root := Vector.replicate 32 0 }) := by
+  obtain ⟨kept, stored, same | advanced⟩ := exists_blockState_of_resolveStateId resolved
+  all_goals have keptHolds := ((GenesisCheckpointsZero.of_initializeBeaconStateFromEth1
+    initialized).of_chainSteps steps).of_reachable reachable stored
+  · exact (same ▸ keptHolds).finalityCheckpoints
+  -- Each slot keeps the zero root at epoch 0, so the advanced state keeps it too.
+  · exact (invariant_of_processSlots GenesisCheckpointsZero
+      (fun holds computed => holds.of_advanceSlot computed) keptHolds advanced).finalityCheckpoints
 
 /-- A field that a fork adds is the error with code 400 exactly when the state is before it. -/
 theorem sinceFork_error_iff {α : Type} {query : String} {first : Fork}

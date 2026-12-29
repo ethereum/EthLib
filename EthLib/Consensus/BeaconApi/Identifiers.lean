@@ -42,7 +42,7 @@ inductive StateId where
   | finalized
   /-- The state after the block of the justified checkpoint. -/
   | justified
-  /-- The state after the block of a slot on the chain of the head. -/
+  /-- The state at a slot on the chain of the head, a slot with no block included. -/
   | slot (slot : Slot)
   /-- The state whose root is given. -/
   | root (root : Root)
@@ -189,8 +189,37 @@ def stateAfterBlock (store : Store preset fork) (root : Root) :
     Option (Root × BeaconState preset fork) :=
   store.blockStates[root]?.map (root, ·)
 
-/-- The state that an identifier names in the store, with the root of the block it follows. -/
-def resolveStateId (config : Config) (store : Store preset fork) :
+/-- A state taken to a slot: itself at its own slot, else advanced through the empty slots to it.
+
+A slot before the state fails. -/
+def advanceToSlot (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
+    (slot : Slot) : Except TransitionError (BeaconState preset fork) :=
+  -- A state already at the slot is the answer.
+  if state.slot = slot then .ok state
+  -- Else the empty slots up to the slot, with their epoch transitions.
+  else processSlots config checks state slot
+
+/-- The state at a slot on the chain of a block, with the root of the latest block at or below it.
+
+It is none for a slot after the block, or when the walk to that latest block fails.
+
+It is none when the store keeps no state after that block, or when the advance to the slot fails. -/
+def stateAtSlotOnChain (config : Config) (checks : SignatureChecks) (store : Store preset fork)
+    (start : Root) (slot : Slot) : Option (Root × BeaconState preset fork) := do
+  let block ← store.blocks[start]?
+  -- The chain ends at the block, so a later slot has no state on it yet.
+  if block.slot < slot then none
+  else
+    -- The latest ancestor of the block at or below the slot, and the state after it.
+    let node ← (store.getAncestor { root := start } slot).toOption
+    let (root, state) ← stateAfterBlock store node.root
+    -- That state taken to the slot, with the signature checks of the node.
+    (advanceToSlot config checks state slot).toOption.map (root, ·)
+
+/-- The state that an identifier names in the store, with the root of the block it follows.
+
+The signature checks run in the epoch transitions of a state advanced to a slot. -/
+def resolveStateId (config : Config) (checks : SignatureChecks) (store : Store preset fork) :
     StateId → Option (Root × BeaconState preset fork)
   -- A word names the state after the block that the same block identifier names.
   | .head => (resolveBlockId config store .head).bind (stateAfterBlock store)
@@ -199,8 +228,11 @@ def resolveStateId (config : Config) (store : Store preset fork) :
   | .finalized => (resolveBlockId config store .finalized).bind (stateAfterBlock store)
   -- EthLib's choice: the state after the block of the justified checkpoint, as for finalized.
   | .justified => stateAfterBlock store store.justifiedCheckpoint.root
-  -- EthLib's choice: the state after the block at the slot, so a slot with no block names none.
-  | .slot slot => (resolveBlockId config store (.slot slot)).bind (stateAfterBlock store)
+  -- The state at the slot on the chain of the head, also at a slot with no block.
+  --
+  -- EthLib's choice: a slot after the head names none.
+  | .slot slot =>
+    (headRoot config store).bind fun head => stateAtSlotOnChain config checks store head slot
   -- EthLib's choice: the state after the first block whose state root field is the root.
   --
   -- So the root of a state after empty slots names none.

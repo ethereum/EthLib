@@ -92,9 +92,8 @@ def stateAtSlot (config : Config) (state : BeaconState preset fork) (slot : Slot
     Except ErrorMessage (BeaconState preset fork) :=
   -- A slot before the state: code 400.
   if slot < state.slot then .error (slotBeforeHead slot)
-  else if slot = state.slot then .ok state
-  -- The empty slots up to the slot, with their epoch transitions; a failure gives code 500.
-  else (processSlots config .bls state slot).mapError fun _ => internalError "no state at the slot"
+  -- The state itself at its slot, else the empty slots up to the slot; a failure gives code 500.
+  else (advanceToSlot config .bls state slot).mapError fun _ => internalError "no state at the slot"
 
 /-- The attestation data for a slot, at the head of the store. -/
 def produceAttestationData (config : Config) (store : Store preset fork)

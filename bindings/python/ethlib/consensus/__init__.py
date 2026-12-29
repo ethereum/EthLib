@@ -1146,6 +1146,8 @@ def api_resolve(
     # The steps are those of `fork_choice`.
     # Each answer is a dict with the root and slot of the block, or of the block a state follows.
     # The dict also says whether that block is finalized, and gives the index of a validator.
+    # For a state or a validator query, it also gives the root of the state.
+    # A slot with no block names the state after the latest block before it, taken to the slot.
     # An answer is ("found", the dict or None) or ("refused", code, message).
     # An identifier that names nothing in the store is found as None.
     # A text that is no identifier is refused with code 400.

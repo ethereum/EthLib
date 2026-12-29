@@ -36,12 +36,13 @@ ApiQuery: TypeAlias = tuple[Literal["state", "block"], str] | tuple[Literal["val
 
 
 class ApiRead(TypedDict):
-    """What an identifier names: a block, or the state after it, and a validator index if asked."""
+    """What an identifier names: a block, or a state and its root, and a validator index."""
 
     root: bytes
     slot: int
     finalized: bool
     index: int | None
+    state_root: bytes | None
 
 
 # The answer to a query: what it names, or None, or the code and message of its refusal.

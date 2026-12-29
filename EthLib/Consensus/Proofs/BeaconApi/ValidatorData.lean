@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.HonestAggregateSignatures
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.BeaconApi.Responses
 import EthLib.Consensus.Proofs.BeaconApi.Encoding
+import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
 import EthLib.Consensus.Proofs.Containers.Attestation
 import EthLib.Consensus.Proofs.Containers.Builder
@@ -133,10 +134,8 @@ private theorem mapError_constructionError_internal_iff {β : Type}
 theorem stateAtSlot_slot {config : Config} {state after : BeaconState preset fork} {slot : Slot}
     (computed : stateAtSlot config state slot = .ok after) : after.slot = slot := by
   unfold stateAtSlot at computed
-  split_ifs at computed with below same
-  · simp [Except.ok.injEq] at computed; subst computed; exact same.symm
-  · obtain ⟨_, advanced⟩ := processSlots_slot (mapError_ok_iff.mp computed)
-    exact advanced
+  split_ifs at computed with below
+  exact slot_of_advanceToSlot (mapError_ok_iff.mp computed)
 
 /-- Taking a state to a slot gets code 500 exactly when the empty slots up to that slot fail.
 
@@ -145,14 +144,14 @@ theorem stateAtSlot_internal_iff {config : Config} {state : BeaconState preset f
     {slot : Slot} :
     (∃ error, stateAtSlot config state slot = .error error ∧ error.code = 500) ↔
       state.slot < slot ∧ ∃ fault, processSlots config .bls state slot = .error fault := by
-  unfold stateAtSlot
+  unfold stateAtSlot advanceToSlot
   by_cases below : slot < state.slot
   · simp [below, slotBeforeHead, UInt64.not_lt.mpr (UInt64.le_of_lt below)]
   by_cases same : slot = state.slot
   · simp [same]
   have after : state.slot < slot :=
     UInt64.lt_of_le_of_ne (UInt64.not_lt.mp below) (Ne.symm same)
-  simp only [below, same, after, ite_false, true_and]
+  simp only [below, Ne.symm same, after, ite_false, true_and]
   cases processSlots config .bls state slot <;> simp [Except.mapError, internalError]
 
 /-- A produced attestation data comes from the head state taken to the slot. -/

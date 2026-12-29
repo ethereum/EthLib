@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1509 | 101 |
-| altair | 1529 | 103 |
-| bellatrix | 1538 | 103 |
-| shapella | 1549 | 103 |
-| dencun | 1561 | 103 |
-| pectra | 1587 | 103 |
-| fusaka | 1596 | 103 |
-| glamsterdam | 1708 | 113 |
+| phase0 | 1511 | 101 |
+| altair | 1531 | 103 |
+| bellatrix | 1540 | 103 |
+| shapella | 1551 | 103 |
+| dencun | 1563 | 103 |
+| pectra | 1589 | 103 |
+| fusaka | 1598 | 103 |
+| glamsterdam | 1710 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -12766,9 +12766,16 @@ A path names a state, a block or a validator by an identifier (`Consensus/Beacon
 `resolveBlockId_head` shows that the head of the API is the head of the fork choice, `getHead`.
 `resolveBlockId_slot` shows that a slot names a known block at that slot, the ancestor of that head at the slot.
 `resolveBlockId_slot_of_parent` shows that, from the parent of a canonical block that the store holds to the block, the two end slots name those blocks and every slot between them names none.
+A slot also names a state, up to the slot of the head block (`resolveStateId_slot_eq_some_iff`).
+It is the state after the latest block of the chain of the head at or below the slot, advanced through the empty slots up to it.
+The epoch transitions of those slots run the signature checks that the caller gives.
+EthLib's choice: a slot after the head block names no state, since the chain of the head holds none yet.
+The source names a state by any slot, and the state transition gives one at every slot of the chain, a slot with no block included.
+`slot_eq_of_resolveStateId_slot` shows that the state is at the slot, and `resolveStateId_slot_of_resolveBlockId` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) that, in a reachable store, a slot with a block names the state after that block.
 `isFinalizedRoot_of_slot_le` shows that a block of the chain of a head, at or below the finalized block of that chain, is reported finalized.
 `parseUInt64_print_of_some` shows that a slot or an index reads only from its plain decimal text, so a sign or a leading zero is refused.
 A state root names the state after the block whose `state_root` field it is.
+EthLib's choice: the root of a state after empty slots names none, although its slot names that state.
 That rests on the store, which checks the field of each block that it imports and of its anchor.
 `stateRoot_blockStates` and `stateRoot_resolveStateId_root` state it for a store that the handlers reach.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_identifiers.py`) checks the resolvers against a Capella fork choice vector of the minimal preset, not by a proof.
@@ -14103,7 +14110,8 @@ Points that remain open:
   It shows that each such state holds it too, so `forkSchedule_upgrade` applies to an upgrade of such a state, which the store itself never performs.
   `stateFork_mem_forkSchedule_of_reachable` assumes instead a chain from the genesis state that deposits build, ending at the anchor state; that genesis state is before Altair.
   It shows that the fork of each such state is an entry of the fork schedule.
-  `blockStates_of_resolveStateId` (`Consensus/Proofs/BeaconApi/Identifiers.lean`) shows that a state that an identifier names is one that the store keeps.
+  `exists_blockState_of_resolveStateId` (`Consensus/Proofs/BeaconApi/Identifiers.lean`) shows that a state that an identifier names is one that the store keeps, or such a state advanced through empty slots.
+  `advanceSlots_forkVersions` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that slots keep the fork versions.
   So `stateFork_mem_forkSchedule_of_resolveStateId` shows that, under that chain, the fork answer to each state identifier that names a state is an entry of the fork schedule.
   These theorems show membership only, not that the answer is the entry in effect at the epoch of the state.
   The store holds the blocks of one fork and never upgrades a state.

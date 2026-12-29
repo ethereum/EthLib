@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from ethlib import consensus
+from json_values import as_str
 from records import conforms
 
 from .containers import FORKS
@@ -19,6 +20,8 @@ CASE = (
     / "withholding_attack"
 )
 FORK = FORKS["capella"]
+# The block at slot 37 on the chain of the head, by its file name; that chain skips slots 38 to 40.
+BLOCK_AT_37 = "0x482d10d4d2d90c63b067e573bb11911f0ad852b625f03542695d63fe3fbc6719"
 
 
 @functools.cache
@@ -52,8 +55,31 @@ def _found(*queries: consensus.ApiQuery) -> list[consensus.ApiRead | None]:
 
 
 def _named(root: bytes, slot: int, finalized: bool, index: int | None = None) -> dict[str, Any]:
-    """The answer for a block, or for the state after it."""
+    """The answer for a block, or for a state without its root."""
     return {"root": root, "slot": slot, "finalized": finalized, "index": index}
+
+
+def _block_part(read: consensus.ApiRead | None) -> dict[str, Any] | None:
+    """The answer without the root of the state, which only a state query gives."""
+    if read is None:
+        return None
+    return {key: value for key, value in read.items() if key != "state_root"}
+
+
+def _chain_to(root: str) -> list[bytes]:
+    """The signed blocks of the case on the chain of a block, from the first after the anchor."""
+    blocks: list[bytes] = []
+    while (CASE / f"block_{root}.ssz_snappy").exists():
+        signed = _read(CASE, f"block_{root}")
+        blocks.append(signed)
+        block = consensus.api_json("minimal", FORK, "SignedBeaconBlock", signed)
+        root = as_str(block, "message", "parent_root")
+    return blocks[::-1]
+
+
+def _state_root(state: bytes) -> bytes:
+    """The root of a state, by the state root query of the Beacon API."""
+    return _hex(as_str(consensus.api_state_query("minimal", FORK, state, "root"), "data", "root"))
 
 
 @functools.cache
@@ -78,7 +104,10 @@ def test_words_and_slots():
         ("block", "finalized"),
         ("state", "justified"),
     )
-    assert answers[:4] == [_named(head, slot, False)] * 4
+    assert [_block_part(answer) for answer in answers[:4]] == [_named(head, slot, False)] * 4
+    # A block query gives no state root, and a state query gives the root of its state.
+    assert answers[0] is not None and answers[0]["state_root"] is None
+    assert answers[3] is not None and answers[3]["state_root"] is not None
     # The finalized block is reported finalized, and the justified one, after it, is not.
     finalized_block, justified_block = answers[4], answers[5]
     assert finalized_block is not None
@@ -100,7 +129,31 @@ def test_genesis():
     assert genesis["slot"] == 0
     assert genesis["finalized"] is True
     assert by_slot == genesis
-    assert by_state_root == genesis
+    assert by_state_root is not None
+    assert _block_part(by_state_root) == _block_part(genesis)
+    assert by_state_root["state_root"] == _hex(anchor["state_root"])
+
+
+def test_states_after_empty_slots():
+    block = _hex(BLOCK_AT_37)
+    at_block, at_38, at_40, block_at_38 = _found(
+        ("state", "37"), ("state", "38"), ("state", "40"), ("block", "38")
+    )
+    # The state after block 37, from the anchor state and the blocks of its chain.
+    after_37 = consensus.state_transitions(
+        "minimal", FORK, _read(CASE, "anchor_state"), _chain_to(BLOCK_AT_37)
+    )
+    signed = _read(CASE, f"block_{BLOCK_AT_37}")
+    block_json = consensus.api_json("minimal", FORK, "SignedBeaconBlock", signed)
+    assert _state_root(after_37) == _hex(as_str(block_json, "message", "state_root"))
+    assert at_block == {**_named(block, 37, False), "state_root": _state_root(after_37)}
+    # A slot with no block names no block, and the state after the block before it, at the slot.
+    assert block_at_38 is None
+    after_38 = consensus.process_slots("minimal", FORK, after_37, 1)
+    assert at_38 == {**_named(block, 38, False), "state_root": _state_root(after_38)}
+    # Slot 40 starts epoch 5, so its state also went through the epoch transition.
+    after_40 = consensus.process_slots("minimal", FORK, after_37, 3)
+    assert at_40 == {**_named(block, 40, False), "state_root": _state_root(after_40)}
 
 
 def test_validators():
@@ -114,15 +167,18 @@ def test_validators():
         ("validator", "head", "0x" + "00" * 48),
     )
     assert [answer and answer["index"] for answer in answers] == [0, 3, count - 1, None, None]
+    assert answers[0] is not None and answers[0]["state_root"] is not None
 
 
 def test_names_of_nothing():
     # Each identifier is well formed, and the store holds nothing that it names.
+    # Slot 44 is after the head, at slot 43, so it names no state yet.
     assert _found(
         ("block", "0x" + "00" * 32),
         ("state", "0x" + "00" * 32),
         ("block", "18446744073709551615"),
-    ) == [None, None, None]
+        ("state", "44"),
+    ) == [None, None, None, None]
 
 
 @pytest.mark.parametrize(
