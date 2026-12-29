@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a direct EIP-4788 query after the opening calls or before each transaction returns the parent beacon root from an accepted header, or reverts after an overwrite ([#7551](https://github.com/ethereum/EthLib/pull/7551)).
+  `BeaconRoots.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the writes from the headers from Dencun until Glamsterdam.
+  It assumes installed code, `BlockApart` and no other nonstatic call from the system address at the contract, including in nested frames.
+  `BeaconRoots.Opening.response_of_written` (new, same file) covers direct reads with at least 5,100 gas, zero value and no authorizations.
+  A later write to the same slots invalidates the old timestamp even if both roots are equal.
+  `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) keep a storage invariant through a system call or a transaction whose frames meet a condition.
 - In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
   `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.
   They instantiate `QueueContract.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`), which compares the returns and `queuedRecords`, the live records of a request queue, with `delivery`, a list model of the queue.
@@ -90,12 +96,6 @@ Not yet released.
   `excessBlobGas_le_of_blobBurn` (new, same file) bounds the excess by `45.02 * F` plus the past blob fees divided by 100 ETH, for `F` the update fraction.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
-
-- In Lean, a direct EIP-4788 query after the opening calls or before any transaction returns the parent beacon root from an accepted header or reverts after an overwrite.
-  `BeaconRoots.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the writes from the headers from Dencun until Glamsterdam.
-  It assumes installed code, `BlockApart` and no other nonstatic call from the system address at the contract, including in nested frames.
-  `BeaconRoots.Opening.response_of_written` and `BeaconRoots.Opening.response_of_overwrite` (new, same file) cover direct reads with at least 5,100 gas, zero value and no authorizations.
-  A later write to the same slots invalidates the old timestamp even if both roots are equal.
 
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).

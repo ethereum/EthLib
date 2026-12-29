@@ -161,9 +161,10 @@ def NoSystemWrite (e : Evm fork Nat) : Prop :=
 
 /-- In the absence of a privileged write, calls keep every invariant of the storage. -/
 theorem framesKeepCode_of_noSystemWrite {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (only : ∀ e, P e → NoSystemWrite e) :
+    (hfork : .shapella ≤ fork) (noSystemWrite : ∀ e, P e → NoSystemWrite e) :
     FramesKeepCodeOn BEACON_ROOTS_ADDRESS CODE fork Nat Inv P :=
-  frames_of_writes hfork fun e he hat _ caller static => (only e he hat caller static).elim
+  frames_of_writes hfork fun e he hat _ caller static =>
+    (noSystemWrite e he hat caller static).elim
 
 /-- From Cancun onward, the two rings hold in every state that a chain reaches.
 
