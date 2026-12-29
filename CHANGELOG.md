@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the balances of accepted consolidation requests that fit by a deadline keep the consolidation backlog within its bound before PQ ([#7556](https://github.com/ethereum/EthLib/pull/7556)).
+  `consolidationBacklogBounded_of_churnDemandFits` (new, `Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) assumes that they fit at a lower bound on their churn, which may change from one request to the next, and that the minimum delay is at most the PQ fork epoch plus the delay for unregistered validators.
+  `churnDemandFits_of_consolidationBacklogBounded` (new, same file) shows that before PQ they fit at an upper bound, so the condition is then exact when the churn stays fixed and the queue starts with at most that churn left.
+  `ChurnDemandFits`, `ConsolidationRequestSteps`, `consolidationQueue` and `pqConsolidationDeadline` (new, same file) state the condition, the requests at any forks from Electra, the queue they move and the deadline.
+  No existing statement changes.
+
 - In Lean on the PQ branch, an up-to-date honest store keeps timely honest votes of the payload committee ([#7543](https://github.com/ethereum/EthLib/pull/7543)).
   `Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) assumes partial synchrony.
   It covers the payload timeliness and blob data availability votes.
