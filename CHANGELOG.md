@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can bound the newly slashed stake that pays a correlation penalty on a mainnet Gloas run reached from genesis ([#7596](https://github.com/ethereum/EthLib/pull/7596)).
+  `newlySlashedStake_exitBy_le_of_gloas` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the stake of validators that exit by a chosen epoch by `gloasDepartureBudget` (new, same file).
+  `FirstSlashingWithoutExit` (new, same file) asks that each validator have no exit at the start of its first slashing block, and takes its effective balance there as its weight; `newlySlashedStake_exitBy_le` now states its hypothesis with it, which unfolds to the same statement.
+  Both queues contribute their eligible carry and a rate based on a caller-supplied ceiling on active balance.
+  If no new slashing follows a window from Electra on that ends in Gloas, `correlationPenalty_exitEpoch_le_of_gloas` (new) puts each payer's exit within 12,031 epochs of the window end.
+  `newlySlashedStake_paying_le_of_gloas` (new) applies the queue bound to the validators that `PaysCorrelationPenalty` (new) selects.
+  `processBlock_slashings_eq_of_flags` (new, `Consensus/Proofs/Transition/Totality/SlashedBlock.lean`) shows that a block that sets no new slashed flag keeps the slashed balances, at every fork.
 - In Lean, from Glamsterdam, EthLib states the exact gap between the RPC receipt gas of a block and the gas in its header ([#7594](https://github.com/ethereum/EthLib/pull/7594)).
   `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves it for a canonical block after the lowest in a valid view, given its receipt objects.
   The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excesses.
@@ -164,14 +171,6 @@ Not yet released.
   `DepositHistory.validators_size_le_depositCount` (new, `Engine/Proofs/ValidatorDeposits.lean`) bounds the last registry by the contract count.
   `DepositContract.depositCount_of_foldlM_deposit` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) counts one deposit per successful call, at most `2^32 - 1`.
   `DepositHistory.validators_size_le_of_contains` (new) bounds the registry by `2^32 - 1` after any step, which gives the `2^40` premise of the Gloas withdrawal floor.
-
-- In Lean, callers can bound the newly slashed stake that pays a correlation penalty on a mainnet Gloas run reached from genesis.
-  `newlySlashedStake_exitBy_le_of_gloas` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the stake of validators that exit by a chosen epoch.
-  Each validator must have no exit assigned at the start of its first slashing block.
-  Its effective balance then supplies its weight.
-  Both queues contribute their eligible carry and a rate based on a caller-supplied ceiling on active balance.
-  If no new slashing follows the window, `correlationPenalty_exitEpoch_le_of_gloas` puts each payer's exit within 12,031 epochs of the window end.
-  `newlySlashedStake_paying_le_of_gloas` applies the queue bound to those payers.
 
 - In Lean, the exit churn bounds the slashed stake that can pay the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
   `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.
