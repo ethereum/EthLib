@@ -159,9 +159,9 @@ With `H` the identity on 32-byte digests, forging needs no signature.
 So for that `H` the bound above cannot be small.
 -/
 
-/-- The key-only forger on raw digests: it reads `t` from `Π` at `g + X` and signs `t` by `(t, t)`.
+/-- The key-only forger on raw digests: it reads `t` from `Π` at `g + X` and signs it by `(t, t)`.
 
-Then `U = t g + t X` and `U / t = g + X`, whose conversion is `t`. -/
+Its message is the 32-byte digest of `t`. -/
 noncomputable def digestForger :
     Adversary (ZMod Fn.modulus) curve.Point Bits256 (Vector UInt8 32) where
   main X := do
@@ -169,6 +169,8 @@ noncomputable def digestForger :
     let a ← query (spec := Spec (ZMod Fn.modulus) Bits256 (Vector UInt8 32))
       (.inr (.inl ((ecdsaScheme id).encode ((ecdsaScheme id).g + X))))
     -- Read `t` modulo the group order and output the digest of `t` with signature `(t, t)`.
+    --
+    -- Then `U = t g + t X` and `U / t = g + X`, whose conversion is `t`.
     pure (Base.ByteOrder.toBE 32 ((a.val : ZMod Fn.modulus)).val,
       (a.val : ZMod Fn.modulus), (a.val : ZMod Fn.modulus))
 
@@ -244,7 +246,7 @@ private theorem digestForger_win_iff (π : Equiv.Perm Bits256) (x : ZMod Fn.modu
     fun h => ⟨h.1.1, h.2, h.2, ⟨h.2, h.1.2⟩, hconv _ h.2⟩⟩
 
 set_option linter.constructorNameAsVariable false in
-/-- A uniform permutation maps a fixed input to a nonzero scalar with chance `(2^256 - 2)/2^256`.
+/-- A uniform permutation maps a fixed input to a nonzero scalar with chance `(2^256 - 2) / 2^256`.
 
 The answer is uniform on `2^256` values, and only `0` and `n` reduce to `0`, since `2^256 < 2 n`. -/
 private theorem prEvent_perm_ne_zero (input : Bits256) :
@@ -354,7 +356,7 @@ private theorem prEvent_key_ne_zero_and_neg_one :
       Finset.inter_univ, Finset.card_pair h01]
   rw [hfilter, ZMod.card Fn.modulus]
 
-/-- **The key-only forger on raw digests wins with advantage `(n - 2)/n · (2^256 - 2)/2^256`.**
+/-- **The key-only forger on raw digests wins with advantage `(n - 2) / n · (2^256 - 2) / 2^256`.**
 
 It wins when the key `x` is neither `0` nor `-1`, and `t` is nonzero. -/
 theorem forgeAdvantage_digestForger
