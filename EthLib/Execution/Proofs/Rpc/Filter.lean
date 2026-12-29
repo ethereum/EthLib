@@ -30,7 +30,7 @@ One filter can replace a nonempty list of filters exactly when their logs are cl
 
 A list of filters covers another exactly when it covers a finite grid built with fresh sentinels.
 
-If each of their scans succeeds, one scan of the blocks that any of them selects serves the other.
+If each reads its logs without error, one scan serves the covered filter's logs as well.
 -/
 
 public section
@@ -1034,7 +1034,7 @@ private theorem exists_topicRow_of_takesTopics (sentinel : Hash32)
           exact (takesTopics_cons ..).mpr ⟨slotTransport c (fresh c (by simp)) hc,
             transport cs (fun w hw => fresh w (by simp [hw])) hcs⟩
 
-/-- A list of filters covers another exactly when it covers a finite grid built with sentinels. -/
+/-- A list of filters covers another exactly when it covers a finite grid with fresh sentinels. -/
 theorem Filter.selects_imp_any_iff_finite (f : Filter) (gs : List Filter)
     -- A sentinel address and a sentinel topic.
     (sentinelAddr : Address) (sentinelTopic : Hash32)
@@ -1048,7 +1048,7 @@ theorem Filter.selects_imp_any_iff_finite (f : Filter) (gs : List Filter)
     (∀ l : Log, f.selects l = true → ∃ g ∈ gs, g.selects l = true) ↔
       -- Each listed address of `f`, or the sentinel address when its address slot takes any.
       --
-      -- So the grid has the product of the choice counts of the slots, an empty slot counting one.
+      -- The grid has as many logs as the product of the slots' choice counts, an empty slot one.
       ∀ x ∈ (if f.address.getD [] = [] then [sentinelAddr] else f.address.getD []),
         -- Each row with, at each position, a listed topic, or the sentinel topic when it takes any.
         ∀ ts ∈ f.topics.foldr
@@ -1073,14 +1073,14 @@ theorem Filter.selects_imp_any_iff_finite (f : Filter) (gs : List Filter)
     exact ⟨g, hg, (selects_iff_slotTakes g l).mpr ⟨addrTransport g.address (freshAddr g hg) gaddr,
       transport g.topics (freshTopic g hg) gtopics⟩⟩
 
-/-- When a list of filters covers `f` and each succeeds on `blocks`, one receipt scan serves `f`. -/
+/-- When a list of filters covers another and each reads its logs, one receipt scan serves it. -/
 theorem ChainView.matchingLogs_of_any_selects {v : ChainView} {f : Filter} {gs : List Filter}
     {blocks : List BlockRecord}
     -- Every log that `f` selects is selected by some filter of `gs`.
     (cover : ∀ l : Log, f.selects l = true → ∃ g ∈ gs, g.selects l = true)
     -- Each filter of `gs` succeeds when reading its matching logs on `blocks`.
     (ok : ∀ g ∈ gs, ∃ logs, v.matchingLogs g blocks = .ok logs) :
-    -- One receipt scan over the blocks with a log some `g ∈ gs` selects gives `f`'s answer.
+    -- One receipt scan over the blocks with a log some `g ∈ gs` selects gives `f`'s matching logs.
     ∃ rows,
       (blocks.filter fun r => gs.any (·.selectsIn r)).mapM (·.receiptInfos v.config) = .ok rows ∧
       v.matchingLogs f blocks = .ok ((rows.flatten.flatMap (·.logs)).filter (f.selects ·.log)) := by
