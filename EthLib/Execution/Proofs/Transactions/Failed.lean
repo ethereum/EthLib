@@ -698,7 +698,7 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
     exact run.result_of (fun _ => ⟨run.done, run.doneOk, rfl, read _ base.1, base.2⟩)
       fun _ _ _ => ⟨run.done, run.doneOk, rfl, read _ (read _ base.1), base.2⟩
 
-/-- Up to BPO5, a call starts with the credit of its authorization list in its refund counter. -/
+/-- Up to BPO5, the first frame of a call carries the credit of its authorization list. -/
 theorem refund_prepareFirstFrame {chainId : Nat} {message : Message fork}
     -- The state after buying gas, the substate, the original list and the paid writes.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}

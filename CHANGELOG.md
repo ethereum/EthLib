@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Pectra through BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
+- In Lean, up to BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
   The EIP-3529 cap applies to the counter later.
   `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
   `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
