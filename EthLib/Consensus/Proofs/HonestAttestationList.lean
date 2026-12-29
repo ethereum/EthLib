@@ -95,7 +95,7 @@ theorem DiffersByAttestationWrites.refl (state : BeaconState preset fork) :
   ⟨state.balances, state.previousEpochParticipation, state.currentEpochParticipation,
     state.builderPendingPayments, rfl⟩
 
-/-- A shaped state has the registry of the first. -/
+/-- A state with only those differences has the registry of the first. -/
 private theorem DiffersByAttestationWrites.validators {other : BeaconState preset fork}
     (shaped : DiffersByAttestationWrites state other) :
     other.validators = state.validators := by
@@ -278,7 +278,7 @@ private theorem processAttestation_budgetStep {budget scoreBound spent rest : Na
   · rw [final]
     exact raisedParticipation
 
-/-- The attestation steps from a state that differs from the first in balances, flags, payments. -/
+/-- Attestations that each pass on such a state all succeed and flag the voters they mark. -/
 theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
@@ -298,7 +298,7 @@ theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
     (marked : ι → ValidatorIndex → Prop) (isCurrent : ι → Bool)
     -- The items `items` and attestations `attestations`.
     {items : List ι} {attestations : List (Attestation preset fork)}
-    -- Each attestation passes at a state of this shape reached by an earlier list.
+    -- Each attestation passes at such a state reached by earlier attestation steps.
     (accepted : List.Forall₂ (fun item attestation =>
       -- For any `funds`, the state `first` differs from `state` only in balances, flags, payments.
       ∀ (funds : Nat) (first : BeaconState preset fork), DiffersByAttestationWrites state first →
@@ -306,7 +306,7 @@ theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
         WithinBudget funds scoreBound first → ParticipationMatches first → PaymentRoom first →
         -- The funds leave room for one reward of each validator.
         funds + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 →
-        -- The state is the result of the earlier attestation steps.
+        -- Some list `earlier` of attestation steps takes `state` to `first`.
         ∀ earlier : List (Attestation preset fork),
         earlier.foldlM (processAttestation config .bls · parentSlot ·) state = .ok first →
         -- The attestation step then succeeds.

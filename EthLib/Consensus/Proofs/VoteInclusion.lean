@@ -538,12 +538,12 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 structure Store.VoteInclusionConditions (config : Config) (store : Store preset fork)
     (anchorState first : BeaconState preset fork) (parentRoot : Root) (data : AttestationData) :
     Prop where
-  /-- From Gloas a nonzero payload vote needs the transition invariant at the anchor. -/
+  /-- From Gloas, for a vote with a nonzero index, the anchor keeps the transition invariant. -/
   anchor : .glamsterdam ≤ fork → data.index ≠ 0 → Invariant anchorState
-  /-- In this case the anchor state does not hash to the zero root. -/
+  /-- From Gloas, for a vote with a nonzero index, the anchor state has a nonzero root. -/
   anchorRoot : .glamsterdam ≤ fork → data.index ≠ 0 →
     Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0)
-  /-- In this case the vote is after the slot of the anchor state. -/
+  /-- From Gloas, a vote with a nonzero index is after the slot of the anchor state. -/
   afterAnchor : .glamsterdam ≤ fork → data.index ≠ 0 → anchorState.slot < data.slot
   /-- The proposer holds the voted block. -/
   votedHeld : data.beaconBlockRoot ∈ store.blocks
@@ -554,7 +554,7 @@ structure Store.VoteInclusionConditions (config : Config) (store : Store preset 
     store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state →
     (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
-  /-- So is the state after slashings. -/
+  /-- The state after slashings is before the seed's mix of the target epoch is written again. -/
   blockInRing : (getCurrentEpoch first).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
     data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
   /-- The target is in the current or previous epoch. -/
@@ -601,10 +601,10 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     -- Its attester slashings then give the state before the first attestation.
     (slashings : inclusion.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config .bls) proposersDone = .ok first)
-    -- The actual attestation list covers the delivered aggregates at that state.
+    -- The block's attestation list covers the attestations of the signed aggregates there.
     (covers : CoversPool first view (signedAggregates.map (·.message.aggregate))
       inclusion.body.attestations)
-    -- It has exactly one entry per distinct vote.
+    -- It has exactly one entry per distinct data value.
     (minimum : inclusion.body.attestations.data.size =
       ((signedAggregates.map (·.message.aggregate)).map (·.data)).dedup.length)
     -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
@@ -613,7 +613,7 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
     -- The preset fixes activity at least as far ahead as the seed, as mainnet and minimal do.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The vote conditions hold for every group at the state after slashings.
+    -- The vote conditions hold for the data of every input at the state after slashings.
     (votes : ∀ data ∈ (signedAggregates.map (·.message.aggregate)).map (·.data),
       store.VoteInclusionConditions config anchorState first inclusion.parentRoot data)
     -- The buffer of block roots reaches the previous epoch.
@@ -643,7 +643,7 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     -- All attestation steps succeed with the parent slot read before the header update.
     (∃ after, inclusion.body.attestations.data.toList.foldlM
       (processAttestation config .bls · advanced.latestBlockHeader.slot ·) first = .ok after ∧
-      -- Take any delivered aggregate whose target root matches the state.
+      -- Take any input aggregate whose target root matches the state after slashings.
       ∀ a ∈ signedAggregates.map (·.message.aggregate),
         getBlockRoot first a.data.target.epoch = .ok a.data.target.root →
         -- Every one of its attesters has the target flag of that epoch after the list.

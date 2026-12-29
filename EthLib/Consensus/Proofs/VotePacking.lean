@@ -238,7 +238,7 @@ theorem CoversPool.join_of_mem {body : Attestations preset fork}
     (minimum : body.data.size = (pool.map (·.data)).dedup.length)
     -- Take any entry of this list.
     {entry : Attestation preset fork} (member : entry ∈ body.data) :
-    -- The pool contains the vote.
+    -- Some aggregate of the pool has the entry's data.
     entry.data ∈ pool.map (·.data) ∧
       -- The committees of the group differ.
       ((voteGroup pool entry.data).flatMap fun a =>
@@ -246,7 +246,7 @@ theorem CoversPool.join_of_mem {body : Attestations preset fork}
       -- The proposer joined the entire group into this entry.
       computeOnChainAggregate electra (voteGroup pool entry.data) = .ok (some entry) := by
   classical
-  -- Removing an entry that no input needs would leave room for fewer than all the votes.
+  -- If no data value needs this entry, fewer entries than data values would cover every value.
   let rest := body.data.toList.filter fun a => decide (a ≠ entry)
   have shorter : rest.length < body.data.toList.length :=
     List.length_filter_lt_length_iff_exists.mpr ⟨entry, Array.mem_toList_iff.mpr member, by simp⟩

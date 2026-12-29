@@ -9065,7 +9065,6 @@ The state of the vote is the one EthLib's gossip reads, the voted block's state 
 From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
 The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
 It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
-
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
@@ -9107,15 +9106,16 @@ The Python suite checks the new state root against the state root of each valid 
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
 
-`Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (`Consensus/Proofs/VoteInclusion.lean`) applies the one-step store result above to a whole list from Electra.
+`Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (`Consensus/Proofs/VoteInclusion.lean`) applies `Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` to a whole attestation list from Electra.
 The block's attestation list must be a minimum cover of the attestations inside the signed aggregates.
 `JoinablePool.exists_coversPool` (`Consensus/Proofs/VotePacking.lean`) supplies such a list when the aggregates arrive, each group can be joined, and the distinct data values are at most 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)).
 The list type holds at most that many entries, so with more distinct data values the premises fail and the theorem says nothing.
-Each group must name distinct committees, so the inputs hold at most one aggregate per committee and data value: the ones the proposer keeps.
+A minimum cover joins each group whole, so each group names distinct committees: the inputs hold at most one aggregate per committee and data value, the ones the proposer keeps.
 Entries that a proposer builds from anything other than accepted aggregates are outside the theorem.
 The result assumes the steps up to the operations and both sets of slashings succeed.
 `Store.VoteInclusionConditions` (same file) collects the conditions for each vote at the state after slashings.
-They are the source, timing and mix bounds, and a target checkpoint on the chain of the including block's parent.
+They are the source, timing and mix bounds, a recent target, and the voted block in the proposer's store.
+They also ask for a target checkpoint on the chain of the including block's parent, and from Gloas the anchor conditions for a vote with a nonzero index.
 The attestation step does not check the target root, so a block with a vote for a target off that chain is outside the theorem.
 The state must have a proposer in its registry, participation lists of the right size and room for the pending payments from Gloas.
 The budget must leave room for a proposer reward per entry and the reward bound for all validators.

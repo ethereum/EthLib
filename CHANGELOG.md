@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, from Electra, the attestation steps process a minimum list of joins from aggregates that gossip accepted at different stores, or a gossip store and the proposer's store hold different blocks at one root ([#7573](https://github.com/ethereum/EthLib/pull/7573)).
   `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (new, `Consensus/Proofs/VoteInclusion.lean`) starts after both sets of slashings, with a common anchor, the vote checks of `Store.VoteInclusionConditions` (new, same file) and room for the whole list's rewards and payments.
-  Each input voter whose target root matches the state has the target flag after the last entry.
+  Each voter of an input whose target root matches the state after slashings has the target flag after the last entry.
   `CoversPool.join_of_mem` (new, `Consensus/Proofs/VotePacking.lean`) shows that every entry in a minimum cover joins its whole group, and `receivedAttestations_eq_self` (new, same file) keeps a delivered list whole.
   `foldlM_processAttestation_of_accepted_from` and `DiffersByAttestationWrites` (`Consensus/Proofs/HonestAttestationList.lean`) are now public, and the list induction also hands each step its successful prefix.
   No existing public statement changes.
