@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, opening and suffix demand bounds give sufficient and necessary conditions for `ConsolidationBacklogBounded` across accepted consolidation requests with changing churn rates ([#7556](https://github.com/ethereum/EthLib/pull/7556)).
-  `consolidationBacklogBounded_of_requestDeadlines` (new, `Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) certifies the backlog bound from a lower churn rate bound.
-  `requestDeadlines_of_consolidationBacklogBounded` (new, same file) derives the opening and suffix demand bounds at an upper churn rate bound.
+- In Lean on the PQ branch, the balances of accepted consolidation requests that fit by a deadline keep the consolidation backlog within its bound before PQ ([#7556](https://github.com/ethereum/EthLib/pull/7556)).
+  `consolidationBacklogBounded_of_churnDemandFits` (new, `Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) assumes that they fit at a lower bound on their churn, which may change from one request to the next.
+  `churnDemandFits_of_consolidationBacklogBounded` (new, same file) shows that they fit at an upper bound, so the condition is exact when the churn stays fixed and the queue starts with at most one churn left.
+  `ChurnDemandFits`, `ConsolidationRequestSteps` and `pqConsolidationDeadline` (new, same file) state the condition, the requests and the deadline.
   No existing statement changes.
 
 - In Lean on the PQ branch, an up-to-date honest store keeps timely honest votes of the payload committee ([#7543](https://github.com/ethereum/EthLib/pull/7543)).

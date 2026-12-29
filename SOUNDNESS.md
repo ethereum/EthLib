@@ -15210,6 +15210,9 @@ The hypothesis reads the earliest consolidation epoch of that one state, so it d
 With the mainnet delays of 256 and `2^14` epochs, the backlog then fits unless the consolidations queued at the crossing reach more than 16,124 epochs past the activation exit epoch of the state before it, about 72 days.
 `SlotBacklogsBounded.of_lt_pq` gives it for a run whose last slot is before PQ, `SlotBacklogsBounded.of_fork_lt_pq` for a run that ends before PQ, and `SlotBacklogsBounded.mainnet` for the mainnet configuration, which sets no PQ fork epoch.
 No theorem derives it for a run that crosses PQ; it stays a hypothesis.
+`consolidationBacklogBounded_of_churnDemandFits` (`Proofs/Transition/ConsolidationDeadlines.lean`) gives it at the state after accepted consolidation requests at one fork, when their balances fit by the deadline at a lower bound on their churn.
+`churnDemandFits_of_consolidationBacklogBounded` (same file) shows that before PQ they must fit at an upper bound on their churn, so the condition is exact when the churn stays fixed and the queue starts with at most one churn left.
+Both take the states between the requests as a hypothesis: each request moves the consolidation queue from one state to the next, and nothing else moves it.
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
 With one slot an epoch the specification itself can fail there.
 Before Altair they also assume that the committees of the pending attestations can be computed (`PendingResolved`), which a block checked when it included them.
@@ -15894,8 +15897,6 @@ A block step of a `Run` applies its block to a state already at the slot of the 
 At each slot step that reaches PQ it also assumes that the consolidation backlog of the state before the step fits (`ConsolidationBacklogBounded`).
 An honest proposer need not keep the first two, since its block carries every deposit that the state expects, of any amount.
 From Fulu the state expects no deposit, but a block still carries the deposit requests of a payload, of any amount.
-
-`consolidationBacklogBounded_of_requestDeadlines` and `requestDeadlines_of_consolidationBacklogBounded` (`Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) give sufficient and necessary opening and suffix demand bounds for `ConsolidationBacklogBounded` across accepted consolidation requests with changing per-epoch churn rates.
 The next paragraph gives the first two from Fulu for the honest block of the liveness model, which carries no request.
 An honest run need not keep the third either: a validator that signed in the previous epoch and exits at the epoch boundary is no longer active.
 `Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the third when `NoExitAtBoundary` holds at the state before each slot step of the `Run` that ends an epoch.
