@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, EthLib states the exact gap between the RPC receipt gas of a block and the gas in its header ([#7594](https://github.com/ethereum/EthLib/pull/7594)).
+  `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves it for a canonical block after the lowest in a valid view, given its receipt objects.
+  The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excess of each transaction: its two counts together less the gas its sender pays.
+  The receipt objects do not show those counts or excesses.
+  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives the excesses in order from the run, including failed messages; it is the exact gap in `applyTransactions_cumulativeGasUsed_le_add`.
+  `transactionBlockGas_eq_gasUsed_add_excess` (new, `Execution/Proofs/Transactions/Settlement.lean`) gives the excess of one transaction in closed form.
+  `applyTransactions_append` (new, `Execution/Proofs/Blocks/Unfold.lean`) runs one more transaction after the others; it replaces a private copy in `Engine/Proofs/BuildPayload.lean`.
+  No RPC field or existing statement changes.
 - In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many replies of eth/70 or later ([#7598](https://github.com/ethereum/EthLib/pull/7598)).
   `WireReceipt.encode_size_le_two_mib_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) bounds each encoded wire receipt by 2 MiB from Fusaka, and from Glamsterdam even when the transaction gas limit exceeds `2^24`.
   `Message.overflows_receipts_singleton_eq_false` (new, `Execution/Proofs/Network/Message.lean`) shows that one such receipt fits within 10 MiB with any request ID and the RLP framing.
@@ -1279,13 +1287,6 @@ Not yet released.
   `Transactions.processMessageCall_error_output` (new) reduces the error and output of a call to those of its first frame, for any gas meter.
   `SystemContract.readResult` (new) encodes a read as a 32-byte word or a revert with no output.
   It replaces `BeaconRoots.queryResult` (removed, see Changes that break callers); `BeaconRoots.processMessageCall_query` now states its result with it, with no other change.
-
-- In Lean, callers can reconcile the sum of RPC receipt gas with the header from Glamsterdam.
-  `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) gives the exact difference for a canonical block after the lowest in a valid view, given its receipt objects.
-  Add the smaller of the execution and state gas totals to the header gas.
-  The result equals the receipt sum plus the excess of each transaction's two counts together over the gas its sender pays.
-  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives those excesses in order from the run, including failed messages.
-  No RPC field or existing statement changes.
 
 - In Lean, before Glamsterdam, the gas that the RPC receipt objects of a block report adds up to the gas in its header ([#7275](https://github.com/ethereum/EthLib/pull/7275)).
   `ChainView.Valid.sum_gasUsed_eq_header_of_lt_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves this for a canonical block after the lowest in a valid view, whose receipt objects are always built (`Valid.exists_receiptInfos`).

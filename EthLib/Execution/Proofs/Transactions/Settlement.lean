@@ -440,11 +440,11 @@ theorem transactionBlockGas_execution_add_state {fork : Fork} (hFork : fork ≥ 
   simp only [transactionBlockGas, hFork, ↓reduceIte]
   omega
 
-/-- The excess of execution plus state gas over what the sender pays from Glamsterdam.
+/-- The gas by which the two block counts of a transaction exceed the gas that its sender pays.
 
-The refund is capped and the state charge counts net state gas, with negative values set to 0.
+It takes the gas used before the refund, the refund granted, the call data floor and the state gas.
 
-See [EIP-8037, integration with EIP-7778][gas] and the receipt semantics that follow.
+EthLib derives it from [EIP-8037, integration with EIP-7778][gas] and the receipt semantics there.
 
 [gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778 -/
 def blockGasExcess (used refund floor state : Nat) : Nat :=

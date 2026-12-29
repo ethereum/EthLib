@@ -4,6 +4,7 @@ public import EthLib.Engine.BuildPayload
 public import EthLib.Engine.GetPayload
 public import EthLib.Engine.Proofs.NewPayload
 public import EthLib.Execution.Proofs.Blocks.Transition
+import Mathlib.Data.List.Induction
 import EthLib.Execution.Proofs.Blocks.BodyGas
 import EthLib.Execution.Proofs.Blocks.SystemCall
 import EthLib.Execution.Proofs.Blocks.Unfold
@@ -236,23 +237,6 @@ private theorem zipWith_sub_append (c : List Nat) (start x : Nat) :
     simp only [List.cons_append, List.zipWith_cons_cons, ih a, List.cons.injEq, true_and]
     cases c <;> rfl
 
-/-- A run of transactions with one more is the run of the others, then that one at its index. -/
-private theorem applyTransactions_append {env : BlockEnvironment fork} {body : BodyState}
-    {l : List Transaction} {tx : Transaction} :
-    applyTransactions env body (l ++ [tx]) =
-      applyTransactions env body l >>= fun before => applyTransaction env l.length before tx := by
-  simp [applyTransactions_unfold, List.zipIdx_append, List.foldlM_append]
-
-/-- A property of every list follows from the empty list and from adding one value at the end. -/
-private theorem appendInduction {α : Type} {motive : List α → Prop} (nil : motive [])
-    (append_singleton : ∀ l a, motive l → motive (l ++ [a])) (l : List α) : motive l := by
-  rw [← List.reverse_reverse l]
-  induction l.reverse with
-  | nil => exact nil
-  | cons a r ih =>
-    rw [List.reverse_cons]
-    exact append_singleton _ _ ih
-
 /-- A run of transactions gives its priority fees from the run of each transaction. -/
 private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {body : BodyState}
     -- A base fee, the transactions and the output of their run.
@@ -272,7 +256,7 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
         checkInclusion env.chainId env before.gas (.ofBlock before.block) l[i] = .ok included ∧
         -- It runs on the state after them, with the output `out`.
         processTransaction env before.block included l[i] = .ok out := by
-  induction l using appendInduction generalizing output with
+  induction l using List.reverseRecOn generalizing output with
   | nil =>
     simp only [applyTransactions_unfold, List.zipIdx_nil, List.foldlM_nil, pure, Except.pure,
       Except.ok.injEq] at h

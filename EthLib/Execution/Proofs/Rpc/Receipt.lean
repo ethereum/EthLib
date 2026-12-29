@@ -708,7 +708,9 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
   exact (applyTransactions_last_cumulativeGasUsed body.txsOk).trans
     (applyTransactions_gasUsed_of_lt hFork body.txsOk).symm
 
-/-- From Glamsterdam the smaller gas count and the transaction excesses reconcile both totals. -/
+/-- From Glamsterdam, the header gas plus the smaller count is the receipt gas plus the excesses.
+
+The receipt objects do not show the counts or the excesses. -/
 theorem Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam {v : ChainView} {checkSeal : Bool}
     -- The view follows the state transition, with or without the seal check.
     (hv : v.Valid checkSeal) {i : Nat}
@@ -747,9 +749,10 @@ theorem Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam {v : ChainView} {chec
   obtain ⟨excesses, hRuns, hSum⟩ :=
     applyTransactions_gas_eq_cumulativeGasUsed_add_excesses hFork run.txsOk
   refine ⟨hashes, hHashes, run, hreceipts, hHeader, excesses, hRuns, ?_⟩
-  -- The last cumulative gas is zero for an empty run.
+  -- The receipt objects sum to the cumulative gas of the last receipt, zero with none.
   have hPaid : (infos.map (·.gasUsed)).sum = run.txs.cumulativeGasUsed := by
     rw [hv.sum_gasUsed hi h, BlockRecord.map_cumulativeGasUsed_receiptInfos h, ← hreceipts]
+    -- The goal names the run through its result, so state the lemma before closing it.
     have hLast := applyTransactions_last_cumulativeGasUsed run.txsOk
     exact hLast
   rw [hPaid, ← hSum, ← hHeader]

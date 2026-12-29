@@ -12232,7 +12232,8 @@ A floor at least as high as `u` masks the whole refund.
 `Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` proves that `H + min(E, S)` equals `R` plus the sum of these excesses.
 It derives each term from the transaction and its message after the preceding transactions ran (`GasExcesses`, `Proofs/Blocks/BodyGas.lean`).
 A failed message still contributes, and an empty block has both totals zero.
-The receipt sum exceeds the header gas exactly when the sum of the excesses is below `min(E, S)`, and falls short exactly when that sum is above it.
+So the receipt sum exceeds the header gas exactly when the sum of the excesses is below `min(E, S)`.
+The receipt objects show neither `min(E, S)` nor the excesses, so a client cannot recover the header gas from them alone.
 
 The receipt objects of any block report `GAS_PER_BLOB` of blob gas for each versioned hash of its transactions, repeats included (`sum_blobGasUsed_receiptInfos`).
 That is `2^17`, from [Parameters](https://eips.ethereum.org/EIPS/eip-4844#parameters) in EIP-4844, which counts the hashes in [Gas accounting](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting).

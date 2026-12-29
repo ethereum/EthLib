@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.StateGas
+import Mathlib.Data.List.Induction
 import EthLib.Execution.Proofs.Fees.GasLimit
 
 /-!
@@ -244,7 +245,9 @@ theorem applyTransactions_last_cumulativeGasUsed {env : BlockEnvironment fork} {
   obtain ⟨run, rfl⟩ := applyTransaction_steps hStep
   simp [makeReceipt]
 
-/-- Each excess comes from the message of the transaction at that position in the body. -/
+/-- From Glamsterdam, the excess of each transaction: its two block counts less the gas it pays.
+
+Each excess comes from the message of the transaction at that position in the body. -/
 def GasExcesses (env : BlockEnvironment fork) (body : BodyState) (transactions : List Transaction)
     (excesses : List Nat) : Prop :=
   excesses.length = transactions.length ∧
@@ -274,19 +277,12 @@ theorem applyTransactions_gas_eq_cumulativeGasUsed_add_excesses {env : BlockEnvi
       -- Adding them to the gas paid by senders gives the sum of the two counts.
       output.gas.execution + output.gas.state = output.cumulativeGasUsed + excesses.sum := by
   -- Add one transaction at the end so that the earlier runs keep their starting states.
-  rw [← List.reverse_reverse transactions] at h ⊢
-  generalize transactions.reverse = rev at h ⊢
-  induction rev generalizing output with
+  induction transactions using List.reverseRecOn generalizing output with
   | nil =>
     cases h
     exact ⟨[], ⟨rfl, fun _ hi => absurd hi (Nat.not_lt_zero _)⟩, rfl⟩
-  | cons tx rest ih =>
-    rw [List.reverse_cons] at h ⊢
-    have append : applyTransactions env body (rest.reverse ++ [tx]) =
-        applyTransactions env body rest.reverse >>= fun before =>
-          applyTransaction env rest.reverse.length before tx := by
-      simp [applyTransactions_unfold, List.zipIdx_append, List.foldlM_append]
-    rw [append] at h
+  | append_singleton rest tx ih =>
+    rw [applyTransactions_append] at h
     obtain ⟨before, hBefore, hStep⟩ := bind_ok_iff.mp h
     obtain ⟨excesses, ⟨hlen, hRuns⟩, hSum⟩ := ih hBefore
     obtain ⟨step, rfl⟩ := applyTransaction_steps hStep
@@ -300,14 +296,13 @@ theorem applyTransactions_gas_eq_cumulativeGasUsed_add_excesses {env : BlockEnvi
     refine ⟨excesses ++ [excess], ⟨by simp [hlen], ?_⟩, ?_⟩
     · intro i hi
       simp only [List.length_append, List.length_singleton] at hi
-      rcases Nat.lt_or_ge i rest.reverse.length with earlier | last
+      rcases Nat.lt_or_ge i rest.length with earlier | last
       · rw [List.take_append_of_le_length (Nat.le_of_lt earlier),
           List.getElem_append_left earlier,
           List.getElem?_append_left (show i < excesses.length by omega)]
         exact hRuns i earlier
-      · have eq : i = rest.reverse.length := by omega
-        subst i
-        have hLast : (rest.reverse ++ [tx])[rest.reverse.length] = tx := by simp
+      · obtain rfl : i = rest.length := by omega
+        have hLast : (rest ++ [tx])[rest.length] = tx := by simp
         rw [List.take_left, hLast]
         exact ⟨before, hBefore, step, target, bought, message, call, settled, hRun, by
           simp [hlen, excess, used]⟩
