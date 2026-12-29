@@ -8298,6 +8298,12 @@ Not yet released.
   `BodyStore.Serves.exists_full` (new, same file) shows that such a store can hold every block that the node does not know as invalid, when the transactions of those blocks encode.
   No existing statement changes.
 
+- In Lean, a consensus client can turn an `engine_getBlobsV4` reply into unverified partial columns for a Gloas block.
+  `getBlobsV4Request` (new, `Engine/GetBlobs/Columns.lean`) requests one hash per bid commitment, including repeats.
+  `getBlobsV4Columns` (new, same file) checks the request and reply dimensions and groups the columns by block root and slot.
+  `getBlobsV4Columns_spec` (new, `Engine/Proofs/GetBlobs/Columns.lean`) gives the bitmap, cells and proofs for each selected index.
+  `getBlobsV4Columns_validate_iff` (new, same file) shows that when the store holds this block and its state, acceptance still requires a nonempty column and a successful KZG check.
+
 - In Lean, `SnapRanges.receive` (new, `Execution/Network/SnapFlatRange.lean`) checks decoded AccountRange and StorageRanges replies at one trusted pivot and builds a flat part under the supplied hashes.
   It takes the storage roots from the checked accounts in request order.
   `verifyRange_of_verifyAccountRange` and `verifyRange_of_verifyStorageRanges` (new, `Execution/Proofs/Network/SnapRangeBinding.lean`) give the underlying trie checks for accepted replies other than `noState`.

@@ -11695,6 +11695,23 @@ A cell has `BYTES_PER_CELL`, 2048 bytes, as [`BlobCellsAndProofsV1`](https://git
 The reader and the writer take that size from the type of a cell, which the KZG cell proofs share.
 The Python tests read back every result example of `engine_getPayloadBodiesByHash` and `engine_getPayloadBodiesByRange`, versions 1 and 2, and of `engine_getBlobsV1` to `V4` in the OpenRPC method files.
 
+From Gloas, `getBlobsV4Request` (`Engine/GetBlobs/Columns.lean`) takes the versioned hashes in bid order, including repeats.
+EthLib reads the request bits in SSZ order and takes the selected cells in increasing index order.
+The [Engine API](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4) leaves those orders and the meaning of an available blob open.
+EthLib counts a blob as available if the pool holds any cell of it, even outside the request.
+A missing blob and a present row of missing cells both leave its bit clear in every selected column.
+
+`getBlobsV4Columns` checks the request against the bid and keeps a top-level `null` distinct from a list of missing blobs.
+For the bid request, a list gives columns exactly when it has one row per commitment, each present row has one entry per selected index and the block root can be computed (`getBlobsV4Columns_exists_iff`, `Engine/Proofs/GetBlobs/Columns.lean`).
+A list from EthLib's pool meets both dimensions (`getBlobsV4Columns_of_getBlobsV4`, given a block root).
+Each selected index keeps one bit per bid position and only the present pairs in bid order, with the block root and slot in the group (`getBlobsV4Columns_spec`).
+
+The reply carries no block identity or cell indices.
+The caller must associate it with the request.
+Suppose the store holds that block at the group root and has its state.
+The Gloas sidecar validator then accepts a returned column exactly when it is nonempty and its KZG proofs pass against the bid at that index (`getBlobsV4Columns_validate_iff`).
+Conversion alone establishes neither proof validity nor data availability.
+
 `engine_exchangeTransitionConfigurationV1` of Paris exchanges the three settings of EIP-3675 that end proof of work (`Engine/TransitionConfiguration.lean`).
 A configuration reads back from its JSON (`transitionConfigurationOfJson_json`, `Proofs/TransitionConfiguration.lean`).
 The method succeeds exactly when the request holds one parameter that decodes as a configuration, and then answers the configuration of the execution node (`exchangeTransitionConfiguration_eq_ok_iff`).

@@ -5,6 +5,7 @@ import EthLib.Consensus.Shuffle
 import EthLib.Cryptography.Hash.Sha256
 import EthLib.Cryptography.Kzg.Polynomials
 import EthLib.Cryptography.Kzg.TrustedSetup
+import EthLib.Engine.GetBlobs.Columns
 
 /-!
 # Known answers through the compiled specification
@@ -165,6 +166,97 @@ def kzgTrustedSetup : IO Tally := do
       tally := tally.add s!"g1LagrangeBrp[{i}].idft" (actual == expected)
     return tally
 
+section BlobColumns
+
+open Consensus Cryptography.Kzg Engine Serialization.Ssz
+
+/-- The expected column index, bid positions and packed pairs must all agree. -/
+private def matchesColumn
+    (column : UInt64 × PartialDataColumnSidecar Preset.minimal .glamsterdam)
+    (index : UInt64) (bits : List Bool) (pairs : List (Cell × KZGProof)) : Bool :=
+  column.1 == index && column.2.cellsPresentBitmap.bits.toList == bits &&
+    column.2.partialColumn.data.toList == pairs.map Prod.fst &&
+    column.2.kzgProofs.data.toList == pairs.map Prod.snd
+
+/-- A version 4 answer indexed by blob gives partial columns indexed by the selected cells. -/
+def blobColumns : IO Tally := do
+  -- Hand-derived from Amsterdam, engine_getBlobsV4 steps 1 to 4 and 6, execution-apis 074c220c.
+  --
+  -- EIP-8136, Specification, at edba685d gives the partial column bitmap.
+  --
+  -- The bytes distinguish positions and pairs without asserting KZG validity.
+  let .ok base := BeaconBlock.genesis Preset.minimal .glamsterdam (Vector.replicate 32 0)
+    | throw (IO.userError "cannot construct a Gloas block")
+  let gloas : Base.Fork.glamsterdam ≤ .glamsterdam := Nat.le_refl _
+  let bid := base.body.signedExecutionPayloadBid gloas
+  let a : KZGCommitment := ⟨Vector.replicate 48 1⟩
+  let b : KZGCommitment := ⟨Vector.replicate 48 2⟩
+  let c : KZGCommitment := ⟨Vector.replicate 48 3⟩
+  let withBid := fun last => { base with slot := 17, body := { base.body with
+    signedExecutionPayloadBid := fun _ => { bid with message := { bid.message with
+      blobKzgCommitments := .ofSszList ⟨#[a, b, last], by change 3 ≤ _; decide⟩ } } } }
+  let block := withBid c
+  let .ok root := SszType.hashTreeRoot block | throw (IO.userError "cannot hash a Gloas block")
+  -- EthLib reads 0x0a in the first byte as columns 1 and 3, in that order.
+  let mask : CellBitarray := (Vector.replicate CELL_BITARRAY_BYTES 0).set 0 10
+  let request := getBlobsV4Request gloas block mask
+  let read := getBlobsV4Columns gloas block request
+  let pair := fun (n : UInt8) => (Vector.replicate Constants.BYTES_PER_CELL n,
+    KZGProof.mk (Vector.replicate 48 (n + 10)))
+  let first : BlobCellsAndProofsV1 := ⟨[some (pair 1), some (pair 2)]⟩
+  let last : BlobCellsAndProofsV1 := ⟨[some (pair 3), none]⟩
+  let rows := [some first, none, some last]
+  let mut t : Tally := {}
+  t := t.add "missing blob and missing cell" (match read (some rows) with
+    | .ok (some (group, [one, three])) =>
+      group.beaconBlockRoot == root && group.slot gloas == 17 &&
+      matchesColumn one 1 [true, false, true] [pair 1, pair 3] &&
+      matchesColumn three 3 [true, false, false] [pair 2]
+    | _ => false)
+  let repeated := withBid a
+  let twice := getBlobsV4Request gloas repeated mask
+  t := t.add "repeated hash" (twice.versionedHashes ==
+    [a, b, a].map kzgCommitmentToVersionedHash &&
+    match getBlobsV4Columns gloas repeated twice (some [some first, none, some first]) with
+    | .ok (some (_, [one, three])) =>
+      matchesColumn one 1 [true, false, true] [pair 1, pair 1] &&
+      matchesColumn three 3 [true, false, true] [pair 2, pair 2]
+    | _ => false)
+  -- A decoded reply can omit a different cell at the second occurrence of the same hash.
+  let partialRow : BlobCellsAndProofsV1 := ⟨[none, some (pair 2)]⟩
+  t := t.add "repeated hash with a gap" (match getBlobsV4Columns gloas repeated twice
+      (some [some first, none, some partialRow]) with
+    | .ok (some (_, [one, three])) =>
+      matchesColumn one 1 [true, false, false] [pair 1] &&
+      matchesColumn three 3 [true, false, true] [pair 2, pair 2]
+    | _ => false)
+  t := t.add "pool unavailable" (read none matches .ok none)
+  t := t.add "all blobs missing" (match read (some [none, none, none]) with
+    | .ok (some (_, [one, three])) =>
+      matchesColumn one 1 [false, false, false] [] &&
+      matchesColumn three 3 [false, false, false] []
+    | _ => false)
+  t := t.add "no selected cell available" (match read (some [none, some ⟨[none, none]⟩, none]) with
+    | .ok (some (_, [one, three])) =>
+      matchesColumn one 1 [false, false, false] [] &&
+      matchesColumn three 3 [false, false, false] []
+    | _ => false)
+  let zero := getBlobsV4Request gloas block (Vector.replicate CELL_BITARRAY_BYTES 0)
+  t := t.add "zero mask" (getBlobsV4Columns gloas block zero
+    (some [some ⟨[]⟩, none, none]) matches .ok (some (_, [])))
+  t := t.add "missing mask" (getBlobsV4Columns gloas block
+    { request with indicesBitarray := none } (some rows) matches .error .request)
+  let reversed := { request with versionedHashes := request.versionedHashes.reverse }
+  t := t.add "wrong order" (getBlobsV4Columns gloas block reversed (some rows) matches
+    .error .request)
+  t := t.add "missing row" (read (some [some first, some last]) matches .error (.rows 3 2))
+  t := t.add "short row" (read (some [none, none, some ⟨[none]⟩]) matches .error (.width 2))
+  t := t.add "long row" (read (some [some ⟨[none, none, none]⟩, none, none]) matches
+    .error (.width 2))
+  return t
+
+end BlobColumns
+
 /-- Run one family, print its counts and its time, and say whether it ran a case and all agreed. -/
 def report (name : String) (family : IO Tally) : IO Bool := do
   let start ← IO.monoNanosNow
@@ -182,10 +274,8 @@ end KnownAnswers
 public def main (args : List String) : IO UInt32 := do
   -- Run it as `lake exe known-answers`, optionally followed by the repository root.
   let root : System.FilePath := args.headD "."
-  -- The Python suite also covers each family, through the bindings.
-  --
-  -- Here they check the specification without the bindings.
   let a ← KnownAnswers.report "shuffling" (KnownAnswers.shuffling root)
   let b ← KnownAnswers.report "sha256" (KnownAnswers.sha256 root)
   let c ← KnownAnswers.report "kzg-trusted-setup" KnownAnswers.kzgTrustedSetup
-  return if a && b && c then 0 else 1
+  let d ← KnownAnswers.report "blob-columns" KnownAnswers.blobColumns
+  return if a && b && c && d then 0 else 1
