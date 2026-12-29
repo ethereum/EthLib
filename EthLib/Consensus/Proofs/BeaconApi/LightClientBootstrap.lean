@@ -561,25 +561,38 @@ theorem bootstrapFor_of_lt_electra {config : Config} {store : Store preset fork}
       notElectra, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
       currentSyncCommitteeGindex, electra] at indexed
 
-/-- On the mainnet and minimal presets, every encoding of a bootstrap stays below `2^32` bytes. -/
-theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset = .minimal) :
-    ∃ bound, (SszType.desc (LightClientBootstrap preset fork)).maxSize = some bound ∧
-      bound < 2 ^ 32 := by
-  -- Each fork of each preset has its own bound, near 25 kilobytes.
-  rcases presets with rfl | rfl <;> cases fork <;> exact ⟨_, rfl, by decide⟩
+/-- A light client header takes at most `B + E + 572` bytes, at any fork of any preset.
 
-/-- On the mainnet and minimal presets, the SSZ bootstrap refuses exactly when the bootstrap does.
+Here `B` is `BYTES_PER_LOGS_BLOOM` and `E` is `MAX_EXTRA_DATA_BYTES`. -/
+theorem maxSize_lightClientHeader_le (preset : Preset) (fork : Fork) :
+    ∃ n, (SszType.desc (LightClientHeader preset fork)).maxSize = some n ∧
+      n ≤ preset.BYTES_PER_LOGS_BLOOM.toNat + preset.MAX_EXTRA_DATA_BYTES.toNat + 572 := by
+  -- The logs bloom is fixed in size, and the extra data and so the payload header are not.
+  have bloom (n : Nat) : (SszType.desc (Vector UInt8 n)).isFixed = true := rfl
+  have extra (n : Nat) : (SszType.desc (SszList UInt8 n)).isFixed = false := rfl
+  have payload : (SszType.desc (ExecutionPayloadHeader preset fork)).isFixed = false := by
+    cases fork <;> rfl
+  have offset : bytesPerOffset = 4 := rfl
+  have payloadBranch : EXECUTION_PAYLOAD_GINDEX.log2 = 4 := by decide
+  have hashBranch : EXECUTION_BLOCK_HASH_GINDEX_GLOAS.log2 = 11 := by decide
+  -- At each fork the size unfolds to the two preset sizes and a constant.
+  --
+  -- Before Capella the header is the beacon block header alone, 112 bytes.
+  --
+  -- From Capella to Fulu it adds the execution payload header, its offset and a branch of 4.
+  --
+  -- From Deneb to Fulu that is `B + E + 572` bytes exactly, and in Capella 16 bytes fewer.
+  --
+  -- From Gloas it adds the parent block hash and a branch of 11 instead, 496 bytes in all.
+  cases fork <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp +decide [offsetWidth, executionBranchGindex, bloom, extra, payload, offset,
+      payloadBranch, hashBranch] <;> omega
 
-It refuses with the same error. -/
-theorem apiSszOr500_bootstrapFor_eq_error_iff (presets : preset = .mainnet ∨ preset = .minimal)
-    {config : Config} {store : Store preset fork} {root : Root} {error : ErrorMessage} :
-    (bootstrapFor config store root >>= apiSszOr500) = .error error ↔
-      bootstrapFor config store root = .error error := by
-  obtain ⟨bound, largest, small⟩ := lightClientBootstrap_maxSize_lt (fork := fork) presets
-  -- The two presets have nonempty sizes, so the bootstrap type is lawful under each.
-  rcases presets with rfl | rfl <;>
-    exact apiSszOr500_bind_eq_error_iff fun bootstrap _ =>
-      Serialization.Ssz.SszType.serialize_exists_ok_of_maxSize bootstrap largest small
+/-- From Gloas a light client header takes 496 bytes, with no offset, since it is fixed in size. -/
+private theorem lightClientHeader_of_gloas (gloas : .glamsterdam ≤ fork) :
+    (SszType.desc (LightClientHeader preset fork)).maxSize = some 496 ∧
+      offsetWidth (SszType.desc (LightClientHeader preset fork)) = 0 := by
+  cases fork <;> first | exact absurd gloas (by decide) | exact ⟨rfl, rfl⟩
 
 /-- A sync committee takes 48 bytes for each key, and 48 for the aggregate key.
 
@@ -591,6 +604,89 @@ private theorem fixedSize_syncCommittee (preset : Preset) :
       some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48) := by
   show some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + (48 + 0)) = _
   rfl
+
+/-- Every encoding of a bootstrap stays below `2^32` bytes, at any fork, when the preset is small.
+
+Here `S` is `SYNC_COMMITTEE_SIZE`, `B` is `BYTES_PER_LOGS_BLOOM` and `E` is `MAX_EXTRA_DATA_BYTES`.
+
+Before Gloas a bootstrap takes at most `48 S + B + E + 816` bytes, and from Gloas `48 S + 896`. -/
+theorem lightClientBootstrap_maxSize_lt_of_small
+    -- The larger of the two sizes is below `2^32`.
+    (small : 48 * preset.SYNC_COMMITTEE_SIZE.toNat +
+      max (preset.BYTES_PER_LOGS_BLOOM.toNat + preset.MAX_EXTRA_DATA_BYTES.toNat + 816) 896 <
+        2 ^ 32) :
+    ∃ bound, (SszType.desc (LightClientBootstrap preset fork)).maxSize = some bound ∧
+      bound < 2 ^ 32 := by
+  obtain ⟨header, headerSize, headerLe⟩ := maxSize_lightClientHeader_le preset fork
+  -- A bootstrap is the header, the committee and its branch.
+  have fields : (SszType.desc (LightClientBootstrap preset fork)).maxSize =
+      Desc.fieldsMaxSize [SszType.desc (LightClientHeader preset fork),
+        SszType.desc (SyncCommittee preset),
+        SszType.desc (Vector Bytes32 (Nat.log2 (currentSyncCommitteeGindex fork)))] := rfl
+  -- The committee is fixed in size, so it takes that size and no offset.
+  have committee := (bounds_of_fixedSize _ (fixedSize_syncCommittee preset)).2
+  have committeeFixed := offsetWidth_of_fixedSize (fixedSize_syncCommittee preset)
+  have branch :
+      (SszType.desc (Vector Bytes32 (Nat.log2 (currentSyncCommitteeGindex fork)))).maxSize =
+        some (Nat.log2 (currentSyncCommitteeGindex fork) * 32) := rfl
+  have branchFixed : offsetWidth
+      (SszType.desc (Vector Bytes32 (Nat.log2 (currentSyncCommitteeGindex fork)))) = 0 := rfl
+  rw [fields]
+  simp only [Desc.fieldsMaxSize, headerSize, committee, committeeFixed, branch, branchFixed,
+    Option.bind_some, bind, pure]
+  refine ⟨_, rfl, ?_⟩
+  by_cases gloas : .glamsterdam ≤ fork
+  · -- From Gloas the header has no execution payload header, and the branch has 11 hashes.
+    obtain ⟨fixedSize, fixed⟩ := lightClientHeader_of_gloas (preset := preset) gloas
+    rw [headerSize, Option.some.injEq] at fixedSize
+    have eleven : (currentSyncCommitteeGindex fork).log2 = 11 := by
+      simp only [currentSyncCommitteeGindex, gloas, ite_true]
+      decide
+    rw [fixed, eleven]
+    omega
+  · -- Before Gloas the branch has at most 6 hashes, and the header offset at most 4 bytes.
+    have six : (currentSyncCommitteeGindex fork).log2 ≤ 6 := by
+      simp only [currentSyncCommitteeGindex, gloas, ite_false]
+      split <;> decide
+    have offset : offsetWidth (SszType.desc (LightClientHeader preset fork)) ≤ 4 := by
+      unfold offsetWidth
+      split <;> decide
+    omega
+
+/-- When the preset is small, the SSZ bootstrap refuses exactly when the bootstrap does.
+
+It refuses with the same error.
+
+The bootstrap type is lawful when the logs bloom and the sync committee are not empty. -/
+theorem apiSszOr500_bootstrapFor_eq_error_iff_of_small [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    -- The larger bootstrap size is below `2^32`, as in the bound above.
+    (small : 48 * preset.SYNC_COMMITTEE_SIZE.toNat +
+      max (preset.BYTES_PER_LOGS_BLOOM.toNat + preset.MAX_EXTRA_DATA_BYTES.toNat + 816) 896 <
+        2 ^ 32)
+    {config : Config} {store : Store preset fork} {root : Root} {error : ErrorMessage} :
+    -- The SSZ answer refuses with an error.
+    (bootstrapFor config store root >>= apiSszOr500) = .error error ↔
+      -- Exactly when the bootstrap refuses with it.
+      bootstrapFor config store root = .error error := by
+  obtain ⟨bound, largest, fits⟩ := lightClientBootstrap_maxSize_lt_of_small (fork := fork) small
+  exact apiSszOr500_bind_eq_error_iff fun bootstrap _ =>
+    Serialization.Ssz.SszType.serialize_exists_ok_of_maxSize bootstrap largest fits
+
+/-- On the mainnet and minimal presets, every encoding of a bootstrap stays below `2^32` bytes. -/
+theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset = .minimal) :
+    ∃ bound, (SszType.desc (LightClientBootstrap preset fork)).maxSize = some bound ∧
+      bound < 2 ^ 32 := by
+  rcases presets with rfl | rfl <;> exact lightClientBootstrap_maxSize_lt_of_small (by decide)
+
+/-- On the mainnet and minimal presets, the SSZ bootstrap refuses exactly when the bootstrap does.
+
+It refuses with the same error. -/
+theorem apiSszOr500_bootstrapFor_eq_error_iff (presets : preset = .mainnet ∨ preset = .minimal)
+    {config : Config} {store : Store preset fork} {root : Root} {error : ErrorMessage} :
+    (bootstrapFor config store root >>= apiSszOr500) = .error error ↔
+      bootstrapFor config store root = .error error := by
+  rcases presets with rfl | rfl <;> exact apiSszOr500_bootstrapFor_eq_error_iff_of_small (by decide)
 
 /-- A sync committee of 89478485 keys or more, so of `2^32` bytes or more, has no SSZ encoding. -/
 private theorem serialize_syncCommittee_ne_ok (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
@@ -613,7 +709,7 @@ Its keys and aggregate key then take `2^32` bytes or more, wider than an SSZ con
 
 The bound is not tight: the header and the branch make a slightly smaller committee fail too.
 
-So the preset hypothesis of the SSZ bootstrap equivalence above cannot be dropped. -/
+So the SSZ equivalence for small presets cannot drop its size premise, which fails here. -/
 theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     -- A sync committee holds 89478485 keys or more, of 48 bytes each.
     (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
