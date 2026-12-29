@@ -8850,7 +8850,7 @@ Its other premises are those of `Execution.crossStoreFinality_or_evidence` and `
 Both read at least one network delay after `GST` and after an event since which neither added a block, under `BlocksAdmitted`.
 They must agree on their clock, checkpoints and proposer boost, and on which voters of the justified checkpoint state equivocate.
 Each other voter has one latest vote at both nodes, or each node took its vote from an attestation seen by that event that the other store accepts, so the votes must be quiet too.
-No dishonest voter may sign two votes for one target epoch across the two views.
+No dishonest voter that the first store does not count as an equivocator signs two votes for one target epoch across the two views.
 The justified block must be on the finalized chain and not before the first slot of the finalized epoch, which fails when both checkpoints name a block from before that slot.
 `Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
 It takes the same two premises on the justified block, and latest votes that name held blocks; no theorem yet derives the latter from reachability.

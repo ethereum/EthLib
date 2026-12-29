@@ -19,9 +19,13 @@ Before Gloas, two stores of one anchor choose one head when they agree on what t
 
 Two quiet up-to-date honest nodes do so a delay past GST, or collide.
 
-They must agree on checkpoints and boost, and each vote must match or be seen a delay earlier.
+They must agree on clock, checkpoints, boost and equivocators.
 
-No dishonest voter may sign two votes for one target epoch across the two views.
+Each vote must match or be seen a delay earlier.
+
+They assume the justified block is on the finalized chain, from the finalized epoch start.
+
+A dishonest voter that the first store does not count as an equivocator votes once per target epoch.
 
 From Gloas the head also reads payload nodes and votes, which these premises leave out.
 -/
@@ -624,9 +628,13 @@ theorem Store.getHead_eq_of_shared_finalized
     -- Both stores count the same vote for every voter of the justified checkpoint state.
     (same : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
       ∀ voter ∈ unslashedActiveBalances base, Store.SameVote a b voter.1)
+    -- An assumption, not yet derived from reachability.
+    --
     -- Every latest message in the first store names a held block.
     (heldA : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
       ∃ block, a.blocks[message.root]? = some block)
+    -- An assumption, not yet derived from reachability.
+    --
     -- Every latest message in the second store names a held block.
     (heldB : ∀ (i : ValidatorIndex) message, b.latestMessages[i]? = some message →
       ∃ block, b.blocks[message.root]? = some block)
@@ -880,7 +888,9 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
             y.onAttestation config checks attestation false = .ok after ∧
             ReadsAttestation config checks y attestation indexed ∧
             voter.1 ∈ indexed.attestingIndices.data.toList)
-    -- An assumption: no unslashed dishonest voter signs two votes for one target epoch.
+    -- An assumption on each dishonest voter that the first store does not count as an equivocator.
+    --
+    -- It signs no two votes for one target epoch, across the two views.
     (single : ∀ i ∉ J, a.equivocatingIndices.contains i = false →
       ∀ one ∈ wn.view v, ∀ two ∈ wk.view u, ∀ first second : AttestationData,
         (i, first) ∈ statements config checks anchorState anchorBlock one →
