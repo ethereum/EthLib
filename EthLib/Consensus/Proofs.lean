@@ -64,6 +64,7 @@ public import EthLib.Consensus.Proofs.Credentials
 public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetChange
 public import EthLib.Consensus.Proofs.DirectSafety.ActiveSetPeriod
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori
+public import EthLib.Consensus.Proofs.DirectSafety.Apriori.NetIssuanceCap
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.BoundMono
 public import EthLib.Consensus.Proofs.DirectSafety.AprioriFork
 public import EthLib.Consensus.Proofs.DirectSafety.AttestationCalls

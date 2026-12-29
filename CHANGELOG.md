@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, net staking issuance over mainnet Electra and Fulu runs satisfies a square-root cap in active stake, counting execution-payload withdrawals, pending deposits, and slashed rewards ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
+  `netIssuance_le_of_run` (new, `Consensus/Proofs/DirectSafety/Apriori/NetIssuanceCap.lean`) bounds scaled net issuance by the epoch span times the square-root rate for any active-stake ceiling and total-to-active effective stake percentage.
+  `netIssuance_le_mainnet_year_of_run` (new, same file) specializes this to at most 1.25 million ETH over 82,200 epochs at 40 million ETH active stake and 3% idle effective stake.
+  No existing statement changes.
+
 - In Lean, passing trie proofs at one index tie a transaction hash to its position and decoded receipt ([#7553](https://github.com/ethereum/EthLib/pull/7553)).
   `receiptProof_of_transactionHash` (new, `Execution/Proofs/Blocks/ReceiptProof.lean`) proves this for any body that runs and passes the checks of its header.
   Either the index holds a transaction with that hash and the receipt proof decodes to its receipt, or a search returns a Keccak-256 collision.
