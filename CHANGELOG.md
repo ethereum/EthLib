@@ -17,6 +17,7 @@ Not yet released.
   Overlapping or repeated replies give the same accounts, nonzero slots and root in any order.
   The only exception to these guarantees is a Keccak-256 collision that a range search returns.
   `FlatState.stateRoot_congr` and `FlatState.storageRoot_congr` (new, `Execution/Proofs/Network/SnapFlatState.lean`) show that the same accounts and the same words give the same roots.
+
 - In Lean, from Gloas, the next honest proposer extends a payload when more than half the payload committee positions keep a timely positive vote outside a caller-given loss set ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `PtcSupport.votes_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`) shows that each position with a timely honest positive vote still counts at a later event, unless a later negative vote can reach it.
   The receiver must be up to date in the voted slot, with the voted state and valid messages.
