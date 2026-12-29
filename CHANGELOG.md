@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib proves the exact EIP-8037 SSTORE spill correction between adjacent opcode trace entries from Glamsterdam ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
+  `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGasSpill.lean`) proves that the signed gas residual between consecutive same-depth non-call/non-create entries equals the change in state gas spill, is bounded by `STORAGE_SET_STATE_GAS`, vanishes outside SSTORE, and matches the reservoir-first charge minus spill-capped refill on SSTORE.
 - In Lean, a change of the head changes the `txpool_content` answer exactly when a pooled nonce lies between the old and the new next nonce of its sender ([#7628](https://github.com/ethereum/EthLib/pull/7628)).
   `poolSplit_eq_iff` (new, `Execution/Proofs/Rpc/TxPoolHead.lean`) states it for the split into pending and queued transactions.
   `servePool_txpoolContent_eq_iff` (new) shows that the `txpool_content` answer determines that split, and its converse covers every txpool method.

@@ -12925,6 +12925,7 @@ That count includes the STOP past the end of the code, which the official fixtur
 Before Glamsterdam, take two consecutive entries at one depth whose first opcode completes and is neither a call nor a creation.
 Between them the gas falls by exactly the cost of the first (`traceRun_gas`, `Proofs/Rpc/TraceGas.lean`).
 From Glamsterdam that equation can fail: state gas that spills into the gas left lowers the gas of the next entry, and a refill raises it, while the cost counts neither.
+`traceRun_gas_spill` (`Proofs/Rpc/TraceGasSpill.lean`) proves that the signed residual equals the change in spill, stays within `STORAGE_SET_STATE_GAS`, vanishes outside SSTORE, and matches the reservoir-first charge minus capped spill refill on SSTORE.
 The gas held is the gas left with the state gas paid from it, which a charge of state gas and a refill keep.
 A step that completes and is neither a call nor a creation costs what it takes from the gas held (`stepCost_next`).
 With the meter of Glamsterdam, an SSTORE that completes costs its price alone (`stepCost_sstore`).
