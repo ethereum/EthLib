@@ -13,7 +13,7 @@ Not yet released.
   `combined_supply_le` (new, `Engine/Proofs/Supply.lean`) joins `processBlock_supply_add_withdrawals_le`, `processEpoch_supply_le` and `stateTransition_supply_le`.
   Deposits count on both layers.
   `createdWei_of_payloadBlock` (new, same file) shows that, from Electra to Fulu, the wei that the execution block of a beacon payload creates is its withdrawals in wei.
-  `withdrawals_of_payloadBlock` (now public, `Engine/Proofs/ExecutionEngine.lean`) holds from Capella, not only at Amsterdam.
+  `withdrawals_of_payloadBlock` (moved from `Engine/Proofs/WithdrawalRun.lean` to `Engine/Proofs/ExecutionEngine.lean`, now public) holds from Capella, not only at Amsterdam.
 
 - In Lean, two up-to-date honest nodes in one epoch, quiet for one network delay past `GST`, hold equal justified and finalized checkpoints, or evidence holds ([#7632](https://github.com/ethereum/EthLib/pull/7632)).
   Quiet means that neither node added a block since the event that the delay counts from; the evidence is a collision, or direct-safety evidence (a stake inequality or a hash collision) on runs from the anchor.

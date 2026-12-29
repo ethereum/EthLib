@@ -75,6 +75,8 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
     -- The effective balance sum fits in 64 bits.
     (summed : effectiveBalanceSum forked.state < 2 ^ 64)
     -- At an epoch boundary, participation matches and signers stay within active stake.
+    --
+    -- No theorem derives the signer bound, so the run assumes it.
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ParticipationMatches forked.state ∧
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
@@ -128,7 +130,7 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
   · rw [epoch, same.1, same.2.1]
     exact Nat.le_add_right _ _
 
-/-- From Electra to Fulu, both supplies plus the burned fees rise over a run by at most `added`. -/
+/-- From Electra to Fulu, both supplies plus burned fees rise over a run by at most `added`. -/
 theorem combined_supply_le
     -- The effective balance increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -151,6 +153,8 @@ theorem combined_supply_le
         -- The effective balance sum fits in 64 bits.
         effectiveBalanceSum (forked k).state < 2 ^ 64 ∧
         -- At an epoch boundary, participation matches and signers stay within active stake.
+    --
+    -- No theorem derives the signer bound, so the run assumes it.
         (((forked k).state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
           ParticipationMatches (forked k).state ∧
           ∀ cached, processSlot (forked k).state = .ok cached →
@@ -195,6 +199,8 @@ theorem combined_supply_le
           -- The rise of the flag weight over 448, and the bound on the sync aggregate rewards.
           --
           -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+          --
+          -- The formula: Altair beacon chain specification, `process_attestation`.
           --
           -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
           (flagRewardWeight preset (blockPerIncrement preset (forked k).state) after -
