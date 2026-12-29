@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.StateGas
 
 From Glamsterdam, runs alone pass the gas checks in order exactly when their combined summary fits.
 
+The access-list model then succeeds, with the final gas counts and receipts in block order.
+
 Sources: [EIP-7928][bal], EIP-8037 [validation][validation] and [charges][charges].
 
 Also [EIP-7778][refunds] for refunds and [EIP-4844][blobs] for blob gas.
@@ -111,6 +113,10 @@ def Fits (s : GasSummary) (env : BlockEnvironment fork) (used : BlockGas) : Prop
   used.state + s.stateNeeded ≤ env.gasLimit ∧
   used.blob + s.spent.blob ≤ maxBlobGasPerBlock env
 
+/-- An empty group fits from no gas spent. -/
+private theorem empty_fits_zero {env : BlockEnvironment fork} : empty.Fits env .zero := by
+  simp [Fits, empty, BlockGas.zero]
+
 end GasSummary
 
 open GasSummary
@@ -197,8 +203,7 @@ theorem exists_admittedInOrder_flatten_iff
     (∃ final, AdmittedInOrder env .zero groups.flatten final) ↔
       -- Equivalently, the summary of the groups fits in the block.
       ((groups.map (ofList fork)).foldr combine empty).Fits env .zero := by
-  have start : empty.Fits env .zero := by simp [Fits, empty, BlockGas.zero]
-  simp only [admittedInOrder_iff glam start, ofList_flatten]
+  simp only [admittedInOrder_iff glam empty_fits_zero, ofList_flatten]
   exact ⟨fun ⟨_, _, fit, _⟩ => fit, fun fit => ⟨_, runs, fit, rfl⟩⟩
 
 /-- A successful fold of runs on given block states is admitted, with one result per transaction. -/
@@ -258,5 +263,179 @@ theorem admitted_of_applyTransactionsFromAccessList {env : BlockEnvironment fork
         storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
     transactions 0 _ output h
   exact ⟨rs, txs, fun i hi => (blocks i hi).trans (by rw [Nat.zero_add]), admitted⟩
+
+/-! ## Gas and receipts of the access-list model
+
+If the state before the block holds every account's code, each run joins the builder.
+
+The fold then succeeds exactly when the summary fits, with the gas counts and receipts in order.
+
+[EIP-7928][index] gives transaction `i`, counting from 0, the position `i + 1`.
+
+Receipts use the [type][type], [status][status], [cumulative gas paid by senders][gas] and logs.
+
+Section 4.4.1 of the [Yellow Paper][yp], Shanghai version, defines the logs of a receipt.
+
+[index]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment
+[type]: https://eips.ethereum.org/EIPS/eip-2718#receipts
+[status]: https://eips.ethereum.org/EIPS/eip-658#specification
+[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#receipt-semantics
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+-/
+
+section AccessListModel
+
+variable {env : BlockEnvironment fork} {pre : State} {bal : BlockAccessList}
+
+/-- Each admitted run joins the builder and adds its receipt to those of the earlier runs. -/
+private theorem exists_foldlM_of_admittedInOrder
+    -- Each receipt records success or failure of the top-level call.
+    (byz : .byzantium ≤ fork)
+    -- Every starting state holds the code of each of its accounts.
+    {stateAt : Nat → BlockState} (codes : ∀ i, HasCodes (.ofBlock (stateAt i)))
+    -- The runs, first index, output so far and final gas counts.
+    (rs : List IndependentTransaction) (start : Nat) (before : BodyOutput fork) {final : BlockGas}
+    -- Each run starts on the state for its index.
+    (blocks : ∀ (i : Nat) (hi : i < rs.length), rs[i].block = stateAt (start + i))
+    -- The gas checks pass in order from the counts so far.
+    (admitted : AdmittedInOrder env before.gas rs final) :
+    -- The fold on those states succeeds.
+    ∃ output, ((rs.map (·.tx)).zipIdx start).foldlM
+        (fun before (tx, index) => applyTransaction env index
+          { before with body := { before.body with blockState := stateAt index } } tx)
+        before = .ok output ∧
+      -- Its three counts are the final counts.
+      output.gas = final ∧
+      -- Receipt gas adds what each sender paid.
+      output.cumulativeGasUsed = before.cumulativeGasUsed + (rs.map (·.out.gasUsed)).sum ∧
+      -- Each receipt has its transaction type, status, cumulative gas and logs, in order.
+      output.receipts = before.receipts ++ (rs.map (·.tx.type)).zip
+        (makeReceiptsFrom before.cumulativeGasUsed
+          (rs.map fun r =>
+            (.status byz r.out.error.isNone, r.out.gasUsed, r.out.logs.toList))) := by
+  induction rs generalizing start before with
+  | nil =>
+    exact ⟨before, rfl, Eq.symm admitted, rfl, (List.append_nil _).symm⟩
+  | cons r rs ih =>
+    obtain ⟨pass, rest⟩ := admitted
+    have here : r.block = stateAt start := blocks 0 (by simp)
+    rw [IndependentTransaction.Passes, here] at pass
+    let input := { before with body := { before.body with blockState := stateAt start } }
+    -- Even a reverted call leaves the codes needed to record the account writes.
+    have held := (processTransaction_hasCodes pass.2 (codes start)).1
+    obtain ⟨body, joined⟩ :=
+      (input.body.beginBlockAccessIndex (UInt32.ofNat (start + 1))).joinCall_ok_of_hasCodes held
+    let run : ApplyTransactionRun env start input r.tx {} :=
+      { included := r.included, includedOk := pass.1, out := r.out, outOk := pass.2
+        body, bodyOk := joined, outcome := .status byz r.out.error.isNone
+        outcomeOk := fun _ => rfl, outcomeBefore := fun h => absurd byz h }
+    -- Pass the actual result, including the joined builder, to the remaining runs.
+    have tail : ∀ (i : Nat) (hi : i < rs.length), rs[i].block = stateAt (start + 1 + i) := by
+      intro i hi
+      rw [Nat.add_assoc, Nat.add_comm 1 i]
+      exact blocks (i + 1) (by simpa using hi)
+    obtain ⟨output, fold, gas, paid, receipts⟩ := ih (start + 1) run.result tail rest
+    rw [List.map_cons, List.zipIdx_cons, List.foldlM_cons]
+    refine ⟨output, bind_ok_iff.mpr ⟨_, applyTransaction_eq_result run, fold⟩, gas, ?_, ?_⟩
+    · rw [paid, List.map_cons, List.sum_cons, ← Nat.add_assoc]
+    · rw [receipts, List.map_cons, List.map_cons, makeReceiptsFrom, List.zip_cons_cons]
+      exact List.append_assoc _ [_] _
+
+/-- From Glamsterdam, a fitting summary gives a run with the stated counts and ordered receipts. -/
+theorem applyTransactionsFromAccessList_of_fits
+    -- The body supplies the initial builder, and the results are in block order.
+    (body : BodyState) {rs : List IndependentTransaction}
+    -- The fork has separate execution and state gas.
+    (glam : .glamsterdam ≤ fork)
+    -- Assumed of the state before, as on mainnet: it holds the code of each account.
+    (available : pre.HasCodes)
+    -- Run `i`, from 0, starts with the claimed changes through position `i`, in 32 bits.
+    (blocks : ∀ (i : Nat) (hi : i < rs.length), rs[i].block =
+      { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
+        storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
+    -- Each inclusion check and run passes with the full budgets.
+    (runs : ∀ r ∈ rs, r.Passes env .zero)
+    -- The combined summary fits in the block.
+    (fits : (ofList fork rs).Fits env .zero) :
+    -- The model succeeds on those transactions.
+    ∃ output, applyTransactionsFromAccessList env pre bal body (rs.map (·.tx)) = .ok output ∧
+      -- Its counts are the execution, state and blob charges.
+      output.gas = (ofList fork rs).spent ∧
+      -- Its cumulative gas counts what the senders paid.
+      output.cumulativeGasUsed = (rs.map (·.out.gasUsed)).sum ∧
+      -- Each receipt records the type, status, logs and cumulative gas through that transaction.
+      output.receipts = (rs.map (·.tx.type)).zip (makeReceipts (rs.map fun r =>
+        (.status (Nat.le_trans (by decide) glam) r.out.error.isNone,
+          r.out.gasUsed, r.out.logs.toList))) := by
+  let stateAt := fun i : Nat =>
+    { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
+      storageWrites := ∅, codeWrites := ∅, storageClears := ∅ : BlockState }
+  -- Applying any prefix keeps codes available, even on an incorrect claim.
+  have codes : ∀ i, HasCodes (.ofBlock (stateAt i)) := fun i =>
+    (State.hasCodes_ofState_iff _).mpr fun address _ read =>
+      exists_getCode_applyAccessList _ (available address) read
+  have admitted : AdmittedInOrder env .zero rs (ofList fork rs).spent :=
+    (admittedInOrder_iff glam empty_fits_zero).mpr
+      ⟨runs, fits, by simp [BlockGas.add, BlockGas.zero]⟩
+  obtain ⟨output, fold, gas, paid, receipts⟩ :=
+    exists_foldlM_of_admittedInOrder (Nat.le_trans (by decide) glam) codes rs 0
+      { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [],
+        transactionResults := [] }
+      (fun i hi => by simpa only [Nat.zero_add] using blocks i hi) admitted
+  exact ⟨output, fold, gas, paid.trans (Nat.zero_add _), receipts⟩
+
+/-- The same transaction and starting state determine the results at the full budgets. -/
+private theorem eq_of_passes {a b : IndependentTransaction}
+    (ha : a.Passes env .zero) (hb : b.Passes env .zero)
+    (block : a.block = b.block) (tx : a.tx = b.tx) : a = b := by
+  cases a
+  cases b
+  dsimp only [IndependentTransaction.Passes] at ha hb block tx
+  cases block
+  cases tx
+  cases Except.ok.inj (ha.1.symm.trans hb.1)
+  cases Except.ok.inj (ha.2.symm.trans hb.2)
+  rfl
+
+/-- From Glamsterdam, the fold succeeds exactly when the summary of the groups, in order, fits. -/
+theorem exists_applyTransactionsFromAccessList_iff
+    -- The initial builder and groups of results in block order.
+    (body : BodyState) {groups : List (List IndependentTransaction)}
+    -- The fork has separate execution and state gas.
+    (glam : .glamsterdam ≤ fork)
+    -- Assumed of the state before, as on mainnet: it holds the code of each account.
+    (available : pre.HasCodes)
+    -- Transaction `i` of the groups, from 0, starts with the changes through `i`, in 32 bits.
+    (blocks : ∀ (i : Nat) (hi : i < groups.flatten.length), groups.flatten[i].block =
+      { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
+        storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
+    -- Each transaction passes on its own with the full budgets.
+    (runs : ∀ r ∈ groups.flatten, r.Passes env .zero) :
+    -- The model succeeds on the transactions in order.
+    (∃ output, applyTransactionsFromAccessList env pre bal body
+      (groups.flatten.map (·.tx)) = .ok output) ↔
+      -- Equivalently, the summary of the groups fits in the block.
+      ((groups.map (ofList fork)).foldr combine empty).Fits env .zero := by
+  constructor
+  · rintro ⟨output, fold⟩
+    obtain ⟨rs, txs, states, admitted⟩ := admitted_of_applyTransactionsFromAccessList fold
+    obtain ⟨alone, fit, _⟩ := (admittedInOrder_iff glam empty_fits_zero).mp admitted
+    -- Identify the results by position, even if a transaction occurs more than once.
+    have same : rs = groups.flatten := by
+      apply List.ext_getElem (by simpa only [List.length_map] using congrArg List.length txs)
+      intro i hi hj
+      refine eq_of_passes (alone _ (List.getElem_mem hi)) (runs _ (List.getElem_mem hj))
+        ((states i hi).trans (blocks i hj).symm) ?_
+      have tx := List.getElem_of_eq txs (i := i) (by rwa [List.length_map])
+      rw [List.getElem_map, List.getElem_map] at tx
+      exact tx
+    rwa [same, ofList_flatten] at fit
+  · intro fit
+    rw [← ofList_flatten] at fit
+    obtain ⟨output, fold, _⟩ :=
+      applyTransactionsFromAccessList_of_fits body glam available blocks runs fit
+    exact ⟨output, fold⟩
+
+end AccessListModel
 
 end EthLib.Execution.Blocks
