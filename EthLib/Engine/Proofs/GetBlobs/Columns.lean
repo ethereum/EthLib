@@ -1,7 +1,8 @@
 module
 
-public import EthLib.Consensus.Proofs.Gossip.Sidecar
+public import EthLib.Consensus.Gossip.Sidecar
 public import EthLib.Engine.GetBlobs.Columns
+import EthLib.Consensus.Proofs.Gossip.Sidecar
 import EthLib.Engine.Proofs.GetBlobs
 
 /-!
@@ -9,7 +10,7 @@ import EthLib.Engine.Proofs.GetBlobs
 
 The bit at each bid position records the presence of a cell at the selected index.
 
-Only present pairs enter the column, in that same order.
+Only present pairs enter the column, in bid order.
 -/
 
 public section
@@ -24,7 +25,7 @@ variable {preset : Preset} {fork : Fork} {gloas : .glamsterdam ≤ fork}
   {rows : List (Option BlobCellsAndProofsV1)} {group : PartialDataColumnGroupID fork}
   {columns : List (ColumnIndex × PartialDataColumnSidecar preset fork)}
 
-private theorem widths :
+private theorem all_cells_length_iff :
     rows.all (fun row => row.all (·.cells.length == (selectedCells bits).length)) = true ↔
       ∀ row, some row ∈ rows → row.cells.length = (selectedCells bits).length := by
   simp [List.all_eq_true, Option.all_eq_true]
@@ -32,32 +33,30 @@ private theorem widths :
 
 /-- A list reply gives columns exactly when its dimensions fit and the block has a root. -/
 theorem getBlobsV4Columns_exists_iff :
-    (∃ result, getBlobsV4Columns gloas block (getBlobsV4Request gloas block bits)
-      (some rows) = .ok (some result)) ↔
+    (∃ result, getBlobsV4Columns gloas block bits (some rows) = .ok (some result)) ↔
       rows.length = (block.bidCommitments gloas).data.size ∧
       (∀ row, some row ∈ rows → row.cells.length = (selectedCells bits).length) ∧
       ∃ root, SszType.hashTreeRoot block = .ok root := by
-  rw [← widths]
+  rw [← all_cells_length_iff]
   by_cases count : rows.length = (block.bidCommitments gloas).data.size
   · by_cases width : rows.all (fun row =>
         row.all (·.cells.length == (selectedCells bits).length)) = true
     · cases root : SszType.hashTreeRoot block <;>
-        simp [getBlobsV4Columns, getBlobsV4Request, count, width, root, bind, Except.bind,
+        simp [getBlobsV4Columns, count, width, root, bind, Except.bind,
           Except.mapError, pure, Except.pure]
-    · simp [getBlobsV4Columns, getBlobsV4Request, count, width, bind, Except.bind,
+    · simp [getBlobsV4Columns, count, width, bind, Except.bind,
         throw, throwThe]
-  · simp [getBlobsV4Columns, getBlobsV4Request, count, throw, throwThe]
+  · simp [getBlobsV4Columns, count, throw, throwThe]
 
-/-- A list answer from the pool fits the bid and mask whenever the block root exists. -/
-theorem getBlobsV4Columns_of_getBlobsV4
+/-- A list answer from the pool fits the bid and the bitarray whenever the block root exists. -/
+theorem exists_getBlobsV4Columns_of_getBlobsV4
     -- The block has a root.
     {pool : BlobPool} {root : Root} (hashed : SszType.hashTreeRoot block = .ok root)
     -- The pool answers the bid request with a list.
     (served : getBlobsV4 pool (getBlobsV4Request gloas block bits).versionedHashes bits =
       .ok (some rows)) :
     -- The client can form columns from this reply.
-    ∃ result, getBlobsV4Columns gloas block (getBlobsV4Request gloas block bits)
-      (some rows) = .ok (some result) := by
+    ∃ result, getBlobsV4Columns gloas block bits (some rows) = .ok (some result) := by
   refine getBlobsV4Columns_exists_iff.mpr ⟨?_, ?_, root, hashed⟩
   · simpa [getBlobsV4Request] using getBlobsV4_length served
   · intro row mem
@@ -70,9 +69,8 @@ theorem getBlobsV4Columns_of_getBlobsV4
 
 /-- Each selected index gets exactly the pairs at its offset in the reply. -/
 theorem getBlobsV4Columns_spec
-    -- The client requested the bid hashes in order and received a list answer.
-    (ok : getBlobsV4Columns gloas block (getBlobsV4Request gloas block bits)
-      (some rows) = .ok (some (group, columns))) :
+    -- The list reply converts to this group and these columns.
+    (ok : getBlobsV4Columns gloas block bits (some rows) = .ok (some (group, columns))) :
     -- The group names this block and slot.
     SszType.hashTreeRoot block = .ok group.beaconBlockRoot ∧ group.slot gloas = block.slot ∧
     -- The output has one entry for every selected index, even if it has no cells.
@@ -90,8 +88,8 @@ theorem getBlobsV4Columns_spec
         sidecar.kzgProofs.data.toList = (cells.filterMap id).map Prod.snd := by
   obtain ⟨count, widthsOk, root, hashed⟩ :=
     getBlobsV4Columns_exists_iff.mp ⟨_, ok⟩
-  have width := widths.mpr widthsOk
-  simp [getBlobsV4Columns, getBlobsV4Request, count, width, hashed, bind, Except.bind,
+  have width := all_cells_length_iff.mpr widthsOk
+  simp [getBlobsV4Columns, count, width, hashed, bind, Except.bind,
     Except.mapError, pure, Except.pure] at ok
   obtain ⟨rfl, rfl⟩ := ok
   refine ⟨hashed, rfl, List.length_mapIdx, ?_⟩
@@ -101,22 +99,21 @@ theorem getBlobsV4Columns_spec
   refine ⟨_, rfl, ?_⟩
   simp [getBlobsV4Columns.pack, List.map_map, Function.comp_def, Option.bind_map]
 
-/-- For a known, validated block, a returned column needs at least one cell and valid proofs. -/
-theorem getBlobsV4Columns_validate_iff
+/-- For a known, validated block, a column passes exactly when it has a cell and valid proofs. -/
+theorem validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns
     -- The local setup and the store in which the client checks the sidecar.
     {setup : TrustedSetup} {store : Store preset fork} {state : BeaconState preset fork}
     -- A column index and a candidate sidecar.
     {index : ColumnIndex} {sidecar : PartialDataColumnSidecar preset fork}
     -- The list reply converts to this group and its columns.
-    (ok : getBlobsV4Columns gloas block (getBlobsV4Request gloas block bits)
-      (some rows) = .ok (some (group, columns)))
+    (ok : getBlobsV4Columns gloas block bits (some rows) = .ok (some (group, columns)))
     -- The sidecar occurs at this column index in the result.
     (member : (index, sidecar) ∈ columns)
     -- The group root resolves to the block used for the request.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     -- The store holds the state for the same root.
     (held : store.blockStates[group.beaconBlockRoot]? = some state) :
-    -- The existing validator still checks the proofs against the bid at the actual index.
+    -- The Gloas validator checks the proofs against the bid at the actual index.
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group index = .ok .accept ↔
       -- An empty column cannot pass.
       sidecar.partialColumn.data.size ≠ 0 ∧

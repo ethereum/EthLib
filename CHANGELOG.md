@@ -8279,6 +8279,13 @@ Not yet released.
 
 ### Additions
 
+- In Lean, a consensus client can turn an `engine_getBlobsV4` reply into unverified partial columns for a Gloas block ([#7597](https://github.com/ethereum/EthLib/pull/7597)).
+  `getBlobsV4Request` (new, `Engine/GetBlobs/Columns.lean`) requests one hash per bid commitment, including repeats.
+  `getBlobsV4Columns` (new, same file) checks the reply dimensions and groups the columns by block root and slot, or fails with a `BlobColumnError` (new, same file).
+  `getBlobsV4Columns_exists_iff` (new, `Engine/Proofs/GetBlobs/Columns.lean`) gives exactly when a list reply converts, and `exists_getBlobsV4Columns_of_getBlobsV4` (new, same file) shows that a list from the pool converts when the block has a root.
+  `getBlobsV4Columns_spec` (new, same file) gives the bitmap, cells and proofs for each selected index.
+  `validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns` (new, same file) shows that when the store holds this block and its state, a returned column is accepted exactly when it is nonempty and its KZG check passes.
+
 - An eth/72 receiver can check a Cells reply against the pooled transactions that supply its proofs ([#7583](https://github.com/ethereum/EthLib/pull/7583)).
   `Message.verifyPooledCells` (new, `Execution/Network/PooledCells.lean`) and Python's `ethlib.execution.network.verify_pooled_cells` take the pooled transactions and the GetCells and Cells pair.
   Each returned hash selects the blob count, commitments and cell proofs of its own elided transaction.
@@ -8297,12 +8304,6 @@ Not yet released.
   `BodyStore.Serves.exists_of_head` (new, same file) shows that a node whose known head is not invalid, and whose head's transactions encode, has such a store.
   `BodyStore.Serves.exists_full` (new, same file) shows that such a store can hold every block that the node does not know as invalid, when the transactions of those blocks encode.
   No existing statement changes.
-
-- In Lean, a consensus client can turn an `engine_getBlobsV4` reply into unverified partial columns for a Gloas block.
-  `getBlobsV4Request` (new, `Engine/GetBlobs/Columns.lean`) requests one hash per bid commitment, including repeats.
-  `getBlobsV4Columns` (new, same file) checks the request and reply dimensions and groups the columns by block root and slot.
-  `getBlobsV4Columns_spec` (new, `Engine/Proofs/GetBlobs/Columns.lean`) gives the bitmap, cells and proofs for each selected index.
-  `getBlobsV4Columns_validate_iff` (new, same file) shows that when the store holds this block and its state, acceptance still requires a nonempty column and a successful KZG check.
 
 - In Lean, `SnapRanges.receive` (new, `Execution/Network/SnapFlatRange.lean`) checks decoded AccountRange and StorageRanges replies at one trusted pivot and builds a flat part under the supplied hashes.
   It takes the storage roots from the checked accounts in request order.

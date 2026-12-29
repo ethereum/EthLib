@@ -9,11 +9,16 @@ public import EthLib.Engine.GetBlobs
 
 A list answer to [version 4][v4] of the [blob request][request] has one row per hash.
 
-The bitmap of a [partial column][column] marks the bid positions with a cell at that index.
+A [partial column][column] sets one bit for each bid position whose cell at that index is present.
+
+From Gloas, a column names its block by root and slot and is checked against the bid ([EIP-7732]).
+
+No source defines this conversion, so it follows the Engine reply and the sidecar containers.
 
 [v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4
 [request]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
 [column]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8136.md#specification
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
 -/
 
 @[expose] public section
@@ -35,8 +40,6 @@ def getBlobsV4Request (gloas : .glamsterdam ≤ fork) (block : BeaconBlock prese
 
 /-- Why the consensus client cannot read the reply as columns of this block. -/
 inductive BlobColumnError where
-  /-- The request lacks its bitarray or does not name the bid hashes in order. -/
-  | request
   /-- The list answer has a different number of rows from the bid. -/
   | rows (expected actual : Nat)
   /-- A present row has a different length from the number of selected indices. -/
@@ -50,22 +53,19 @@ A null reply gives no group.
 
 An empty column keeps its index and fails sidecar validation.
 
-Validate each sidecar against its group and column index before using the cells. -/
+The reply must answer the version 4 request for the bid of the block, with the same bitarray. -/
 def getBlobsV4Columns (gloas : .glamsterdam ≤ fork) (block : BeaconBlock preset fork)
-    (request : GetBlobsParams) (reply : Option (List (Option BlobCellsAndProofsV1))) :
+    (bits : CellBitarray) (reply : Option (List (Option BlobCellsAndProofsV1))) :
     Except BlobColumnError (Option (PartialDataColumnGroupID fork ×
       List (ColumnIndex × PartialDataColumnSidecar preset fork))) := do
-  let some bits := request.indicesBitarray | throw .request
-  unless request.versionedHashes = (getBlobsV4Request gloas block bits).versionedHashes do
-    throw .request
-  -- Step 6 gives null for a pool that cannot serve, distinct from a list of missing blobs.
+  -- Version 4, step 6: null for a pool that cannot serve, unlike a list of missing blobs.
   let some rows := reply | return none
   let commitments := block.bidCommitments gloas
-  -- In steps 1 to 3 a missing blob still takes one position.
+  -- In version 4, steps 1 to 3, a missing blob still takes one position.
   if count : rows.length = commitments.data.size then
     -- EthLib reads the bits in SSZ order and the selected indices in increasing order.
     let indices := selectedCells bits
-    -- In step 4 even an unavailable cell occupies one place in a present row.
+    -- In version 4, step 4, even an unavailable cell occupies one place in a present row.
     unless rows.all (fun row => row.all (·.cells.length == indices.length)) do
       throw (.width indices.length)
     -- The group names the block whose bid supplied the hashes.

@@ -11696,20 +11696,22 @@ The reader and the writer take that size from the type of a cell, which the KZG 
 The Python tests read back every result example of `engine_getPayloadBodiesByHash` and `engine_getPayloadBodiesByRange`, versions 1 and 2, and of `engine_getBlobsV1` to `V4` in the OpenRPC method files.
 
 From Gloas, `getBlobsV4Request` (`Engine/GetBlobs/Columns.lean`) takes the versioned hashes in bid order, including repeats.
+No source defines how a consensus client turns an `engine_getBlobsV4` reply into partial columns, so EthLib derives it from the reply and the sidecar containers.
 EthLib reads the request bits in SSZ order and takes the selected cells in increasing index order.
 The [Engine API](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4) leaves those orders and the meaning of an available blob open.
+[EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions) calls the bitarray a `uint128` and gives no byte order.
 EthLib counts a blob as available if the pool holds any cell of it, even outside the request.
 A missing blob and a present row of missing cells both leave its bit clear in every selected column.
 
-`getBlobsV4Columns` checks the request against the bid and keeps a top-level `null` distinct from a list of missing blobs.
-For the bid request, a list gives columns exactly when it has one row per commitment, each present row has one entry per selected index and the block root can be computed (`getBlobsV4Columns_exists_iff`, `Engine/Proofs/GetBlobs/Columns.lean`).
-A list from EthLib's pool meets both dimensions (`getBlobsV4Columns_of_getBlobsV4`, given a block root).
+`getBlobsV4Columns` keeps a top-level `null` distinct from a list of missing blobs.
+A list gives columns exactly when it has one row per commitment, each present row has one entry per selected index and the block root can be computed (`getBlobsV4Columns_exists_iff`, `Engine/Proofs/GetBlobs/Columns.lean`).
+A list from EthLib's pool for the bid request meets both dimensions (`exists_getBlobsV4Columns_of_getBlobsV4`, given a block root).
 Each selected index keeps one bit per bid position and only the present pairs in bid order, with the block root and slot in the group (`getBlobsV4Columns_spec`).
 
 The reply carries no block identity or cell indices.
-The caller must associate it with the request.
+The caller must associate it with the bid request and its bitarray.
 Suppose the store holds that block at the group root and has its state.
-The Gloas sidecar validator then accepts a returned column exactly when it is nonempty and its KZG proofs pass against the bid at that index (`getBlobsV4Columns_validate_iff`).
+The Gloas sidecar validator then accepts a returned column exactly when it is nonempty and its KZG proofs pass against the bid at that index (`validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns`).
 Conversion alone establishes neither proof validity nor data availability.
 
 `engine_exchangeTransitionConfigurationV1` of Paris exchanges the three settings of EIP-3675 that end proof of work (`Engine/TransitionConfiguration.lean`).
