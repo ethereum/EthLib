@@ -8841,7 +8841,7 @@ The bounds model the hash as an ideal random oracle; no theorem gives them for S
 The bound is for one search whose seed, candidates, balances and order are fixed before the draws are answered.
 `Consensus/Proofs/Accessors/SearchRunRandomOracle.lean` bounds runs of several searches over one shared oracle.
 `prEvent_querySearch_run_fails_le` sums the bounds of balance-weighted searches with distinct seeds, given before the run.
-It assumes that no draw input of the seed of a search, below its last block, is in the starting cache.
+It assumes that no draw input of the seed of a search, for any of its draws, is in the starting cache.
 This is the form of sync committees over several periods, whose seed is the seed of an epoch.
 A draw input and the seed input of a slot both hash 40 bytes: a 32-byte seed, then a number as 8 bytes.
 So the input of one search may be the seed input of another slot.

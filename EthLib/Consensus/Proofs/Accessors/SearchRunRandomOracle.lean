@@ -11,7 +11,9 @@ When each search takes the oracle's answer for its slot as its seed, a collision
 
 The seed of a slot and a draw both hash a 32-byte seed and an 8-byte number, so inputs can be equal.
 
-They model the proposer, sync committee and payload timeliness committee, from Phase 0 to Gloas.
+The searches have the shape of the proposer, of sync committees and of the timeliness committee.
+
+The proposer runs from Phase 0 to Electra, sync committees from Altair, and the committee at Gloas.
 -/
 
 @[expose] public section
@@ -349,7 +351,9 @@ theorem prEvent_querySearch_run_fails_le (preset : Preset)
 
 /-- Searches seeded by the oracle's answer for their slot add a collision term to their bounds.
 
-For `m` searches, the term is `(m * |F| + C(m, 2)) / 2^256`, `F` holding the epoch seeds. -/
+For `m` searches, the term is `(m * |F| + C(m, 2)) / 2^256`.
+
+`F` holds the epoch seeds and every seed with a draw input in the cache. -/
 theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     (cache : (ByteArray →ₒ Bytes32).QueryCache) (m : Nat) (fork : Fin m → Base.Fork)
     (indices : Fin m → Array ValidatorIndex) (balances : Fin m → Array Gwei)
