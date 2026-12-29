@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, repeated invalid payload removals before Gloas keep the head computable while the justified block stays ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
+  `Store.ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) starts from a store that the handlers build, at any preset and config.
+  Every removal of the list succeeds and leaves the justified checkpoint unchanged.
+  Afterward, `getHead` succeeds exactly when the justified block is still in the store.
+  `Store.firstInvalidBlock_exists` (new, same file) shows that the walk for the first invalid block returns.
+  `Store.getHead_exists_of_held` and `Store.getFilteredNodeTree_exists_of_held` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) compute the head and the viable nodes from facts that removals keep.
+  `Store.ForwardReachable.getFilteredNodeTree_exists`, `ForwardReachable.getVotingSource_le`, `ForwardReachable.orphans_le_finalizedStart`, `ForwardReachable.votes_held` and `ReachableAt.boostHeld` (same file) are now public.
 - In Lean on the PQ branch, repeated invalid-payload removals before Gloas keep head totality ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
   `Store.ForwardReachable.getHead_iff_of_onInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) covers mainnet stores from a sound anchor.
   Every sequence of invalid-payload removals succeeds and leaves the justified checkpoint unchanged.

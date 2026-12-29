@@ -9404,6 +9404,9 @@ Otherwise take the nearest block of the chain that builds on the hash.
 `onInvalidPayload_of_gloas_self`, `onInvalidPayload_of_gloas_unnamed`, `onInvalidPayload_of_gloas_parent` and `onInvalidPayload_of_gloas_full_parent` give the removal for a latest valid hash.
 `onInvalidPayload_eq` shows that, at every fork, an invalid payload leaves the store as it was or applies the removal of its fork.
 `Linked.onInvalidPayload` shows that the removal keeps the store linked at every fork.
+Before Gloas, `ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (`Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) shows that removals after the handlers all succeed.
+They keep the justified checkpoint, and leave a head exactly when the justified block stays.
+It does not cover a block, a tick or an attestation after a removal.
 From Gloas the second case of an optimistic node reads the dropped blocks as before.
 `isOptimisticNode_of_not_isHeadOptimistic` shows that, at every fork, the second case needs a dropped block at or above the justified block.
 An invalid payload of the justified block drops only the blocks built on that payload, so the node of that block without its payload can stay viable.
@@ -12941,6 +12944,7 @@ Over all the answers, these cases of code 500 remain on an input that a run or t
 
 - The head of the store, which the headers answer without filters, the attestation data answer and, from Gloas, the payload attestation data answer need.
   `getHead_exists` and `getHead_exists_of_gloas` give it when the viable nodes are computed and the store holds the state of the justified checkpoint.
+  Before Gloas, `ForwardReachable.getFilteredNodeTree_exists` computes the viable nodes when the store holds its justified block.
   That state can be missing on a reachable store, as described with the debug answers below.
   They also take conditions on the configuration, and a cap of `2 * 10^17` Gwei on the weights of the justified state.
   From Gloas they also take the registries of the held states within the limit, and every active equivocator registered in the justified state.
