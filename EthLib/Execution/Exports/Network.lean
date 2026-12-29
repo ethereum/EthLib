@@ -7,6 +7,7 @@ public import EthLib.Execution.Network.Bodies
 public import EthLib.Execution.Network.CellProofs
 public import EthLib.Execution.Network.PooledCells
 public import EthLib.Networking.Exports.ForkId
+import EthLib.Execution.Exports.Snap
 
 /-!
 # `Exports.Network`
@@ -167,6 +168,22 @@ def accessListsAnswerExport (version : UInt64) (request response : ByteArray)
     toResult none (Base.exactBytes 32 b fun _ =>
       UnreadArgument.mk "an access list hash is not 32 bytes")
   return Message.accessListsResponse hashes req resp
+
+/-- Read the eth request and reply and check them against the local headers. -/
+def checkAccessListsResponseOf (args : UInt64 × ByteArray × ByteArray × List ByteArray) :
+    Result Bool := do
+  let (version, request, response, headers) := args
+  let v ← readVersion version
+  let req ← toResult none (Message.decode v GET_BLOCK_ACCESS_LISTS_ID request)
+  let resp ← toResult none (Message.decode v BLOCK_ACCESS_LISTS_ID response)
+  return Message.checkAccessListsResponse (← Snap.Exports.readAccessListHeaders headers) req resp
+
+/-- Check a BlockAccessLists reply against its request and authenticated Amsterdam headers.
+
+Give one RLP header per requested hash, in request order. -/
+@[export eth_check_access_lists_response]
+def checkAccessListsResponseExport (args : PyValue) : Result PyValue :=
+  pyExport checkAccessListsResponseOf args
 
 /-- A message for a refused partial list, phrased for someone reading a Python traceback. -/
 def partialMessage : PartialReceiptsError → String

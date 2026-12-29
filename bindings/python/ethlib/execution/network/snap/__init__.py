@@ -32,8 +32,14 @@ def codes_answer(version: int, request: bytes, response: bytes) -> bool:
 
 
 def access_lists_answer(request: bytes, response: bytes, expected: Sequence[bytes]) -> bool:
-    """Whether the BlockAccessLists `response` answers the request, with these header hashes."""
+    """Check the request ID and entries against the access list hashes that the caller supplies."""
     return _native.snap_access_lists_answer(request, response, expected)
+
+
+def check_access_lists_response(request: bytes, response: bytes, headers: Sequence[bytes]) -> bool:
+    """Check a BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    # Give one RLP header per requested hash in request order, even for a reply cut short.
+    return _native.snap_check_access_lists_response(request, response, list(headers))
 
 
 def catch_up(state: bytes, response: bytes, expected: Sequence[bytes]) -> tuple[bytes, bytes, int]:
@@ -46,6 +52,16 @@ def catch_up(state: bytes, response: bytes, expected: Sequence[bytes]) -> tuple[
     # The caller checks the headers that hold the `expected` hashes, and the request ID.
     # A wrong list, or an entry before the gap that is no list, raises SnapError: nothing applies.
     return _native.snap_catch_up(state, response, list(expected))
+
+
+def catch_up_response(
+    state: bytes, request: bytes, response: bytes, headers: Sequence[bytes]
+) -> tuple[bytes, bytes, int]:
+    """Check a snap/2 reply and apply the lists before the first absent one."""
+    # Give the state before the first block and one authenticated Amsterdam header per request hash.
+    # The result is the root of the updated state, its accounts and the number of lists applied.
+    # A partial state gives its own root, which can differ from the root in the block header.
+    return _native.snap_catch_up_response(state, request, response, list(headers))
 
 
 def entries_to_fetch(
@@ -118,6 +134,8 @@ __all__ = [
     "SnapError",
     "access_lists_answer",
     "catch_up",
+    "catch_up_response",
+    "check_access_lists_response",
     "codes_answer",
     "decode_message",
     "entries_to_fetch",

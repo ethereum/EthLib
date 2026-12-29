@@ -15321,6 +15321,23 @@
    "docstring":
    "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash.\n\nThe response is BlockAccessLists data, and both messages exist from eth/71 on."},
   {"summary":
+   "Check a BlockAccessLists reply against its request and authenticated Amsterdam headers.",
+   "signature":
+   "(version: int, request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...]) -> bool",
+   "sequence_reader": "list_or_tuple",
+   "operation":
+   "EthLib.Execution.Network.Exports.checkAccessListsResponseExport",
+   "method": "eth_check_access_lists_response",
+   "errors":
+   [{"type": "EthLib.Execution.Network.EthError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "unequalLengths", "code": 3}]}],
+   "error_class": "EthWireError",
+   "docstring":
+   "Check a BlockAccessLists reply against its request and authenticated Amsterdam headers.\n\nGive one RLP header per requested hash, in request order."},
+  {"summary":
    "The checks that EIP-7975 asks of the receipts of a block that arrive in parts.",
    "signature":
    "(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> bool",
@@ -15477,6 +15494,26 @@
    "docstring":
    "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash.\n\nThe request is GetBlockAccessLists data, and the response BlockAccessLists data."},
   {"summary":
+   "Check a snap/2 BlockAccessLists reply against its request and authenticated Amsterdam headers.",
+   "signature":
+   "(request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...]) -> bool",
+   "sequence_reader": "list_or_tuple",
+   "operation":
+   "EthLib.Execution.Network.Snap.Exports.checkAccessListsResponseExport",
+   "method": "snap_check_access_lists_response",
+   "errors":
+   [{"type": "EthLib.Execution.Network.SnapError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "pathLength", "code": 5},
+      {"constructor": "compactPath", "code": 6},
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
+   "error_class": "SnapError",
+   "docstring":
+   "Check a snap/2 BlockAccessLists reply against its request and authenticated Amsterdam headers.\n\nGive one RLP header per requested hash, in request order."},
+  {"summary":
    "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.",
    "signature":
    "(state: bytes, response: bytes, expected: list[bytes] | tuple[bytes, ...]) -> tuple[bytes, bytes, int]",
@@ -15499,6 +15536,29 @@
    "error_class": "SnapError",
    "docstring":
    "Apply the block access lists of a snap/2 answer to a state, up to the first absent one.\n\nIt takes the state before the first requested block, the BlockAccessLists data, and the list hashes.\n\nA part of that state gives its own root, and any other state can give a wrong root with no error.\n\nIt returns the state root, the accounts of the state as RLP, and the number of lists applied."},
+  {"summary":
+   "Apply a snap/2 reply checked against its request and authenticated Amsterdam headers.",
+   "signature":
+   "(state: bytes, request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...]) -> tuple[bytes, bytes, int]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Snap.Exports.catchUpResponseExport",
+   "method": "snap_catch_up_response",
+   "errors":
+   [{"type": "EthLib.Execution.Network.SnapError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "pathLength", "code": 5},
+      {"constructor": "compactPath", "code": 6},
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]},
+    {"type": "EthLib.Execution.Network.CatchUpError",
+     "codes":
+     [{"constructor": "wrongAnswer", "code": 9},
+      {"constructor": "decoding", "code": 10}]}],
+   "error_class": "SnapError",
+   "docstring":
+   "Apply a snap/2 reply checked against its request and authenticated Amsterdam headers.\n\nGive the state before the first block and one RLP header per requested hash, in request order.\n\nIt returns the root of the supplied state after the update, its accounts and the number applied."},
   {"summary":
    "Give the accounts and the slots that a node on snap/2 fetches after a reorganization.",
    "signature":

@@ -26,10 +26,14 @@ eth_snap_access_lists_answer(
   lean_object* expected
 );
 
+extern lean_object* eth_snap_check_access_lists_response(lean_object* args);
+
 extern lean_object*
 eth_snap_catch_up(
   lean_object* args
 );
+
+extern lean_object* eth_snap_catch_up_response(lean_object* args);
 
 extern lean_object*
 eth_snap_entries_to_fetch(
@@ -113,11 +117,27 @@ py_snap_access_lists_answer(
 }
 
 PyObject*
+py_snap_check_access_lists_response(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_snap_check_access_lists_response, args, 3, SNAP_ERROR);
+}
+
+PyObject*
 py_snap_catch_up(
   PyObject* self,
   PyObject* args
 ) {
   return call_pyvalue_export(eth_snap_catch_up, args, 3, SNAP_ERROR);
+}
+
+PyObject*
+py_snap_catch_up_response(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_snap_catch_up_response, args, 4, SNAP_ERROR);
 }
 
 PyObject*

@@ -115,8 +115,16 @@ def receipts_match(version: int, fork: str, receipts_root: bytes, receipts: byte
 def access_lists_answer(
     version: int, request: bytes, response: bytes, expected: Sequence[bytes]
 ) -> bool:
-    """Whether the BlockAccessLists `response` answers the request, with these header hashes."""
+    """Check the request ID and entries against the access list hashes that the caller supplies."""
     return _native.eth_access_lists_answer(version, request, response, expected)
+
+
+def check_access_lists_response(
+    version: int, request: bytes, response: bytes, headers: Sequence[bytes]
+) -> bool:
+    """Check a BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    # Give one RLP header per requested hash in request order, even for a reply cut short.
+    return _native.eth_check_access_lists_response(version, request, response, list(headers))
 
 
 def check_partial_receipts(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> None:
@@ -145,6 +153,7 @@ __all__ = [
     "STATUS",
     "TRANSACTIONS",
     "EthWireError",
+    "check_access_lists_response",
     "check_body",
     "check_cells",
     "check_headers",

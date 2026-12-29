@@ -151,6 +151,46 @@ theorem catchUp_eq_ok_iff {next : State} {count : Nat} :
     exact mapM_eq_ok_iff.mpr ⟨listed.length_eq.symm, fun i inside => mapError_ok_iff.mpr
       (Codec.decode_encode ((List.forall₂_iff_get.mp listed).2 i inside _).2)⟩
 
+/-- Catch-up succeeds exactly when the reply passes and its lists apply up to the first gap. -/
+theorem catchUpResponse_eq_ok_iff
+    -- The local headers, decoded messages and result.
+    {headers : List (Header .glamsterdam)} {request response : SnapMessage}
+    {next : State} {count : Nat} :
+    -- The node accepts the reply and advances by this many blocks.
+    catchUpResponse state headers request response = .ok (next, count) ↔
+      -- The whole reply passes the check against the request and headers.
+      SnapMessage.checkAccessListsResponse headers request response = true ∧
+      -- The same headers supply the hashes for the state update.
+      catchUp state (accessListHashes headers) response.encodedItems = .ok (next, count) := by
+  simp only [catchUpResponse, bind_ok_iff, ensure_ok_iff, SnapMessage.checkAccessListsResponse,
+    Bool.and_eq_true, catchUp_eq_ok_iff]
+  simp [and_assoc]
+
+/-- The headers of the blocks applied form a prefix, so their list hashes occur in order. -/
+theorem accessListHashes_of_header_prefix
+    -- The local headers and the blocks whose lists the node applies.
+    {headers : List (Header .glamsterdam)} {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- The run uses the actual headers, including their fork, up to the first gap.
+    (aligned : blocks.map (fun b => (⟨b.1, b.2.header⟩ : (f : Fork) × Header f)) <+:
+      headers.map (fun h => ⟨.glamsterdam, h⟩))
+    -- Take a position, fork and block.
+    (i : Nat) (fork : Fork) (block : Block fork Transaction)
+    -- The run has this block at that position.
+    (found : blocks[i]? = some ⟨fork, block⟩) :
+    -- The header supplies the hash used by the catch-up at this position.
+    ∃ hFork : .glamsterdam ≤ fork,
+      (accessListHashes headers)[i]? = some (block.header.blockAccessListHash hFork) := by
+  obtain ⟨inside, atBlock⟩ := List.getElem?_eq_some_iff.mp found
+  have same := aligned.getElem (i := i) (by simpa using inside)
+  have inHeaders : i < headers.length := Nat.lt_of_lt_of_le inside (by
+    simpa using aligned.length_le)
+  rw [List.getElem_map, List.getElem_map, atBlock] at same
+  -- Equal tagged headers give the fork and the field without assuming hash injectivity.
+  have forkEq : fork = .glamsterdam := congrArg Sigma.fst same
+  subst fork
+  have headerEq : block.header = headers[i] := eq_of_heq (Sigma.mk.inj same).2
+  exact ⟨by decide, by simp [accessListHashes, List.getElem?_eq_getElem inHeaders, headerEq]⟩
+
 /-- An entry of a checked answer that is not the empty string has the hash at its position. -/
 private theorem hash_of_accessListsAnswer {i : Nat} {entry : Encoded}
     -- The answer passes the check against the hashes.

@@ -1819,6 +1819,10 @@ def eth_access_lists_answer(version: int, request: bytes, response: bytes, expec
     """Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash."""
     ...
 
+def eth_check_access_lists_response(version: int, request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...], /) -> bool:
+    """Check a BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    ...
+
 def eth_check_partial_receipts(gas_limits: bytes, block_gas_limit: int, receipts: bytes, /) -> bool:
     """The checks that EIP-7975 asks of the receipts of a block that arrive in parts."""
     ...
@@ -1847,8 +1851,16 @@ def snap_access_lists_answer(request: bytes, response: bytes, expected: Sequence
     """Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash."""
     ...
 
+def snap_check_access_lists_response(request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...], /) -> bool:
+    """Check a snap/2 BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    ...
+
 def snap_catch_up(state: bytes, response: bytes, expected: list[bytes] | tuple[bytes, ...], /) -> tuple[bytes, bytes, int]:
     """Apply the block access lists of a snap/2 answer to a state, up to the first absent one."""
+    ...
+
+def snap_catch_up_response(state: bytes, request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...], /) -> tuple[bytes, bytes, int]:
+    """Apply a snap/2 reply checked against its request and authenticated Amsterdam headers."""
     ...
 
 def snap_entries_to_fetch(old: list[bytes] | tuple[bytes, ...], new: list[bytes] | tuple[bytes, ...], /) -> tuple[list[bytes], list[tuple[bytes, bytes]]]:
