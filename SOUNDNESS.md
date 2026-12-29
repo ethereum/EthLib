@@ -10305,6 +10305,7 @@ That epoch is at least [`MIN_VALIDATOR_WITHDRAWABILITY_DELAY`](https://github.co
 So the exit is at most `8191 + 4096 - 256 = 12031` epochs after the window ends.
 The weights are effective balances on entry to the first slashing block, while the penalty reads the effective balance at payment, which a pending consolidation can raise.
 So the theorem bounds the stake of payers at entry, and gives no estimate of the amount lost.
+A window that starts before Gloas and ends in it is outside the departure bound, and a window that ends before Gloas with a suffix that reaches it is outside both pairs of theorems.
 
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
 A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.

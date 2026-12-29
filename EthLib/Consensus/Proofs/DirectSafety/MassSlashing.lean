@@ -1056,22 +1056,25 @@ theorem correlationPenalty_exitEpoch_le {checks : SignatureChecks}
 /-- A payer exits by 12,031 epochs after a window that ends in Gloas, with no new slashing after. -/
 theorem correlationPenalty_exitEpoch_le_of_gloas {checks : SignatureChecks}
     -- The states at genesis, the ends of the window and the end of the suffix.
-    {g x y z : ForkedBeaconState .mainnet}
+    {genesisState windowStart windowEnd finalState : ForkedBeaconState .mainnet}
     -- The run starts at mainnet genesis.
-    (genesis : Genesis .mainnet checks g)
+    (genesis : Genesis .mainnet checks genesisState)
     -- The prefix reaches the window.
-    (before : Run .mainnet checks g x)
-    -- The window starts at Electra or later and ends in Gloas.
-    (window : Run .mainnet checks x y) (electra : .pectra ≤ x.fork) (gloas : .glamsterdam ≤ y.fork)
+    (before : Run .mainnet checks genesisState windowStart)
+    -- The window starts at Electra or later.
+    (window : Run .mainnet checks windowStart windowEnd) (electra : .pectra ≤ windowStart.fork)
+    -- The window ends in Gloas.
+    (gloas : .glamsterdam ≤ windowEnd.fork)
     -- A run follows the window.
-    (suffix : Run .mainnet checks y z)
+    (suffix : Run .mainnet checks windowEnd finalState)
     -- No new slashed flag appears on the suffix.
-    (quiet : ∀ j, slashedFlagAt z.state j = some true → slashedFlagAt y.state j = some true)
+    (quiet : ∀ j, slashedFlagAt finalState.state j = some true →
+      slashedFlagAt windowEnd.state j = some true)
     -- The validator pays during the window or the suffix.
     {i : ℕ} (pays : PaysCorrelationPenalty (window.append suffix) i) :
     -- The exit recorded at the end of the window falls within the horizon.
-    ∃ v, y.state.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
-      v.exitEpoch.toNat ≤ (getCurrentEpoch y.state).toNat + 12031 := by
+    ∃ v, windowEnd.state.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.exitEpoch.toNat ≤ (getCurrentEpoch windowEnd.state).toNat + 12031 := by
   obtain ⟨u, w, ok, member, _, paid⟩ := pays
   refine penalty_exit_le genesis before window suffix electra (.inr gloas) quiet ?_ paid
   rcases (window.contains_append suffix _).mp member with h | h
@@ -1089,15 +1092,16 @@ theorem correlationPenalty_exitEpoch_le_of_gloas {checks : SignatureChecks}
 -/
 
 /-- Capacity in Gwei through an inclusive exit horizon at an active balance ceiling in Gwei. -/
-@[expose] def gloasDepartureBudget (x : ForkedBeaconState .mainnet) (gloas : .glamsterdam ≤ x.fork)
-    (ceiling horizon : ℕ) : ℕ :=
-  let electra : .pectra ≤ x.fork := Nat.le_trans (by decide) gloas
-  let now := (getCurrentEpoch x.state).toNat
-  let exit := (x.state.earliestExitEpoch electra).toNat
-  let consolidation := (x.state.earliestConsolidationEpoch electra).toNat
+@[expose] def gloasDepartureBudget (start : ForkedBeaconState .mainnet)
+    (gloas : .glamsterdam ≤ start.fork) (ceiling horizon : ℕ) : ℕ :=
+  let electra : .pectra ≤ start.fork := Nat.le_trans (by decide) gloas
+  let now := (getCurrentEpoch start.state).toNat
+  let exit := (start.state.earliestExitEpoch electra).toNat
+  let consolidation := (start.state.earliestConsolidationEpoch electra).toNat
   -- Each queue contributes its unspent carry only if its epoch falls within the horizon.
-  (if exit ≤ horizon then (x.state.exitBalanceToConsume electra).toNat else 0) +
-    (if consolidation ≤ horizon then (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+  (if exit ≤ horizon then (start.state.exitBalanceToConsume electra).toNat else 0) +
+    (if consolidation ≤ horizon then
+      (start.state.consolidationBalanceToConsume electra).toNat else 0) +
     -- Count each rate from the later of the current epoch and that queue's epoch.
     (horizon + 1 - max now exit) * Apriori.gloasExitChurn .mainnet .mainnet ceiling +
     (horizon + 1 - max now consolidation) *
@@ -1107,12 +1111,13 @@ section Gloas
 
 open Apriori
 
-variable {checks : SignatureChecks} {g x y z : ForkedBeaconState .mainnet}
-  {window : Run .mainnet checks x y} {i weight : ℕ}
+variable {checks : SignatureChecks}
+  {genesisState windowStart windowEnd finalState : ForkedBeaconState .mainnet}
+  {window : Run .mainnet checks windowStart windowEnd} {i weight : ℕ}
 
 /-- The first slashing gives a charge at the recorded exit, even if a parent request set it. -/
 private theorem FirstSlashingWithoutExit.charge (h : FirstSlashingWithoutExit window i weight) :
-    { index := i, epoch := (exitEpochAt y.state i).toNat, amount := weight } ∈
+    { index := i, epoch := (exitEpochAt windowEnd.state i).toNat, amount := weight } ∈
       window.departureCharges := by
   obtain ⟨a, b, step, v, member, found, clean, unset, rfl, marked⟩ := h
   obtain ⟨pre, post, rfl⟩ := window.contains_split step member
@@ -1130,11 +1135,11 @@ open Classical in
 /-- The Gloas queues bound the stake at first slashing that exits by the chosen epoch. -/
 theorem newlySlashedStake_exitBy_le_of_gloas
     -- A mainnet genesis state.
-    (genesis : Genesis .mainnet checks g)
+    (genesis : Genesis .mainnet checks genesisState)
     -- The prefix reaches the start of the window.
-    (before : Run .mainnet checks g x)
+    (before : Run .mainnet checks genesisState windowStart)
     -- The slashing window starts in Gloas.
-    (window : Run .mainnet checks x y) (gloas : .glamsterdam ≤ x.fork)
+    (window : Run .mainnet checks windowStart windowEnd) (gloas : .glamsterdam ≤ windowStart.fork)
     -- Each total active balance read at the start of a step is at most this many Gwei.
     (ceiling : ℕ) (active : ∀ {a b} (step : Step .mainnet checks a b), window.Contains step →
       ∀ total, getTotalActiveBalance a.state = .ok total → total.toNat ≤ ceiling)
@@ -1145,8 +1150,9 @@ theorem newlySlashedStake_exitBy_le_of_gloas
     -- The last exit epoch to count.
     (horizon : ℕ) :
     -- The sum counts each validator once, at its effective balance before the block.
-    ∑ i ∈ members with ∃ v, y.state.validators.data[i]? = some v ∧ v.exitEpoch.toNat ≤ horizon,
-        weight i ≤ gloasDepartureBudget x gloas ceiling horizon := by
+    ∑ i ∈ members with ∃ v, windowEnd.state.validators.data[i]? = some v ∧
+        v.exitEpoch.toNat ≤ horizon,
+        weight i ≤ gloasDepartureBudget windowStart gloas ceiling horizon := by
   let charges := window.departureCharges.filter fun c => c.epoch ≤ horizon
   -- Reachability supplies 64-bit registry positions even in Gloas.
   have indexable {a b} (step : Step .mainnet checks a b) (h : window.Contains step) :=
@@ -1155,7 +1161,7 @@ theorem newlySlashedStake_exitBy_le_of_gloas
   refine Nat.le_trans (m := (charges.map (·.amount)).sum) ?_ ?_
   · -- Distinct indices pick distinct charges, including exits assigned by parent requests.
     let charge (i : ℕ) : DepartureCharge :=
-      { index := i, epoch := (exitEpochAt y.state i).toNat, amount := weight i }
+      { index := i, epoch := (exitEpochAt windowEnd.state i).toNat, amount := weight i }
     have unique : charges.Nodup := (departureCharges_run_indices window).of_map.filter _
     rw [← List.sum_toFinset _ unique]
     refine Finset.sum_le_sum_of_injOn charge ?_ ?_ (fun _ _ => Nat.le_refl _) (fun _ _ _ =>
@@ -1204,11 +1210,11 @@ open Classical in
 /-- The two queues bound newly slashed stake that pays in a Gloas window or its quiet suffix. -/
 theorem newlySlashedStake_paying_le_of_gloas
     -- A mainnet genesis state.
-    (genesis : Genesis .mainnet checks g)
+    (genesis : Genesis .mainnet checks genesisState)
     -- The prefix reaches the start of the window.
-    (before : Run .mainnet checks g x)
+    (before : Run .mainnet checks genesisState windowStart)
     -- The slashing window starts in Gloas.
-    (window : Run .mainnet checks x y) (gloas : .glamsterdam ≤ x.fork)
+    (window : Run .mainnet checks windowStart windowEnd) (gloas : .glamsterdam ≤ windowStart.fork)
     -- Each total active balance read at the start of a window step is at most this many Gwei.
     (ceiling : ℕ) (active : ∀ {a b} (step : Step .mainnet checks a b), window.Contains step →
       ∀ total, getTotalActiveBalance a.state = .ok total → total.toNat ≤ ceiling)
@@ -1217,12 +1223,14 @@ theorem newlySlashedStake_paying_le_of_gloas
     -- Each member has this balance and no exit at entry to its first slashing block.
     (fresh : ∀ i ∈ members, FirstSlashingWithoutExit window i (weight i))
     -- A run follows the window.
-    (suffix : Run .mainnet checks y z)
+    (suffix : Run .mainnet checks windowEnd finalState)
     -- No new slashed flag appears on the suffix.
-    (quiet : ∀ j, slashedFlagAt z.state j = some true → slashedFlagAt y.state j = some true) :
+    (quiet : ∀ j, slashedFlagAt finalState.state j = some true →
+      slashedFlagAt windowEnd.state j = some true) :
     -- Count only validators whose balance changes at a slashings stage of the combined run.
     ∑ i ∈ members with PaysCorrelationPenalty (window.append suffix) i, weight i ≤
-      gloasDepartureBudget x gloas ceiling ((getCurrentEpoch y.state).toNat + 12031) := by
+      gloasDepartureBudget windowStart gloas ceiling
+        ((getCurrentEpoch windowEnd.state).toNat + 12031) := by
   refine Nat.le_trans ?_ (newlySlashedStake_exitBy_le_of_gloas genesis before window gloas
     ceiling active members weight fresh _)
   apply Finset.sum_le_sum_of_subset

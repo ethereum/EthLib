@@ -27,7 +27,7 @@ The slashed balances then rise by at most the effective balances not yet slashed
 
 They also rise by at most the largest cap for each validator that the slashings of a block name.
 
-A block that sets no new slashed flag keeps them.
+A block that sets no new slashed flag keeps the slashed balances.
 -/
 
 @[expose] public section
