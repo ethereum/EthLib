@@ -16896,8 +16896,23 @@ The reply covers no slots for an account hash that occurs only after the last re
 Writing the part keeps omitted accounts by its definition, a union of the two account maps.
 It also keeps omitted slots, even where the reply proves absence (`FlatState.slot_writePart`, `Execution/Proofs/Network/SnapFlatState.lean`).
 So a stale value there can survive the write.
-The agreement concerns the part at this pivot and says nothing about code availability.
-No theorem yet feeds this part into `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`), whose parts are indexed by address and slot key.
+
+Suppose a node starts with empty account and storage maps and writes the parts in any order at one fixed pivot.
+Each `SnapRanges.Received` (`Execution/Proofs/Network/SnapFlatRange.lean`) pairs the replies with their successful result at that root.
+Take a reference flat state with the trusted root.
+The checked intervals together must cover each account of that state and each nonzero slot of each account (`SnapRanges.Complete`, same file).
+Coverage of every hash meets this, and an account with empty storage needs no storage request.
+A reply covers only up to its last returned hash, or to the end of the trie when it reaches the end.
+Each range of slots before the last covers its whole storage.
+A continuation of one account's storage still pairs with an AccountRange reply that holds that account.
+
+Under these conditions the node reconstructs the accounts, nonzero slots and trusted root, even with overlapping or repeated replies (`SnapRanges.stateRoot_of_complete`, same file).
+The only other case is a collision that a range search returns for one of those replies.
+A slot that a reply supplies or covers belongs to an account of the reference state (`SnapRanges.account_and_storage_of_receive`, same file).
+So the node holds no slots for an absent account, even if the reference map has storage there.
+Neither such storage nor explicit zeros affect the root (`FlatState.stateRoot_congr`, `Execution/Proofs/Network/SnapFlatState.lean`).
+Neither the results on one part nor this one say anything about code availability or a change of pivot.
+This one does not supply the parts indexed by address and slot key that `RangeDownload` (`Execution/Proofs/Network/SnapDownload.lean`) takes.
 
 For step 7 of [EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm), `FlatState.stateRoot` (`Execution/Network/SnapFlatState.lean`) computes the root that the node compares with the last header.
 It recomputes each account's storage root from the nonzero words and uses the hashes as trie keys at both levels.

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a snap node can rebuild the accounts, nonzero slots and root of one trusted pivot from checked ranges, without the original addresses or slot keys ([#7578](https://github.com/ethereum/EthLib/pull/7578)).
+  `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatRange.lean`) takes a reference flat state with that root and a node that starts with empty account and storage maps.
+  The replies must cover each account and each nonzero slot of the reference state (`SnapRanges.Complete`, new, same file).
+  An account with empty storage needs no storage request.
+  Each supplied or covered slot belongs to an account of the reference state, barring a collision (`SnapRanges.account_and_storage_of_receive`, new, same file).
+  Overlapping or repeated replies give the same accounts, nonzero slots and root in any order.
+  The only exception to these guarantees is a Keccak-256 collision that a range search returns.
+  `FlatState.stateRoot_congr` and `FlatState.storageRoot_congr` (new, `Execution/Proofs/Network/SnapFlatState.lean`) show that the same accounts and the same words give the same roots.
+
 - In Lean, from Gloas, the next honest proposer extends a payload when more than half the payload committee positions keep a timely positive vote outside a caller-given loss set ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `PtcSupport.votes_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`) shows that each position with a timely honest positive vote still counts at a later event, unless a later negative vote can reach it.
   The receiver must be up to date in the voted slot, with the voted state and valid messages.
@@ -43,6 +52,7 @@ Not yet released.
   Each transaction must pass alone with the full budgets, on the state with the claimed changes before it.
   `applyTransactionsFromAccessList_of_fits` (new, same file) gives the execution, state and blob gas counts and the receipts in block order.
   Each receipt counts the gas paid by senders through that transaction, even when its call reverts.
+
 - In Lean, a continuous history of successful deposit calls bounds the validator registry along a run from a Phase 0 genesis built from those deposits ([#7574](https://github.com/ethereum/EthLib/pull/7574)).
   When the legacy deposits and decoded requests match that history, the registry has at most `2^32 - 1` entries.
   `DepositHistory.validators_size_le_depositCount` (new, `Engine/Proofs/ValidatorDeposits.lean`) bounds the last registry by the contract count.

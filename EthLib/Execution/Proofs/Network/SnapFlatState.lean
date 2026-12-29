@@ -686,6 +686,39 @@ theorem storageRoot_insert_zero (slots : Std.ExtTreeMap Hash32 U256) (key : Hash
       Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase, h]
   simp only [storageRoot, storageEntries, same]
 
+/-- Two slot maps with the same word at each key, 0 when unset, give the same storage root. -/
+theorem storageRoot_congr {slots other : Std.ExtTreeMap Hash32 U256}
+    -- Every key has the same word in both maps, 0 when it is not set.
+    (words : ∀ key, slots.getD key 0 = other.getD key 0) :
+    -- The two computations give the same root, or fail with the same error.
+    storageRoot slots = storageRoot other := by
+  -- The trie leaves a zero word out, and the two maps hold the same nonzero words.
+  have nonzero : slots.filter (fun _ v => v != 0) = other.filter (fun _ v => v != 0) := by
+    refine Std.ExtTreeMap.ext_getElem? fun key => ?_
+    have word := words key
+    simp only [Std.ExtTreeMap.getD_eq_getD_getElem?] at word
+    simp only [Std.ExtTreeMap.getElem?_filter]
+    cases h1 : slots[key]? <;> cases h2 : other[key]? <;> simp_all [Option.filter_some]
+  simp only [storageRoot, storageEntries, nonzero]
+
+/-- Two flat states with the same accounts and the same words at each give the same root.
+
+Their codes may differ, and so may their words under a hash with no account. -/
+theorem stateRoot_congr {held flat : FlatState}
+    -- The account maps agree.
+    (accounts : held.accounts = flat.accounts)
+    -- At each account, every slot hash has the same word in both, 0 when it is not set.
+    (words : ∀ hash ∈ flat.accounts, ∀ key,
+      (held.storage.getD hash ∅).getD key 0 = (flat.storage.getD hash ∅).getD key 0) :
+    -- The two computations give the same root, or fail with the same error.
+    held.stateRoot = flat.stateRoot := by
+  have entries : held.trieEntries = flat.trieEntries := by
+    rw [trieEntries, trieEntries, accounts]
+    refine mapM_congr fun entry member => ?_
+    have present := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
+    simp only [storageRoot_congr (words entry.1 present)]
+  rw [stateRoot, stateRoot, entries]
+
 /-- Reading the same entries in hash order gives the secured root. -/
 private theorem root_of_hashed_keys {n : Nat} {β : Type}
     -- The flat map lists the same entries under the hashes of their keys.
