@@ -13,8 +13,7 @@ Not yet released.
   `Store.ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings` (new, `Consensus/Proofs/ForkChoice/ProposerBoostRestore.lean`) covers forks from Gloas with no upgrade by the parent's epoch, for a boosted block whose parent is from the previous slot.
   Within one slot, any sequence of accepted attestations and attester slashings never removes a validator from the stake credited to the parent.
   A weak-parent veto lifts exactly when the stake of the parent's supporters and of the equivocators in its slot committees reaches the threshold.
-  Within one slot, any sequence of accepted attestations and attester slashings keeps the stake that counts for the parent.
-  A weak-parent veto lifts exactly when combined supporter and equivocator stake reaches the threshold.
+
 - In Lean on the PQ branch, from Paris, transactions give the same output on two states before the block when the body agrees on what their EIP-7928 block access list names ([#7621](https://github.com/ethereum/EthLib/pull/7621)).
   `applyTransactions_iff_of_agreesOnList` (new, `Execution/Proofs/Blocks/AccessListReplay.lean`) covers ordinary and EIP-8141 frame transactions.
   The block states of the body on the two states must agree on each named account and each named storage key.
