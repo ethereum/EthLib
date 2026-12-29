@@ -38,7 +38,7 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor block hashes to `anchorRoot`.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
-    -- A known block guarantees that the anchor block survived.
+    -- The store still holds the anchor block at its root.
     (kept : store.blocks[anchorRoot]? = some anchorBlock) :
     -- Every known block other than the anchor, at a slot up to `n`, has a walk to the anchor.
     ∀ (n : Nat) (root : Root) (block : BeaconBlock preset fork),

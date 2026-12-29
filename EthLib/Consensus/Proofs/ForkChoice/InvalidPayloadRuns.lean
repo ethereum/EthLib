@@ -655,7 +655,9 @@ theorem ReachableWithInvalidPayloads.linked
 
 /-! ## The chain that survives removals -/
 
-/-- Each surviving block above the anchor keeps an earlier parent, verified if full. -/
+/-- Each surviving block other than the anchor keeps an earlier parent.
+
+From Gloas the parent's payload is verified if the block builds on it. -/
 theorem ReachableWithInvalidPayloads.parent_of_ne_anchor
     -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)

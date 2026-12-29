@@ -236,7 +236,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_committed {node
   obtain ⟨held, heldFound, -⟩ := read payload ((chainPayloads_sublist _ _).subset mem)
   exact ⟨held, heldFound, (reaches heldFound).mpr ⟨_, mem, rfl⟩⟩
 
-/-- From Gloas the payloads of full ancestors below a node stay verified after removals.
+/-- From Gloas the payloads of full ancestors below a node are verified, even after removals.
 
 The starting node can be full even when the store has yet to verify its payload. -/
 theorem
