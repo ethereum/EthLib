@@ -16,8 +16,7 @@ Not yet released.
   Otherwise counting starts at the first deposit with an accepted signature.
   That choice reads the registry after the block.
   The theorem assumes the builder debt invariant, a positive builder exit delay, at least two slots in an epoch, and registries of at most `2^40` entries at the end of the block.
-  The theorem assumes the builder debt invariant, positive builder deposits and registries of at most `2^40` entries at the end of the block.
-  Every matching deposit counts when the key holds a common registry index at both ends, and otherwise counting starts at the first deposit with an accepted signature.
+
 - In Lean, EthLib shows what the payload timeliness committee window gives a slot after the epoch shift, and which slots it refuses ([#7606](https://github.com/ethereum/EthLib/pull/7606)).
   `getPtc_eq_computePtc_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that a slot of the new last epoch reads `computePtc` on the state before the shift.
   `getPtc_eq_error_of_lt_previousEpoch` (new, same file) shows that a slot earlier than the previous epoch fails with `ptcSlotOutOfRange`.
