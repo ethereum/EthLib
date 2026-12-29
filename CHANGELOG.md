@@ -17,6 +17,7 @@ Not yet released.
   `MoveTrace.record` (new, same file) saves the caller's moves and appends the child's moves only on success.
   `processMessageWith_loggedMoves` and `processCreateMessageWith_loggedMoves` (new, same file) prove the correspondence for calls and creations with fresh logs.
   `valueMove` and `filterMap_loggedMove_pushTransferLog` (new, `Execution/Proofs/Evm/Call/TransferLog.lean`) give the move that a transfer log records.
+
 - In Lean, a builder can prove that the signed Gloas envelope of a payload served by `engine_getPayloadV6` passes verification on the chain that built it ([#7580](https://github.com/ethereum/EthLib/pull/7580)).
   `verifyExecutionPayloadEnvelope_of_getPayload` (new, `Engine/Proofs/GloasEnvelope.lean`) derives the slot checks and engine acceptance from the prepared build, for any list of transactions, the empty one included.
   The response must fit the consensus preset, its requests must decode and the selected parent must pass the terminal check.
