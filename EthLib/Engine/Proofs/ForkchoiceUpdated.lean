@@ -707,7 +707,9 @@ theorem forkchoiceUpdated_of_zeroOrOnChainOf {p : KnownPayload}
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hAbove, hZero, hSafe, hFinalized, pure,
     Except.pure]
 
-/-- After the transition, a zero safe or finalized hash is an invalid forkchoice state. -/
+/-- After the transition, a zero safe or finalized hash is an invalid forkchoice state.
+
+That answer is EthLib's choice: no step of the source names one. -/
 theorem forkchoiceUpdated_zero_after_transition {p : KnownPayload}
     -- The tree holds the head as `p`.
     (hp : tree[state.headBlockHash]? = some p)

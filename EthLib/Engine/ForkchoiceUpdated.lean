@@ -263,9 +263,11 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
     --
     -- They may be so unless the transition block is finalized.
     --
-    -- No step names an error for that case, and EthLib gives the `-38002` of step 9.
+    -- No step names an answer for a zero hash once that block is finalized.
     --
-    -- Step 9 gives `-38002` to a state that is invalid or inconsistent.
+    -- EthLib's choice: such a state is invalid, and step 9 gives `-38002` to an invalid state.
+    --
+    -- The check runs before step 5, which would let a zero hash pass.
     else if zeroAfterTransition tree finalized state then
       throw (.invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash)
     -- Step 5: the safe and the finalized block belong to the chain of the `VALID` head.
