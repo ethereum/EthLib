@@ -725,6 +725,30 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
     (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x)) step h
   exact hR (by simp)
 
+/-- The receipt at each index of a body that runs has the type of the transaction at it. -/
+theorem applyTransactions_getElem?_receipts {env : Evm.BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    -- The transactions run from the body `body` and give `output`.
+    (h : applyTransactions env body transactions = .ok output)
+    -- An index of a transaction.
+    {i : Nat} (hi : i < transactions.length) :
+    -- The output has a receipt at that index, typed by the transaction at it.
+    ∃ receipt, output.receipts[i]? = some (transactions[i].type, receipt) := by
+  obtain ⟨-, steps⟩ := applyTransactions_steps (fun a b => a.receipts <+: b.receipts)
+    (fun _ => List.prefix_refl _) (fun hab hbc => hab.trans hbc)
+    (fun hstep => by
+      obtain ⟨_, _, hr⟩ := applyTransaction_receipts hstep
+      rw [hr]
+      exact List.prefix_append _ _) h
+  obtain ⟨before, next, hBefore, hNext, ⟨rest, hrest⟩⟩ := steps i hi
+  have hbl : before.receipts.length = i := by
+    rw [applyTransactions_receipts_length hBefore, List.length_take]
+    omega
+  obtain ⟨outcome, logs, hr⟩ := applyTransaction_receipts hNext
+  refine ⟨makeReceipt outcome next.cumulativeGasUsed logs, ?_⟩
+  rw [← hrest, hr, List.append_assoc, List.getElem?_append_right (by omega), hbl]
+  simp
+
 /-! ## The body -/
 
 /-- A step that runs on a block state succeeds on it, and its writes give the block state after. -/
@@ -974,6 +998,14 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
   · rintro ⟨hashes, hHashes, hOutput, hRoots⟩
     simp only [runBody_unfold, BodyOverrides.blockHashes_default, hHashes, hOutput, hRoots, bind,
       Except.bind, pure, Except.pure]
+
+/-- A body whose output passes the checks of its header has the transactions root of that header. -/
+theorem transactionsRoot_of_runBody {chain : BlockChain} {block : Block fork Transaction}
+    {result : BodyResult fork} (body : runBody chain block = .ok result)
+    (checks : firstFailure (outputChecks block.header result.output result.roots) = .ok ()) :
+    transactionsRoot block.transactions = .ok block.header.transactionsRoot := by
+  obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
+  rw [outputRoots_transactions roots, outputChecks_transactions checks]
 
 /-- A body whose output passes the checks of its header has the receipts root of that header. -/
 theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transaction}

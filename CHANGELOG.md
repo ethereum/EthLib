@@ -10,8 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, passing trie proofs at one index tie a transaction hash to its position and decoded receipt ([#7553](https://github.com/ethereum/EthLib/pull/7553)).
-  `receiptProof_of_transactionHash` (new, `Execution/Proofs/Blocks/ReceiptProof.lean`) proves this for any block passing `stateTransitionWith` with no observer.
+  `receiptProof_of_transactionHash` (new, `Execution/Proofs/Blocks/ReceiptProof.lean`) proves this for any body that runs and passes the checks of its header.
   Either the index holds that transaction and the receipt proof decodes to its receipt, or a search returns a Keccak-256 collision.
+  It rests on `verifyProof_indexedRoot` (new, `Execution/Proofs/Blocks/Roots.lean`): a passing proof of the key `RLP(i)` against the root of a list gives item `i`, or a collision.
+  `applyTransactions_getElem?_receipts` and `transactionsRoot_of_runBody` (new, `Execution/Proofs/Blocks/Transition.lean`) give the typed receipt at each index and the transactions root of a checked body.
   No existing statement changes.
 
 - In Lean, when `onAttesterSlashing` changes the LMD-GHOST head, lost supporter stake and proposer-boost changes account for the positive swing at the pivot ([#7555](https://github.com/ethereum/EthLib/pull/7555)).
