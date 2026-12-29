@@ -8170,9 +8170,21 @@ The obligations of later calls are not read, so a caller may end the run at the 
 Besides the shared run premises listed above, five premises of this endpoint lack an unconditional proof on some fork it covers.
 The genesis-room corollary discharges `room` under the conditions below.
 No theorem derives `CallObligations`.
-From Gloas no theorem derives `supply`.
+From Gloas no theorem derives `supply` unconditionally.
 From Gloas the registry has no limit in its type, so the endpoint takes `room` as an assumption on the anchor.
 No rule caps the stake of a state, so `supply` stays an assumption on the run, as `CheckpointStakeCeiling` does; it also reads known equivocators that are not active, which that ceiling does not count.
+`Execution.checkpointHeadWeightCeiling_of_slotHistory` and `Execution.checkpointStakeCeiling_of_slotHistory` (`Consensus/Proofs/ForkChoice/FastConfirmation/SlotHistoryCeilings.lean`) reduce both to bounds on the blocks, at any consensus fork.
+They bound the effective balances of the whole registry, so they also cover the known equivocators.
+They take `ChainHolds` at the anchor, `ChainConditions` and `BlockStep.Covers` for a chain budget at most the cap.
+On mainnet, from an anchor epoch at most `2^40`, `chainConditions_mainnet` gives a budget of `2^57` Gwei over 6500 epochs, within the cap of `2 * 10^17` Gwei.
+`blockStep_covers_mainnet` gives `BlockStep.Covers` there.
+They also take no upgrade through the horizon, and a horizon within the epochs of the chain from the anchor.
+They take `SlotHistoryBounded`, an assumption on the run that no theorem derives.
+It charges each slot after the anchor, with charges that fit the allowance of the step in total.
+Each block that a store holds, on every branch, must fit the block limits and spend at most the charge of its slot.
+So two branches that carry the same deposits at two slots pay for them twice.
+From each held state to the current slot, it also takes `SignersAtEnds`, as the chain theorems do.
+With no upgrade through the horizon, no slot enters PQ, so the theorems derive `SlotBacklogsBounded` themselves.
 `weights` is a configuration fact, which `Config.headWeightsFit_mainnet` and `Config.headWeightsFit_minimal` prove.
 Before Altair the walk assumes `JustifiedPinned`.
 From Altair it assumes the pin, or `PinGuarded` and `PinPresetFacts`, and derives the pin from the second alternative.
@@ -12950,7 +12962,7 @@ These others are out of reach, or depend on what the node holds rather than on t
 - An overflow of the block rewards, which needs amounts that add up to `2^64` Gwei, about `1.8 * 10^10` ether.
 - A state at the slot of a block that lacks a balance for the proposer.
   For an imported block it remains only when the anchor state lacks one balance for each validator, as described with the block rewards below.
-- Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances, though.
+- Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances unconditionally, though.
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
 
