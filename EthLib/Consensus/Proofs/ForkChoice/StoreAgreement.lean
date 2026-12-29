@@ -180,23 +180,23 @@ def Store.TreeCollisionAt (first second : Store preset fork) (root : Root) : Pro
     findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
     x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y
 
--- The SSZ laws of blocks and states need these preset lengths to be positive.
-variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-  [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
-  [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
-  [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
-  [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
-  [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
-  [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
-  [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-
 open Serialization.Ssz in
 /-- Two stores from any anchors hold one block and one state for a root that both have a state for.
 
 The other outcome is a SHA-256 collision at that root.
 
 Each store keeps a block at its hash tree root, and its state at the block's state root. -/
-theorem Store.Reachable.blockStates_eq_or_collision {firstConfig secondConfig : Config}
+theorem Store.Reachable.blockStates_eq_or_collision
+    -- The SSZ laws of blocks and states need these preset lengths to be positive.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    {firstConfig secondConfig : Config}
     {firstAnchor secondAnchor : BeaconState preset fork}
     {firstAnchorBlock secondAnchorBlock : BeaconBlock preset fork}
     {first second : Store preset fork}

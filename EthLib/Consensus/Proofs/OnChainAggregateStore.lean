@@ -230,7 +230,7 @@ theorem Store.Reachable.onChainAggregate_checks_or_collision_of_gossip
       (∃ (gossipConfig : Config) (gossipAnchor : BeaconState preset fork)
         (gossipAnchorBlock : BeaconBlock preset fork),
         Store.Reachable gossipConfig gossipAnchor gossipAnchorBlock (gossipStore signed)) ∧
-      -- and that gossip accepts the aggregate there, under the config of the including store.
+      -- and that gossip accepts it there under the including store's config, as one network does.
       ∃ (seen : Seen) (statuses : PayloadStatuses) (currentTimeMs : UInt64),
         validateAggregateAndProof config .bls seen (gossipStore signed) statuses signed
           currentTimeMs = .ok .accept)
