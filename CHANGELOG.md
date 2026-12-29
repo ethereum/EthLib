@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a builder can prove that the signed Gloas envelope of a payload served by `engine_getPayloadV6` passes verification on the chain that built it ([#7580](https://github.com/ethereum/EthLib/pull/7580)).
+  `verifyExecutionPayloadEnvelope_of_getPayload` (new, `Engine/Proofs/GloasEnvelope.lean`) derives the slot checks and engine acceptance from the prepared build, for any list of transactions, the empty one included.
+  The response must fit the consensus preset, its requests must decode and the selected parent must pass the terminal check.
+  The execution chain must end at the selected head, and the block must carry the matching bid, pass processing and commit to the resulting state root.
+  The envelope signer must sign it.
+  `newPayloadRequestJson_of_consensusPayload` (new, same file) shows that the envelope writes the `engine_newPayloadV5` parameters of the response.
+  `Withdrawals.sized_of_ge` (new, `Consensus/Proofs/Containers/Execution.lean`) shows that from Gloas a withdrawal list fits the length word of its root.
 - In Lean, a snap node can rebuild the accounts, nonzero slots and root of one trusted pivot from checked ranges, without the original addresses or slot keys ([#7578](https://github.com/ethereum/EthLib/pull/7578)).
   `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatRange.lean`) takes a reference flat state with that root and a node that starts with empty account and storage maps.
   The replies must cover each account and each nonzero slot of the reference state (`SnapRanges.Complete`, new, same file).
@@ -58,11 +65,6 @@ Not yet released.
   `DepositHistory.validators_size_le_depositCount` (new, `Engine/Proofs/ValidatorDeposits.lean`) bounds the last registry by the contract count.
   `DepositContract.depositCount_of_foldlM_deposit` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) counts one deposit per successful call, at most `2^32 - 1`.
   `DepositHistory.validators_size_le_of_contains` (new) bounds the registry by `2^32 - 1` after any step, which gives the `2^40` premise of the Gloas withdrawal floor.
-
-- In Lean, a builder can prove that the signed Gloas envelope of a payload served by `engine_getPayloadV6` passes verification on the chain that built it.
-  `verifyExecutionPayloadEnvelope_of_getPayload` (new, `Engine/Proofs/GloasEnvelope.lean`) derives the slot checks and engine acceptance from the prepared build, including a fallback build with no transactions.
-  The response must fit the consensus preset, its requests must decode and the selected parent must pass the terminal check.
-  The result needs a processed matching bid, agreement on the parent, the committed state root and a signature by the envelope signer.
 
 - In Lean, the exit churn bounds the slashed stake that can pay the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
   `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.

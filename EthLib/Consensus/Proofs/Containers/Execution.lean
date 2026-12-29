@@ -240,6 +240,14 @@ theorem Withdrawals.sized_of_lt {preset : Preset} {fork : Fork} (before : fork <
   simp only [desc, Desc.countsBounded, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide), by decide⟩
 
+/-- From Gloas, the withdrawals are sized, since the preset still bounds their count. -/
+theorem Withdrawals.sized_of_ge {preset : Preset} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    (withdrawals : Withdrawals preset fork) : Sized withdrawals := by
+  apply sized_of_countsBounded
+  rw [desc_forkList_of_switch gloas]
+  simp only [desc, Desc.countsBounded, Option.any, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide), by decide⟩
+
 /-- Before Gloas, the preset bounds every count in a payload. -/
 theorem ExecutionPayload.countsBounded_of_lt {preset : Preset} {fork : Fork}
     (before : fork < .glamsterdam) :

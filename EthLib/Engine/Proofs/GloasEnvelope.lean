@@ -9,13 +9,16 @@ import EthLib.Consensus.Proofs.Containers.Execution
 /-!
 # Proofs: the signed envelope of a served Gloas build
 
-The [V6 response][get] supplies the payload, requests and commitments of the [bid][bid].
+The [bid][bid] takes its payload fields, commitments and requests root from the [V6 response][get].
 
 The envelope sends the same [V5 parameters][new] back to the chain that built the payload.
+
+The conversion needs a preset with the 256-byte logs Bloom filter of the [V4 payload][payload].
 
 [get]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getpayloadv6
 [bid]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#executionpayloadbid
 [new]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
+[payload]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#executionpayloadv4
 -/
 
 @[expose] public section
@@ -33,8 +36,6 @@ namespace GetPayloadResponse
 /-- The fields of a V6 response fit the SSZ types of the preset. -/
 structure GloasBounds (r : GetPayloadResponse) (preset : Preset)
     (gloas : .glamsterdam ≤ r.stored.fork) : Prop where
-  /-- The logs Bloom filter has the 256 bytes of the Engine API. -/
-  bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256
   /-- The extra data fits. -/
   extra : r.payload.extraData.size ≤ preset.MAX_EXTRA_DATA_BYTES.toNat
   /-- The transactions fit in their list. -/
@@ -51,12 +52,14 @@ def consensusCommitments (r : GetPayloadResponse) {gloas : .glamsterdam ≤ r.st
   { data := r.stored.bundle.commitments.toArray
     bound := withinBound_forkLimit_same (by simpa using fits.commitments) }
 
-/-- The V4 payload in the response, with the access list and slot that the Engine keeps apart. -/
+/-- The consensus V4 payload of the response, with the access list and slot of the build. -/
 def consensusPayload (r : GetPayloadResponse) {gloas : .glamsterdam ≤ r.stored.fork}
+    -- The preset has the 256-byte logs Bloom filter of the V4 payload.
+    (bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256)
     (fits : r.GloasBounds preset gloas) : Consensus.ExecutionPayload preset r.stored.fork :=
   let p := r.payload
   { parentHash := p.parentHash, feeRecipient := p.feeRecipient, stateRoot := p.stateRoot
-    receiptsRoot := p.receiptsRoot, logsBloom := p.logsBloom.cast fits.bloom.symm
+    receiptsRoot := p.receiptsRoot, logsBloom := p.logsBloom.cast bloom.symm
     prevRandao := p.prevRandao, blockNumber := p.blockNumber, gasLimit := p.gasLimit
     gasUsed := p.gasUsed, timestamp := p.timestamp
     extraData := { data := p.extraData.data, bound := fits.extra }
@@ -76,21 +79,23 @@ def consensusPayload (r : GetPayloadResponse) {gloas : .glamsterdam ≤ r.stored
     slotNumber := r.stored.built.block.header.slotNumber }
 
 /-- Reading the withdrawals back on the execution layer preserves every entry. -/
-private theorem withdrawals_consensusPayload (fits : r.GloasBounds preset gloas)
-    (capella : .shapella ≤ r.stored.fork) :
-    ((r.consensusPayload fits).withdrawals capella).data.toList.map executionWithdrawal =
+private theorem withdrawals_consensusPayload {bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256}
+    (fits : r.GloasBounds preset gloas) (capella : .shapella ≤ r.stored.fork) :
+    ((r.consensusPayload bloom fits).withdrawals capella).data.toList.map executionWithdrawal =
       r.payload.withdrawals capella := by
   simp [consensusPayload, Function.comp_def, executionWithdrawal]
 
 /-- The request of an envelope writes the V5 parameters of the response. -/
 theorem newPayloadRequestJson_of_consensusPayload
-    -- The response fits the preset.
+    -- Assumed: the preset has the 256-byte logs Bloom filter of the V4 payload.
+    (bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256)
+    -- Assumed: the response fits the preset.
     (fits : r.GloasBounds preset gloas)
     -- The envelope to check.
     {envelope : ExecutionPayloadEnvelope preset r.stored.fork}
     -- The envelope carries the payload of the response.
-    (payload : envelope.payload = r.consensusPayload fits)
-    -- The consensus layer reads the requests of the response.
+    (payload : envelope.payload = r.consensusPayload bloom fits)
+    -- Assumed: the consensus layer decodes the requests of the response.
     (decoded : getExecutionRequests r.stored.built.requests = .ok envelope.executionRequests)
     -- The envelope names the parent beacon block of the build.
     (parent : envelope.parentBeaconBlockRoot =
@@ -104,10 +109,10 @@ theorem newPayloadRequestJson_of_consensusPayload
   have electra : .pectra ≤ r.stored.fork := Nat.le_trans (by decide) gloas
   -- Each nonempty request list writes its original type byte and data.
   have listed := getExecutionRequests_eq_ok_iff.mp decoded
-  have txs : beaconTransactions (r.consensusPayload fits) = r.payload.transactions := by
+  have txs : beaconTransactions (r.consensusPayload bloom fits) = r.payload.transactions := by
     simp [beaconTransactions, consensusPayload, Function.comp_def]
   simp [newPayloadRequestJson, newPayloadVersion, ExecutionPayloadEnvelope.newPayloadRequest,
-    NewPayloadRequest.requestsList, payload, parent, anyPayloadOf, fits.bloom, txs,
+    NewPayloadRequest.requestsList, payload, parent, anyPayloadOf, bloom, txs,
     withdrawals_consensusPayload, sinceValue, gloas, deneb, capella, electra, listed,
     Json.AnyPayload.atFork, Json.sinceOfOption, Node.proposalParams, consensusCommitments,
     bind, Except.bind, pure, Except.pure, Except.toOption, Option.bind_some,
@@ -118,20 +123,12 @@ theorem newPayloadRequestJson_of_consensusPayload
 
 end GetPayloadResponse
 
-/-- A Gloas withdrawal list keeps its 64-bit preset limit, so its count fits the SSZ root. -/
-private theorem withdrawals_sized {fork : Fork} (gloas : .glamsterdam ≤ fork)
-    (ws : Withdrawals preset fork) : SszType.Sized ws := by
-  apply SszType.sized_of_countsBounded
-  rw [desc_forkList_of_switch gloas]
-  simp only [SszType.desc, Desc.countsBounded, Option.any, Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨Nat.lt_of_lt_of_le (UInt64.toNat_lt _) (by decide), by decide⟩
-
 variable {chain : BlockChain} {setup : TrustedSetup} {builds : PayloadStore} {pid : PayloadId}
   {attributes : PayloadAttributes r.stored.fork} {choices : BuildChoices}
   {transactions : List Execution.Transactions.Transaction}
   {transition : TransitionConfiguration} {totalDifficulty : Nat}
 
-/-- A V6 response from an actual build carries its inputs and passes V5 on the same chain. -/
+/-- A V6 response from a build carries its inputs, and the chain of the build validates it. -/
 private theorem valid_of_served_build
     -- The build succeeds with the choices and transactions that produced the stored block.
     (built : buildPayload chain attributes choices transactions = .ok r.stored.built)
@@ -183,25 +180,27 @@ theorem verifyExecutionPayloadEnvelope_of_getPayload
     -- The proposer prepares the update and its attributes.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
-    -- The chain ends at the execution head selected by the proposer.
+    -- Assumed: the chain ends at the execution head selected by the proposer.
     (selected : ∀ parent, chain.recent.getLast? = some parent →
       parent.header.hash = .ok update.headBlockHash)
-    -- That parent passes the terminal check.
+    -- Assumed: that parent passes the terminal check.
     (terminal : ∀ parent, chain.recent.getLast? = some parent →
       passesTerminalCheck transition totalDifficulty parent = true)
-    -- The actual build uses the prepared attributes, also for the fallback with no transactions.
+    -- The build uses the prepared attributes, with any transactions, none included.
     (built : buildPayload chain attributes choices transactions = .ok r.stored.built)
     -- The engine serves the build at version 6.
     (served : getPayload chain.config setup builds 6 pid = .ok r)
-    -- The response fits the preset.
+    -- Assumed: the preset has the 256-byte logs Bloom filter of the V4 payload.
+    (bloom : preset.BYTES_PER_LOGS_BLOOM.toNat = 256)
+    -- Assumed: the response fits the preset.
     (fits : r.GloasBounds preset gloas)
-    -- The consensus layer decodes the served request lists.
+    -- Assumed: the consensus layer decodes the served request lists.
     (decoded : getExecutionRequests r.stored.built.requests = .ok requests)
     -- The block carries the bid made from the response.
-    (bid : getExecutionPayloadBid state (r.consensusPayload fits) requests
+    (bid : getExecutionPayloadBid state (r.consensusPayload bloom fits) requests
       (r.consensusCommitments fits) slot recipient builderIndex value =
         .ok (block.body.signedExecutionPayloadBid gloas).message)
-    -- The latest bid distinguishes a full parent from an empty one.
+    -- Assumed: the hashes of the latest bid differ.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
     -- On a full parent the block carries the requests of the stored parent envelope.
@@ -213,24 +212,15 @@ theorem verifyExecutionPayloadEnvelope_of_getPayload
     -- It commits to the state after processing.
     (committed : SszType.hashTreeRoot post = .ok block.stateRoot)
     -- The envelope reveals the same payload and requests.
-    (revealed : getExecutionPayloadEnvelope block gloas (r.consensusPayload fits) requests =
+    (revealed : getExecutionPayloadEnvelope block gloas (r.consensusPayload bloom fits) requests =
       .ok envelope)
-    -- The signer owns the key of the builder or self-building proposer.
+    -- Assumed: the signer owns the key of the builder or self-building proposer.
     (owned : envelopeSignerKey post gloas envelope.builderIndex = .ok (Signatures.skToPk key))
     -- The signer signs the envelope on the state after the block.
     (signedBy : getExecutionPayloadEnvelopeSignature config post envelope key = .ok signature) :
-    -- The envelope fits the slot of the state after the block.
-    EnvelopePayloadForSlot config post gloas envelope ∧
-      -- Its request with the recorded commitments writes the V5 parameters of the response.
-      (∀ bound, newPayloadRequestJson (envelope.newPayloadRequest
-        (post.latestExecutionPayloadBid gloas).blobKzgCommitments.data bound) =
-          some (Node.proposalParams r 5)) ∧
-      -- The chain that built the payload accepts that request.
-      (∀ bound, (executionEngine chain).verifyAndNotifyNewPayload (envelope.newPayloadRequest
-        (post.latestExecutionPayloadBid gloas).blobKzgCommitments.data bound) = .ok true) ∧
-      -- The signature, bid, slot and execution checks all pass.
-      verifyExecutionPayloadEnvelope config .bls (executionEngine chain) post gloas
-        { message := envelope, signature } = .ok () := by
+    -- The signature, bid, slot and execution checks all pass on the chain of the build.
+    verifyExecutionPayloadEnvelope config .bls (executionEngine chain) post gloas
+      { message := envelope, signature } = .ok () := by
   obtain ⟨parent, time, paid, answer, valid, status⟩ := valid_of_served_build built served terminal
   obtain ⟨-, -, -, root, slotNumber, -, -, -, last, recent, hashed, -⟩ :=
     buildPayload_fields built
@@ -244,13 +234,13 @@ theorem verifyExecutionPayloadEnvelope_of_getPayload
     prepared distinct onHead parentRequests processed (by rw [payload]; exact time)
     (by rw [payload]; exact congrFun slotNumber gloas)
     (by rw [payload, GetPayloadResponse.withdrawals_consensusPayload, paid])
-    (withdrawals_sized gloas _)
+    (Withdrawals.sized_of_ge gloas _)
   -- The parent and header steps link the beacon parent to the root in the same build.
   obtain ⟨_, _, _, _, parented, headed, -⟩ :=
     payloadExpectedWithdrawals_processBlock gloas processed
   have beaconRoot := parentRoot_of_prepareExecutionPayloadGloas prepared distinct onHead
     parentRequests parented headed (Nat.le_trans (by decide) gloas)
-  have params := GetPayloadResponse.newPayloadRequestJson_of_consensusPayload fits payload
+  have params := GetPayloadResponse.newPayloadRequestJson_of_consensusPayload bloom fits payload
     (by rw [requestLists]; exact decoded) (by rw [beacon, beaconRoot, root])
   -- Processing records the commitments of the bid in the state used by verification.
   rw [← commitments, ← latestExecutionPayloadBid_processBlock gloas processed] at params
@@ -261,7 +251,7 @@ theorem verifyExecutionPayloadEnvelope_of_getPayload
     intro bound
     apply (newPayloadOnChain_valid_iff_accepts (Nat.le_trans (by decide) gloas) terminal).mp
     exact ⟨_, answer, params bound, by simpa [newPayloadVersion, gloas] using valid, status⟩
-  exact ⟨fit, params, accepted, verifyExecutionPayloadEnvelope_of_payloadForSlot gloas bid processed
-    committed revealed fit accepted owned signedBy⟩
+  exact verifyExecutionPayloadEnvelope_of_payloadForSlot gloas bid processed committed revealed fit
+    accepted owned signedBy
 
 end EthLib.Engine
