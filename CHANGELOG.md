@@ -15,7 +15,7 @@ Not yet released.
   The finalized header stays unchanged, or the finality branch search of an update finds a SHA-256 collision.
   Otherwise it has the root of a block held by the full node, on its head chain and its finalized chain.
   The slot, state root and execution payload header of that block then agree with it.
-  If not, two distinct headers have one root, or the execution branch search finds a SHA-256 collision.
+  If not, a search over the hash inputs of two headers with one root, or over the execution branch, finds a SHA-256 collision.
   Forced updates are outside the theorem.
   Each update attests to a block on the head chain that finalized after the anchor epoch.
   The finalized header either stays unchanged or matches a block held and finalized by the full node.

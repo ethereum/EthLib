@@ -10304,7 +10304,7 @@ It takes any run of `processLightClientUpdate` whose updates attest to the slot 
 Either the light client finalized header stays at its initial value, or the finality branch of an update names a SHA-256 collision.
 Otherwise the root of the finalized header is the root of a block that the full node holds, on its head chain and on its finalized chain.
 The finalized header then has the slot, the state root and the execution payload header of that block.
-If not, two distinct beacon headers or two distinct execution payload headers have one root, or the execution branch names a SHA-256 collision.
+If not, a search names a SHA-256 collision: over the hash inputs of two beacon headers or two execution payload headers with one root, or over the execution branch.
 The range is forced: before Capella the light client header has no execution header, and from Gloas the block body has no execution payload.
 A forced update can make an attested header the finalized header, so it is outside the theorem.
 The assumption on the attested blocks stands in for an honest sync committee; the theorem does not derive it.

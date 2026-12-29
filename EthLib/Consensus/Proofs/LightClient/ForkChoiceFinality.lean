@@ -115,50 +115,59 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork)
     -- The light client header passes header validation.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The block has the root `root`.
+    -- The beacon part of the header has the root `root`.
+    (headerRooted : SszType.hashTreeRoot header.beacon = .ok root)
+    -- The block has the root `root` too.
     (blockRooted : SszType.hashTreeRoot block = .ok root) :
     -- Either the slot, the state root and the execution payload header match `block`,
     (header.beacon.slot = block.slot ∧ header.beacon.stateRoot = block.stateRoot ∧
       (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
         .ok (header.execution era)) ∨
-      -- or the beacon header differs from the header of the block, which has the root `root`,
-      (∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
-        header.beacon ≠
-          { slot := block.slot, proposerIndex := block.proposerIndex,
-            parentRoot := block.parentRoot, stateRoot := block.stateRoot,
-            bodyRoot := bodyRoot } ∧
-        SszType.hashTreeRoot (α := BeaconBlockHeader)
+      -- or a search over the hash inputs of two beacon headers with one root finds a collision,
+      (∃ bodyRoot leftTree rightTree, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
+        -- the beacon part of the light client header has the commitment tree `leftTree`,
+        valueTree (SszType.desc BeaconBlockHeader) (SszType.toValue header.beacon) = .ok leftTree ∧
+        -- the header of the block has the commitment tree `rightTree`,
+        valueTree (SszType.desc BeaconBlockHeader) (SszType.toValue (α := BeaconBlockHeader)
             { slot := block.slot, proposerIndex := block.proposerIndex,
               parentRoot := block.parentRoot, stateRoot := block.stateRoot,
-              bodyRoot := bodyRoot } = .ok root) ∨
-      -- or two distinct execution payload headers share one root,
-      (∃ made, (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
-          .ok made ∧ header.execution era ≠ made ∧
-        SszType.hashTreeRoot (header.execution era) = SszType.hashTreeRoot made) ∨
+              bodyRoot := bodyRoot }) = .ok rightTree ∧
+        ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y) ∨
       -- or the execution branch search finds a SHA-256 collision,
-      ∃ (x y : ByteArray) (leaf payloadRoot : Bytes32) (honest : List Bytes32),
-        MessageCollision x y ∧
-        -- starting from the root of the execution header of `header`
-        SszType.hashTreeRoot (header.execution era) = .ok leaf ∧
-        -- and from the root of the payload of the block.
-        SszType.hashTreeRoot (block.body.executionPayload
-          ⟨Nat.le_trans (by decide) era.1, era.2⟩) = .ok payloadRoot ∧
+      (∃ made leaf payloadRoot honest x y,
+        (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header = .ok made ∧
+        -- starting from the execution root of the light client header
+        getLcExecutionRoot config header = .ok leaf ∧
+        -- and from the root of the payload header of the block.
+        SszType.hashTreeRoot made = .ok payloadRoot ∧
         computeMerkleProof block.body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
-          (((header.executionBranch era.1).toList.drop
-            ((header.executionBranch era.1).toList.length -
-              Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
-          ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
-            fun node => ⟨node.toArray⟩) = some (x, y) := by
+            (((header.executionBranch era.1).toList.drop
+              ((header.executionBranch era.1).toList.length -
+                Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
+            ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
+              fun node => ⟨node.toArray⟩) = some (x, y) ∧
+        MessageCollision x y) ∨
+      -- or a search over the hash inputs of two payload headers with one root finds a collision.
+      ∃ made leftTree rightTree,
+        (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header = .ok made ∧
+        valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
+          (SszType.toValue (header.execution era)) = .ok leftTree ∧
+        valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
+          (SszType.toValue made) = .ok rightTree ∧
+        ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
   obtain ⟨bodyRoot, bodyOk⟩ := SszType.hashTreeRoot_total
     (BeaconBlockBody.sized_of_lt era.2 block.body)
   obtain ⟨made, madeOk⟩ := ExecutionPayload.header_total
     (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩)
     (fun late => absurd late (Nat.not_le_of_lt era.2))
     (fun late => absurd late (Nat.not_le_of_lt era.2))
-  by_cases same : header.beacon =
-      { slot := block.slot, proposerIndex := block.proposerIndex,
-        parentRoot := block.parentRoot, stateRoot := block.stateRoot, bodyRoot := bodyRoot }
+  rcases SszType.hashTreeRoot_binding (BeaconBlockHeader.commitmentSized _)
+      (BeaconBlockHeader.commitmentSized _) headerRooted
+      ((BeaconBlock.hashTreeRoot_header bodyOk).trans blockRooted) with
+    same | ⟨leftTree, rightTree, leftOk, rightOk, x, y, found, inLeft, inRight, collision⟩
   · have startedBoth :
         (.dencun ≤ fork → config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) ∧
           (.shapella ≤ fork →
@@ -169,23 +178,17 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
         simp only [order, Fork.ctorIdx, UInt64.le_iff_toNat_le, Nat.not_le] at * <;> omega
     obtain ⟨fromDeneb, fromCapella⟩ := startedBoth
     have slots : header.beacon.slot = block.slot := by rw [same]
-    have started := slots ▸ fromCapella era.1
-    obtain ⟨leaf, payloadRoot, executionRoot, payloadRooted, bound⟩ :=
-      isValidLightClientHeader_executionPayload era.1 era.2 valid started era.1 era.2 block.body
-        (by rw [same]; exact bodyOk)
-    obtain ⟨root, ownRoot, sameRoot⟩ := getLcExecutionRoot_execution era.1 era.2 started
-      (fun later => slots ▸ fromDeneb later)
-    rw [sameRoot] at executionRoot
-    obtain rfl := Except.ok.inj executionRoot
-    rcases bound with equal | ⟨honest, x, y, built, search, first, second, differ, digest⟩
-    · by_cases payload : header.execution era = made
-      · exact .inl ⟨slots, by rw [same], by rw [payload]; exact madeOk⟩
-      · refine .inr (.inr (.inl ⟨made, madeOk, payload, ?_⟩))
-        rw [ExecutionPayload.hashTreeRoot_header era.2 madeOk, payloadRooted, ownRoot, equal]
-    · exact .inr (.inr (.inr ⟨x, y, _, _, honest, ⟨first, second, differ, digest⟩, ownRoot,
-        payloadRooted, built, search⟩))
-  · exact .inr (.inl ⟨bodyRoot, bodyOk, same,
-      (BeaconBlock.hashTreeRoot_header bodyOk).trans blockRooted⟩)
+    rcases isValidLightClientHeader_execution_eq era.1 era.2 valid (slots ▸ fromCapella era.1)
+        (fun later => slots ▸ fromDeneb later) block.body (by rw [same]; exact bodyOk) madeOk
+      with equal | ⟨leaf, payloadRoot, honest, a, b, own, payloadRooted, built, search, sizeA,
+        sizeB, differ, digest⟩ | ⟨leftTree, rightTree, leftOk, rightOk, x, y, found, rest⟩
+    · exact .inl ⟨slots, by rw [same], by rw [← equal] at madeOk; exact madeOk⟩
+    · exact .inr (.inr (.inl ⟨made, leaf, payloadRoot, honest, a, b, madeOk, own, payloadRooted,
+        built, search, sizeA, sizeB, differ, digest⟩))
+    · exact .inr (.inr (.inr ⟨made, leftTree, rightTree, madeOk, leftOk, rightOk, x, y, found,
+        rest⟩))
+  · exact .inr (.inl ⟨bodyRoot, leftTree, rightTree, bodyOk, leftOk, rightOk, x, y, found,
+      inLeft, inRight, collision⟩)
 
 /-- A light client finalized header stays put, matches a finalized full node block, or collides. -/
 theorem processLightClientUpdate_finalizedHeader_on_node
@@ -267,36 +270,42 @@ theorem processLightClientUpdate_finalizedHeader_on_node
           last.finalizedHeader.beacon.stateRoot = block.stateRoot ∧
           (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
             .ok (last.finalizedHeader.execution era)) ∨
-        -- or the beacon part of the finalized header differs from the block header, with one root,
-        (∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
-          last.finalizedHeader.beacon ≠
-            { slot := block.slot, proposerIndex := block.proposerIndex,
-              parentRoot := block.parentRoot, stateRoot := block.stateRoot,
-              bodyRoot := bodyRoot } ∧
-          SszType.hashTreeRoot (α := BeaconBlockHeader)
+        -- or a search over the hash inputs of two beacon headers with one root finds a collision,
+        (∃ bodyRoot leftTree rightTree, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
+          -- the beacon part of the light client header has the commitment tree `leftTree`,
+          valueTree (SszType.desc BeaconBlockHeader)
+            (SszType.toValue last.finalizedHeader.beacon) = .ok leftTree ∧
+          -- the header of the block has the commitment tree `rightTree`,
+          valueTree (SszType.desc BeaconBlockHeader) (SszType.toValue (α := BeaconBlockHeader)
               { slot := block.slot, proposerIndex := block.proposerIndex,
                 parentRoot := block.parentRoot, stateRoot := block.stateRoot,
-                bodyRoot := bodyRoot } = .ok root) ∨
-        -- or two distinct execution payload headers share one root,
-        (∃ made, (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
-            .ok made ∧
-          last.finalizedHeader.execution era ≠ made ∧
-          SszType.hashTreeRoot (last.finalizedHeader.execution era) = SszType.hashTreeRoot made) ∨
+                bodyRoot := bodyRoot }) = .ok rightTree ∧
+          ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
+            x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y) ∨
         -- or the execution branch search finds a SHA-256 collision,
-        ∃ (x y : ByteArray) (leaf payloadRoot : Bytes32) (honest : List Bytes32),
-          MessageCollision x y ∧
-          -- starting from the root of the execution header of the finalized header
-          SszType.hashTreeRoot (last.finalizedHeader.execution era) = .ok leaf ∧
-          -- and from the root of the payload of the block.
-          SszType.hashTreeRoot (block.body.executionPayload
-            ⟨Nat.le_trans (by decide) era.1, era.2⟩) = .ok payloadRoot ∧
+        (∃ made leaf payloadRoot honest x y,
+          (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header = .ok made ∧
+          -- starting from the execution root of the light client header
+          getLcExecutionRoot config last.finalizedHeader = .ok leaf ∧
+          -- and from the root of the payload header of the block.
+          SszType.hashTreeRoot made = .ok payloadRoot ∧
           computeMerkleProof block.body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
           findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
-            (((last.finalizedHeader.executionBranch era.1).toList.drop
-              ((last.finalizedHeader.executionBranch era.1).toList.length -
-                Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
-            ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
-              fun node => ⟨node.toArray⟩) = some (x, y)) := by
+              (((last.finalizedHeader.executionBranch era.1).toList.drop
+                ((last.finalizedHeader.executionBranch era.1).toList.length -
+                  Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
+              ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
+                fun node => ⟨node.toArray⟩) = some (x, y) ∧
+          MessageCollision x y) ∨
+        -- or a search over the hash inputs of two payload headers with one root finds a collision.
+        ∃ made leftTree rightTree,
+          (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header = .ok made ∧
+          valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
+            (SszType.toValue (last.finalizedHeader.execution era)) = .ok leftTree ∧
+          valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
+            (SszType.toValue made) = .ok rightTree ∧
+          ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
+            x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y) := by
   induction rounds generalizing first with
   | nil =>
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ran
@@ -340,7 +349,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
           rw [← shown] at valid hashed
           rw [equal] at hashed
           exact .inr ⟨_, _, kept, keptOk, hashed, onHead, low, onFinal,
-            header_of_block era schedule (dated _ _ keptOk) valid (reachable.root keptOk)⟩
+            header_of_block era schedule (dated _ _ keptOk) valid hashed (reachable.root keptOk)⟩
         · exact .inl ⟨round, List.mem_cons_self, x, y, state, leaf, honest,
             ⟨sizeX, sizeY, differ, digest⟩, hashed, rooted, built, search⟩
     · exact .inr (.inl ⟨other, List.mem_cons_of_mem _ member, broken⟩)
