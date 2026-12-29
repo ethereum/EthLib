@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two chains that finalize pass through the same finalized beacon state, or exhibit accountable-safety or SHA-256 collision evidence ([#7631](https://github.com/ethereum/EthLib/pull/7631)).
+  `accountable_safety_finalized_state` (new, `Consensus/Proofs/DirectSafety/FinalizedState.lean`) extends `accountable_safety` from header-list conflict to full beacon state equality at the first slot of the earlier finalized epoch.
+
 - In Lean, a key-only forger wins the unforgeability game of P-256 ECDSA on raw 32-byte digests with probability close to 1 ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
   So with `H` the identity, the bound of the game for one query to `Π` and none for signatures is near 1 or more.
   `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) asks `Π` once (`digestForger_perm_bound`) and asks for no signature (`digestForger_sign_bound`).

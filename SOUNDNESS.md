@@ -11143,6 +11143,11 @@ The drift of a tail is the largest over its states up to one epoch past the late
 At a state, it charges twice the unslashed stake at `x` that the state no longer supports, outside the keys slashed by then.
 It charges once the recent stake of the state that the unslashed keys at `x` did not hold.
 It charges twice the recent stake that is not active at the current epoch of the state.
+
+`accountable_safety_finalized_state` (`Consensus/Proofs/DirectSafety/FinalizedState.lean`) extends accountable safety from header-list conflict to full beacon state equality.
+Take two runs from genesis sharing a prefix.
+Either both pass through one beacon state at the first slot of the earlier finalized epoch, or `AccountableOrHashEvidence` or a state-root SHA-256 collision holds.
+All later blocks on both tails lie strictly after that slot.
 It is observed, and the bound by sources below bounds it from what the run did.
 The theorems need at least one slot per epoch, a buffer of roots of four epochs and more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
 Each run also needs an active stake above one and a half increments at epoch calls after epoch 1 through one epoch past the target horizon (`EnoughStake run high`).
