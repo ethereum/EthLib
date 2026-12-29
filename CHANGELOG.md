@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `Filter.selects_imp_any_iff_finite` (new, `Execution/Proofs/Rpc/Filter.lean`) characterizes when a list of RPC log filters covers another by a finite grid built with a fresh sentinel address and topic ([#7602](https://github.com/ethereum/EthLib/pull/7602)).
-  `ChainView.matchingLogs_of_any_selects` (new, same file) shows that when the list covers the filter and each filter succeeds on the blocks, one receipt scan over blocks matched by any filter of the list serves the covered filter.
+- In Lean, `Filter.selects_imp_any_iff_finite` (new, `Execution/Proofs/Rpc/Filter.lean`) characterizes when a list of RPC log filters covers another by a finite grid of logs ([#7602](https://github.com/ethereum/EthLib/pull/7602)).
+  The grid is built with a sentinel address and a sentinel topic that no filter of the list names.
+  `ChainView.matchingLogs_of_any_selects` (new, same file) assumes that the list covers the filter and that each filter of the list reads its matching logs on the blocks without error.
+  Then one receipt scan over the blocks with a log that some filter of the list selects gives the covered filter's logs.
   No existing public statement changes.
 
 - In Lean, BLOBHASH returns zero exactly for an index at or past the end of the blob hashes ([#7601](https://github.com/ethereum/EthLib/pull/7601)).

@@ -28,9 +28,9 @@ Then the block has no log that the filter selects.
 
 One filter can replace a nonempty list of filters exactly when their logs are closed under splicing.
 
-A list of filters covers another exactly when it covers a finite grid of test logs.
+A list of filters covers another exactly when it covers a finite grid built with fresh sentinels.
 
-Then one receipt scan over the blocks of the list serves the covered filter.
+If each of their scans succeeds, one scan of the blocks that any of them selects serves the other.
 -/
 
 public section
@@ -945,7 +945,7 @@ theorem Filter.exists_selects_eq_any_iff
 
 /-! ## Finite cover test and shared receipt scan -/
 
-/-- The finite test values of one address or topic slot: its listed entries, or a sentinel. -/
+/-- The test values of a slot: its listed entries, or the sentinel if it lists none. -/
 private def slotChoices {α : Type} (sentinel : α) (slot : Option (List α)) : List α :=
   if slot.getD [] = [] then [sentinel] else slot.getD []
 
@@ -998,7 +998,7 @@ private theorem takesTopics_of_mem_topicRows (sentinel : Hash32)
     obtain ⟨y, hy, us, hus, rfl⟩ := mem
     exact (takesTopics_cons ..).mpr ⟨slotTakes_of_mem_slotChoices sentinel q hy, ih hus⟩
 
-/-- A topic list taken by the filter projects to a generated row whose acceptance transfers back. -/
+/-- A topic list that positions take has a row standing for it in positions without the sentinel. -/
 private theorem exists_topicRow_of_takesTopics (sentinel : Hash32)
     (positions : List (Option (List Hash32))) (ts : List Hash32)
     (taken : takesTopics positions ts) :
@@ -1034,17 +1034,7 @@ private theorem exists_topicRow_of_takesTopics (sentinel : Hash32)
           exact (takesTopics_cons ..).mpr ⟨slotTransport c (fresh c (by simp)) hc,
             transport cs (fun w hw => fresh w (by simp [hw])) hcs⟩
 
-/-- A list of filters covers another exactly when it covers a finite grid built with sentinels.
-
-No filter of the list names either sentinel.
-
-The grid takes each listed address, or the sentinel address when the address slot takes any.
-
-At each topic position, it takes each listed topic, or the sentinel topic when it takes any.
-
-So its size is the product of the list lengths, a slot that takes any counting one.
-
-Selection does not read the blocks of any filter, so they play no part. -/
+/-- A list of filters covers another exactly when it covers a finite grid built with sentinels. -/
 theorem Filter.selects_imp_any_iff_finite (f : Filter) (gs : List Filter)
     -- A sentinel address and a sentinel topic.
     (sentinelAddr : Address) (sentinelTopic : Hash32)
@@ -1053,15 +1043,19 @@ theorem Filter.selects_imp_any_iff_finite (f : Filter) (gs : List Filter)
     -- No topic slot of any filter in `gs` names the sentinel topic.
     (freshTopic : ∀ g ∈ gs, ∀ q ∈ g.topics, sentinelTopic ∉ q.getD []) :
     -- Every log that `f` selects is selected by some filter of `gs`.
+    --
+    -- Selection reads no block of any filter.
     (∀ l : Log, f.selects l = true → ∃ g ∈ gs, g.selects l = true) ↔
-      -- Every `(x, ts)` in the finite address-and-topic grid of `f` is selected by some `g ∈ gs`.
+      -- Each listed address of `f`, or the sentinel address when its address slot takes any.
       --
-      -- The two lists spell out the private choices of one slot and the rows of topics.
+      -- So the grid has the product of the choice counts of the slots, an empty slot counting one.
       ∀ x ∈ (if f.address.getD [] = [] then [sentinelAddr] else f.address.getD []),
+        -- Each row with, at each position, a listed topic, or the sentinel topic when it takes any.
         ∀ ts ∈ f.topics.foldr
           (fun q ts => (if q.getD [] = [] then [sentinelTopic] else q.getD []).flatMap
             fun y => ts.map (y :: ·))
           [[]],
+          -- The log with that address, those topics and empty data is selected by some `g ∈ gs`.
           ∃ g ∈ gs, g.selects { address := x, topics := ts, data := .empty } = true := by
   constructor
   · intro cover x hx ts hts
@@ -1086,7 +1080,7 @@ theorem ChainView.matchingLogs_of_any_selects {v : ChainView} {f : Filter} {gs :
     (cover : ∀ l : Log, f.selects l = true → ∃ g ∈ gs, g.selects l = true)
     -- Each filter of `gs` succeeds when reading its matching logs on `blocks`.
     (ok : ∀ g ∈ gs, ∃ logs, v.matchingLogs g blocks = .ok logs) :
-    -- One receipt scan over blocks selected by any `g ∈ gs` succeeds and filters to `f`'s answer.
+    -- One receipt scan over the blocks with a log some `g ∈ gs` selects gives `f`'s answer.
     ∃ rows,
       (blocks.filter fun r => gs.any (·.selectsIn r)).mapM (·.receiptInfos v.config) = .ok rows ∧
       v.matchingLogs f blocks = .ok ((rows.flatten.flatMap (·.logs)).filter (f.selects ·.log)) := by
