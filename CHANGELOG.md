@@ -14,9 +14,7 @@ Not yet released.
   `prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` (new, same file) add `(m * |F| + C(m, 2)) / 2^256` to the sum of the bounds of `m` searches whose seed hashes the epoch seed and the slot.
   `F` holds every epoch seed and every seed with a draw input in the starting cache.
   `cache_apply_eq_of_mem_support_run_randomOracle` (new, `Cryptography/Proofs/RandomOracleTable.lean`): a run of a lazy random oracle keeps the cache entry of every input that it never queries.
-- In Lean, multi-search balance-weighted and proposer searches over one shared random oracle obey union and slot-seed collision bounds ([#7630](https://github.com/ethereum/EthLib/pull/7630)).
-  `prEvent_querySearch_run_fails_le` and `prEvent_queryProposerSearch_run_fails_le` (new, `Consensus/Proofs/Accessors/SearchRunRandomOracle.lean`) sum the single-search bounds over distinct fresh seeds.
-  `querySearch_cache_preserved_outside`, `querySearch_caches_drawInput`, and `getSeed_input_ne_drawInput_bytes` (new, same file) give the exact cache footprint and 44-byte seed domain separation.
+
 - In Lean, from Capella to Fulu, a light client finalized header agrees with the finalized chain and execution payload header of a full node ([#7629](https://github.com/ethereum/EthLib/pull/7629)).
   `processLightClientUpdate_finalizedHeader_on_node` (new, `Consensus/Proofs/LightClient/ForkChoiceFinality.lean`) takes a reachable fork choice store with a viable head and a run of `processLightClientUpdate`.
   It assumes that each update attests to the slot and state root of a block on the head chain, whose state finalized an epoch after the anchor epoch.
