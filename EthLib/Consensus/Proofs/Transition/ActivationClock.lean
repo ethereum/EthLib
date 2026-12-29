@@ -12,13 +12,13 @@ import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 From Electra the registry updates activate all eligible validators, as [EIP-7251] specifies.
 
-The upgrade to Electra puts every validator not yet activated back in the queue.
+The upgrade to Electra clears the eligibility epoch of every validator not yet activated.
 
 So along a run from genesis, from Electra on, finality alone sets when a validator activates.
 
 The results hold at every later fork, which keeps these rules.
 
-Two bounds on the preset, which both presets of EthLib meet, keep activation below the far future.
+The preset needs at least two slots per epoch and a seed lookahead below `2^62`.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
@@ -34,7 +34,7 @@ open EthLib EthLib.Base EthLib.Base.Uint64 EthLib.Consensus EpochStage
 variable {preset : Preset} {config : Config} {checks : SignatureChecks} {fork : Fork}
   {s t : BeaconState preset fork} {a b c : Array Validator}
 
-/-- From Electra, a validator can join the activation queue. -/
+/-- A validator with no eligibility epoch and the minimum activation balance can join the queue. -/
 private abbrev CanJoinQueue (preset : Preset) (v : Validator) :=
   v.activationEligibilityEpoch = FAR_FUTURE_EPOCH ∧
     preset.MIN_ACTIVATION_BALANCE ≤ v.effectiveBalance
@@ -215,7 +215,7 @@ private theorem fieldsKept_processBlock {engine : ExecutionEngine preset fork}
     (fun h => by obtain ⟨_, _, r⟩ := processEth1Data_eq h; exact r ▸ fieldsKept_of_validators))
     (fun h => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq h; exact fieldsKept_of_validators) ok
 
-/-- A stage of an epoch other than the registry updates does neither. -/
+/-- An epoch stage other than the registry updates keeps both activation fields of a validator. -/
 private theorem fieldsKept_epochStage {k : EpochStage} (a : k ≠ .registry)
     (ok : action config checks k s = .ok t) :
     StateFieldsKept s t := by
@@ -237,7 +237,7 @@ private theorem fieldsKept_epochStage {k : EpochStage} (a : k ≠ .registry)
     exact fieldsKept_setValidatorAt f w
   all_goals exact fieldsKept_of_validators (e.validators_eq ⟨nofun, nofun, nofun⟩)
 
-/-- The stages after justification keep the finalized checkpoint. -/
+/-- Epoch stages other than justification keep the finalized checkpoint. -/
 private theorem finalized_epochTrace {l : List EpochStage} (o : ∀ k ∈ l, k ≠ .justification)
     (tc : EpochTrace (action config checks) l s t) :
     t.finalizedCheckpoint = s.finalizedCheckpoint :=
@@ -440,6 +440,7 @@ private theorem finalized_le_epoch (inv : Invariant x.state) : (finalizedOf x).t
     UInt64.le_trans inv.settled (getPreviousEpoch_le _)
 
 section
+-- Both presets of EthLib meet these bounds, which keep the activation epoch below the far future.
 variable (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
   (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
   (gen : Genesis config checks z)
@@ -655,7 +656,7 @@ end
 end ActivationClock
 
 open ActivationClock in
-/-- From Electra, activation is finite exactly when eligibility is finalized. -/
+/-- From Electra, a validator has an activation epoch exactly when its eligibility is finalized. -/
 theorem Run.activationEpoch_ne_farFuture_iff
     {preset : Preset} {config : Config} {checks : SignatureChecks}
     {genesis now : ForkedBeaconState preset}
@@ -663,7 +664,7 @@ theorem Run.activationEpoch_ne_farFuture_iff
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
     (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
-    -- The run starts from genesis.
+    -- The state `genesis` is a genesis state built from deposits.
     (gen : Genesis config checks genesis)
     -- The run reaches `now` from genesis.
     (run : Run config checks genesis now)
@@ -671,7 +672,7 @@ theorem Run.activationEpoch_ne_farFuture_iff
     (electra : .pectra ≤ now.fork)
     -- The validator stands at `place` in the current registry.
     {place : ℕ} {w : Validator} (found : now.state.validators.data[place]? = some w) :
-    -- Its activation epoch is finite exactly when its eligibility epoch is finalized.
+    -- Its activation epoch is set exactly when its eligibility epoch is finalized.
     w.activationEpoch ≠ FAR_FUTURE_EPOCH ↔
       w.activationEligibilityEpoch ≤ now.state.finalizedCheckpoint.epoch :=
   ⟨run.eligibility_le_finalized gen place w found, fun finalized unassigned =>
@@ -687,7 +688,7 @@ theorem Run.activationEpoch_of_finalizing_slot
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
     (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
-    -- The run starts from genesis.
+    -- The state `genesis` is a genesis state built from deposits.
     (gen : Genesis config checks genesis)
     -- The run reaches `before` from genesis.
     (toBefore : Run config checks genesis before)
@@ -712,7 +713,7 @@ theorem Run.activationEpoch_of_finalizing_slot
     beforeUnfinalized afterFinalized
 
 open ActivationClock in
-/-- An unfinalized Electra validator activates only at a slot that finalizes its eligibility. -/
+/-- From Electra, a validator gets its activation epoch at the slot finalizing its eligibility. -/
 theorem Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture
     {preset : Preset} {config : Config} {checks : SignatureChecks}
     {genesis start now : ForkedBeaconState preset}
@@ -720,7 +721,7 @@ theorem Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
     (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
-    -- The run starts from genesis.
+    -- The state `genesis` is a genesis state built from deposits.
     (gen : Genesis config checks genesis)
     -- The run reaches `start` from genesis.
     (prefixRun : Run config checks genesis start)
@@ -732,7 +733,7 @@ theorem Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture
     {place : ℕ} {w : Validator} (found : now.state.validators.data[place]? = some w)
     -- Its eligibility was not yet finalized at the start of the tail.
     (unfinalized : start.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch)
-    -- Its activation epoch is finite at the end of the tail.
+    -- Its activation epoch is set at the end of the tail.
     (assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
     -- Some slot step of the tail goes from `before` to `after`.
     ∃ (before after : ForkedBeaconState preset) (_ : Run config checks start before)
@@ -761,7 +762,7 @@ theorem Run.activationEpoch_le_of_eligibility_le
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
     (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
-    -- The run starts from genesis.
+    -- The state `genesis` is a genesis state built from deposits.
     (gen : Genesis config checks genesis)
     -- The run reaches `start` from genesis.
     (prefixRun : Run config checks genesis start)
@@ -808,7 +809,7 @@ theorem Run.activationEligibilityEpoch_of_eligibility_farFuture
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
     (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
-    -- The run starts from genesis.
+    -- The state `genesis` is a genesis state built from deposits.
     (gen : Genesis config checks genesis)
     -- The run reaches `start` from genesis.
     (prefixRun : Run config checks genesis start)

@@ -10,12 +10,16 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Electra on, finality alone sets when a validator activates ([#7616](https://github.com/ethereum/EthLib/pull/7616)).
-  `Run.activationEpoch_ne_farFuture_iff` (new, `Consensus/Proofs/Transition/ActivationClock.lean`) proves that along a run from genesis, a validator has an activation epoch other than `FAR_FUTURE_EPOCH` exactly when its eligibility epoch is finalized.
-  It is the converse of `Run.eligibility_le_finalized`, and it assumes at least two slots per epoch and a seed lookahead below `2^62`.
+  `Run.activationEpoch_ne_farFuture_iff` (new, `Consensus/Proofs/Transition/ActivationClock.lean`) covers a run from genesis to a state at Electra or later.
+  There, a validator has an activation epoch other than `FAR_FUTURE_EPOCH` exactly when its eligibility epoch is finalized.
+  Its forward direction is `Run.eligibility_le_finalized`.
+  The new reverse direction needs at least two slots per epoch and a seed lookahead below `2^62`, as do all the theorems below.
   `Run.activationEpoch_of_finalizing_slot` (new, same file) shows that the slot that finalizes the eligibility epoch starts an epoch, and that the activation epoch is `MAX_SEED_LOOKAHEAD` past it.
-  `Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture` (new, same file) shows that such a slot exists for each activated validator.
-  It assumes that the eligibility epoch was not yet finalized at the start of the tail of the run.
-  `Run.activationEpoch_le_of_eligibility_le` and `Run.activationEligibilityEpoch_of_eligibility_farFuture` (new, same file) give the activation order of these validators, and next-epoch eligibility for a funded validator outside the queue.
+  `Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture` (new, same file) splits the run at a state at Electra or later where the eligibility epoch is not yet finalized.
+  For each validator with an activation epoch, it finds that slot after the split.
+  `Run.activationEpoch_le_of_eligibility_le` (new, same file) shows that two such validators get activation epochs in the order of their eligibility epochs.
+  `Run.activationEligibilityEpoch_of_eligibility_farFuture` (new, same file) covers a validator with no eligibility epoch and at least `MIN_ACTIVATION_BALANCE` at the split.
+  Once the run reaches a later epoch, its eligibility epoch is the epoch after the split.
 
 - In Lean, an honest server accepts the final flight of an honest client in the libp2p QUIC TLS handshake, and completes ([#7615](https://github.com/ethereum/EthLib/pull/7615)).
   `clientFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them.
