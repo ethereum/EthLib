@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `RewardCursor`, `RewardCursor.step`, `BlockRecord.rewardsForward`, and `BlockRecord.rewardsForward_eq_rewards` (new, `Execution/Proofs/Rpc/Fees.lean`) prove that one forward pass over a block's sorted tips computes its fee-history reward row when the percentiles strictly increase ([#7603](https://github.com/ethereum/EthLib/pull/7603)).
+  No existing public statement changes.
+
 - In Lean, some RPC log filter selects exactly the logs that some filter of a nonempty list selects, exactly when a selected log stays selected after its topics past any cut become those of another selected log ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
   `Filter.exists_selects_eq_any_iff` (new, `Execution/Proofs/Rpc/Filter.lean`) states it; selection does not read the blocks, so they play no part.
 

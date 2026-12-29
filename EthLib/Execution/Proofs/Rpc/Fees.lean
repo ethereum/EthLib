@@ -1106,4 +1106,143 @@ theorem feeHistoryFork_lt_submissionFork_iff (r : BlockRecord) (config : ChainCo
 
 end BlockRecord
 
+
+/-- State of a single forward pass that computes a fee-history reward row across sorted tips. -/
+structure RewardCursor where
+  /-- Percentiles still awaiting a reward value. -/
+  percentiles : List Percentile
+  /-- Remaining sorted `(tip, gas)` pairs of the block. -/
+  tips : List (Nat × Nat)
+  /-- Cumulative gas counted before the head of `tips`. -/
+  usedGas : Nat
+  /-- Collected rewards in reverse order. -/
+  collected : List Nat
+
+/-- One step of the forward reward pass: either advance to the next tip or record one percentile. -/
+def RewardCursor.step (total : Nat) (cursor : RewardCursor) : RewardCursor :=
+  match cursor.percentiles with
+  | [] => cursor
+  | p :: rest =>
+    match cursor.tips with
+    | [] =>
+      { percentiles := rest, tips := [], usedGas := cursor.usedGas,
+        collected := 0 :: cursor.collected }
+    | [(tip, gas)] =>
+      { percentiles := rest, tips := [(tip, gas)], usedGas := cursor.usedGas,
+        collected := tip :: cursor.collected }
+    | (tip, gas) :: next :: more =>
+      if p.gasThreshold total ≤ cursor.usedGas + gas then
+        { percentiles := rest, tips := (tip, gas) :: next :: more, usedGas := cursor.usedGas,
+          collected := tip :: cursor.collected }
+      else
+        { percentiles := p :: rest, tips := next :: more, usedGas := cursor.usedGas + gas,
+          collected := cursor.collected }
+
+/-- Compute a block's fee-history reward row in one forward pass over its sorted tips. -/
+def BlockRecord.rewardsForward (r : BlockRecord) (ps : List Percentile) : List Nat :=
+  let sorted := r.sortedTips
+  let total := (sorted.map Prod.snd).sum
+  let start : RewardCursor :=
+    { percentiles := ps, tips := sorted, usedGas := 0, collected := [] }
+  (Nat.repeat (RewardCursor.step total) (ps.length + sorted.length) start).collected.reverse
+
+/-- If the first percentile misses a tip, later increasing percentiles miss it too. -/
+private theorem map_tipAt_skip (p : Percentile) (ps : List Percentile) (total used tip gas : Nat)
+    (next : Nat × Nat) (more : List (Nat × Nat))
+    (inc : isChain Percentile.lt (p :: ps) = true)
+    (miss : ¬ p.gasThreshold total ≤ used + gas) :
+    (p :: ps).map (fun q => tipAt q total used ((tip, gas) :: next :: more)) =
+      (p :: ps).map (fun q => tipAt q total (used + gas) (next :: more)) := by
+  induction ps generalizing p with
+  | nil => simp [tipAt, tipAt.go, miss]
+  | cons q rest ih =>
+    have hc := isChain_eq_true.mp inc
+    cases hc with
+    | cons_cons hpq hrest =>
+      have qmiss : ¬ q.gasThreshold total ≤ used + gas :=
+        fun h => miss (Nat.le_trans (Percentile.gasThreshold_mono hpq total) h)
+      rw [List.map_cons, ih q (isChain_eq_true.mpr hrest) qmiss]
+      simp [tipAt, tipAt.go, miss]
+
+/-- Repeating a step starts by applying the step once, then repeating on the result. -/
+private theorem repeat_succ_left {α : Type} (f : α → α) (n : Nat) (x : α) :
+    Nat.repeat f (n + 1) x = Nat.repeat f n (f x) := by
+  induction n with
+  | zero => rfl
+  | succ k ih => change f (Nat.repeat f (k + 1) x) = f (Nat.repeat f k (f x)); rw [ih]
+
+/-- Enough steps of the forward cursor match `tipAt` on every remaining percentile. -/
+private theorem repeat_step_collected (total steps : Nat) (cursor : RewardCursor)
+    (enough : cursor.percentiles.length + cursor.tips.length ≤ steps)
+    (inc : isChain Percentile.lt cursor.percentiles = true) :
+    (Nat.repeat (RewardCursor.step total) steps cursor).collected.reverse =
+      cursor.collected.reverse ++
+        cursor.percentiles.map (fun q => tipAt q total cursor.usedGas cursor.tips) := by
+  induction steps generalizing cursor with
+  | zero =>
+    have hp : cursor.percentiles = [] := List.length_eq_zero_iff.mp (by omega)
+    simp [Nat.repeat, hp]
+  | succ k ih =>
+    cases hps : cursor.percentiles with
+    | nil =>
+      have idle : ∀ n, Nat.repeat (RewardCursor.step total) n cursor = cursor := by
+        intro n
+        induction n with
+        | zero => rfl
+        | succ m ihm =>
+          simp only [Nat.repeat, ihm]
+          simp [RewardCursor.step, hps]
+      simp [idle]
+    | cons p rest =>
+      have incRest : isChain Percentile.lt rest = true := by
+        rw [hps] at inc
+        have hc := isChain_eq_true.mp inc
+        cases hc with
+        | singleton => exact isChain_eq_true.mpr .nil
+        | cons_cons _ hrest => exact isChain_eq_true.mpr hrest
+      rw [repeat_succ_left]
+      cases htips : cursor.tips with
+      | nil =>
+        have hstep : RewardCursor.step total cursor =
+            { percentiles := rest, tips := [], usedGas := cursor.usedGas,
+              collected := 0 :: cursor.collected } := by
+          simp [RewardCursor.step, hps, htips]
+        rw [hstep, ih _ (by simp [hps, htips] at enough ⊢; omega) incRest]
+        simp [tipAt, tipAt.go]
+      | cons head tail =>
+        obtain ⟨tip, gas⟩ := head
+        cases tail with
+        | nil =>
+          have hstep : RewardCursor.step total cursor =
+              { percentiles := rest, tips := [(tip, gas)], usedGas := cursor.usedGas,
+                collected := tip :: cursor.collected } := by
+            simp [RewardCursor.step, hps, htips]
+          rw [hstep, ih _ (by simp [hps, htips] at enough ⊢; omega) incRest]
+          simp [tipAt, tipAt.go]
+        | cons next more =>
+          by_cases hit : p.gasThreshold total ≤ cursor.usedGas + gas
+          · have hstep : RewardCursor.step total cursor =
+                { percentiles := rest, tips := (tip, gas) :: next :: more,
+                  usedGas := cursor.usedGas, collected := tip :: cursor.collected } := by
+              simp [RewardCursor.step, hps, htips, hit]
+            rw [hstep, ih _ (by simp [hps, htips] at enough ⊢; omega) incRest]
+            simp [tipAt, tipAt.go, hit]
+          · have hstep : RewardCursor.step total cursor =
+                { percentiles := p :: rest, tips := next :: more,
+                  usedGas := cursor.usedGas + gas, collected := cursor.collected } := by
+              simp [RewardCursor.step, hps, htips, hit]
+            rw [hstep, ih _ (by simp [hps, htips] at enough ⊢; omega) (hps ▸ inc)]
+            rw [map_tipAt_skip p rest total cursor.usedGas tip gas next more (hps ▸ inc) hit]
+
+/-- Along strictly increasing percentiles, one forward scan computes the reward row of a block. -/
+theorem BlockRecord.rewardsForward_eq_rewards (r : BlockRecord) {ps : List Percentile}
+    -- The percentiles strictly increase.
+    (hps : isChain Percentile.lt ps = true) :
+    -- The single forward pass produces the same reward list as evaluating each percentile alone.
+    r.rewardsForward ps = r.rewards ps := by
+  simpa [BlockRecord.rewardsForward, BlockRecord.rewards] using
+    repeat_step_collected (r.sortedTips.map Prod.snd).sum (ps.length + r.sortedTips.length)
+      { percentiles := ps, tips := r.sortedTips, usedGas := 0, collected := [] }
+      (Nat.le_refl _) hps
+
 end EthLib.Execution.Rpc
