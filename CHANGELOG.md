@@ -15,6 +15,7 @@ Not yet released.
   Here `start` is the epoch of the first state, and `total` sums the amounts of the deposits ahead and of the deposit itself.
   It assumes that the deposit and those ahead of it are finalized, and that none ahead has the same fields.
   It also assumes that the deposit has no builder credentials if the run reaches Gloas.
+  The preset must read at least one pending deposit per epoch.
   The last assumption is that `churn` is a positive floor in whole increments within the deposit churn limits.
   `PendingDepositReadBy` (new, same file) names the epoch pass that reads the deposit, and whether it applies or postpones it.
   It assumes that those deposits are finalized, and that the deposit has no builder credentials if the run reaches Gloas.

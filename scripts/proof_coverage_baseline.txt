@@ -10177,6 +10177,7 @@ touched dencun EthLib.Consensus.isBuilderIndex
 touched pectra EthLib.Consensus.isBuilderIndex
 touched fusaka EthLib.Consensus.isBuilderIndex
 touched glamsterdam EthLib.Consensus.isBuilderIndex
+touched pectra EthLib.Consensus.isBuilderWithdrawalCredential
 touched fusaka EthLib.Consensus.isBuilderWithdrawalCredential
 touched glamsterdam EthLib.Consensus.isBuilderWithdrawalCredential
 characterized phase0 EthLib.Consensus.isCandidateBlock

@@ -30,11 +30,13 @@ namespace EthLib.Consensus
 
 /-- A run starting at `first` reads `entry` in a deposit pass by the end of `deadline`.
 
-The entry is the first deposit with its fields in the queue that the pass reads. -/
+No deposit ahead of the entry at `first` has its fields, so the pass reads the entry at `place`. -/
 def PendingDepositReadBy {preset : Preset} {config : Config} {checks : SignatureChecks}
     {first last : ForkedBeaconState preset} (electra : .pectra ≤ first.fork)
     (place : ℕ) (entry : PendingDeposit) (part : Run config checks first last)
     (deadline : ℕ) : Prop :=
+  -- No deposit ahead of the entry at `first` has its fields, so the entry is the one at `place`.
+  entry ∉ (first.state.pendingDeposits electra).data.toList.take place ∧
   -- A slot of the run, from a state at an epoch at most `deadline`, ends that epoch.
   ∃ (fork : Base.Fork) (state : BeaconState preset fork) (next : ForkedBeaconState preset)
     (ok : advanceSlotAcross config checks ⟨fork, state⟩ = .ok next)
@@ -447,6 +449,8 @@ theorem Run.pendingDeposit_read_by_deadline
     (leCapPre : first.fork < .glamsterdam →
       churn ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat)
     -- If the run reaches Gloas, the churn floor fits the activation churn cap.
+    --
+    -- That cap is 256 ETH on mainnet: Gloas beacon chain specification, §Configs, Validator cycle.
     (leCapGloas : .glamsterdam ≤ last.fork →
       churn ≤ config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat)
     -- The run reaches an epoch strictly past the count-and-churn deadline.
@@ -499,9 +503,9 @@ theorem Run.pendingDeposit_read_by_deadline
       rwa [tk, List.append_assoc] at w
     | @snoc y z pre st ih =>
       have yf := Nat.le_trans st.chainStep.fork_le zl
-      rcases ih yf with ⟨g, s, n, ok, r, mem, rest⟩ |
+      rcases ih yf with ⟨d0, g, s, n, ok, r, mem, rest⟩ |
         ⟨ey, fz, fx, el, l, m, e1, e2, q, sb, h1, h2, h3, h4⟩
-      · exact .inl ⟨g, s, n, ok, r, .earlier mem _, rest⟩
+      · exact .inl ⟨d0, g, s, n, ok, r, .earlier mem _, rest⟩
       have im := (reached.append pre).invariant gen.invariant
       rcases st with ok | ⟨_, _, _, ok⟩
       swap
@@ -547,9 +551,9 @@ theorem Run.pendingDeposit_read_by_deadline
           exact .inl ⟨w, by simp [h1]⟩
         · exact .inr ⟨w, h1, h2⟩
       rcases rd with rd | ⟨l', rfl, hr⟩
-      · refine .inl ⟨g, s, z, ok, run, .last pre _, cap h1 h2 h4, bd, el, b, a, t1, ok', t3,
-          n, _, av, fs, pass, nO, cO, avO, fsO, ps, qa, l, read, ap, mv, f, rd, by rwa [hL],
-          fun mem => fresh (sb.subset mem), ?_⟩
+      · refine .inl ⟨distinct, g, s, z, ok, run, .last pre _, cap h1 h2 h4, bd, el, b, a, t1,
+          ok', t3, n, _, av, fs, pass, nO, cO, avO, fsO, ps, qa, l, read, ap, mv, f, rd,
+          by rwa [hL], fun mem => fresh (sb.subset mem), ?_⟩
         refine (List.mem_append.mp (f.perm.symm.subset (rd.subset (by simp)))).imp_right fun y' =>
           ⟨y', ?_⟩
         rw [f.movedFilter, List.mem_filter] at y'
