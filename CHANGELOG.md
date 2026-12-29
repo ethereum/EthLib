@@ -37,6 +37,7 @@ Not yet released.
   It assumes that the two hashes of the latest bid differ and that the signer holds the key that the state names.
   `newPayloadRequestJson_of_consensusPayload` (new, same file) shows that the envelope writes the `engine_newPayloadV5` parameters of the response.
   `Withdrawals.sized_of_ge` (new, `Consensus/Proofs/Containers/Execution.lean`) shows that from Gloas a withdrawal list fits the length word of its root.
+  No existing statement changes.
 
 - In Lean, a snap node can rebuild the accounts, nonzero slots and root of one trusted pivot from checked ranges, without the original addresses or slot keys ([#7578](https://github.com/ethereum/EthLib/pull/7578)).
   `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatRange.lean`) takes a reference flat state with that root and a node that starts with empty account and storage maps.
