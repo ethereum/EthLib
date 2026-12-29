@@ -865,7 +865,7 @@ theorem gloasEnvelopeRate_sub_le {x : ForkedBeaconState preset}
     (totalOk : getTotalActiveBalance x.state = .ok total)
     -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn config x.state = .ok churn)
-    -- Both Gloas quotients are at most the Electra one, and the least churn at most the cap.
+    -- The Gloas quotients are nonzero and at most the Electra one, the least churn at most the cap.
     (order : GloasChurnOrder config)
     -- One increment is at most the Electra activation and exit cap.
     (incrementCap : preset.EFFECTIVE_BALANCE_INCREMENT ≤

@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, the source envelope rate past three weighted churns has a bound for any configuration whose Gloas envelopes bound the Electra ones ([#7605](https://github.com/ethereum/EthLib/pull/7605)).
+- In Lean, from Gloas, the source envelope rate past three weighted churns has a bound for any preset and any configuration whose churn constants make the Gloas churns bound the Electra ones ([#7605](https://github.com/ethereum/EthLib/pull/7605)).
   `gloasEnvelopeRate_sub_le` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) bounds it by three shares of the funded window's growth over the total at the Gloas exit quotient, three at the consolidation quotient, six increments and 4 Gwei.
   It asks for `GloasChurnOrder`, that one increment be at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and that this cap be at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`; the mainnet and minimal configurations meet them.
   `gloasEnvelopeRate_sub_le_mainnet` (same file) now follows from it; its statement does not change.

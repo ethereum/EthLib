@@ -11480,12 +11480,12 @@ The theorem keeps the consolidation charge of the events and the losses of the e
 `source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard` (same file) puts the flagged loss budget `lossBudgetWith true` in place of the losses, through `lossCorrection_le_lossBudgetWith_of_guard`.
 It asks for the guard `aprioriGuardAtWith` with the flag set, at `high + 1`, one increment within the upward band of hysteresis, and a registry of at most `2^40` keys at the end of each run.
 The consolidation charge stays read from the events, for the reason given above.
-`gloasEnvelopeRate_sub_le` (same file) bounds the rate above `3 c`, for any configuration whose Gloas churns bound the Electra ones, by `3 ⌊(S - T) / q⌋ + 3 ⌊(S - T) / k⌋` plus six increments and 4 Gwei.
+`gloasEnvelopeRate_sub_le` (same file) bounds the rate above `3 c`, for any preset and any configuration whose churn constants make the Gloas churns bound the Electra ones, by `3 ⌊(S - T) / q⌋ + 3 ⌊(S - T) / k⌋` plus six increments and 4 Gwei.
 Here `S` is the funded window, `T` the total active balance at `x`, `q` the Gloas exit quotient `CHURN_LIMIT_QUOTIENT_GLOAS` and `k` the consolidation quotient `CONSOLIDATION_CHURN_LIMIT_QUOTIENT`.
 The two exit churns and the activation churn take the three shares at `q`, and the three consolidation churns those at `k`.
 Each of the six churns adds at most one increment of rounding, and `3 c` is at most 4 Gwei below `2E + A + 3C` at `x`.
 The envelope keeps the Electra form of each churn beside its Gloas form, so the theorem asks for orders on the constants that make the Electra churns add nothing.
-It takes the order `GloasChurnOrder` already used across the fork: both quotients are at most `CHURN_LIMIT_QUOTIENT`, and the least Electra churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+It takes the existing order `GloasChurnOrder`: both quotients are nonzero and at most `CHURN_LIMIT_QUOTIENT`, and the least Electra churn is at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
 It also asks that one increment be at most that cap, and that cap at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`.
 The mainnet and minimal configurations meet these premises.
 `gloasEnvelopeRate_sub_le_mainnet` (same file) is the mainnet case: `q` is `2^15` and `k` is `2^16`, so the shares come to `9 (S - T) / 65536`, plus six ether and 4 Gwei.
