@@ -201,6 +201,25 @@ theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}
       cases found
     · exact found
 
+/-- A successful block handler preserves the state at every known block root. -/
+theorem onBlock_blockStates_of_found
+    -- The inputs to the handler and a block that the store already holds.
+    {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {root : Root} {block : BeaconBlock preset fork}
+    -- The handler accepts the signed block.
+    (added : store.onBlock config checks sources signed = .ok after)
+    -- The store already held a block at this root.
+    (known : store.blocks[root]? = some block) :
+    -- Its state stays in place.
+    after.blockStates[root]? = store.blockStates[root]? := by
+  rcases onBlock_same_or_insert added with rfl | ⟨q, -, fresh, _, _, _, _, _, states⟩
+  · rfl
+  have different : q ≠ root := by
+    rintro rfl
+    rw [known] at fresh
+    cases fresh
+  rw [states, getElem?_insert_root, ite_eq_right different]
+
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 

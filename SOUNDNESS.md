@@ -16183,16 +16183,17 @@ Slot steps keep that post-state for verification.
 A block on an empty parent takes no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
 
 For a branch of a Gloas store, `GloasHistory.withdrawal_accounting` (same file) derives both the signed run and the envelopes.
-The history starts with the store built from an anchor block no later than its state.
-It records successful handlers on one fork, without payload removals.
-All handlers use one setting of the signature checks.
-Each envelope uses the concrete execution engine, but the execution chain can differ between events.
+The history starts with the store built from the anchor and records successful Gloas handlers, without payload removals.
+Blocks and envelopes use one setting of the signature checks; the other handlers may use any setting.
+Each envelope uses a concrete execution engine, but the execution chain can differ between envelopes.
+The theorem also assumes that the anchor block is no later than its state.
 
 Follow the parent links from a held node to an ancestor other than the anchor.
-The run starts just after the ancestor block and ends just after the selected block.
-`GloasHistory.OnBranch` (same file) ties each signed block to its parent and its entry in the store.
-`GloasHistory.Matches` (same file) pairs the full parent roots in run order with the first signed envelope accepted at each root and the chain used then.
-A later write at that root adds no payment.
+Only a block state other than the anchor state is known to hold the bid of its block, so a branch that starts at the anchor is left out.
+The run starts just after the ancestor block and ends just after the block of the node.
+`RunOnBranch` (same file) ties each signed block to its parent and its entry in the store.
+`FullParentsStored` (same file) pairs the full parent roots in run order with the envelope messages that the store holds at those roots.
+Each one passed both checks on the state held at its root, on the execution chain of its latest write.
 Neither a verified sibling nor a parent whose payload the child skips contributes an envelope.
 
 Start with the opening expected withdrawals and append all the charges of the run.

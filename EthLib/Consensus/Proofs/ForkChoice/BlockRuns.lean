@@ -31,7 +31,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {store : Store preset fork}
 
 /-- A property of a root and state passes from an ancestor to a node along signed transitions. -/
-theorem Store.Reachable.induction_of_getAncestor {allowed : SignatureChecks → Prop}
+theorem Store.Reachable.getAncestor_induction {allowed : SignatureChecks → Prop}
     -- A property of the root and the state of a block.
     (P : Root → BeaconState preset fork → Prop)
     -- It passes to the child under the allowed checks, with both blocks held in the store.
@@ -107,7 +107,7 @@ private theorem Store.Reachable.relation_of_getAncestor_with {allowed : Signatur
     (ancestorFound : store.blockStates[ancestor.root]? = some ancestorState) :
     -- The relation holds from `ancestorState` to `state`.
     R ancestorState state :=
-  reachable.induction_of_getAncestor (fun _ => R ancestorState)
+  reachable.getAncestor_induction (fun _ => R ancestorState)
     (fun _ _ _ _ ok transition prior => trans prior (edge ok transition))
     anchorSlot imported walk stateFound ancestorFound (refl _)
 

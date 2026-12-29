@@ -21,32 +21,6 @@ From Gloas, synchrony also delivers each verified payload, through the envelope 
 
 @[expose] public section
 
-namespace EthLib.Consensus
-
-open Base
-
-/-- A successful block handler preserves the state at every known block root. -/
-theorem Store.onBlock_blockStates_of_found
-    -- A store, a signed block and the inputs to the handler.
-    {preset : Preset} {fork : Fork} {store after : Store preset fork}
-    {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {signed : SignedBeaconBlock preset fork} {root : Root} {block : BeaconBlock preset fork}
-    -- The handler accepts the signed block.
-    (added : store.onBlock config checks sources signed = .ok after)
-    -- The store already held a block at this root.
-    (known : store.blocks[root]? = some block) :
-    -- Its state stays in place.
-    after.blockStates[root]? = store.blockStates[root]? := by
-  rcases onBlock_same_or_insert added with rfl | ⟨q, -, fresh, _, _, _, _, _, states⟩
-  · rfl
-  have different : q ≠ root := by
-    rintro rfl
-    rw [known] at fresh
-    cases fresh
-  rw [states, getElem?_insert_root, ite_eq_right different]
-
-end EthLib.Consensus
-
 namespace EthLib.Consensus.Models.Network
 
 open Base Serialization.Ssz

@@ -9,11 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the withdrawal accounting along a branch of the fork choice store takes its signed run and verified envelopes from the handlers ([#7593](https://github.com/ethereum/EthLib/pull/7593), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `GloasHistory.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) applies `VerifiedParents.withdrawal_accounting` to the branch from a held node back to an ancestor other than the anchor.
+  `GloasHistory` (new, same file) records successful handlers without payload removals; blocks and envelopes use one setting of the signature checks, and each envelope a concrete execution engine, possibly on different chains.
+  The anchor block must be no later than its state.
+  `RunOnBranch` and `FullParentsStored` (new, same file) tie each block of the run to the store and each full parent to the envelope message that the store holds at its root.
+  `Step.fullParentRoots` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives the parent root of a block on a full parent.
+  `Store.onBlock_blockStates_of_found` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) keeps the state of a known root through a block, and `Store.Reachable.getAncestor_induction` (new, `BlockRuns.lean`) carries a property along the ancestor walk.
+  `Store.BlockStatesFromParents.rules` (`BlockStates.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, from Gloas, the source envelope rate past three weighted churns has a bound for any preset and any configuration whose churn constants make the Gloas churns bound the Electra ones ([#7605](https://github.com/ethereum/EthLib/pull/7605)).
   `gloasEnvelopeRate_sub_le` (new, `Consensus/Proofs/DirectSafety/WeakSubjectivity.lean`) bounds it by three shares of the funded window's growth over the total at the Gloas exit quotient, three at the consolidation quotient, six increments and 4 Gwei.
   It asks for `GloasChurnOrder`, that one increment be at most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`, and that this cap be at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS`; the mainnet and minimal configurations meet them.
   `gloasEnvelopeRate_sub_le_mainnet` (same file) now follows from it; its statement does not change.
-  No existing statement changes.
 
 - In Lean, `Filter.selects_imp_any_iff_finite` (new, `Execution/Proofs/Rpc/Filter.lean`) characterizes by a finite grid of logs when a list of RPC log filters covers another: each log that the filter selects is selected by some filter of the list ([#7602](https://github.com/ethereum/EthLib/pull/7602)).
   The grid is built with a sentinel address and a sentinel topic that no filter of the list names.
@@ -324,11 +333,6 @@ Not yet released.
   The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
   The only exception is a SHA-256 collision between the two SSZ computations for a selected parent.
   `VerifiedParent.executed` (new, same file) gives each address's credit at the withdrawal step, before later system calls.
-  `GloasHistory.withdrawal_accounting` (new, same file) derives the signed run and its verified envelopes from successful fork choice handlers.
-  The branch starts after a non-anchor block and ends at a held descendant.
-  The anchor block must be no later than its state.
-  The history fixes the signature checks and uses a concrete execution engine for each envelope, possibly on different chains.
-  Each full parent contributes its first accepted envelope once, even after a later write at the same root.
 
 - In Lean, from Gloas, the header check at a slot from Capella to Fulu splits at the execution root that the header rebuilds ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
   `isValidLightClientHeader_iff_getLcExecutionRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) shows that a header other than the empty one is valid exactly when the nodes in front of its block hash climb are zero, and the header rebuilds a root from which its last four nodes climb to the body root.
