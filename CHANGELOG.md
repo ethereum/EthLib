@@ -18,6 +18,8 @@ Not yet released.
   It reads them from the queue length before the release and the entry's position in the release batch.
   The release step itself counts if it is a block on a full parent.
   `Run.fullParentCount_append` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) adds the counts of two runs in sequence.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
   `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account.
   Execution gas must exceed the stipend and cover the execution price, and with the reservoir pay both charges.
