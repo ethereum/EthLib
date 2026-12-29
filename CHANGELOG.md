@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib proves a block deadline for queued pending partial withdrawals from Electra to before Gloas ([#7613](https://github.com/ethereum/EthLib/pull/7613)).
+  `pendingPartialWithdrawal_processed_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds along any run from genesis.
+  Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, which is 8 on mainnet.
+  Once due, an entry with `i` entries ahead of it, counted at any earlier state from Electra, is read within `n` blocks when `i < c * n`.
+  It is then paid up to the balance above `MIN_ACTIVATION_BALANCE`, or dropped if its validator is not eligible.
+  `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (new, same file) state that the queue stays sorted by withdrawable epoch, and that each such epoch is at most the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+  `getPendingPartialWithdrawals_loop_taken` (`Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) is now public.
+
 - In Lean, EthLib proves that one light client update per learned sync committee period replays every update that a run accepts ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
   `exists_lightClient_replay_one_update_per_period` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) keeps one update of the run per period it learns.
   The replay store of each signature period accepts every update that a store of the run accepts.

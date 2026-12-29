@@ -16170,6 +16170,20 @@ For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
 
+Before Gloas, the queue of pending partial withdrawals has a similar deadline.
+`pendingPartialWithdrawal_processed_by_deadline` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis that reaches Electra and stays before Gloas.
+Before Gloas, each payload reads that queue before any other withdrawal.
+Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, the limit that the Electra beacon chain specification then sets in `get_pending_partial_withdrawals`.
+The Electra beacon chain specification sets `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` to `2^3` on mainnet (§Presets, Withdrawals processing).
+The Capella one sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` (§Presets, Execution), so `c` is 8.
+Take an entry at position `i` of the queue at some state from Electra on, counted from zero, and suppose it is withdrawable once the run has reached a state at or after it.
+If the run from that state on has `n` blocks and `i < c * n`, a block between the first state and the end of the run reads the entry.
+The payload of that block pays it, up to the balance above `MIN_ACTIVATION_BALANCE`, if its validator is still eligible for a partial withdrawal; otherwise the entry is dropped with no withdrawal.
+The proof uses that the queue stays sorted by withdrawable epoch along such a run (`Run.pendingPartialWithdrawals_sorted`, same file), since a request joins its end at an epoch that never moves back.
+`Run.pendingPartialWithdrawal_withdrawableEpoch_le` (same file) bounds the withdrawable epoch of each entry by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+These two run theorems are proved only before Gloas, the reach of this proof.
+From Gloas the deadline fails per block: [the builder withdrawals come first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L426) and can fill every place open to the queue, and a block on an empty parent withdraws nothing.
+
 For a run within one fork from Gloas on, the theorems below bound how many entries precede a newly released payment.
 As above, `c` is the number of places of a block on a full parent.
 Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).

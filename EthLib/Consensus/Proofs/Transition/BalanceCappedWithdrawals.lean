@@ -41,7 +41,7 @@ theorem appendWithdrawal_withdrawnFrom_eq {withdrawals after : Array Withdrawal}
   rw [Array.append_push, withdrawnFrom_push]
 
 /-- The loop of the queued partial withdrawals pays only from the entries that it reads. -/
-private theorem getPendingPartialWithdrawals_loop_taken {state : BeaconState preset fork}
+theorem getPendingPartialWithdrawals_loop_taken {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} :
     -- The loop runs over any queue, with withdrawals so far.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
