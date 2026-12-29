@@ -47,9 +47,11 @@ def acceptsNewPayloadFork (version : Nat) (fork : Fork) : Bool :=
   --
   -- The Engine API calls the execution side of Glamsterdam by the name Amsterdam.
   match version with
-  -- Version 1 states no range of forks.
+  -- Version 1 states no range of forks for the execution layer.
   --
-  -- EthLib takes Paris only, so a payload of any other fork is an unsupported fork, `-38005`.
+  -- Version 2, step 3 binds only the consensus layer: from Shanghai it calls version 2 instead.
+  --
+  -- EthLib takes that window, Paris only, and its answer outside it, `-38005`, is EthLib's choice.
   | 1 => fork == .paris
   -- Version 2: the forks before Cancun, by the update in `cancun.md`, here Paris and Shapella.
   --

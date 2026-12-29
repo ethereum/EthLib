@@ -98,6 +98,10 @@ def anyPayload (j : Json) : Decode AnyPayload := do
   let fs ← fields "payload" j
   -- Step 1: the fields match one structure exactly, else `-32602`, invalid params.
   --
+  -- The source asks for this match from version 3 on.
+  --
+  -- EthLib applies it to versions 1 and 2 too, which state no rule for unknown fields.
+  --
   -- EthLib reads the version from the fields, and the fork of the payload checks it after.
   let version ←
     if hasExactly fs payloadFieldsV1 then pure 1
