@@ -9138,7 +9138,8 @@ It derives the state of the vote, the target of the voted block and, from Gloas,
 The state of the vote is the one EthLib's gossip reads, the voted block's state advanced to the target epoch, not the head state that consensus-specs reads, as above.
 From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
 The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
-It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
+It does not cover stores that remove blocks whose payloads the engine later finds invalid.
+`Store.Reachable.onChainAggregate_checks_of_gossip_cross_store` (`Consensus/Proofs/OnChainAggregateCrossStore.lean`) covers stores built from different anchors, via `Store.Reachable.blockStateAtEpoch_eq_or_collision`.
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
