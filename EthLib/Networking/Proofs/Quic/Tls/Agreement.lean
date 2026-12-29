@@ -42,7 +42,7 @@ theorem encodedPayload_kind {payload : Payload} {extension : Extension}
   rfl
 
 /-- An encoded payload decodes to the payload that produced it. -/
-private theorem encodedPayload_decode {payload : Payload} {extension : Extension}
+theorem encodedPayload_decode {payload : Payload} {extension : Extension}
     (accepted : encodedPayload payload = .ok extension) :
     decodePayload payload.form extension = .ok payload :=
   EthLib.Networking.Quic.Tls.decodePayload_encodePayload (mapError_ok_iff.mp accepted)
@@ -196,7 +196,7 @@ theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
   obtain ⟨_, rfl⟩ := emit_eq emitted
   rfl
 
-private theorem sendFinished_negotiated {server : Bool} {state after : State}
+theorem sendFinished_negotiated {server : Bool} {state after : State}
     {output : FlightMessage} (sent : sendFinished server state = .ok (after, output)) :
     after.negotiated = state.negotiated := by
   simp only [sendFinished, bind_ok_iff] at sent

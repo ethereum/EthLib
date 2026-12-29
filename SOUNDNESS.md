@@ -1545,6 +1545,14 @@ It proves that the client accepts the next four messages, and that the server's 
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
 It does not prove the client's full step on Finished, nor the client's own flight, and it models each side reading the other's bytes unchanged.
 
+`clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which follows.
+It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
+It also assumes that each message of the client's flight fits the 64 KiB input bound, and that the server's policy authenticates the client's chain as `clientPeer`.
+It proves that the server accepts the client's Certificate, CertificateVerify and Finished in turn, with a transcript of every handshake message in order.
+The server's completion reports the peer ID of `clientPeer` and the client's chain.
+The theorem does not compare the secrets of the two completions.
+As for the server's flight, that certificate authentication succeeds is a hypothesis, and an active attacker is out of scope.
+
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
 It succeeds exactly when three conditions hold.

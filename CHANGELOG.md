@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest server accepts the final flight of an honest client in the libp2p QUIC TLS handshake, and completes ([#????](https://github.com/ethereum/EthLib/pull/????)).
+  `clientFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them.
+  It also assumes that each message of the client's flight fits the 64 KiB input bound, and that the server's policy authenticates the client's chain as `clientPeer`.
+  The server then accepts the client's Certificate, CertificateVerify and Finished in turn, and its completion reports the peer ID of `clientPeer` and the client's chain.
+  The transcript of the server is every handshake message in order.
+  No existing public statement changes.
+
 - In Lean, EthLib proves a block deadline for queued pending partial withdrawals from Electra to before Gloas ([#7613](https://github.com/ethereum/EthLib/pull/7613)).
   `pendingPartialWithdrawal_processed_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds along any run from genesis.
   Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, which is 8 on mainnet.

@@ -673,7 +673,7 @@ theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Me
   rw [appended]
 
 /-- Accepting a Certificate saves the data of its entries as the peer's chain, and nothing else. -/
-private theorem receiveCertificate_eq {config : Config} {expected : Option ByteArray}
+theorem receiveCertificate_eq {config : Config} {expected : Option ByteArray}
     {offered : List Extension} {state after : State} {certificate : CertificateMessage}
     (received : receiveCertificate config expected offered state certificate = .ok after) :
     after = { state with peerChain := certificate.entries.map (·.data) } := by

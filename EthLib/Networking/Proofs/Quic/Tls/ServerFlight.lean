@@ -51,7 +51,7 @@ private theorem emit_transcript_and_negotiated_of_not_retry
   exact ⟨rfl, rfl⟩
 
 /-- Receiving a message other than a retry succeeds and extends the transcript. -/
-private theorem appendReceived_of_read {state : State} {level : Level}
+theorem appendReceived_of_read {state : State} {level : Level}
     {input : FlightMessage} {message : Message}
     (read : readMessage level input = .ok message) (not_retry : message.isRetry = false) :
     appendReceived state input = .ok { state with transcript :=
@@ -71,7 +71,7 @@ private theorem negotiate_inputs {state after : State} {suite group : Wire.CodeP
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- A non-retry ServerHello step keeps the saved input fields and enters EncryptedExtensions. -/
-private theorem clientServerHello_inputs {config : Config} {state : State}
+theorem clientServerHello_inputs {config : Config} {state : State}
     {server : ServerHello} {input : FlightMessage} {step : Step}
     (not_retry : server.random ≠ retryRandom) (retry_none : state.retry = none)
     (accepted : clientServerHello config state server input = .ok step) :
@@ -225,7 +225,7 @@ theorem validateConfig_signatureSchemes {config : Config}
   simpa [supportedSignatureScheme] using supported
 
 /-- A selected signature scheme in a validated configuration is 0x0403. -/
-private theorem select_signatureScheme_eq_of_validateConfig {config : Config}
+theorem select_signatureScheme_eq_of_validateConfig {config : Config}
     {offered : List Wire.CodePoint} {algorithm : Wire.CodePoint}
     (valid : validateConfig config = .ok ())
     (selected : select config.policy.signatureSchemes offered = .ok algorithm) :
@@ -239,7 +239,7 @@ private theorem select_signatureScheme_eq_of_validateConfig {config : Config}
     exact (validateConfig_signatureSchemes valid).2 _ (List.mem_of_find?_eq_some hfind)
 
 /-- A matching signing key exposes the scalar and certificate point used by P-256. -/
-private theorem publicKeyMatches_fields {key : Vector UInt8 32} {spki : ByteArray}
+theorem publicKeyMatches_fields {key : Vector UInt8 32} {spki : ByteArray}
     (accepted : Crypto.publicKeyMatches key spki = true) :
     ∃ secret point, Crypto.readScalar key .privateKey = .ok secret ∧
       Libp2p.Tls.readP256 spki = .ok point ∧
@@ -310,8 +310,56 @@ theorem authenticated_publicKeyMatches {config clientConfig : Config} {expected 
   rw [peerCert, ← serverCert]
   exact rest7
 
+/-- The leaf a listener authenticates in a validated client chain matches its signing key. -/
+theorem authenticated_publicKeyMatches_none {config clientConfig : Config}
+    {peer : Libp2p.Tls.AuthenticatedPeer}
+    (valid : validateConfig config = .ok ())
+    (auth : authenticate clientConfig none config.certificates = .ok peer) :
+    Crypto.publicKeyMatches config.signingKey peer.certificate.spki = true := by
+  have valid' := valid
+  simp only [validateConfig, bind_ok_iff, ensure_ok_iff, pure, Except.pure] at valid'
+  obtain ⟨_, _, rest1⟩ := valid'
+  obtain ⟨_, _, rest2⟩ := rest1
+  obtain ⟨_, _, rest3⟩ := rest2
+  obtain ⟨_, _, rest4⟩ := rest3
+  obtain ⟨certificate, hcertificate, rest5⟩ := rest4
+  obtain ⟨_, _, rest6⟩ := rest5
+  obtain ⟨_, _, rest7⟩ := rest6
+  have auth' := auth
+  simp only [authenticate, bind_ok_iff, pure, Except.pure] at auth'
+  obtain ⟨remote, hremote, rest⟩ := auth'
+  obtain ⟨_, _, same⟩ := rest
+  cases same
+  have remote' : Libp2p.Tls.authenticate clientConfig.policy.certificates clientConfig.now
+      config.certificates = .ok peer := mapError_ok_iff.mp hremote
+  obtain ⟨bytes, cert, chain, parsed, sameCert⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp remote'
+  have serverAuth : Libp2p.Tls.authenticate config.policy.certificates config.now
+      config.certificates = .ok certificate := mapError_ok_iff.mp hcertificate
+  obtain ⟨bytes', cert', chain', parsed', sameCert'⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp serverAuth
+  have bytesEq : bytes = bytes' := by
+    rw [chain] at chain'
+    cases chain'
+    rfl
+  subst bytesEq
+  have certEq : cert = cert' := by
+    rw [parsed] at parsed'
+    exact Except.ok.inj parsed'
+  subst certEq
+  have peerCert : peer.certificate = cert := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, samePeer⟩ :=
+      EthLib.Networking.Proofs.Libp2p.Tls.authenticateCertificate_ok_iff.mp sameCert
+    exact congrArg (fun p : Libp2p.Tls.AuthenticatedPeer => p.certificate) samePeer.symm
+  have serverCert : certificate.certificate = cert := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, samePeer⟩ :=
+      EthLib.Networking.Proofs.Libp2p.Tls.authenticateCertificate_ok_iff.mp sameCert'
+    exact (congrArg (fun p : Libp2p.Tls.AuthenticatedPeer => p.certificate) samePeer).symm
+  rw [peerCert, ← serverCert]
+  exact rest7
+
 /-- A selected signature scheme was present in the peer's offered list. -/
-private theorem select_signatureScheme_mem {offered : List Wire.CodePoint}
+theorem select_signatureScheme_mem {offered : List Wire.CodePoint}
     {policy : List Wire.CodePoint} {algorithm : Wire.CodePoint}
     (selected : select policy offered = .ok algorithm) : algorithm ∈ offered := by
   unfold select required at selected
