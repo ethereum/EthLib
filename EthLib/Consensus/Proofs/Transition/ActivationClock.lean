@@ -40,8 +40,6 @@ private theorem eq_of_getElem? {a : Array Validator} {i : ℕ} {v w : Validator}
 private theorem exists_getElem?_of_size {a b : Array Validator} {i : ℕ} {w : Validator} (z : b.size = a.size) (h : b[i]? = some w) :
     ∃ v, a[i]? = some v := ⟨_, Array.getElem?_eq_getElem (z ▸ (Array.getElem?_eq_some_iff.mp h).1)⟩
 
-private theorem no {p q : Prop} (h : p) (d : ¬p := by dsimp only; decide) : q := absurd h d
-
 /-- Each record keeps both activation fields, or is new with neither set. -/
 private def FieldsKept (a b : Array Validator) : Prop := a.size ≤ b.size ∧ ∀ (i : ℕ) (w : Validator), b[i]? = some w →
   (∃ v, a[i]? = some v ∧ w.activationEligibilityEpoch = v.activationEligibilityEpoch ∧ w.activationEpoch = v.activationEpoch) ∨
@@ -139,14 +137,9 @@ private theorem fieldsKept_processWithdrawalRequest {e : .pectra ≤ fork} {r : 
   rcases withdrawalRequest_cases ok with rfl | ⟨_, _, _, x⟩ | ⟨_, _, _, _, x⟩
   · exact fieldsKept_refl _
   · exact fieldsKept_initiateValidatorExit x
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at x
-  obtain ⟨_, _, _, _, x⟩ := x
-  split at x
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at x
-    obtain ⟨_, h, _, _, _, _, rfl⟩ := x
-    exact fieldsKept_of_validators (computeExitEpochAndUpdateChurn_earliest h).2.1
-  · cases x
-    exact fieldsKept_refl _
+  rcases requestPartialWithdrawal_steps x with rfl | ⟨_, _, _, _, _, h, -, -, rfl⟩
+  · exact fieldsKept_refl _
+  · exact fieldsKept_of_validators (computeExitEpochAndUpdateChurn_earliest h).2.1
 
 private theorem fieldsKept_processConsolidationRequest {e : .pectra ≤ fork} {r : ConsolidationRequest}
     (ok : processConsolidationRequest config s e r = .ok t) : StateFieldsKept s t := by
@@ -207,20 +200,10 @@ private theorem fieldsKept_epochStage {k : EpochStage} (a : k ≠ .registry) (ok
 /-- The stages after justification keep the finalized checkpoint. -/
 private theorem finalized_epochTrace {l : List EpochStage} (o : ∀ k ∈ l, k ≠ .justification)
     (tc : EpochTrace (action config checks) l s t) :
-    t.finalizedCheckpoint = s.finalizedCheckpoint := by
-  refine tc.transport (fun (s t : BeaconState preset fork) => t.finalizedCheckpoint = s.finalizedCheckpoint)
-    (fun _ => rfl) (fun x y => y.trans x) fun k m s t ok => ?_
-  have e := EpochStage.action_cases.mp ok
-  by_cases p : k = .pendingDeposits ∨ k = .payments ∨ k = .participation
-  · rcases p with rfl | rfl | rfl <;> simp only [EpochStage.Edge] at e <;> split at e
-    · exact (frame_processPendingDeposits e).finalized
-    · exact e ▸ rfl
-    · exact (frame_processBuilderPendingPayments e).finalized
-    · exact e ▸ rfl
-    · subst e; exact (frame_processParticipationFlagUpdates _ _).finalized
-    · exact (frame_processParticipationRecordUpdates e).finalized
-  · simp only [not_or] at p
-    exact (mutatorEpochFrameLaws.toEpochStepLaws.epochEdge ⟨o k m, p.2.1, p.2.2, p.1⟩ ok).finalized
+    t.finalizedCheckpoint = s.finalizedCheckpoint :=
+  tc.transport (fun (s t : BeaconState preset fork) => t.finalizedCheckpoint = s.finalizedCheckpoint)
+    (fun _ => rfl) (fun x y => y.trans x) fun k m _ _ ok =>
+      (EpochStage.Edge.frame (EpochStage.action_cases.mp ok) (o k m)).finalized
 
 /-- A slot inside an epoch keeps the registry, and an epoch-ending slot runs registry updates. -/
 private theorem advanceSlot_cases (ok : advanceSlot config checks s = .ok t) (inv : Invariant s) :
@@ -230,16 +213,10 @@ private theorem advanceSlot_cases (ok : advanceSlot config checks s = .ok t) (in
       (getCurrentEpoch t).toNat = (getCurrentEpoch s).toNat + 1 := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, eq⟩ := processSlot_ok run.cachedOk
-  have epochOf := getCurrentEpoch_toNat run.result
-  change _ = run.next.toNat / _ at epochOf
-  rw [run.next_toNat, Nat.succ_div, ← run.next_toNat, ← getCurrentEpoch_toNat] at epochOf
-  have dv : preset.SLOTS_PER_EPOCH.toNat ∣ run.next.toNat ↔
-      run.next % preset.SLOTS_PER_EPOCH = 0 := by
-    rw [← UInt64.toNat_inj, UInt64.toNat_mod, Nat.dvd_iff_mod_eq_zero]
-    rfl
-  simp only [dv] at epochOf
+  have epochStep := getCurrentEpoch_toNat run.result
+  change _ = run.next.toNat / _ at epochStep
   rcases processEpochIfLastSlot_cases run.epochedOk with ⟨z, eO⟩ | ⟨z, eO⟩
-  · rw [ite_eq_left z] at epochOf
+  · rw [nextSlot_epoch_of_boundary run.next_toNat z, ← getCurrentEpoch_toNat] at epochStep
     have tc := processEpoch_trace eO
     rw [epochStages_eq_cut .registry] at tc
     obtain ⟨b, a, pre, reg, post⟩ := EpochTrace.cut.mp tc
@@ -258,16 +235,16 @@ private theorem advanceSlot_cases (ok : advanceSlot config checks s = .ok t) (in
     have cs : getCurrentEpoch run.cached = getCurrentEpoch s := by rw [eq]; rfl
     refine .inr ⟨b, a, by rw [v, va, eq], ?_, EpochStage.action_cases.mp reg, ?_,
       finalized_epochTrace (t := run.epoched) (l := .registry :: stagesAfter .registry) (by decide)
-        (.cons reg post), ?_, epochOf⟩
+        (.cons reg post), ?_, epochStep⟩
     · rw [← cs, getCurrentEpoch, w.slot, sl]
       rfl
     · exact show StateFieldsKept a run.epoched from
         post.transport StateFieldsKept fieldsKept_refl fieldsKept_trans fun k m _ _ ok => fieldsKept_epochStage (by rintro rfl; revert m; decide) ok
     · rw [w.finalized, ← cs]
       exact UInt64.le_trans o1 (UInt64.le_trans o2 o3)
-  · rw [ite_eq_right z, Nat.add_zero] at epochOf
+  · rw [nextSlot_epoch_of_inside run.next_toNat z, ← getCurrentEpoch_toNat] at epochStep
     exact .inl ⟨by rw [AdvanceSlotRun.result, eO, eq], by rw [AdvanceSlotRun.result, eO, eq],
-      UInt64.toNat_inj.mp epochOf⟩
+      UInt64.toNat_inj.mp epochStep⟩
 
 variable {x y z : ForkedBeaconState preset}
 
@@ -342,9 +319,7 @@ private theorem eligibility_farFuture_of_upgradeToElectra {z : {z : ForkedBeacon
       rw [List.foldlM_cons] at h
       obtain ⟨q, o, h⟩ := bind_ok_iff.mp h
       refine ih (fun i w h z => ?_) h
-      simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at o
-      obtain ⟨v, f, _, -, _, -, _, s1, _, s2, rfl⟩ := o
-      obtain ⟨_, rfl⟩ := setBalance_ok s1
+      obtain ⟨_, _, _, _, _, -, -, -, s2, rfl⟩ := queuePreActivation_steps o
       obtain ⟨il, rfl⟩ := setValidator_ok s2
       have ib := (Array.getElem?_eq_some_iff.mp h).1
       rw [putValidator_data] at h ib
@@ -364,31 +339,22 @@ private theorem eligibility_farFuture_of_upgradeToElectra {z : {z : ForkedBeacon
   simp only [preActivationIndices, List.mem_map, List.mem_mergeSort, List.mem_filter]
   exact ⟨(w, i), ⟨List.mem_zipIdx_iff_getElem?.mpr (by simpa using h), by simpa using z⟩, rfl⟩
 
-private theorem invariant_of_run (gen : Genesis config checks x) (r : Run config checks x y) :
-    Invariant y.state :=
-  r.invariant gen.invariant
-
-private theorem electra_le_of_run (e : .pectra ≤ x.fork) (r : Run config checks x y) : .pectra ≤ y.fork := by
-  induction r with
-  | nil => exact e
-  | snoc _ st ih => exact Nat.le_trans ih st.chainStep.fork_le
+private theorem electra_le_of_run (e : .pectra ≤ x.fork) (r : Run config checks x y) :
+    .pectra ≤ y.fork :=
+  Nat.le_trans e (fork_le_of_chainSteps r.chainSteps)
 
 /-- Finality passes an epoch in one slot of the run. -/
 private theorem exists_slot_finalizing {q : Epoch} (tail : Run config checks x y) (a : finalizedOf x < q) (b : q ≤ finalizedOf y) :
     ∃ (m n : ForkedBeaconState preset) (_ : Run config checks x m)
       (_ : advanceSlotAcross config checks m = .ok n) (_ : Run config checks n y),
       finalizedOf m < q ∧ q ≤ finalizedOf n := by
-  induction tail with
-  | nil => exact absurd_le_lt b a
-  | @snoc m y pre st ih =>
-    by_cases c : q ≤ finalizedOf m
-    · obtain ⟨m', n, r, ok, r', d⟩ := ih c
-      exact ⟨m', n, r, ok, r'.snoc st, d⟩
-    rcases st with ok | ⟨_, _, _, ok⟩
-    · exact ⟨m, y, pre, ok, .nil, UInt64.not_le.mp c, b⟩
-    · obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
-      rw [show finalizedOf _ = _ from congrArg (·.epoch) (frame_processBlock br.processedOk).finalized] at b
-      exact absurd b c
+  obtain ⟨m, n, pre, st, post, -, below, reached⟩ :=
+    tail.split_at_flip (fun u => q ≤ finalizedOf u) (UInt64.not_le.mpr a) b
+  rcases st with ok | ⟨_, _, _, ok⟩
+  · exact ⟨m, n, pre, ok, post, UInt64.not_le.mp below, reached⟩
+  · obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
+    exact absurd (by rwa [finalizedOf, (frame_processBlock br.processedOk).finalized] at reached)
+      below
 
 private theorem finalized_le_epoch (inv : Invariant x.state) : (finalizedOf x).toNat ≤ epochOf x :=
   UInt64.le_iff_toNat_le.mp <| UInt64.le_trans inv.ordered.1 <| UInt64.le_trans inv.ordered.2 <| UInt64.le_trans inv.settled (getPreviousEpoch_le _)
@@ -451,8 +417,8 @@ private theorem finalized_lt_eligibility_of_unassigned (r : Run config checks z 
     rw [gen.phase0] at e
     exact absurd e (by decide)
   | @snoc x z pre st ih =>
-    have inv := invariant_of_run gen pre
-    have iz := invariant_of_run gen (pre.snoc st)
+    have inv := pre.invariant gen.invariant
+    have iz := (pre.snoc st).invariant gen.invariant
     by_cases l : .pectra ≤ x.fork
     · rcases step_cases h l inv iz st with ⟨k, -, q⟩ | ⟨k, -⟩
       · exact k.keep (finalized_lt_farFuture h iz) hw f fun _ hv f => q ▸ ih l hv f
@@ -478,12 +444,12 @@ include gen r e tail
 /-- A record whose eligibility was finalized at `x` was there with the same two fields. -/
 private theorem fields_of_eligibility_finalized : epochOf x ≤ epochOf y ∧ ∀ {i : ℕ} {w : Validator}, (validatorsOf y)[i]? = some w → w.activationEligibilityEpoch ≤ finalizedOf x →
       ∃ v, (validatorsOf x)[i]? = some v ∧ w.activationEligibilityEpoch = v.activationEligibilityEpoch ∧ w.activationEpoch = v.activationEpoch := by
-  have inv := invariant_of_run gen r
+  have inv := r.invariant gen.invariant
   have new {w : Validator} {p : Prop} (a : w.activationEligibilityEpoch = FAR_FUTURE_EPOCH) (b : w.activationEligibilityEpoch ≤ finalizedOf x) : p := absurd_le_lt (a ▸ b) (finalized_lt_farFuture h inv)
   induction tail with
   | nil => exact ⟨le_rfl, fun hw _ => ⟨_, hw, rfl, rfl⟩⟩
   | @snoc m y pre st ih =>
-    rcases step_cases h (electra_le_of_run e pre) (invariant_of_run gen (r.append pre)) (invariant_of_run gen ((r.append pre).snoc st)) st with
+    rcases step_cases h (electra_le_of_run e pre) ((r.append pre).invariant gen.invariant) (((r.append pre).snoc st).invariant gen.invariant) st with
       ⟨k, p, -⟩ | ⟨k, p, -⟩
     · refine ⟨p ▸ ih.1, fun {i w} hw f => ?_⟩
       rcases k.2 i w hw with ⟨v, hv, a, b⟩ | ⟨-, a, -⟩
@@ -506,24 +472,13 @@ private theorem eligibility_of_canJoinQueue {i : ℕ} {v w : Validator} (hv : (v
   | nil =>
     simpa [← eq_of_getElem? hv hw] using a
   | @snoc m y pre st ih =>
-    have im : i < m.state.validators.data.size := by
-      have sz : ∀ {a b : ForkedBeaconState preset}, Run config checks a b → .pectra ≤ a.fork →
-          Run config checks z a → a.state.validators.data.size ≤ b.state.validators.data.size := by
-        intro a b rab ea rga
-        induction rab with
-        | nil => exact le_rfl
-        | snoc pre' st' ih' =>
-          have hst := step_cases h (electra_le_of_run ea pre') (invariant_of_run gen (rga.append pre'))
-            (invariant_of_run gen ((rga.append pre').snoc st')) st'
-          rcases hst with ⟨k', -, -⟩ | ⟨k', -, -⟩
-          · exact ih'.trans k'.1
-          · exact ih'.trans k'.1
-      exact il.trans_le (sz pre e r)
+    have im : i < m.state.validators.data.size :=
+      il.trans_le (registryGrows_of_chainSteps pre.chainSteps)
     have hm := Array.getElem?_eq_getElem im
     have ih := ih hm
     have le := (fields_of_eligibility_finalized h gen r e pre).1
-    have iy := invariant_of_run gen ((r.append pre).snoc st)
-    rcases step_cases h (electra_le_of_run e pre) (invariant_of_run gen (r.append pre)) iy st with ⟨k, p, -⟩ | ⟨k, p, -⟩
+    have iy := ((r.append pre).snoc st).invariant gen.invariant
+    rcases step_cases h (electra_le_of_run e pre) ((r.append pre).invariant gen.invariant) iy st with ⟨k, p, -⟩ | ⟨k, p, -⟩
     · rcases k.2 i w hw with ⟨u, hu, c, -⟩ | ⟨l, -⟩
       · obtain rfl := eq_of_getElem? hm hu
         rwa [c, p]
@@ -612,8 +567,8 @@ private theorem core_results
     obtain ⟨v, hv, c, d⟩ := (fields_of_eligibility_finalized h gen rn en q).2 hw b
     rw [c] at a b
     rw [d]
-    have ir := invariant_of_run gen rn
-    rcases step_cases h (electra_le_of_run e p) (invariant_of_run gen rm) ir s with ⟨-, -, f⟩ | ⟨k, p, l⟩
+    have ir := rn.invariant gen.invariant
+    rcases step_cases h (electra_le_of_run e p) (rm.invariant gen.invariant) ir s with ⟨-, -, f⟩ | ⟨k, p, l⟩
     · exact absurd_le_lt (f ▸ b) a
     refine ⟨p, ?_⟩
     have b' := UInt64.le_iff_toNat_le.mp b
