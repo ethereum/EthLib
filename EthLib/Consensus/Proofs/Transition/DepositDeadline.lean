@@ -17,23 +17,9 @@ From Fulu, a finalized pending deposit is read in queue order by an epoch deadli
 
 The deadline follows from the per-epoch count and churn limits of the deposit pass ([EIP-7251]).
 
-Fulu drops the wait of deposit requests for the old deposit mechanism.
+On mainnet it adds one epoch per 16 deposits ahead and one per 128 ETH up to and including it.
 
-The Fulu beacon chain specification says so, §Modified `process_pending_deposits`.
-
-From then on, only finality, the count limit and the churn hold a deposit back.
-
-A deposit with builder credentials that reaches Gloas may leave the queue at the upgrade instead.
-
-The Electra beacon chain specification sets the count limit to 16 deposits per epoch on mainnet.
-
-It does so in §Presets, Pending deposits processing.
-
-It sets the least churn to 128 ETH per epoch on mainnet, §Configs, Validator cycle.
-
-On mainnet the deadline is then at most the current epoch, plus one epoch per 16 deposits ahead.
-
-It adds one epoch per 128 ETH of the deposits ahead and of the deposit itself.
+The Electra beacon chain specification sets both values, §Presets and §Configs.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
@@ -44,13 +30,7 @@ namespace EthLib.Consensus
 
 /-- A run starting at `first` reads `entry` in a deposit pass by the end of `deadline`.
 
-The pass runs in the epoch transition at the end of an epoch no later than `deadline`.
-
-The deposits it reads before the entry are among the first `place` deposits at `first`.
-
-It applies the entry, or postpones it because its validator exits and is not yet withdrawn.
-
-Equal deposits are not told apart: the entry is any deposit with the same fields. -/
+The entry is the first deposit with its fields in the queue that the pass reads. -/
 def PendingDepositReadBy {preset : Preset} {config : Config} {checks : SignatureChecks}
     {first last : ForkedBeaconState preset} (electra : .pectra ≤ first.fork)
     (place : ℕ) (entry : PendingDeposit) (part : Run config checks first last)
@@ -78,6 +58,8 @@ def PendingDepositReadBy {preset : Preset} {config : Config} {checks : Signature
           .ok finalizedSlot ∧
         passPendingDeposits config checks (depositWaits before finalizedSlot) nextEpoch
           available before 0 0 #[] (before.pendingDeposits later).data.toList = .ok pass ∧
+        -- The queue after holds the deposits the pass did not reach, then those it postponed.
+        (done.pendingDeposits later).data = pass.1.rest.toArray ++ pass.1.postponed ∧
         -- The pass reads the prefix `read`, applies `applied` and postpones `postponed`.
         ∃ (ahead read applied postponed : List PendingDeposit),
           PassPendingDepositsFacts config checks (depositWaits before finalizedSlot) nextEpoch
@@ -86,6 +68,8 @@ def PendingDepositReadBy {preset : Preset} {config : Config} {checks : Signature
           -- It reads the entry after `ahead`, which comes from the first `place` deposits.
           (ahead ++ [entry]).IsPrefix read ∧
           ahead.Sublist ((first.state.pendingDeposits electra).data.toList.take place) ∧
+          -- No deposit ahead of the entry has its fields.
+          entry ∉ ahead ∧
           -- It applies the entry, or postpones it: its validator exits and is not withdrawn.
           (entry ∈ applied ∨ entry ∈ postponed ∧
             depositTargetStatus before nextEpoch entry.pubkey = .ok (true, false))
@@ -356,7 +340,7 @@ private def StillQueued (f : Fork) (L : List PendingDeposit) (d : PendingDeposit
   f ≤ x.fork ∧ ∃ (e : .pectra ≤ x.fork) (l : _) (m : _) (e1 e2 : ℕ),
     -- The deposit waits behind `l`, which comes from the deposits `L` ahead of it at the start.
     queue e x.state = l ++ d :: m ∧ l.Sublist L ∧
-    -- Each epoch so far is count-capped or churn-capped.
+    -- The epochs so far are `e1` count-capped ones, each reading `M` deposits ahead, and `e2`.
     n = E + e1 + e2 ∧ M * e1 + l.length ≤ L.length ∧
     -- With the carry `K`, the churn-capped epochs took at least `C` each of the amounts ahead.
     C * e2 + pendingAmount (l ++ [d]) ≤ pendingAmount (L ++ [d]) + K ∧
@@ -434,13 +418,21 @@ theorem Run.pendingDeposit_read_by_deadline
     -- The starting state is at Electra or later, which names its queue below.
     (electra : .pectra ≤ first.fork)
     -- The starting state is at Fulu or later.
+    --
+    -- Fulu drops the wait of deposit requests for the old deposit mechanism.
+    --
+    -- The Fulu beacon chain specification says so, §Modified `process_pending_deposits`.
     (fulu : .fusaka ≤ first.fork)
     -- The entry is in the pending deposit queue at `first`, with `place` entries ahead of it.
     (found : (first.state.pendingDeposits electra).data.toList[place]? = some entry)
+    -- No deposit ahead of the entry at `first` has the same fields.
+    (distinct : entry ∉ (first.state.pendingDeposits electra).data.toList.take place)
     -- The entry and those ahead of it have slots at most the first slot of the finalized epoch.
     (finalized : ∀ d ∈ (first.state.pendingDeposits electra).data.toList.take (place + 1),
       d.slot.toNat ≤ first.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- If the run crosses into Gloas, the entry does not carry builder credentials.
+    --
+    -- Such a deposit may leave the queue at the upgrade to Gloas instead.
     (nonBuilder : isBuilderWithdrawalCredential entry.withdrawalCredentials = false ∨
       last.fork < .glamsterdam ∨ .glamsterdam ≤ first.fork)
     -- A positive churn floor `churn`, in Gwei.
@@ -481,6 +473,7 @@ theorem Run.pendingDeposit_read_by_deadline
   set start := (getCurrentEpoch first.state).toNat
   set D := start + place / M + total / churn
   have tot : total = pendingAmount (L ++ [entry]) := by rw [← tk]
+  have fresh : entry ∉ L := by rw [← hL]; exact distinct
   replace finalized : ∀ x ∈ (queue electra first.state).take (place + 1), _ := finalized
   rw [tk] at finalized
   have cap : ∀ {n e1 e2 j k}, n = start + e1 + e2 → M * e1 + j ≤ L.length →
@@ -555,7 +548,8 @@ theorem Run.pendingDeposit_read_by_deadline
         · exact .inr ⟨w, h1, h2⟩
       rcases rd with rd | ⟨l', rfl, hr⟩
       · refine .inl ⟨g, s, z, ok, run, .last pre _, cap h1 h2 h4, bd, el, b, a, t1, ok', t3,
-          n, _, av, fs, pass, nO, cO, avO, fsO, ps, l, read, ap, mv, f, rd, by rwa [hL], ?_⟩
+          n, _, av, fs, pass, nO, cO, avO, fsO, ps, qa, l, read, ap, mv, f, rd, by rwa [hL],
+          fun mem => fresh (sb.subset mem), ?_⟩
         refine (List.mem_append.mp (f.perm.symm.subset (rd.subset (by simp)))).imp_right fun y' =>
           ⟨y', ?_⟩
         rw [f.movedFilter, List.mem_filter] at y'

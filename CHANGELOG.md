@@ -13,6 +13,10 @@ Not yet released.
   `Run.pendingDeposit_read_by_deadline` (new, `Consensus/Proofs/Transition/DepositDeadline.lean`) takes a run from a Fulu or later state that a run from genesis reaches.
   A pending deposit with `place` deposits ahead of it is read in queue order by epoch `start + place / MAX_PENDING_DEPOSITS_PER_EPOCH + total / churn`, if the run passes that epoch.
   Here `start` is the epoch of the first state, and `total` sums the amounts of the deposits ahead and of the deposit itself.
+  It assumes that the deposit and those ahead of it are finalized, and that none ahead has the same fields.
+  It also assumes that the deposit has no builder credentials if the run reaches Gloas.
+  The last assumption is that `churn` is a positive floor in whole increments within the deposit churn limits.
+  `PendingDepositReadBy` (new, same file) names the epoch pass that reads the deposit, and whether it applies or postpones it.
   It assumes that those deposits are finalized, and that the deposit has no builder credentials if the run reaches Gloas.
   It also assumes that `churn` is a positive floor in whole increments within the deposit churn limits.
   `PendingDepositReadBy` (new, same file) names the pass of the epoch transition that reads the deposit, and whether it applies or postpones it.
