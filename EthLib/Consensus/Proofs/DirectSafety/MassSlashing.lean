@@ -20,7 +20,7 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 On Electra and Fulu, slashed stake that the exit churn pushes late escapes the correlation penalty.
 
-For example, if 12 million ETH is slashed over 225 epochs, at least 8.86 million ETH escapes.
+If 12 million ETH is slashed in 225 epochs and none after, at least 8.86 million ETH escapes.
 
 The exit churn and the slashing rules follow the Electra beacon chain specification and [EIP-7251].
 
@@ -77,7 +77,7 @@ private theorem RegistryUnchanged.trans (a : RegistryUnchanged s t) (b : Registr
 
 /-- Exit churn left through epoch `horizon`: the carry, then 256 ETH per epoch.
 
-The first exit epoch is the current one plus 5, as the activation exit delay sets.
+The count starts after the current epoch plus 4, since the first exit epoch is 5 epochs ahead.
 
 The Electra beacon chain specification caps the exit churn at `2^8 * 10^9` Gwei on mainnet. -/
 private def churnBudget (horizon : ℕ) (s : BeaconState .mainnet f) : ℕ :=
@@ -315,9 +315,9 @@ private def potential (horizon : ℕ) (members : Finset ℕ) (weight : ℕ → �
     (s : BeaconState .mainnet f) : ℕ :=
   ∑ i ∈ members, (if slashedAt s i then weight i else 0) + churnBudget horizon s
 
-/-- The potential never grows if newly slashed members had no exit, weigh and exit by `horizon`.
+/-- The potential never grows if each newly slashed member had no exit and exits by `horizon`.
 
-Each weighs its effective balance before the slashing. -/
+Each also weighs its effective balance before the slashing. -/
 private def PotentialLaw (s : BeaconState .mainnet f) (t : BeaconState .mainnet g) : Prop :=
   ∀ horizon (members : Finset ℕ) weight,
     (∀ i ∈ members, slashedAt s i = false → slashedAt t i = true →
@@ -659,15 +659,21 @@ private theorem epochTrace_preSlashingsInv (e : ElectraFulu f f)
       · simp [slashedAt, slashedFlagAt, exitEpochAt, ok.validators_eq
           ⟨h, ne_of_mem_of_not_mem m (by decide), ne_of_mem_of_not_mem m (by decide)⟩]
 
-/-- A penalty paid from `z` means an exit within 3,840 epochs of `z`.
+/-- A penalty paid from `z` means a slashed validator with an exit within 3,840 epochs of `z`.
 
 If the vector is zero after epoch `E`, then `z` is also before `E + 8192`. -/
-private theorem penalty_due_bounds (gen : Genesis Config.mainnet checks o)
-    (r : Run Config.mainnet checks o z) (e : ElectraFulu z.1 z.1)
+private theorem penalty_due_bounds
+    -- A run from genesis reaches `z`, at a fork from Electra to before Gloas.
+    (gen : Genesis Config.mainnet checks o) (r : Run Config.mainnet checks o z)
+    (e : ElectraFulu z.1 z.1)
+    -- From `z`, the epoch stages through slashings change the balance of `i`.
     (h : ∃ c s t, processSlot z.2 = .ok c ∧
       EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) c s ∧
       processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]?) :
-    exitEpochAt z.2 i ≠ FAR_FUTURE_EPOCH ∧ (exitEpochAt z.2 i).toNat ≤ currentEpochNat z.2 + 3840 ∧
+    -- Validator `i` is slashed and exits within 3,840 epochs of `z`.
+    slashedAt z.2 i = true ∧ exitEpochAt z.2 i ≠ FAR_FUTURE_EPOCH ∧
+      (exitEpochAt z.2 i).toNat ≤ currentEpochNat z.2 + 3840 ∧
+      -- If the vector is zero after `E`, then `z` comes before `E + 8192`.
       (SlashingsZeroAfter E z.2 → currentEpochNat z.2 < E + 8192) := by
   have ⟨c, s, t, a, b, o, n⟩ := h
   obtain ⟨w, rfl⟩ := processSlot_ok a
@@ -684,7 +690,7 @@ private theorem penalty_due_bounds (gen : Genesis Config.mainnet checks o)
   have q : exitEpochAt z.2 i = v.exitEpoch := ((p1 i).2 k').symm.trans (by simp [exitEpochAt, v1])
   have es : currentEpochNat s = currentEpochNat z.2 := by
     simp [currentEpochNat, getCurrentEpoch, q2]
-  refine ⟨k', ?_, fun hZero => ?_⟩
+  refine ⟨k, k', ?_, fun hZero => ?_⟩
   · have := p3 (r.exit_withdrawable_delay gen) i v v1 (q ▸ k')
     rw [q]
     omega
@@ -805,13 +811,71 @@ end Helpers
 public section
 
 open Classical in
-/-- On a mainnet run from Electra to before Gloas, slashed stake beyond the exit churn escapes.
+/-- Newly slashed stake that exits by an epoch is at most the exit churn up to that epoch.
 
-Stake beyond 256 ETH per epoch, for the window plus 12,028 epochs, pays no correlation penalty.
+The run goes from Electra to before Gloas on mainnet, with 256 ETH of churn per epoch.
 
-The claim holds along the run, which brings no new slashing after the window. -/
-theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
-    -- The genesis state, start of the slashing window, end of the slashing window, and end state.
+The epochs count from 5 after the window starts, plus one for the churn carried in. -/
+theorem newlySlashedStake_exitBy_le {checks : SignatureChecks}
+    -- The genesis state, and the states at the start and at the end of the slashing window.
+    {genesisState windowStart windowEnd : ForkedBeaconState .mainnet}
+    -- The genesis state satisfies the mainnet genesis predicate.
+    (genesis : Genesis .mainnet checks genesisState)
+    -- Prefix run from genesis to the start of the slashing window.
+    (before : Run .mainnet checks genesisState windowStart)
+    -- Slashing window run from `windowStart` to `windowEnd`.
+    (attack : Run .mainnet checks windowStart windowEnd)
+    -- The slashing window begins at or after Electra.
+    (electra : .pectra ≤ windowStart.fork)
+    -- The slashing window ends before Gloas.
+    (beforeGloas : windowEnd.fork < .glamsterdam)
+    -- Validators newly slashed during the window, and their effective balances then.
+    (slashedSet : Finset ℕ) (weight : ℕ → ℕ)
+    -- Each validator in the set is newly slashed during the window with no prior exit epoch.
+    (newlySlashed : ∀ i ∈ slashedSet, ∃ a b, ∃ (st : Step .mainnet checks a b) (v : Validator),
+      attack.Contains st ∧ a.state.validators.data[i]? = some v ∧ v.slashed = false ∧
+      v.exitEpoch = FAR_FUTURE_EPOCH ∧ weight i = v.effectiveBalance.toNat ∧
+      slashedFlagAt b.state i = some true)
+    -- The last exit epoch counted.
+    (horizon : ℕ) :
+    -- The members that exit by `horizon` at the end of the window weigh at most the churn.
+    ∑ i ∈ slashedSet with ∃ v, windowEnd.state.validators.data[i]? = some v ∧
+        v.exitEpoch.toNat ≤ horizon, weight i ≤
+      -- 256 ETH is the mainnet exit churn cap of the Electra beacon chain specification.
+      256 * 10 ^ 9 * (horizon - ((getCurrentEpoch windowStart.state).toNat + 3)) := by
+  have hHit i (m : i ∈ slashedSet) : NewlySlashedIn attack i (weight i) := by
+    have ⟨a, b, st, v, c, h, p, q, r, k⟩ := newlySlashed i m
+    exact ⟨a, b, st, c, by simp [slashedAt, slashedFlagAt, h, p], by simp [exitEpochAt, h, q],
+      by simp [slashedAt, k], by simp [effectiveBalanceAt, h, r]⟩
+  have hPot := run_potential_le (horizon := horizon) attack ⟨electra, beforeGloas⟩ weight
+    (slashedSet.filter fun i => ∃ v, windowEnd.state.validators.data[i]? = some v ∧
+      v.exitEpoch.toNat ≤ horizon) fun i h _ => by
+      have ⟨h, v, found, le⟩ := Finset.mem_filter.mp h
+      exact ⟨hHit i h, by simpa [exitEpochAt, found] using le⟩
+  have hCarry := (DirectSafety.queueCarry_le_of_run before genesis .nil electra
+    (Nat.lt_of_le_of_lt (run_fork_le attack) beforeGloas) electra 0 (fun _ h => by cases h)).1
+  change _ ≤ 256000000000 at hCarry
+  -- Exits start 5 epochs after the window starts, and the carried churn adds one epoch.
+  have hBudgetStart : churnBudget horizon windowStart.2 ≤
+      256 * 10 ^ 9 * (horizon - ((getCurrentEpoch windowStart.state).toNat + 3)) := by
+    simp only [churnBudget, electra, ↓reduceDIte,
+      show currentEpochNat windowStart.2 = (getCurrentEpoch windowStart.state).toNat from rfl]
+    split <;> omega
+  rw [potential, potential,
+    Finset.sum_congr rfl fun i h => ite_eq_left (hHit i (Finset.mem_filter.mp h).1).endpoints.2.1,
+    Finset.sum_congr rfl fun i h =>
+      ite_eq_right (Bool.eq_false_iff.mp (hHit i (Finset.mem_filter.mp h).1).endpoints.1),
+    Finset.sum_const_zero] at hPot
+  change Finset.sum _ (fun i => weight i) + _ ≤ _ at hPot
+  omega
+
+/-- A validator that pays a correlation penalty exits by 12,031 epochs after the slashing window.
+
+The run goes from Electra to before Gloas on mainnet, with no new slashing after the window.
+
+So slashed validators that exit later pay none, whatever the length of the run. -/
+theorem correlationPenalty_exitEpoch_le {checks : SignatureChecks}
+    -- The genesis state, the states at the start and end of the slashing window, the end state.
     {genesisState windowStart windowEnd finalState : ForkedBeaconState .mainnet}
     -- The genesis state satisfies the mainnet genesis predicate.
     (genesis : Genesis .mainnet checks genesisState)
@@ -828,82 +892,65 @@ theorem slashedStake_escape_correlationPenalty_le {checks : SignatureChecks}
     -- No validator is newly slashed after the slashing window.
     (quiet : ∀ i, slashedFlagAt finalState.state i = some true →
       slashedFlagAt windowEnd.state i = some true)
-    -- Validators newly slashed during the window, and their effective balances then.
-    (slashedSet : Finset ℕ) (weight : ℕ → ℕ)
-    -- Each validator in the set is newly slashed during the window with no prior exit epoch.
-    (newlySlashed : ∀ i ∈ slashedSet, ∃ a b, ∃ (st : Step .mainnet checks a b) (v : Validator),
-      attack.Contains st ∧ a.state.validators.data[i]? = some v ∧ v.slashed = false ∧
-      v.exitEpoch = FAR_FUTURE_EPOCH ∧ weight i = v.effectiveBalance.toNat ∧
-      slashedFlagAt b.state i = some true) :
-    -- From some state of the run, the epoch stages through slashings change the balance of `i`.
-    let pays (i : ℕ) := ∃ z,
-      ((∃ (a : Run .mainnet checks windowStart z) (b : Run .mainnet checks z windowEnd),
-          attack = a.append b) ∨
-        ∃ (a : Run .mainnet checks windowEnd z) (b : Run .mainnet checks z finalState),
-          after = a.append b) ∧
-      ∃ c s t, processSlot z.state = .ok c ∧
-        EpochTrace (action .mainnet checks) (stagesBefore .slashings) c s ∧
-        processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]?
-    -- The stake of the set that pays no correlation penalty along the run.
-    let free := ∑ i ∈ slashedSet with ¬ pays i, weight i
-    -- Epoch of a forked beacon state as a natural number.
-    let epoch (z : ForkedBeaconState .mainnet) := (getCurrentEpoch z.state).toNat
-    -- The stake is at most `free` plus the Electra mainnet exit churn cap of 256 ETH per epoch.
-    ∑ i ∈ slashedSet, weight i ≤
-      256 * 10 ^ 9 * (epoch windowEnd + 12028 - epoch windowStart) + free := by
-  intro pays free epoch
-  have hSlashedIff {z : ForkedBeaconState .mainnet} {i} :
-      slashedFlagAt z.2 i = some true ↔ slashedAt z.2 i = true := by
+    -- A state `z` on the window run or on the suffix run.
+    {z : ForkedBeaconState .mainnet}
+    -- The state `z` splits one of the two runs.
+    (onRun : (∃ (a : Run .mainnet checks windowStart z) (b : Run .mainnet checks z windowEnd),
+        attack = a.append b) ∨
+      ∃ (a : Run .mainnet checks windowEnd z) (b : Run .mainnet checks z finalState),
+        after = a.append b)
+    -- From `z`, the slot and the epoch stages through slashings change the balance of `i`.
+    {i : ℕ} {cached beforeSlashings afterSlashings : BeaconState .mainnet z.fork}
+    -- The slot processing of `z` succeeds.
+    (slotOk : processSlot z.state = .ok cached)
+    -- The epoch stages before slashings run from there.
+    (stages : EpochTrace (action .mainnet checks) (stagesBefore .slashings) cached beforeSlashings)
+    -- The slashings stage succeeds.
+    (slashingsOk : processSlashings beforeSlashings = .ok afterSlashings)
+    -- It changes the balance of validator `i`.
+    (pays : afterSlashings.balances.data[i]? ≠ beforeSlashings.balances.data[i]?) :
+    -- At the end of the window, validator `i` has an exit epoch by 12,031 epochs after it.
+    ∃ v, windowEnd.state.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      v.exitEpoch.toNat ≤ (getCurrentEpoch windowEnd.state).toNat + 12031 := by
+  have hSlashedIff {y : ForkedBeaconState .mainnet} {i} :
+      slashedFlagAt y.2 i = some true ↔ slashedAt y.2 i = true := by
     unfold slashedAt slashedFlagAt
-    cases z.2.validators.data[i]? <;> simp
-  have hHit i (m : i ∈ slashedSet) : NewlySlashedIn attack i (weight i) := by
-    have ⟨a, b, st, v, c, h, p, q, r, k⟩ := newlySlashed i m
-    exact ⟨a, b, st, c, by simp [slashedAt, slashedFlagAt, h, p], by simp [exitEpochAt, h, q],
-      hSlashedIff.mp k, by simp [effectiveBalanceAt, h, r]⟩
+    cases y.2.validators.data[i]? <;> simp
   have hEndLt := Nat.lt_of_le_of_lt (run_fork_le after) beforeGloas
   have hElectraEnd := Nat.le_trans electra (run_fork_le attack)
-  have hEndpoints i m := (hHit i m).endpoints
-  -- A payer pays within 8,191 epochs of the window, and exits 3,840 epochs later at most.
+  have paid : ∃ c s t, processSlot z.2 = .ok c ∧
+      EpochTrace (action Config.mainnet checks) (stagesBefore .slashings) c s ∧
+      processSlashings s = .ok t ∧ t.balances.data[i]? ≠ s.balances.data[i]? :=
+    ⟨cached, beforeSlashings, afterSlashings, slotOk, stages, slashingsOk, pays⟩
+  suffices h : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH ∧
+      (exitEpochAt windowEnd.2 i).toNat ≤ currentEpochNat windowEnd.2 + 12031 by
+    unfold exitEpochAt at h
+    cases found : windowEnd.2.validators.data[i]? <;> simp_all [currentEpochNat]
+  rcases onRun with ⟨a, b, -⟩ | ⟨a, b, -⟩
+  -- Paid inside the window: the exit comes within 3,840 epochs, before the window ends.
+  · have k := run_persistence i b
+    have d := penalty_due_bounds (E := 0) genesis (before.append a)
+      ⟨Nat.le_trans electra (run_fork_le a), Nat.lt_of_le_of_lt k.1 hEndLt⟩ paid
+    rw [k.2.2.2 d.2.1]
+    exact ⟨d.2.1, by have := k.2.1; omega⟩
+  -- Paid after the window: the vector forgets the window 8,192 epochs after its end.
   --
-  -- Phase 0 sets 3,840: half the 8,192-epoch slashings vector less the 256-epoch delay.
-  have hPot := run_potential_le (horizon := epoch windowEnd + 12031) attack ⟨electra, hEndLt⟩ weight
-    (slashedSet.filter (¬ ¬ pays ·)) fun i h _ => by
-      have ⟨h, d⟩ := Finset.mem_filter.mp h
-      refine ⟨hHit i h, ?_⟩
-      obtain ⟨z, ⟨a, b, -⟩ | ⟨a, b, -⟩, d⟩ := not_not.mp d
-      · have k := run_persistence i b
-        have pz := Nat.lt_of_le_of_lt k.1 hEndLt
-        have d := penalty_due_bounds (E := 0) genesis (before.append a)
-          ⟨Nat.le_trans electra (run_fork_le a), pz⟩ d
-        have : currentEpochNat z.2 ≤ epoch windowEnd := k.2.1
-        rw [k.2.2.2 d.1]
-        omega
-      · have pz := Nat.lt_of_le_of_lt (run_fork_le b) beforeGloas
-        have k := run_persistence i a
-        have d := penalty_due_bounds (E := epoch windowEnd) genesis
-          ((before.append attack).append a) ⟨Nat.le_trans hElectraEnd k.1, pz⟩ d
-        have := d.2.2 (run_slashingsZeroAfter a ⟨hElectraEnd, pz⟩ fun i h =>
-          hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 h))))
-        rw [← k.2.2.2 (hEndpoints i h).2.2]
-        omega
-  have hCarry := (DirectSafety.queueCarry_le_of_run before genesis .nil electra
-    (Nat.lt_of_le_of_lt (run_fork_le attack) hEndLt) electra 0 (fun _ h => by cases h)).1
-  change _ ≤ 256000000000 at hCarry
-  -- Exits start 5 epochs after the window starts, and the carried churn adds one epoch.
-  have hBudgetStart :
-      churnBudget (epoch windowEnd + 12031) windowStart.2 ≤
-        256 * 10 ^ 9 * (epoch windowEnd + 12028 - epoch windowStart) := by
-    simp only [churnBudget, electra, ↓reduceDIte,
-      show currentEpochNat windowStart.2 = epoch windowStart from rfl]
-    split <;> omega
-  have hSplit : free + _ = _ := Finset.sum_filter_add_sum_filter_not ..
-  rw [potential, potential,
-    Finset.sum_congr rfl fun i h => ite_eq_left (hEndpoints i (Finset.mem_filter.mp h).1).2.1,
-    Finset.sum_congr rfl fun i h =>
-      ite_eq_right (Bool.eq_false_iff.mp (hEndpoints i (Finset.mem_filter.mp h).1).1),
-    Finset.sum_const_zero] at hPot
-  change Finset.sum _ (fun i => weight i) + _ ≤ _ at hPot
-  omega
+  -- 3,840 follows from Phase 0: half the 8,192-epoch slashings vector less the 256-epoch delay.
+  · have pz := Nat.lt_of_le_of_lt (run_fork_le b) beforeGloas
+    have k := run_persistence i a
+    have d := penalty_due_bounds (E := currentEpochNat windowEnd.2) genesis
+      ((before.append attack).append a) ⟨Nat.le_trans hElectraEnd k.1, pz⟩ paid
+    have := d.2.2.2 (run_slashingsZeroAfter a ⟨hElectraEnd, pz⟩ fun i h =>
+      hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 h))))
+    -- The payer is slashed at the end of the window, so its exit is already set there.
+    have slashedEnd : slashedAt windowEnd.2 i = true :=
+      hSlashedIff.mp (quiet i (hSlashedIff.mpr ((run_persistence i b).2.2.1 d.1)))
+    have assigned : exitEpochAt windowEnd.2 i ≠ FAR_FUTURE_EPOCH := by
+      have q := run_slashed_exit_assigned (before.append attack) genesis .mainnet (by decide) i
+      unfold slashedAt slashedFlagAt exitEpochAt at *
+      cases h : windowEnd.2.validators.data[i]? <;> simp_all
+    rw [k.2.2.2 assigned] at d
+    exact ⟨assigned, by omega⟩
 
 end
 
