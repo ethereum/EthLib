@@ -8,9 +8,13 @@ import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 /-!
 # Proofs: the fork-choice head after invalid payload removals
 
-Before Gloas, any sequence of invalid payload removals succeeds and keeps the justified checkpoint.
+Take a store that the handlers build, before Gloas.
+
+Any list of invalid payload removals on it succeeds and keeps the justified checkpoint.
 
 Afterward, the head can be computed exactly when the justified block is still held.
+
+No other handler runs after a removal.
 -/
 
 @[expose] public section
@@ -29,7 +33,7 @@ variable {store : Store preset}
 theorem firstInvalidBlock_exists
     -- Each known parent sits at a lower slot than its child.
     (lower : store.ParentsBelow) (hash : Hash32) (child root : Root) :
-    -- The walk from `root`, with `child` below it, returns.
+    -- The walk from a block, given its child on the chain, returns.
     ∃ first, store.firstInvalidBlock hash child root = .ok first := by
   induction hrank : (store.blocks[root]?.map (·.slot.toNat)).getD 0 using
     Nat.strong_induction_on generalizing child root with
@@ -56,30 +60,44 @@ theorem firstInvalidBlock_exists
 The orphan parent is a root that the store never holds, and every orphan names it as parent. -/
 private structure HeadComputable (config : Config) (fork : Fork) (orphanParent : Root)
     (epoch : Epoch) (boundary : Slot) (store : Store preset) : Prop where
+  -- The store is linked, with `orphanParent` as the parent of each orphan.
   linked : store.Linked fork orphanParent
+  -- The store does not hold the orphan parent.
   unknown : store.blocks[orphanParent]? = none
+  -- Each held block with an unknown parent sits at or below every held block.
   orphansLe : ∀ (root other : Root) (orphan otherBlock : ForkedBeaconBlock preset),
     store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
     store.blocks[other]? = some otherBlock → orphan.slot ≤ otherBlock.slot
+  -- Each held block with an unknown parent sits at or below the finalized epoch start.
   orphansLow : ∀ (root : Root) (orphan : ForkedBeaconBlock preset),
     store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
     orphan.slot ≤ boundary
+  -- Each latest vote names a held block.
   votes : ∀ (validator : ValidatorIndex) (message : ForkedLatestMessage),
     store.latestMessages[validator]? = some message →
     ∃ voted, store.blocks[message.root]? = some voted
+  -- The boosted root is zero or a held block.
   boost : store.proposerBoostRoot = Vector.replicate 32 0 ∨
     ∃ boosted, store.blocks[store.proposerBoostRoot]? = some boosted
+  -- The voting source of each held block reads, and is no later than the current epoch.
   sources : ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
     ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch
+  -- The store reads its current epoch `epoch`.
   epochOk : store.getCurrentStoreEpoch config = .ok epoch
+  -- The current epoch leaves room for two more.
   room : epoch.toNat + 2 < 2 ^ 64
+  -- The first slot of the finalized epoch is `boundary`.
   boundaryOk : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok boundary
 
 /-- A removal of descendants keeps the facts, the justified checkpoint and the checkpoint states. -/
 private theorem HeadComputable.removeDescendants {orphanParent : Root} {epoch : Epoch}
     {boundary : Slot} (facts : HeadComputable config fork orphanParent epoch boundary store)
-    {first : Root} {after : Store preset} (removed : store.removeDescendants fork first = .ok after) :
+    {first : Root} {after : Store preset}
+    -- The removal of `first` and its descendants returns `after`.
+    (removed : store.removeDescendants fork first = .ok after) :
+    -- The facts hold after the removal.
     HeadComputable config fork orphanParent epoch boundary after ∧
+      -- The justified checkpoint and the checkpoint states stay.
       after.justifiedCheckpoint = store.justifiedCheckpoint ∧
       after.checkpointStates = store.checkpointStates := by
   have linked := facts.linked.removeDescendants removed
@@ -147,13 +165,19 @@ private theorem HeadComputable.removeDescendants {orphanParent : Root} {epoch : 
     rfl
 
 /-- Before Gloas, one invalid payload removal succeeds and keeps the facts. -/
-private theorem HeadComputable.onInvalidPayload (before : fork < .glamsterdam)
-    {orphanParent : Root} {epoch : Epoch} {boundary : Slot}
+private theorem HeadComputable.onInvalidPayload
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {orphanParent : Root} {epoch : Epoch} {boundary : Slot}
+    -- The store has the facts.
     (facts : HeadComputable config fork orphanParent epoch boundary store)
+    -- The reported block and its optional latest valid hash.
     (block : BeaconBlock preset fork) (latest : Option Hash32) {root : Root}
+    -- The reported block has the root `root`.
     (hashed : SszType.hashTreeRoot block = .ok root) :
+    -- The removal returns a store with the facts.
     ∃ after, store.onInvalidPayload block latest = .ok after ∧
       HeadComputable config fork orphanParent epoch boundary after ∧
+      -- The justified checkpoint and the checkpoint states stay.
       after.justifiedCheckpoint = store.justifiedCheckpoint ∧
       after.checkpointStates = store.checkpointStates := by
   have remove : ∀ first, ∃ after, store.removeDescendants fork first = .ok after ∧
@@ -177,13 +201,17 @@ private theorem HeadComputable.onInvalidPayload (before : fork < .glamsterdam)
       exact ⟨store, rfl, facts, rfl, rfl⟩
 
 /-- Before Gloas, a list of invalid payload removals succeeds and keeps the facts. -/
-private theorem HeadComputable.foldlM_onInvalidPayload (before : fork < .glamsterdam)
-    {orphanParent : Root} {epoch : Epoch} {boundary : Slot} :
+private theorem HeadComputable.foldlM_onInvalidPayload
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {orphanParent : Root} {epoch : Epoch} {boundary : Slot} :
+    -- Take reports and a store with the facts, where each reported block has a root.
     ∀ (invalid : List (BeaconBlock preset fork × Option Hash32)) {store : Store preset},
       HeadComputable config fork orphanParent epoch boundary store →
       (∀ report ∈ invalid, ∃ root, SszType.hashTreeRoot report.1 = .ok root) →
+      -- The removals return, in turn, a store with the facts.
       ∃ after, invalid.foldlM (fun s report => s.onInvalidPayload report.1 report.2) store =
           .ok after ∧ HeadComputable config fork orphanParent epoch boundary after ∧
+        -- The justified checkpoint and the checkpoint states stay.
         after.justifiedCheckpoint = store.justifiedCheckpoint ∧
         after.checkpointStates = store.checkpointStates
   | [], store, facts, _ => ⟨store, rfl, facts, rfl, rfl⟩
@@ -199,14 +227,21 @@ private theorem HeadComputable.foldlM_onInvalidPayload (before : fork < .glamste
     exact ok
 
 /-- Before Gloas, a store with the facts has a head exactly when it holds its justified block. -/
-private theorem HeadComputable.getHead_ok_iff (before : fork < .glamsterdam)
-    {orphanParent : Root} {epoch : Epoch} {boundary : Slot}
+private theorem HeadComputable.getHead_ok_iff
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {orphanParent : Root} {epoch : Epoch} {boundary : Slot}
+    -- The store has the facts.
     (facts : HeadComputable config fork orphanParent epoch boundary store)
+    -- An epoch has a slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The proposer boost fits the cap of `2 * 10^17` Gwei.
     (fits : config.ProposerScoreFits preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
+    -- The store holds the state of the justified checkpoint.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
+    -- That state has active stake at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17) :
+    -- The head can be computed exactly when the justified block is held.
     store.blocks.contains store.justifiedCheckpoint.root = true ↔
       ∃ head, store.getHead config fork = .ok head := by
   constructor
@@ -229,8 +264,11 @@ private theorem HeadComputable.getHead_ok_iff (before : fork < .glamsterdam)
 
 /-- Before Gloas, invalid payload removals leave a head exactly when the justified block stays.
 
-Every removal of the list succeeds, from a store that the handlers build, and none changes the
-justified checkpoint. -/
+The removals run in turn on a store that the handlers build.
+
+No other handler runs after them.
+
+Each of them succeeds and keeps the justified checkpoint. -/
 theorem ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)

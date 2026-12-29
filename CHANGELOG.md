@@ -9,11 +9,15 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, repeated invalid payload removals before Gloas keep the head computable while the justified block stays ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
-  `Store.ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) starts from a store that the handlers build, at any preset and config.
-  Every removal of the list succeeds and leaves the justified checkpoint unchanged.
-  Afterward, `getHead` succeeds exactly when the justified block is still in the store.
+- In Lean on the PQ branch, invalid payload removals after the handlers keep the head computable before Gloas while the justified block stays ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
+  `Store.ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) takes a store that the handlers build, with conditions on the configuration.
+  Any list of removals on that store succeeds and leaves the justified checkpoint unchanged.
+  When the store holds the justified state with active stake at most `2 * 10^17` Gwei, `getHead` then succeeds exactly when the justified block is still in the store.
+  No block, tick or attestation runs after a removal.
   `Store.firstInvalidBlock_exists` (new, same file) shows that the walk for the first invalid block returns.
+  `Store.getHead_exists_of_held`, `Store.getFilteredNodeTree_exists_of_held`, `Store.ForwardReachable.orphans_le_finalizedStart` and `Store.ForwardReachable.votes_held` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) state the facts that removals keep.
+  `Store.ForwardReachable.getFilteredNodeTree_exists` and `Store.ForwardReachable.getVotingSource_le` move there from `Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean` and become public, and the first needs only room for two epochs.
+  `Store.ReachableAt.boostHeld` becomes public.
   `Store.getHead_exists_of_held` and `Store.getFilteredNodeTree_exists_of_held` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) compute the head and the viable nodes from facts that removals keep.
   `Store.ForwardReachable.getFilteredNodeTree_exists`, `ForwardReachable.getVotingSource_le`, `ForwardReachable.orphans_le_finalizedStart`, `ForwardReachable.votes_held` and `ReachableAt.boostHeld` (same file) are now public.
 - In Lean on the PQ branch, repeated invalid-payload removals before Gloas keep head totality ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
