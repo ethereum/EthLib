@@ -95,9 +95,11 @@ inductive GetPayloadError where
 /-- The forks whose payloads a version of the method returns. -/
 def acceptsGetPayloadFork (version : Nat) (fork : Fork) : Bool :=
   match version with
-  -- Version 1 states no range of forks.
+  -- Version 1 states no range of forks, and no later fork adds one.
   --
-  -- EthLib takes Paris only, as for `engine_newPayloadV1`, so any other fork is `-38005`.
+  -- EthLib takes Paris only, as for `engine_newPayloadV1`.
+  --
+  -- Its answer for any other fork, `-38005`, is EthLib's choice.
   | 1 => fork == .paris
   -- Version 2: the forks before Cancun, by the update in `cancun.md`, here Paris and Shapella.
   | 2 => fork == .paris || fork == .shapella

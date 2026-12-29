@@ -536,9 +536,13 @@ def forkchoiceUpdatedParamsJson {fork : Fork} (version : Nat) (state : Forkchoic
 
 Version 0 reads as 1, and a version above 4 reads as 4. -/
 def attributesTakeFork : Nat → Fork → Bool
-  -- Version 1 states no rule of forks, and version 2, step 2 sends Shapella to version 2.
+  -- Version 1 states no rule of forks for the execution layer.
+  --
+  -- Version 2, step 2 binds only the consensus layer: from Shanghai it calls version 2 instead.
   --
   -- So EthLib takes Paris only, as version 1 of the method that checks a payload does.
+  --
+  -- Its answer outside Paris, `-38005`, is EthLib's choice.
   | 0, fork | 1, fork => fork == .paris
   -- Version 2: Paris and Shapella, since the update by Cancun gives `-38005` from Dencun on.
   | 2, fork => fork == .paris || fork == .shapella
