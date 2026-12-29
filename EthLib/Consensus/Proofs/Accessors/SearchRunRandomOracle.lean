@@ -9,7 +9,9 @@ Several searches share one cached random oracle, and their failure bounds add up
 
 When each search takes the oracle's answer for its slot as its seed, a collision term is added.
 
-The seed of a slot and a draw both hash a 32-byte seed and an 8-byte number, so they can collide.
+The seed of a slot and a draw both hash a 32-byte seed and an 8-byte number, so inputs can be equal.
+
+The searches follow the proposer and committee accessors of the Phase 0 and Gloas specifications.
 -/
 
 @[expose] public section
@@ -73,8 +75,9 @@ private theorem prEvent_run_fails_eq {γ : Type}
         z.isOk = false] := by
   simp only [StateT.run'_eq, prEvent_map]
 
-/-- A first event, or a later event bounded by `ε` after each draw outside it, has chance at most
-the first chance plus `ε`. -/
+/-- An event, or a later one of chance at most `ε` outside it, has chance at most its own plus `ε`.
+
+The later event is bounded after each draw that the first event misses. -/
 private theorem prEvent_bind_or_le {α β : Type} (mx : ProbComp α) (my : α → ProbComp β)
     (P : α → Prop) (Q : β → Prop) (ε : ℝ≥0∞)
     (later : ∀ x ∈ support mx, ¬P x → Pr{let y ← my x}[Q y] ≤ ε) :
@@ -96,8 +99,7 @@ private theorem prEvent_uniformSample_bytes32_mem (F : Finset Bytes32) :
   rw [SampleableType.prEvent_uniformSample, card, Finset.filter_mem_eq_inter, Finset.univ_inter,
     Nat.cast_pow, Nat.cast_ofNat]
 
-/-- Steps with distinct seeds and fresh draw inputs fail with chance at most the sum of their
-bounds. -/
+/-- Steps with distinct seeds and fresh draw inputs fail with chance at most their summed bounds. -/
 private theorem prEvent_mapM_fails_le {α γ : Type}
     (step : α → OracleComp (ByteArray →ₒ Bytes32) (Except AccessorError γ))
     (seedOf : α → Bytes32) (limitOf : α → Nat) (boundOf : α → ℝ≥0∞)
@@ -111,19 +113,18 @@ private theorem prEvent_mapM_fails_le {α γ : Type}
     (stepLe : ∀ a (c : (ByteArray →ₒ Bytes32).QueryCache),
       (∀ b < limitOf a, c (drawInput (seedOf a) b) = none) →
       Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (step a)).run' c}[
-        z.isOk = false] ≤ boundOf a) :
-    ∀ (L : List α) (cache : (ByteArray →ₒ Bytes32).QueryCache),
-      (L.map seedOf).Nodup →
-      (∀ a ∈ L, ∀ b < limitOf a, cache (drawInput (seedOf a) b) = none) →
-      Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (L.mapM step)).run' cache}[
-        ∃ r ∈ z, r.isOk = false] ≤ (L.map boundOf).sum := by
-  intro L
-  induction L with
-  | nil =>
-    intro cache _ _
-    simp
+        z.isOk = false] ≤ boundOf a)
+    (L : List α) (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- The seeds of the steps are pairwise distinct.
+    (distinct : (L.map seedOf).Nodup)
+    -- No draw input that a step reads is in the starting cache.
+    (fresh : ∀ a ∈ L, ∀ b < limitOf a, cache (drawInput (seedOf a) b) = none) :
+    -- The chance that some step fails is at most the sum of their bounds.
+    Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (L.mapM step)).run' cache}[
+      ∃ r ∈ z, r.isOk = false] ≤ (L.map boundOf).sum := by
+  induction L generalizing cache with
+  | nil => simp
   | cons a L ih =>
-    intro cache distinct fresh
     rw [List.map_cons, List.nodup_cons] at distinct
     rw [List.map_cons, List.sum_cons, List.mapM_cons]
     have first := (prEvent_run_fails_eq (step a) cache).trans_le
@@ -157,8 +158,9 @@ private theorem prEvent_mapM_fails_le {α γ : Type}
     refine MeasureTheory.lintegral_congr fun y => ?_
     simp
 
-/-- Steps that each first ask the oracle for their seed fail with chance at most a collision term
-plus the sum of their bounds. -/
+/-- Steps that first ask the oracle for their seed fail with chance at most a collision term more.
+
+The term is added to the sum of the bounds of the steps. -/
 private theorem prEvent_interleaved_mapM_fails_le {α γ : Type}
     (step : α → Bytes32 → OracleComp (ByteArray →ₒ Bytes32) (Except AccessorError γ))
     (epochSeedOf : α → Bytes32) (slotOf : α → Nat) (limitOf : α → Nat) (boundOf : α → ℝ≥0∞)
@@ -174,24 +176,27 @@ private theorem prEvent_interleaved_mapM_fails_le {α γ : Type}
     (stepLe : ∀ a s (c : (ByteArray →ₒ Bytes32).QueryCache),
       (∀ b < limitOf a, c (drawInput s b) = none) →
       Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (step a s)).run' c}[
-        z.isOk = false] ≤ boundOf a) :
-    ∀ (L : List α) (cache : (ByteArray →ₒ Bytes32).QueryCache) (F : Finset Bytes32),
-      (L.map fun a => (epochSeedOf a, slotOf a)).Nodup →
-      (∀ a ∈ L, epochSeedOf a ∈ F) →
-      (∀ a ∈ L, cache (drawInput (epochSeedOf a) (slotOf a)) = none) →
-      (∀ a ∈ L, ∀ s ∉ F, ∀ b < limitOf a, cache (drawInput s b) = none) →
-      Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (L.mapM fun a => do
-        let s ← liftM ((ByteArray →ₒ Bytes32).query (drawInput (epochSeedOf a) (slotOf a)))
-        step a s)).run' cache}[∃ r ∈ z, r.isOk = false] ≤
-        ((L.length * F.card + L.length.choose 2 : Nat) : ℝ≥0∞) / (2 ^ 256 : ℝ≥0∞) +
-          (L.map boundOf).sum := by
-  intro L
-  induction L with
-  | nil =>
-    intro cache F _ _ _ _
-    simp
+        z.isOk = false] ≤ boundOf a)
+    (L : List α) (cache : (ByteArray →ₒ Bytes32).QueryCache) (F : Finset Bytes32)
+    -- The pairs of epoch seed and slot are pairwise distinct.
+    (distinct : (L.map fun a => (epochSeedOf a, slotOf a)).Nodup)
+    -- The set `F` holds every epoch seed.
+    (inF : ∀ a ∈ L, epochSeedOf a ∈ F)
+    -- The input hashed for the seed of each slot is not in the starting cache.
+    (slotFresh : ∀ a ∈ L, cache (drawInput (epochSeedOf a) (slotOf a)) = none)
+    -- No draw input of a seed outside `F` that a step would read is in the starting cache.
+    (outsideFresh : ∀ a ∈ L, ∀ s ∉ F, ∀ b < limitOf a, cache (drawInput s b) = none) :
+    -- The chance that some step fails, each step first asking for its seed.
+    Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (L.mapM fun a => do
+      let s ← liftM ((ByteArray →ₒ Bytes32).query (drawInput (epochSeedOf a) (slotOf a)))
+      step a s)).run' cache}[∃ r ∈ z, r.isOk = false] ≤
+      -- The collision term for `n` steps, `(n * |F| + C(n, 2)) / 2^256`.
+      ((L.length * F.card + L.length.choose 2 : Nat) : ℝ≥0∞) / (2 ^ 256 : ℝ≥0∞) +
+        -- The sum of the bounds of the steps.
+        (L.map boundOf).sum := by
+  induction L generalizing cache F with
+  | nil => simp
   | cons a L ih =>
-    intro cache F distinct inF slotFresh outsideFresh
     rw [List.map_cons, List.nodup_cons] at distinct
     have below : ∀ a', ∀ b < limitOf a', b < 2 ^ 64 := fun a' _ hb => hb.trans_le (limitLe a')
     have haF : epochSeedOf a ∈ F := inF a List.mem_cons_self
@@ -302,8 +307,9 @@ private theorem prEvent_interleaved_mapM_fails_le {α γ : Type}
     rw [← htri, Nat.cast_add _ (L.length * (F.card + 1) + L.length.choose 2), ENNReal.add_div]
     ac_rfl
 
-/-- Balance-weighted searches with distinct fresh seeds fail with chance at most the sum of
-`n * (1 - 2^-b)^⌊(2^64 - 1) / n⌋` over the searches, for `n` members. -/
+/-- Balance-weighted searches with distinct seeds and uncached draws fail at most with their bounds.
+
+Each bound is `n * (1 - 2^-b)^⌊(2^64 - 1) / n⌋`, for `n` members and `b` bits per draw. -/
 theorem prEvent_querySearch_run_fails_le (preset : Preset)
     (cache : (ByteArray →ₒ Bytes32).QueryCache) (m : Nat) (fork : Fin m → Base.Fork)
     (indices : Fin m → Array ValidatorIndex) (balances : Fin m → Array Gwei)
@@ -331,7 +337,8 @@ theorem prEvent_querySearch_run_fails_le (preset : Preset)
         (1 - (2 ^ drawBits (fork k) : ℝ≥0∞)⁻¹) ^ ((2 ^ 64 - 1) / size) := by
   rw [Fin.sum_univ_def]
   exact prEvent_mapM_fails_le
-    (fun k => querySearch preset (fork k) (indices k) (balances k) (order k) (seed k) size) seed (fun k => 2 ^ 64 / drawsPerHash (fork k)) _
+    (fun k => querySearch preset (fork k) (indices k) (balances k) (order k) (seed k) size) seed
+    (fun k => 2 ^ 64 / drawsPerHash (fork k)) _
     (fun _ => Nat.div_le_self _ _)
     (fun k c _ hw _ outside => map_queryDraws_cache_eq _ preset (fork k) (seed k) _ c hw outside)
     (fun k c hc => prEvent_querySearch_fails_le preset (fork k) (fits k) (positive k) (indices k)
@@ -340,8 +347,9 @@ theorem prEvent_querySearch_run_fails_le (preset : Preset)
     (List.finRange m) cache ((List.nodup_finRange m).map distinct)
     (fun k _ => fresh k)
 
-/-- Searches that each take the oracle's answer for their slot as seed fail with chance at most
-`(m * |F| + C(m, 2)) / 2^256` plus the sum of the bounds of the single searches. -/
+/-- Searches seeded by the oracle's answer for their slot add a collision term to their bounds.
+
+For `m` searches, the term is `(m * |F| + C(m, 2)) / 2^256`, with `F` every epoch seed and more. -/
 theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     (cache : (ByteArray →ₒ Bytes32).QueryCache) (m : Nat) (fork : Fin m → Base.Fork)
     (indices : Fin m → Array ValidatorIndex) (balances : Fin m → Array Gwei)
@@ -366,12 +374,15 @@ theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     -- No draw input of a seed outside `F` that a search would read is in the starting cache.
     (freshOutside : ∀ k, ∀ s ∉ F, ∀ b < 2 ^ 64 / drawsPerHash (fork k),
       cache (drawInput s b) = none)
-    -- No input of the seed of a slot is in the starting cache.
+    -- The input hashed for the seed of each slot is not in the starting cache.
     (slotFresh : ∀ k, cache (drawInput (epochSeed k) (slot k)) = none) :
     -- Search `k` first asks for the hash of its epoch seed and its slot as 8 bytes, 40 bytes.
     --
-    -- Those are the bytes hashed for the seed of a slot: Phase 0 beacon chain specification,
-    -- §`get_beacon_proposer_index`, and Gloas beacon chain specification, §New `compute_ptc`.
+    -- The seed of a slot hashes those bytes: Phase 0, §`get_beacon_proposer_index`.
+    --
+    -- So do the proposers and the payload timeliness committee of Gloas, from that seed.
+    --
+    -- Gloas beacon chain specification, §Modified `compute_proposer_indices`, §New `compute_ptc`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       ((List.finRange m).mapM fun k =>
         liftM ((ByteArray →ₒ Bytes32).query (drawInput (epochSeed k) (slot k))) >>= fun s =>
@@ -393,8 +404,9 @@ theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     (List.finRange m) cache F ((List.nodup_finRange m).map distinct) (fun k _ => epochSeedMem k)
     (fun k _ => slotFresh k) (fun k _ => freshOutside k)
 
-/-- Proposer searches that each take the oracle's answer for their slot as seed fail with chance
-at most `(m * |F| + C(m, 2)) / 2^256` plus the sum of `(1 - 2^-b)^(2^64 - 1)` over the slots. -/
+/-- Proposer searches seeded by the oracle's answer for their slot add a collision term.
+
+For `m` searches, the term `(m * |F| + C(m, 2)) / 2^256` adds to the sum of their bounds. -/
 theorem prEvent_interleaved_queryProposerSearch_fails_le (preset : Preset)
     (cache : (ByteArray →ₒ Bytes32).QueryCache) (m : Nat) (fork : Fin m → Base.Fork)
     (indices : Fin m → Array ValidatorIndex) (balances : Fin m → Array Gwei)
@@ -419,12 +431,13 @@ theorem prEvent_interleaved_queryProposerSearch_fails_le (preset : Preset)
     -- No draw input of a seed outside `F` that a search would read is in the starting cache.
     (freshOutside : ∀ k, ∀ s ∉ F, ∀ b < 2 ^ 64 / drawsPerHash (fork k),
       cache (drawInput s b) = none)
-    -- No input of the seed of a slot is in the starting cache.
+    -- The input hashed for the seed of each slot is not in the starting cache.
     (slotFresh : ∀ k, cache (drawInput (epochSeed k) (slot k)) = none) :
     -- Search `k` first asks for the hash of its epoch seed and its slot as 8 bytes, 40 bytes.
     --
-    -- Those are the bytes hashed for the seed of a slot: Phase 0 beacon chain specification,
-    -- §`get_beacon_proposer_index`.
+    -- The seed of a slot hashes those bytes: Phase 0, §`get_beacon_proposer_index`.
+    --
+    -- So does the Fulu lookahead: Fulu beacon chain specification, §New `compute_proposer_indices`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       ((List.finRange m).mapM fun k =>
         liftM ((ByteArray →ₒ Bytes32).query (drawInput (epochSeed k) (slot k))) >>= fun s =>

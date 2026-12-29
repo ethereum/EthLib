@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a run of balance-weighted or proposer searches over one random oracle fails with chance at most the sum of their bounds, plus a collision term when each seed is the oracle's answer for its slot ([#7630](https://github.com/ethereum/EthLib/pull/7630)).
+- In Lean, searches over one random oracle fail with chance at most the sum of their bounds, plus a collision term when each seed is the answer for its slot ([#7630](https://github.com/ethereum/EthLib/pull/7630)).
   `prEvent_querySearch_run_fails_le` (new, `Consensus/Proofs/Accessors/SearchRunRandomOracle.lean`) sums the bounds of searches with distinct seeds given before the run.
-  `prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` (new, same file) add `(m * |F| + C(m, 2)) / 2^256` for `m` searches whose seed hashes the epoch seed and the slot.
+  `prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` (new, same file) add `(m * |F| + C(m, 2)) / 2^256` to the sum of the bounds of `m` searches whose seed hashes the epoch seed and the slot.
+  `F` holds every epoch seed and every seed with a draw input in the starting cache.
   `cache_apply_eq_of_mem_support_run_randomOracle` (new, `Cryptography/Proofs/RandomOracleTable.lean`): a run of a lazy random oracle keeps the cache entry of every input that it never queries.
 - In Lean, multi-search balance-weighted and proposer searches over one shared random oracle obey union and slot-seed collision bounds ([#7630](https://github.com/ethereum/EthLib/pull/7630)).
   `prEvent_querySearch_run_fails_le` and `prEvent_queryProposerSearch_run_fails_le` (new, `Consensus/Proofs/Accessors/SearchRunRandomOracle.lean`) sum the single-search bounds over distinct fresh seeds.
