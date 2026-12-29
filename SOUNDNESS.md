@@ -12220,8 +12220,6 @@ Such a filter would take no log of the EVM, which writes at most four topics.
 The check runs after the bounds and the block hash are read, so their errors come first.
 
 `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as a filter, and the filter that each gives.
-
-`exists_filter_selects_eq_any_iff` (`Execution/Proofs/Rpc/Filter.lean`) characterizes when a nonempty union of filters fits a single filter: exactly when the union is closed under topic-suffix splicing.
 An object reads exactly when its addresses and its topics read, it has at most four topic positions, and its blocks read.
 With `blockHash`, neither bound is present, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).
 Without it, each present bound reads as a number or a tag other than `pending`, the schema `BlockNumberOrTagForRange` (`blockNumberOrTagForRange_eq_ok_iff`).
@@ -12236,6 +12234,12 @@ Of the open cases above, a block hash with one bound alone is refused, EthLib's 
 The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and its comment names either one; the schema allows a block hash with any bound.
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
 The addresses read from `null`, one address or an array of addresses, each in either case (`filterAddress_eq_ok_iff`).
+
+`Filter.exists_selects_eq_any_iff` (`Execution/Proofs/Rpc/Filter.lean`) states when one filter selects exactly the logs that some filter of a nonempty list selects.
+This holds exactly when a selected log stays selected after its topics past any cut are replaced by those of another selected log.
+At the cut zero, every selected address goes with every selected topic list.
+Selection reads only the address and the topics, so the blocks of the filters play no part.
+The result rests on two choices of EthLib above: an empty list takes anything, and a log has a topic at each position of the filter.
 
 The node also keeps the filters of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml) between calls (`Execution/Rpc/FilterChanges.lean`).
 A poll of a log filter compares the chain view of its last poll with the current one, and reports their difference.
