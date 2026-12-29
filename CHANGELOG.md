@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib proves that priority fee differences between two batches peak at breakpoints ([#7611](https://github.com/ethereum/EthLib/pull/7611)).
+  `exists_max_totalPriorityFee_diff` (new, `Execution/Proofs/Transactions/PriorityFeeEnvelope.lean`) shows that a maximizer over `[lo, hi]` lies at `lo`, `hi`, a first-batch zero-base knee, or a second-batch maximum fee per gas.
+  `PriorityFeeEntry` and `totalPriorityFee` (new, same file) pair each transaction with its gas used and sum its priority fees.
+
 - In Lean, EthLib accounts for per-key builder deposits and withdrawals across an accepted Gloas block ([#7607](https://github.com/ethereum/EthLib/pull/7607)).
   `processBlock_builderKeyBalance_eq` (new, `Consensus/Proofs/Transition/BuilderKeyBalance.lean`) shows that for any builder key, closing balances plus the block's withdrawals from those builders equal opening balances plus credited deposits.
   The credited deposits are a suffix of the parent builder deposits that carry the builder prefix and name the key.
