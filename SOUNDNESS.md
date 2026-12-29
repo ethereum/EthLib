@@ -16469,7 +16469,8 @@ The leak and the missed-vote penalties take at most about `9.886 * 10^4` ETH in 
 The witness is a valid state under the mainnet preset, but no mainnet genesis leads to it: it has one validator and no history.
 No witness yet covers a run across the Electra fork epoch.
 `runHypotheses_of_quiet_electra` (`Proofs/Transition/Totality/RunFromElectra.lean`) gives `SignersEarly`, `DrawsAtCap`, `StatesSized` and `EpochLimitBeforeAltair` for a run from Electra or Fulu that ends before the Gloas fork epoch.
-It needs the same state and preset, with a compounding validator at the cap from Electra, and empty queues of pending deposits and consolidations.
+It needs the same conditions as the theorem from Altair, with a compounding validator at the cap from Electra, and empty queues of pending deposits and consolidations.
+On mainnet, a balance of `1.82 * 10^6` ETH covers the drain of a run from the Electra fork epoch to the Gloas fork epoch, 141568 epochs.
 The last epoch of the run plus the seed lookahead must also stay below the far future epoch.
 No witness yet covers a run from Electra.
 

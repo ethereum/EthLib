@@ -115,7 +115,7 @@ theorem Preset.capPenalty_le_of_funded
   omega
 
 /-- A slot whose successor starts an epoch moves to the next epoch, within the run. -/
-theorem epoch_succ_of_last_slot {slot limit epochLength : Nat} (within : slot + 1 ≤ limit)
+private theorem crossing {slot limit epochLength : Nat} (within : slot + 1 ≤ limit)
     (last : (slot + 1) % epochLength = 0) :
     (slot + 1) / epochLength = slot / epochLength + 1 ∧
       (slot + 1) / epochLength ≤ limit / epochLength := by
@@ -312,7 +312,7 @@ private theorem Tracked.of_advanceSlot
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last
       simpa [UInt64.toNat_mod, run.next_toNat] using this
-    obtain ⟨succ, bounded⟩ := epoch_succ_of_last_slot within lastNat
+    obtain ⟨succ, bounded⟩ := crossing within lastNat
     obtain ⟨left, leftHeld, leftBound⟩ := held
     have fundedStep := Preset.capPenalty_le_of_funded (preset := preset) (config := config)
       (total := limit / preset.SLOTS_PER_EPOCH.toNat - origin) (by omega) funded leftBound
@@ -546,7 +546,7 @@ theorem runHypotheses_of_quiet_altair
       rw [cachedEq]
       rfl
     -- The slot ends its epoch, and the next epoch is within the run.
-    obtain ⟨succ, bounded⟩ := epoch_succ_of_last_slot (limit := forked.state.slot.toNat + count)
+    obtain ⟨succ, bounded⟩ := crossing (limit := forked.state.slot.toNat + count)
       (by omega) last
     have epochNow := getCurrentEpoch_toNat reached.state
     have later := holds.later

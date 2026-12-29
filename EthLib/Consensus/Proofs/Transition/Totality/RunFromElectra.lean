@@ -290,7 +290,8 @@ private theorem TrackedElectra.of_advanceSlot
     have lastNat : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       have := congrArg UInt64.toNat last
       simpa [UInt64.toNat_mod, run.next_toNat] using this
-    obtain ⟨succ, bounded⟩ := epoch_succ_of_last_slot within lastNat
+    have succ := Nat.succ_div_of_mod_eq_zero lastNat
+    have bounded := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat) within
     obtain ⟨left, leftHeld, leftBound⟩ := held
     have fundedStep := Preset.capPenalty_le_of_funded (preset := preset) (config := config)
       (total := limit / preset.SLOTS_PER_EPOCH.toNat - origin) (by omega) funded leftBound
@@ -548,8 +549,9 @@ theorem runHypotheses_of_quiet_electra
         rw [cachedEq]
         rfl
       -- The slot ends its epoch, and the next epoch is within the run.
-      obtain ⟨succ, bounded⟩ := epoch_succ_of_last_slot (limit := forked.state.slot.toNat + count)
-        (by omega) last
+      have succ := Nat.succ_div_of_mod_eq_zero last
+      have bounded := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat)
+        (show reached.state.slot.toNat + 1 ≤ forked.state.slot.toNat + count by omega)
       have epochNow := getCurrentEpoch_toNat reached.state
       have later := holds.later
       obtain ⟨left, leftHeld, leftBound⟩ := holds.held

@@ -219,7 +219,7 @@ private theorem foldlM_penalties_le {i : Nat} :
       simp only [List.map_cons, List.sum_cons]
       omega
 
-/-- From Altair, a base reward is at most that of a cap above it, at a total of one increment. -/
+/-- From Altair, a base reward is at most that of a cap at or above it, at one increment. -/
 private theorem baseReward_le
     -- The fork is Altair or later, and a state.
     (altair : .altair ≤ fork) {s : BeaconState preset fork}
@@ -521,7 +521,7 @@ private theorem slashings_atCap (beforeGloas : fork < .glamsterdam)
     simp only [notDue, ↓reduceIte]
     cases s.balances.data[i]? <;> rfl
 
-/-- The effective balance updates keep a validator at its cap while its balance is above it. -/
+/-- The effective balance updates keep a validator at its cap while its balance is at least it. -/
 private theorem effective_atCap
     -- The effective balance updates take `s` to `t`.
     {s t : BeaconState preset fork} (computed : processEffectiveBalanceUpdates s = .ok t)
@@ -750,7 +750,7 @@ theorem processEpoch_atCap
 
 /-! ## From Electra -/
 
-/-- A compounding validator at the cap from Electra, active at an epoch and every epoch after it.
+/-- A compounding validator at the cap from Electra, active from an epoch on.
 
 It is unslashed, has joined the activation queue, and is active from that epoch.
 

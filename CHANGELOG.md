@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a quiet run of slots from Electra or Fulu that ends before the Gloas fork epoch meets the four hypotheses that a run takes ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
+- In Lean, a quiet run of slots from Electra or Fulu that ends before the Gloas fork epoch meets the hypotheses that a run takes ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
   `runHypotheses_of_quiet_electra` (new, `Consensus/Proofs/Transition/Totality/RunFromElectra.lean`) proves `SignersEarly`, `DrawsAtCap`, `StatesSized` and `EpochLimitBeforeAltair` for such a run.
   It tracks a compounding validator at the cap (`AtCapElectra`, new, `Consensus/Proofs/Transition/Totality/AtCap.lean`) whose balance covers the cap and the leak, with empty queues of pending deposits and consolidations.
   `processEpoch_atCapElectra` (new, same file) keeps that validator through an epoch from Electra before Gloas, and `run_readyStages_atCapElectra` (new, same file) through the stages before the sync committee update.
+  `Preset.capPenalty_le_of_funded` (`Consensus/Proofs/Transition/Totality/RunFromAltair.lean`) is now public.
   `Preset.capPenalty`, `Preset.capDrain`, `Preset.capDrain_le` and `Preset.capDrain_mono` take the cap as a new argument after the configuration; pass `preset.MAX_EFFECTIVE_BALANCE` for the old value.
   `Preset.capPenalty_le_of_funded` and `epoch_succ_of_last_slot` (`Consensus/Proofs/Transition/Totality/RunFromAltair.lean`) are now public.
 - In Lean, quiet-run totality hypotheses now extend from Electra through Fulu before the Gloas fork epoch ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
@@ -8649,6 +8650,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the cap penalty and the cap drain of a run take the cap as an argument, so that the run from Electra reuses them at the cap of compounding credentials ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
+  `Preset.capPenalty`, `Preset.capDrain`, `Preset.capDrain_le` and `Preset.capDrain_mono` (`Consensus/Proofs/Transition/Totality/AtCap.lean` and `RunFromAltair.lean`) take it after the configuration.
+  Pass `preset.MAX_EFFECTIVE_BALANCE` for the old value.
 
 - In Lean and in the Python bindings, a slot of the Beacon API names a state at every slot of the chain of the head, up to the head block, a slot with no block included ([#7579](https://github.com/ethereum/EthLib/pull/7579)).
   The [state identifier](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/params/index.yaml) is any slot, and the state transition gives a state at each slot.
