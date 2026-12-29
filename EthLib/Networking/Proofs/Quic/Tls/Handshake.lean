@@ -316,6 +316,29 @@ theorem readMessage_large (expected : Level) (input : FlightMessage)
   simp [readMessage, checkInput, checkLevel, level, ensure, Nat.not_le.mpr large, bind,
     Except.bind]
 
+/-- A message that reads at any level fits the 64 KiB input bound, EthLib's choice. -/
+theorem readMessage_size_le {level : Level} {input : FlightMessage} {message : Message}
+    (read : readMessage level input = .ok message) : input.data.size ≤ maxMessageSize := by
+  simp only [readMessage, checkInput, bind_ok_iff, ensure_ok_iff] at read
+  obtain ⟨_, ⟨_, _, small⟩, _⟩ := read
+  exact small
+
+/-- A message that a dialer accepts in any phase fits the 64 KiB bound, EthLib's choice. -/
+theorem clientStep_size_le {config : Config} {expected : ByteArray} {state : State}
+    {input : FlightMessage} {step : Step}
+    (accepted : clientStep config expected state input = .ok step) :
+    input.data.size ≤ maxMessageSize := by
+  unfold clientStep at accepted
+  split at accepted
+  all_goals first
+    | (simp only [bind_ok_iff] at accepted
+       obtain ⟨_, read, _⟩ := accepted
+       exact readMessage_size_le read)
+    | (simp only [receiveTicket, checkInput, bind_ok_iff, ensure_ok_iff] at accepted
+       obtain ⟨_, ⟨_, ⟨_, _, small⟩, _⟩, _⟩ := accepted
+       exact small)
+    | simp [throw, throwThe, MonadExceptOf.throw] at accepted
+
 /-- A completed dialer ignores a 1-RTT NewSessionTicket of at most 64 KiB, RFC 9846 §4.7.1.
 
 It keeps its state and sends nothing, so a malformed ticket leaves the connection up. -/
@@ -673,13 +696,48 @@ theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Me
   rw [appended]
 
 /-- Accepting a Certificate saves the data of its entries as the peer's chain, and nothing else. -/
-private theorem receiveCertificate_eq {config : Config} {expected : Option ByteArray}
+theorem receiveCertificate_eq {config : Config} {expected : Option ByteArray}
     {offered : List Extension} {state after : State} {certificate : CertificateMessage}
     (received : receiveCertificate config expected offered state certificate = .ok after) :
     after = { state with peerChain := certificate.entries.map (·.data) } := by
   simp only [receiveCertificate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at received
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := received
   rfl
+
+/-- Sending CertificateVerify extends the transcript and keeps the other fields. -/
+theorem sendCertificateVerify_eq {config : Config} {server : Bool} {offered : List Wire.CodePoint}
+    {state after : State} {output : FlightMessage}
+    (sent : sendCertificateVerify config server offered state = .ok (after, output)) :
+    after = { state with transcript :=
+      { bytes := state.transcript.bytes ++ output.data,
+        retried := state.transcript.retried } } := by
+  simp only [sendCertificateVerify, bind_ok_iff] at sent
+  obtain ⟨_, _, _, _, emitted⟩ := sent
+  exact emit_eq_of_not_retry rfl emitted
+
+/-- Sending Finished extends the transcript and keeps the other fields. -/
+theorem sendFinished_eq {server : Bool} {state after : State} {output : FlightMessage}
+    (sent : sendFinished server state = .ok (after, output)) :
+    after = { state with transcript :=
+      { bytes := state.transcript.bytes ++ output.data,
+        retried := state.transcript.retried } } := by
+  simp only [sendFinished, bind_ok_iff] at sent
+  obtain ⟨_, _, _, _, emitted⟩ := sent
+  exact emit_eq_of_not_retry rfl emitted
+
+/-- The boundary after server Finished saves that transcript and the secrets it derives. -/
+theorem serverBoundary_eq {state after : State} (bounded : serverBoundary state = .ok after) :
+    -- The state holds `negotiated`.
+    ∃ negotiated secrets, state.negotiated = some negotiated ∧
+      -- The key schedule over the saved inputs and the transcript gives `secrets`.
+      keySchedule (bytesOfVector negotiated.sharedSecret) negotiated.helloTranscript
+        state.transcript.bytes = .ok secrets ∧
+      -- The new state saves that transcript and those secrets, and nothing else changes.
+      after = { state with negotiated := some { negotiated with
+        serverTranscript := state.transcript.bytes, secrets := secrets } } := by
+  simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at bounded
+  obtain ⟨negotiated, hsaved, secrets, hsecrets, rfl⟩ := bounded
+  exact ⟨negotiated, secrets, (saved_eq_ok_iff _ _).mp hsaved, mapError_ok_iff.mp hsecrets, rfl⟩
 
 /-- A later state keeps the peer's chain, and its transcript extends the earlier one. -/
 private def Extends (before after : State) : Prop :=

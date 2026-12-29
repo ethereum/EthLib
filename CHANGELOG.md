@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest server accepts the final flight of an honest client in the libp2p QUIC TLS handshake, and completes ([#7615](https://github.com/ethereum/EthLib/pull/7615)).
+  `clientFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them.
+  The client's step on the server's Finished includes signing its CertificateVerify and its own completion, so their success is part of that hypothesis.
+  It also assumes that each message of the client's flight fits the handshake message bound, 64 KiB by EthLib's choice, and that the server's policy authenticates the client's chain as `clientPeer`.
+  The server then accepts the client's Certificate, CertificateVerify and Finished in turn, and its completion reports the peer ID of `clientPeer` and the client's chain.
+  The transcript of the server is every handshake message in order.
+  `sendCertificateVerify_verifies` (new, `ServerFlight.lean`) shows that the CertificateVerify of a validated endpoint verifies under the leaf that its peer authenticates, for either role.
+  `serverCertificate_emitted`, `serverCertificateVerify_emitted` and `serverFinished_emitted` (new, `ClientFlight.lean`) are the server's steps on each message of that flight.
+
 - In Lean, EthLib proves a block deadline for queued pending partial withdrawals from Electra to before Gloas ([#7613](https://github.com/ethereum/EthLib/pull/7613)).
   `pendingPartialWithdrawal_processed_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds along any run from genesis.
   Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, which is 8 on mainnet.
@@ -8775,6 +8784,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the signing key of a validated endpoint matches the leaf that a listener authenticates, as well as the leaf that a dialer authenticates ([#7615](https://github.com/ethereum/EthLib/pull/7615)).
+  `authenticated_publicKeyMatches` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) takes an optional expected peer ID, and its peer's configuration is named `peerConfig`.
+  Callers that pass `(expected := id)` pass `(expected := some id)`.
 
 - In Lean, the base fee that an accepted block passes on stays below `2^64` while the supply before it plus the ether it creates, over its target plus one, is below `7 * 2^61`, up from `2^63` ([#7610](https://github.com/ethereum/EthLib/pull/7610)).
   `stateTransition_expectedBaseFee_lt_two_pow_64` and `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths` (`Execution/Proofs/Blocks/BaseFeeBound.lean`) take that weaker premise.

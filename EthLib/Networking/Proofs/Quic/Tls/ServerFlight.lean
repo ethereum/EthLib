@@ -51,7 +51,7 @@ private theorem emit_transcript_and_negotiated_of_not_retry
   exact ⟨rfl, rfl⟩
 
 /-- Receiving a message other than a retry succeeds and extends the transcript. -/
-private theorem appendReceived_of_read {state : State} {level : Level}
+theorem appendReceived_of_read {state : State} {level : Level}
     {input : FlightMessage} {message : Message}
     (read : readMessage level input = .ok message) (not_retry : message.isRetry = false) :
     appendReceived state input = .ok { state with transcript :=
@@ -71,7 +71,7 @@ private theorem negotiate_inputs {state after : State} {suite group : Wire.CodeP
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- A non-retry ServerHello step keeps the saved input fields and enters EncryptedExtensions. -/
-private theorem clientServerHello_inputs {config : Config} {state : State}
+theorem clientServerHello_inputs {config : Config} {state : State}
     {server : ServerHello} {input : FlightMessage} {step : Step}
     (not_retry : server.random ≠ retryRandom) (retry_none : state.retry = none)
     (accepted : clientServerHello config state server input = .ok step) :
@@ -256,59 +256,44 @@ private theorem publicKeyMatches_fields {key : Vector UInt8 32} {spki : ByteArra
         simpa [hs, hp] using accepted
       exact hsame.symm
 
-/-- The leaf a client authenticates in a validated server's chain matches its signing key. -/
-theorem authenticated_publicKeyMatches {config clientConfig : Config} {expected : ByteArray}
+/-- The leaf a peer authenticates in a validated endpoint's chain matches its signing key. -/
+theorem authenticated_publicKeyMatches {config peerConfig : Config} {expected : Option ByteArray}
     {peer : Libp2p.Tls.AuthenticatedPeer}
     (valid : validateConfig config = .ok ())
-    (auth : authenticate clientConfig (some expected) config.certificates = .ok peer) :
+    (auth : authenticate peerConfig expected config.certificates = .ok peer) :
     Crypto.publicKeyMatches config.signingKey peer.certificate.spki = true := by
-  have valid' := valid
-  simp only [validateConfig, bind_ok_iff, ensure_ok_iff, pure, Except.pure] at valid'
-  obtain ⟨_, _, rest1⟩ := valid'
-  obtain ⟨_, _, rest2⟩ := rest1
-  obtain ⟨_, _, rest3⟩ := rest2
-  obtain ⟨_, _, rest4⟩ := rest3
-  obtain ⟨certificate, hcertificate, rest5⟩ := rest4
-  obtain ⟨_, _, rest6⟩ := rest5
-  obtain ⟨_, _, rest7⟩ := rest6
-  have auth' := auth
-  simp only [authenticate, bind_ok_iff, pure, Except.pure] at auth'
-  obtain ⟨_, hremote, rest⟩ := auth'
-  obtain ⟨_, _, same⟩ := rest
-  cases same
-  have clientAuth := mapError_ok_iff.mp hremote
-  simp only [Libp2p.Tls.authenticatePeer, bind_ok_iff, ensure_ok_iff, pure, Except.pure]
-    at clientAuth
-  obtain ⟨_, hclientAuth, rest⟩ := clientAuth
-  obtain ⟨_, _, samePeer⟩ := rest
-  cases samePeer
-  have remote' : Libp2p.Tls.authenticate clientConfig.policy.certificates clientConfig.now
-      config.certificates = .ok peer := hclientAuth
-  obtain ⟨bytes, cert, chain, parsed, sameCert⟩ :=
-    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp remote'
-  have serverAuth : Libp2p.Tls.authenticate config.policy.certificates config.now
-      config.certificates = .ok certificate := mapError_ok_iff.mp hcertificate
-  obtain ⟨bytes', cert', chain', parsed', sameCert'⟩ :=
-    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp serverAuth
-  have bytesEq : bytes = bytes' := by
-    rw [chain] at chain'
-    cases chain'
-    rfl
-  subst bytesEq
-  have certEq : cert = cert' := by
-    rw [parsed] at parsed'
-    exact Except.ok.inj parsed'
-  subst certEq
-  have peerCert : peer.certificate = cert := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, samePeer⟩ :=
-      EthLib.Networking.Proofs.Libp2p.Tls.authenticateCertificate_ok_iff.mp sameCert
-    exact congrArg (fun p : Libp2p.Tls.AuthenticatedPeer => p.certificate) samePeer.symm
-  have serverCert : certificate.certificate = cert := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, samePeer⟩ :=
-      EthLib.Networking.Proofs.Libp2p.Tls.authenticateCertificate_ok_iff.mp sameCert'
-    exact (congrArg (fun p : Libp2p.Tls.AuthenticatedPeer => p.certificate) samePeer).symm
-  rw [peerCert, ← serverCert]
-  exact rest7
+  simp only [validateConfig, bind_ok_iff, ensure_ok_iff, pure, Except.pure] at valid
+  obtain ⟨_, _, _, _, _, _, _, _, own, hown, _, _, _, _, keyMatches⟩ := valid
+  -- Both the listener and the dialer run the libp2p authentication on the chain.
+  have remote : Libp2p.Tls.authenticate peerConfig.policy.certificates peerConfig.now
+      config.certificates = .ok peer := by
+    simp only [authenticate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at auth
+    obtain ⟨_, hremote, _, _, rfl⟩ := auth
+    cases expected with
+    | none => exact mapError_ok_iff.mp hremote
+    | some id =>
+      have checked := mapError_ok_iff.mp hremote
+      simp only [Libp2p.Tls.authenticatePeer, bind_ok_iff, ensure_ok_iff, pure, Except.pure]
+        at checked
+      obtain ⟨_, hauth, _, _, same⟩ := checked
+      cases same
+      exact hauth
+  -- The leaf parses the same way for both policies, so both read one certificate.
+  obtain ⟨_, cert, chain, parsed, sameCert⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp remote
+  obtain ⟨_, cert', chain', parsed', sameCert'⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp (mapError_ok_iff.mp hown)
+  rw [chain] at chain'
+  cases chain'
+  rw [parsed] at parsed'
+  cases parsed'
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, samePeer⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticateCertificate_ok_iff.mp sameCert
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, sameOwn⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticateCertificate_ok_iff.mp sameCert'
+  rw [← samePeer]
+  rw [← sameOwn] at keyMatches
+  exact keyMatches
 
 /-- A selected signature scheme was present in the peer's offered list. -/
 private theorem select_signatureScheme_mem {offered : List Wire.CodePoint}
@@ -327,6 +312,81 @@ private theorem select_signatureScheme_mem {offered : List Wire.CodePoint}
     have same : value = algorithm := Except.ok.inj sameResult
     subst algorithm
     exact offeredMember
+
+/-- A validated policy lists 0x0403, ECDSA with secp256r1 and SHA-256, RFC 9846 §4.3.3. -/
+theorem mem_signatureSchemes_of_validateConfig {config : Config}
+    (valid : validateConfig config = .ok ()) :
+    (0x0403 : Wire.CodePoint) ∈ config.policy.signatureSchemes := by
+  obtain ⟨nonempty, onlyP256⟩ := validateConfig_signatureSchemes valid
+  obtain ⟨scheme, member⟩ := List.exists_mem_of_ne_nil _ nonempty
+  have same : scheme = 0x0403 := by
+    ext
+    exact onlyP256 scheme member
+  exact same ▸ member
+
+/-- A validated endpoint's CertificateVerify verifies under the leaf that its peer authenticates. -/
+theorem sendCertificateVerify_verifies {config peerConfig : Config}
+    {expected : Option ByteArray} {server : Bool} {offered : List Wire.CodePoint}
+    {state after : State} {output : FlightMessage} {peer : Libp2p.Tls.AuthenticatedPeer}
+    -- The sender's configuration validates.
+    (valid : validateConfig config = .ok ())
+    -- The peer authenticates the sender's chain as `peer`.
+    (authenticated : authenticate peerConfig expected config.certificates = .ok peer)
+    -- The sender emits CertificateVerify.
+    (sent : sendCertificateVerify config server offered state = .ok (after, output)) :
+    -- The message carries the offered scheme 0x0403 and some signature.
+    ∃ signature, (0x0403 : Wire.CodePoint) ∈ offered ∧
+      -- The sender emits that message from `state`.
+      emit state .handshake (.certificateVerify 0x0403 signature) = .ok (after, output) ∧
+      -- The signature verifies on the sender's transcript under the authenticated leaf.
+      Crypto.verifyCertificateVerify 0x0403 peer.certificate.spki
+        (certificateVerifyInput server state.transcript.hash) signature = true := by
+  simp only [sendCertificateVerify, bind_ok_iff] at sent
+  obtain ⟨algorithm, selected, signature, signed, emitted⟩ := sent
+  have algorithmEq : algorithm = 0x0403 := by
+    ext
+    exact select_signatureScheme_eq_of_validateConfig valid selected
+  subst algorithmEq
+  obtain ⟨secret, _, key, leafPoint, pointEq⟩ :=
+    publicKeyMatches_fields (authenticated_publicKeyMatches valid authenticated)
+  rw [pointEq] at leafPoint
+  exact ⟨signature, select_signatureScheme_mem selected, emitted,
+    Crypto.verifyCertificateVerify_signCertificateVerify config.signingKey _ signature
+      peer.certificate.spki secret key leafPoint (mapError_ok_iff.mp signed)⟩
+
+/-- An endpoint saves a peer's encoded chain that its policy authenticates. -/
+theorem receiveCertificate_certificateMessage {config peerConfig : Config}
+    {expected : Option ByteArray} {offered : List Extension} {state : State}
+    {peer : Libp2p.Tls.AuthenticatedPeer}
+    -- The endpoint's policy authenticates the peer's chain as `peer`.
+    (authenticated : authenticate config expected peerConfig.certificates = .ok peer) :
+    -- The chain is not empty,
+    peerConfig.certificates ≠ [] ∧
+      -- and the endpoint accepts the peer's encoded Certificate and saves the chain.
+      receiveCertificate config expected offered state
+          { context := .empty
+            entries := peerConfig.certificates.map fun data => { data, extensions := [] } } =
+        .ok { state with peerChain := peerConfig.certificates } := by
+  -- Authentication rejects an empty chain.
+  have nonempty : peerConfig.certificates ≠ [] := by
+    intro empty
+    rw [empty] at authenticated
+    cases expected <;> simp [authenticate, Libp2p.Tls.authenticatePeer, Libp2p.Tls.authenticate,
+      bind, Except.bind, Except.mapError] at authenticated
+  -- Each entry carries no extension, so each passes the extension check.
+  have entriesChecked :
+      List.forM
+        (List.map (fun data : ByteArray =>
+          ({ data, extensions := [] } : CertificateEntry)) peerConfig.certificates)
+        (fun entry : CertificateEntry =>
+          checkExtensions .certificate (some offered) entry.extensions) = .ok () := by
+    simp only [checkExtensions]
+    induction peerConfig.certificates with
+    | nil => rfl
+    | cons _ _ _ => simp_all [List.forM_cons]
+  refine ⟨nonempty, ?_⟩
+  simp [receiveCertificate, nonempty, entriesChecked, authenticated, Function.comp_def, ensure,
+    bind, Except.bind, pure, Except.pure]
 
 /-- A client accepts the encoded CertificateRequest emitted by a validated server. -/
 theorem clientCertificateRequest_emitted {clientConfig serverConfig : Config}
@@ -439,50 +499,21 @@ theorem clientCertificate_emitted {clientConfig serverConfig : Config}
       next.state.peerChain = serverConfig.certificates ∧
       -- The saved CertificateRequest is unchanged.
       next.state.request = client.request := by
-  -- Authentication rejects an empty chain.
-  have certNonempty : serverConfig.certificates ≠ [] := by
-    intro empty
-    rw [empty] at authenticated
-    simp [authenticate, Libp2p.Tls.authenticatePeer, Libp2p.Tls.authenticate, bind,
-      Except.bind, Except.mapError] at authenticated
-  have chainEq :
-      List.map ((fun x : CertificateEntry => x.data) ∘
-        fun data : ByteArray => { data, extensions := [] })
-        serverConfig.certificates = serverConfig.certificates := by
-    simp [Function.comp_def]
-  have entriesChecked :
-      List.forM
-        (List.map (fun data : ByteArray =>
-          ({ data, extensions := [] } : CertificateEntry)) serverConfig.certificates)
-        (fun entry : CertificateEntry =>
-          checkExtensions .certificate (some hello.extensions) entry.extensions) =
-          .ok () := by
-    simp [checkExtensions, List.forM_map]
-    induction serverConfig.certificates with
-    | nil => rfl
-    | cons _ _ _ => simp_all [List.forM_cons]
-  have appendedCert :
-      appendReceived { client with peerChain := serverConfig.certificates } input = .ok
-        { { client with peerChain := serverConfig.certificates } with transcript :=
-          { bytes := client.transcript.bytes ++ input.data,
-            retried := client.transcript.retried } } := by
-    exact appendReceived_of_read read (by simp [certificateMessage, Message.isRetry])
-  let received : State := { client with transcript :=
-    { bytes := client.transcript.bytes ++ input.data,
-      retried := client.transcript.retried } }
-  let nextState : State :=
-    { phase := .serverCertificateVerify, transcript := received.transcript,
-      hello := received.hello, retry := received.retry, negotiated := received.negotiated,
-      peerChain := serverConfig.certificates, request := received.request }
-  let next : Step := { state := nextState, output := [], completion := none }
-  have certAccepted : clientStep clientConfig expected client input = .ok next := by
-    simp only [clientStep, phase, read, bind, Except.bind]
-    simp only [certificateMessage, saved, helloSaved]
-    simp only [receiveCertificate, bind, Except.bind]
-    simp [certNonempty, entriesChecked, authenticated, chainEq, appendedCert,
-      received, next, nextState, ensure, Except.pure, Pure.pure]
-  refine ⟨next, certAccepted, ?_⟩
-  simp [next, nextState, received]
+  obtain ⟨_, received⟩ := receiveCertificate_certificateMessage (offered := hello.extensions)
+    (state := client) authenticated
+  have appended := appendReceived_of_read (state := { client with
+    peerChain := serverConfig.certificates }) read rfl
+  simp only [certificateMessage] at read
+  let transcript : Transcript :=
+    { bytes := client.transcript.bytes ++ input.data, retried := client.transcript.retried }
+  let next : State := { client with
+    phase := .serverCertificateVerify, transcript, peerChain := serverConfig.certificates }
+  refine ⟨{ state := next, output := [], completion := none }, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl⟩
+  simp only [clientStep, phase, read, bind, Except.bind]
+  rw [helloSaved] at appended
+  simp only [saved, helloSaved, received, appended]
+  simp [next, transcript, helloSaved, pure, Except.pure]
 
 /-- A generated ClientHello offers the ALPN, transport-parameter and signature extensions. -/
 private theorem makeClientHello_offers {config : Config} {hello : ClientHello}
@@ -605,62 +636,12 @@ theorem clientCertificateVerify_step {clientConfig serverConfig : Config}
       next.state.peerChain = afterCert.peerChain ∧
       -- The saved CertificateRequest is unchanged.
       next.state.request = afterCert.request := by
-  have hcv := emitted
-  simp only [sendCertificateVerify, bind_ok_iff] at hcv
-  obtain ⟨selectedAlgorithm, hselected, content, hsign, cvEmit⟩ := hcv
-  have read : readMessage .handshake input =
-      .ok (.certificateVerify selectedAlgorithm content) :=
-    readMessage_emit_of_small cvEmit small
-  have publicMatch := authenticated_publicKeyMatches serverValid authenticated
-  let algorithm : CodePoint := selectedAlgorithm
-  let signature : ByteArray := content
-  have algorithmValue := select_signatureScheme_eq_of_validateConfig serverValid hselected
-  have selectedAlgorithmEq : selectedAlgorithm = 0x0403 := by
-    ext
-    exact algorithmValue
-  have algorithmEq : algorithm = 0x0403 := by
-    simp [algorithm, selectedAlgorithmEq]
-  have algorithmMember := select_signatureScheme_mem hselected
-  have clientSchemes := validateConfig_signatureSchemes clientValid
-  obtain ⟨clientHead, clientTail, clientListEq⟩ :=
-    List.exists_cons_of_ne_nil clientSchemes.1
-  have clientHeadValue := clientSchemes.2 clientHead (by rw [clientListEq]; simp)
-  have clientHeadEq : clientHead = algorithm := by
-    ext
-    omega
-  have policyMember : algorithm ∈ clientConfig.policy.signatureSchemes := by
-    rw [clientListEq, clientHeadEq]
-    simp
-  let cvContent := certificateVerifyInput true certificateState.transcript.hash
-  have signedAlgorithm : Crypto.signCertificateVerify 0x0403 serverConfig.signingKey cvContent =
-      .ok signature := by
-    have signed := mapError_ok_iff.mp hsign
-    simpa [cvContent, algorithm, signature, selectedAlgorithmEq] using signed
-  obtain ⟨signingSecret, signingPoint, signingKey, signingPublic, signingPointEq⟩ :=
-    publicKeyMatches_fields publicMatch
-  have signingPublic' : Libp2p.Tls.readP256 peer.certificate.spki =
-      .ok (EthLib.Cryptography.Secp256r1.Point.mul signingSecret .generator) := by
-    rw [signingPointEq] at signingPublic
-    exact signingPublic
-  have verified : Crypto.verifyCertificateVerify 0x0403 peer.certificate.spki cvContent
-      signature = true :=
-    Crypto.verifyCertificateVerify_signCertificateVerify serverConfig.signingKey cvContent
-      signature peer.certificate.spki signingSecret signingKey signingPublic' signedAlgorithm
-  have contentEq : certificateVerifyInput true afterCert.transcript.hash = cvContent := by
-    change certificateVerifyInput true
-        (EthLib.Cryptography.Hash.Sha256.hash32 afterCert.transcript.bytes) =
-      certificateVerifyInput true
-        (EthLib.Cryptography.Hash.Sha256.hash32 certificateState.transcript.bytes)
-    rw [transcript]
-  have authenticatedAfterCert :
-      authenticate clientConfig (some expected) afterCert.peerChain = .ok peer := by
-    rw [peerChain]
-    exact authenticated
-  exact clientCertificateVerify_emitted
-      (client := afterCert) (hello := hello) (input := input)
-      (algorithm := algorithm) (signature := signature) (content := cvContent)
-      phase helloSaved offeredRead algorithmMember policyMember authenticatedAfterCert
-      contentEq (by simpa [algorithmEq] using verified) read
+  obtain ⟨signature, algorithmMember, cvEmit, verified⟩ :=
+    sendCertificateVerify_verifies serverValid authenticated emitted
+  exact clientCertificateVerify_emitted (hello := hello) phase helloSaved offeredRead
+    algorithmMember (mem_signatureSchemes_of_validateConfig clientValid)
+    (by rw [peerChain]; exact authenticated) (by simp only [Transcript.hash, transcript])
+    verified (readMessage_emit_of_small cvEmit small)
 
 /-- A fresh client accepts four server-flight messages and checks Finished. -/
 theorem serverFlight_accepted_of_start
