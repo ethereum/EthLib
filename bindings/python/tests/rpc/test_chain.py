@@ -927,7 +927,8 @@ def test_null_addresses_and_topics() -> None:
     null = {**absent, "address": None, "topics": None}
     logs = [_answer(request_text("eth_getLogs", [f])) for f in (absent, null)]
     assert logs[0] == logs[1]
-    assert as_object(logs[0])["result"]
+    result = as_object(logs[0])["result"]
+    assert isinstance(result, list) and result
 
 
 def test_filter_of_five_topic_positions() -> None:
