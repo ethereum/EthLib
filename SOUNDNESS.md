@@ -13054,6 +13054,9 @@ It holds along any chain from a state that has this property, as every state bef
 `dutiesResponse_proposer_error_code_of_chainSteps` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) follows: at the last state of such a chain, from Fulu, a proposer answer that fails has code 400.
 `Run.assignedProposers` and `dutiesResponse_proposer_error_code_of_run` are the case of a run from the Phase 0 genesis state of deposits.
 It needs the bounds of `dutiesResponse_proposer_error_code` on the slots of the epoch and on the slot of the state.
+
+`syncDuties_eq_of_run` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) shows that sync duties fetched at Altair or later stay unchanged along any run.
+This covers epochs in the current or next sync committee period while the run stays in the same period or crosses into the next, for every index registered at the start.
 These cases of code 500 remain without a theorem:
 
 - A state decoded from bytes, as the export of the duty answers takes it, can hold an entry of the lookahead past the registry.

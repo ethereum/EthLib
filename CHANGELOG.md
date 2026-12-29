@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, sync committee duties fetched for the current or next period stay unchanged along any run from Altair ([#7554](https://github.com/ethereum/EthLib/pull/7554)).
+  `syncDuties_eq_of_run` (new, `Consensus/Proofs/BeaconApi/DutiesReachable.lean`) proves this across fork upgrades for indices registered at the start.
+  It covers epochs in the current or next period while the run stays in the same period or enters the next.
+  No existing statement changes.
 - In Lean, from Fulu, a caller can build the list of blocks for serving columns by range after invalid payload removals ([#7550](https://github.com/ethereum/EthLib/pull/7550)).
   `Store.ReachableWithInvalidPayloads.getAncestorRoots_columnBlocks` (new, `Consensus/Proofs/ReqResp/ColumnServingReachable.lean`) lists the blocks with blobs above the anchor on the chain of a known node, oldest first.
   The caller gives the anchor root and an anchor block at or before the slot of the anchor state.
