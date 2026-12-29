@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, iterated gossipsub counter decay has a closed form ([#7585](https://github.com/ethereum/EthLib/pull/7585)).
+  `decayCounter_iterate_succ` (new, `Networking/Proofs/Gossip/Score.lean`) shows that `n + 1` decays of a nonnegative counter equal one decay by the factor to the power `n + 1`, for a factor in `[0, 1]`.
+  `decayCounter_iterate_eq_zero_iff` (new, same file) shows that, for such a factor and a positive threshold, `n + 1` decays of any counter give zero exactly when `value * factor ^ (n + 1) < decayToZero`.
+  `TopicScoreParams.decay_iterate` (new, same file) shows that iterated topic decay keeps the graft time and decays each of the four counters independently.
 - In Lean, iterated gossipsub counter decay is characterized exactly by the untruncated product ([#7585](https://github.com/ethereum/EthLib/pull/7585)).
   `decayCounter_iterate_eq_zero_iff` (new, `Networking/Proofs/Gossip/Score.lean`) shows that after `n + 1` decays a nonnegative counter reaches zero exactly when `value * factor ^ (n + 1) < decayToZero`, for a factor in `[0, 1]` and a positive threshold.
   `decayCounter_iterate_eq_mul` (new, same file) shows that it equals `value * factor ^ (n + 1)` whenever that product stays at least the threshold.

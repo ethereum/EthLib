@@ -149,75 +149,72 @@ theorem decayCounter_le {factor decayToZero value : Rat} (h0 : 0 ≤ factor) (h1
   · exact ⟨le_refl _, hv⟩
   · exact ⟨mul_nonneg hv h0, mul_le_of_le_one_right hv h1⟩
 
-/-- Repeated decays equal the untruncated product while it stays at least the threshold. -/
-theorem decayCounter_iterate_eq_mul {factor decayToZero value : Rat}
+/-- Repeated decays equal one decay by the power of the factor, for a nonnegative counter. -/
+theorem decayCounter_iterate_succ {factor decayToZero value : Rat}
     -- The decay factor lies in `[0, 1]`.
     (h0 : 0 ≤ factor) (h1 : factor ≤ 1)
-    -- The starting counter is nonnegative and the product stays at least the threshold.
-    (hv : 0 ≤ value) {n : Nat} (hle : decayToZero ≤ value * factor ^ (n + 1)) :
-    (decayCounter factor decayToZero)^[n + 1] value = value * factor ^ (n + 1) := by
+    -- The starting counter is nonnegative.
+    (hv : 0 ≤ value) (n : Nat) :
+    (decayCounter factor decayToZero)^[n + 1] value =
+      decayCounter (factor ^ (n + 1)) decayToZero value := by
   induction n with
-  | zero =>
-    rw [Function.iterate_one, pow_one]
-    rw [pow_one] at hle
-    unfold decayCounter
-    dsimp only
-    rw [ite_eq_right (not_lt_of_ge hle)]
+  | zero => simp
   | succ n ih =>
-    have hprev : decayToZero ≤ value * factor ^ (n + 1) := by
-      refine le_trans hle ?_
-      rw [pow_succ, ← mul_assoc]
-      exact mul_le_of_le_one_right (mul_nonneg hv (pow_nonneg h0 _)) h1
-    rw [Function.iterate_succ_apply', ih hprev]
+    rw [Function.iterate_succ_apply', ih]
     unfold decayCounter
     dsimp only
-    rw [mul_assoc, ← pow_succ, ite_eq_right (not_lt_of_ge hle)]
+    -- The untruncated products never grow, so an earlier truncation implies the last one.
+    have hle : value * factor ^ (n + 1 + 1) ≤ value * factor ^ (n + 1) :=
+      mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one h0 h1 (Nat.le_succ _)) hv
+    by_cases hp : value * factor ^ (n + 1) < decayToZero
+    · simp [hp, lt_of_le_of_lt hle hp]
+    · rw [ite_eq_right hp, mul_assoc, ← pow_succ]
 
 /-- Repeated decays reach zero exactly when the untruncated product falls below the threshold. -/
 theorem decayCounter_iterate_eq_zero_iff {factor decayToZero value : Rat}
     -- The decay factor lies in `[0, 1]`.
     (h0 : 0 ≤ factor) (h1 : factor ≤ 1)
-    -- The zero threshold is positive and the starting counter is nonnegative.
-    (hz : 0 < decayToZero) (hv : 0 ≤ value) (n : Nat) :
+    -- The zero threshold is positive.
+    (hz : 0 < decayToZero) (n : Nat) :
     (decayCounter factor decayToZero)^[n + 1] value = 0 ↔
       value * factor ^ (n + 1) < decayToZero := by
-  induction n with
-  | zero =>
-    rw [Function.iterate_one, pow_one]
-    unfold decayCounter
-    dsimp only
-    split
-    · rename_i hlt
-      exact ⟨fun _ => hlt, fun _ => rfl⟩
-    · rename_i hnot
-      refine ⟨fun hzero => ?_, fun hlt => absurd hlt hnot⟩
-      exact absurd (hzero ▸ hz) hnot
-  | succ n ih =>
-    have hstep : (decayCounter factor decayToZero)^[n + 2] value =
-        decayCounter factor decayToZero ((decayCounter factor decayToZero)^[n + 1] value) :=
-      Function.iterate_succ_apply' _ _ _
-    constructor
-    · intro hzero
-      by_contra hnot
-      have hzle : decayToZero ≤ value * factor ^ (n + 2) := not_lt.mp hnot
-      rw [decayCounter_iterate_eq_mul h0 h1 hv hzle] at hzero
-      exact not_lt_of_ge (hzero ▸ hzle) hz
-    · intro hlt
-      rw [hstep]
-      by_cases hprev : value * factor ^ (n + 1) < decayToZero
-      · rw [ih.mpr hprev]
-        unfold decayCounter
-        dsimp only
-        rw [zero_mul, ite_eq_left hz]
-      · rw [decayCounter_iterate_eq_mul h0 h1 hv (not_lt.mp hprev)]
-        unfold decayCounter
-        dsimp only
-        rw [mul_assoc, ← pow_succ, ite_eq_left hlt]
+  rcases lt_or_ge value 0 with hv | hv
+  · -- A negative counter is zero after one decay and stays zero, below the threshold.
+    have hneg : value * factor ^ (n + 1) < decayToZero :=
+      lt_of_le_of_lt (mul_nonpos_of_nonpos_of_nonneg hv.le (pow_nonneg h0 _)) hz
+    simp only [hneg, iff_true]
+    rw [Function.iterate_succ_apply,
+      decayCounter_eq_zero (lt_of_le_of_lt (mul_nonpos_of_nonpos_of_nonneg hv.le h0) hz)]
+    exact Function.iterate_fixed (by simp [decayCounter, hz]) n
+  rw [decayCounter_iterate_succ h0 h1 hv]
+  unfold decayCounter
+  dsimp only
+  by_cases hp : value * factor ^ (n + 1) < decayToZero
+  · simp [hp]
+  · simp only [hp, ↓reduceIte, iff_false]
+    exact fun e => hp (e ▸ hz)
+
+/-- Repeated decays reach zero, for a factor below one and a positive zero threshold. -/
+theorem decayCounter_iterate_eq_zero {factor decayToZero : Rat} (h0 : 0 ≤ factor)
+    (h1 : factor < 1) (hz : 0 < decayToZero) (value : Rat) :
+    ∃ n, (decayCounter factor decayToZero)^[n] value = 0 := by
+  -- Some power of the factor brings the value under the threshold.
+  obtain ⟨m, hm⟩ : ∃ m, value * factor ^ (m + 1) < decayToZero := by
+    rcases le_or_gt value 0 with hv | hv
+    · refine ⟨0, lt_of_le_of_lt ?_ hz⟩
+      exact mul_nonpos_of_nonpos_of_nonneg hv (pow_nonneg h0 _)
+    · obtain ⟨m, hm⟩ := exists_pow_lt_of_lt_one (div_pos hz hv) h1
+      refine ⟨m, ?_⟩
+      have hle : factor ^ (m + 1) ≤ factor ^ m := pow_le_pow_of_le_one h0 h1.le (Nat.le_succ m)
+      calc value * factor ^ (m + 1) ≤ value * factor ^ m := mul_le_mul_of_nonneg_left hle hv.le
+        _ < value * (decayToZero / value) := mul_lt_mul_of_pos_left hm hv
+        _ = decayToZero := by field_simp
+  exact ⟨m + 1, (decayCounter_iterate_eq_zero_iff h0 h1.le hz m).mpr hm⟩
 
 /-- Iterating topic decay keeps the graft time and decays each counter independently. -/
-theorem TopicScoreParams.decay_iterate_eq (tp : TopicScoreParams) (decayToZero : Rat)
+theorem TopicScoreParams.decay_iterate (tp : TopicScoreParams) (decayToZero : Rat)
     (tc : TopicCounters) (n : Nat) :
-    -- After `n` steps, the graft time stays and each counter decays with its own factor.
+    -- After `n` decays, the topic counters are these.
     (tp.decay decayToZero)^[n] tc = {
       -- The graft time is unchanged.
       graftedAt := tc.graftedAt
@@ -236,43 +233,6 @@ theorem TopicScoreParams.decay_iterate_eq (tp : TopicScoreParams) (decayToZero :
   | succ n ih =>
     rw [Function.iterate_succ_apply', ih]
     simp [TopicScoreParams.decay, Function.iterate_succ_apply']
-
-/-- Repeated decays reach zero, for a factor below one and a positive zero threshold. -/
-theorem decayCounter_iterate_eq_zero {factor decayToZero : Rat} (h0 : 0 ≤ factor)
-    (h1 : factor < 1) (hz : 0 < decayToZero) (value : Rat) :
-    ∃ n, (decayCounter factor decayToZero)^[n] value = 0 := by
-  -- Each step gives zero, or the value times a power of the factor.
-  have step : ∀ k, (decayCounter factor decayToZero)^[k] value = 0 ∨
-      (decayCounter factor decayToZero)^[k] value = value * factor ^ k := by
-    intro k
-    induction k with
-    | zero => exact Or.inr (by simp)
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      rcases ih with e | e <;> rw [e] <;> unfold decayCounter <;> dsimp only
-      · left
-        simp [zero_mul, hz]
-      · split
-        · exact Or.inl rfl
-        · right
-          rw [pow_succ, mul_assoc]
-  -- Some power of the factor brings the value under the threshold.
-  obtain ⟨m, hm⟩ : ∃ m, value * factor ^ (m + 1) < decayToZero := by
-    rcases le_or_gt value 0 with hv | hv
-    · refine ⟨0, lt_of_le_of_lt ?_ hz⟩
-      exact mul_nonpos_of_nonpos_of_nonneg hv (pow_nonneg h0 _)
-    · obtain ⟨m, hm⟩ := exists_pow_lt_of_lt_one (div_pos hz hv) h1
-      refine ⟨m, ?_⟩
-      have hle : factor ^ (m + 1) ≤ factor ^ m := pow_le_pow_of_le_one h0 h1.le (Nat.le_succ m)
-      calc value * factor ^ (m + 1) ≤ value * factor ^ m := mul_le_mul_of_nonneg_left hle hv.le
-        _ < value * (decayToZero / value) := mul_lt_mul_of_pos_left hm hv
-        _ = decayToZero := by field_simp
-  refine ⟨m + 1, ?_⟩
-  rw [Function.iterate_succ_apply']
-  rcases step m with e | e <;> rw [e] <;> apply decayCounter_eq_zero
-  · simpa using hz
-  · rw [mul_assoc, ← pow_succ]
-    exact hm
 
 /-- The score is at most another when every configured topic weighs at most as much there.
 
