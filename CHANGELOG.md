@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, EthLib proves the exact key-only forgery advantage for P-256 digest-message GenDSA ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
-  `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) queries the forward permutation once at `g + X` (`digestForger_perm_bound`) and makes no signing query (`digestForger_sign_bound`).
-  `forgeAdvantage_digestForger` (new, same file) proves that on raw 32-byte digests (`H = id`) it achieves exact advantage `((n - 2) / n) * ((2^256 - 2) / 2^256)` at every signing fuel.
+- In Lean, a key-only forger breaks P-256 ECDSA on raw 32-byte digests with probability close to 1, so the bound of the unforgeability game needs a hash ([#7625](https://github.com/ethereum/EthLib/pull/7625)).
+  `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) asks `Π` once (`digestForger_perm_bound`) and asks for no signature (`digestForger_sign_bound`).
+  `forgeAdvantage_digestForger` (new, same file) gives its exact advantage with `H` the identity, `(n - 2) / n · (2^256 - 2) / 2^256`, for any fuel.
 
 - In Lean, from Glamsterdam, the opcode trace shows how state gas moves the gas between two entries ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
   `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes two consecutive entries at one depth, the first with no error and no call or creation.
