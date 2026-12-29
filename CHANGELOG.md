@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Fulu, custody sampling with a random oracle is bounded from the number of served columns, for any configuration and preset where the custody group count `G` divides `2^64` and is at most the column count ([#7614](https://github.com/ethereum/EthLib/pull/7614)).
+  `mul_servedGroupCount_le` (new, `Consensus/Proofs/DataAvailability/SamplingRandomOracle.lean`) shows that the columns per group times the served groups is at most the served columns below `NUMBER_OF_COLUMNS`.
+  `prEvent_queryCustodyGroups_served_le_of_withheld` (new, same file) bounds the chance that a node accepts by `C(floor(s / w), k) / C(G, k)`, when at most `s` columns are served, `G` divides `2^64` and each of the `G` groups holds `w > 0` columns.
+  `prEvent_queryCustodyGroups_served_le_mainnet` (same file) is its case of the mainnet configuration and preset.
+  No existing statement changes.
+
 - In Lean, EthLib accounts for per-key builder deposits and withdrawals across an accepted Gloas block ([#7607](https://github.com/ethereum/EthLib/pull/7607)).
   `processBlock_builderKeyBalance_eq` (new, `Consensus/Proofs/Transition/BuilderKeyBalance.lean`) shows that for any builder key, closing balances plus the block's withdrawals from those builders equal opening balances plus credited deposits.
   The credited deposits are a suffix of the parent builder deposits that carry the builder prefix and name the key.
