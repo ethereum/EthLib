@@ -189,6 +189,12 @@ def zeroOrOnChainOf (tree : PayloadTree) (head hash : Hash32) : Bool :=
   -- A zero hash passes here, and the check of zero hashes after the transition runs apart.
   --
   -- Otherwise the block is the head or one of the ancestors of the head that the tree holds.
+  --
+  -- Step 5 names `-38002` for a block off the chain of the head.
+  --
+  -- It names no answer for a block that the tree does not hold.
+  --
+  -- EthLib's choice: such a block is off the chain, even an ancestor below the lowest held block.
   hash == ZERO_HASH || onChainOf tree head hash
 
 /-- Whether a block is a strict ancestor of the finalized block that the execution layer knows. -/
