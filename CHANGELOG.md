@@ -14,8 +14,8 @@ Not yet released.
   The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excesses.
   The excess of a transaction is its two counts together less the gas its sender pays.
   The receipt objects do not show those counts or excesses.
-  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives the excesses in order from the run, including failed messages; from Glamsterdam, it is the exact gap, for the last receipt, in the bound of `applyTransactions_cumulativeGasUsed_le_add`.
-  `transactionBlockGas_eq_gasUsed_add_excess` (new, `Execution/Proofs/Transactions/Settlement.lean`) gives the excess of one transaction in closed form.
+  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives the excesses (`GasExcesses`, new) from the run, including failed messages; from Glamsterdam, it is the exact gap, for the cumulative gas of the body, in the bound of `applyTransactions_cumulativeGasUsed_le_add`.
+  `transactionBlockGas_eq_gasUsed_add_excess` (new, `Execution/Proofs/Transactions/Settlement.lean`) gives the excess of one transaction in closed form (`blockGasExcess`, new).
   `applyTransactions_append` (new, `Execution/Proofs/Blocks/Unfold.lean`) runs one more transaction after the others; it replaces a private copy in `Engine/Proofs/BuildPayload.lean`.
   No RPC field or existing statement changes.
 - In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many replies of eth/70 or later ([#7598](https://github.com/ethereum/EthLib/pull/7598)).

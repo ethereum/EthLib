@@ -440,9 +440,11 @@ theorem transactionBlockGas_execution_add_state {fork : Fork} (hFork : fork ≥ 
   simp only [transactionBlockGas, hFork, ↓reduceIte]
   omega
 
-/-- The gas by which the two block counts of a transaction exceed the gas that its sender pays.
+/-- The closed form of the gas by which, from Glamsterdam, the two block counts exceed the paid gas.
 
 It takes the gas used before the refund, the refund granted, the call data floor and the state gas.
+
+Before Glamsterdam the two counts are the paid gas, so the real gap is 0 there.
 
 The counts follow [Integration with EIP-7778][counts] in EIP-8037.
 
@@ -462,9 +464,9 @@ theorem transactionBlockGas_eq_gasUsed_add_excess {fork : Fork}
     -- The two counts and the gas used before the refund and the floor.
     let counts := transactionBlockGas fork sender tx gasLeft refundCounter stateGasUsed
     let used := tx.gas.toNat - gasLeft
-    -- The sender gets at most a fifth back, and the floor can mask that refund.
+    -- The sender gets the refund of the fork back, and the floor can mask that refund.
     counts.execution + counts.state = gasUsed fork sender tx gasLeft refundCounter +
-      blockGasExcess used (min (used / 5) refundCounter) (calldataFloor fork sender tx)
+      blockGasExcess used (gasRefund fork used refundCounter) (calldataFloor fork sender tx)
         stateGasUsed.toNat := by
   have hLondon : .london ≤ fork := Nat.le_trans (by decide) hFork
   have hPectra : .pectra ≤ fork := Nat.le_trans (by decide) hFork

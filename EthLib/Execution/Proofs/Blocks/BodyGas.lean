@@ -261,7 +261,7 @@ def GasExcesses (env : BlockEnvironment fork) (body : BodyState) (transactions :
           target bought message output settled ∧
         -- The gas used before the refund and the floor: the limit less the gas left in both pools.
         let used := transactions[i].gas.toNat - (output.gasLeft + output.reservoir)
-        excesses[i]? = some (blockGasExcess used (min (used / 5) output.refund)
+        excesses[i]? = some (blockGasExcess used (gasRefund fork used output.refund)
           (calldataFloor fork step.included.sender transactions[i]) output.stateGasUsed.toNat)
 
 /-- From Glamsterdam, the two gas counts sum to the cumulative gas plus the excesses. -/
@@ -291,7 +291,7 @@ theorem applyTransactions_gas_eq_cumulativeGasUsed_add_excesses {env : BlockEnvi
     rw [processTransaction_of_glamsterdam hFork] at ran
     obtain ⟨target, bought, message, call, settled, hRun⟩ := runTransaction_eq_ok ran
     let used := tx.gas.toNat - (call.gasLeft + call.reservoir)
-    let excess := blockGasExcess used (min (used / 5) call.refund)
+    let excess := blockGasExcess used (gasRefund fork used call.refund)
       (calldataFloor fork step.included.sender tx) call.stateGasUsed.toNat
     refine ⟨excesses ++ [excess], ⟨by simp [hlen], ?_⟩, ?_⟩
     · intro i hi
