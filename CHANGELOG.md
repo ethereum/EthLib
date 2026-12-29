@@ -14,9 +14,8 @@ Not yet released.
   `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read.
   The handlers build the store of each aggregate, from any anchor and config, and gossip accepts there under the including store's config.
   The conclusion gains the collision outcome.
-- In Lean, from Electra, gossip aggregates from stores with different anchors pass on-chain checks, or a hash collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
-  `Store.Reachable.blockStateAtEpoch_eq_or_collision` (new, `Consensus/Proofs/OnChainAggregateCrossStore.lean`) proves two reachable stores agree at any shared root, or yield a SHA-256 collision.
-  `Store.Reachable.onChainAggregate_checks_of_gossip_cross_store` (new, same file) lifts `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` across distinct anchors.
+  No existing statement changes.
+
 - In Lean, callers can bound how many entries precede a newly released proposer payment in a run within one fork from Gloas on ([#7589](https://github.com/ethereum/EthLib/pull/7589), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `Run.builderBacklog` (new, `Consensus/Proofs/Transition/BuilderBacklog.lean`) starts from a bound on the initial queue and counts arrivals and places in order.
   From the exact starting length it is the final queue length (`Run.builderPendingWithdrawals_size_eq_builderBacklog`, new, same file), and it grows with the starting bound (`Run.builderBacklog_mono`, new, same file).
