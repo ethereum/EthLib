@@ -34,13 +34,12 @@ open Base Uint64 Cryptography.Bls
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork} {P : SyncCommittee preset → Prop}
 
-/-- Every drawn key has a validator with an assigned activation epoch. -/
-private theorem getNextSyncCommittee_keys {committee : SyncCommittee preset}
+/-- Every key of a drawn committee belongs to a validator active in the next epoch. -/
+theorem getNextSyncCommittee_active {committee : SyncCommittee preset}
     (ok : getNextSyncCommittee state = .ok committee) :
     ∀ key ∈ committee.pubkeys.toList, ∃ (i : Nat) (v : Validator),
       state.validators.data[i]? = some v ∧ v.pubkey = key ∧
-        v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
-        v.activationEpoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+        isActiveValidator v (getCurrentEpoch state + 1) = true := by
   obtain ⟨indices, drawn, reads, _⟩ := getNextSyncCommittee_eq_ok_iff.mp ok
   intro key member
   obtain ⟨i, inside, equal⟩ := List.getElem_of_mem member
@@ -52,9 +51,19 @@ private theorem getNextSyncCommittee_keys {committee : SyncCommittee preset}
     (mem_iff_of_getActiveValidatorIndicesChecked_ok candidatesOk).mp member
   have same : v = validator := Option.some.inj (read.symm.trans (getValidator_eq_ok_iff.mp found))
   subst v
-  refine ⟨_, validator, getValidator_eq_ok_iff.mp found,
-    keyEq.symm.trans (by simpa using equal), ?_⟩
-  refine ⟨Consensus.Internal.assigned_of_active isActive, ?_⟩
+  exact ⟨_, validator, getValidator_eq_ok_iff.mp found,
+    keyEq.symm.trans (by simpa using equal), isActive⟩
+
+/-- Every drawn key has a validator with an assigned activation epoch. -/
+private theorem getNextSyncCommittee_keys {committee : SyncCommittee preset}
+    (ok : getNextSyncCommittee state = .ok committee) :
+    ∀ key ∈ committee.pubkeys.toList, ∃ (i : Nat) (v : Validator),
+      state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+        v.activationEpoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+  intro key member
+  obtain ⟨i, v, found, keyEq, isActive⟩ := getNextSyncCommittee_active ok key member
+  refine ⟨i, v, found, keyEq, Consensus.Internal.assigned_of_active isActive, ?_⟩
   exact Nat.le_trans (UInt64.le_iff_toNat_le.mp (activationLe_of_active isActive)) (by
     rw [UInt64.toNat_add]
     exact Nat.mod_le _ _)
@@ -2053,5 +2062,241 @@ theorem Run.syncCommittee_activation_settled {g x : ForkedBeaconState preset}
           exact next key member
         · rw [congrFun (inside start).1 a'] at member
           exact current key member
+
+/-! ### No seat in the current committee after an exit -/
+
+/-- Each key of the next committee belongs to a validator active in the epoch `drawEpoch`. -/
+private def NextDrawnFrom (drawEpoch : Epoch) (z : ForkedBeaconState preset) : Prop :=
+  ∀ altair : .altair ≤ z.fork ∧ z.fork < .pq,
+    ∀ key ∈ (z.state.nextSyncCommittee altair).value.pubkeys.toList,
+      ∃ (j : Nat) (w : Validator), z.state.validators.data[j]? = some w ∧ w.pubkey = key ∧
+        isActiveAt z.state drawEpoch j = true
+
+/-- A slot that enters an epoch which starts a period draws the next committee in that epoch. -/
+private theorem advanceSlotAcross_draws {u z : ForkedBeaconState preset}
+    (ok : advanceSlotAcross config checks u = .ok z) (altair : .altair ≤ u.fork)
+    (early : z.fork < .pq)
+    (boundary : epochOf z % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0)
+    (crossing : epochOf u < epochOf z) : NextDrawnFrom (getCurrentEpoch z.state) z := by
+  obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+  have during : .altair ≤ u.fork ∧ u.fork < .pq :=
+    ⟨altair, Nat.lt_of_le_of_lt (ChainStep.slot ok).fork_le early⟩
+  have epochEq : getCurrentEpoch z.state = getCurrentEpoch advanced := by
+    simp only [getCurrentEpoch, processUpgrades_slot upgrades]
+  simp only [epochOf] at boundary crossing
+  rw [epochEq] at boundary crossing ⊢
+  obtain ⟨run, rfl⟩ := advanceSlot_steps slotOk
+  obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
+  obtain ⟨last, epochOk⟩ | ⟨inside, -⟩ := processEpochIfLastSlot_cases run.epochedOk
+  swap
+  · -- Without an epoch step the slot stays in its epoch.
+    have : (getCurrentEpoch run.result).toNat = (getCurrentEpoch u.state).toNat := by
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+      exact nextSlot_epoch_of_inside run.next_toNat inside
+    omega
+  have next : (getCurrentEpoch run.result).toNat = (getCurrentEpoch u.state).toNat + 1 := by
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+    exact nextSlot_epoch_of_boundary run.next_toNat last
+  -- The epoch step draws the next committee, and the stages after the draw keep it.
+  obtain ⟨mid, drawn, before, update, later⟩ := processEpoch_cut .syncCommittees epochOk
+  have first := SyncCommitteeKeys.stages_keep altair (by decide) before
+  have kept := SyncCommitteeKeys.stages_keep altair (by decide) later
+  have edge := EpochStage.action_cases.mp update
+  have drawnValidators := (edge.records (by decide)).1
+  simp only [EpochStage.Edge, during, and_self, ↓reduceDIte] at edge
+  have validators : run.epoched.validators = drawn.validators := by
+    refine later.transport (fun a b : BeaconState preset u.fork => b.validators = a.validators)
+      (fun _ => rfl) (fun one two => two.trans one) ?_
+    intro k member _ _ stepOk
+    have listed : k ∈ [EpochStage.proposerLookahead, .ptcWindow, .aggregationWindow] := member
+    have other : k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
+        k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+      rcases listed with rfl | rfl | rfl <;> decide
+    exact ((EpochStage.action_cases.mp stepOk).records other).1
+  have plus : getCurrentEpoch mid + 1 = getCurrentEpoch run.result := by
+    apply UInt64.toNat_inj.mp
+    have midEpoch : getCurrentEpoch mid = getCurrentEpoch u.state := by
+      simp only [getCurrentEpoch, first.1, cachedEq]
+    have bound := (getCurrentEpoch run.result).toNat_lt
+    rw [midEpoch, next, UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
+  have start : NextDrawnFrom (getCurrentEpoch run.result) ⟨u.fork, run.result⟩ := by
+    intro altair' key member
+    change key ∈ (run.epoched.nextSyncCommittee altair').value.pubkeys.toList at member
+    rw [congrFun kept.2.2 altair'] at member
+    have period : (getCurrentEpoch mid + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 := by
+      rw [plus]
+      exact (SyncCommitteeKeys.epoch_mod_iff _ _).mpr boundary
+    obtain ⟨j, w, found, keyEq, active⟩ :=
+      getNextSyncCommittee_active (processSyncCommitteeUpdates_next period edge) key member
+    have found' : run.result.validators.data[j]? = some w := by
+      change run.epoched.validators.data[j]? = some w
+      rw [validators, drawnValidators]
+      exact found
+    exact ⟨j, w, found', keyEq, plus ▸ isActiveAt_eq_true_iff.mpr ⟨w, found', active⟩⟩
+  -- The upgrades keep the slot, the keys of the next committee and the activity of each key.
+  refine (processUpgrades_induction (property := fun q => q.fork < .pq →
+    (.altair ≤ q.fork ∧ getCurrentEpoch q.state = getCurrentEpoch run.result ∧
+      NextDrawnFrom (getCurrentEpoch run.result) q))
+    (forked := ⟨u.fork, run.result⟩) ?_ (fun _ => ⟨altair, rfl, start⟩) upgrades early).2.2
+  intro pre post held upgradeOk early
+  obtain ⟨altairPre, epochPre, drawnPre⟩ := held (Nat.lt_trans post.property early)
+  have duringPre : .altair ≤ pre.fork ∧ pre.fork < .pq :=
+    ⟨altairPre, Nat.lt_trans post.property early⟩
+  have frame := upgradeFrame_upgradeNext upgradeOk
+  refine ⟨Nat.le_trans altairPre (Nat.le_of_lt post.property), ?_, fun duringPost key member => ?_⟩
+  · rw [← epochPre]
+    simp only [getCurrentEpoch, frame.slot]
+  · rw [((SyncCommitteeKeys.upgradeNextStep (P := fun _ => True) (fun _ _ _ _ => trivial)
+      upgradeOk).2 duringPost duringPre).2] at member
+    obtain ⟨j, w, found, keyEq, active⟩ := drawnPre duringPre key member
+    have activeKept := activeKept_upgradeNext upgradeOk early (getCurrentEpoch run.result)
+      (by rw [← epochPre]; exact getCurrentEpoch_le_activityFixedEpoch _) j
+    obtain ⟨w', found', keyEq'⟩ :=
+      validators_getElem?_of_validatorKeys_prefix (frame.pubkeysPrefix early) found
+    exact ⟨j, w', found', keyEq'.trans keyEq, activeKept.trans active⟩
+
+/-- A run that enters an epoch which starts a period passes a state there with a fresh draw. -/
+private theorem Run.draws_at {u x : ForkedBeaconState preset} (run : Run config checks u x)
+    (altair : .altair ≤ u.fork) (early : x.fork < .pq) {drawEpoch : Nat}
+    (boundary : drawEpoch % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0)
+    (low : epochOf u < drawEpoch) (high : drawEpoch ≤ epochOf x) :
+    ∃ z, Nonempty (Run config checks z x) ∧ .altair ≤ z.fork ∧ epochOf z = drawEpoch ∧
+      NextDrawnFrom (getCurrentEpoch z.state) z := by
+  induction run with
+  | nil => omega
+  | @snoc middle last pre step ih =>
+    have forks := step.chainStep.fork_le
+    by_cases reached : drawEpoch ≤ epochOf middle
+    · obtain ⟨z, ⟨tail⟩, rest⟩ := ih (Nat.lt_of_le_of_lt forks early) reached
+      exact ⟨z, ⟨tail.snoc step⟩, rest⟩
+    have altairMiddle : .altair ≤ middle.fork :=
+      Nat.le_trans altair (fork_le_of_chainSteps pre.chainSteps)
+    cases step with
+    | @block _ before _ engine signed _ ok =>
+      -- A block keeps the slot, so it enters no epoch.
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have same : getCurrentEpoch blockRun.result = getCurrentEpoch before := by
+        simp only [getCurrentEpoch, (frame_processBlock blockRun.processedOk).slot]
+      have high : drawEpoch ≤ (getCurrentEpoch blockRun.result).toNat := high
+      rw [same] at high
+      exact absurd high reached
+    | slot ok =>
+      have one : epochOf last ≤ epochOf middle + 1 := by
+        obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+        have epochEq : getCurrentEpoch last.state = getCurrentEpoch advanced := by
+          simp only [getCurrentEpoch, processUpgrades_slot upgrades]
+        simp only [epochOf]
+        rw [epochEq, getCurrentEpoch_toNat, getCurrentEpoch_toNat, advanceSlot_slot slotOk,
+          Nat.succ_div]
+        by_cases divides : preset.SLOTS_PER_EPOCH.toNat ∣ middle.state.slot.toNat + 1 <;>
+          simp [divides]
+      have entered : epochOf last = drawEpoch := by omega
+      exact ⟨last, ⟨.nil⟩, Nat.le_trans altairMiddle forks, entered,
+        advanceSlotAcross_draws ok altairMiddle early (by rw [entered]; exact boundary)
+          (by omega)⟩
+
+/-- A run from before Altair to Altair passes a state at Altair in the Altair fork epoch. -/
+private theorem Run.altair_entry {g x : ForkedBeaconState preset} (run : Run config checks g x)
+    (start : g.fork < .altair) (altair : .altair ≤ x.fork) :
+    ∃ u, Nonempty (Run config checks u x) ∧ .altair ≤ u.fork ∧
+      getCurrentEpoch u.state = config.ALTAIR_FORK_EPOCH := by
+  induction run with
+  | nil => exact absurd altair (Nat.not_le_of_lt start)
+  | @snoc middle last pre step ih =>
+    by_cases already : .altair ≤ middle.fork
+    · obtain ⟨u, ⟨tail⟩, rest⟩ := ih already
+      exact ⟨u, ⟨tail.snoc step⟩, rest⟩
+    refine ⟨last, ⟨.nil⟩, altair, ?_⟩
+    cases step with
+    | block engine signed due ok => exact absurd altair already
+    | slot ok =>
+      -- The upgrade to Altair runs in its fork epoch, and the later upgrades keep the slot.
+      obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+      refine processUpgrades_induction_due (forked := ⟨middle.fork, advanced⟩)
+        (property := fun q => .altair ≤ q.fork → getCurrentEpoch q.state = config.ALTAIR_FORK_EPOCH)
+        (fun {pre post} due held upgradeOk _ => ?_) (fun later => absurd later already) upgrades
+        altair
+      have epoch : getCurrentEpoch post.val.state = getCurrentEpoch pre.state := by
+        simp only [getCurrentEpoch, (upgradeFrame_upgradeNext upgradeOk).slot]
+      rw [epoch]
+      by_cases altairPre : .altair ≤ pre.fork
+      · exact held altairPre
+      obtain ⟨fork, state⟩ := pre
+      cases fork
+      case phase0 => exact epoch_of_upgradeDue_phase0 due
+      all_goals first
+        | exact absurd (by dsimp only; decide) altairPre
+        | (simp only [Consensus.upgradeNext] at upgradeOk; cases upgradeOk)
+
+/-- A validator that exits by the start of a period has no seat once that period has finished.
+
+The current committee is then drawn from validators active at a later start of a period. -/
+theorem Run.currentSyncCommittee_not_mem_of_exited {g x : ForkedBeaconState preset}
+    -- A run from genesis reaches `x`.
+    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The state `x` is from Altair and before PQ.
+    (during : .altair ≤ x.fork ∧ x.fork < .pq)
+    -- The keys of the registry at `x` are distinct, as every run from genesis before PQ shows.
+    (distinct : PubkeysDistinct x.state)
+    -- The validator `v` sits at position `i` of `x`.
+    {i : Nat} {v : Validator} (found : x.state.validators.data[i]? = some v)
+    -- Period `n` starts after the Altair fork epoch.
+    {n : Nat} (afterAltair : config.ALTAIR_FORK_EPOCH.toNat <
+      n * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
+    -- The validator exits by the start of period `n`.
+    (exited : v.exitEpoch.toNat ≤ n * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)
+    -- Period `n` has finished by `x`.
+    (finished : (n + 1) * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≤
+      (getCurrentEpoch x.state).toNat) :
+    -- The validator has no seat in the current sync committee.
+    v.pubkey ∉ (x.state.currentSyncCommittee during).value.pubkeys.toList := by
+  obtain ⟨u, ⟨fromAltair⟩, altairU, epochU⟩ := run.altair_entry genesis.before during.1
+  have positive : 0 < preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat :=
+    Nat.pos_of_ne_zero fun zero => by rw [zero, Nat.mul_zero] at afterAltair; omega
+  have syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0 := fun zero => by
+    rw [zero] at positive
+    exact absurd positive (by decide)
+  have maxed : max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
+      preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := Nat.max_eq_right positive
+  -- The current period of `x` is `k + 1`, past period `n`.
+  generalize current : (getCurrentEpoch x.state).toNat /
+    preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = period
+  have past : n + 1 ≤ period := by
+    rw [← current]
+    exact (Nat.le_div_iff_mul_le positive).mpr finished
+  have within : period * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≤
+      (getCurrentEpoch x.state).toNat := by
+    rw [← current]
+    exact Nat.div_mul_le_self ..
+  obtain ⟨k, rfl⟩ : ∃ k, period = k + 1 := ⟨period - 1, by omega⟩
+  have nk := Nat.mul_le_mul_right preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat
+    (Nat.le_of_succ_le_succ past)
+  -- The committee current at `x` was drawn at the start of period `k`.
+  obtain ⟨z, ⟨tail⟩, altairZ, epochZ, drawnZ⟩ := fromAltair.draws_at altairU during.2
+    (drawEpoch := k * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) (Nat.mul_mod_left ..)
+    (by simp only [epochOf]; rw [epochU]; omega)
+    (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_succ k)) within)
+  have earlyZ : z.fork < .pq := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) during.2
+  rw [tail.currentSyncCommittee_eq_nextSyncCommittee_of_next_period syncPeriod
+    (by rw [maxed, current]; simp only [epochOf] at epochZ; rw [epochZ,
+      Nat.mul_div_cancel _ positive]) during.1 altairZ during.2]
+  intro member
+  obtain ⟨j, w, foundZ, keyEq, active⟩ := drawnZ ⟨altairZ, earlyZ⟩ _ member
+  -- Distinct keys make that drawn validator the one at `i`.
+  have uncrossed : PqUncrossed z.fork x.fork := .inl during.2
+  obtain ⟨w', foundX, keyEq'⟩ := validators_getElem?_of_validatorKeys_prefix
+    (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps uncrossed).1 foundZ
+  obtain rfl := distinct.index_eq foundX found (keyEq'.trans keyEq)
+  -- It was active at the start of period `k`, after its exit.
+  have activeX := activeKept_of_chainSteps tail.chainSteps uncrossed _
+    (getCurrentEpoch_le_activityFixedEpoch _) j
+  rw [active] at activeX
+  obtain ⟨v', read, isActive⟩ := isActiveAt_eq_true_iff.mp activeX
+  cases found.symm.trans read
+  simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at isActive
+  have := UInt64.lt_iff_toNat_lt.mp isActive.2
+  simp only [epochOf] at epochZ
+  omega
 
 end EthLib.Consensus

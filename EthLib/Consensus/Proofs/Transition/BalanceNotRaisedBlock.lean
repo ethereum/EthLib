@@ -1264,6 +1264,28 @@ theorem signers_elsewhere_of_unseated {n : Nat}
   rw [← same, ← Vector.toList_toArray]
   exact (List.of_mem_zip onCommittee).1
 
+/-- The sync aggregate lowers no balance of a validator that has no seat in the committee. -/
+theorem balanceRises_processSyncAggregate_of_unseated
+    -- From Altair to before PQ, a sync aggregate and the validator at a position.
+    {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset} {index : Nat}
+    {validator : Validator}
+    -- The sync aggregate takes `state` to `after`.
+    (computed : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The validator at `index` is `validator`.
+    (found : state.validators.data[index]? = some validator)
+    -- Its key is not in the current sync committee.
+    (unseated : validator.pubkey ∉ (state.currentSyncCommittee altair).value.pubkeys.toList) :
+    -- Its balance does not fall.
+    BalanceRises index state after := by
+  obtain ⟨_, _, _, _, -, -, membersOk, -, balances⟩ := processSyncAggregate_balance computed
+  intro earlier read
+  obtain ⟨final, atFinal, value⟩ := balances index earlier read
+  refine ⟨final, atFinal, UInt64.le_iff_toNat_le.mpr ?_⟩
+  rw [value]
+  -- No member sits at `index`, so no penalty reaches it.
+  exact (syncRewards_bounds _ _).2 fun member inside _ =>
+    signers_elsewhere_of_unseated membersOk found unseated member inside
+
 /-- The sync aggregate raises no balance other than the proposer's, whose key never signs. -/
 private theorem down_processSyncAggregate
     -- The fork is Altair or later.

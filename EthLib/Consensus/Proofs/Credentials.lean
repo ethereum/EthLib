@@ -51,6 +51,13 @@ theorem hasExecutionWithdrawalCredential_iff {validator : Validator} :
   rw [hasExecutionWithdrawalCredential, Bool.or_eq_true, hasEth1WithdrawalCredential_iff,
     hasCompoundingWithdrawalCredential, isCompoundingWithdrawalCredential_iff]
 
+/-- Two validators with the same credentials agree on whether these name an execution address. -/
+theorem hasExecutionWithdrawalCredential_congr {validator other : Validator}
+    (same : other.withdrawalCredentials = validator.withdrawalCredentials) :
+    hasExecutionWithdrawalCredential other = hasExecutionWithdrawalCredential validator := by
+  simp only [hasExecutionWithdrawalCredential, hasEth1WithdrawalCredential,
+    hasCompoundingWithdrawalCredential, same]
+
 /-- The largest effective balance of a validator, from Electra.
 
 It is the Electra maximum when the first byte of its credentials is `0x02`.

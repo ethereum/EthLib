@@ -934,12 +934,20 @@ private theorem UnassignedEligibleBalance.ineligible {f : Fork} {s : BeaconState
     isEligibleValidator (getPreviousEpoch s) v = .ok false :=
   ineligible_of_unassigned reserved pending (held.reserve i v found reserved pending).2.2
 
-private theorem rewardsAltair_ineligible_balance {f : Fork}
+/-- From Altair, the rewards and penalties keep the balance of a validator that is not eligible. -/
+theorem rewardsAltair_ineligible_balance {f : Fork}
+    -- The fork is Altair or later, and each position of the registry fits 64 bits.
     {s t : BeaconState preset f} (altair : .altair ≤ f) (indexable : s.RegistryIndexable)
+    -- The rewards and penalties take `s` to `t`.
     (ok : processRewardsAndPenalties config s = .ok t) {i : Nat} {v : Validator} {b : Gwei}
+    -- The validator at `i` is `v`.
     (found : s.validators.data[i]? = some v)
+    -- It is not eligible in the previous epoch.
     (ineligible : isEligibleValidator (getPreviousEpoch s) v = .ok false)
-    (read : s.balances.data[i]? = some b) : t.balances.data[i]? = some b := by
+    -- Its balance is `b`.
+    (read : s.balances.data[i]? = some b) :
+    -- The balance stays `b`.
+    t.balances.data[i]? = some b := by
   by_cases genesis : getCurrentEpoch s = GENESIS_EPOCH
   · obtain rfl := Except.ok.inj ((processRewardsAndPenalties_genesis config genesis).symm.trans ok)
     exact read

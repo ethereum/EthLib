@@ -118,6 +118,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 public import EthLib.Consensus.Proofs.DirectSafety.EvidenceAt
 public import EthLib.Consensus.Proofs.DirectSafety.ExitCarry
+public import EthLib.Consensus.Proofs.DirectSafety.ExitedBalance
 public import EthLib.Consensus.Proofs.DirectSafety.FfgAccountableSafety
 public import EthLib.Consensus.Proofs.DirectSafety.FfgSlashedNames
 public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange

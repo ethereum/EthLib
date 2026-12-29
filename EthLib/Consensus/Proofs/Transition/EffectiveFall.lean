@@ -949,15 +949,6 @@ private theorem unslashed_before {x y : ForkedBeaconState preset}
     rw [clear w' read'] at marked
     cases marked
 
-/-- A balance read through a relation that keeps it from falling does not fall. -/
-private theorem actualBalanceAt_le_of_rises {f : Fork} {s t : BeaconState preset f} {i : ℕ}
-    (rises : BalanceRises i s t) : actualBalanceAt ⟨f, s⟩ i ≤ actualBalanceAt ⟨f, t⟩ i := by
-  cases read : s.balances.data[i]? with
-  | none => simp [actualBalanceAt, read]
-  | some earlier =>
-    obtain ⟨later, read', le⟩ := rises earlier read
-    simpa [actualBalanceAt, read, read'] using UInt64.le_iff_toNat_le.mp le
-
 /-- Before Electra, the operations of a block keep the balance of a validator that stays unslashed.
 
 The validator must be in the registry before them.
@@ -1013,10 +1004,10 @@ private theorem operations_floor_of_lt_electra {fork : Fork} {s t : BeaconState 
         exact ⟨later, found, flag⟩
       · simp [member] at positive)
     (fun ok => ⟨frame_processAttestation ok,
-      fun _ _ => actualBalanceAt_le_of_rises (balanceRises_processAttestation ok v.toNat)⟩)
+      fun _ _ => BalanceNotLowered.actualBalanceAt_le (balanceRises_processAttestation ok v.toNat)⟩)
     refl (fun one two => trans one two)
     (fun ok => ⟨(frame_processDeposit ok).toFrame,
-      fun member _ => actualBalanceAt_le_of_rises (balanceRises_processDeposit ok member)⟩)
+      fun member _ => BalanceNotLowered.actualBalanceAt_le (balanceRises_processDeposit ok member)⟩)
     (fun ok => charged (frame_processVoluntaryExit ok).toFrame
       (BlockLedger.ledger_processVoluntaryExit ok) rfl fun positive => (positive rfl).elim)
     (fun ok => ⟨(frame_processBlsToExecutionChange ok).toFrame, fun _ _ => by
