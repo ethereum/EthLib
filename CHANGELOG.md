@@ -133,6 +133,11 @@ Not yet released.
   The only exception to these guarantees is a Keccak-256 collision that a range search returns.
   `FlatState.stateRoot_congr` and `FlatState.storageRoot_congr` (new, `Execution/Proofs/Network/SnapFlatState.lean`) show that the same accounts and the same words give the same roots.
 
+- In Lean, a validator already slashed when a Gloas run starts keeps exactly the remaining duties in the initial proposer lookahead.
+  `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.
+  `Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block at any of those assigned slots.
+  On the mainnet preset, `Run.getBeaconProposerIndex_ne_of_slashed_of_two_epochs_le` excludes the validator from epoch `e + 2` onward when the run starts in epoch `e`.
+
 - In Lean, from Gloas, the next honest proposer extends a payload when more than half the payload committee positions keep a timely positive vote outside a caller-given loss set ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `PtcSupport.votes_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`) shows that each position with a timely honest positive vote still counts at a later event, unless a later negative vote can reach it.
   The receiver must be up to date in the voted slot, with the voted state and valid messages.

@@ -8810,6 +8810,23 @@ So the input of one search may be the seed input of another slot.
 The oracle search also leaves every draw input of its seed in the cache, not only those a search reads.
 A bound over a run then needs a collision term, or an argument that those inputs differ, and no theorem gives one.
 
+### Proposer duties after a slashing
+
+A validator already slashed at the start of a Gloas run can still have proposer duties.
+The initial lookahead can name that validator more than once, even in entries inherited from Fulu.
+`Run.proposerLookahead_iff_of_slashed` (`Consensus/Proofs/Transition/SlashedProposers.lean`) compares the initial and final lookaheads.
+For each slot at or after the final state's slot, the final lookahead names the validator exactly when the initial one does.
+`Run.getBeaconProposerIndex_iff_of_slashed` gives the same test for the proposer at the slot reached, even if the slot has no block.
+Each new draw excludes the validator because its slashed flag stays set.
+
+On the mainnet preset the initial lookahead covers epochs `e` and `e + 1`, where `e` is the initial epoch.
+Its last entry can still assign the validator the last slot of `e + 1`.
+If the run reaches epoch `e + 2` or later, `Run.getBeaconProposerIndex_ne_of_slashed_of_two_epochs_le` excludes the validator there.
+The proof assumes successful steps and gives no guarantee that the run reaches that epoch.
+
+`Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block in a slot assigned to the slashed validator.
+The header check requires both the assigned proposer and an unslashed record.
+
 ### Honest validator duties
 
 `Consensus/HonestValidator.lean` holds what an honest validator computes for its duties.
