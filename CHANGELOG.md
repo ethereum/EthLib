@@ -13,6 +13,7 @@ Not yet released.
   `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.
   `correlationPenalty_exitEpoch_le` (new, same file) shows that a validator paying a correlation penalty exits within 12,031 epochs of the end of the slashing window, when no slashing follows it.
   No existing statement changes.
+
 - In Lean, the final writes of a failed EIP-7702 set-code transaction before Glamsterdam give its authorization refund, with no assumption on the code of the authorities ([#7572](https://github.com/ethereum/EthLib/pull/7572)).
   `failedSetCodeRefund` (new, `Execution/Proofs/Transactions/FailedSetCodeRefund.lean`) reads it from the nonce rises in those writes.
   `refund_transactionFirstFrame_of_failed_setCode` and `processTransaction_gasUsed_of_failed_setCode` (new, same file) show that the first frame of the call starts with it, and that it fixes the gas used under the one-fifth cap of EIP-3529 and the call data floor of EIP-7623.
