@@ -361,11 +361,13 @@ theorem payloadStore_of_buildPayloadOnChain
 
 That holds when a block with the builder's choices and no transaction builds on the head.
 
-That block keeps the builder's other choices, so it fails when they do, for instance on extra data
-of more than 32 bytes.
+That block keeps the builder's other choices, so it fails when they do.
 
-Payload building, step 2 recommends that first version, so when the build with the builder's
-transactions fails, that first version is served. -/
+For instance, it fails on extra data of more than 32 bytes.
+
+Payload building, step 2 recommends that first version.
+
+So when the build with the builder's transactions fails, that first version is served. -/
 theorem getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep
     -- The update, its decoded input and the state after the head.
     {builder : Builder} {status : PayloadStatus} {pid : PayloadId} {next : Node}

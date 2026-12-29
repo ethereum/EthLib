@@ -452,8 +452,9 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
 
 The response and the node are those of the update.
 
-An update that answers a payload ID then stores the build of that ID, if one of its two builds
-succeeds.
+An update that answers a payload ID then stores the build of that ID.
+
+It does so when one of its two builds succeeds.
 -/
 def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat) (params : Json) :
     Except EngineError ForkchoiceUpdatedResponse × Node :=
