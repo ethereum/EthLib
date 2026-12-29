@@ -9,10 +9,6 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from Glamsterdam the EIP-7928 block access list is the least cover of the block body ([#7568](https://github.com/ethereum/EthLib/pull/7568)).
-  `stateTransition_accessList_least` (new, `Execution/Proofs/Blocks/AccessListLeast.lean`) proves that any account/storage-key condition where the key condition implies the account condition holds on the committed block access list exactly when it holds on every run of the body (beacon roots call, history storage call, transactions including EIP-8141 frame transactions, withdrawals, and request contract calls).
-  No existing statement changes.
-
 - In Lean on the PQ branch, the balances of accepted consolidation requests that fit by a deadline keep the consolidation backlog within its bound before PQ ([#7556](https://github.com/ethereum/EthLib/pull/7556)).
   `consolidationBacklogBounded_of_churnDemandFits` (new, `Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) assumes that they fit at a lower bound on their churn, which may change from one request to the next, and that the minimum delay is at most the PQ fork epoch plus the delay for unregistered validators.
   `churnDemandFits_of_consolidationBacklogBounded` (new, same file) shows that before PQ they fit at an upper bound, so the condition is then exact when the churn stays fixed and the queue starts with at most that churn left.
@@ -8545,6 +8541,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the block access list names exactly the accessed accounts, now also in blocks with EIP-8141 frame transactions ([#7568](https://github.com/ethereum/EthLib/pull/7568)).
+  `ApplyBodyRun.namesAccount_build_iff` (changed, `Execution/Proofs/Blocks/AccessListSupport.lean`) no longer takes the `regular` argument: drop it.
+  `AccessedByTransactions` (changed, same file) now states the run of each transaction with `RunCovered`, as `ApplyBodyRun.AccessedKey` does, so it also covers frame transactions.
+  Before Hegotá, and for a transaction other than a frame transaction, its meaning is unchanged.
 
 - In Lean on the PQ branch, the storage bounds of the EIP-2935 and EIP-4788 contracts now hold at every fork from Cancun, including Hegotá blocks with ordinary and EIP-8141 frame transactions ([#7535](https://github.com/ethereum/EthLib/pull/7535)).
   `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps every slot from 8191 up at zero, and `BeaconRoots.twoRing_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) every slot from 16382 up.
