@@ -17,23 +17,14 @@ import EthLib.Execution.Proofs.Transactions.Process
 /-!
 # Proofs: the gas of the entries of the opcode trace
 
-Take two consecutive entries at one depth, the first no call or creation and with no error.
+Take two consecutive entries at one depth, the first a completed step, no call or creation.
 
-Before Glamsterdam, the gas falls by the cost of the first.
+The gas falls by its cost and, from Glamsterdam, by the change of the spill of state gas.
 
-From Glamsterdam, the cost counts no state gas, though state gas can spill into the gas left.
+Sources: from Glamsterdam, the [reservoir model][reservoir] and [SSTORE][sstore] of EIP-8037.
 
-A refill can also give it back to the gas left.
-
-So the gas falls by the cost plus the change of the state gas taken from the gas left.
-
-That change is 0 except at SSTORE, where EIP-8037 fixes it.
-
-With the meter of Glamsterdam, SSTORE and SELFDESTRUCT that complete cost their price alone.
-
-Source: EIP-8037, sections "Transaction-level gas accounting (reservoir model)" and
-"Gas accounting for SSTORE (opcode-level)"
-(https://github.com/ethereum/EIPs/blob/edba685d/EIPS/eip-8037.md).
+[reservoir]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[sstore]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
 -/
 
 @[expose] public section
@@ -339,7 +330,7 @@ private def LoggedStep (x : StructLog) (v w : Evm fork Meter) : Prop :=
   stepError (.ok (.next w) : Except EvmError (StepResult fork Meter)) = none ∧
   x.op = mnemonicOf fork (stepByte v) (stepOp v)
 
-/-- A logged step that is no call or creation runs an instruction and costs the gas held it takes. -/
+/-- A logged step that is no call or creation runs an instruction and costs the gas it takes. -/
 private theorem LoggedStep.plain [LawfulGasMeter Meter] {x : StructLog} {v w : Evm fork Meter}
     (logged : LoggedStep x v w) (plain : x.op ∉ messageOps) :
     x.gasCost = GasMeter.gasHeld v.gas - GasMeter.gasHeld w.gas ∧
@@ -513,7 +504,7 @@ private theorem ready_ended {cfg : TraceConfig} {s : PairState fork Meter}
   simpa [Ready, recordBoth, Tracer.observe, loggedSteps, countSteps] using h
 
 omit [GasMeter Meter] in
--- Keep the dependent case split local to the proof.
+/-- A step result selects one of three branches: an error, the next frame, or a child. -/
 private theorem frame_cases {α : Type} {x : Except EvmError (StepResult fork Meter)}
     -- Keep the step result as an argument of the branch selector.
     {pick : ∀ r : Except EvmError (StepResult fork Meter),
@@ -542,7 +533,7 @@ private theorem frame_cases {α : Type} {x : Except EvmError (StepResult fork Me
 
 variable [LawfulGasMeter Meter]
 
--- A child returns at a strictly greater displayed depth than its caller.
+/-- A frame run leaves a last plain entry at the depth of the frame or deeper. -/
 private theorem runFrameWith_ready (cfg : TraceConfig) {bound : Nat}
     {runChild : MessageRunnerIn (StateT (PairState fork Meter) (Except EvmError))
       fork Meter bound}
@@ -623,7 +614,7 @@ private theorem runFrameWith_ready (cfg : TraceConfig) {bound : Nat}
     refine pre.weaken fun i x hx => ?_
     rcases hx with lt | ⟨eq, -⟩ <;> omega
 
-/-- Unless the log fills, a message or a creation leaves a last plain entry deeper than it. -/
+/-- Unless the log fills, a message or creation leaves a last plain entry at its depth or deeper. -/
 private theorem process_ready (cfg : TraceConfig) (n : Nat) :
     -- The message has the induction gas.
     ∀ m : Message fork, m.gas = n →
@@ -719,20 +710,23 @@ private theorem processMessageCallWith_linked {cfg : TraceConfig} {m : Message f
       | exact (both.1 _ _ _ _ _ _ initial h).1
       | exact (both.2 _ _ _ _ _ _ initial h).1
 
-/-- A logged transaction has a run that records every event, and it links the consecutive entries.
-
-Its events of frames with code are the steps that the entries log. -/
+/-- The entries of a logged transaction log the steps of the same run, recorded in full. -/
 private theorem runTransactionWith_linked (cfg : TraceConfig)
+    -- Take the block, the transaction, the precompiles and the lifted rules.
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}
+    -- Take the output of the run and the logger at its end.
     {output : TransactionOutput} {tracer : Tracer}
+    -- The logged run of the transaction gives the output and the logger `tracer`.
     (h : (runTransactionWith Meter (M := StateT Tracer (Except EvmError))
       (fun e => modify (Tracer.observe cfg e)) env block included tx precompiles lifted
       (fun n => modify (Tracer.authorize n))).run {} = .ok (output, tracer)) :
+    -- The run that records every event gives the same output.
     ∃ events : List (RunEvent fork Meter),
       (runTransactionWith Meter (M := StateT (List (RunEvent fork Meter)) (Except EvmError))
         (fun e => modify (fun es : List (RunEvent fork Meter) => es ++ [e])) env block included
         tx precompiles lifted).run [] = .ok (output, events) ∧
+      -- Its steps of frames with code link the consecutive entries.
       Linked tracer.logs (events.filter (fun e => countSteps e 0 == 1)) := by
   -- The authorization refund belongs to the logger only.
   have first := runTransactionWith_map (Meter := Meter) Prod.fst (recordBoth cfg)
@@ -856,8 +850,7 @@ private theorem spill_of_ne_sstore {v w : Evm fork StateGasMeter} {op f}
     rw [hstop] at go
     cases go
 
-/-- A refill, an execution charge, then a state charge move the spill by the charge past the
-reservoir, minus the refill that goes back to the gas left. -/
+/-- A refill, a charge and a state charge move the spill by the state charge and the refill. -/
 private theorem spill_refill_chargeState {a b : StateGasMeter} {fill back cost : Nat}
     -- A single write cannot both create and clear a slot.
     (exclusive : fill = 0 ∨ back = 0)
@@ -872,14 +865,14 @@ private theorem spill_refill_chargeState {a b : StateGasMeter} {fill back cost :
     · cases h; simp only [StateGasMeter.refill] at *; omega
     · cases h
 
-/-- The meter of SSTORE moves the spill by its state charge past the reservoir, minus the part of
-its refill that goes back to the gas left. -/
+/-- The meter of SSTORE moves the spill by its state charge and its refill. -/
 private theorem spill_sstore_meter {v w : Evm fork StateGasMeter}
     {o c n : U256} {cost : Nat} {paid : Evm fork StateGasMeter}
     -- The execution charge follows the refill.
     (hc : chargeGas (refillStateGas v (sstoreStateRefill fork o c n)) cost = .ok paid)
     -- The state charge succeeds.
     (hs : chargeStateGas paid (sstoreStateGas fork o c n) = .ok w) :
+    -- The charge past the reservoir adds to the spill, and the refill repays it first.
     (w.gas.spill : Int) - v.gas.spill = ((sstoreStateGas fork o c n - v.gas.reservoir : Nat) :
       Int) - min (sstoreStateRefill fork o c n) v.gas.spill := by
   obtain ⟨gas, hg, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
@@ -889,8 +882,7 @@ private theorem spill_sstore_meter {v w : Evm fork StateGasMeter}
   refine spill_refill_chargeState (a := v.gas) (b := meter) (cost := cost) ?_ h
   rw [sstoreStateGas_eq, sstoreStateRefill_eq]; split <;> split <;> grind
 
-/-- A completed SSTORE moves the spill by its state charge past the reservoir, minus the part of
-its refill that goes back to the gas left. -/
+/-- An SSTORE that completes moves the spill by its state charge and its refill. -/
 private theorem spill_sstoreStep {v w : Evm fork StateGasMeter}
     -- The write leaves a running frame.
     (h : sstoreStep v = .ok w) (go : w.running = true) :
@@ -899,6 +891,7 @@ private theorem spill_sstoreStep {v w : Evm fork StateGasMeter}
       -- Read the original and current values before the step.
       let o := v.state.getStorageOriginal v.message.currentTarget (U256.toBeBytes k)
       let c := v.state.getStorage v.message.currentTarget (U256.toBeBytes k)
+      -- The charge past the reservoir adds to the spill, and the refill repays it first.
       (w.gas.spill : Int) - v.gas.spill = ((sstoreStateGas fork o c n - v.gas.reservoir : Nat) :
         Int) - min (sstoreStateRefill fork o c n) v.gas.spill := by
   obtain ⟨-, k, e1, n, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
@@ -910,15 +903,18 @@ private theorem spill_sstoreStep {v w : Evm fork StateGasMeter}
     exact ⟨k, n, _, by rw [(popWord_eq_ok h1).1, (popWord_eq_ok h2).1], eq⟩
   · cases go
 
-/-- From Glamsterdam, a logged step that is no call or creation moves the gas by its cost and
-the spill. -/
+/-- A logged step that is no call or creation moves the gas by its cost and the spill. -/
 private theorem residual_eq_spill {v w : Evm fork StateGasMeter} {x y : StructLog}
     -- The first entry logs a step other than a call or creation.
     (logged : LoggedStep x v w) (plain : x.op ∉ messageOps)
     -- The second entry reports the gas of the running successor.
     (go : w.running = true) (gas : y.gas = w.gas.gasLeft) :
+    -- The residual is the change of the spill.
     let d := (x.gas : Int) - y.gas - x.gasCost
-    d = (w.gas.spill : Int) - v.gas.spill ∧ (x.op ≠ "SSTORE" → d = 0) ∧
+    d = (w.gas.spill : Int) - v.gas.spill ∧
+    -- Only a storage write can leave a residual.
+    (x.op ≠ "SSTORE" → d = 0) ∧
+    -- A write gives the residual of its state charge and its refill.
     (x.op = "SSTORE" → ∃ k n rest, v.stack.val = k :: n :: rest ∧
       let o := v.state.getStorageOriginal v.message.currentTarget (U256.toBeBytes k)
       let c := v.state.getStorage v.message.currentTarget (U256.toBeBytes k)
@@ -941,8 +937,7 @@ private theorem residual_eq_spill {v w : Evm fork StateGasMeter} {x y : StructLo
 
 end Spill
 
-/-- From Glamsterdam, between two entries at one depth, the gas falls by the cost of the first and
-the change of the state gas taken from the gas left. -/
+/-- From Glamsterdam, between two entries at one depth, the gas also moves with the spill. -/
 theorem traceRun_gas_spill
     -- Take the fork and the configuration of the trace.
     {fork : Fork} (config : TraceConfig)
@@ -968,7 +963,7 @@ theorem traceRun_gas_spill
       ∀ (i : Nat) (x y : StructLog), tracer.logs[i]? = some x → tracer.logs[i + 1]? = some y →
         -- The two entries have the same depth.
         x.depth = y.depth →
-        -- The first entry holds no error, since a failed step ends its frame.
+        -- The first entry holds no error, as a failed step ends its frame.
         x.error = none →
         -- The first entry is no call and no creation, whose unused gas comes back to the frame.
         x.op ∉ ["CALL", "CALLCODE", "DELEGATECALL", "STATICCALL", "CREATE", "CREATE2"] →
@@ -986,7 +981,7 @@ theorem traceRun_gas_spill
           d = (w.gas.spill : Int) - v.gas.spill ∧
           -- Only a storage write can leave a residual.
           (x.op ≠ "SSTORE" → d = 0) ∧
-          -- A write charges its state gas past the reservoir, and a refill repays the spill.
+          -- A write adds its state gas past the reservoir, minus the refill that repays the spill.
           (x.op = "SSTORE" → ∃ (k n : U256) (rest : List U256), v.stack.val = k :: n :: rest ∧
             let o := v.state.getStorageOriginal v.message.currentTarget (U256.toBeBytes k)
             let c := v.state.getStorage v.message.currentTarget (U256.toBeBytes k)

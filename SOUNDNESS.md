@@ -12930,9 +12930,9 @@ A step that completes and is neither a call nor a creation costs what it takes f
 With the meter of Glamsterdam, an SSTORE that completes costs its price alone (`stepCost_sstore`).
 So a write that sets a new slot costs the access and 10000 (`stepCost_sstore_fill`), and a warm write that clears a slot new in the transaction costs 100 (`stepCost_sstore_refill`).
 A SELFDESTRUCT that completes costs its price alone too, without the state gas of a new account for its beneficiary (`stepCost_selfdestruct`).
-From Glamsterdam, for the same two entries, the gas falls by the cost of the first plus the change of the state gas taken from the gas left (`traceRun_gas_spill`).
+From Glamsterdam, for two such entries, the gas falls by the cost of the first plus the change of the state gas taken from the gas left (`traceRun_gas_spill`).
 That change is 0 except at SSTORE.
-There it is the part of the state gas of a new slot that the reservoir cannot pay, minus the part of a refill that goes back to the gas left, as EIP-8037 fixes them.
+There it is the part of the state gas of a new slot that the reservoir cannot pay, minus the part of a refill that goes back to the gas left, as [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level) fixes them.
 A transaction that the body of a block runs has a trace (`traceTransaction_ok`), and from Byzantium its receipt says it succeeded exactly when the trace says it did not fail (`traceTransaction_failed`).
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).
