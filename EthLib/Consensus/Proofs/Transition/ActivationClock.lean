@@ -360,21 +360,22 @@ private theorem finalized_le_epoch (inv : Invariant x.state) : (finalizedOf x).t
   UInt64.le_iff_toNat_le.mp <| UInt64.le_trans inv.ordered.1 <| UInt64.le_trans inv.ordered.2 <| UInt64.le_trans inv.settled (getPreviousEpoch_le _)
 
 section
-variable (h : 1 < preset.SLOTS_PER_EPOCH.toNat ∧ preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
+variable (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+  (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
   (gen : Genesis config checks z)
-include h
+include twoSlots lookaheadBound
 
 private theorem activation_room (s : BeaconState preset fork) : (getCurrentEpoch s).toNat + 1 + lookaheadOf preset < 2 ^ 64 - 1 := by
   have a := getCurrentEpoch_toNat s
-  have b := Nat.div_le_div_left (c := 2) (a := s.slot.toNat) h.1 (by decide)
+  have b := Nat.div_le_div_left (c := 2) (a := s.slot.toNat) twoSlots (by decide)
   have := s.slot.toNat_lt
-  have := h.2
+  have := lookaheadBound
   dsimp [lookaheadOf]
   omega
 
 private theorem finalized_lt_farFuture (inv : Invariant x.state) : finalizedOf x < FAR_FUTURE_EPOCH := UInt64.lt_iff_toNat_lt.mpr <| by
     have := finalized_le_epoch inv
-    have : epochOf x + 1 + _ < _ := activation_room h x.state
+    have : epochOf x + 1 + _ < _ := activation_room twoSlots lookaheadBound x.state
     change _ < 2 ^ 64 - 1
     omega
 
@@ -396,10 +397,10 @@ private theorem step_cases (e : .pectra ≤ x.fork) (inv : Invariant x.state)
     (property := fun z => .pectra ≤ z.fork ∧ FieldsKept t.validators.data (validatorsOf z)) (fun {p q} w ok =>
       ⟨Nat.le_trans w.1 q.property.le, w.2.trans (fieldsKept_upgradeNext w.1 ok)⟩)
     (forked := ⟨g, t⟩) ⟨e, .refl _⟩ uO).2
-  have lt := finalized_lt_farFuture h iy
+  have lt := finalized_lt_farFuture twoSlots lookaheadBound iy
   rcases advanceSlot_cases sO inv with ⟨v, f, p⟩ | ⟨b, a, v, p, reg, r, f, le, q⟩
   · exact .inl ⟨by rwa [v] at k, u1.trans (congrArg (·.toNat) p), u2.trans (congrArg (·.epoch) f)⟩
-  · have w := registryUpdates_outcome e reg (by rwa [p]) (activation_room h b)
+  · have w := registryUpdates_outcome e reg (by rwa [p]) (activation_room twoSlots lookaheadBound b)
     rw [p, v, ← f, ← u2] at w
     have k := r.trans k
     refine .inr ⟨⟨w.1.trans k.1, fun i c h => ?_⟩, u1.trans q, by rw [u2, f]; exact UInt64.le_iff_toNat_le.mp le⟩
@@ -420,8 +421,8 @@ private theorem finalized_lt_eligibility_of_unassigned (r : Run config checks z 
     have inv := pre.invariant gen.invariant
     have iz := (pre.snoc st).invariant gen.invariant
     by_cases l : .pectra ≤ x.fork
-    · rcases step_cases h l inv iz st with ⟨k, -, q⟩ | ⟨k, -⟩
-      · exact k.keep (finalized_lt_farFuture h iz) hw f fun _ hv f => q ▸ ih l hv f
+    · rcases step_cases twoSlots lookaheadBound l inv iz st with ⟨k, -, q⟩ | ⟨k, -⟩
+      · exact k.keep (finalized_lt_farFuture twoSlots lookaheadBound iz) hw f fun _ hv f => q ▸ ih l hv f
       · exact (k.2 i w hw).1 f
     rcases st with ok | ⟨_, _, _, ok⟩
     swap
@@ -436,7 +437,7 @@ private theorem finalized_lt_eligibility_of_unassigned (r : Run config checks z 
         · exact (fieldsKept_upgradeNext n ok).keep (p := (· = FAR_FUTURE_EPOCH)) rfl hw f (w n i)
         · exact eligibility_farFuture_of_upgradeToElectra (Nat.lt_of_not_le n) ok l hw f)
       (forked := ⟨g, t⟩) (fun e => absurd e l) uO e i w hw f]
-    exact finalized_lt_farFuture h iz
+    exact finalized_lt_farFuture twoSlots lookaheadBound iz
 
 variable (r : Run config checks z x) (e : .pectra ≤ x.fork) (tail : Run config checks x y)
 include gen r e tail
@@ -445,11 +446,11 @@ include gen r e tail
 private theorem fields_of_eligibility_finalized : epochOf x ≤ epochOf y ∧ ∀ {i : ℕ} {w : Validator}, (validatorsOf y)[i]? = some w → w.activationEligibilityEpoch ≤ finalizedOf x →
       ∃ v, (validatorsOf x)[i]? = some v ∧ w.activationEligibilityEpoch = v.activationEligibilityEpoch ∧ w.activationEpoch = v.activationEpoch := by
   have inv := r.invariant gen.invariant
-  have new {w : Validator} {p : Prop} (a : w.activationEligibilityEpoch = FAR_FUTURE_EPOCH) (b : w.activationEligibilityEpoch ≤ finalizedOf x) : p := absurd_le_lt (a ▸ b) (finalized_lt_farFuture h inv)
+  have new {w : Validator} {p : Prop} (a : w.activationEligibilityEpoch = FAR_FUTURE_EPOCH) (b : w.activationEligibilityEpoch ≤ finalizedOf x) : p := absurd_le_lt (a ▸ b) (finalized_lt_farFuture twoSlots lookaheadBound inv)
   induction tail with
   | nil => exact ⟨le_rfl, fun hw _ => ⟨_, hw, rfl, rfl⟩⟩
   | @snoc m y pre st ih =>
-    rcases step_cases h (electra_le_of_run e pre) ((r.append pre).invariant gen.invariant) (((r.append pre).snoc st).invariant gen.invariant) st with
+    rcases step_cases twoSlots lookaheadBound (electra_le_of_run e pre) ((r.append pre).invariant gen.invariant) (((r.append pre).snoc st).invariant gen.invariant) st with
       ⟨k, p, -⟩ | ⟨k, p, -⟩
     · refine ⟨p ▸ ih.1, fun {i w} hw f => ?_⟩
       rcases k.2 i w hw with ⟨v, hv, a, b⟩ | ⟨-, a, -⟩
@@ -460,7 +461,7 @@ private theorem fields_of_eligibility_finalized : epochOf x ≤ epochOf y ∧ �
       · exact a ▸ b ▸ ih.2 hv (a ▸ f)
       · exact absurd ((c ▸ UInt64.le_iff_toNat_le.mp f).trans (finalized_le_epoch inv)) (Nat.not_le.mpr (Nat.lt_succ_of_le ih.1))
       · obtain ⟨u, hu, c, d⟩ := ih.2 hv (a ▸ f)
-        exact absurd_le_lt (c ▸ a ▸ f) (finalized_lt_eligibility_of_unassigned h gen r e hu (d ▸ b))
+        exact absurd_le_lt (c ▸ a ▸ f) (finalized_lt_eligibility_of_unassigned twoSlots lookaheadBound gen r e hu (d ▸ b))
       · exact new a f
 
 /-- A validator that can join the queue does so at the end of the epoch. -/
@@ -476,9 +477,9 @@ private theorem eligibility_of_canJoinQueue {i : ℕ} {v w : Validator} (hv : (v
       il.trans_le (registryGrows_of_chainSteps pre.chainSteps)
     have hm := Array.getElem?_eq_getElem im
     have ih := ih hm
-    have le := (fields_of_eligibility_finalized h gen r e pre).1
+    have le := (fields_of_eligibility_finalized twoSlots lookaheadBound gen r e pre).1
     have iy := ((r.append pre).snoc st).invariant gen.invariant
-    rcases step_cases h (electra_le_of_run e pre) ((r.append pre).invariant gen.invariant) iy st with ⟨k, p, -⟩ | ⟨k, p, -⟩
+    rcases step_cases twoSlots lookaheadBound (electra_le_of_run e pre) ((r.append pre).invariant gen.invariant) iy st with ⟨k, p, -⟩ | ⟨k, p, -⟩
     · rcases k.2 i w hw with ⟨u, hu, c, -⟩ | ⟨l, -⟩
       · obtain rfl := eq_of_getElem? hm hu
         rwa [c, p]
@@ -498,145 +499,91 @@ private theorem eligibility_of_canJoinQueue {i : ℕ} {v w : Validator} (hv : (v
       · exact absurd ⟨ih, ef ▸ b⟩ c
       · exact c.trans (by rw [s])
       · rw [c, ih] at d
-        exact absurd_le_lt d (finalized_lt_farFuture h iy)
+        exact absurd_le_lt d (finalized_lt_farFuture twoSlots lookaheadBound iy)
     · rw [ite_eq_right s] at ih
       rcases o with ⟨c, -⟩ | ⟨c, -⟩ | ⟨c, -⟩
       · rwa [c]
       · rw [c] at ih
-        exact absurd ih (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.le_add_right ..) (activation_room h x.state)))
+        exact absurd ih (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.le_add_right ..) (activation_room twoSlots lookaheadBound x.state)))
       · rwa [c]
 
 end
 
-private theorem core_results
-    -- An epoch has at least two slots.
-    (h1 : 1 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The seed lookahead stays below `2^62`.
-    (h2 : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
-    {genesis start now : ForkedBeaconState preset}
-    -- The run starts from genesis.
-    (gen : Genesis config checks genesis)
-    -- The run reaches `start` from genesis.
-    (r : Run config checks genesis start)
-    -- The starting state is at Electra or later.
-    (e : .pectra ≤ start.fork)
-    -- The run continues from `start` to `now`.
-    (tail : Run config checks start now)
-    {place : ℕ} {w : Validator}
-    -- The validator stands at `place` in `now`.
-    (hw : now.state.validators.data[place]? = some w) :
-    -- Finite activation holds exactly when eligibility is finalized.
-    (w.activationEpoch ≠ FAR_FUTURE_EPOCH ↔
-      w.activationEligibilityEpoch ≤ now.state.finalizedCheckpoint.epoch) ∧
-    -- The finalizing slot advances the epoch by one and sets the activation epoch.
-    (∀ {before after : ForkedBeaconState preset}, Run config checks start before →
-      advanceSlotAcross config checks before = .ok after → Run config checks after now →
-      before.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch →
-      w.activationEligibilityEpoch ≤ after.state.finalizedCheckpoint.epoch →
-      (getCurrentEpoch after.state).toNat = (getCurrentEpoch before.state).toNat + 1 ∧
-        w.activationEpoch.toNat =
-          (getCurrentEpoch after.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat) ∧
-    -- An unfinalized validator activates only through a slot that finalizes its eligibility.
-    (start.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch →
-      w.activationEpoch ≠ FAR_FUTURE_EPOCH →
-      ∃ (before after : ForkedBeaconState preset) (_ : Run config checks start before)
-        (_ : advanceSlotAcross config checks before = .ok after)
-        (_ : Run config checks after now),
-        before.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch ∧
-          w.activationEligibilityEpoch ≤ after.state.finalizedCheckpoint.epoch) ∧
-    -- Activation preserves eligibility order for validators unfinalized at `start`.
-    (start.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch →
-      ∀ {other : ℕ} {u : Validator}, now.state.validators.data[other]? = some u →
-      w.activationEligibilityEpoch ≤ u.activationEligibilityEpoch →
-      w.activationEpoch ≤ u.activationEpoch) ∧
-    -- A funded validator outside the queue at `start` becomes eligible in the next epoch.
-    (∀ {v : Validator}, start.state.validators.data[place]? = some v →
-      v.activationEligibilityEpoch = FAR_FUTURE_EPOCH →
-      preset.MIN_ACTIVATION_BALANCE ≤ v.effectiveBalance →
-      (getCurrentEpoch start.state).toNat < (getCurrentEpoch now.state).toNat →
-      w.activationEligibilityEpoch.toNat = (getCurrentEpoch start.state).toNat + 1) := by
-  have h := And.intro h1 h2
-  have two {m n : ForkedBeaconState preset} (p : Run config checks start m)
-      (ok : advanceSlotAcross config checks m = .ok n) (q : Run config checks n now) {i : ℕ} {w : Validator}
-      (hw : (validatorsOf now)[i]? = some w) (a : finalizedOf m < w.activationEligibilityEpoch) (b : w.activationEligibilityEpoch ≤ finalizedOf n) :
-      epochOf n = epochOf m + 1 ∧ w.activationEpoch.toNat = epochOf n + lookaheadOf preset := by
-    have s := Step.slot ok
-    have rm := r.append p
-    have rn := rm.snoc s
-    have en := electra_le_of_run e (p.snoc s)
-    obtain ⟨v, hv, c, d⟩ := (fields_of_eligibility_finalized h gen rn en q).2 hw b
-    rw [c] at a b
-    rw [d]
-    have ir := rn.invariant gen.invariant
-    rcases step_cases h (electra_le_of_run e p) (rm.invariant gen.invariant) ir s with ⟨-, -, f⟩ | ⟨k, p, l⟩
-    · exact absurd_le_lt (f ▸ b) a
-    refine ⟨p, ?_⟩
-    have b' := UInt64.le_iff_toNat_le.mp b
-    rcases (k.2 i v hv).2 with ⟨u, hu, ⟨x, y, -⟩ | ⟨-, -, x⟩ | ⟨-, -, x, -⟩⟩ | ⟨-, x, -⟩
-    · by_cases z : u.activationEpoch = FAR_FUTURE_EPOCH
-      · exact absurd_le_lt b ((k.2 i v hv).1 (y.trans z))
-      · exact absurd_le_lt (x ▸ rm.eligibility_le_finalized gen i u hu z) a
-    · omega
-    · exact p.symm ▸ x
-    · exact absurd_le_lt (x ▸ b) (finalized_lt_farFuture h ir)
-  have run := r.append tail
-  have en := electra_le_of_run e tail
-  have fz {i : ℕ} {w : Validator} (hw : (validatorsOf now)[i]? = some w) : w.activationEpoch ≠ FAR_FUTURE_EPOCH ↔ w.activationEligibilityEpoch ≤ finalizedOf now :=
-    ⟨run.eligibility_le_finalized gen i w hw, fun a b => absurd_le_lt a (finalized_lt_eligibility_of_unassigned h gen run en hw b)⟩
-  refine ⟨fz hw, fun p ok q => two p ok q hw, fun a b => exists_slot_finalizing tail a ((fz hw).mp b),
-    fun a {j u} hu b => ?_, fun {v} hv a b c => ?_⟩
+section
+variable (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+  (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62) (gen : Genesis config checks z)
+include twoSlots lookaheadBound gen
+
+/-- At the slot that finalizes its eligibility, a validator gets its activation epoch. -/
+private theorem activationEpoch_of_crossing {m n now : ForkedBeaconState preset}
+    (r : Run config checks z m) (e : .pectra ≤ m.fork) (ok : advanceSlotAcross config checks m = .ok n)
+    (q : Run config checks n now) {i : ℕ} {w : Validator} (hw : (validatorsOf now)[i]? = some w)
+    (a : finalizedOf m < w.activationEligibilityEpoch)
+    (b : w.activationEligibilityEpoch ≤ finalizedOf n) :
+    epochOf n = epochOf m + 1 ∧ w.activationEpoch.toNat = epochOf n + lookaheadOf preset := by
+  have s := Step.slot ok
+  have rn := r.snoc s
+  obtain ⟨v, hv, c, d⟩ := (fields_of_eligibility_finalized twoSlots lookaheadBound gen rn
+    (electra_le_of_run e (Run.nil.snoc s)) q).2 hw b
+  rw [c] at a b
+  rw [d]
+  have ir := rn.invariant gen.invariant
+  rcases step_cases twoSlots lookaheadBound e (r.invariant gen.invariant) ir s with
+    ⟨-, -, f⟩ | ⟨k, p, l⟩
+  · exact absurd_le_lt (f ▸ b) a
+  refine ⟨p, ?_⟩
+  have b' := UInt64.le_iff_toNat_le.mp b
+  rcases (k.2 i v hv).2 with ⟨u, hu, ⟨x, y, -⟩ | ⟨-, -, x⟩ | ⟨-, -, x, -⟩⟩ | ⟨-, x, -⟩
   · by_cases z : u.activationEpoch = FAR_FUTURE_EPOCH
-    · exact UInt64.le_iff_toNat_le.mpr (show _ ≤ u.activationEpoch.toNat from z ▸ Nat.le_of_lt_succ w.activationEpoch.toNat_lt)
-    obtain ⟨m, n, p, ok, q, c, d⟩ := exists_slot_finalizing tail (UInt64.lt_of_lt_of_le a b) ((fz hu).mp z)
-    have p' := p.snoc (.slot ok)
-    obtain ⟨m', n', o, ok', o', c', d'⟩ := exists_slot_finalizing p' a (UInt64.le_trans b d)
-    have k := (fields_of_eligibility_finalized h gen (r.append (o.snoc (.slot ok'))) (electra_le_of_run e (o.snoc (.slot ok'))) o').1
-    refine UInt64.le_iff_toNat_le.mpr ?_
-    rw [(two o ok' (o'.append q) hw c' d').2, (two p ok q hu c d).2]
-    omega
-  · exact (ite_eq_right (Nat.ne_of_gt c)).mp (eligibility_of_canJoinQueue h gen r e tail hv hw a b)
+    · exact absurd_le_lt b ((k.2 i v hv).1 (y.trans z))
+    · exact absurd_le_lt (x ▸ r.eligibility_le_finalized gen i u hu z) a
+  · omega
+  · exact p.symm ▸ x
+  · exact absurd_le_lt (x ▸ b) (finalized_lt_farFuture twoSlots lookaheadBound ir)
+
+end
 
 end ActivationClock
 
+open ActivationClock in
 /-- From Electra, activation is finite exactly when eligibility is finalized. -/
 theorem Run.activationEpoch_ne_farFuture_iff
     {preset : Preset} {config : Config} {checks : SignatureChecks}
-    {genesis start now : ForkedBeaconState preset}
+    {genesis now : ForkedBeaconState preset}
     -- An epoch has at least two slots.
-    (slots : 1 < preset.SLOTS_PER_EPOCH.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
-    (lookahead : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
+    (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
     -- The run starts from genesis.
     (gen : Genesis config checks genesis)
-    -- The run reaches `start` from genesis.
-    (prefixRun : Run config checks genesis start)
-    -- The starting state is at Electra or later.
-    (electra : .pectra ≤ start.fork)
-    -- The run continues from `start` to `now`.
-    (tail : Run config checks start now)
+    -- The run reaches `now` from genesis.
+    (run : Run config checks genesis now)
+    -- The state `now` is at Electra or later.
+    (electra : .pectra ≤ now.fork)
     -- The validator stands at `place` in the current registry.
     {place : ℕ} {w : Validator} (found : now.state.validators.data[place]? = some w) :
     -- Its activation epoch is finite exactly when its eligibility epoch is finalized.
     w.activationEpoch ≠ FAR_FUTURE_EPOCH ↔
       w.activationEligibilityEpoch ≤ now.state.finalizedCheckpoint.epoch :=
-  (ActivationClock.core_results slots lookahead gen prefixRun electra tail found).1
+  ⟨run.eligibility_le_finalized gen place w found, fun finalized unassigned =>
+    absurd_le_lt finalized (finalized_lt_eligibility_of_unassigned twoSlots lookaheadBound gen
+      run electra found unassigned)⟩
 
-/-- The slot finalizing eligibility starts an epoch and sets activation to the lookahead past it. -/
+open ActivationClock in
+/-- The slot finalizing eligibility starts an epoch, and activation is the lookahead past it. -/
 theorem Run.activationEpoch_of_finalizing_slot
     {preset : Preset} {config : Config} {checks : SignatureChecks}
-    {genesis start before after now : ForkedBeaconState preset}
+    {genesis before after now : ForkedBeaconState preset}
     -- An epoch has at least two slots.
-    (slots : 1 < preset.SLOTS_PER_EPOCH.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
-    (lookahead : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
+    (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
     -- The run starts from genesis.
     (gen : Genesis config checks genesis)
-    -- The run reaches `start` from genesis.
-    (prefixRun : Run config checks genesis start)
-    -- The starting state is at Electra or later.
-    (electra : .pectra ≤ start.fork)
-    -- The run reaches `before` from `start`.
-    (toBefore : Run config checks start before)
+    -- The run reaches `before` from genesis.
+    (toBefore : Run config checks genesis before)
+    -- The state `before` is at Electra or later.
+    (electra : .pectra ≤ before.fork)
     -- A single slot step advances `before` to `after`.
     (step : advanceSlotAcross config checks before = .ok after)
     -- The run continues from `after` to `now`.
@@ -652,18 +599,18 @@ theorem Run.activationEpoch_of_finalizing_slot
       -- The validator's activation epoch is the seed lookahead past that new epoch.
       w.activationEpoch.toNat =
         (getCurrentEpoch after.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat :=
-  (ActivationClock.core_results slots lookahead gen prefixRun electra
-    ((toBefore.snoc (.slot step)).append fromAfter) found).2.1
-    toBefore step fromAfter beforeUnfinalized afterFinalized
+  activationEpoch_of_crossing twoSlots lookaheadBound gen toBefore electra step fromAfter found
+    beforeUnfinalized afterFinalized
 
-/-- An unfinalized Electra validator activates only through a finalizing slot. -/
+open ActivationClock in
+/-- An unfinalized Electra validator activates only at a slot that finalizes its eligibility. -/
 theorem Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture
     {preset : Preset} {config : Config} {checks : SignatureChecks}
     {genesis start now : ForkedBeaconState preset}
     -- An epoch has at least two slots.
-    (slots : 1 < preset.SLOTS_PER_EPOCH.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
-    (lookahead : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
+    (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
     -- The run starts from genesis.
     (gen : Genesis config checks genesis)
     -- The run reaches `start` from genesis.
@@ -678,23 +625,33 @@ theorem Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture
     (unfinalized : start.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch)
     -- Its activation epoch is finite at the end of the tail.
     (assigned : w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
-    -- Some slot step in the tail crosses the eligibility epoch into finality.
+    -- Some slot step of the tail goes from `before` to `after`.
     ∃ (before after : ForkedBeaconState preset) (_ : Run config checks start before)
       (_ : advanceSlotAcross config checks before = .ok after)
       (_ : Run config checks after now),
+      -- It crosses the eligibility epoch into finality.
       before.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch ∧
-        w.activationEligibilityEpoch ≤ after.state.finalizedCheckpoint.epoch :=
-  (ActivationClock.core_results slots lookahead gen prefixRun electra tail found).2.2.1
-    unfinalized assigned
+        w.activationEligibilityEpoch ≤ after.state.finalizedCheckpoint.epoch ∧
+        -- It advances the epoch by one.
+        (getCurrentEpoch after.state).toNat = (getCurrentEpoch before.state).toNat + 1 ∧
+        -- The activation epoch is the seed lookahead past that new epoch.
+        w.activationEpoch.toNat =
+          (getCurrentEpoch after.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat := by
+  obtain ⟨before, after, toBefore, step, fromAfter, below, reached⟩ := exists_slot_finalizing tail
+    unfinalized ((prefixRun.append tail).eligibility_le_finalized gen place w found assigned)
+  exact ⟨before, after, toBefore, step, fromAfter, below, reached,
+    activationEpoch_of_crossing twoSlots lookaheadBound gen (prefixRun.append toBefore)
+      (electra_le_of_run electra toBefore) step fromAfter found below reached⟩
 
+open ActivationClock in
 /-- From Electra, unfinalized validators activate in eligibility order. -/
 theorem Run.activationEpoch_le_of_eligibility_le
     {preset : Preset} {config : Config} {checks : SignatureChecks}
     {genesis start now : ForkedBeaconState preset}
     -- An epoch has at least two slots.
-    (slots : 1 < preset.SLOTS_PER_EPOCH.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
-    (lookahead : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
+    (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
     -- The run starts from genesis.
     (gen : Genesis config checks genesis)
     -- The run reaches `start` from genesis.
@@ -703,28 +660,45 @@ theorem Run.activationEpoch_le_of_eligibility_le
     (electra : .pectra ≤ start.fork)
     -- The run continues from `start` to `now`.
     (tail : Run config checks start now)
-    {place other : ℕ} {w u : Validator}
+    {place otherPlace : ℕ} {w u : Validator}
     -- The first validator stands at `place` in the current registry.
     (foundW : now.state.validators.data[place]? = some w)
-    -- The second validator stands at `other` in the current registry.
-    (foundU : now.state.validators.data[other]? = some u)
+    -- The second validator stands at `otherPlace` in the current registry.
+    (foundU : now.state.validators.data[otherPlace]? = some u)
     -- The first validator's eligibility was not yet finalized at the start of the tail.
     (unfinalized : start.state.finalizedCheckpoint.epoch < w.activationEligibilityEpoch)
     -- The first validator was eligible no later than the second.
     (eligibleLe : w.activationEligibilityEpoch ≤ u.activationEligibilityEpoch) :
     -- The first validator activates no later than the second.
-    w.activationEpoch ≤ u.activationEpoch :=
-  (ActivationClock.core_results slots lookahead gen prefixRun electra tail foundW).2.2.2.1
-    unfinalized foundU eligibleLe
+    w.activationEpoch ≤ u.activationEpoch := by
+  by_cases far : u.activationEpoch = FAR_FUTURE_EPOCH
+  · exact UInt64.le_iff_toNat_le.mpr
+      (far ▸ Nat.le_of_lt_succ w.activationEpoch.toNat_lt : _ ≤ u.activationEpoch.toNat)
+  -- The second validator activates at the slot that finalizes its eligibility.
+  obtain ⟨m, n, p, ok, q, c, d⟩ := exists_slot_finalizing tail
+    (UInt64.lt_of_lt_of_le unfinalized eligibleLe)
+    ((prefixRun.append tail).eligibility_le_finalized gen otherPlace u foundU far)
+  -- The first validator activates at a slot no later.
+  obtain ⟨m', n', o, ok', o', c', d'⟩ :=
+    exists_slot_finalizing (p.snoc (.slot ok)) unfinalized (UInt64.le_trans eligibleLe d)
+  have k := (fields_of_eligibility_finalized twoSlots lookaheadBound gen
+    (prefixRun.append (o.snoc (.slot ok'))) (electra_le_of_run electra (o.snoc (.slot ok'))) o').1
+  refine UInt64.le_iff_toNat_le.mpr ?_
+  rw [(activationEpoch_of_crossing twoSlots lookaheadBound gen (prefixRun.append o)
+      (electra_le_of_run electra o) ok' (o'.append q) foundW c' d').2,
+    (activationEpoch_of_crossing twoSlots lookaheadBound gen (prefixRun.append p)
+      (electra_le_of_run electra p) ok q foundU c d).2]
+  omega
 
-/-- From Electra, a funded unassigned validator becomes eligible next epoch. -/
-theorem Run.activationEligibilityEpoch_of_unassigned
+open ActivationClock in
+/-- From Electra, a funded validator outside the queue becomes eligible in the next epoch. -/
+theorem Run.activationEligibilityEpoch_of_eligibility_farFuture
     {preset : Preset} {config : Config} {checks : SignatureChecks}
     {genesis start now : ForkedBeaconState preset}
     -- An epoch has at least two slots.
-    (slots : 1 < preset.SLOTS_PER_EPOCH.toNat)
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead stays below `2^62`.
-    (lookahead : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
+    (lookaheadBound : preset.MAX_SEED_LOOKAHEAD.toNat < 2 ^ 62)
     -- The run starts from genesis.
     (gen : Genesis config checks genesis)
     -- The run reaches `start` from genesis.
@@ -739,14 +713,14 @@ theorem Run.activationEligibilityEpoch_of_unassigned
     -- The validator stands at `place` at the end of the tail.
     (foundNow : now.state.validators.data[place]? = some w)
     -- At the start, it had no eligibility epoch.
-    (unassigned : v.activationEligibilityEpoch = FAR_FUTURE_EPOCH)
+    (notQueued : v.activationEligibilityEpoch = FAR_FUTURE_EPOCH)
     -- At the start, it met the minimum activation balance.
     (funded : preset.MIN_ACTIVATION_BALANCE ≤ v.effectiveBalance)
     -- The tail advances into a later epoch.
     (laterEpoch : (getCurrentEpoch start.state).toNat < (getCurrentEpoch now.state).toNat) :
     -- Its eligibility epoch is one past the starting epoch.
     w.activationEligibilityEpoch.toNat = (getCurrentEpoch start.state).toNat + 1 :=
-  (ActivationClock.core_results slots lookahead gen prefixRun electra tail foundNow).2.2.2.2
-    foundStart unassigned funded laterEpoch
+  (ite_eq_right (Nat.ne_of_gt laterEpoch)).mp (eligibility_of_canJoinQueue twoSlots lookaheadBound
+    gen prefixRun electra tail foundStart foundNow notQueued funded)
 
 end EthLib.Consensus
