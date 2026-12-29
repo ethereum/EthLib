@@ -11,12 +11,13 @@ Passing trie proofs at one index tie a transaction hash to its position and deco
 
 Otherwise one of the two proof searches returns a Keccak-256 collision.
 
-Equations (36) to (38) of the [Yellow Paper][yp], Shanghai version, key both tries by `RLP(i)`.
+The [Yellow Paper][yp], Shanghai version, keys both tries by `RLP(i)` in its pairs (37) and (38).
 
-[EIP-2718][eip-2718] makes the value of a typed transaction or receipt its typed bytes.
+[EIP-2718][eip-2718] makes the value of a typed transaction or [receipt][receipts] its typed bytes.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
+[receipts]: https://eips.ethereum.org/EIPS/eip-2718#receipts
 -/
 
 @[expose] public section
