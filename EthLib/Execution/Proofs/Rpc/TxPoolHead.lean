@@ -10,10 +10,13 @@ import EthLib.Serialization.Proofs.JsonRpc
 /-!
 # Proofs: the txpool answers across a change of the head
 
-The txpool methods read the head only through the next nonce of each sender.
+The `txpool_content` answer determines the split of the pool into pending and queued.
 
-A change of that nonce changes the `txpool_content` answer exactly when a pooled nonce of the
-sender lies between the old and the new next nonce, both included.
+The split determines the answer of every txpool method.
+
+A new next nonce of a sender changes the split exactly when it crosses a pooled nonce.
+
+Here a pooled nonce is crossed when it lies between the old and the new next nonce, both included.
 
 Source: [`pool.yaml`][pool] at commit `074c220` of execution-apis.
 
@@ -70,7 +73,7 @@ private theorem same_sender_map {xs ys : List PoolTransaction} {a : Address}
   rw [read_sender (xs := ys) (a := a) (List.mem_map.mpr hb)] at found
   exact (Except.ok.inj found).symm
 
-/-- A nonce key survives even if the values of different records are equal as JSON. -/
+/-- Equal content maps hold, for each transaction of the first, one with its sender and nonce. -/
 private theorem key_of_same_map {xs ys : List PoolTransaction}
     (distinct : xs.Pairwise fun t u => ¬(t.sender = u.sender ∧ t.nonce = u.nonce))
     (same : byAddressJson xs = byAddressJson ys) {t : PoolTransaction} (ht : t ∈ xs) :
@@ -204,7 +207,9 @@ private theorem serve_single (v : ChainView) (pool : List PoolTransaction) (r : 
 
 /-- Two views that split the pool alike give the same answer to every txpool method. -/
 theorem servePool_eq_of_poolSplitAtHead_eq {v w : ChainView} {pool : List PoolTransaction}
+    -- The two views split the pool alike.
     (same : v.poolSplitAtHead pool = w.poolSplitAtHead pool) {r : Request}
+    -- The request calls one of the three txpool methods.
     (hm : r.method ∈ ["txpool_content", "txpool_status", "txpool_contentFrom"]) :
     v.servePool pool (.ok (requestJson r)) = w.servePool pool (.ok (requestJson r)) := by
   rw [serve_single, serve_single]
@@ -234,8 +239,9 @@ private theorem content_of_serve {v w : ChainView} {pool : List PoolTransaction}
 
 /-! ## The split at two next nonces -/
 
-/-- The split of a pool is the same at two next nonces exactly when no transaction of the pool
-lies between the two next nonces of its sender, both included. -/
+/-- Two maps of next nonces split a pool alike exactly when no change crosses a pooled nonce.
+
+A change of a sender crosses each of its nonces from the old value to the new, both included. -/
 theorem poolSplit_eq_iff {pool : List PoolTransaction} {f g : Address → Nat} :
     poolSplit pool f = poolSplit pool g ↔
       -- For each transaction, the next nonce of its sender stays, or its nonce lies outside.
@@ -246,8 +252,10 @@ theorem poolSplit_eq_iff {pool : List PoolTransaction} {f g : Address → Nat} :
 /-- Two views give the same `txpool_content` answer exactly when they split the pool alike. -/
 theorem servePool_txpoolContent_eq_iff {v w : ChainView} {pool : List PoolTransaction}
     {id : RequestId} :
+    -- The two views give the same answer to `txpool_content` with no parameter.
     v.servePool pool (.ok (requestJson { id, method := "txpool_content" })) =
         w.servePool pool (.ok (requestJson { id, method := "txpool_content" })) ↔
+      -- The two views split the pool alike.
       v.poolSplitAtHead pool = w.poolSplitAtHead pool :=
   ⟨fun same => poolSplit_eq_iff.mpr (outside_of_content (content_of_serve same)),
     fun same => servePool_eq_of_poolSplitAtHead_eq same (by simp)⟩

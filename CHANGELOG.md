@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, a change of the head changes the `txpool_content` answer exactly when a pooled nonce lies between the old and the new next nonce of its sender ([#7628](https://github.com/ethereum/EthLib/pull/7628)).
-  `poolSplit_eq_iff` (new, `Execution/Proofs/Rpc/TxPoolHead.lean`) states this for the split into pending and queued transactions.
-  `servePool_txpoolContent_eq_iff` (new) shows that the `txpool_content` answer determines the split, and `servePool_eq_of_poolSplitAtHead_eq` (new) that the split determines the answer of every txpool method.
+  `poolSplit_eq_iff` (new, `Execution/Proofs/Rpc/TxPoolHead.lean`) states it for the split into pending and queued transactions.
+  `servePool_txpoolContent_eq_iff` (new) shows that the `txpool_content` answer determines that split, and its converse covers every txpool method.
 
 - In Lean, a proposer slashing that one node accepts on gossip does, on a state of another node, what slashing its proposer does ([#7622](https://github.com/ethereum/EthLib/pull/7622)).
   `processProposerSlashing_eq_slashValidator_of_validateProposerSlashing` (new, `Consensus/Proofs/Gossip/ProposerSlashingPortability.lean`) holds at any preset, for two stores built from one anchor state whose registry holds the proposer.
