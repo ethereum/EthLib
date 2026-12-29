@@ -38,14 +38,9 @@ private theorem cached_or_target {after : Store preset} {vote : Attestation pres
   obtain ⟨stored, -, voters, valid, -, save, -, -, -, -, -, rfl⟩ :=
     Store.onAttestation_steps accepted
   change stored.checkpointStates[key]? = some q at found
-  unfold Store.storeTargetCheckpointState at save
-  split at save
-  · simp only [pure, Except.pure, Except.ok.injEq] at save
-    exact .inl (save.symm ▸ found)
-  · obtain ⟨state, -, eq⟩ := bind_ok_iff.mp save
-    simp only [pure, Except.pure, Except.ok.injEq] at eq
-    subst stored
-    rw [Std.TreeMap.getElem?_insert] at found
+  rcases Store.storeTargetCheckpointState_eq_ok_iff.mp save with ⟨-, rfl⟩ | ⟨state, -, -, rfl⟩
+  · exact .inl found
+  · rw [Std.TreeMap.getElem?_insert] at found
     split at found
     · rename_i same
       obtain rfl := Checkpoint.eq_of_compare_eq same
@@ -124,12 +119,71 @@ private theorem extend_charge {lo mid hi spent extra : ℕ} {cost : ℕ → ℕ}
 
 /-- The charges through a held slot fit the allowance for the full interval. -/
 private theorem within_allowance {lo mid hi spent limit : ℕ} {cost : ℕ → ℕ}
-    (le : mid ≤ hi) (used : spent ≤ ∑ i ∈ Finset.Ioc lo mid, cost i)
-    (total : (∑ i ∈ Finset.Ioc lo hi, cost i) ≤ limit) : spent ≤ limit := by
-  refine used.trans ((Finset.sum_le_sum_of_subset ?_).trans total)
-  intro i mem
-  obtain ⟨above, below⟩ := Finset.mem_Ioc.mp mem
-  exact Finset.mem_Ioc.mpr ⟨above, below.trans le⟩
+    -- The held slot is no later than the end of the interval.
+    (le : mid ≤ hi)
+    -- The charges through the held slot cover the amount spent.
+    (used : spent ≤ ∑ i ∈ Finset.Ioc lo mid, cost i)
+    -- The charges of the full interval fit the limit.
+    (total : (∑ i ∈ Finset.Ioc lo hi, cost i) ≤ limit) :
+    -- The amount spent fits the limit.
+    spent ≤ limit :=
+  used.trans ((Finset.sum_le_sum_of_subset (Finset.Ioc_subset_Ioc_right le)).trans total)
+
+/-- Slots that end before the next fork epoch stay at the fork of the state. -/
+private theorem advanceSlotsAcross_fork_of_before {slot : ℕ}
+    -- No upgrade is due through `slot`.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      slot < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    -- The following holds for every count of slots and every two states `q` and `after`.
+    ∀ (count : ℕ) {q : BeaconState preset fork} {after : ForkedBeaconState preset},
+      -- The slots end by `slot`.
+      q.slot.toNat + count ≤ slot →
+      -- The slots succeed.
+      advanceSlotsAcross config checks count { fork, state := q } = .ok after →
+      -- The state reached is at the same fork.
+      after.fork = fork
+  | 0, _, _, _, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    rfl
+  | count + 1, q, after, within, computed => by
+    obtain ⟨reached, reachedOk, rest⟩ := bind_ok_iff.mp computed
+    rw [advanceSlotAcross_of_before fun next mem => by
+      have := early next mem
+      omega] at reachedOk
+    cases advanced : advanceSlot config checks q with
+    | error => simp [advanced, Except.map] at reachedOk
+    | ok r =>
+      simp only [advanced, Except.map, Except.ok.injEq] at reachedOk
+      subst reachedOk
+      exact advanceSlotsAcross_fork_of_before early count
+        (by rw [advanceSlot_slot advanced]; omega) rest
+
+/-- Slots that end before the next fork epoch have their backlogs fit, since none reaches PQ. -/
+private theorem slotBacklogsBounded_of_before {slot count : ℕ} {q : BeaconState preset fork}
+    -- No upgrade is due through `slot`.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      slot < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The slots end by `slot`.
+    (within : q.slot.toNat + count ≤ slot) :
+    -- At each slot whose upgrades reach PQ, the consolidation backlog fits.
+    SlotBacklogsBounded config checks { fork, state := q } count := by
+  intro steps below reached reachedOk next nextOk late electra before
+  exfalso
+  have same := advanceSlotsAcross_fork_of_before early steps (by omega) reachedOk
+  have slot := advanceSlotsAcross_slot steps reachedOk
+  obtain ⟨_, r⟩ := reached
+  dsimp only at same slot before nextOk
+  subst same
+  rw [advanceSlotAcross_of_before fun next mem => by
+    have := early next mem
+    omega] at nextOk
+  cases advanced : advanceSlot config checks r with
+  | error => simp [advanced, Except.map] at nextOk
+  | ok after =>
+    simp only [advanced, Except.map, Except.ok.injEq] at nextOk
+    subst nextOk
+    exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before late)
 
 /-- Each held state has a chain whose charges fit the slots through that state. -/
 private theorem held_chain {cost : ℕ → ChainSpend}
@@ -146,12 +200,10 @@ private theorem held_chain {cost : ℕ → ChainSpend}
     (blocks : ∀ (r : Root) (x : BeaconBlock preset fork),
       s.blocks.get? r = some { fork, value := x } → x ≠ b →
       BlockBounded limits x.body ∧ blockSpend x.body ≤ cost x.slot.toNat)
-    -- The signer and backlog bounds hold through the clock slot from each held state.
-    (steps : ∀ (r : Root) (q : BeaconState preset fork),
+    -- The signer bound holds through the clock slot from each held state.
+    (signers : ∀ (r : Root) (q : BeaconState preset fork),
       s.blockStates.get? r = some { fork, state := q } →
-      let n := t.toNat - q.slot.toNat
-      SignersAtEnds config checks { fork, state := q } n ∧
-      SlotBacklogsBounded config checks { fork, state := q } n)
+      SignersAtEnds config checks { fork, state := q } (t.toNat - q.slot.toNat))
     {root : Root} {state : BeaconState preset fork}
     -- The store holds this block state.
     (held : s.blockStates[root]? = some { fork, state }) :
@@ -180,12 +232,13 @@ private theorem held_chain {cost : ℕ → ChainSpend}
   have upper := forward.forwardReachable.slot_le_of_blockState_of_getCurrentSlot saved clock
   rw [slot, UInt64.le_iff_toNat_le] at upper
   -- A child needs only the prefix of the slot checks ending at its own slot.
-  obtain ⟨signers, backlogs⟩ := steps _ _ base
   have length := Nat.sub_le_sub_right upper parent.slot.toNat
+  have backlogs := slotBacklogsBounded_of_before (checks := checks) (q := parent)
+    (count := signed.message.slot.toNat - parent.slot.toNat) early (by omega)
   rw [← stateTransitionAcross_of_before consensus
     (fun next member => upper.trans_lt (early next member))] at ok
-  refine ⟨_, _, chain.block bounded (fun i lt => signers i (lt.trans_le length))
-    (fun i lt => backlogs i (lt.trans_le length)) ok, ?_, ?_⟩
+  refine ⟨_, _, chain.block bounded (fun i lt => signers _ _ base i (lt.trans_le length))
+    backlogs ok, ?_, ?_⟩
   · rw [slot, ChainSpend.add_deposits]
     exact extend_charge lower later deposits charge.1
   · rw [slot, ChainSpend.add_load]
@@ -262,29 +315,34 @@ private theorem effective_after_slots {base q : BeaconState preset fork} {first 
     exact last
   exact kept.bounded.effective_le (kept.run conditions epoch) (by omega)
 
-
 variable {sources : BlockSources preset fork} {assignment : Assignment preset}
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex} {last : ℕ}
 
-/-- Through time `last`, each honest store has a per-slot deposit and load budget within `step`. -/
+/-- Through time `last`, each honest store charges its blocks to slots within the allowance.
+
+It is an assumption on the run, and it charges the blocks of every branch that the store holds. -/
 def SlotHistoryBounded
     (e : Execution (honestForkChoice config checks sources a b assignment genesisTimeMs) J)
     (step : BlockStep) (limits : BlockLimits) (last : ℕ) : Prop :=
+  -- At each event through `last`, each honest store reads a current slot.
   ∀ w ∈ J, ∀ k, let event := e.world k
     event.time ≤ last → let store := event.state w
     ∀ current, store.getCurrentSlot config = .ok current → ∃ cost : ℕ → ChainSpend,
       let slots := Finset.Ioc a.slot.toNat current.toNat
+      -- The charges of the slots after the anchor fit the deposits of the allowance.
       (∑ i ∈ slots, (cost i).deposits) ≤ step.allowance.deposits ∧
+      -- They also fit its load.
       (∑ i ∈ slots, (cost i).load) ≤ step.allowance.load ∧
+      -- Each held block but the anchor fits the limits and spends at most the charge of its slot.
       (∀ (r : Root) (x : BeaconBlock preset fork),
         store.blocks.get? r = some { fork, value := x } → x ≠ b →
         BlockBounded limits x.body ∧ blockSpend x.body ≤ cost x.slot.toNat) ∧
+      -- From each held state to the current slot, the signers fit the active balance.
       ∀ (r : Root) (q : BeaconState preset fork),
         store.blockStates.get? r = some { fork, state := q } →
-        let n := current.toNat - q.slot.toNat
-        SignersAtEnds config checks { fork, state := q } n ∧
-        SlotBacklogsBounded config checks { fork, state := q } n
+        SignersAtEnds config checks { fork, state := q } (current.toNat - q.slot.toNat)
 
+/-- Bounded slot histories bound the head weights at every honest checkpoint read. -/
 private theorem headWeightAtMost_of_slotHistory {anchor : Store preset} {cap : ℕ}
     -- Honest validators run fork choice from the same anchor.
     (e : Execution (honestForkChoice config checks sources a b assignment genesisTimeMs) J)
@@ -300,7 +358,7 @@ private theorem headWeightAtMost_of_slotHistory {anchor : Store preset} {cap : �
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     -- No upgrade falls within the horizon.
     (early : ∀ next ∈ config.nextConsensusFork fork, horizon < next.2)
-    -- The chain budget covers the horizon.
+    -- The chain window covers the horizon.
     (span : horizon.toNat ≤ (getCurrentEpoch a).toNat + epochs)
     -- The conditions cover the entire chain window.
     (fits : (getCurrentEpoch a).toNat + epochs ≤ endEpoch)
@@ -312,8 +370,6 @@ private theorem headWeightAtMost_of_slotHistory {anchor : Store preset} {cap : �
     (covers : step.Covers preset limits start budget epochs)
     -- Attestations have positive inclusion delay.
     (inclusion : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
-    -- Withdrawals have positive delay.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- One increment fits the activation balance.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The anchor meets the chain bounds before any further block.
@@ -340,19 +396,21 @@ private theorem headWeightAtMost_of_slotHistory {anchor : Store preset} {cap : �
   have before : ∀ next ∈ config.nextConsensusFork fork,
       current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat := fun next mem =>
     Nat.lt_mul_of_div_lt (horizonLe.trans_lt (UInt64.lt_iff_toNat_lt.mp (early next mem))) slots
-  obtain ⟨cost, deposits, load, blocks, steps⟩ := history w hw k time current clock
+  obtain ⟨cost, deposits, load, blocks, signers⟩ := history w hw k time current clock
   obtain ⟨base, held, n, length, advanced⟩ := cached_advance forward clock before read
   obtain ⟨count, spent, chain, paid, used⟩ :=
-    held_chain forward clock consensus before blocks steps held
+    held_chain forward clock consensus before blocks signers held
   have past := UInt64.le_iff_toNat_le.mp
     (forward.forwardReachable.slot_le_of_blockState_of_getCurrentSlot held clock)
   have spentLe : spent ≤ step.allowance :=
     ⟨within_allowance past paid deposits, within_allowance past used load⟩
-  have kept := ChainHolds.of_chainReaches conditions fits covers inclusion delay increment
-    holds chain spentLe ((Nat.div_le_div_right past).trans within)
-  obtain ⟨signers, backlogs⟩ := steps _ _ held
+  have kept := ChainHolds.of_chainReaches conditions fits covers inclusion
+    conditions.run.withdrawable increment holds chain spentLe
+    ((Nat.div_le_div_right past).trans within)
+  have backlogs := slotBacklogsBounded_of_before (checks := checks) (q := base) before
+    (Nat.add_sub_of_le past).le
   have supply := effective_after_slots (conditions.spend spentLe) fits kept within past
-    signers backlogs length advanced
+    (signers _ _ held) backlogs length advanced
   exact Store.headWeightAtMost_of_effectiveBalanceSum_le _ (supply.trans capLe)
 
 /-- Bounded slot histories give the head-weight ceiling at honest justified checkpoints. -/
@@ -371,7 +429,7 @@ theorem Execution.checkpointHeadWeightCeiling_of_slotHistory {anchor : Store pre
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     -- No upgrade falls within the horizon.
     (early : ∀ next ∈ config.nextConsensusFork fork, horizon < next.2)
-    -- The chain budget covers the horizon.
+    -- The chain window covers the horizon.
     (span : horizon.toNat ≤ (getCurrentEpoch a).toNat + epochs)
     -- The conditions cover the entire chain window.
     (fits : (getCurrentEpoch a).toNat + epochs ≤ endEpoch)
@@ -383,8 +441,6 @@ theorem Execution.checkpointHeadWeightCeiling_of_slotHistory {anchor : Store pre
     (covers : step.Covers preset limits start budget epochs)
     -- Attestations have positive inclusion delay.
     (inclusion : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
-    -- Withdrawals have positive delay.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- One increment fits the activation balance.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The anchor meets the chain bounds before any further block.
@@ -395,7 +451,7 @@ theorem Execution.checkpointHeadWeightCeiling_of_slotHistory {anchor : Store pre
     CheckpointHeadWeightCeiling (e := e) cap last :=
   fun w hw k q time read =>
     headWeightAtMost_of_slotHistory e positive consensus made initial bounded early span fits capLe
-      conditions covers inclusion delay increment holds history w hw k _ q time read
+      conditions covers inclusion increment holds history w hw k _ q time read
 
 /-- Bounded slot histories give the active stake ceiling at every honest checkpoint read. -/
 theorem Execution.checkpointStakeCeiling_of_slotHistory {anchor : Store preset} {cap : ℕ}
@@ -413,7 +469,7 @@ theorem Execution.checkpointStakeCeiling_of_slotHistory {anchor : Store preset} 
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     -- No upgrade falls within the horizon.
     (early : ∀ next ∈ config.nextConsensusFork fork, horizon < next.2)
-    -- The chain budget covers the horizon.
+    -- The chain window covers the horizon.
     (span : horizon.toNat ≤ (getCurrentEpoch a).toNat + epochs)
     -- The conditions cover the entire chain window.
     (fits : (getCurrentEpoch a).toNat + epochs ≤ endEpoch)
@@ -425,8 +481,6 @@ theorem Execution.checkpointStakeCeiling_of_slotHistory {anchor : Store preset} 
     (covers : step.Covers preset limits start budget epochs)
     -- Attestations have positive inclusion delay.
     (inclusion : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
-    -- Withdrawals have positive delay.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- One increment fits the activation balance.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The anchor meets the chain bounds before any further block.
@@ -437,7 +491,7 @@ theorem Execution.checkpointStakeCeiling_of_slotHistory {anchor : Store preset} 
     CheckpointStakeCeiling (e := e) cap last :=
   fun w hw k key q time read =>
     headWeightAtMost_of_slotHistory e positive consensus made initial bounded early span fits capLe
-      conditions covers inclusion delay increment holds history w hw k key q time read _
+      conditions covers inclusion increment holds history w hw k key q time read _
       (fun _ member => .inl member)
 
 end EthLib.Consensus.Models.Network
