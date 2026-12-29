@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AmountBytes
 public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
@@ -802,10 +803,15 @@ private theorem queueRules :
   system := systemCall_dequeue
 
 /-- Each system call returns up to 16 withdrawals in order and keeps the rest. -/
-theorem fifo {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+theorem fifo
+    -- The storage at both ends, the surviving calls and the bytes each system call returns.
+    {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+    -- The calls run in order, linked by the storage of the contract alone.
     (run : WITHDRAWAL_REQUEST.Run SLOTS_PER_REQUEST initial events returns final) :
-    (returns, pending record final) =
-      delivery MAX_WITHDRAWAL_REQUESTS_PER_BLOCK requestBytes (pending record initial) events :=
+    -- The returns and the records still queued follow the list model of the queue.
+    (returns, queuedRecords record final) =
+      delivery MAX_WITHDRAWAL_REQUESTS_PER_BLOCK requestBytes
+        (queuedRecords record initial) events :=
   run.fifo queueRules
 
 /-- Empty withdrawal request code rejects the request phase of a block from Pectra.

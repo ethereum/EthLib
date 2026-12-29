@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
+  `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.
+  They instantiate `QueueContract.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`), which compares the returns and `queuedRecords`, the live records of a request queue, with `delivery`, a list model of the queue.
+  It rests on `queuedRecords_of_append`, `queuedRecords_afterHead` and `queuedRecords_congr` (new, same file), which hold for any request queue whose writes have that shape.
+  Each system call takes the oldest 16 withdrawals or two consolidations, or all remaining requests if fewer.
+  The proofs require the deployed code, sufficient fees and gas, and bounded counters.
+  Record slots must not wrap, and no other change may reach the contract's storage between the calls.
 - In Lean, up to BPO5, callers can calculate the exact EIP-7702 credit to the refund counter from the state after buying gas and the original list ([#7548](https://github.com/ethereum/EthLib/pull/7548)).
   The EIP-3529 cap applies to the counter later.
   `authorizationRefund` (new, `Execution/Proofs/Transactions/Authorization.lean`) counts 12500 gas per accepted tuple, except the first for each absent authority.
@@ -82,11 +89,6 @@ Not yet released.
   `excessBlobGas_le_of_blobBurn` (new, same file) bounds the excess by `45.02 * F` plus the past blob fees divided by 100 ETH, for `F` the update fraction.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
-
-- In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued.
-  `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra until Glamsterdam.
-  Each system call takes the oldest 16 withdrawals or two consolidations, or all remaining requests if fewer.
-  The proofs require the deployed code, sufficient fees and gas, bounded counters, record slots that do not wrap and no intervening changes to the contract's storage.
 
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).

@@ -56,7 +56,7 @@ theorem holds_head
   rw [← extract_wordBytes_and v₂]
   exact holds_recordHead hpre hoff hM₁ hM₂ hM₃ h₁ h₂ h₃
 
-/-- The bytes for the system call, with the amount in the reverse of its calldata order.
+/-- The 76 bytes that the system call returns for one request, with the amount reversed.
 
 The [EIP-7002 bytecode][source] stores the input unchanged and reverses the amount on output.
 
@@ -81,7 +81,7 @@ theorem requestBytes_eq {input : ByteArray} (caller : EthLib.Base.Address)
     (by decide) (by omega)
   have ha := congrArg (fun b => b.extract 16 24) h
   simp only [ByteArray.extract_extract, Nat.zero_add, Nat.reduceAdd, Nat.min_self] at ha
-  rw [ha, requestBytes, wordBytes_loadWord_of_le (by omega),
+  rw [ha, requestBytes, wordBytes_loadWord_eq_extract (by omega),
     extract_wordBytes_loadWord (by decide) (by omega),
     ByteArray.extract_eq_extract_append_extract (a := input) (i := 0) (k := 48) 32
       (by decide) (by decide), ← ByteArray.append_assoc (b := input.extract 0 32)]

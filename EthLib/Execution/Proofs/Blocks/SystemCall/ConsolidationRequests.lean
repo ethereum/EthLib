@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueTail
@@ -705,8 +706,8 @@ theorem record_afterAdd (caller : Address) {input : ByteArray} {read : U256 → 
   -- Join the three consecutive words of calldata at offsets 0, 32 and 64.
   change (wordBytes caller.toU256).extract 12 32 ++ wordBytes (loadWord input 0 32) ++
     wordBytes (loadWord input 32 32) ++ wordBytes (loadWord input 64 32) = _
-  rw [wordBytes_loadWord_of_le (by omega), wordBytes_loadWord_of_le (by omega),
-    wordBytes_loadWord_of_le (by omega), requestLog]
+  rw [wordBytes_loadWord_eq_extract (by omega), wordBytes_loadWord_eq_extract (by omega),
+    wordBytes_loadWord_eq_extract (by omega), requestLog]
   have h := ByteArray.extract_zero_size (b := input)
   rw [hsize] at h
   simp [ByteArray.append_assoc, h]
@@ -730,10 +731,15 @@ private theorem queueRules :
   system := systemCall_dequeue
 
 /-- Each system call returns up to two consolidations in order and keeps the rest. -/
-theorem fifo {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+theorem fifo
+    -- The storage at both ends, the surviving calls and the bytes each system call returns.
+    {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
+    -- The calls run in order, linked by the storage of the contract alone.
     (run : CONSOLIDATION_REQUEST.Run SLOTS_PER_REQUEST initial events returns final) :
-    (returns, pending record final) =
-      delivery MAX_CONSOLIDATION_REQUESTS_PER_BLOCK requestLog (pending record initial) events :=
+    -- The returns and the records still queued follow the list model of the queue.
+    (returns, queuedRecords record final) =
+      delivery MAX_CONSOLIDATION_REQUESTS_PER_BLOCK requestLog
+        (queuedRecords record initial) events :=
   run.fifo queueRules
 
 /-- Empty consolidation code after the withdrawal request call rejects the request phase.

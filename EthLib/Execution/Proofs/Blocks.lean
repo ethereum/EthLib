@@ -85,6 +85,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryTransition
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryWindow
 public import EthLib.Execution.Proofs.Blocks.SystemCall.LowGas
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
