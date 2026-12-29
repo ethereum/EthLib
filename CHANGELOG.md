@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the loss on the first 32 ETH of a slashed non-compounding validator on mainnet from Electra through PQ is bounded until it may withdraw ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
+  `slashingCost_le_of_run` (new, `Consensus/Proofs/AccountablePq/SlashingCost.lean`) bounds it by the initial penalty, 7,380 Gwei per epoch of missed votes, and one correlation penalty.
+  It assumes a zero inactivity score before the slashing and an inactivity recovery rate at least the inactivity bias.
+  Along the run, it assumes no inactivity leak, no sync committee seat, at least 30 million ETH active, and a bound on the slashed balance.
+  It also assumes a positive withdrawability delay and a registry within its limit of `2^40` validators.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the child block of a full parent carries the execution requests that the parent bid commits to ([#7565](https://github.com/ethereum/EthLib/pull/7565)).
   It holds when the two blocks are at most one fork upgrade apart, and it needs no payload envelope.
   `parentExecutionRequests_root_of_stateTransitionAcross` (new, `Consensus/Proofs/Transition/ParentRequestsRecovery.lean`) assumes fork epochs in order and a state before the parent on the fork schedule.

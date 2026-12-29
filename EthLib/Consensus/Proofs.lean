@@ -40,6 +40,7 @@ public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySlashed
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntrySources
 public import EthLib.Consensus.Proofs.AccountablePq.PqEntryUpgrade
 public import EthLib.Consensus.Proofs.AccountablePq.QuorumIndices
+public import EthLib.Consensus.Proofs.AccountablePq.SlashingCost
 public import EthLib.Consensus.Proofs.AccountablePq.UpgradeDrift
 public import EthLib.Consensus.Proofs.AggregationCommittee
 public import EthLib.Consensus.Proofs.AggregationCommitteeBias
