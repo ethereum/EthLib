@@ -8297,6 +8297,7 @@ Not yet released.
   They take the headers in RLP form.
   The C symbols are `eth_check_access_lists_response`, `eth_snap_check_access_lists_response` and `eth_snap_catch_up_response`.
   The operations that take the list hashes directly remain available.
+
 - In Lean, a consensus client can turn an `engine_getBlobsV4` reply into unverified partial columns for a Gloas block ([#7597](https://github.com/ethereum/EthLib/pull/7597)).
   `getBlobsV4Request` (new, `Engine/GetBlobs/Columns.lean`) requests one hash per bid commitment, including repeats.
   `getBlobsV4Columns` (new, same file) checks the reply dimensions and groups the columns by block root and slot, or fails with a `BlobColumnError` (new, same file).
