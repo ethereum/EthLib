@@ -142,7 +142,8 @@ open State.TransactionState (accountExists getAccount)
 variable {chainId : Nat} {auths : List Authorization} {start finish : Delegations Meter}
 
 /-- The gas credited for nonce increments after the authority has an account. -/
-private def refundFromNonces (before after : State.TransactionState) (address : Address) : Nat :=
+def refundFromNonces (before after : State.TransactionState) (address : Address) : Nat :=
+  -- EIP-7702 step 7 credits `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST`, 25000 - 12500 gas.
   12500 * ((after.getAccount address).nonce.toNat - (before.getAccount address).nonce.toNat -
     if before.accountExists address then 0 else 1)
 
@@ -179,15 +180,15 @@ private theorem refundFromNonces_accept {next : Delegations Meter} {auth : Autho
   rw [ite_eq_left existsNow]
   split <;> omega
 
-/-- The refund is the sum of the credits from nonce increases over any list of all authorities. -/
-private theorem refund_foldlM_applyAuthorization
+/-- The refund sums the credits over a list of distinct addresses that holds each raised nonce. -/
+theorem refund_foldlM_applyAuthorization
     -- The fork still credits authorizations.
     (pre : fork < .glamsterdam)
     -- Count each address at most once.
     {addresses : List Address} (unique : addresses.Nodup)
-    -- Include all authorities of tuples in scope, even those that refuse.
-    (covers : ∀ auth ∈ auths, authorizationInScope chainId auth = true →
-      ∀ address, recoverAuthority auth = some address → address ∈ addresses)
+    -- Include every address whose nonce the list raises.
+    (covers : ∀ address, (start.state.getAccount address).nonce <
+      (finish.state.getAccount address).nonce → address ∈ addresses)
     -- The fold succeeds.
     (h : auths.foldlM (applyAuthorization fork chainId) start = .ok finish) :
     -- Add the credits to the initial refund.
@@ -202,7 +203,8 @@ private theorem refund_foldlM_applyAuthorization
     rw [zero, List.map_const', List.sum_replicate_nat, Nat.mul_zero, Nat.add_zero]
   | cons auth rest ih =>
     obtain ⟨next, step, tail⟩ := bind_ok_iff.mp h
-    have restRefund := ih (fun a ha => covers a (List.mem_cons_of_mem _ ha)) tail
+    have restRefund := ih (fun a ha =>
+      covers a (UInt64.lt_of_le_of_lt (nonceLe_applyAuthorization step a) ha)) tail
     rcases applyAuthorization_cases step with rfl | ⟨address, scope, recovered, ⟨-, rfl⟩ |
       ⟨accepts, -⟩⟩
     · exact restRefund
@@ -216,12 +218,53 @@ private theorem refund_foldlM_applyAuthorization
       intro other ne
       unfold refundFromNonces getAccount accountExists
       rw [(same other (by simpa using ne)).1]
-    have sum := sum_map_add_eq_of_eq_off off unique
-      (covers auth List.mem_cons_self scope address recovered)
+    -- The tuple raises the nonce of its authority, and the rest of the list lowers none.
+    have guard : (start.state.getAccount address).nonce ≠ State.MAX_NONCE := by
+      rw [nonce_of_authorityAccepts accepts]
+      exact UInt64.ne_of_lt (nonce_lt_of_authorizationInScope scope)
+    have raised : (start.state.getAccount address).nonce < (next.state.getAccount address).nonce
+        := by
+      rw [UInt64.lt_iff_toNat_lt, authority_applyAuthorization step scope recovered accepts,
+        State.nonce_add_one_toNat guard]
+      exact Nat.lt_succ_self _
+    have sum := sum_map_add_eq_of_eq_off off unique (covers address
+      (UInt64.lt_of_lt_of_le raised (nonceLe_foldlM_applyAuthorization tail address)))
     rw [refundFromNonces_accept scope recovered accepts step
       (nonceLe_foldlM_applyAuthorization tail)] at sum
     rw [refund_applyAuthorization_of_accepts pre scope recovered accepts step] at restRefund
     omega
+
+/-- A list of authorizations raises a nonce only at an authority of one of its tuples in scope. -/
+private theorem mem_recoveredAuthorities_of_nonce_lt :
+    ∀ {auths : List Authorization} {start finish : Delegations Meter},
+      auths.foldlM (applyAuthorization fork chainId) start = .ok finish →
+      ∀ address, (start.state.getAccount address).nonce < (finish.state.getAccount address).nonce →
+        address ∈ recoveredAuthorities chainId auths
+  | [], _, _, h, _, lt => by
+    cases h
+    exact absurd lt (UInt64.lt_irrefl _)
+  | auth :: rest, start, finish, h, address, lt => by
+    obtain ⟨next, step, tail⟩ := bind_ok_iff.mp h
+    have mem : ∀ {a : Authorization}, a ∈ auth :: rest → authorizationInScope chainId a = true →
+        recoverAuthority a = some address → address ∈ recoveredAuthorities chainId (auth :: rest) :=
+      fun ha scope recovered => List.mem_eraseDups.mpr
+        (List.mem_filterMap.mpr ⟨_, List.mem_filter.mpr ⟨ha, scope⟩, recovered⟩)
+    by_cases moved : (start.state.getAccount address).nonce = (next.state.getAccount address).nonce
+    · -- The rest of the list raised the nonce.
+      have later := mem_recoveredAuthorities_of_nonce_lt tail address (moved ▸ lt)
+      obtain ⟨a, ha, recovered⟩ := List.mem_filterMap.mp (List.mem_eraseDups.mp later)
+      obtain ⟨ha, scope⟩ := List.mem_filter.mp ha
+      exact mem (List.mem_cons_of_mem _ ha) scope recovered
+    · -- This tuple changed the account, so it names the address and is in scope.
+      rcases applyAuthorization_cases step with rfl | ⟨authority, scope, recovered, -⟩
+      · exact absurd rfl moved
+      have same := sameOutside_applyAuthorization step
+      rw [recovered] at same
+      by_cases e : address = authority
+      · subst e
+        exact mem List.mem_cons_self scope recovered
+      · exact absurd
+          (congrArg State.Account.nonce (same.getAccount_eq (by simpa using e))).symm moved
 
 /-- Up to BPO5, the list and the state after buying gas determine the authorization refund. -/
 theorem refund_applyAuthorizations {state : State.TransactionState}
@@ -237,8 +280,7 @@ theorem refund_applyAuthorizations {state : State.TransactionState}
     finish.refund = authorizationRefund chainId state auths := by
   have total := refund_foldlM_applyAuthorization pre
     (addresses := recoveredAuthorities chainId auths) List.nodup_eraseDups
-    (fun auth mem scope address recovered => List.mem_eraseDups.mpr
-      (List.mem_filterMap.mpr ⟨auth, List.mem_filter.mpr ⟨mem, scope⟩, recovered⟩)) h
+    (mem_recoveredAuthorities_of_nonce_lt h) h
   rw [total, Nat.zero_add]
   unfold authorizationRefund
   refine congrArg List.sum (List.map_congr_left fun address mem => ?_)

@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the final writes of a failed EIP-7702 set-code transaction before Glamsterdam give its authorization refund, with no assumption on the code of the authorities ([#7572](https://github.com/ethereum/EthLib/pull/7572)).
+  `failedSetCodeRefund` (new, `Execution/Proofs/Transactions/FailedSetCodeRefund.lean`) reads it from the nonce rises in those writes.
+  `refund_transactionFirstFrame_of_failed_setCode` and `processTransaction_gasUsed_of_failed_setCode` (new, same file) show that the first frame of the call starts with it, and that it fixes the gas used under the one-fifth cap of EIP-3529 and the call data floor of EIP-7623.
+  `authorizationRefund_traceRun` and `authorizationRefund_traceRun_of_failed_setCode` (new, `Execution/Proofs/Rpc/TraceRefund.lean`) show that the opcode logger holds the refund of the first frame, and so the refund that the final writes give.
+  `refund_foldlM_applyAuthorization` and `refundFromNonces` (`Execution/Proofs/Transactions/Failed.lean`) are now public, and the lemma needs only a list that holds every address whose nonce rises.
+  `liftExcept_bind_eq_ok` (`Execution/Proofs/Transactions/Process.lean`) is now public.
+  No existing public statement changes.
+
 - In Lean, the excess blob gas over many blocks with the same blob gas used and parent base fee follows two linear regimes around the EIP-7918 reserve threshold ([#7571](https://github.com/ethereum/EthLib/pull/7571)).
   `iterate_calcExcessBlobGas_of_below`, `iterate_calcExcessBlobGas_of_not_below_of_le` and `iterate_calcExcessBlobGas_of_not_below_of_ge` (new, `Execution/Proofs/Fees/BlobExcessTrajectory.lean`) give the excess after `n` blocks in each regime.
   From Fusaka, with blob gas used under the target and a first excess between the target minus that gas and the threshold, `iterate_calcExcessBlobGas_crossing` gives the block at which the excess crosses the threshold, and the band it then stays in.
