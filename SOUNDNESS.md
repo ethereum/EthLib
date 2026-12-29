@@ -3961,9 +3961,15 @@ The system calls also carry burn logs, since the theorem assumes no particular c
 So the run fixes that total.
 From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total of losses is 0.
 
-`combined_supply_le` (`Engine/Proofs/Supply.lean`) joins the consensus and execution supply bounds from Electra to Fulu.
-Over any run of slots and blocks, execution balances, consensus balances, pending deposits, and burned fees grow by at most deposits and rewards.
-`createdWei_of_payloadBlock` (same file) shows that every execution withdrawal is debited in full from consensus validator balances.
+`combined_supply_le` (`Engine/Proofs/Supply.lean`) joins the consensus and execution supply bounds over a run whose steps start at Electra or Fulu.
+Over the run, the execution supply, the consensus balances and pending deposits, and the burned fees grow by at most the deposits and the rewards.
+`createdWei_of_payloadBlock` (same file) shows that the wei that the execution block of a beacon payload creates is the Gwei of its withdrawals, in wei.
+`processBlock_supply_add_withdrawals_le` takes the same Gwei out of the consensus balances, so the withdrawals cancel.
+A deposited amount stays in the deposit contract and counts again on the consensus layer, so the deposit term is that second count, not new ether.
+The theorem does not tie the deposits of the beacon block to the ether that the deposit contract holds.
+A block step fixes only the state of the next execution chain, and takes the parent beacon root and the request lists of its block as given.
+Before Electra, the consensus bound with the withdrawals added back is not stated.
+From Gloas, the payload leaves the beacon block by EIP-7732, and builder balances hold ether that the bound does not count.
 
 The theorems on the supply cover only the sum of the balances.
 Alone, they would let a block move ether out of an account that signed nothing.

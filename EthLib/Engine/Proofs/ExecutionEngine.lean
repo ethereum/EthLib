@@ -402,6 +402,32 @@ theorem sinceValue_of_atFork {p : Json.AnyPayload} {q : ExecutionPayload fork}
   exact ⟨Json.sinceValue_of_sinceOfOption hw, Json.sinceValue_of_sinceOfOption hb,
       Json.sinceValue_of_sinceOfOption he⟩
 
+/-- From Capella, the block of a payload holds the withdrawals of the payload in order. -/
+theorem withdrawals_of_payloadBlock {config : ChainConfig}
+    -- A payload, its parent beacon root and its request lists.
+    {p : Consensus.ExecutionPayload preset fork} {root : Since .dencun fork Consensus.Root}
+    {requests : Since .pectra fork (List ByteArray)}
+    -- A fork `f` of the execution layer and a block `b` at that fork.
+    {f : Fork} {b : Block f Transaction}
+    -- Both forks are Capella or later, where payloads carry withdrawals.
+    (capella : .shapella ≤ fork) (shapella : .shapella ≤ f)
+    -- The block of the payload is `b`, at the fork `f`.
+    (built : payloadBlock config p root requests = some ⟨f, b⟩) :
+    -- The withdrawals of `b` are those of the payload, converted one by one.
+    b.withdrawals shapella = (p.withdrawals capella).data.toList.map executionWithdrawal := by
+  obtain ⟨any, structured, -, -, payload, _, _, _, _, read, -, -, -, -, made⟩ :=
+    payloadBlock_eq_some_iff.mp built
+  have kept := (sinceValue_of_atFork read).1
+  unfold anyPayloadOf at structured
+  split at structured
+  · cases structured
+    simp only [ExecutionPayload.toBlock, ExecutionPayload.toBlockUnchecked, bind_ok_iff,
+      Base.pure_eq_ok, Except.ok.injEq] at made
+    obtain ⟨_, ⟨_, -, _, -, _, -, _, -, rfl⟩, -, -, rfl⟩ := made
+    simp only [sinceValue, dite_eq_left shapella, dite_eq_left capella] at kept
+    exact Option.some.inj kept
+  · cases structured
+
 /-- Two structures that give one payload at some fork give the same result at every fork.
 
 The payload at a fork reads only the common fields and the optional fields, never the version. -/

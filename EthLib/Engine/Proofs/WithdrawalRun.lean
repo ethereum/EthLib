@@ -80,33 +80,6 @@ def VerifiedParent.Executed (parent : VerifiedParent preset config checks)
           ((TransactionState.ofBlock body.txs.body.blockState).getAccount address).balance.toNat +
             withdrawnTo (block.withdrawals (by decide)) address
 
-/-- Reading the payload at Amsterdam and building its block preserves the withdrawal list. -/
-private theorem withdrawals_of_payloadBlock
-    -- A Gloas payload and the inputs to the block conversion.
-    {cfg : ChainConfig} {p : Consensus.ExecutionPayload preset .glamsterdam}
-    {root : Since .dencun .glamsterdam Root} {lists : Since .pectra .glamsterdam (List ByteArray)}
-    {block : Block .glamsterdam Execution.Transactions.Transaction}
-    -- The conversion succeeds at Amsterdam.
-    (built : payloadBlock cfg p root lists = some ⟨.glamsterdam, block⟩) :
-    -- The block holds the payload's withdrawals in order.
-    block.withdrawals (by decide) =
-      (p.withdrawals (by decide)).data.toList.map executionWithdrawal := by
-  obtain ⟨any, converted, -, -, payload, _, _, _, _, read, -, -, -, -, made⟩ :=
-    payloadBlock_eq_some_iff.mp built
-  have kept := (sinceValue_of_atFork read).1
-  unfold anyPayloadOf at converted
-  split at converted
-  · cases converted
-    -- Both structures have withdrawals at this fork.
-    have same : payload.withdrawals (by decide) =
-        (p.withdrawals (by decide)).data.toList.map executionWithdrawal :=
-      Option.some.inj kept
-    simp only [ExecutionPayload.toBlock, ExecutionPayload.toBlockUnchecked, bind_ok_iff,
-      Base.pure_eq_ok, Except.ok.injEq] at made
-    obtain ⟨_, ⟨_, -, _, -, _, -, _, -, rfl⟩, -, -, rfl⟩ := made
-    exact same
-  · cases converted
-
 /-- The concrete engine check supplies the block and the actual withdrawal step. -/
 theorem VerifiedParent.executed (parent : VerifiedParent preset config checks) :
     ∃ block, parent.Executed block := by
@@ -116,7 +89,7 @@ theorem VerifiedParent.executed (parent : VerifiedParent preset config checks) :
     (executionEngine_accepts_iff_of_gloas (by decide)).mp accepted
   obtain ⟨-, -, hashes, output, _, recent, applied, -, -, result⟩ := stateTransition_eq_ok passed
   obtain ⟨body, rfl⟩ := applyBody_steps applied
-  refine ⟨block, ⟨bound, lists, encoded, built⟩, withdrawals_of_payloadBlock built,
+  refine ⟨block, ⟨bound, lists, encoded, built⟩, withdrawals_of_payloadBlock (by decide) (by decide) built,
     hashes, recent, body, result ▸ passed, ?_⟩
   -- The body joins the same transaction state that the withdrawal operation returns.
   obtain ⟨tx, ran, joined⟩ := body.withdrawnOk (by decide)

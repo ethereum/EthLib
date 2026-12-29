@@ -1,32 +1,43 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Totality.RunUpgrades
-public import EthLib.Consensus.Proofs.Transition.Totality.Signers
 public import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
-public import EthLib.Engine.Proofs.Block
 public import EthLib.Engine.Proofs.ExecutionEngine
 public import EthLib.Execution.Proofs.Blocks.Supply
-import EthLib.Consensus.Proofs.Transition.Operations
-import EthLib.Consensus.Proofs.Transition.Withdrawals
 
 /-!
 # Proofs: combined consensus and execution ether supply bound
 
-From Electra to Fulu, total ether across both layers grows by at most deposits and rewards.
+The execution supply, the consensus balances and pending deposits, and the burned fees grow by at
+most the deposits and the rewards, over a run whose steps start at Electra or Fulu.
 
-In particular, every execution withdrawal is debited in full from consensus validator balances.
+The wei that an execution block creates is the Gwei of the withdrawals of its beacon payload.
+
+The consensus layer takes the same Gwei out of its balances, so the withdrawals cancel.
+
+A deposited amount stays in the deposit contract on the execution layer.
+
+The consensus layer counts it again as a pending deposit, so the bound adds the deposits.
+
+Before Electra, the consensus bound with the withdrawals added back is not stated.
+
+From Gloas, by [EIP-7732], the payload leaves the beacon block and builder balances hold ether.
+
+The last state may be at Gloas after an upgrade, and its builder balances are not counted.
+
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section
 
 namespace EthLib.Engine
 
-open EthLib.Base EthLib.Base.Uint64 EthLib.Consensus EthLib.Engine
+open EthLib.Base EthLib.Base.Uint64 EthLib.Consensus
 open EthLib.Execution.Blocks EthLib.Execution.State EthLib.Execution.Transactions
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- The execution wei created by a beacon payload equals its consensus withdrawal sum in wei. -/
+/-- The wei that the execution block of a beacon payload creates is its withdrawals in wei. -/
 theorem createdWei_of_payloadBlock
     -- The fork is Electra or Fulu.
     (range : .pectra ≤ fork ∧ fork < .glamsterdam)
@@ -42,8 +53,8 @@ theorem createdWei_of_payloadBlock
     -- The wei created in execution equals the consensus withdrawals of the payload in wei.
     createdWei block = payloadWithdrawalAmount body range * GWEI_TO_WEI := by
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) range.1
-  obtain ⟨any, structured, -, -, read, _, given, _, _, readOk, -, givenOk, -, -, built⟩ :=
-    payloadBlock_eq_some_iff.mp made
+  obtain ⟨-, -, -, -, -, _, _, _, _, -, -, givenOk, -, -, -⟩ := payloadBlock_eq_some_iff.mp made
+  -- The request lists are present, so the execution fork is Pectra or later, past Paris.
   have later : .pectra ≤ executionFork := by
     simp only [sinceValue, range.1, ↓reduceDIte, Json.sinceOfOption] at givenOk
     split at givenOk
@@ -51,24 +62,9 @@ theorem createdWei_of_payloadBlock
     · cases givenOk
   have shapella : Fork.shapella ≤ executionFork := Nat.le_trans (by decide) later
   have paris : Fork.paris ≤ executionFork := Nat.le_trans (by decide) later
-  have listed : any.withdrawals = some
-      (((body.executionPayload ⟨Nat.le_trans (by decide) range.1, range.2⟩).withdrawals
-        capella).data.toList.map executionWithdrawal) := by
-    unfold anyPayloadOf at structured
-    split at structured
-    · cases structured
-      simp [sinceValue, capella]
-    · cases structured
-  have carried := (sinceValue_of_atFork readOk).1
-  rw [listed] at carried
-  simp only [sinceValue, dite_eq_left shapella, Option.some.injEq] at carried
-  have same : block.withdrawals = read.withdrawals := by
-    simp only [ExecutionPayload.toBlock, ExecutionPayload.toBlockUnchecked, bind_ok_iff, pure,
-      Except.pure, Except.ok.injEq] at built
-    obtain ⟨_, ⟨_, -, _, -, _, -, _, -, rfl⟩, _, -, rfl⟩ := built
-    rfl
   unfold createdWei rewardWei
-  rw [dite_eq_left shapella, ite_eq_left paris, same, carried, Nat.add_zero]
+  rw [dite_eq_left shapella, ite_eq_left paris, withdrawals_of_payloadBlock capella shapella made,
+    Nat.add_zero]
   unfold withdrawnWei payloadWithdrawalAmount
   generalize ((body.executionPayload ⟨Nat.le_trans (by decide) range.1, range.2⟩).withdrawals
     capella).data.toList = items
@@ -132,7 +128,7 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
     choose indices listed inside using
       fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
         getUnslashedParticipatingIndices_exists_ok within altair flagIndex.val.toUInt64
-          (by revert flagIndex; decide) (Or.inl rfl) matched
+          (flagIndex_lt_eight flagIndex) (Or.inl rfl) matched
     choose balance weighed _ using
       fun flagIndex => getTotalBalance_exists_ok (inside flagIndex)
         (by rw [same.2.2]; exact summed)
@@ -143,7 +139,9 @@ private theorem advanceSlotAcross_supply_le {forked next : ForkedBeaconState pre
   · rw [epoch, same.1, same.2.1]
     exact Nat.le_add_right _ _
 
-/-- Total ether across both layers plus burned fees grows by at most deposits and rewards. -/
+/-- Over a run of slots and blocks, both supplies plus burned fees grow by at most `added`.
+
+Deposits count on both layers, and `added` counts each once more. -/
 theorem combined_supply_le
     -- The effective balance increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -152,24 +150,30 @@ theorem combined_supply_le
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     {n : Nat} {forked : Nat → ForkedBeaconState preset} {chains : Nat → BlockChain}
     {added burned : Nat → Nat}
-    -- Each step is either a slot advance or an accepted block across both layers.
+    -- Each step starts at Electra or Fulu, and is a slot advance or a block on both layers.
     (steps : ∀ k < n,
       ∃ (range : .pectra ≤ (forked k).fork ∧ (forked k).fork < .glamsterdam),
+      -- A slot step advances the consensus state and keeps the execution chain.
       (advanceSlotAcross config checks (forked k) = .ok (forked (k + 1)) ∧
         chains (k + 1) = chains k ∧ burned k = 0 ∧
+        -- The effective balance sum fits in 64 bits.
         effectiveBalanceSum (forked k).state < 2 ^ 64 ∧
+        -- At an epoch boundary, participation matches and signers stay within active stake.
         (((forked k).state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
           ParticipationMatches (forked k).state ∧
           ∀ cached, processSlot (forked k).state = .ok cached →
             SignersWithinActive cached) ∧
+        -- The step adds one epoch issuance at an epoch boundary, and nothing otherwise.
         ∃ active, getTotalActiveBalance (forked k).state = .ok active ∧
           added k = if ((forked k).state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 then
             preset.epochIssuance active.toNat else 0) ∨
+      -- A block step applies a signed block with the engine of the execution chain.
       ∃ (after : BeaconState preset (forked k).fork)
         (signed : SignedBeaconBlock preset (forked k).fork),
         forked (k + 1) = ⟨(forked k).fork, after⟩ ∧
         applySignedBlock config checks (executionEngine (chains k)) (forked k).state signed true =
           .ok after ∧
+        -- The execution block of its payload takes the execution state to the next one.
         (∃ (root : Since .dencun (forked k).fork Root)
           (requests : Since .pectra (forked k).fork (List ByteArray)) (executionFork : Fork)
           (block : Block executionFork EthLib.Execution.Transactions.Transaction)
@@ -179,6 +183,7 @@ theorem combined_supply_le
               some ⟨executionFork, block⟩ ∧
           EthLib.Execution.Blocks.stateTransition (chains k) block (checkSeal := false) =
             .ok (chains (k + 1)).state ∧
+          -- The step burns the fees of the body that the transition runs.
           recentHashes (chains k).recent = .ok hashes ∧
           applyBody (chains k).config (blockEnvironment (chains k).config hashes block.header)
             block
@@ -189,14 +194,20 @@ theorem combined_supply_le
               storageClears := ∅ } = .ok output ∧
           burned k = burnedWei (blockEnvironment (chains k).config hashes block.header)
             output.toBodyOutput) ∧
+        -- The step adds the deposits of the block, and the bound on its slashing rewards.
         added k = blockDepositAmount signed.message.body +
           (slashedBalanceSum after - slashedBalanceSum (forked k).state) /
             (parameters preset (forked k).fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
+          -- The rise of the flag weight over 448, and the bound on the sync aggregate rewards.
+          --
+          -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+          --
+          -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
           (flagRewardWeight preset (blockPerIncrement preset (forked k).state) after -
             flagRewardWeight preset (blockPerIncrement preset (forked k).state)
               (forked k).state) / 448 +
           syncRewardCap preset (forked k).state) :
-    -- Combined execution and consensus supply plus burned fees stay within the reward bound.
+    -- Both supplies in wei plus the burned fees end at most `added` in wei above where they start.
     (chains n).state.supply +
         (balanceSum (forked n).state + pendingDepositSum (forked n).state) * GWEI_TO_WEI +
         ((List.range n).map burned).sum ≤
