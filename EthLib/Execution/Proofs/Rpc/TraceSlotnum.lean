@@ -22,14 +22,14 @@ open EthLib.Execution.Blocks
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions
 
-/-- A completed SLOTNUM costs 2 and the next entry at the same depth shows the new top word. -/
-@[expose] public def SlotnumTrace (slot : U256) (logs : Array StructLog) : Prop :=
+/-- A completed SLOTNUM costs 2, and the very next entry is at its depth with the slot pushed. -/
+@[expose] public def SlotnumPushesSlot (slot : U256) (logs : Array StructLog) : Prop :=
   ∀ i entry, logs[i]? = some entry → entry.op = "SLOTNUM" → entry.error = none →
     entry.gasCost = 2 ∧ ∃ stack next,
       entry.stack = some stack ∧ logs[i + 1]? = some next ∧
       next.depth = entry.depth ∧ next.stack = some (stack ++ [slot])
 
-private abbrev Frame := Evm .glamsterdam StateGasMeter
+private abbrev GlamsterdamFrame := Evm .glamsterdam StateGasMeter
 
 private def slotWord (env : BlockEnvironment .glamsterdam) : U256 :=
   BitVec.ofNat 256 (env.slotNumber (by decide)).toNat
@@ -49,7 +49,7 @@ private theorem op_of_slotnum {byte : UInt8} {op : Option Op}
 -- The opcode cannot send a message or end its frame, even at the last byte of its code.
 private theorem slotnum_next
     -- The interpreter steps a running frame.
-    {evm : Frame} {result} (running : evm.running = true)
+    {evm : GlamsterdamFrame} {result} (running : evm.running = true)
     -- This is the actual result of the step.
     (stepped : step .glamsterdam evm = result)
     -- The logger identifies SLOTNUM and the step has no error.
@@ -57,7 +57,7 @@ private theorem slotnum_next
     -- The step costs two units of execution gas.
     stepCost evm result = 2 ∧
       -- The same frame keeps running with code.
-      ∃ after : Frame, result = .ok (.next after) ∧ after.running = true ∧
+      ∃ after : GlamsterdamFrame, result = .ok (.next after) ∧ after.running = true ∧
         after.code.size ≠ 0 ∧ after.message.depth = evm.message.depth ∧
         -- The slot is on top of the old stack.
         after.stack.val = slotWord evm.message.blockEnv :: evm.stack.val := by
@@ -104,14 +104,14 @@ private def Tracks (slot : U256) (logs : Array StructLog)
         (i + 1 = logs.size ∧ pending entry.depth (stack ++ [slot])))
 
 -- A running frame with code must record its stack on the very next step.
-private def Pending (evm : Frame) (depth : Nat) (stack : List U256) : Prop :=
+private def Pending (evm : GlamsterdamFrame) (depth : Nat) (stack : List U256) : Prop :=
   evm.running = true ∧ evm.code.size ≠ 0 ∧ evm.message.depth + 1 = depth ∧
     evm.stack.val.reverse = stack
 
 private abbrev Done (slot : U256) (tracer : Tracer) : Prop :=
   Tracks slot tracer.logs (fun _ _ => False)
 
-variable {slot : U256} {tracer : Tracer} {evm : Frame}
+variable {slot : U256} {tracer : Tracer} {evm : GlamsterdamFrame}
 
 private theorem Tracks.change {logs : Array StructLog} {p q : Nat → List U256 → Prop}
     (h : Tracks slot logs p) (imp : ∀ d xs, p d xs → q d xs) : Tracks slot logs q := by
@@ -151,7 +151,7 @@ private theorem Tracks.push
   · rw [ite_eq_left index]
     exact ⟨e, rfl, depth.trans same, stack.trans (congrArg some top)⟩
 
-private def following : Except EvmError (StepResult .glamsterdam StateGasMeter) →
+private def Following : Except EvmError (StepResult .glamsterdam StateGasMeter) →
     Nat → List U256 → Prop
   | .ok (.next after) => Pending after
   | _ => fun _ _ => False
@@ -168,7 +168,7 @@ private theorem record_tracks
     -- The current stack supplies any pending observation.
     (before : Tracks slot tracer.logs (Pending evm)) :
     -- Only an ordinary step to another frame state can leave an observation pending.
-    Tracks slot (Tracer.record config evm result tracer).logs (following result) := by
+    Tracks slot (Tracer.record config evm result tracer).logs (Following result) := by
   unfold Tracer.record
   split
   · rename_i stopped
@@ -191,9 +191,9 @@ private theorem runFrameWith_done
       slotWord message.blockEnv = slot →
       runChild caller message lt t = .ok (r, t') → Done slot t → Done slot t')
     -- The frame and its gas bound.
-    (evm : Frame) (within : GasMeter.gasHeld evm.gas ≤ bound) (tracer : Tracer)
+    (evm : GlamsterdamFrame) (within : GasMeter.gasHeld evm.gas ≤ bound) (tracer : Tracer)
     -- The final frame and logger.
-    {r : { after : Frame // GasMeter.gasHeld after.gas ≤ bound }} {tracer' : Tracer}
+    {r : { after : GlamsterdamFrame // GasMeter.gasHeld after.gas ≤ bound }} {tracer' : Tracer}
     -- The observed run of the interpreter returns both.
     (h : runFrameWith (fun event => modify (Tracer.observe config event)) (step .glamsterdam)
       (step_decreases _) bound runChild evm within tracer = .ok (r, tracer'))
@@ -375,7 +375,7 @@ public theorem traceBlock_slotnum
     -- Take any transaction of the block.
     (i : Nat) (hi : i < traces.length) :
     -- At every depth the next stack shows the slot of the header.
-    SlotnumTrace (BitVec.ofNat 256 (block.header.slotNumber (by decide)).toNat)
+    SlotnumPushesSlot (BitVec.ofNat 256 (block.header.slotNumber (by decide)).toNat)
       traces[i].structLogs := by
   have found := (traceBlock_eq_ok config traced).2 i hi
   unfold traceTransactionAt traceTransactionAtWith at found
