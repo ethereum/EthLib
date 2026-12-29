@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: CC0-1.0 OR MIT OR Apache-2.0
 module
 
-public import EthLib.Consensus.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.RegistryOutcomes
 import EthLib.Consensus.Proofs.Transition.EffectiveKept
@@ -11,7 +10,17 @@ import EthLib.Consensus.Proofs.Transition.ChainRoots
 /-!
 # Proofs: validator activation timing from Electra
 
-From Electra, finality alone sets when a validator activates, as [EIP-7251] specifies.
+From Electra the registry updates activate all eligible validators, as [EIP-7251] specifies.
+
+The upgrade to Electra puts every validator not yet activated back in the queue.
+
+So along a run from genesis, from Electra on, finality alone sets when a validator activates.
+
+The results hold at every later fork, which keeps these rules.
+
+Two bounds on the preset keep each activation epoch below the far future epoch.
+
+Both presets of EthLib meet them.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 -/
