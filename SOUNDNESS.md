@@ -10307,7 +10307,8 @@ The finalized header then has the slot, the state root and the execution payload
 If not, a search names a SHA-256 collision: over the hash inputs of two beacon headers or two execution payload headers with one root, or over the execution branch.
 The range is forced: before Capella the light client header has no execution header, and from Gloas the block body has no execution payload.
 A forced update can make an attested header the finalized header, so it is outside the theorem.
-The assumption on the attested blocks stands in for an honest sync committee; the theorem does not derive it.
+The head-chain part of the assumption on the attested blocks stands in for an honest sync committee; the theorem does not derive it.
+Its finalized-epoch part assumes that the full node finalized past its anchor.
 
 No theorem links an honest signer to the canonical chain; that is a property of the validators, not of the protocol text.
 
