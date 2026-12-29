@@ -74,6 +74,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRootsRing
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconTransition
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart

@@ -101,6 +101,20 @@ theorem afterAdd_word {j : Nat} (hlen : words.length = width)
     change _ = 3 at he
     omega
 
+/-- An addition preserves the excess and increments the count if the record slots do not wrap. -/
+theorem afterAdd_counters (hlen : words.length = width)
+    (hfit : firstSlot width (read 3).toNat + width ≤ 2 ^ 256) :
+    afterAdd width words read 0 = read 0 ∧ afterAdd width words read 1 = read 1 + 1 := by
+  have h4 : 4 ≤ firstSlot width (read 3).toNat := Nat.le_add_right _ _
+  rw [afterAdd_eq_words]
+  constructor
+  · rw [setSlot, ite_eq_right (by decide),
+      writeWords_before (by omega) (by change 0 < _; omega)]
+    rfl
+  · rw [setSlot, ite_eq_right (by decide),
+      writeWords_before (by omega) (by change 1 < _; omega)]
+    rfl
+
 /-- Reading a record uses only the slots of that record. -/
 def ReadsRecord (width : Nat) (record : (U256 → U256) → U256 → ByteArray) : Prop :=
   ∀ (r s : U256 → U256) (i : Nat),
@@ -283,28 +297,26 @@ theorem queuedRecords_afterHead
   rw [e] at h4
   exact absurd h4 (by decide)
 
-/-- Only the undelivered suffix remains live after the system call of a request contract. -/
-theorem queuedRecords_afterDequeue
-    -- The limit and target of the contract.
-    (max target : Nat)
+/-- Writing the excess and count after moving the head leaves the same suffix. -/
+theorem queuedRecords_afterHead_of_eq
+    -- The limit of the contract.
+    (max : Nat)
     -- Each record reads only its own slots.
     (locality : ReadsRecord width record)
     -- The slots of every live record fit below `2^256`.
-    (hfit : firstSlot width (read 3).toNat ≤ 2 ^ 256) :
+    (hfit : firstSlot width (read 3).toNat ≤ 2 ^ 256)
+    -- Only the excess and count can change after the head moves.
+    (same : ∀ slot : U256, slot ≠ 0 → slot ≠ 1 →
+      post slot = afterHead read (numDequeued max read) slot) :
     -- The records still in storage start after the returned prefix.
-    queuedRecords record (afterDequeue max target read) = (queuedRecords record read).drop max := by
-  -- The call moves the head, then writes only the excess and the count.
-  have same (slot : U256) (h0 : slot ≠ 0) (h1 : slot ≠ 1) :
-      afterDequeue max target read slot = afterHead read (numDequeued max read) slot := by
-    rw [← deq_store max target read (afterHead read (numDequeued max read)) rfl]
-    simp only [setSlot, h0, h1, ite_false]
+    queuedRecords record post = (queuedRecords record read).drop max := by
   have h3 : (afterHead read (numDequeued max read) 3).toNat ≤ (read 3).toNat := by
     unfold afterHead
     split <;> simp [setSlot]
   -- The slots of the live records lie above slot 1.
   have live (i j : Nat) (_ : (afterHead read (numDequeued max read) 2).toNat ≤ i)
       (hi : i < (afterHead read (numDequeued max read) 3).toNat) (hj : j < width) :
-      afterDequeue max target read (BitVec.ofNat 256 (firstSlot width i + j)) =
+      post (BitVec.ofNat 256 (firstSlot width i + j)) =
         afterHead read (numDequeued max read) (BitVec.ofNat 256 (firstSlot width i + j)) := by
     have h := slot_lt (tail := (read 3).toNat) (i := i) (by omega) hj
     have hb : 4 ≤ firstSlot width i := Nat.le_add_right _ _
@@ -317,6 +329,21 @@ theorem queuedRecords_afterDequeue
       omega
   rw [queuedRecords_congr locality (same 2 (by decide) (by decide))
     (same 3 (by decide) (by decide)) live, queuedRecords_afterHead max locality hfit]
+
+/-- Only the undelivered suffix remains live after the system call of a request contract. -/
+theorem queuedRecords_afterDequeue
+    -- The limit and target of the contract.
+    (max target : Nat)
+    -- Each record reads only its own slots.
+    (locality : ReadsRecord width record)
+    -- The slots of every live record fit below `2^256`.
+    (hfit : firstSlot width (read 3).toNat ≤ 2 ^ 256) :
+    -- The records still in storage start after the returned prefix.
+    queuedRecords record (afterDequeue max target read) = (queuedRecords record read).drop max := by
+  apply queuedRecords_afterHead_of_eq max locality hfit
+  intro slot h0 h1
+  rw [← deq_store max target read (afterHead read (numDequeued max read)) rfl]
+  simp only [setSlot, h0, h1, ite_false]
 
 end Records
 

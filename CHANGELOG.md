@@ -141,6 +141,14 @@ Not yet released.
   A later write to the same slots invalidates the old timestamp even if both roots are equal.
   `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) keep a storage invariant through a system call or a transaction whose frames meet a condition.
 
+- In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Amsterdam builder queue.
+  Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
+  Callers link surviving submissions and system calls by storage.
+  They supply the installed code, the payment checks and bounds on gas, the fee loop, counters and slots.
+  The fee counts earlier submissions in the block.
+  A nonempty system input still drains the queue and inhibits submissions until an empty input clears the inhibitor.
+  No existing statement changes.
+
 - In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
   `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.
   They instantiate `QueueContract.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`), which compares the returns and `queuedRecords`, the live records of a request queue, with `delivery`, a list model of the queue.
