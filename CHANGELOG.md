@@ -11,6 +11,9 @@ Not yet released.
 
 - In Lean, EthLib accounts for per-key builder deposits and withdrawals across an accepted Gloas block ([#7607](https://github.com/ethereum/EthLib/pull/7607)).
   `processBlock_builderKeyBalance_eq` (new, `Consensus/Proofs/Transition/BuilderRegistry.lean`) shows that for any builder key, closing balances plus tagged withdrawals equal opening balances plus the credited suffix of matching parent builder deposits.
+  Every matching deposit counts when one registry index holds the key before and after the block.
+  Otherwise counting starts at the first deposit with an accepted signature.
+  The theorem assumes the builder debt invariant, positive builder deposits and registries of at most 2^40 entries.
   Every matching deposit counts when the key holds a common registry index at both ends, and otherwise counting starts at the first deposit with an accepted signature.
 - In Lean, EthLib shows what the payload timeliness committee window gives a slot after the epoch shift, and which slots it refuses ([#7606](https://github.com/ethereum/EthLib/pull/7606)).
   `getPtc_eq_computePtc_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that a slot of the new last epoch reads `computePtc` on the state before the shift.

@@ -19,6 +19,8 @@ A deposit of a new builder replaces a builder only once its balance is 0.
 
 With at least two slots in an epoch, the new builder has another key.
 
+Across a block, each key gains the deposits credited to it and loses the withdrawals it pays.
+
 [EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups
 -/
 
@@ -812,6 +814,8 @@ end Onboarding
 
 section KeyBalance
 
+/-! ## What a block credits and debits to each builder key -/
+
 open Cryptography.Bls
 
 /-- Balance contribution of one builder row to a given key. -/
@@ -923,7 +927,7 @@ private def creditedBuilderDeposits (config : Config) (checks : SignatureChecks)
       (isValidBuilderDepositSignature config checks d).toOption != some true
   (kept.map (·.amount.toNat)).sum
 
-/-- Reading the builder key list at an index maps `Builder.pubkey` over the array entry. -/
+/-- The key list holds, at each index, the key of the builder there. -/
 private theorem builderKeys_getElem? (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (index : Nat) :
     (builderKeys state gloas)[index]? =
@@ -1115,25 +1119,37 @@ private theorem processWithdrawals_builderKeyBalance
     at paid
   simp only [full, ↓reduceIte, record, paid]
 
-/-- For every builder key, a surviving index fixes which parent deposits are credited in a block.
+/-- For every builder key, a block's withdrawals and credited deposits account for its balance.
 
-Closing balances plus tagged withdrawals equal opening balances plus the credited suffix. -/
+All matching parent deposits count when one index holds the key before and after the block.
+
+Otherwise they count from the first one with an accepted signature, which registers the key.
+
+The test reads the state after the block, so it checks a run but does not predict one. -/
 theorem processBlock_builderKeyBalance_eq {gloas : .glamsterdam ≤ fork}
     {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
     -- Processing the block takes `state` to `after`.
     (ok : processBlock config checks engine state block = .ok after)
-    -- Each builder starts with its debt covered.
+    -- The builder debt invariant holds at the start, so no builder withdrawal is cut short.
     (debt : BuilderDebtCovered state gloas)
-    -- Final validator indices fit below the builder flag.
+    -- Assumed: the final validator registry has at most 2^40 entries.
+    --
+    -- The transition does not bound it, and an index at the flag would read as a builder's.
+    --
+    -- The flag `2^40`: Gloas beacon chain specification, §Constants, Index flags.
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
-    -- Final builder indices fit below the builder flag.
+    -- Assumed: the final builder registry has at most 2^40 entries, so each index fits too.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
-    -- Each parent builder deposit with the builder prefix has a positive amount.
+    -- Assumed: each parent builder deposit with the builder prefix has a positive amount.
+    --
+    -- The consensus layer does not check it.
+    --
+    -- The deposit contract rejects an amount below 1 ETH: EIP-8282, §Deposit requests.
     (positive :
       ∀ d ∈ ((block.body.parentExecutionRequests gloas).builderDeposits gloas).data.toList,
       isBuilderWithdrawalCredential d.withdrawalCredentials = true → 0 < d.amount.toNat)
-    -- Any builder key, whether unique, repeated or absent.
+    -- Any builder key, whether unique, absent or, outside a run, repeated.
     (key : BLSPubkey) :
     -- The parent builder deposits of the block in order.
     let raw := ((block.body.parentExecutionRequests gloas).builderDeposits gloas).data.toList
