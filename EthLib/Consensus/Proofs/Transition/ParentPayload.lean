@@ -386,6 +386,27 @@ theorem processParentExecutionPayload_of_full {body : BeaconBlockBody preset for
   simp only [processParentExecutionPayload, notEmpty, ↓reduceIte, rooted, ensure, bind,
     Except.bind]
 
+/-- A full parent step that succeeds has passed the root check and applied the parent payload. -/
+theorem processParentExecutionPayload_ok_of_full {body : BeaconBlockBody preset fork}
+    -- The bid of the block builds on the block hash of the parent bid.
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    -- The parent payload step takes `state` to `after`.
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- The requests take the root in the parent bid.
+    parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+        (body.parentExecutionRequests gloas) =
+        .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot ∧
+      -- Applying them gives `after`.
+      applyParentExecutionPayload config checks state gloas
+        (body.parentExecutionRequests gloas) = .ok after := by
+  unfold processParentExecutionPayload at computed
+  dsimp only at computed
+  rw [ite_eq_right (fun empty => empty full)] at computed
+  obtain ⟨root, rooted, tail⟩ := bind_ok_iff.mp computed
+  obtain ⟨_, equal, applied⟩ := bind_ok_iff.mp tail
+  exact ⟨(ensure_ok_iff.mp equal) ▸ rooted, applied⟩
+
 /-- At Heze, a full parent of a slot before the fork gives the state of its payload.
 
 Its requests hold no PQ registration.

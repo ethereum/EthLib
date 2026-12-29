@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the child block of a full parent carries the execution requests that the parent bid commits to ([#7565](https://github.com/ethereum/EthLib/pull/7565)).
+  It holds when the two blocks are at most one fork upgrade apart, and it needs no payload envelope.
+  `parentExecutionRequests_root_of_stateTransitionAcross` (new, `Consensus/Proofs/Transition/ParentRequestsRecovery.lean`) assumes fork epochs in order and a state before the parent on the fork schedule.
+  Converted to the parent fork, the requests in the child have the root in the parent bid.
+  The child carries them converted to its own fork, so the conversion loses nothing.
+  `parentExecutionRequests_recover_of_stateTransitionAcross` (new, same file) also assumes that the child was decoded from SSZ bytes.
+  It gives execution-layer rows that parse at the parent fork to those requests.
+  Those rows pick out each request value at the parent fork that converts to the carried requests.
+  `processParentExecutionPayload_ok_of_full` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) shows that a successful step on a full parent passed the root check and applied the parent payload.
+  No existing statement changes.
+
 - In Lean on the PQ branch, the balances of accepted consolidation requests that fit by a deadline keep the consolidation backlog within its bound before PQ ([#7556](https://github.com/ethereum/EthLib/pull/7556)).
   `consolidationBacklogBounded_of_churnDemandFits` (new, `Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) assumes that they fit at a lower bound on their churn, which may change from one request to the next, and that the minimum delay is at most the PQ fork epoch plus the delay for unregistered validators.
   `churnDemandFits_of_consolidationBacklogBounded` (new, same file) shows that before PQ they fit at an upper bound, so the condition is then exact when the churn stays fixed and the queue starts with at most that churn left.
