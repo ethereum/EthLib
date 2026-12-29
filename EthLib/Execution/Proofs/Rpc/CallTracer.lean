@@ -16,8 +16,9 @@ A block whose body runs has one call trace per transaction, each the trace of th
 
 The frame of a creation whose address collides names that address in its error.
 
-The frame of a transaction has its gas limit, and the frames of a block have the gas used of their
-receipt objects.
+The frame of a transaction has its gas limit.
+
+The frames of a block have the gas used of their receipt objects.
 -/
 
 @[expose] public section
@@ -151,8 +152,9 @@ theorem callTraceBlock_ok (config : CallTracerConfig) {chain : BlockChain} {fork
 
 /-- The frames of the call trace of a block have the gas used of its receipt objects, in order.
 
-The [call tracer schema][src] says: "gasUsed MUST equal the receipt gasUsed (including intrinsic
-gas and refunds)".
+The [call tracer schema][src] says:
+
+"gasUsed MUST equal the receipt gasUsed (including intrinsic gas and refunds)".
 
 [src]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml#L13-L15 -/
 theorem callTraceBlock_gasUsed (config : CallTracerConfig) (chainConfig : ChainConfig)
