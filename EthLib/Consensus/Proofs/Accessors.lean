@@ -7,6 +7,7 @@ public import EthLib.Consensus.Accessors
 public import EthLib.Consensus.Credentials
 public import EthLib.Consensus.Proofs.ShufflePermutation
 public import EthLib.Consensus.Proofs.Signing
+import EthLib.Consensus.Proofs.Preset
 import Batteries.Data.UInt
 
 /-!
@@ -940,8 +941,9 @@ theorem committeeCountOf_eq_divChecked (preset : Preset) (active : UInt64) :
       let perSlot ← divChecked active preset.SLOTS_PER_EPOCH
       let count ← divChecked perSlot preset.TARGET_COMMITTEE_SIZE
       return max 1 (min preset.MAX_COMMITTEES_PER_SLOT count)) := by
-  simp [committeeCountOf, divChecked, preset.SLOTS_PER_EPOCH_ne_zero,
-    preset.TARGET_COMMITTEE_SIZE_ne_zero, bind, Except.bind, pure, Except.pure]
+  simp only [committeeCountOf, divChecked, preset.SLOTS_PER_EPOCH_ne_zero,
+    preset.TARGET_COMMITTEE_SIZE_ne_zero, ↓reduceIte]
+  rfl
 
 /-- Each slot has at least one committee. -/
 theorem one_le_getCommitteeCountPerSlot (state : BeaconState preset fork) (epoch : Epoch) :
@@ -2459,8 +2461,6 @@ theorem length_getActiveValidatorIndices_le_committeeCount_mul {state : BeaconSt
     {epoch : Epoch} {bound : Nat}
     -- The active count is below `2 ^ 64`.
     (small : (getActiveValidatorIndices state epoch).length < 2 ^ 64)
-    -- The target size of a committee is positive.
-    (target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat)
     -- Twice the target size is at most the bound.
     (twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ bound)
     -- The active count is at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * bound`.
@@ -2482,7 +2482,8 @@ theorem length_getActiveValidatorIndices_le_committeeCount_mul {state : BeaconSt
   have below : n < preset.SLOTS_PER_EPOCH.toNat * (preset.TARGET_COMMITTEE_SIZE.toNat *
       (n / preset.SLOTS_PER_EPOCH.toNat / preset.TARGET_COMMITTEE_SIZE.toNat + 1)) :=
     Nat.lt_of_lt_of_le (Nat.lt_mul_div_succ n positive) (Nat.mul_le_mul_left _
-      (Nat.succ_le_of_lt (Nat.lt_mul_div_succ (n / preset.SLOTS_PER_EPOCH.toNat) target)))
+      (Nat.succ_le_of_lt (Nat.lt_mul_div_succ (n / preset.SLOTS_PER_EPOCH.toNat)
+        preset.targetCommitteeSize_toNat_pos)))
   generalize n / preset.SLOTS_PER_EPOCH.toNat / preset.TARGET_COMMITTEE_SIZE.toNat = q at below ⊢
   rcases Nat.lt_or_ge q preset.MAX_COMMITTEES_PER_SLOT.toNat with fewer | capped
   -- Below the most committees, a slot has `max(1, q)` of them, and `q + 1` is at most twice that.
@@ -2506,8 +2507,6 @@ theorem length_getActiveValidatorIndices_le_committeeCount_mul {state : BeaconSt
 /-- A beacon committee that has a value has at most `bound` members, for few active validators. -/
 theorem size_le_of_getBeaconCommittee_of_length_le {state : BeaconState preset fork}
     {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex} {bound : Nat}
-    -- The target size of a committee is positive.
-    (target : 0 < preset.TARGET_COMMITTEE_SIZE.toNat)
     -- Twice the target size is at most the bound.
     (twice : 2 * preset.TARGET_COMMITTEE_SIZE.toNat ≤ bound)
     -- The active count is at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * bound`.
@@ -2520,7 +2519,7 @@ theorem size_le_of_getBeaconCommittee_of_length_le {state : BeaconState preset f
   -- The committee has a value, so fewer than `2^64` validators are active.
   have small := length_getActiveValidatorIndices_lt_of_getBeaconCommittee computed
   exact size_le_of_getBeaconCommittee computed
-    (length_getActiveValidatorIndices_le_committeeCount_mul small target twice few)
+    (length_getActiveValidatorIndices_le_committeeCount_mul small twice few)
 
 /-- With a shuffle that has a value, an attestation shows the signers cut from that shuffle. -/
 theorem getAttestingIndices_of_attesterShuffle {state : BeaconState preset fork}

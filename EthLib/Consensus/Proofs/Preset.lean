@@ -3,7 +3,7 @@ module
 public import EthLib.Consensus.Preset
 
 /-!
-# Proofs: committee divisors and fork parameters of a preset
+# Proofs: positive divisors and fork parameters of a preset
 -/
 
 @[expose] public section

@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1509 | 102 |
-| altair | 1529 | 104 |
-| bellatrix | 1538 | 104 |
-| shapella | 1549 | 104 |
-| dencun | 1561 | 104 |
-| pectra | 1587 | 104 |
-| fusaka | 1596 | 104 |
-| glamsterdam | 1708 | 114 |
+| phase0 | 1509 | 101 |
+| altair | 1529 | 103 |
+| bellatrix | 1538 | 103 |
+| shapella | 1549 | 103 |
+| dencun | 1561 | 103 |
+| pectra | 1587 | 103 |
+| fusaka | 1596 | 103 |
+| glamsterdam | 1708 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -10624,9 +10624,8 @@ Then the block, signed by the proposer, passes the block step of a run with the 
 
 `committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal from a bound on the active count, on a preset whose committee sizes fit.
 The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
-`Preset.CommitteeSizesFit` requires a positive target committee size and a maximum size at least twice the target.
-Every preset meets the first condition (`Preset.targetCommitteeSize_toNat_pos`, `Consensus/Proofs/Preset.lean`).
-`Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal meet both.
+`Preset.CommitteeSizesFit` requires a largest size of at least twice the target size of a committee, which every preset has positive.
+`Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal meet it.
 The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
 A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
 On mainnet the bound is `32 * 64 * 2048 = 4,194,304` validators, and with 4,194,305 active validators the last of the 2048 committees of an epoch has 2049 members.

@@ -67,8 +67,6 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   historicalPeriod : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0
   -- The run also starts the periods of sync committees.
   syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0
-  -- The count of committees is the active validators of a slot over the target committee size.
-  committeeSize : preset.TARGET_COMMITTEE_SIZE ≠ 0
   -- The proposer share of a base reward divides by the quotient of the proposer reward.
   proposerReward : preset.PROPOSER_REWARD_QUOTIENT ≠ 0
   -- The inactivity penalty divides by the quotient of its fork.

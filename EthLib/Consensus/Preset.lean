@@ -380,7 +380,9 @@ structure Preset where
 
   So the period of an epoch never divides by 0. -/
   EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero : EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0 := by decide
-  /-- EthLib requires a positive target committee size because the committee count divides by it. -/
+  /-- EthLib requires a positive target size of a committee, unstated in its sources.
+
+  So the count of committees never divides by 0. -/
   TARGET_COMMITTEE_SIZE_ne_zero : TARGET_COMMITTEE_SIZE ≠ 0 := by decide
   deriving DecidableEq, Repr
 

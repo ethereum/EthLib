@@ -8448,6 +8448,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `Preset` (`Consensus/Preset.lean`) gains the field `TARGET_COMMITTEE_SIZE_ne_zero`, so a preset can no longer hold a zero target committee size ([#7549](https://github.com/ethereum/EthLib/pull/7549)).
+  The committee count divides by the target, and a zero target used to give one committee per slot where the specification fails.
+  `committeeCountOf_eq_divChecked` (new, `Consensus/Proofs/Accessors.lean`) proves that both divisions of the count succeed when checked, and give the same count, for every preset.
+  `Preset.targetCommitteeSize_toNat_pos` (new, `Consensus/Proofs/Preset.lean`) proves the target positive for every preset.
+  `length_getActiveValidatorIndices_le_committeeCount_mul` and `size_le_of_getBeaconCommittee_of_length_le` (`Consensus/Proofs/Accessors.lean`) drop their premise `target`, `Preset.CommitteeSizesFit` (`Consensus/Proofs/PlausibleLiveness.lean`) drops its field `target`, and `Preset.DivisorsPositive` (`Consensus/Proofs/Transition/Totality/Bound.lean`) drops its field `committeeSize`.
+  Migration: a record update that changes the target restates the field, for example `TARGET_COMMITTEE_SIZE_ne_zero := by decide`, and callers of the theorems above drop the argument.
+
 - In Lean, from Fulu, an honest store of the fork choice network model ignores standalone attester slashings from the configured epoch of EIP-8560 ([#7540](https://github.com/ethereum/EthLib/pull/7540)).
   The store handler and replay are unchanged.
   For `Handles.attesterSlashing` (`Consensus/Proofs/ForkChoice/Network.lean`), replace the view membership proof `mem` with `⟨mem, openProof⟩`.
@@ -8468,14 +8475,6 @@ Not yet released.
   `Seen.executionPayloadGasLimitFor_eq_some_iff` is removed; `Store.verifiedPayloadGasLimit_eq_some_iff` (new, `Consensus/Proofs/Gossip/PayloadGasLimits.lean`) states that the lookup gives the limit of the payload with the hash and the greatest block root.
   `Store.verifiedPayloadGasLimit_eq_none_iff` (new, same file) states that it finds none exactly when no payload of the store has the hash.
   `validateExecutionPayloadBid_eq`, `_eq_accept` and `_ignored` (`Consensus/Proofs/Gossip/Bid.lean`) take the premise `payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash = some parentGasLimit` in place of the one on `seen`.
-
-- In Lean, `Preset` (`Consensus/Preset.lean`) requires a nonzero `TARGET_COMMITTEE_SIZE`.
-  A zero target used to give one committee per slot.
-  The counts for mainnet and minimal stay the same.
-  `committeeCountOf_eq_divChecked` (new, `Consensus/Proofs/Accessors.lean`) proves that checked division gives the same count for every preset.
-  `Preset.targetCommitteeSize_toNat_pos` (new, `Consensus/Proofs/Preset.lean`) supplies the positivity premise of the committee size bounds.
-  When you change the target in a record update, set `TARGET_COMMITTEE_SIZE_ne_zero := by decide` for a positive literal or give a proof for a variable.
-  `Preset.mk` gains a final proof argument that defaults to `by decide`.
 
 - In Lean, `ProposersDrawEnd.of_atCap`, `PtcDrawsEnd.of_atCap` and `SyncDrawEnds.of_atCap` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`, `PtcWindow.lean`, `SyncCommittee.lean`) bound the effective balance only of the validators active at the epoch, the candidates each draw reads ([#7500](https://github.com/ethereum/EthLib/pull/7500)).
   For proposers from Gloas, the bound also skips slashed validators, which the draw drops.
