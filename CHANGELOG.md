@@ -14,7 +14,7 @@ Not yet released.
   `Execution.checkpoints_agree_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/CheckpointAgreement.lean`) assumes `BlocksAdmitted` and takes the premises of `Execution.crossStoreFinality_or_evidence` and `Execution.selectedCheckpointsAgree_or_evidence`.
   `Execution.held_epoch_le_finalized_of_late` (new) and `Execution.held_epoch_le_justified_of_late` (now public, both in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalReads.lean`) bound such a sender's checkpoint epoch by the later receiver's justified or finalized epoch.
   `Store.ForwardReachable.finalized_origins_epoch` (new, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) traces the finalized checkpoint to the anchor, a held state or the pull-up of a block of an earlier epoch.
-- In Lean, after one quiet network delay, two honest nodes in the same slot hold equal justified and finalized checkpoints ([#7632](https://github.com/ethereum/EthLib/pull/7632)).
+
 - In Lean, searches over one random oracle fail with chance at most the sum of their bounds, plus a collision term when each seed is the answer for its slot ([#7630](https://github.com/ethereum/EthLib/pull/7630)).
   `prEvent_querySearch_run_fails_le` (new, `Consensus/Proofs/Accessors/SearchRunRandomOracle.lean`) sums the bounds of searches with distinct seeds given before the run.
   `prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` (new, same file) add `(m * |F| + C(m, 2)) / 2^256` to the sum of the bounds of `m` searches whose seed hashes the epoch seed and the slot.
