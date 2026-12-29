@@ -15903,6 +15903,7 @@ They assume the builder debt invariant (`BuilderDebtCovered`) at the first state
 Not every state meets it.
 `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves it at the end of a run from genesis, under the same assumptions on the preset and the registries.
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates the charges to execution, assuming a verified envelope for each full parent.
+`GloasHistory.withdrawal_accounting` (same file) supplies these envelopes on a branch above the anchor under the handler assumptions below.
 No theorem shows that a later block pays the withdrawals still pending.
 A block on an empty parent keeps the recorded withdrawals (`payloadExpectedWithdrawals_processBlock_of_parentEmpty`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
 
@@ -16180,6 +16181,19 @@ From the upgrade to Gloas or from genesis, a run that contains a block has no su
 The first payload would need a block hash equal to its parent hash.
 Slot steps keep that post-state for verification.
 A block on an empty parent takes no envelope and keeps the expected withdrawals, but its own post-state becomes the one for the next block.
+
+For a branch of a Gloas store, `GloasHistory.withdrawal_accounting` (same file) derives both the signed run and the envelopes.
+The history starts with the store built from an anchor block no later than its state.
+It records successful handlers on one fork, without payload removals.
+All handlers use one setting of the signature checks.
+Each envelope uses the concrete execution engine, but the execution chain can differ between events.
+
+Follow the parent links from a held node to an ancestor other than the anchor.
+The run starts just after the ancestor block and ends just after the selected block.
+`GloasHistory.OnBranch` (same file) ties each signed block to its parent and its entry in the store.
+`GloasHistory.Matches` (same file) pairs the full parent roots in run order with the first signed envelope accepted at each root and the chain used then.
+A later write at that root adds no payment.
+Neither a verified sibling nor a parent whose payload the child skips contributes an envelope.
 
 Start with the opening expected withdrawals and append all the charges of the run.
 This gives the withdrawals of the selected execution blocks in order, followed by the expected withdrawals at the end.

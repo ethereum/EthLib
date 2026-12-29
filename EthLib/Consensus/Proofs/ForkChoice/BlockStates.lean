@@ -140,7 +140,7 @@ private theorem Store.BlockStatesFromParents.onBlock {allowed : SignatureChecks 
     exact hp
 
 /-- The rules that keep the states from the parents, for blocks under allowed checks. -/
-private theorem Store.BlockStatesFromParents.rules (allowed : SignatureChecks → Prop) :
+theorem Store.BlockStatesFromParents.rules (allowed : SignatureChecks → Prop) :
     Store.ReachableRules config allowed anchorState anchorBlock
       (·.BlockStatesFromParents config allowed anchorState anchorBlock) :=
   .of_maps .anchor (fun ok previous ih added => .onBlock ok previous ih added)

@@ -1,11 +1,16 @@
 module
 
+public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 public import EthLib.Engine.Proofs.ExecutionEngine
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.Withdrawal
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
+import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
+import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+import EthLib.Consensus.Proofs.Transition.BlockRoots
+import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Execution.Proofs.Blocks.SystemCall
 
 /-!
@@ -235,5 +240,309 @@ theorem VerifiedParents.withdrawal_accounting
         rw [ledger, prior.pending]
       · exact .inr ⟨parent, by simp, collision⟩
     · exact .inr ⟨earlier, List.mem_append_left _ mem, collision⟩
+
+/-! ## Signed envelopes on a branch
+
+The [fork choice][epbs] verifies a full parent locally before admitting its child.
+
+[epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
+-/
+
+/-- A history of successful Gloas handlers with fixed signature checks and no removals.
+
+The execution chain may differ between envelope events. -/
+inductive GloasHistory (config : Config) (checks : SignatureChecks)
+    (anchorState : BeaconState preset .glamsterdam)
+    (anchorBlock : BeaconBlock preset .glamsterdam) : Store preset .glamsterdam → Type where
+  /-- The initial store has no verified payload. -/
+  | anchor {store} (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
+      GloasHistory config checks anchorState anchorBlock store
+  /-- A tick need not move the clock forward. -/
+  | tick {store after time} (prior : GloasHistory config checks anchorState anchorBlock store)
+      (ok : store.onTick config time = .ok after) :
+      GloasHistory config checks anchorState anchorBlock after
+  /-- A block may already be known. -/
+  | block {store after sources signed}
+      (prior : GloasHistory config checks anchorState anchorBlock store)
+      (ok : store.onBlock config checks sources signed = .ok after) :
+      GloasHistory config checks anchorState anchorBlock after
+  /-- An attestation from a block or the wire. -/
+  | attestation {store after vote carried}
+      (prior : GloasHistory config checks anchorState anchorBlock store)
+      (ok : store.onAttestation config checks vote carried = .ok after) :
+      GloasHistory config checks anchorState anchorBlock after
+  /-- An attester slashing. -/
+  | attesterSlashing {store after slashing}
+      (prior : GloasHistory config checks anchorState anchorBlock store)
+      (ok : store.onAttesterSlashing config checks slashing = .ok after) :
+      GloasHistory config checks anchorState anchorBlock after
+  /-- A vote of the payload committee. -/
+  | payloadAttestation {store after message carried}
+      (prior : GloasHistory config checks anchorState anchorBlock store)
+      (ok : store.onPayloadAttestationMessage config checks (by decide) message carried =
+        .ok after) :
+      GloasHistory config checks anchorState anchorBlock after
+  /-- The envelope handler may write again at a root it has already verified. -/
+  | envelope {store after} {sources : BlockSources preset .glamsterdam}
+      (prior : GloasHistory config checks anchorState anchorBlock store)
+      (chain : BlockChain) (signed : SignedExecutionPayloadEnvelope preset .glamsterdam)
+      (concrete : sources.engine = executionEngine chain)
+      (ok : store.onExecutionPayloadEnvelope config checks sources (by decide) signed = .ok after) :
+      GloasHistory config checks anchorState anchorBlock after
+
+namespace GloasHistory
+
+variable {anchorState : BeaconState preset .glamsterdam}
+  {anchorBlock : BeaconBlock preset .glamsterdam} {store : Store preset .glamsterdam}
+
+/-- The first envelope accepted at a root, with the chain used at that event. -/
+def firstEnvelope (root : Root) : {s : Store preset .glamsterdam} →
+    GloasHistory config checks anchorState anchorBlock s →
+    Option (BlockChain × SignedExecutionPayloadEnvelope preset .glamsterdam)
+  | _, .anchor _ => none
+  | _, .tick prior _ | _, .block prior _ | _, .attestation prior _ |
+    _, .attesterSlashing prior _ | _, .payloadAttestation prior _ => prior.firstEnvelope root
+  | _, .envelope (store := before) prior chain signed _ _ =>
+    -- Only a write that changes membership can be the first one at this root.
+    if before.isPayloadVerified (by decide) root then prior.firstEnvelope root
+    else if root = signed.message.beaconBlockRoot then some (chain, signed) else none
+
+/-- Forgetting the chains gives an ordinary reachable store. -/
+theorem reachable (history : GloasHistory config checks anchorState anchorBlock store) :
+    Store.Reachable config anchorState anchorBlock store := by
+  induction history with
+  | anchor made => exact .anchor made
+  | tick _ ok ih => exact ih.tick ok
+  | block _ ok ih => exact ih.block ok
+  | attestation _ ok ih => exact ih.attestation ok
+  | attesterSlashing _ ok ih => exact ih.attesterSlashing ok
+  | payloadAttestation _ ok ih => exact ih.payloadAttestation ok
+  | envelope _ _ _ _ ok ih => exact ih.envelope ok
+
+/-- Each block transition in the store used the checks of this history. -/
+private theorem imports (history : GloasHistory config checks anchorState anchorBlock store) :
+    store.BlockStatesFromParents config (· = checks) anchorState anchorBlock := by
+  have rules := Store.BlockStatesFromParents.rules (config := config)
+    (anchorState := anchorState) (anchorBlock := anchorBlock) (· = checks)
+  induction history with
+  | anchor made => exact rules.anchor made
+  | tick _ ok ih => exact rules.quiet ih (.of_onTick ok)
+  | block prior ok ih => exact rules.block rfl prior.reachable ih ok
+  | attestation _ ok ih => exact rules.quiet ih (.of_onAttestation ok)
+  | attesterSlashing _ ok ih => exact rules.quiet ih (.of_onAttesterSlashing ok)
+  | payloadAttestation _ ok ih => exact rules.quiet ih (.of_onPayloadAttestationMessage ok)
+  | envelope _ _ _ _ ok ih => exact rules.quiet ih (.of_onExecutionPayloadEnvelope ok)
+
+/-- A verified root keeps the state on which its first envelope passed both layers' checks. -/
+private theorem verified (history : GloasHistory config checks anchorState anchorBlock store)
+    -- The store has verified the payload at this root.
+    {root : Root} (held : store.isPayloadVerified (by decide) root = true) :
+    -- The first envelope names the root.
+    ∃ parent : VerifiedParent preset config checks, parent.signed.message.beaconBlockRoot = root ∧
+      -- It used the execution chain of that event.
+      history.firstEnvelope root = some (parent.chain, parent.signed) ∧
+      -- The store still holds the state used at that event.
+      store.blockStates[root]? = some parent.post := by
+  have g : Fork.glamsterdam ≤ .glamsterdam := by decide
+  induction history with
+  | anchor made =>
+    obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
+    simp [Store.isPayloadVerified, (fields g).2.1] at held
+  | tick _ ok ih =>
+    rw [Store.isPayloadVerified, Store.onTick_payloads ok g] at held
+    rw [(Store.QuietStep.of_onTick ok).blockStates]
+    exact ih held
+  | block prior ok ih =>
+    rw [Store.isPayloadVerified, Store.onBlock_payloads ok g] at held
+    obtain ⟨parent, names, firstWrite, stored⟩ := ih held
+    obtain ⟨_, known⟩ := prior.reachable.known_of_blockState stored
+    exact ⟨parent, names, firstWrite, (Store.onBlock_blockStates_of_found ok known).trans stored⟩
+  | attestation _ ok ih =>
+    rw [Store.isPayloadVerified, Store.onAttestation_payloads ok g] at held
+    rw [(Store.QuietStep.of_onAttestation ok).blockStates]
+    exact ih held
+  | attesterSlashing _ ok ih =>
+    rw [Store.isPayloadVerified, Store.onAttesterSlashing_payloads ok g] at held
+    rw [(Store.QuietStep.of_onAttesterSlashing ok).blockStates]
+    exact ih held
+  | payloadAttestation _ ok ih =>
+    obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes ok
+    exact ih held
+  | @envelope before _ sources prior chain signed concrete ok ih =>
+    rw [(Store.QuietStep.of_onExecutionPayloadEnvelope ok).blockStates]
+    -- A later write leaves the first verification in the history.
+    by_cases old : before.isPayloadVerified g root = true
+    · simpa only [firstEnvelope, old, ↓reduceIte] using ih old
+    have names := ((Store.onExecutionPayloadEnvelope_isPayloadVerified_iff ok root).mp
+      held).resolve_left old
+    obtain ⟨state, stored, -, checked, -⟩ := Store.onExecutionPayloadEnvelope_ok ok
+    rw [concrete] at checked
+    refine ⟨⟨state, chain, signed, checked⟩, names.symm, ?_, names.symm ▸ stored⟩
+    rw [firstEnvelope, ite_eq_right old, ite_eq_left names]
+
+/-- A block contributes the root of its parent exactly when it builds on the parent's payload. -/
+def fullParentRoot : {x y : ForkedBeaconState preset} → Step config checks x y → List Root
+  | _, _, .slot _ => []
+  | _, _, .block engine signed due ok =>
+    if (Step.block engine signed due ok).onFullParent then [signed.message.parentRoot] else []
+
+/-- Each full parent uses the first envelope for its root, in the order of the signed run. -/
+def Matches (history : GloasHistory config checks anchorState anchorBlock store)
+    (run : Run config checks { fork := .glamsterdam, state := first }
+      { fork := .glamsterdam, state := last })
+    (parents : List (VerifiedParent preset config checks)) : Prop :=
+  List.Forall₂ (fun parent root => parent.signed.message.beaconBlockRoot = root ∧
+    history.firstEnvelope root = some (parent.chain, parent.signed)) parents
+      (run.stepList fullParentRoot)
+
+/-- The signed blocks of a run follow held parent links from the opening root to the tip. -/
+inductive OnBranch (store : Store preset .glamsterdam) (start : Root)
+    {first : BeaconState preset .glamsterdam} :
+    {last : BeaconState preset .glamsterdam} →
+    Run config checks { fork := .glamsterdam, state := first }
+      { fork := .glamsterdam, state := last } → Root → Prop where
+  /-- The opening block precedes the run. -/
+  | nil : OnBranch (first := first) store start .nil start
+  /-- A slot keeps the last block root. -/
+  | slot {before after root}
+      {pre : Run config checks { fork := .glamsterdam, state := first }
+        { fork := .glamsterdam, state := before }}
+      {ok : advanceSlotAcross config checks { fork := .glamsterdam, state := before } =
+        .ok { fork := .glamsterdam, state := after }} :
+      OnBranch store start pre root → OnBranch store start (.snoc pre (.slot ok)) root
+  /-- A signed block extends the branch at its parent root and ends at its own root. -/
+  | block {before after engine signed due root}
+      {pre : Run config checks { fork := .glamsterdam, state := first }
+        { fork := .glamsterdam, state := before }}
+      {ok : applySignedBlock config checks engine before signed true = .ok after} :
+      OnBranch store start pre signed.message.parentRoot →
+      store.blocks[root]? = some signed.message →
+      OnBranch store start (.snoc pre (.block engine signed due ok)) root
+
+private def Selected (history : GloasHistory config checks anchorState anchorBlock store)
+    (start tip : Root) (first post last : BeaconState preset .glamsterdam) : Prop :=
+  ∃ (run : Run config checks { fork := .glamsterdam, state := first }
+    { fork := .glamsterdam, state := last }), ∃ parents,
+    OnBranch store start run tip ∧ VerifiedParents run post parents ∧ history.Matches run parents
+
+variable {start tip : Root} {history : GloasHistory config checks anchorState anchorBlock store}
+
+/-- Slot processing keeps the parent at its post-state even across an epoch boundary. -/
+private theorem Selected.slots {after : BeaconState preset .glamsterdam} {slot : Slot}
+    (selected : history.Selected start tip first post last)
+    (ok : processSlots config checks last slot = .ok after) :
+    history.Selected start tip first post after := by
+  refine invariant_of_processSlots (history.Selected start tip first post) ?_ selected ok
+  rintro s t ⟨run, parents, path, prior, matched⟩ advanced
+  have across : advanceSlotAcross config checks ⟨.glamsterdam, s⟩ = .ok ⟨.glamsterdam, t⟩ := by
+    rw [advanceSlotAcross_of_before (by simp [Config.nextConsensusFork]), advanced]
+    rfl
+  refine ⟨run.snoc (.slot across), parents, path.slot, prior.slot, ?_⟩
+  simpa only [Matches, Run.stepList, fullParentRoot, List.append_nil] using matched
+
+/-- A held child extends the run by the intervening slots and one checked signed block. -/
+private theorem Selected.block
+    -- A block on the selected branch and its parent.
+    {root : Root} {parent : BeaconBlock preset .glamsterdam}
+    {engine : ExecutionEngine preset .glamsterdam} {signed : SignedBeaconBlock preset .glamsterdam}
+    {after : BeaconState preset .glamsterdam}
+    -- The store holds the child at this root.
+    (found : store.blocks[root]? = some signed.message)
+    -- The child differs from the anchor.
+    (other : signed.message ≠ anchorBlock)
+    -- The child names this held parent.
+    (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The parent also differs from the anchor.
+    (above : parent ≠ anchorBlock)
+    -- The parent has this post-state.
+    (held : store.blockStates[signed.message.parentRoot]? = some last)
+    -- The signed transition starts at that post-state.
+    (transition : Consensus.stateTransition config checks engine last signed true = .ok after)
+    -- The run so far ends there.
+    (selected : history.Selected start signed.message.parentRoot first last last) :
+    -- The extended run ends at the child's post-state.
+    history.Selected start root first after after := by
+  have g : Fork.glamsterdam ≤ .glamsterdam := by decide
+  obtain ⟨steps, rfl⟩ := stateTransition_steps transition
+  obtain ⟨run, parents, path, prior, matched⟩ := selected.slots steps.advancedOk
+  have due : upgradeDue config ⟨.glamsterdam, steps.advanced⟩ = false :=
+    upgradeDue_of_before (by simp [Config.nextConsensusFork])
+  let step := Step.block engine signed due steps.applied
+  have roots : (run.snoc step).stepList fullParentRoot = run.stepList fullParentRoot ++
+      (if step.onFullParent then [signed.message.parentRoot] else []) := rfl
+  cases full : step.onFullParent with
+  | false =>
+    refine ⟨run.snoc step, parents, path.block found, prior.empty full, ?_⟩
+    simpa only [Matches, roots, full, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+      using matched
+  | true =>
+    -- The slots kept the bid of the held parent, so the two tests of fullness agree.
+    have status : Store.parentPayloadStatus signed.message parent = .full := by
+      apply (Store.parentPayloadStatus_eq_full_iff g).mpr
+      simpa only [step, Step.onFullParent, g, ↓reduceDIte, decide_eq_true_eq,
+        (processSlots_latestBid steps.advancedOk).2,
+        history.reachable.blockState_latestBid known held above g] using full
+    rcases history.reachable.anchor_or_parentVerified g root _ found with
+      same | ⟨_, parentFound, checked⟩
+    · exact absurd same other
+    rw [known, Option.some.injEq] at parentFound
+    subst parentFound
+    obtain ⟨witness, names, source, stored⟩ := history.verified (checked status)
+    rw [held, Option.some.injEq] at stored
+    refine ⟨run.snoc step, parents ++ [witness], path.block found,
+      .full witness (stored ▸ prior) full, ?_⟩
+    -- The new entry names exactly this parent, even if another branch has verified payloads.
+    rw [Matches, roots, full, ite_eq_left rfl]
+    exact List.rel_append matched (.cons ⟨names, source⟩ .nil)
+
+/-- A walk to a non-anchor block gives the signed run, verified parents and withdrawal ledger. -/
+theorem withdrawal_accounting
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store comes from one history with fixed checks and a concrete engine per envelope.
+    (history : GloasHistory config checks anchorState anchorBlock store)
+    -- The selected node, ancestor and target slot.
+    {node ancestor : ForkChoiceNode} {slot : Slot}
+    -- The walk back from the node reaches this ancestor.
+    (walk : store.getAncestor node slot = .ok ancestor)
+    -- Its block differs from the anchor.
+    (other : store.blocks[ancestor.root]? ≠ some anchorBlock) :
+    -- The endpoints are the held post-states of the ancestor and the selected node.
+    ∃ first last, store.blockStates[ancestor.root]? = some first ∧
+      store.blockStates[node.root]? = some last ∧
+      -- The run checks the signed blocks between them.
+      ∃ run : Run config checks { fork := .glamsterdam, state := first }
+        { fork := .glamsterdam, state := last },
+        -- Each signed block extends this branch, including blocks on empty parents.
+        OnBranch store ancestor.root run node.root ∧
+        -- Full parents use the first accepted envelopes for their roots, in branch order.
+        ∃ parents, VerifiedParents run last parents ∧ history.Matches run parents ∧
+          -- Each of their execution blocks credits the recipients at the withdrawal step.
+          ∃ blocks, List.Forall₂ VerifiedParent.Executed parents blocks ∧
+            -- The opening list and charges are the executed lists and the pending suffix.
+            (((first.payloadExpectedWithdrawals (by decide)).data.toList ++
+                run.stepList Step.chargedWithdrawals).map executionWithdrawal =
+              blocks.flatMap (fun block => block.withdrawals (by decide)) ++
+                (last.payloadExpectedWithdrawals (by decide)).data.toList.map executionWithdrawal ∨
+              -- Or the withdrawal roots of one selected parent hide a SHA-256 collision.
+              ∃ parent ∈ parents, parent.WithdrawalCollision) := by
+  obtain ⟨_, start, -⟩ := Store.getAncestor_le walk
+  obtain ⟨_, tip, -⟩ := Store.getAncestor_ok_cases walk
+  obtain ⟨first, opened, -⟩ := history.imports start
+  obtain ⟨last, closed, -⟩ := history.imports tip
+  -- Every parent on this segment has a post-state produced by a block transition.
+  have branch : store.blocks[node.root]? ≠ some anchorBlock ∧
+      history.Selected ancestor.root node.root first last last := by
+    refine history.reachable.induction_of_getAncestor
+      (fun r s => store.blocks[r]? ≠ some anchorBlock ∧ history.Selected ancestor.root r first s s)
+      ?_ anchorSlot history.imports walk closed opened ⟨other, .nil, [], .nil, .nil, .nil⟩
+    rintro root parent s t checks' engine signed found known held above rfl ok ⟨prior, selected⟩
+    exact ⟨fun eq => above (Option.some.inj (found.symm.trans eq)),
+      selected.block found above known (fun eq => prior (eq ▸ known)) held ok⟩
+  obtain ⟨run, parents, path, selected, matched⟩ := branch.2
+  exact ⟨first, last, opened, closed, run, path, parents, selected, matched,
+    selected.withdrawal_accounting⟩
+
+end GloasHistory
 
 end EthLib.Engine

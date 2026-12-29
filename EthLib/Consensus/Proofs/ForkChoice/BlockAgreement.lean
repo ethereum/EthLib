@@ -21,6 +21,32 @@ From Gloas, synchrony also delivers each verified payload, through the envelope 
 
 @[expose] public section
 
+namespace EthLib.Consensus
+
+open Base
+
+/-- A successful block handler preserves the state at every known block root. -/
+theorem Store.onBlock_blockStates_of_found
+    -- A store, a signed block and the inputs to the handler.
+    {preset : Preset} {fork : Fork} {store after : Store preset fork}
+    {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {root : Root} {block : BeaconBlock preset fork}
+    -- The handler accepts the signed block.
+    (added : store.onBlock config checks sources signed = .ok after)
+    -- The store already held a block at this root.
+    (known : store.blocks[root]? = some block) :
+    -- Its state stays in place.
+    after.blockStates[root]? = store.blockStates[root]? := by
+  rcases onBlock_same_or_insert added with rfl | ⟨q, -, fresh, _, _, _, _, _, states⟩
+  · rfl
+  have different : q ≠ root := by
+    rintro rfl
+    rw [known] at fresh
+    cases fresh
+  rw [states, getElem?_insert_root, ite_eq_right different]
+
+end EthLib.Consensus
+
 namespace EthLib.Consensus.Models.Network
 
 open Base Serialization.Ssz
@@ -182,15 +208,8 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
         (h : s.blocks[r]? = some b ∧ s.blockStates[r]? = (e.start v).blockStates[r]?)
         (added : s.onBlock config checks sources sb = .ok t) :
         t.blocks[r]? = some b ∧ t.blockStates[r]? = (e.start v).blockStates[r]? := by
-      refine ⟨Store.onBlock_blocks_of_found added h.1, ?_⟩
-      rcases Store.onBlock_same_or_insert added with
-        same | ⟨q, _, fresh, _, _, _, _, _, states⟩
-      · exact same ▸ h.2
-      have different : q ≠ r := by
-        intro eq
-        rw [eq, h.1] at fresh
-        cases fresh
-      simpa [states, getElem?_insert_root, different] using h.2
+      exact ⟨Store.onBlock_blocks_of_found added h.1,
+        (Store.onBlock_blockStates_of_found added h.1).trans h.2⟩
     have maps {s t : Store preset fork}
         (h : s.blocks[r]? = some b ∧ s.blockStates[r]? = (e.start v).blockStates[r]?)
         (blocks : t.blocks = s.blocks) (states : t.blockStates = s.blockStates) :

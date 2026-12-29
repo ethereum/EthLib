@@ -324,6 +324,11 @@ Not yet released.
   The opening expected withdrawals followed by the charges equal the executed withdrawals followed by the ending expected withdrawals, in order.
   The only exception is a SHA-256 collision between the two SSZ computations for a selected parent.
   `VerifiedParent.executed` (new, same file) gives each address's credit at the withdrawal step, before later system calls.
+  `GloasHistory.withdrawal_accounting` (new, same file) derives the signed run and its verified envelopes from successful fork choice handlers.
+  The branch starts after a non-anchor block and ends at a held descendant.
+  The anchor block must be no later than its state.
+  The history fixes the signature checks and uses a concrete execution engine for each envelope, possibly on different chains.
+  Each full parent contributes its first accepted envelope once, even after a later write at the same root.
 
 - In Lean, from Gloas, the header check at a slot from Capella to Fulu splits at the execution root that the header rebuilds ([#7531](https://github.com/ethereum/EthLib/pull/7531)).
   `isValidLightClientHeader_iff_getLcExecutionRoot` (new, `Consensus/Proofs/LightClient/Execution.lean`) shows that a header other than the empty one is valid exactly when the nodes in front of its block hash climb are zero, and the header rebuilds a root from which its last four nodes climb to the body root.
