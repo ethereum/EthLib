@@ -17,9 +17,7 @@ Not yet released.
   The slot, state root and execution payload header of that block then agree with it.
   If not, a search over the hash inputs of two headers with one root, or over the execution branch, finds a SHA-256 collision.
   Forced updates are outside the theorem.
-  Each update attests to a block on the head chain that finalized after the anchor epoch.
-  The finalized header either stays unchanged or matches a block held and finalized by the full node.
-  In the matched case the slot, state root, and execution payload header agree, or a SHA-256 collision witness is produced.
+
 - In Lean, two runs pass through one beacon state at the first slot of the earlier finalized epoch ([#7631](https://github.com/ethereum/EthLib/pull/7631)).
   Otherwise they show the accountable-safety bound, hash evidence, or a SHA-256 collision in two state roots.
   `accountable_safety_finalized_state` (new, `Consensus/Proofs/DirectSafety/FinalizedState.lean`) takes the hypotheses of `accountable_safety` without the conflict.
