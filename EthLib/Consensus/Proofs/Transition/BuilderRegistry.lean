@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.BuilderDebt
 public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.ParentPayload
@@ -808,5 +809,390 @@ theorem upgradeToGloas_builder_registration {pre : BeaconState preset .fusaka}
   exact empty.fold two foldedOk key
 
 end Onboarding
+
+section KeyBalance
+
+open Cryptography.Bls
+
+/-- Balance contribution of one builder row to a given key. -/
+private def builderKeyBalance (key : BLSPubkey) (builder : Builder) : Nat :=
+  if builder.pubkey = key then builder.balance.toNat else 0
+
+/-- Total balance held across all registry rows for a given key. -/
+private def builderKeyBalanceSum (key : BLSPubkey) (builders : Array Builder) : Nat :=
+  (builders.toList.map (builderKeyBalance key)).sum
+
+/-- One deposit write modifies a single row and only displaces a zero balance. -/
+private def BuilderDepositWrite (before after : Array Builder) (key : BLSPubkey)
+    (amount : Nat) (valid : Prop) : Prop :=
+  ∃ (index : Nat) (builder : Builder), after[index]? = some builder ∧ builder.pubkey = key ∧
+    amount ≤ builder.balance.toNat ∧
+    ((before[index]?).map Builder.pubkey = some key ∨ valid) ∧
+    (∀ old : Builder, before[index]? = some old → 0 < old.balance.toNat → old.pubkey = key) ∧
+    (∀ other, index ≠ other → after[other]? = before[other]?) ∧
+    ∀ target, builderKeyBalanceSum target after =
+      builderKeyBalanceSum target before + if key = target then amount else 0
+
+/-- Updating one registry row satisfies the single-row deposit write specification. -/
+private theorem builderDepositWrite_set {builders : Array Builder} {index amount : Nat}
+    {key : BLSPubkey} {valid : Prop} {builder : Builder}
+    (inside : index < builders.size) (sameKey : builder.pubkey = key)
+    (old : builders[index].pubkey = key ∨ builders[index].balance = 0 ∧ valid)
+    (added : builder.balance.toNat = builders[index].balance.toNat + amount) :
+    BuilderDepositWrite builders (builders.set index builder) key amount valid := by
+  refine ⟨index, builder, Array.getElem?_set_self inside, sameKey, by omega, ?_, ?_,
+    fun _ ne => Array.getElem?_set_ne inside ne, fun target => ?_⟩
+  · rw [Array.getElem?_eq_getElem inside, Option.map_some]
+    exact old.imp (congrArg some) And.right
+  · simp only [Array.getElem?_eq_getElem inside, Option.some.injEq]
+    rintro _ rfl pos
+    exact old.resolve_right fun zero => by simp [zero.1] at pos
+  · have sumEq := sum_set_add (l := builders.toList.map (builderKeyBalance target))
+      (i := index) (by simpa using inside) (builderKeyBalance target builder)
+    simp only [List.getElem_map, Array.getElem_toList] at sumEq
+    simp only [builderKeyBalanceSum, Array.toList_set, List.map_set]
+    have delta : builderKeyBalance target builder =
+        builderKeyBalance target builders[index] + if key = target then amount else 0 := by
+      rcases old with eq | ⟨zero, -⟩
+      · by_cases same : key = target <;> simp [builderKeyBalance, sameKey, eq, added, same]
+      · simp [builderKeyBalance, sameKey, added, zero]
+    omega
+
+/-- Processing a builder-prefixed deposit either leaves an absent key unchanged or writes a row. -/
+private theorem processBuilderDepositRequest_write {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} {request : BuilderDepositRequest}
+    -- The request carries the builder withdrawal prefix.
+    (cred : isBuilderWithdrawalCredential request.withdrawalCredentials = true)
+    -- Processing the deposit request succeeds.
+    (ok : processBuilderDepositRequest config checks state gloas request = .ok after) :
+    -- Outcome of the signature check, if it succeeds.
+    let sig := (isValidBuilderDepositSignature config checks request).toOption
+    -- Either an absent key with an unaccepted signature leaves the state unchanged.
+    (after = state ∧ request.pubkey ∉ builderKeys state gloas ∧ sig ≠ some true) ∨
+      -- Or one registry row receives the deposit amount.
+      BuilderDepositWrite (state.builders gloas).data (after.builders gloas).data
+        request.pubkey request.amount.toNat (sig = some true) := by
+  unfold processBuilderDepositRequest at ok
+  simp only [cred, Bool.true_eq_false, ↓reduceIte] at ok
+  cases found : findBuilderByPubkey state gloas request.pubkey with
+  | some index =>
+    simp only [found, bind_ok_iff, liftAccessor_ok] at ok
+    obtain ⟨_, -, rest⟩ := ok
+    have hit := beq_iff_eq.mp (Array.findFinIdx?_eq_some_iff.mp found).1
+    split at rest <;>
+    · simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,
+        pure, Except.pure, Except.ok.injEq] at rest
+      obtain ⟨_, -, balance, balanceOk, rfl⟩ := rest
+      exact .inr (builderDepositWrite_set index.isLt hit (.inl hit)
+        (addChecked_ok_iff.mp balanceOk).2)
+  | none =>
+    simp only [found, bind_ok_iff] at ok
+    obtain ⟨accepted, sigOk, rest⟩ := ok
+    cases accepted
+    · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at rest
+      exact .inl ⟨rest.symm, findBuilderByPubkey_eq_none_iff.mp found,
+        by simp [sigOk, Except.toOption]⟩
+    · simp only [↓reduceIte] at rest
+      have valid : (isValidBuilderDepositSignature config checks request).toOption = some true := by
+        simp [sigOk, Except.toOption]
+      unfold addBuilderToRegistry at rest
+      simp only [bind_ok_iff, liftAccessor_ok] at rest
+      obtain ⟨_, -, rest⟩ := rest
+      right
+      split at rest
+      · rename_i inside
+        cases rest
+        have zero := isReusableBuilder_of_getIndexForNewBuilder_lt inside
+        simp only [isReusableBuilder, Bool.and_eq_true, beq_iff_eq] at zero
+        exact builderDepositWrite_set inside rfl (.inr ⟨zero.2, valid⟩) (by simp [zero.2])
+      · cases rest
+        refine ⟨(state.builders gloas).data.size, _, Array.getElem?_push_size, rfl, Nat.le_refl _,
+          .inr valid, ?_, fun other ne => ?_, fun target => ?_⟩
+        · simp
+        · simp [Array.getElem?_push, Ne.symm ne]
+        · simp [builderKeyBalanceSum, builderKeyBalance]
+
+/-- Total amount of parent builder deposits credited to a key given start and end key lists. -/
+private def creditedBuilderDeposits (config : Config) (checks : SignatureChecks)
+    (key : BLSPubkey) (beforeKeys afterKeys : List BLSPubkey)
+    (requests : List BuilderDepositRequest) : Nat :=
+  let matchesKey := requests.filter fun d =>
+    isBuilderWithdrawalCredential d.withdrawalCredentials && (d.pubkey == key)
+  let kept := if (key, key) ∈ beforeKeys.zip afterKeys then matchesKey else
+    matchesKey.dropWhile fun d =>
+      (isValidBuilderDepositSignature config checks d).toOption != some true
+  (kept.map (·.amount.toNat)).sum
+
+/-- Reading the builder key list at an index maps `Builder.pubkey` over the array entry. -/
+private theorem builderKeys_getElem? (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (index : Nat) :
+    (builderKeys state gloas)[index]? =
+      ((state.builders gloas).data[index]?).map Builder.pubkey := by
+  rw [builderKeys, List.getElem?_map, Array.getElem?_toList]
+
+/-- Positive balances protect their indices against reuse, and the credited suffix gives the sum. -/
+private theorem foldlM_processBuilderDepositRequest_keyBalance {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} (key : BLSPubkey)
+    {requests : List BuilderDepositRequest}
+    -- Every builder-prefixed deposit in the list has a positive amount.
+    (pos : ∀ d ∈ requests, isBuilderWithdrawalCredential d.withdrawalCredentials = true →
+      0 < d.amount.toNat)
+    -- Processing all requests in order takes `state` to `after`.
+    (ok : requests.foldlM (processBuilderDepositRequest config checks · gloas ·) state =
+      .ok after) :
+    -- Positive opening balances protect their registry indices against reuse.
+    (∀ (index : Nat) (builder : Builder), (state.builders gloas).data[index]? = some builder →
+      0 < builder.balance.toNat → (builderKeys after gloas)[index]? = some builder.pubkey) ∧
+    -- The closing balance sum for `key` adds the credited deposit suffix.
+    builderKeyBalanceSum key (after.builders gloas).data =
+      builderKeyBalanceSum key (state.builders gloas).data +
+        creditedBuilderDeposits config checks key (builderKeys state gloas)
+          (builderKeys after gloas) requests := by
+  induction requests generalizing state with
+  | nil =>
+    cases ok
+    exact ⟨fun index builder found _ => by rw [builderKeys_getElem?, found]; rfl,
+      by simp [creditedBuilderDeposits]⟩
+  | cons d rest ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at ok
+    obtain ⟨middle, step, restOk⟩ := ok
+    obtain ⟨pins, sumEq⟩ := ih (fun a ha => pos a (List.mem_cons_of_mem _ ha)) restOk
+    cases cred : isBuilderWithdrawalCredential d.withdrawalCredentials
+    · have eq := processBuilderDepositRequest_of_not_builder (config := config) (checks := checks)
+        (state := state) (gloas := gloas) cred
+      cases Except.ok.inj (step.symm.trans eq)
+      exact ⟨pins, by simpa [creditedBuilderDeposits, cred] using sumEq⟩
+    rcases processBuilderDepositRequest_write cred step with ⟨eq, absent, bad⟩ | write
+    · subst middle
+      refine ⟨pins, ?_⟩
+      by_cases same : d.pubkey = key
+      · rw [same] at absent
+        have lost : (key, key) ∉ (builderKeys state gloas).zip (builderKeys after gloas) :=
+          fun mem => absent (List.of_mem_zip mem).1
+        simpa [creditedBuilderDeposits, cred, same, lost, List.dropWhile_cons, bad] using sumEq
+      · simpa [creditedBuilderDeposits, cred, same] using sumEq
+    obtain ⟨index, builder, atRow, sameKey, enough, old, kept, other, delta⟩ := write
+    have lasts : (builderKeys after gloas)[index]? = some d.pubkey := by
+      rw [← sameKey]
+      exact pins index builder atRow
+        (Nat.lt_of_lt_of_le (pos d List.mem_cons_self cred) enough)
+    refine ⟨?_, ?_⟩
+    · intro j oldBuilder found positive
+      by_cases sameIdx : index = j
+      · subst j
+        rw [kept oldBuilder found positive, lasts]
+      · exact pins j oldBuilder ((other j sameIdx).trans found) positive
+    rw [sumEq, delta, Nat.add_assoc]
+    apply congrArg (_ + ·)
+    by_cases same : d.pubkey = key
+    · rw [same] at old lasts sameKey
+      have tail : (key, key) ∈ (builderKeys middle gloas).zip (builderKeys after gloas) :=
+        List.mem_iff_getElem?.mpr ⟨index, List.getElem?_zip_eq_some.mpr
+          ⟨by rw [builderKeys_getElem?, atRow, Option.map_some, sameKey], lasts⟩⟩
+      rcases old with hit | valid
+      · have start : (key, key) ∈ (builderKeys state gloas).zip (builderKeys after gloas) :=
+          List.mem_iff_getElem?.mpr ⟨index, List.getElem?_zip_eq_some.mpr
+            ⟨(builderKeys_getElem? state gloas index).trans hit, lasts⟩⟩
+        simp [creditedBuilderDeposits, cred, same, start, tail]
+      · simp [creditedBuilderDeposits, cred, same, tail, valid]
+    · have sameZip : ((key, key) ∈ (builderKeys middle gloas).zip (builderKeys after gloas)) ↔
+          ((key, key) ∈ (builderKeys state gloas).zip (builderKeys after gloas)) := by
+        simp only [List.mem_iff_getElem?, List.getElem?_zip_eq_some]
+        apply exists_congr
+        intro j
+        by_cases sameIdx : index = j
+        · subst j
+          simp [lasts, same]
+        · rw [builderKeys_getElem? middle, builderKeys_getElem? state, other j sameIdx]
+      simp [creditedBuilderDeposits, cred, same, sameZip]
+
+/-- Builder exit requests leave both the key list and every key's balance sum unchanged. -/
+private theorem foldlM_processBuilderExitRequest_keyBalance {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} (key : BLSPubkey)
+    {requests : List BuilderExitRequest}
+    (ok : requests.foldlM (processBuilderExitRequest config · gloas ·) state = .ok after) :
+    builderKeys after gloas = builderKeys state gloas ∧
+      builderKeyBalanceSum key (after.builders gloas).data =
+        builderKeyBalanceSum key (state.builders gloas).data := by
+  refine foldlM_ok_rel (fun x y => builderKeys y gloas = builderKeys x gloas ∧
+    builderKeyBalanceSum key (y.builders gloas).data =
+      builderKeyBalanceSum key (x.builders gloas).data) (fun _ => ⟨rfl, rfl⟩)
+    (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩) ?_ ok
+  intro x d y step
+  rcases processBuilderExitRequest_cases step with rfl | ⟨index, -, -, -, -, exit⟩
+  · exact ⟨rfl, rfl⟩
+  obtain ⟨inside, -, rfl⟩ := initiateBuilderExit_eq_ok_iff.mp exit
+  have keep {α : Type} (f : Builder → α) := List.set_getElem_self
+    (as := (x.builders gloas).data.toList.map f) (i := index.val.toUInt64.toNat)
+    (by simpa using inside)
+  simp only [builderKeys, builderKeyBalanceSum, BeaconState.putBuilder, Array.toList_set,
+    List.map_set]
+  constructor
+  · simpa using keep Builder.pubkey
+  · exact congrArg List.sum (by simpa [builderKeyBalance] using keep (builderKeyBalance key))
+
+/-- Processing the parent execution payload adds the credited builder deposit suffix to each key. -/
+private theorem processParentExecutionPayload_builderKeyBalance {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} (key : BLSPubkey)
+    {body : BeaconBlockBody preset fork}
+    -- Processing the parent execution payload succeeds.
+    (ok : processParentExecutionPayload config checks state gloas body = .ok after)
+    -- Every builder-prefixed parent deposit has a positive amount.
+    (pos : ∀ d ∈ ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList,
+      isBuilderWithdrawalCredential d.withdrawalCredentials = true → 0 < d.amount.toNat) :
+    -- The closing balance sum for `key` adds the credited parent deposit suffix.
+    builderKeyBalanceSum key (after.builders gloas).data =
+      builderKeyBalanceSum key (state.builders gloas).data +
+        creditedBuilderDeposits config checks key (builderKeys state gloas)
+          (builderKeys after gloas)
+          ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList := by
+  rcases processParentExecutionPayload_ok ok with ⟨-, empty, rfl⟩ |
+    ⟨-, _, _, _, _, _, _, _, settle, dep, wd, cons, add, exit, -, rfl⟩
+  · simp [creditedBuilderDeposits, (ExecutionRequests.isEmpty_iff.mp empty).2.2.2.1]
+  have before := (builderFrame_validatorRequests dep wd cons).builders.trans
+    (settleParentPayment_builders settle)
+  obtain ⟨keys, bal⟩ := foldlM_processBuilderExitRequest_keyBalance key exit
+  have sumEq := (foldlM_processBuilderDepositRequest_keyBalance key pos add).2
+  unfold builderKeys at keys sumEq ⊢
+  simp only [before] at sumEq
+  simpa only [keys, bal] using sumEq
+
+/-- Sum of closing balances plus tagged withdrawals across all registry rows for a key. -/
+private def builderKeyBalanceWithWithdrawals (key : BLSPubkey) (withdrawals : Array Withdrawal)
+    (builders : Array Builder) : Nat :=
+  (builders.toList.zipIdx.map fun entry =>
+    if entry.1.pubkey = key then
+      entry.1.balance.toNat +
+        withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex entry.2.toUInt64)
+    else 0).sum
+
+/-- Processing withdrawals preserves the key list and charges each builder row its tagged debits. -/
+private theorem processWithdrawals_builderKeyBalance
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {state after : BeaconState preset fork}
+    -- The builder key whose balance is tracked.
+    (key : BLSPubkey)
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- Builder debt has already been settled before withdrawals.
+    (settled : BuilderDebtSettled state gloas)
+    -- Validator indices fit below the builder flag.
+    (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- Builder indices fit below the builder flag.
+    (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- Processing withdrawals succeeds.
+    (ok : processWithdrawals state capella payload = .ok after) :
+    -- The builder key list stays unchanged.
+    builderKeys after gloas = builderKeys state gloas ∧
+      -- Closing balances plus tagged withdrawals equal opening balances for `key`.
+      builderKeyBalanceWithWithdrawals key
+        (if isParentBlockFull state gloas then (after.payloadExpectedWithdrawals gloas).data
+          else #[])
+        (after.builders gloas).data =
+      builderKeyBalanceSum key (state.builders gloas).data := by
+  constructor
+  · apply List.ext_getElem?
+    intro index
+    rw [builderKeys_getElem?, builderKeys_getElem?, processWithdrawals_builderKeys ok]
+  apply congrArg List.sum
+  apply List.ext_getElem (by simp [processWithdrawals_builders_size ok])
+  intro index ht hs
+  simp only [List.length_map, List.length_zipIdx, Array.length_toList] at ht hs
+  have keyEq := processWithdrawals_builderKeys (gloas := gloas) ok index
+  simp only [Array.getElem?_eq_getElem ht, Array.getElem?_eq_getElem hs,
+    Option.map_some, Option.some.injEq] at keyEq
+  simp only [List.getElem_map, List.getElem_zipIdx, Array.getElem_toList, Nat.zero_add,
+    builderKeyBalance, keyEq]
+  rcases (processWithdrawals_eq_ok_iff_of_le gloas).mp ok with ⟨empty, rfl⟩ | ⟨full, -⟩
+  · simp [empty, withdrawnFrom]
+  obtain ⟨expected, get, -, record⟩ := processWithdrawals_recorded gloas full ok
+  have fits : index.toUInt64.toNat = index := toNat_toUInt64 (by omega)
+  have paid := settled.processWithdrawals_builderBalance validatorsFit buildersFit full get ok
+    (index := index.toUInt64) (by rwa [fits])
+  simp only [builderBalance, fits, Array.getElem?_eq_getElem ht, Array.getElem?_eq_getElem hs]
+    at paid
+  simp only [full, ↓reduceIte, record, paid]
+
+/-- For every builder key, a surviving index fixes which parent deposits are credited in a block.
+
+Closing balances plus tagged withdrawals equal opening balances plus the credited suffix. -/
+theorem processBlock_builderKeyBalance_eq {gloas : .glamsterdam ≤ fork}
+    {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- Processing the block takes `state` to `after`.
+    (ok : processBlock config checks engine state block = .ok after)
+    -- Each builder starts with its debt covered.
+    (debt : BuilderDebtCovered state gloas)
+    -- Final validator indices fit below the builder flag.
+    (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
+    -- Final builder indices fit below the builder flag.
+    (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- Each parent builder deposit with the builder prefix has a positive amount.
+    (positive :
+      ∀ d ∈ ((block.body.parentExecutionRequests gloas).builderDeposits gloas).data.toList,
+      isBuilderWithdrawalCredential d.withdrawalCredentials = true → 0 < d.amount.toNat)
+    -- Any builder key, whether unique, repeated or absent.
+    (key : BLSPubkey) :
+    -- The parent builder deposits of the block in order.
+    let raw := ((block.body.parentExecutionRequests gloas).builderDeposits gloas).data.toList
+    -- Those carrying the builder prefix and naming `key`.
+    let matching := raw.filter fun d =>
+      isBuilderWithdrawalCredential d.withdrawalCredentials && (d.pubkey == key)
+    -- All matching deposits count if `key` keeps an index; else from the first valid signature.
+    let credited := if (key, key) ∈ (builderKeys state gloas).zip (builderKeys after gloas) then
+      matching
+    else
+      matching.dropWhile fun d =>
+        (isValidBuilderDepositSignature config checks d).toOption != some true
+    -- The final withdrawal record counts only when the block builds on the parent payload.
+    let withdrawals := if (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (state.latestExecutionPayloadBid gloas).blockHash then
+      (after.payloadExpectedWithdrawals gloas).data
+    else #[]
+    -- Closing balances plus tagged debits equal opening balances plus credited deposits.
+    ((after.builders gloas).data.toList.zipIdx.map fun entry =>
+      if entry.1.pubkey = key then
+        entry.1.balance.toNat +
+          withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex entry.2.toUInt64)
+      else 0).sum =
+      ((state.builders gloas).data.toList.map fun builder =>
+        if builder.pubkey = key then builder.balance.toNat else 0).sum +
+        (credited.map (·.amount.toNat)).sum := by
+  obtain ⟨p, h, w, _, _, _, payload, par, head, wd, bid, vote, ops, sync, grows, size⟩ :=
+    processBlock_gloas_steps gloas ok
+  have final : after.builders = w.builders :=
+    sync.builders.trans ((processOperations_builders gloas ops).trans
+      (vote.builders.trans (processExecutionPayloadBid_builders gloas bid)))
+  have recorded : after.payloadExpectedWithdrawals = w.payloadExpectedWithdrawals := by
+    obtain ⟨_, _, _, other, hp, hh, hw, -, -, recd⟩ :=
+      payloadExpectedWithdrawals_processBlock gloas ok
+    cases Except.ok.inj (hp.symm.trans par)
+    cases Except.ok.inj (hh.symm.trans head)
+    rw [Until.eq_of_not_lt (Nat.not_lt_of_ge gloas) other payload] at hw
+    cases Except.ok.inj (hw.symm.trans wd)
+    exact recd
+  have header : h.builders = p.builders ∧
+      h.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq head
+    exact ⟨rfl, (payloadInputs_processParentExecutionPayload par).latestExecutionPayloadBid⟩
+  have full : isParentBlockFull h gloas = true ↔
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (state.latestExecutionPayloadBid gloas).blockHash := by
+    obtain ⟨-, -, -, -, hash, -⟩ := checkExecutionPayloadBid_ok_iff.mp
+      (processExecutionPayloadBid_ok bid).1
+    rw [isParentBlockFull, beq_iff_eq, hash, (payloadInputs_processWithdrawals wd).latestBlockHash,
+      header.2]
+  obtain ⟨keys, paid⟩ := processWithdrawals_builderKeyBalance key (debt.headed par head).1
+    (Nat.le_trans grows validatorsFit) (size ▸ buildersFit) wd
+  have sumEq := processParentExecutionPayload_builderKeyBalance key par positive
+  unfold builderKeys at keys sumEq
+  rw [header.1] at keys paid
+  simp only [full, ← recorded, ← final] at paid keys
+  rw [← keys] at sumEq
+  exact paid.trans sumEq
+
+end KeyBalance
 
 end EthLib.Consensus
