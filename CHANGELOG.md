@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, slashed stake that the exit churn pushes late escapes the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
-  `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch of exit churn.
-  `correlationPenalty_exitEpoch_le` (new, same file) shows that a validator paying a correlation penalty exits within 12,031 epochs of the slashing window, when no slashing follows it.
+- In Lean, the exit churn bounds the slashed stake that can pay the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
+  `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.
+  `correlationPenalty_exitEpoch_le` (new, same file) shows that a validator paying a correlation penalty exits within 12,031 epochs of the end of the slashing window, when no slashing follows it.
   No existing statement changes.
 - In Lean, the final writes of a failed EIP-7702 set-code transaction before Glamsterdam give its authorization refund, with no assumption on the code of the authorities ([#7572](https://github.com/ethereum/EthLib/pull/7572)).
   `failedSetCodeRefund` (new, `Execution/Proofs/Transactions/FailedSetCodeRefund.lean`) reads it from the nonce rises in those writes.

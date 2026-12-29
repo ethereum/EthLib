@@ -18,9 +18,11 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 /-!
 # Mass slashing correlation-penalty escape
 
-On Electra and Fulu, slashed stake that the exit churn pushes late escapes the correlation penalty.
+On Electra and Fulu, the exit churn bounds the slashed stake that can pay the correlation penalty.
 
-If 12 million ETH is slashed in 225 epochs and none after, at least 8.86 million ETH escapes.
+If 12 million ETH with no exit yet is slashed in 225 epochs, at most 3,136,768 ETH can pay.
+
+That holds while no slashing follows the window.
 
 The exit churn and the slashing rules follow the Electra beacon chain specification and [EIP-7251].
 
@@ -79,7 +81,8 @@ private theorem RegistryUnchanged.trans (a : RegistryUnchanged s t) (b : Registr
 
 The count starts after the current epoch plus 4, since the first exit epoch is 5 epochs ahead.
 
-The Electra beacon chain specification caps the exit churn at `2^8 * 10^9` Gwei on mainnet. -/
+The Electra beacon chain specification sets this cap, `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
+-/
 private def churnBudget (horizon : ℕ) (s : BeaconState .mainnet f) : ℕ :=
   if e : .pectra ≤ f then
     let start := max (s.earliestExitEpoch e).toNat (currentEpochNat s + 4)
@@ -811,9 +814,9 @@ end Helpers
 public section
 
 open Classical in
-/-- Newly slashed stake that exits by an epoch is at most the exit churn up to that epoch.
+/-- Newly slashed stake that exits by an epoch weighs at most 256 ETH per epoch up to it.
 
-The run goes from Electra to before Gloas on mainnet, with 256 ETH of churn per epoch.
+The run goes from Electra to before Gloas on mainnet, where 256 ETH caps the exit churn.
 
 The epochs count from 5 after the window starts, plus one for the churn carried in. -/
 theorem newlySlashedStake_exitBy_le {checks : SignatureChecks}
@@ -841,7 +844,7 @@ theorem newlySlashedStake_exitBy_le {checks : SignatureChecks}
     -- The members that exit by `horizon` at the end of the window weigh at most the churn.
     ∑ i ∈ slashedSet with ∃ v, windowEnd.state.validators.data[i]? = some v ∧
         v.exitEpoch.toNat ≤ horizon, weight i ≤
-      -- 256 ETH is the mainnet exit churn cap of the Electra beacon chain specification.
+      -- The Electra beacon chain specification caps the churn at 256 ETH on mainnet.
       256 * 10 ^ 9 * (horizon - ((getCurrentEpoch windowStart.state).toNat + 3)) := by
   have hHit i (m : i ∈ slashedSet) : NewlySlashedIn attack i (weight i) := by
     have ⟨a, b, st, v, c, h, p, q, r, k⟩ := newlySlashed i m
@@ -869,9 +872,11 @@ theorem newlySlashedStake_exitBy_le {checks : SignatureChecks}
   change Finset.sum _ (fun i => weight i) + _ ≤ _ at hPot
   omega
 
-/-- A validator that pays a correlation penalty exits by 12,031 epochs after the slashing window.
+/-- A validator that pays a correlation penalty exits by 12,031 epochs after the window's end.
 
-The run goes from Electra to before Gloas on mainnet, with no new slashing after the window.
+The payment is from a state of the window or after it, up to before Gloas on mainnet.
+
+No validator is newly slashed after the window.
 
 So slashed validators that exit later pay none, whatever the length of the run. -/
 theorem correlationPenalty_exitEpoch_le {checks : SignatureChecks}
@@ -899,7 +904,7 @@ theorem correlationPenalty_exitEpoch_le {checks : SignatureChecks}
         attack = a.append b) ∨
       ∃ (a : Run .mainnet checks windowEnd z) (b : Run .mainnet checks z finalState),
         after = a.append b)
-    -- From `z`, the slot and the epoch stages through slashings change the balance of `i`.
+    -- As if the epoch ran from `z`, the stages through slashings change the balance of `i`.
     {i : ℕ} {cached beforeSlashings afterSlashings : BeaconState .mainnet z.fork}
     -- The slot processing of `z` succeeds.
     (slotOk : processSlot z.state = .ok cached)
@@ -935,7 +940,7 @@ theorem correlationPenalty_exitEpoch_le {checks : SignatureChecks}
     exact ⟨d.2.1, by have := k.2.1; omega⟩
   -- Paid after the window: the vector forgets the window 8,192 epochs after its end.
   --
-  -- 3,840 follows from Phase 0: half the 8,192-epoch slashings vector less the 256-epoch delay.
+  -- 3,840 is half of `EPOCHS_PER_SLASHINGS_VECTOR` less `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
   · have pz := Nat.lt_of_le_of_lt (run_fork_le b) beforeGloas
     have k := run_persistence i a
     have d := penalty_due_bounds (E := currentEpochNat windowEnd.2) genesis
