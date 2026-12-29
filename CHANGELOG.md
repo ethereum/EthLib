@@ -274,6 +274,9 @@ Not yet released.
   It halts when the gas left is at most the stipend or below the execution price.
   It also halts when the gas left and the reservoir are below the execution price plus the state gas.
   Otherwise the step writes the slot, adds the refund and takes the execution price from the gas held.
+  With enough gas, `step_sstore_of_enough_gas` (new, same file) gives the next frame from a known slot.
+  It gives the execution gas left, the reservoir and the spill separately, so a proof can price the next write.
+  The written slot becomes warm and every other slot keeps its value and warmth.
 
 - In Lean, the weak subjectivity period has lower bounds for any configuration, in Electra and Fulu and from Gloas ([#7512](https://github.com/ethereum/EthLib/pull/7512)).
   `le_computeWeakSubjectivityPeriodElectra` (new, `Consensus/Proofs/WeakSubjectivity.lean`) gives at least the delay plus `Q / 20` epochs from `Q m` of total active balance, for the churn quotient `Q` and the minimum churn `m`.
