@@ -43,7 +43,7 @@ def Kind.width : Kind → Nat
   | .deposit => BuilderDeposits.SLOTS_PER_REQUEST
   | .exit => BuilderExits.SLOTS_PER_REQUEST
 
-/-- Both fees add the submissions since the last system call to the excess.
+/-- Both fees add the submissions since the last system call above the target to the excess.
 
 A deposit must also fund the stake. -/
 def Kind.accepts : Kind → (U256 → U256) → ByteArray → U256 → Bool
@@ -198,8 +198,8 @@ theorem Submission.inhibited (call : Submission k msg state ss meter steps evm)
     rw [countedFee, ite_eq_left inhibit]
     rfl
 
-/-- A paid submission appends one record and increments the count for the next fee. -/
-theorem Submission.accepted
+/-- A paid submission appends its record after all earlier records. -/
+theorem Submission.queued
     -- The frame meets the code, input and gas bounds of a submission.
     (call : Submission k msg state ss meter steps evm)
     -- The value covers the counted fee and any required stake.
@@ -207,6 +207,24 @@ theorem Submission.accepted
     -- The head has not passed the tail.
     (order : (storageOf state msg.currentTarget 2).toNat ≤
       (storageOf state msg.currentTarget 3).toNat)
+    -- All slots of the new record fit.
+    (slots : firstSlot k.width (storageOf state msg.currentTarget 3).toNat + k.width ≤ 2 ^ 256) :
+    -- All earlier records precede the new record.
+    queuedRecords k.contract.record (storageOf evm.state msg.currentTarget) =
+      queuedRecords k.contract.record (storageOf state msg.currentTarget) ++
+        [k.encode msg.caller msg.calldata] := by
+  have result := call.result
+  rw [ite_eq_left paid] at result
+  have len : (k.words msg.caller msg.calldata).length = k.width := by cases k <;> rfl
+  rw [result.2, queuedRecords_afterAdd (reads_record k) (by cases k <;> decide) len order slots,
+    fresh msg.caller call.size slots]
+
+/-- A paid submission succeeds, keeps the excess and increments the count for the next fee. -/
+theorem Submission.accepted
+    -- The frame meets the code, input and gas bounds of a submission.
+    (call : Submission k msg state ss meter steps evm)
+    -- The value covers the counted fee and any required stake.
+    (paid : k.accepts (storageOf state msg.currentTarget) msg.calldata msg.value = true)
     -- All slots of the new record fit.
     (slots : firstSlot k.width (storageOf state msg.currentTarget 3).toNat + k.width ≤ 2 ^ 256)
     -- The count can increase without overflow.
@@ -217,19 +235,14 @@ theorem Submission.accepted
     storageOf evm.state msg.currentTarget 0 = storageOf state msg.currentTarget 0 ∧
     -- The count increases by one.
     (storageOf evm.state msg.currentTarget 1).toNat =
-      (storageOf state msg.currentTarget 1).toNat + 1 ∧
-    -- All earlier records precede the new record.
-    queuedRecords k.contract.record (storageOf evm.state msg.currentTarget) =
-      queuedRecords k.contract.record (storageOf state msg.currentTarget) ++
-        [k.encode msg.caller msg.calldata] := by
+      (storageOf state msg.currentTarget 1).toNat + 1 := by
   have result := call.result
   rw [ite_eq_left paid] at result
   have len : (k.words msg.caller msg.calldata).length = k.width := by cases k <;> rfl
   obtain ⟨excess, counted⟩ := afterAdd_counters len slots
-  rw [result.2, queuedRecords_afterAdd (reads_record k) (by cases k <;> decide) len order slots,
-    fresh msg.caller call.size slots, counted, BitVec.toNat_add,
-    show (1 : U256).toNat = 1 from rfl, Nat.mod_eq_of_lt count]
-  exact ⟨result.1, excess, rfl, rfl⟩
+  rw [result.2, counted, BitVec.toNat_add, show (1 : U256).toNat = 1 from rfl,
+    Nat.mod_eq_of_lt count]
+  exact ⟨result.1, excess, rfl⟩
 
 /-! ## The system call -/
 
@@ -321,8 +334,6 @@ inductive Run (k : Kind) :
         (storageOf state msg.currentTarget 3).toNat)
       -- All slots of the new record fit.
       (slots : firstSlot k.width (storageOf state msg.currentTarget 3).toNat + k.width ≤ 2 ^ 256)
-      -- The count can increase without overflow.
-      (count : (storageOf state msg.currentTarget 1).toNat + 1 < 2 ^ 256)
       -- The later calls start from the storage the frame leaves.
       (rest : Run k (storageOf evm.state msg.currentTarget) events returns final) :
       Run k (storageOf state msg.currentTarget)
@@ -339,7 +350,7 @@ inductive Run (k : Kind) :
 theorem Run.fifo
     -- The storage at both ends, the surviving additions and drains, and the actual returns.
     {initial final : U256 → U256} {events : List QueueEvent} {returns : List ByteArray}
-    -- No other writes to this storage intervene.
+    -- The calls, chained by the storage each leaves.
     (run : Run k initial events returns final) :
     -- Each drain returns a prefix, leaving the suffix for later calls.
     (returns, queuedRecords k.contract.record final) =
@@ -347,8 +358,8 @@ theorem Run.fifo
         (queuedRecords k.contract.record initial) events := by
   induction run with
   | nil => rfl
-  | add call paid order slots count _ ih =>
-    rw [(call.accepted paid order slots count).2.2.2] at ih
+  | add call paid order slots _ ih =>
+    rw [call.queued paid order slots] at ih
     exact ih
   | system call _ ih =>
     obtain ⟨_, bytes, suffix, _⟩ := call.result

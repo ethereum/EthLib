@@ -629,7 +629,7 @@ theorem systemCall_dequeue
         (htarget ▸ hacc) (htarget ▸ hread) (hdata' ▸ hdata)
         (by have := storageGasScale_le fork; simp only [hgas, SYSTEM_TRANSACTION_GAS]; omega)
 
-/-- The record at the old tail holds the caller and the full key, even after a drain. -/
+/-- The record at the old tail holds the caller and the full key, whatever its slots held. -/
 theorem record_afterAdd (caller : Address) {input : ByteArray} {read : U256 → U256}
     -- The key has 48 bytes.
     (hsize : input.size = 48)
