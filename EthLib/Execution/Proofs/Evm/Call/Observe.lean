@@ -124,6 +124,32 @@ private theorem precompile_match_none {β : Sort _} {x : Option (Evm fork Meter)
   eq_of_heq (processMessageWith.match_1.congr_eq_2 _ _ _ _ _ h)
 
 omit [GasMeter Meter] [LawfulGasMeter Meter] in
+/-- The match on a precompile run keeps the state of a run when both of its branches are pure. -/
+theorem processMessageWith_match_state {β : Type} {x : Option (Evm fork Meter)}
+    -- The branch taken when a precompile runs.
+    {h_1 : (after : Evm fork Meter) → x = some after → StateT σ (Except EvmError) β}
+    -- The branch taken when no precompile runs.
+    {h_2 : x = none → StateT σ (Except EvmError) β}
+    -- The branch of a precompile run is pure.
+    (p1 : ∀ after e, ∃ v, h_1 after e = pure v)
+    -- The branch of no precompile is pure.
+    (p2 : ∀ e, ∃ v, h_2 e = pure v) {s s' : σ} {b : β}
+    -- The run of the match from the state `s` succeeds with the state `s'`.
+    (h : processMessageWith.match_1 fork (fun _ => StateT σ (Except EvmError) β) x h_1 h_2 s =
+      .ok (b, s')) :
+    -- The state is unchanged.
+    s' = s := by
+  cases x with
+  | none =>
+    obtain ⟨v, hv⟩ := p2 rfl
+    rw [precompile_match_none rfl h_1 h_2, hv] at h
+    exact Base.stateT_pure_state h
+  | some a =>
+    obtain ⟨v, hv⟩ := p1 a rfl
+    rw [precompile_match_some rfl h_1 h_2, hv] at h
+    exact Base.stateT_pure_state h
+
+omit [GasMeter Meter] [LawfulGasMeter Meter] in
 /-- The match on a deposit of code takes its error branch on an error. -/
 theorem processCreateMessageWith_match_error {β : Sort _} {x : Except EvmError (Evm fork Meter)}
     {e : EvmError} (h : x = .error e) (h_1 : (e : EvmError) → x = .error e → β)
@@ -138,6 +164,26 @@ theorem processCreateMessageWith_match_ok {β : Sort _} {x : Except EvmError (Ev
     (h_2 : (after : Evm fork Meter) → x = .ok after → β) :
     processCreateMessageWith.match_1 fork (fun _ => β) x h_1 h_2 = h_2 after h :=
   eq_of_heq (processCreateMessageWith.match_1.congr_eq_2 _ _ _ _ _ after h)
+
+omit [GasMeter Meter] [LawfulGasMeter Meter] in
+/-- The match on a deposit of code, when its error branch throws, succeeds by its success branch. -/
+theorem processCreateMessageWith_match_eq_ok {β : Type} {x : Except EvmError (Evm fork Meter)}
+    -- The branch taken when the deposit fails.
+    {h_1 : (e : EvmError) → x = .error e → StateT σ (Except EvmError) β}
+    -- The branch taken when the deposit gives a frame.
+    {h_2 : (after : Evm fork Meter) → x = .ok after → StateT σ (Except EvmError) β}
+    -- The error branch throws the error.
+    (p1 : ∀ e he, h_1 e he = throw e) {s s' : σ} {b : β}
+    -- The run of the match from the state `s` succeeds.
+    (h : processCreateMessageWith.match_1 fork (fun _ => StateT σ (Except EvmError) β) x
+      h_1 h_2 s = .ok (b, s')) :
+    -- The deposit gave a frame, and the success branch gives the same result from `s`.
+    ∃ after he, h_2 after he s = .ok (b, s') := by
+  cases x with
+  | error e =>
+    rw [processCreateMessageWith_match_error rfl h_1 h_2, p1] at h
+    simp [throw, throwThe, MonadExceptOf.throw, StateT.lift, bind, Except.bind] at h
+  | ok a => exact ⟨a, rfl, by rwa [processCreateMessageWith_match_ok rfl h_1 h_2] at h⟩
 
 omit [GasMeter Meter] [LawfulGasMeter Meter] in
 /-- Dropping the state commutes with a map. -/

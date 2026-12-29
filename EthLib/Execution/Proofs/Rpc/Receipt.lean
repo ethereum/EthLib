@@ -561,6 +561,32 @@ private theorem processTransaction_buyGas {fork : Fork} {env : Evm.BlockEnvironm
   · obtain ⟨_, bought, _, _, _, -, hb, -⟩ := runTransaction_eq_ok h
     exact ⟨bought, hb⟩
 
+/-- A transaction that enters the body adds one receipt, and its logs to those of the body. -/
+private theorem applyTransaction_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
+    {index : Nat} {before after : BodyOutput fork} {tx : Transaction}
+    (h : applyTransaction env index before tx = .ok after) :
+    ∃ outcome logs, after.receipts =
+      before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] ∧
+      after.logs = before.logs ++ logs := by
+  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
+  exact ⟨txRun.outcome, txRun.out.logs.toList, rfl, rfl⟩
+
+/-- The logs of the receipts of the transactions of a body are the logs of the body. -/
+theorem applyTransactions_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    -- The transactions run from `body` to `output`.
+    (h : applyTransactions env body transactions = .ok output) :
+    output.receipts.flatMap (·.2.logs) = output.logs := by
+  obtain ⟨hR, -⟩ := applyTransactions_steps
+    (fun a b : BodyOutput fork =>
+      a.receipts.flatMap (·.2.logs) = a.logs → b.receipts.flatMap (·.2.logs) = b.logs)
+    (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x))
+    (fun {index before after tx} hstep hinv => by
+      obtain ⟨outcome, logs, hr, hl⟩ := applyTransaction_logs hstep
+      rw [hr, hl, List.flatMap_append, hinv]
+      simp [makeReceipt]) h
+  exact hR rfl
+
 namespace ChainView
 
 /-- In a valid view, the receipts of a canonical block after the lowest are those of its run. -/

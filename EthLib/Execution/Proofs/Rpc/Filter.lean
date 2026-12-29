@@ -139,31 +139,6 @@ theorem filterOfJson_eq_ok_iff {j : Lean.Json} {f : Filter} :
       ite_error_bind_eq_ok_iff]
   all_goals grind
 
-/-- A transaction that enters the body adds one receipt, and its logs to those of the body. -/
-private theorem applyTransaction_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
-    {index : Nat} {before after : BodyOutput fork} {tx : Transaction}
-    (h : applyTransaction env index before tx = .ok after) :
-    ∃ outcome logs, after.receipts =
-      before.receipts ++ [(tx.type, makeReceipt outcome after.cumulativeGasUsed logs)] ∧
-      after.logs = before.logs ++ logs := by
-  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact ⟨txRun.outcome, txRun.out.logs.toList, rfl, rfl⟩
-
-/-- The logs of the receipts of the transactions of a body are the logs of the body. -/
-private theorem applyTransactions_logs {fork : Fork} {env : Evm.BlockEnvironment fork}
-    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (h : applyTransactions env body transactions = .ok output) :
-    output.receipts.flatMap (·.2.logs) = output.logs := by
-  obtain ⟨hR, -⟩ := applyTransactions_steps
-    (fun a b : BodyOutput fork =>
-      a.receipts.flatMap (·.2.logs) = a.logs → b.receipts.flatMap (·.2.logs) = b.logs)
-    (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x))
-    (fun {index before after tx} hstep hinv => by
-      obtain ⟨outcome, logs, hr, hl⟩ := applyTransaction_logs hstep
-      rw [hr, hl, List.flatMap_append, hinv]
-      simp [makeReceipt]) h
-  exact hR rfl
-
 /-- A log with fewer topics than a filter has topic positions does not match it.
 
 This holds whatever each position takes. -/
