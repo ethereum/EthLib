@@ -10,7 +10,12 @@ Not yet released.
 ### Proof additions
 
 - In Lean, EthLib proves an epoch deadline for finalized pending deposits from Fulu ([#7617](https://github.com/ethereum/EthLib/pull/7617)).
-  `Run.pendingDeposit_read_by_deadline` (new, `Consensus/Proofs/Transition/DepositDeadline.lean`) holds along any run from genesis starting at Fulu.
+  `Run.pendingDeposit_read_by_deadline` (new, `Consensus/Proofs/Transition/DepositDeadline.lean`) takes a run from a Fulu or later state that a run from genesis reaches.
+  A pending deposit with `place` deposits ahead of it is read in queue order by epoch `start + place / MAX_PENDING_DEPOSITS_PER_EPOCH + total / churn`, if the run passes that epoch.
+  Here `start` is the epoch of the first state, and `total` sums the amounts of the deposits ahead and of the deposit itself.
+  It assumes that those deposits are finalized, and that the deposit has no builder credentials if the run reaches Gloas.
+  It also assumes that `churn` is a positive floor in whole increments within the deposit churn limits.
+  `PendingDepositReadBy` (new, same file) names the pass of the epoch transition that reads the deposit, and whether it applies or postpones it.
   A finalized pending deposit at `place` with prefix total `total` is read in queue order by `start + place / MAX_PENDING_DEPOSITS_PER_EPOCH + total / churn`.
   `PendingDepositReadBy` (new, same file) records the epoch transition, queue prefix, and application or exit-postponement outcome.
 - In Lean, from Electra on, finality alone sets when a validator activates ([#7616](https://github.com/ethereum/EthLib/pull/7616)).
