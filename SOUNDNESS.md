@@ -10230,8 +10230,6 @@ That threshold is half the larger count of signers, of the previous period and o
 A newer finalized header signed by two thirds of the committee then replaces it if that header is newer still.
 `processLightClientUpdate_finalizedHeader` gives the finalized header after an update, which moves only with two thirds of the committee.
 `processLightClientUpdate_maxActiveParticipants` gives both counts of signers after an update.
-`exists_shortest_lightClient_replay` (`Consensus/Proofs/LightClient/ShortestReplay.lean`) extracts a shortest replay of one update per learned sync committee period.
-It preserves every query's signing committee and every strict finality advance (`knownPeriodHorizon_le_add_steps`, `lt_knownPeriodHorizon_iff`, same file).
 They move back a period when a newer finalized header enters the next period.
 That needs two thirds of the committee, and a store that knows the next committee.
 `applyLightClientUpdate_eq_ok_iff` states when applying an update succeeds, and the store that it returns.
@@ -10252,6 +10250,20 @@ Either way, that finalized header is in the period of the store.
 Validation also checks the fork and, when the next committee is known, that the period after that of the store fits in 64 bits.
 So applying the update during processing cannot fail.
 `SyncAggregate.participants_le` bounds the signers by the size of the committee, so their count fits in 64 bits.
+
+`Consensus/Proofs/LightClient/ShortestReplay.lean` counts the updates that a light client needs.
+`LightClientStore.knownPeriodHorizon` is the latest period for which a store holds a committee.
+`knownPeriodHorizon_le_add_steps` shows that each processed update raises it by at most one.
+`lt_knownPeriodHorizon_iff` shows that it rises above a period exactly when an update of the run carried the committee of the next period.
+That update finalizes a header in the period, with two thirds of the committee.
+`exists_lightClient_replay_one_update_per_period` keeps one update of the run per learned period.
+From the bootstrap, these updates reach the final horizon of the run, so no run from that bootstrap reaches it with fewer updates.
+Take an update that a store of the run accepts.
+The replay store of its signature period accepts it at the same clock, with the same signing committee.
+When the store of the run moves its finalized header, the replay store moves to the same header.
+The theorems cover processed updates only.
+A forced update (`processLightClientStoreForceUpdate`) can learn a committee with fewer than two thirds, so it is outside them.
+The replay keeps neither the optimistic header, nor the best update, nor the counts of signers.
 
 `Consensus/Proofs/LightClient/Accountable.lean` compares two updates that each move the finalized header of their store.
 `processLightClientUpdate_finalizedHeader_ne_iff` shows that an update moves the finalized header exactly when two thirds of the committee signed it and its finalized header is newer.
