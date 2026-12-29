@@ -7,11 +7,13 @@ import Mathlib.Data.List.Forall2
 /-!
 # The queue ahead of a proposer payment
 
-[EIP-7732] releases payments at an epoch boundary or before a block charges withdrawals.
+Bounds on how many builder withdrawals precede a newly released proposer payment.
+
+[EIP-7732] releases a payment at an epoch boundary or before a block charges withdrawals.
 
 An unused place in a block cannot pay a later arrival.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments
 -/
 
 @[expose] public section
@@ -95,7 +97,7 @@ theorem Run.builderBacklog_le_iff
 variable {fork : Fork} {gloas : .glamsterdam ≤ fork}
   {first before after last : BeaconState preset fork}
 
-/-- A bound on the opening queue gives a bound on the final queue within one fork. -/
+/-- A bound on the opening queue gives a bound on the final queue within one fork from Gloas on. -/
 theorem Run.builderPendingWithdrawals_size_le_builderBacklog
     (run : Run config checks { fork, state := first } { fork, state := last })
     {initial : Nat} (start : (first.builderPendingWithdrawals gloas).data.size ≤ initial) :
@@ -157,7 +159,7 @@ theorem Run.builderBacklog_le_of_epochs
     (whole : initial + preset.SLOTS_PER_EPOCH.toNat *
         ((getCurrentEpoch last).toNat - (getCurrentEpoch first).toNat) + run.fullParentCount ≤
       bound + (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) * run.fullParentCount)
-    -- Earlier spare places cannot cover arrivals in a suffix.
+    -- Each suffix fits on its own, since earlier spare places cannot cover its arrivals.
     (suffixes : ∀ {mid : BeaconState preset fork}
       (pre : Run config checks { fork, state := first } { fork, state := mid })
       (tail : Run config checks { fork, state := mid } { fork, state := last }),

@@ -16,7 +16,7 @@ Not yet released.
   `Run.builderBacklog_le_of_epochs` (new, same file) needs only counts of epoch boundaries and blocks on full parents over the run and each suffix.
   Given enough such blocks, `Run.chargedWithdrawal_of_release` (new, same file) locates the block, the offset and the withdrawal index of the charge.
   It reads them from the queue length before the release and the entry's position in the release batch.
-  The release block itself counts if it builds on a full parent.
+  The release step itself counts if it is a block on a full parent.
   `Run.fullParentCount_append` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) adds the counts of two runs in sequence.
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
   `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account.
