@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib characterizes validator activation timing from Electra ([#7616](https://github.com/ethereum/EthLib/pull/7616)).
+  `Run.activationEpoch_ne_farFuture_iff` (new, `Consensus/Proofs/Transition/ActivationClock.lean`) proves finite activation holds exactly when eligibility is finalized.
+  It assumes at least two slots per epoch and a seed lookahead below `2^62`.
+  `Run.activationEpoch_of_finalizing_slot` and `Run.exists_finalizing_slot_of_activationEpoch_ne_farFuture` (new, same file) show activation happens only at the epoch-starting slot that finalizes eligibility.
+  That slot sets the activation epoch to its epoch plus `MAX_SEED_LOOKAHEAD`.
+  `Run.activationEpoch_le_of_eligibility_le` and `Run.activationEligibilityEpoch_of_unassigned` (new, same file) give activation order for unfinalized validators and next-epoch eligibility for funded unassigned ones.
+
 - In Lean, an honest server accepts the final flight of an honest client in the libp2p QUIC TLS handshake, and completes ([#7615](https://github.com/ethereum/EthLib/pull/7615)).
   `clientFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them.
   The client's step on the server's Finished includes signing its CertificateVerify and its own completion, so their success is part of that hypothesis.
