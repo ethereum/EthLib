@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, each completed SLOTNUM in a Glamsterdam block trace with no step limit that records stacks costs 2 execution gas ([#7592](https://github.com/ethereum/EthLib/pull/7592)).
+  The very next entry has the same depth and the previous stack with the header slot appended, even in a nested call or creation.
+  `SlotnumPushesSlot` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
+  `traceBlock_slotnum` (new, same file) proves it for the header slot.
+  For a Gloas envelope verified with the concrete engine, `VerifiedParent.traceBlock_slotnum` (new, `Engine/Proofs/TraceSlotnum.lean`) identifies that slot with the beacon state slot.
+
 - In Lean, a quiet run of slots from Electra or Fulu that ends before the Gloas fork epoch meets the hypotheses that a run takes ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
   `runHypotheses_of_quiet_electra` (new, `Consensus/Proofs/Transition/Totality/RunFromElectra.lean`) proves `SignersEarly`, `DrawsAtCap`, `StatesSized` and `EpochLimitBeforeAltair` for such a run.
   It tracks a compounding validator at the cap (`AtCapElectra`, new, `Consensus/Proofs/Transition/Totality/AtCap.lean`) whose balance covers the cap and the leak, with empty queues of pending deposits and consolidations.
