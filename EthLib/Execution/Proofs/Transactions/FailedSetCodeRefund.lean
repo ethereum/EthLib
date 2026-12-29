@@ -11,7 +11,7 @@ Up to BPO5, a failed set-code transaction keeps each accepted authorization ([EI
 
 Its final writes then give their refund, with no assumption on the code of the authorities.
 
-The refund fixes the gas used, under the cap of [EIP-3529][eip3529] and floor of [EIP-7623][eip7623].
+It fixes the gas used, with the cap of [EIP-3529][eip3529] and the floor of [EIP-7623][eip7623].
 
 [eip7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior
 [eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
