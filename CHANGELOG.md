@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Capella through Fulu, the state checks give no error to the forkchoice update that a proposer prepares from its own store ([#7576](https://github.com/ethereum/EthLib/pull/7576)).
+  `forkchoiceUpdated_ne_error_of_prepareExecutionPayload` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) assumes that the safe and the finalized block are the head block or ancestors of it, other than the anchor block.
+  `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (new, same file) derives the ancestry of the finalized block for the head that the fork choice selects, when some leaf is viable.
+  The store must be reachable at one fork with the anchor block no later than its state.
+  If the execution layer holds the head, it must record each payload above the anchor on that branch with its parent hash.
+  It must hold no block at the zero hash.
+  `processExecutionPayload_blockHash` (new, `Consensus/Proofs/Transition/Execution.lean`) gives the hash that the payload step writes.
+  `processSlots_latestExecutionPayloadHeader` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) keeps the latest payload header across missed slots.
+  `Store.Reachable.blockState_payloadHashes` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) links consecutive payloads of the store.
+  `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots, once the merge is complete.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
   `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
   The state before the block must hold each account's code.
