@@ -758,6 +758,7 @@ PyObject* py_eth_access_lists_answer                      (PyObject* self, PyObj
 PyObject* py_eth_check_partial_receipts                   (PyObject* self, PyObject* args);
 PyObject* py_eth_check_cells                              (PyObject* self, PyObject* args);
 PyObject* py_eth_verify_cells                             (PyObject* self, PyObject* args);
+PyObject* py_eth_verify_pooled_cells                      (PyObject* self, PyObject* args);
 PyObject* py_snap_message_decode                          (PyObject* self, PyObject* args);
 PyObject* py_snap_codes_answer                            (PyObject* self, PyObject* args);
 PyObject* py_snap_access_lists_answer                     (PyObject* self, PyObject* args);

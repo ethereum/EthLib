@@ -15387,6 +15387,41 @@
    "docstring":
    "Whether the groups of cells of a Cells response open the commitments of their transactions.\n\nA bitmap, a commitment or a proof of the wrong size has code 0, as has a setup that does not load.\n\nAny other fault has its code: 403 to 405 for the shape, and 408 for the proof count.\n\nCode 409 marks a rejected KZG input, which may be a fault of the peer.\n\nThe index in its message is a place in the batch of the group, or that of a value in its cell."},
   {"summary":
+   "Whether the Cells reply passes with the transactions of a PooledTransactions message.",
+   "signature":
+   "(version: int, pooled: bytes, request: bytes, response: bytes) -> bool",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Network.Exports.verifyPooledCellsExport",
+   "method": "eth_verify_pooled_cells",
+   "errors":
+   [{"type": "EthLib.Execution.Network.EthError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "unequalLengths", "code": 3}]},
+    {"type": "EthLib.Execution.Network.PooledCellsError",
+     "codes":
+     [{"constructor": "missing", "code": 410},
+      {"constructor": "invalid", "code": 411},
+      {"constructor": "cells", "code": null}]},
+    {"type": "EthLib.Execution.Network.CellProofError",
+     "codes":
+     [{"constructor": "shape", "code": null},
+      {"constructor": "proofCount", "code": 408},
+      {"constructor": "kzg", "code": 409}]},
+    {"type": "EthLib.Execution.Network.CellsError",
+     "codes":
+     [{"constructor": "maskNotSubset", "code": 401},
+      {"constructor": "notRequested", "code": 402},
+      {"constructor": "groupCount", "code": 403},
+      {"constructor": "blobCount", "code": 407},
+      {"constructor": "cellCount", "code": 404},
+      {"constructor": "cellSize", "code": 405},
+      {"constructor": "notAnswer", "code": 406}]}],
+   "error_class": "EthWireError",
+   "docstring":
+   "Whether the Cells reply passes with the transactions of a PooledTransactions message.\n\nA setup that does not load has code 0, and a rejected KZG input has code 409.\n\nCode 410 means a transaction is missing and 411 means its elided wrapper is invalid."},
+  {"summary":
    "The canonical data of the message with the ID `id` and the data `data`, on a version.",
    "signature": "(version: int, id: int, data: bytes) -> bytes",
    "sequence_reader": null,

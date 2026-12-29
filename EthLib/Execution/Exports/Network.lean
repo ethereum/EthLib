@@ -5,7 +5,7 @@ public import EthLib.Base.Exports.PyValue
 public import EthLib.Cryptography.Exports.Kzg
 public import EthLib.Execution.Network.Bodies
 public import EthLib.Execution.Network.CellProofs
-public import EthLib.Execution.Network.Message
+public import EthLib.Execution.Network.PooledCells
 public import EthLib.Networking.Exports.ForkId
 
 /-!
@@ -320,5 +320,34 @@ The index in its message is a place in the batch of the group, or that of a valu
 @[export eth_verify_cells]
 def verifyCellsExport (args : PyValue) : Result PyValue :=
   pyExport verifyCellsOf args
+
+/-- Missing local data and invalid wrappers have their own codes, separate from cell errors. -/
+instance : ExportError PooledCellsError where
+  code := PooledCellsError.code
+  message
+    | .missing hash => s!"no pooled transaction for hash {hex hash}"
+    | .invalid hash => s!"invalid elided blob transaction for hash {hex hash}"
+    | .cells e => cellProofMessage e
+
+/-- Decode the messages at the negotiated version and check the cells against the pooled data. -/
+def verifyPooledCellsOf (args : UInt64 × ByteArray × ByteArray × ByteArray) :
+    Result Bool := do
+  let (version, pooled, request, response) := args
+  let v ← readVersion version
+  let req ← toResult none (Message.decode v GET_CELLS_ID request)
+  let resp ← toResult none (Message.decode v CELLS_ID response)
+  let txs ← toResult none (Message.decode v POOLED_TRANSACTIONS_ID pooled)
+  let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
+    UnreadArgument.mk s!"trusted setup: {e.message}")
+  toResult none (Message.verifyPooledCells setup txs.encodedItems req resp)
+
+/-- Whether the Cells reply passes with the transactions of a PooledTransactions message.
+
+A setup that does not load has code 0, and a rejected KZG input has code 409.
+
+Code 410 means a transaction is missing and 411 means its elided wrapper is invalid. -/
+@[export eth_verify_pooled_cells]
+def verifyPooledCellsExport (args : PyValue) : Result PyValue :=
+  pyExport verifyPooledCellsOf args
 
 end EthLib.Execution.Network.Exports

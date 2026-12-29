@@ -8173,6 +8173,13 @@ Not yet released.
 
 ### Additions
 
+- An eth/72 receiver can check a Cells reply against the pooled transactions that supply its proofs ([#7583](https://github.com/ethereum/EthLib/pull/7583)).
+  `Message.verifyPooledCells` (new, `Execution/Network/PooledCells.lean`) and Python's `ethlib.execution.network.verify_pooled_cells` take the pooled transactions and the GetCells and Cells pair.
+  Each returned hash selects the blob count, commitments and cell proofs of its own elided transaction.
+  Code 410 means the pooled response lacks that transaction and 411 means its wrapper fails to decode or pass the elision check.
+  `elidedForms_source` and `Message.verifyPooledCells_eq_ok_iff` (new, `Execution/Proofs/Network/PooledCells.lean`) connect the signed hashes to both checks in reply order.
+  The separate shape and proof checks keep their interfaces.
+
 - In Lean, `BodyStore.Serves` (new, `Engine/Node/Bodies.lean`) states when each body that the payload body methods read is that of a block of an execution node ([#7562](https://github.com/ethereum/EthLib/pull/7562)).
   Each body is that of a block that the node knows, and not as invalid, and has the fork of that block.
   Each canonical body is that of a block with its number on the chain of the node's head.

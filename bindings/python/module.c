@@ -1141,6 +1141,7 @@ static PyMethodDef methods[] = {
   {"eth_check_partial_receipts", py_eth_check_partial_receipts, METH_VARARGS, DOC_eth_check_partial_receipts},
   {"eth_check_cells", py_eth_check_cells, METH_VARARGS, DOC_eth_check_cells},
   {"eth_verify_cells", py_eth_verify_cells, METH_VARARGS, DOC_eth_verify_cells},
+  {"eth_verify_pooled_cells", py_eth_verify_pooled_cells, METH_VARARGS, DOC_eth_verify_pooled_cells},
   {"snap_message_decode", py_snap_message_decode, METH_VARARGS, DOC_snap_message_decode},
   {"snap_codes_answer", py_snap_codes_answer, METH_VARARGS, DOC_snap_codes_answer},
   {"snap_access_lists_answer", py_snap_access_lists_answer, METH_VARARGS, DOC_snap_access_lists_answer},

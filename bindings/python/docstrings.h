@@ -1331,6 +1331,9 @@
 #define DOC_eth_verify_cells \
   "Whether the groups of cells of a Cells response open the commitments of their transactions."
 
+#define DOC_eth_verify_pooled_cells \
+  "Whether the Cells reply passes with the transactions of a PooledTransactions message."
+
 #define DOC_snap_message_decode \
   "The canonical data of the message with the ID `id` and the data `data`, on a version."
 
