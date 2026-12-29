@@ -16001,24 +16001,27 @@ For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
 
-On the mainnet preset, a run within Gloas bounds how many entries precede a newly released payment.
+A run within one fork from Gloas on bounds how many entries precede a newly released payment.
+Write `c` for `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, the places of a block on a full parent.
 Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).
 At each step, `Run.builderBacklog` (`Consensus/Proofs/Transition/BuilderBacklog.lean`) adds the number of entries that the step appends.
-For a block on a full parent it then subtracts 15, stopping at zero.
-The result bounds the queue length after the run (`Run.builderPendingWithdrawals_size_le`, same file).
+For a block on a full parent it then subtracts `c`, stopping at zero.
+The result bounds the queue length after the run (`Run.builderPendingWithdrawals_size_le`, same file), and equals it when `B` is the exact length at the start.
 
 Unused places cannot serve later arrivals.
 Count the arrivals `A` and the blocks on full parents `F` in the run, then count them again in each suffix.
-By `Run.builderBacklog_le_iff` (same file), the result is at most `H` exactly when `B + A <= H + 15 * F` for the whole run and `A <= H + 15 * F` for every suffix.
-If the batch sizes are unknown, allow 32 arrivals per epoch boundary and reserve one place per full parent for its own payment.
-With `E` epoch boundaries, `B + 32 * E <= H + 14 * F` for the run and `32 * E <= H + 14 * F` for every suffix suffice (`Run.builderBacklog_le_of_epochs`, same file).
+By `Run.builderBacklog_le_iff` (same file), the result is at most `H` exactly when `B + A <= H + c * F` for the whole run and `A <= H + c * F` for every suffix.
+If the batch sizes are unknown, allow `SLOTS_PER_EPOCH` arrivals per epoch boundary and one per block on a full parent, its parent's payment.
+With `E` epoch boundaries, `B + SLOTS_PER_EPOCH * E + F <= H + c * F` for the run and `SLOTS_PER_EPOCH * E + F <= H + c * F` for every suffix suffice (`Run.builderBacklog_le_of_epochs`, same file).
 
 Apply the bound to the run before the release step.
 Let `j` be the entry's position in the batch that the step appends, counting from zero.
 The position `i` before withdrawals is the queue length before the step plus `j`, at most `H + j`.
-So `1 + (H + j) / 15` blocks on full parents suffice, with division rounded down and the release step itself counted if it builds on a full parent.
-Given enough such blocks, `Run.chargedWithdrawal_of_release_mainnet` (same file) locates the charge at offset `i % 15` in the next one after `i / 15` such blocks.
-For example, if an epoch boundary adds 32 entries to an empty queue, the last one has position 31.
+So `1 + (H + j) / c` blocks on full parents suffice, with division rounded down and the release step itself counted if it builds on a full parent.
+Given enough such blocks, `Run.chargedWithdrawal_of_release` (same file) locates the charge at offset `i % c` in the next one after `i / c` such blocks, and gives its withdrawal index.
+On mainnet, `c` is 15 and `SLOTS_PER_EPOCH` is 32.
+They come from the [Gloas builder withdrawals](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-get_builder_withdrawals) with [16 withdrawals per payload](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/capella/beacon-chain.md#execution), and from the [epoch release of payments](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#new-process_builder_pending_payments) with [32 slots per epoch](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#time-parameters).
+For example, if an epoch boundary adds 32 entries to an empty queue on mainnet, the last one has position 31.
 The next two blocks on full parents take 30 entries, and the third charges that payment at offset 1.
 This gives no deadline in slots and does not establish an execution layer credit.
 

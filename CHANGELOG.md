@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can bound how many entries precede a newly released proposer payment in a run within one fork from Gloas on ([#7589](https://github.com/ethereum/EthLib/pull/7589), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `Run.builderBacklog` (new, `Consensus/Proofs/Transition/BuilderBacklog.lean`) starts from a bound on the initial queue and counts arrivals and places in order.
+  `Run.builderBacklog_le_of_epochs` (new, same file) needs only counts of epoch boundaries and blocks on full parents over the run and each suffix.
+  Given enough such blocks, `Run.chargedWithdrawal_of_release` (new, same file) locates the block, the offset and the withdrawal index of the charge from the entry's position in the release batch.
+  The release block itself counts if it builds on a full parent.
+  `Run.fullParentCount_append` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) adds the counts of two runs in sequence.
 - In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
   `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account.
   Execution gas must exceed the stipend and cover the execution price, and with the reservoir pay both charges.
@@ -1099,12 +1105,6 @@ Not yet released.
   `emptyAccountsHoldNoStorage_stateTransition` (new, `Execution/Proofs/Blocks/EmptyStorage.lean`) shows it from Paris for storage.
   If no empty or absent account holds a word other than 0 before a block, none does after it.
   No existing statement changes.
-
-- In Lean, callers can bound how many entries precede a newly released proposer payment in a run within Gloas on the mainnet preset (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `Run.builderBacklog` (new, `Consensus/Proofs/Transition/BuilderBacklog.lean`) starts from a bound on the initial queue and counts arrivals and places in order.
-  `Run.builderBacklog_le_of_epochs` (new, same file) needs only counts of epoch boundaries and blocks on full parents over the run and each suffix.
-  Given enough such blocks, `Run.chargedWithdrawal_of_release_mainnet` (new, same file) locates the block and offset of the charge from the entry's position in the release batch.
-  The release block itself counts if it builds on a full parent.
 
 - In Lean, `Run.chargedWithdrawal_of_queue_position` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) locates where a run charges an entry of the initial queue of builder withdrawals ([#7350](https://github.com/ethereum/EthLib/pull/7350), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   It names the block, the offset in the list that the block records for the next payload, and the withdrawal index.
