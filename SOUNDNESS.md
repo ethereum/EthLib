@@ -7939,9 +7939,14 @@ The theorem keeps these hypotheses:
 - the store holds the state of the justified checkpoint, the block is viable, and the votes against it weigh less than the proposer score;
 - the receiver holds no block at the parent root of the anchor.
 
-`Execution.honestHeads_and_blocksAdmitted_or_evidence` (`Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) removes the `BlocksAdmitted` assumption before Gloas under synchrony.
-It derives both `HonestHeadsExist` and `BlocksAdmitted` jointly by induction on time, or a collision or direct-safety evidence holds.
-`Execution.proposal_held_of_synchronous` (same file) proves that one delay after an honest proposal every up-to-date honest store holds that block for good.
+`Execution.honestHeads_and_blocksAdmitted_or_evidence` (`Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) derives `BlocksAdmitted` with `GST` zero, before Gloas and under synchrony.
+It proves `HonestHeadsExist` and `BlocksAdmitted` together by strong induction on time, or a collision or direct-safety evidence holds.
+The justified state at a time needs admission only strictly before it (`Execution.justifiedState_or_evidence_of_prior`), and a head gives admission at that time.
+It keeps the other premises of `Execution.honestHeadsExist_or_evidence`: prompt stores, validated votes, honest signers, the stake floors and ceiling, and the anchor facts.
+From Gloas the handler also processes the payload committee votes that the block carries; the proof does not cover them.
+`Execution.proposal_held_of_synchronous` (same file) derives the admission of the proposal itself, from the receiver's head, under the same premises.
+It concludes that one delay after an honest proposal, an up-to-date honest receiver holds the block at every later event.
+The other cases are the finalized case above, another block at the root, a collision, or direct-safety evidence.
 
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.

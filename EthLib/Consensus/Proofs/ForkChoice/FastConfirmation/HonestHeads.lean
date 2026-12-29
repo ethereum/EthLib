@@ -522,43 +522,44 @@ theorem Execution.justifiedState_or_evidence_of_prior {Δ : ℕ}
   exact Store.checkpointState_ok_iff.mpr kept
 
 /-- An up-to-date honest store holds the state of its justified checkpoint, or evidence holds. -/
-private theorem Execution.justifiedState_or_evidence {Δ last : ℕ}
-    -- Synchrony, positive slots, timely votes, block admission, and promptness up to `last`.
+private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
+    -- The bound on the times that the assumptions read.
+    {last : ℕ}
+    -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
-    -- Honest duties due by `last` produce valid votes.
+    -- Honest duties due by `last` give votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
-    -- Every honest store starts from the anchor.
+    -- Honest stores start at the anchor, whose block is at the state's slot, the first of an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
-    -- Honest justified checkpoints after the anchor's have honest signers.
+    -- Up to `last`, up-to-date honest justified checkpoints after the anchor's have an honest vote.
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
-    -- Held blocks have nonzero state roots.
+    -- Up to `last`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) last)
-    -- Honest stores do not hold the parent of the anchor block.
+    -- Up to `last`, honest stores do not hold the parent of the anchor block.
     (absent : AnchorParentAbsent (e := e) last)
-    {horizon : Epoch}
-    -- Honest store epochs stay within the horizon.
-    (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    -- The preset meets the direct-safety parameters.
+    -- Up to `last`, honest stores have current epochs within the horizon.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The preset meets the conditions of the direct-safety proof.
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
-    -- The state `g` is a genesis state.
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
     -- A run reaches the anchor state from `g`.
     (pre : Run config checks g ⟨fork, anchorState⟩)
-    -- Held honest states stay before the next configured fork.
+    -- Up to `last`, each held honest state is before the next configured fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
-    -- Runs to held states meet the stake floor.
+    -- Each run to a held state meets the stake floor of direct safety at the horizon.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
-    -- Eligible terminal states meet the terminal stake floor.
+    -- Eligible held terminal states have more than three halves of an increment in stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
-    -- Every up-to-date honest store holds its justified state,
+    -- Up to `last`, each up-to-date honest store holds the state of its justified checkpoint.
     (∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
       ∃ state, ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
         .ok state) ∨
-    -- or two honest stores collide on a root,
+    -- Or two honest stores hold different blocks at one root, by `last`.
     HonestCollision (e := e) last ∨
-    -- or direct-safety evidence holds.
+    -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   exact (e.justifiedState_or_evidence_of_prior sync slots fits prompt votes anchorCtx signed roots
