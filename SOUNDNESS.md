@@ -8839,16 +8839,28 @@ It also assumes that the products of a draw fit in 64 bits, and that no draw inp
 `prEvent_querySearch_fails_le_of_size_le` gives at most `2^-128` for at most `2^32` members.
 The bounds model the hash as an ideal random oracle; no theorem gives them for SHA-256.
 The bound is for one search whose seed, candidates, balances and order are fixed before the draws are answered.
-A bound over a whole run would sum the bounds of its searches, and needs each draw input to be fresh.
-A draw input and the seed input of a slot both hash 40 bytes.
+`Consensus/Proofs/Accessors/SearchRunRandomOracle.lean` bounds runs of several searches over one shared oracle.
+`prEvent_querySearch_run_fails_le` sums the bounds of balance-weighted searches with distinct seeds, given before the run.
+It assumes that no draw input that a search reads is in the starting cache.
+This is the form of sync committees over several periods, whose seed is the seed of an epoch.
+A draw input and the seed input of a slot both hash 40 bytes: a 32-byte seed, then a number as 8 bytes.
 So the input of one search may be the seed input of another slot.
 The oracle search also leaves every draw input of its seed in the cache, not only those a search reads.
-`Consensus/Proofs/Accessors/SearchRunRandomOracle.lean` closes that multi-search and collision gap over one shared cached random oracle.
-`querySearch_cache_preserved_outside` and `querySearch_caches_drawInput` give the exact two-sided cache footprint of one search.
-`prEvent_querySearch_run_fails_le` and `prEvent_queryProposerSearch_run_fails_le` sum the single-search bounds across distinct fresh seeds.
-`prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` interleave 40-byte slot-seed derivation with each search, adding the collision term `(m * |F| + m * (m - 1) / 2) / 2^256`.
-`getSeed_input_ne_drawInput_bytes` separates 44-byte epoch seed inputs from 40-byte draw inputs.
-The schedule of candidates, balances, orders, epoch seeds, and slots remains fixed non-adaptively before execution.
+`prEvent_interleaved_querySearch_fails_le` and `prEvent_interleaved_queryProposerSearch_fails_le` bound runs where each search first asks the oracle for the seed of its slot.
+This is the form of the payload timeliness committee, the proposer before Fulu, and the lookahead of Fulu and Gloas.
+From Gloas, a proposer is a balance-weighted search of one member.
+The order of the candidates may depend on the seed, as the shuffle of a proposer search does.
+They add `(m * |F| + C(m, 2)) / 2^256` to the sum of the bounds of the `m` searches.
+`F` holds every epoch seed and every seed with a draw input in the starting cache.
+They assume that the pairs of epoch seed and slot are distinct, and that no seed input of a slot is in the starting cache.
+The term bounds the chance that a new seed is in `F` or equals an earlier one.
+Outside that event, each search reads only fresh draw inputs, and its own bound applies.
+Some gaps remain:
+- Each run has searches of one kind and one size, so no theorem bounds a run that mixes duties, such as proposers with the payload timeliness committee.
+- The epoch seeds, slots, candidates, balances and orders are fixed before the run, so no theorem covers choices made after answers are seen, such as RANDAO grinding.
+- The seed of an epoch hashes 44 bytes with SHA-256, outside the oracle, so it is not modelled as random.
+- The shuffle is not modelled; its hashes read 33 and 37 bytes, so they cannot collide with a draw input.
+- No theorem shows that these oracle runs, answered with SHA-256, give the accessors of the specification.
 
 ### Proposer duties after a slashing
 

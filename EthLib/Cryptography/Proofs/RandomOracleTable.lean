@@ -21,6 +21,19 @@ Independent computations give a list of values with the product of their probabi
 
 open OracleComp OracleSpec ENNReal
 
+/-- A run of a lazy random oracle keeps the cache entry of every input that it never queries. -/
+theorem cache_apply_eq_of_mem_support_run_randomOracle {ι α : Type} [DecidableEq ι]
+    {spec : OracleSpec ι} [∀ t : spec.Domain, SampleableType (spec.Range t)] {P : ι → Prop}
+    {oa : OracleComp spec α} (h : oa.AllQueriesSatisfy P) {cache : spec.QueryCache}
+    {z : α × spec.QueryCache} (hz : z ∈ support ((simulateQ spec.randomOracle oa).run cache))
+    {x : ι} (outside : ¬P x) : z.2 x = cache x :=
+  h.holds_of_mem_support_run_simulateQ (fun c => c x = cache x)
+    (fun t ht c hc w hw => by
+      -- A step caches only its own input, which is in `P`.
+      have apart : x ≠ t := fun same => outside (same ▸ ht)
+      rw [QueryImpl.withCaching_run_eq_cacheQuery _ hw, QueryCache.cacheQuery_of_ne _ _ apart]
+      exact hc) rfl hz
+
 /-- **A run of a lazy random oracle that never queries a set of inputs never caches one.**
 
 The run starts from a cache that holds no answer at an input outside `P`.
@@ -34,12 +47,8 @@ theorem cache_eq_none_of_mem_support_run_randomOracle {ι α : Type} [DecidableE
     (hcache : ∀ x, ¬P x → cache x = none) {z : α × spec.QueryCache}
     (hz : z ∈ support ((simulateQ spec.randomOracle oa).run cache)) :
     ∀ x, ¬P x → z.2 x = none :=
-  h.holds_of_mem_support_run_simulateQ (fun c => ∀ x, ¬P x → c x = none)
-    (fun t ht c hc w hw x hx => by
-      -- A step caches only its own input, which is in `P`.
-      have apart : x ≠ t := fun same => hx (same ▸ ht)
-      rw [QueryImpl.withCaching_run_eq_cacheQuery _ hw, QueryCache.cacheQuery_of_ne _ _ apart]
-      exact hc x hx) hcache hz
+  fun x outside => (cache_apply_eq_of_mem_support_run_randomOracle h hz outside).trans
+    (hcache x outside)
 
 /-- Reads through a lazy random oracle equal cached answers, else reads of a uniform table. -/
 theorem run_mapM_query_evalDistEq
