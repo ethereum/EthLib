@@ -15,6 +15,7 @@ Not yet released.
   `BeaconRoots.Opening.response_of_written` (new, same file) covers direct reads with at least 5,100 gas, zero value and no authorizations.
   A later write to the same slots invalidates the old timestamp even if both roots are equal.
   `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) keep a storage invariant through a system call or a transaction whose frames meet a condition.
+
 - In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
   `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.
   They instantiate `QueueContract.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`), which compares the returns and `queuedRecords`, the live records of a request queue, with `delivery`, a list model of the queue.
