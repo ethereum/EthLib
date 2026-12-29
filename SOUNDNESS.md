@@ -15446,10 +15446,32 @@ A block on an empty parent visits none.
 By the definition of the sweep, it visits at most `MAX_BUILDERS_PER_WITHDRAWALS_SWEEP` builders, and at most the whole registry.
 It stops early once the queued builder withdrawals, the pending partial withdrawals and its own reach `MAX_WITHDRAWALS_PER_PAYLOAD - 1` in total.
 If the first two already do, it visits no builder.
-No theorem bounds the number of blocks that a round takes.
 
-The theorem assumes a positive payment quorum, at least two slots in an epoch, and at most `2^40` entries in each registry of the last state.
-At the first state it assumes the builder debt invariant (`BuilderDebtCovered`).
+On the mainnet preset, suppose the run starts with at least seven builders and `Q` queued builder withdrawals.
+Let `F` count the blocks that build on full parents and `E` the epoch boundaries crossed.
+Use the final registry size `N` to allow for new builders.
+Then `6 * F >= N + Q + 32 * E` suffices for a round.
+Under the same conditions on the builder, `Run.builderSwept_of_fullParentCount_mainnet` (same file) gives the same withdrawal guarantee.
+The sweep can reach the builder sooner.
+
+The Capella beacon chain specification sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` on mainnet (§Presets, Execution), which leaves 15 places before the validator sweep.
+The Electra beacon chain specification sets `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` to `2^3` on mainnet (§Presets, Withdrawals processing), so partial withdrawals take at most 8 of them.
+Each visit uses at most one place, and the sweep can visit at least seven positions unless the list fills first.
+It can because [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#withdrawals-processing) sets `MAX_BUILDERS_PER_WITHDRAWALS_SWEEP` to `2^14` on mainnet (§Preset, Withdrawals processing).
+So for each block on a full parent, the number of queued entries charged plus the number of visits is at least seven.
+The Phase 0 beacon chain specification sets `SLOTS_PER_EPOCH` to `2^5` on mainnet (§Presets, Time parameters).
+A block on a full parent can queue one payment before withdrawals, and an epoch boundary can queue up to 32 (`Step.queuedBuilderWithdrawals_length_le`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
+So six times `F` plus the final queue length is at most the number of visits plus `Q + 32 * E` (`Run.six_mul_fullParentCount_le_mainnet`, `Consensus/Proofs/Transition/BuilderSweepRound.lean`).
+There is no guarantee that enough blocks will build on full parents.
+Over many epochs, the bound helps only when more than one slot in six has a block on a full parent.
+The Capella and Electra beacon chain specifications set these two constants to `2^2` and `2^1` on minimal (§Presets).
+There 3 places less 2 for partial withdrawals leave 1, which only offsets the parent payment that the block can queue.
+So the count of blocks bounds nothing on minimal, and the theorems are stated for mainnet only.
+
+The round theorem assumes a positive payment quorum and at least two slots per epoch.
+The mainnet preset meets both conditions.
+Both sweep theorems require at most `2^40` entries in each of the final validator and builder registries.
+They assume the builder debt invariant (`BuilderDebtCovered`) at the first state.
 Not every state meets it.
 `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves it at the end of a run from genesis, under the same assumptions on the preset and the registries.
 `VerifiedParents.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) relates the charges to execution, assuming a verified envelope for each full parent.
