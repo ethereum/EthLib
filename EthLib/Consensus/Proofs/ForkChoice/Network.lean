@@ -436,6 +436,71 @@ theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : Signat
     · have h := bounds move
       exact ⟨h.1.trans ih.1, UInt64.le_trans ih.2.1 h.2.1, by omega⟩
 
+/-- A newly held block was added by a run of the block handler at an earlier event. -/
+theorem Execution.exists_addBlockRun_of_blocks {ν κ : Type*} [DecidableEq ν]
+    {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : Message preset fork → Set (ν × κ)}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
+    {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- A validator `v`, a count `n` of events, a root `r` and a block `b`.
+    {v : ν} {n : ℕ} {r : Root} {b : BeaconBlock preset fork}
+    -- After the first `n` events, the store of `v` holds `b` under `r`.
+    (found : ((e.world n).state v).blocks[r]? = some b) :
+    -- The store of `v` at the start holds `b` under `r`.
+    (e.start v).blocks[r]? = some b ∨
+      -- Or some count `i` of events is less than `n`, with a signed block `sb`.
+      ∃ i, i < n ∧ ∃ sb : SignedBeaconBlock preset fork,
+        -- After the first `i` events, the view of `v` holds the signed block.
+        .block sb ∈ (e.world i).view v ∧
+        -- Its message is `b`.
+        sb.message = b ∧
+        -- Its message has the root `r`.
+        SszType.hashTreeRoot sb.message = .ok r ∧
+        -- The next event runs the block handler on it, from the store of `v` to the next one.
+        Nonempty (Store.AddBlockRun config checks sources sb r ((e.world i).state v)
+          ((e.world (i + 1)).state v)) := by
+  induction n with
+  | zero => exact .inl found
+  | succ n ih =>
+    by_cases held : ((e.world n).state v).blocks[r]? = some b
+    · rcases ih held with old | ⟨i, lt, rest⟩
+      · exact .inl old
+      · exact .inr ⟨i, Nat.lt_trans lt (Nat.lt_succ_self n), rest⟩
+    have frames {s t : Store preset fork} (h : t.blocks = s.blocks)
+        (old : s = (e.world n).state v) (new : t = (e.world (n + 1)).state v) : False := by
+      subst s
+      subst t
+      exact held (h ▸ found)
+    rcases e.state_succ n v with same | ⟨_, moved⟩
+    · exact False.elim (held (same ▸ found))
+    generalize next : (e.world (n + 1)).state v = after at moved found
+    cases moved with
+    | tick _ _ h => exact False.elim (frames (Store.onTick_frame h).2.2.1 rfl next.symm)
+    | blockAttestation _ _ _ _ h =>
+      exact False.elim (frames (Store.onAttestation_frame h).2.1 rfl next.symm)
+    | blockAttesterSlashing _ _ _ _ h =>
+      exact False.elim (frames (Store.onAttesterSlashing_frame h).2.1 rfl next.symm)
+    | attestation _ h => exact False.elim (frames (Store.onAttestation_frame h).2.1 rfl next.symm)
+    | attesterSlashing _ h =>
+      exact False.elim (frames (Store.onAttesterSlashing_frame h).2.1 rfl next.symm)
+    | payloadAttestation _ h =>
+      exact False.elim
+        (frames (Store.onPayloadAttestationMessage_onlyPtcVotes h).frame.2.1 rfl next.symm)
+    | envelope _ h =>
+      exact False.elim (frames (Store.onExecutionPayloadEnvelope_frame h).2.1 rfl next.symm)
+    | @block sb mem blockOk =>
+      have bf := found
+      rcases Store.onBlock_cases blockOk with same | ⟨q, hash, -, -, ⟨run⟩⟩
+      · exact False.elim (held (same ▸ bf))
+      rw [run.blocks, getElem?_insert_root] at bf
+      by_cases eq : q = r
+      · subst q
+        simp only [↓reduceIte, Option.some.injEq] at bf
+        exact .inr ⟨n, Nat.lt_succ_self n, sb, mem, bf, hash, ⟨next ▸ run⟩⟩
+      · simp only [eq, ↓reduceIte] at bf
+        exact False.elim (held bf)
+
 /-- A newly held block passed validation at an earlier event of the execution. -/
 theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -459,44 +524,9 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
         SszType.hashTreeRoot sb.message = .ok r ∧
         -- The checks of the block pass on the store of `v` there, with the state `post`.
         ((e.world i).state v).validateOnBlock config checks sources sb r = .ok post := by
-  induction n with
-  | zero => exact .inl found
-  | succ n ih =>
-    by_cases held : ((e.world n).state v).blocks[r]? = some b
-    · rcases ih held with old | ⟨i, lt, rest⟩
-      · exact .inl old
-      · exact .inr ⟨i, Nat.lt_trans lt (Nat.lt_succ_self n), rest⟩
-    have frames {s t : Store preset fork} (h : t.blocks = s.blocks)
-        (old : s = (e.world n).state v) (new : t = (e.world (n+1)).state v) : False := by
-      subst s
-      subst t
-      exact held (h ▸ found)
-    rcases e.state_succ n v with same | ⟨_, moved⟩
-    · exact False.elim (held (same ▸ found))
-    cases moved with
-    | tick _ _ h => exact False.elim (frames (Store.onTick_frame h).2.2.1 rfl rfl)
-    | blockAttestation _ _ _ _ h =>
-      exact False.elim (frames (Store.onAttestation_frame h).2.1 rfl rfl)
-    | blockAttesterSlashing _ _ _ _ h =>
-      exact False.elim (frames (Store.onAttesterSlashing_frame h).2.1 rfl rfl)
-    | attestation _ h => exact False.elim (frames (Store.onAttestation_frame h).2.1 rfl rfl)
-    | attesterSlashing _ h =>
-      exact False.elim (frames (Store.onAttesterSlashing_frame h).2.1 rfl rfl)
-    | payloadAttestation _ h =>
-      exact False.elim (frames (Store.onPayloadAttestationMessage_onlyPtcVotes h).frame.2.1 rfl rfl)
-    | envelope _ h =>
-      exact False.elim (frames (Store.onExecutionPayloadEnvelope_frame h).2.1 rfl rfl)
-    | @block sb mem blockOk =>
-      have bf := found
-      rcases Store.onBlock_cases blockOk with same | ⟨q, hash, -, -, ⟨run⟩⟩
-      · exact False.elim (held (same ▸ bf))
-      rw [run.blocks, getElem?_insert_root] at bf
-      by_cases eq : q = r
-      · subst q
-        simp only [↓reduceIte, Option.some.injEq] at bf
-        exact .inr ⟨n, Nat.lt_succ_self n, sb, run.state, mem, bf, hash, run.validOk⟩
-      · simp only [eq, ↓reduceIte] at bf
-        exact False.elim (held bf)
+  rcases e.exists_addBlockRun_of_blocks found with old | ⟨i, lt, sb, mem, msg, hash, ⟨run⟩⟩
+  · exact .inl old
+  · exact .inr ⟨i, lt, sb, run.state, mem, msg, hash, run.validOk⟩
 
 /-- A store that is reachable from the anchor at the start stays reachable. -/
 theorem Execution.reachable_of_start {ν κ : Type*} [DecidableEq ν] {config : Config}

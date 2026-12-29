@@ -305,12 +305,18 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
   rw [same]
   simp [Store.checkpointState, kept, pure, Except.pure]
 
-/-- An up-to-date honest store holds the state of its justified checkpoint, or evidence holds. -/
-private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
+/-- Given earlier admission, an up-to-date honest store has its justified state, save evidence. -/
+theorem Execution.justifiedState_or_evidence_of_prior {Δ : ℕ}
     -- The bound on the times that the assumptions read.
     {last : ℕ}
-    -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `last`.
-    (dutyCtx : DutyCtx (e := e) Δ last)
+    -- Messages arrive within `Δ`.
+    (sync : e.Synchronous Δ)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Votes arrive in their slot.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Up to `last`, honest stores are up to date at each slot start and just before it.
+    (prompt : Prompt e last)
     -- Honest duties due by `last` give votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
     -- Honest stores start at the anchor, whose block is at the state's slot, the first of an epoch.
@@ -335,8 +341,9 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     -- Eligible held terminal states have more than three halves of an increment in stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
-    -- Up to `last`, each up-to-date honest store holds the state of its justified checkpoint.
+    -- Up to `last`, an up-to-date honest store with blocks admitted before its time has that state.
     (∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
+      (∀ t < (e.world k).time, BlocksAdmitted e 0 Δ t) →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
       ∃ state, ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
@@ -345,7 +352,6 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
     HonestCollision (e := e) last ∨
     -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
-  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
   -- With no honest event in time, every store claim is vacuous.
@@ -369,7 +375,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   have startLe : ∀ j, e.startTime ≤ (e.world j).time := fun j => by
     simpa [e.world_zero, World.initial] using e.monotone_time (Nat.zero_le j)
   left
-  intro w hw k hk upToDate
+  intro w hw k hk admitted upToDate
   by_cases early :
       ((e.world k).state w).justifiedCheckpoint.epoch ≤ anchor.justifiedCheckpoint.epoch
   · exact e.justifiedState_of_anchor anchored start hw k early
@@ -411,7 +417,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   have targetEq : attestation.data.target = ((e.world k).state w).justifiedCheckpoint :=
     sameData ▸ target
   -- The vote arrives at the next slot's start, or at the store's own event at that time.
-  obtain ⟨-, boundary, boundaryTime, boundaryCurrent⟩ :=
+  obtain ⟨⟨early, earlyTime, earlyLate, earlyCurrent⟩, boundary, boundaryTime, boundaryCurrent⟩ :=
     e.exists_duty_boundaries fits (prompt.of_le (followingLe.trans hk)) hw nextOk slotTimeOk
       followingTimeOk deadline (startLe k')
   obtain ⟨arrival, arrivalLe, arrivalTime, arrivalCurrent⟩ : ∃ arrival, arrival ≤ k ∧
@@ -437,39 +443,53 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   have arrivalSlot : ((e.world arrival).state w).getCurrentSlot config = .ok (data.slot + 1) :=
     e.getCurrentSlot_of_slot_start slots (genesisOf arrival) followingTimeOk arrivalTime
       arrivalCurrent
-  -- The voter's head reads the finalized checkpoint that the receiver holds at arrival.
+  have earlyLe : early ≤ arrival := by
+    by_contra h
+    have bad := e.monotone_time (Nat.le_of_lt (Nat.lt_of_not_ge h))
+    dsimp at bad
+    omega
+  have earlyBound : (e.world early).time ≤ last := by omega
   have targetRead := vote.data_target anchored anchorSlot anchorBoundary start hv
     (roots v hv n nBound)
-  obtain ⟨targetBoundary, targetBlock, targetBoundaryOk, targetKnown, -, -⟩ :=
+  obtain ⟨targetBoundary, targetBlock, targetBoundaryOk, targetKnown, targetLe, -⟩ :=
     Store.isAncestor_of_getCheckpointBlock targetRead
-  have chainRead := chain w hw arrival k arrivalLe hk
-  rw [← targetEq] at chainRead
-  obtain ⟨finalBoundary, finalBlock, finalBoundaryOk, finalKnown, finalLe, -⟩ :=
-    Store.isAncestor_of_getCheckpointBlock chainRead
-  have aboveAnchor : anchorBlock.slot ≤ finalBoundary := UInt64.le_trans
-    ((forward w hw k).reachable.anchorSlot_le (UInt64.le_of_eq anchorSlot) finalKnown) finalLe
-  have voterRead := Store.getCheckpointBlock_of_same_blocks (forward v hv n).reachable
-    (agree w hw v hv k n hk nBound) finalBoundaryOk aboveAnchor ⟨targetBlock, targetKnown⟩
-    chainRead
-  have finalLeTarget : ((e.world arrival).state w).finalizedCheckpoint.epoch ≤
-      attestation.data.target.epoch := by
-    rw [targetEq]
-    exact UInt64.le_trans (e.checkpointsAdvance_of_le w arrivalLe).2.epoch_le
-      ((forward w hw k).reachable.finalized_le_justified sound)
-  have headCheckpoint : ((e.world n).state v).getCheckpointBlock attestation.data.beaconBlockRoot
-      ((e.world arrival).state w).finalizedCheckpoint.epoch =
-        .ok ((e.world arrival).state w).finalizedCheckpoint.root := by
-    rw [Store.getCheckpointBlock_trans targetRead finalLeTarget]
-    exact voterRead
-  -- So the head reaches the receiver by arrival, with its checkpoint blocks.
+  have reads : ∀ j ≤ k, ((e.world j).state w).finalizedCheckpoint.epoch ≤
+      attestation.data.target.epoch ∧
+      ((e.world n).state v).getCheckpointBlock attestation.data.beaconBlockRoot
+        ((e.world j).state w).finalizedCheckpoint.epoch =
+          .ok ((e.world j).state w).finalizedCheckpoint.root := by
+    intro j jLe
+    have chainRead := chain w hw j k jLe hk
+    rw [← targetEq] at chainRead
+    obtain ⟨finalBoundary, finalBlock, finalBoundaryOk, finalKnown, finalLe, -⟩ :=
+      Store.isAncestor_of_getCheckpointBlock chainRead
+    have aboveAnchor : anchorBlock.slot ≤ finalBoundary := UInt64.le_trans
+      ((forward w hw k).reachable.anchorSlot_le (UInt64.le_of_eq anchorSlot) finalKnown) finalLe
+    have voterRead := Store.getCheckpointBlock_of_same_blocks (forward v hv n).reachable
+      (agree w hw v hv k n hk nBound) finalBoundaryOk aboveAnchor ⟨targetBlock, targetKnown⟩
+      chainRead
+    have finalLeTarget : ((e.world j).state w).finalizedCheckpoint.epoch ≤
+        attestation.data.target.epoch := by
+      rw [targetEq]
+      exact UInt64.le_trans (e.checkpointsAdvance_of_le w jLe).2.epoch_le
+        ((forward w hw k).reachable.finalized_le_justified sound)
+    exact ⟨finalLeTarget, by
+      rw [Store.getCheckpointBlock_trans targetRead finalLeTarget]
+      exact voterRead⟩
   obtain ⟨_, finalized, _, finalizedKnown, _, _⟩ := Store.isAncestor_of_getCheckpointBlock
-    (chain w hw arrival arrival (le_refl _) arrivalBound)
-  rcases e.blocks_of_partiallySynchronous sync admitted anchored hv hw (start v hv) (start w hw)
-      (by simpa using late) arrivalBound arrivalCurrent ⟨finalized, finalizedKnown⟩
-      (dataRoot ▸ headKnown) headCheckpoint with ⟨votedKnown, transport⟩ | collision
+    (chain w hw early early (le_refl _) earlyBound)
+  obtain ⟨earlyLeTarget, earlyRead⟩ := reads early (earlyLe.trans arrivalLe)
+  have admittedEarly : BlocksAdmitted e 0 Δ (e.world early).time := admitted _ (by omega)
+  -- The head block reaches the receiver by the event one millisecond before that start.
+  rcases e.blocks_of_partiallySynchronous sync admittedEarly anchored hv hw (start v hv)
+      (start w hw) (by simp only [Nat.max_zero]; omega) (Nat.le_refl _) earlyCurrent
+      ⟨finalized, finalizedKnown⟩ (dataRoot ▸ headKnown) earlyRead with
+    ⟨votedEarly, transport⟩ | collision
   swap
-  · exact absurd collision noCollision
-  have receiverRead := transport _ _ finalLeTarget targetRead
+  · exact absurd (collision.mono earlyBound) noCollision
+  have votedKnown := e.blocks_of_le earlyLe votedEarly
+  have receiverRead := Store.getCheckpointBlock_of_blocks (fun f => e.blocks_of_le earlyLe f)
+    (transport _ _ earlyLeTarget targetRead)
   -- From Gloas the vote's index names the payload of its head, which then reaches the receiver.
   have payload : ∀ gloas : .glamsterdam ≤ fork,
       ((e.world arrival).state w).validatePayloadVote gloas attestation headBlock = .ok () := by
@@ -500,8 +520,54 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   have kept := e.checkpointStates_of_le w arrivalLe (Store.checkpointState_ok_iff.mp stateOk)
   exact Store.checkpointState_ok_iff.mpr kept
 
+/-- An up-to-date honest store holds the state of its justified checkpoint, or evidence holds. -/
+private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
+    -- The bound on the times that the assumptions read.
+    {last : ℕ}
+    -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `last`.
+    (dutyCtx : DutyCtx (e := e) Δ last)
+    -- Honest duties due by `last` give votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
+    -- Honest stores start at the anchor, whose block is at the state's slot, the first of an epoch.
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    -- Up to `last`, up-to-date honest justified checkpoints after the anchor's have an honest vote.
+    (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
+    -- Up to `last`, honest stores hold only blocks with nonzero state roots.
+    (roots : HeldBlockStateRootsNonzero (e := e) last)
+    -- Up to `last`, honest stores do not hold the parent of the anchor block.
+    (absent : AnchorParentAbsent (e := e) last)
+    -- Up to `last`, honest stores have current epochs within the horizon.
+    {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The preset meets the conditions of the direct-safety proof.
+    (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run reaches the anchor state from `g`.
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- Up to `last`, each held honest state is before the next configured fork.
+    (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Each run to a held state meets the stake floor of direct safety at the horizon.
+    (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Eligible held terminal states have more than three halves of an increment in stake.
+    (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
+    -- Up to `last`, each up-to-date honest store holds the state of its justified checkpoint.
+    (∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
+      UpToDate config checks sources (e.world k).time ((e.world k).view w)
+        ((e.world k).state w) →
+      ∃ state, ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
+        .ok state) ∨
+    -- Or two honest stores hold different blocks at one root, by `last`.
+    HonestCollision (e := e) last ∨
+    -- Or an honest store has two runs from the anchor that give direct-safety evidence.
+    HistoricalDirectSafetyEvidence (e := e) pre last := by
+  have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
+  exact (e.justifiedState_or_evidence_of_prior sync slots fits prompt votes anchorCtx signed roots
+    absent bounded parameters genesis pre heldEarly enough terminal).imp_left
+    fun h w hw k hk up => h w hw k hk (fun t lt => fun a ha b hb i j le =>
+      admitted a ha b hb i j (le.trans (Nat.le_of_lt (lt.trans_le hk)))) up
+
 /-- An honest store that holds its justified state computes its viable nodes. -/
-private theorem Execution.filteredTree_of_justifiedState {anchor : Store preset fork}
+theorem Execution.filteredTree_of_justifiedState {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Each honest store starts from the anchor.

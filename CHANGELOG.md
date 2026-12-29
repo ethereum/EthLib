@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Gloas under synchrony, an honest proposer's block reaches every up-to-date honest store one delay later, without assuming `BlocksAdmitted` ([#7635](https://github.com/ethereum/EthLib/pull/7635)).
+  The receiver's finalized checkpoint is assumed to be the proposer's or on the parent's chain, and the block's root not the anchor's parent root.
+  The receiver then holds the block at every later event.
+  The other cases are another block at its root, a collision, or direct-safety evidence.
+  `Execution.honestHeadsExist_and_blocksAdmitted_or_evidence` (new, `Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) proves `HonestHeadsExist` and `BlocksAdmitted` together, or evidence holds.
+  `Execution.proposal_held_of_synchronous` (new, same file) concludes the delivery of the proposal.
+  `Execution.justifiedState_or_evidence_of_prior` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean`) needs block admission only before the time of the store; `Execution.filteredTree_of_justifiedState` is now public.
+  `Execution.exists_addBlockRun_of_blocks` (new, `Consensus/Proofs/ForkChoice/Network.lean`) returns the handler run that added a held block; `stateTransition_eq_of_message_eq` and `HonestCollision.mono` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) share two facts that were proved twice.
+
 - In Lean, over a run whose steps start at Electra or Fulu, the execution supply, the consensus balances and pending deposits, and the fees burned in the run rise by at most the deposits and the reward bounds ([#7636](https://github.com/ethereum/EthLib/pull/7636)).
   `combined_supply_le` (new, `Engine/Proofs/Supply.lean`) joins `processBlock_supply_add_withdrawals_le`, `processEpoch_supply_le` and `stateTransition_supply_le`.
   Deposits count on both layers.
