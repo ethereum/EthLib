@@ -7474,6 +7474,10 @@ Each of its votes in a sent message stays in its view, so no two of them can be 
 `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) restates `Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed` for such a store, without that assumption.
 
 `Execution.isSlashableAttestationData_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves that no two votes of one honest validator in sent messages can be slashed together, when slots last a positive time.
+
+`Store.getHead_change_of_onAttesterSlashing` (`Consensus/Proofs/ForkChoice/SlashingPivot.lean`) proves that when an accepted attester slashing changes the LMD-GHOST head, the two walks split at a pivot parent.
+Both walks then split at a pivot parent whose positive winning-margin swing is accounted for by lost supporter stake of the slashed equivocators and proposer-boost changes.
+Before Gloas or when the boost decision is unchanged, lost stake alone accounts for the swing and the old winner loses strictly more stake than the new one.
 The check before signing that gives it is the last condition of `MaySign` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`), a rule on the votes in the validator's view.
 `Votes` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) requires an honest validator to send its assigned vote at each attestation deadline at or after both the start of the execution and the time `stable` that it takes.
 The store of the validator fixes the data of that vote.
