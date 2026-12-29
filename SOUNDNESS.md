@@ -2395,7 +2395,7 @@ There the limit is at the epoch of the block, and the commitments are those of i
 
 From Gloas, a node that supports [partial messages](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8136.md#backwards-compatibility) can assemble one column from several messages.
 `assembleGloasDataColumnSidecar` (`Consensus/Gossip/ColumnAssembly.lean`) uses only messages for the requested root, slot and column.
-Take a known block, and messages that pass the count checks of partial gossip.
+Take a known block, and messages for the requested key that pass the count checks of partial gossip.
 `assembleGloasDataColumnSidecar_isSome_iff` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) shows that a column then assembles exactly when the bid is nonempty and the matching messages set a bit at every bid position.
 `partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar` (`Consensus/Proofs/Gossip/Sidecar.lean`) gives those counts for every accepted message.
 `assembleGloasDataColumnSidecar_provenance` gives one cell and one proof per bid commitment, both from the same offset of one matching message.
@@ -2408,7 +2408,7 @@ No theorem here derives the batch check of all proofs from the checks of the par
 `importGloasColumnParts` (`Consensus/Gossip/ColumnAssembly.lean`) takes the subnet of the topic and imports the column only on acceptance.
 `importGloasColumnParts_of_mem_published` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) shows that every publication is the assembled column, accepted by the full check with the original seen keys and time, on that subnet.
 `importGloasColumnParts_of_checked` shows that only acceptance records the key, and then the node publishes exactly when it subscribes to the subnet.
-When no column assembles, the keys stay unchanged and there is nothing to publish.
+When no column assembles, `importGloasColumnParts_of_assemble_eq_none` shows that the keys stay unchanged and there is nothing to publish.
 The router chooses which peers receive full messages.
 
 A node can build column sidecars itself: by rebuilding the data from at least half of the columns, or from the blobs that its execution layer returns for a block.

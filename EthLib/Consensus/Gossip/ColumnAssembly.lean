@@ -11,6 +11,8 @@ A node that can build the full column should forward it to peers without partial
 
 Here the node runs the full gossip checks on the column before it forwards it.
 
+The specifications do not require this check.
+
 [EIP-8136]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8136.md#specification
 -/
 
@@ -23,7 +25,7 @@ open DataAvailability (ColumnIndex)
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A partial sidecar with its group and the column of the topic it arrived on. -/
+/-- A partial sidecar with its group and the column that its subnet topic gives. -/
 structure PartialColumnMessage (preset : Preset) (fork : Fork) where
   group : PartialDataColumnGroupID fork
   index : ColumnIndex

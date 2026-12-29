@@ -8298,7 +8298,8 @@ Not yet released.
   `assembleGloasDataColumnSidecar` (new, `Consensus/Gossip/ColumnAssembly.lean`) takes the first cell and proof for each bid position from messages with the requested root, slot and column.
   It returns no sidecar for an unknown block, an empty bid or a missing position.
   `importGloasColumnParts` (new, same file) checks the full sidecar before it records the key or publishes on a subscribed subnet.
-  `assembleGloasDataColumnSidecar_isSome_iff` and `assembleGloasDataColumnSidecar_provenance` (new, `Consensus/Proofs/Gossip/ColumnAssembly.lean`) give the coverage condition and the source of each pair.
+  `assembleGloasDataColumnSidecar_isSome_iff` and `assembleGloasDataColumnSidecar_provenance` (new, `Consensus/Proofs/Gossip/ColumnAssembly.lean`) give the coverage condition and the source of each pair, and `mem_partialColumnEntries_iff` (new, same file) the source of each received pair.
+  `importGloasColumnParts_of_assemble_eq_none` (new, same file) shows that with no full column the keys stay unchanged and nothing is published.
   `importGloasColumnParts_of_checked` (new, same file) gives the publications and seen keys for each verdict, and `importGloasColumnParts_of_mem_published` (new, same file) shows that every publication passed the full check on its subnet.
   `partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar` (new, `Consensus/Proofs/Gossip/Sidecar.lean`) shows that an accepted partial sidecar passes its count checks.
 - From eth/71 on, and on snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Glamsterdam headers ([#7595](https://github.com/ethereum/EthLib/pull/7595)).

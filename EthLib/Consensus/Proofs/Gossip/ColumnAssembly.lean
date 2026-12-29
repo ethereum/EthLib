@@ -48,7 +48,8 @@ theorem mem_partialColumnEntries_iff {cell : Cell} {proof : KZGProof} :
 
 /-- With passing counts, a pair is found exactly when a matching message sets its bit. -/
 private theorem lookup_partialColumnEntries_isSome_iff
-    (counts : ∀ message ∈ messages, partialCountsOutcome message.sidecar = .accept) :
+    (counts : ∀ message ∈ messages, message.Matches gloas group index →
+      partialCountsOutcome message.sidecar = .accept) :
     ((partialColumnEntries gloas group index messages).lookup i).isSome ↔
       ∃ message ∈ messages, message.Matches gloas group index ∧
         message.sidecar.cellsPresentBitmap.bits[i]? = some true := by
@@ -63,7 +64,7 @@ private theorem lookup_partialColumnEntries_isSome_iff
     obtain ⟨k, pos⟩ := Array.mem_iff_getElem?.mp
       (PartialDataColumnSidecar.mem_blobIndices_iff.mpr bit)
     -- The counts give both lengths, so neither zip loses this bit.
-    have passed := partialCountsOutcome_eq_accept.mp (counts message member)
+    have passed := partialCountsOutcome_eq_accept.mp (counts message member same)
     have lt := (Array.getElem?_eq_some_iff.mp pos).choose
     rw [PartialDataColumnSidecar.blobIndices_size] at lt
     have hc : k < message.sidecar.partialColumn.data.size := passed.2.1.symm ▸ lt
@@ -76,8 +77,9 @@ private theorem lookup_partialColumnEntries_isSome_iff
 theorem assembleGloasDataColumnSidecar_isSome_iff
     -- The store holds the block of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
-    -- Every message passes the count checks of partial gossip.
-    (counts : ∀ message ∈ messages, partialCountsOutcome message.sidecar = .accept) :
+    -- Every matching message passes the count checks of partial gossip.
+    (counts : ∀ message ∈ messages, message.Matches gloas group index →
+      partialCountsOutcome message.sidecar = .accept) :
     -- The messages give a full sidecar.
     (assembleGloasDataColumnSidecar store gloas group index messages).isSome ↔
       -- The bid is nonempty.
