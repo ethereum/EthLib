@@ -11,6 +11,8 @@ import EthLib.Serialization.Proofs.Rlp.Codec
 /-!
 # Agreement and coverage of flat parts at one pivot
 
+Each checked part agrees with its pivot, and replies that cover a state rebuild its root.
+
 The range checks use the plain tries of [Yellow Paper §4.1][yp] with the hashes as keys.
 
 See [snap, GetAccountRange to StorageRanges][snap].
@@ -372,7 +374,7 @@ private theorem slot_at {slots words : Slots} {digest start key : Hash32}
       rfl
   · exact .inr ⟨data, made, collision⟩
 
-/-- A checked slot belongs to a present account and agrees with its storage, or a hash collides. -/
+/-- A supplied or covered slot has an account and agrees with the pivot, or a hash collides. -/
 theorem account_and_storage_of_receive {r : SnapRanges} {flat part : FlatState}
     {pivot : Hash32} {a s : RangeAnswer}
     -- The reference state has the trusted root.
@@ -473,7 +475,7 @@ theorem storage_of_receive {r : SnapRanges} {flat part : FlatState} {pivot : Has
 
 /-! ## Download at a fixed pivot
 
-See [EIP-8189, Synchronization Algorithm][sync], steps 3 and 7 with no pivot change.
+See [EIP-8189, Synchronization Algorithm][sync], steps 3 without bytecodes and 7, at one pivot.
 
 [sync]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
 -/
@@ -510,14 +512,14 @@ def DownloadCollision (replies : List (Received pivot)) (flat : FlatState) : Pro
   ∃ r ∈ replies, ∃ hash, r.ranges.AccountCollision flat pivot hash ∨
     ∃ slotHash, r.ranges.SlotCollision flat hash slotHash
 
-/-- The slot map committed by the account trie omits zeros and storage without an account. -/
+/-- The slots that the root commits: the nonzero words of a present account, none otherwise. -/
 def _root_.EthLib.Execution.Network.FlatState.committedSlots (flat : FlatState) (hash : Hash32) :
     Std.ExtTreeMap Hash32 U256 :=
   if hash ∈ flat.accounts then (flat.storage.getD hash ∅).filter fun _ v => v != 0 else ∅
 
 variable {flat : FlatState} {replies : List (Received pivot)}
 
-/-- If all writes agree, one covering reply suffices for a lookup from an empty map. -/
+/-- If all writes agree, one covering reply suffices for a lookup that starts with no entry. -/
 private theorem lookup_foldl {α : Type} (read : FlatState → Option α) (value : Option α)
     (covered : Received pivot → Prop) {initial : FlatState}
     -- The initial map has no entry here.
@@ -564,7 +566,7 @@ theorem stateRoot_of_complete
     -- The node writes the parts in the order received.
     let held := (replies.map Received.part).foldl FlatState.writePart
       { accounts := ∅, storage := ∅, code }
-    -- All account lookups agree.
+    -- The account map equals that of the reference state.
     (held.accounts = flat.accounts ∧
       -- Each account has exactly its nonzero slots and absent accounts have none.
       (∀ hash, held.storage.getD hash ∅ = flat.committedSlots hash) ∧

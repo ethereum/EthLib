@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a snap node can reconstruct one trusted pivot from checked ranges without the original addresses or slot keys ([#7578](https://github.com/ethereum/EthLib/pull/7578)).
-  `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatRange.lean`) starts with empty account and storage maps and a reference flat state with that root.
+- In Lean, a snap node can rebuild the accounts, nonzero slots and root of one trusted pivot from checked ranges, without the original addresses or slot keys ([#7578](https://github.com/ethereum/EthLib/pull/7578)).
+  `SnapRanges.stateRoot_of_complete` (new, `Execution/Proofs/Network/SnapFlatRange.lean`) takes a reference flat state with that root and a node that starts with empty account and storage maps.
   The replies must cover each account and each nonzero slot of the reference state (`SnapRanges.Complete`, new, same file).
   An account with empty storage needs no storage request.
-  Each supplied or covered slot belongs to a present account (`SnapRanges.account_and_storage_of_receive`, new, same file).
+  Each supplied or covered slot belongs to an account of the reference state, barring a collision (`SnapRanges.account_and_storage_of_receive`, new, same file).
   Overlapping or repeated replies give the same accounts, nonzero slots and root in any order.
   The only exception to these guarantees is a Keccak-256 collision that a range search returns.
   `FlatState.stateRoot_congr` and `FlatState.storageRoot_congr` (new, `Execution/Proofs/Network/SnapFlatState.lean`) show that the same accounts and the same words give the same roots.
