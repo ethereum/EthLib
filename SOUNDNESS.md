@@ -10878,6 +10878,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
   `Run.pendingPartialWithdrawals_size_le` (`Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) bounds the queue of partial withdrawals by `PENDING_PARTIAL_WITHDRAWALS_LIMIT` along a run whose first state meets that bound, as every state before Gloas does, so along every run from genesis.
+- `pendingPartialWithdrawal_paid_by_deadline` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) bounds how long a queued partial withdrawal waits from Electra to before Gloas.
+  Once due, an entry with `i` ahead is paid or dropped within `n` blocks when `i` is below `n` times the per-block sweep cap.
   That limit is a 64-bit value, so the bound gives the condition that the queue has fewer than 2^64 entries.
   The statements above take that condition as a hypothesis.
   The other conditions require at most 2^40 entries in each registry and room for one payload at the next withdrawal index.

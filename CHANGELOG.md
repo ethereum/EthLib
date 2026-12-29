@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib proves a block deadline for queued pending partial withdrawals from Electra to before Gloas ([#7613](https://github.com/ethereum/EthLib/pull/7613)).
+  `pendingPartialWithdrawal_paid_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) bounds waiting time along any run from genesis.
+  Once due, an entry with `i` ahead is paid or dropped within `n` blocks when `i` is below `n` times the sweep cap.
 - In Lean, EthLib proves that one light client update per learned sync committee period replays every update that a run accepts ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
   `exists_lightClient_replay_one_update_per_period` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) keeps one update of the run per period it learns.
   The replay store of each signature period accepts every update that a store of the run accepts.
