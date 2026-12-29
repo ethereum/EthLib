@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, one RPC log filter selects exactly the logs of a nonempty list of filters when a selected log stays selected after its topics past any cut become those of another selected log ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
+- In Lean, some RPC log filter selects exactly the logs that some filter of a nonempty list selects, exactly when a selected log stays selected after its topics past any cut become those of another selected log ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
   `Filter.exists_selects_eq_any_iff` (new, `Execution/Proofs/Rpc/Filter.lean`) states it; selection does not read the blocks, so they play no part.
 - In Lean, a nonempty union of RPC log filters fits a single filter exactly when it is closed under topic-suffix splicing ([#7586](https://github.com/ethereum/EthLib/pull/7586)).
   `exists_filter_selects_eq_any_iff` (new, `Execution/Proofs/Rpc/Filter.lean`) characterizes when one `Filter` with a chosen block scope selects the exact same logs as `fs.any (fun g => g.selects l)`.

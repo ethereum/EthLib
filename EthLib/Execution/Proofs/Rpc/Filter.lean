@@ -25,8 +25,8 @@ Suppose that its Bloom filter excludes the addresses or a topic position of a fi
 
 Then the block has no log that the filter selects.
 
-One filter selects exactly the logs of a nonempty list of filters when the list is closed under
-splicing the topics of two selected logs.
+Some filter selects exactly the logs that a nonempty list of filters selects, exactly when those
+logs are closed under splicing their topics.
 -/
 
 public section
@@ -885,16 +885,16 @@ private theorem someTakesTopics_map_topics_iff (fs : List Filter) (ts : List Has
   · rintro ⟨a, f, hf, _, h⟩
     exact ⟨_, List.mem_map_of_mem hf, h⟩
 
-/-- One filter selects exactly the logs of a nonempty list of filters when splicing stays in. -/
+/-- Some filter selects exactly the logs of a nonempty list of filters iff splices stay selected. -/
 theorem Filter.exists_selects_eq_any_iff
     -- A nonempty list of filters.
     (fs : List Filter) (ne : fs ≠ []) :
-    -- A selected log stays selected after its topics past any cut become another selected log's.
+    -- A selected log stays selected when its topics past any cut give way to another one's suffix.
     --
     -- At the cut zero, every selected address goes with every selected topic list.
     (∀ x y : Log, fs.any (·.selects x) = true → fs.any (·.selects y) = true → ∀ i : Nat,
         fs.any (·.selects { x with topics := x.topics.take i ++ y.topics.drop i }) = true) ↔
-    -- One filter selects the same logs; selection does not read the blocks.
+    -- Some filter selects the same logs.
     ∃ f : Filter, f.selects = fun l => fs.any (·.selects l) := by
   constructor
   · intro h
