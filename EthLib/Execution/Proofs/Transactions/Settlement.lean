@@ -444,13 +444,16 @@ theorem transactionBlockGas_execution_add_state {fork : Fork} (hFork : fork ≥ 
 
 It takes the gas used before the refund, the refund granted, the call data floor and the state gas.
 
-EthLib derives it from [EIP-8037, integration with EIP-7778][gas] and the receipt semantics there.
+The counts follow [Integration with EIP-7778][counts] in EIP-8037.
 
-[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778 -/
+The gas that the sender pays follows [Transaction gas used][paid] there.
+
+[counts]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
+[paid]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-gas-used -/
 def blockGasExcess (used refund floor state : Nat) : Nat :=
   max used (floor + state) - max (used - refund) floor
 
-/-- From Glamsterdam the two counts together equal the sender's gas plus the excess. -/
+/-- From Glamsterdam, the two counts together equal the sender's gas plus the excess. -/
 theorem transactionBlockGas_eq_gasUsed_add_excess {fork : Fork}
     -- The block counts execution gas before refunds and state gas separately.
     (hFork : .glamsterdam ≤ fork)

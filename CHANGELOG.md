@@ -13,7 +13,7 @@ Not yet released.
   `ChainView.Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam` (new, `Execution/Proofs/Rpc/Receipt.lean`) proves it for a canonical block after the lowest in a valid view, given its receipt objects.
   The header gas plus the smaller of the execution and state gas totals equals the receipt sum plus the excess of each transaction: its two counts together less the gas its sender pays.
   The receipt objects do not show those counts or excesses.
-  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives the excesses in order from the run, including failed messages; it is the exact gap in `applyTransactions_cumulativeGasUsed_le_add`.
+  `applyTransactions_gas_eq_cumulativeGasUsed_add_excesses` (new, `Execution/Proofs/Blocks/BodyGas.lean`) derives the excesses in order from the run, including failed messages; from Glamsterdam, it is the exact gap, for the last receipt, in the bound of `applyTransactions_cumulativeGasUsed_le_add`.
   `transactionBlockGas_eq_gasUsed_add_excess` (new, `Execution/Proofs/Transactions/Settlement.lean`) gives the excess of one transaction in closed form.
   `applyTransactions_append` (new, `Execution/Proofs/Blocks/Unfold.lean`) runs one more transaction after the others; it replaces a private copy in `Engine/Proofs/BuildPayload.lean`.
   No RPC field or existing statement changes.

@@ -708,7 +708,7 @@ theorem Valid.sum_gasUsed_eq_header_of_lt_glamsterdam {v : ChainView} {checkSeal
   exact (applyTransactions_last_cumulativeGasUsed body.txsOk).trans
     (applyTransactions_gasUsed_of_lt hFork body.txsOk).symm
 
-/-- From Glamsterdam, the header gas plus the smaller count is the receipt gas plus the excesses.
+/-- From Glamsterdam, the header gas plus the smaller gas total is the receipt gas plus the excesses.
 
 The receipt objects do not show the counts or the excesses. -/
 theorem Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam {v : ChainView} {checkSeal : Bool}
@@ -735,7 +735,7 @@ theorem Valid.header_gasUsed_add_min_eq_sum_of_glamsterdam {v : ChainView} {chec
         run.txs.gas.gasUsed = r.block.header.gasUsed ∧
         -- Each transaction contributes the excess of its two counts over the sender's gas.
         ∃ excesses, GasExcesses env run.started r.block.transactions excesses ∧
-          -- The smaller count restores the sum of both counts on the header side.
+          -- Adding the smaller total to the header gas gives the sum of both totals.
           r.block.header.gasUsed + min run.txs.gas.execution run.txs.gas.state =
             (infos.map (·.gasUsed)).sum + excesses.sum := by
   obtain ⟨hst, result, hbody, hreceipts, -⟩ := hv.follows i hi
