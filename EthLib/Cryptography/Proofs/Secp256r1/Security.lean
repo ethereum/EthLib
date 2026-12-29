@@ -1,11 +1,8 @@
 module
 
-import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.CurveBound
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.CurveScheme
 public import EthLib.Cryptography.Proofs.Secp256r1.Sign
-import VCVio.EvalDist.Monad.Measure
-import VCVio.EvalDist.ProbabilityBounds
 
 /-!
 # Proofs: the security of ECDSA over P-256
@@ -245,11 +242,12 @@ private theorem digestForger_win_iff (π : Equiv.Perm Bits256) (x : ZMod Fn.modu
   exact ⟨fun h => ⟨⟨h.1, h.2.2.2.1.2⟩, h.2.1⟩,
     fun h => ⟨h.1.1, h.2, h.2, ⟨h.2, h.1.2⟩, hconv _ h.2⟩⟩
 
+-- The linter of constructor names exceeds its recursion depth on the `2^256` terms below.
 set_option linter.constructorNameAsVariable false in
 /-- A uniform permutation maps a fixed input to a nonzero scalar with chance `(2^256 - 2) / 2^256`.
 
 The answer is uniform on `2^256` values, and only `0` and `n` reduce to `0`, since `2^256 < 2 n`. -/
-private theorem prEvent_perm_ne_zero (input : Bits256) :
+private theorem prEvent_perm_apply_reduce_ne_zero (input : Bits256) :
     Pr{let π ← $ᵗ (Equiv.Perm Bits256)}[((π input).val : ZMod Fn.modulus) ≠ 0] =
       (((2 ^ 256 - 2 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞)) := by
   classical
@@ -379,6 +377,6 @@ theorem forgeAdvantage_digestForger
   rw [hexp, prEvent_bind_bind_swap_of_countable_left,
     prEvent_bind_and_eq_mul_of_support ($ᵗ (ZMod Fn.modulus)) (fun _ => $ᵗ (Equiv.Perm Bits256))
       (fun x => x ≠ 0 ∧ x ≠ -1) (fun x π => digestForgerScalar π x ≠ 0)
-      (fun _ _ => prEvent_perm_ne_zero _), prEvent_key_ne_zero_and_neg_one]
+      (fun _ _ => prEvent_perm_apply_reduce_ne_zero _), prEvent_key_ne_zero_and_neg_one]
 
 end EthLib.Cryptography.Secp256r1.Security
