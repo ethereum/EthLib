@@ -12,7 +12,7 @@ Each accepted consolidation request moves that epoch by its balance over the chu
 
 The requests keep the epoch by the deadline if their balances fit a lower churn per epoch.
 
-From a queue with at most one churn left, they must fit an upper churn per epoch.
+From a queue with at most an upper churn left, they must fit that churn per epoch.
 
 The requests are linked to the states only through the consolidation queue.
 -/
