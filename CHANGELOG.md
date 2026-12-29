@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the SSZ answer of a light client bootstrap refuses exactly when the bootstrap does, for any preset whose sync committee is small enough.
+- In Lean, the SSZ answer of a light client bootstrap refuses exactly when the bootstrap does, for any preset whose sync committee is small enough ([#7620](https://github.com/ethereum/EthLib/pull/7620)).
   `maxSize_lightClientHeader_le` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) bounds a light client header by `BYTES_PER_LOGS_BLOOM + MAX_EXTRA_DATA_BYTES + 572` bytes at every fork of any preset.
   `lightClientBootstrap_maxSize_lt_of_small` (new, same file) keeps every encoding of a bootstrap below `2^32` bytes when `48 S + max(B + E + 816, 896) < 2^32`, with `S` the sync committee size, `B` the logs bloom size and `E` the extra data limit.
   `apiSszOr500_bootstrapFor_eq_error_iff_of_small` (new, same file) gives the equivalence under that premise, with a nonempty logs bloom and sync committee.
