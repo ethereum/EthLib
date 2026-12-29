@@ -1536,7 +1536,7 @@ They also save the same handshake secret, main secret and handshake traffic secr
 At that point the application traffic secrets may differ, because the server has already derived them from its whole flight.
 After a HelloRetryRequest neither side has negotiated yet, and no theorem covers the second ClientHello.
 Both theorems model each side reading the other's bytes unchanged; they say nothing about an active attacker.
-No theorem carries this agreement to a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
+No theorem carries this agreement to the secrets of a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
 
 `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
 Besides the hypotheses of `handshake_agree_of_start`, which include the client accepting the ServerHello, it assumes that the server sends exactly those six messages, so no HelloRetryRequest.
@@ -1547,7 +1547,8 @@ It does not prove the client's full step on Finished, nor the client's own fligh
 
 `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which follows.
 It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
-It also assumes that each message of the client's flight fits the 64 KiB input bound, and that the server's policy authenticates the client's chain as `clientPeer`.
+The client's step on that Finished signs its CertificateVerify and completes, so the hypothesis includes that signing succeeds.
+It also assumes that each message of the client's flight fits the handshake message bound, and that the server's policy authenticates the client's chain as `clientPeer`.
 It proves that the server accepts the client's Certificate, CertificateVerify and Finished in turn, with a transcript of every handshake message in order.
 The server's completion reports the peer ID of `clientPeer` and the client's chain.
 The theorem does not compare the secrets of the two completions.

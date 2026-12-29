@@ -1,12 +1,12 @@
 module
 
-public import EthLib.Networking.Proofs.Quic.Tls
 public import EthLib.Networking.Proofs.Quic.Tls.ServerFlight
+import EthLib.Networking.Proofs.Quic.Tls
 
 /-!
 # Proof: a server accepts the client's TLS flight
 
-A client that accepts a server flight emits Certificate, CertificateVerify and Finished.
+A client that accepts the server's flight answers with its final flight of three messages.
 
 A server with an authenticated client chain accepts those three messages in order.
 
@@ -30,72 +30,7 @@ open EthLib.Networking.Proofs.Quic.Tls.Agreement
 open EthLib.Networking.Proofs.Quic.Tls.ServerFlight
 open Wire
 
-private theorem readMessage_small_of_ok {level : Level} {input : FlightMessage} {message : Message}
-    (read : readMessage level input = .ok message) :
-    input.data.size ≤ maxMessageSize := by
-  by_contra large
-  by_cases rank : level.rank ≤ input.level.rank
-  · by_cases same : input.level = level
-    · simp [readMessage, checkInput, checkLevel, ensure, same, large, bind, Except.bind]
-        at read
-    · simp [readMessage, checkInput, checkLevel, ensure, rank, same, bind, Except.bind] at read
-  · simp [readMessage, checkInput, checkLevel, ensure, rank, bind, Except.bind] at read
-
-private theorem receiveCertificate_authenticated {config : Config} {expected : Option ByteArray}
-    {offered : List Extension} {state after : State} {certificate : CertificateMessage}
-    (accepted : receiveCertificate config expected offered state certificate = .ok after) :
-    ∃ peer, authenticate config expected (certificate.entries.map (·.data)) = .ok peer := by
-  simp only [receiveCertificate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  aesop
-
-/-- A successful client Finished step exposes the three emitted messages and states. -/
-private theorem clientFinished_fields
-    {config : Config} {expected : ByteArray} {state : State} {input : FlightMessage}
-    {step : Step} {value : ByteArray}
-    -- The client waits for the server's Finished.
-    (phase : state.phase = .serverFinished)
-    -- The input reads as a Finished with `value`.
-    (read : readMessage .handshake input = .ok (.finished value))
-    -- The client accepts the input with `step`.
-    (accepted : clientStep config expected state input = .ok step) :
-    -- The intermediate states and emitted messages are exposed.
-    ∃ received boundary certificateState certificateVerifyState finishedState
-      certificate certificateVerify finished,
-      -- The client appends the server's Finished.
-      appendReceived state input = .ok received ∧
-      -- The client derives the final boundary.
-      serverBoundary received = .ok boundary ∧
-      -- The client emits Certificate.
-      emit boundary .handshake (certificateMessage config) =
-        .ok (certificateState, certificate) ∧
-      -- The saved request and the remaining emissions are exposed.
-      ∃ request offered,
-        -- The boundary saves the CertificateRequest.
-        saved boundary.request = .ok request ∧
-        -- The request exposes the offered signature schemes.
-        offeredSignatureSchemes request.extensions = .ok offered ∧
-        -- The client emits CertificateVerify.
-        sendCertificateVerify config false offered certificateState =
-          .ok (certificateVerifyState, certificateVerify) ∧
-        -- The client emits Finished.
-        sendFinished false certificateVerifyState = .ok (finishedState, finished) ∧
-        -- The client completes with the three-message output.
-        complete config (some expected) finishedState
-            [certificate, certificateVerify, finished] = .ok step := by
-  simp only [clientStep, phase, read, bind, Except.bind] at accepted
-  simp only [clientFinished, bind_ok_iff] at accepted
-  obtain ⟨checkValue, hcheck, received, happended, boundary, hboundary, request, hrequest,
-    offered, hoffered, ⟨certificateState, certificate⟩, certificateSent,
-    ⟨certificateVerifyState, certificateVerify⟩, certificateVerifySent,
-    ⟨finishedState, finished⟩, finishedSent, done⟩ := accepted
-  refine ⟨received, boundary, certificateState, certificateVerifyState, finishedState,
-    certificate, certificateVerify, finished, happended, hboundary, certificateSent, ?_⟩
-  refine ⟨request, offered, hrequest, hoffered, ?_, ?_, ?_⟩
-  · exact certificateVerifySent
-  · exact finishedSent
-  · exact done
-
-/-- EncryptedExtensions acceptance keeps the negotiated parameters. -/
+/-- Accepting EncryptedExtensions enters the CertificateRequest phase and keeps the other fields. -/
 private theorem clientEncryptedExtensions_negotiated {state : State} {extensions : List Extension}
     {input : FlightMessage} {step : Step}
     (read : readMessage .handshake input = .ok (.encryptedExtensions extensions))
@@ -104,16 +39,11 @@ private theorem clientEncryptedExtensions_negotiated {state : State} {extensions
       step.state.request = state.request := by
   simp only [clientEncryptedExtensions, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
     at accepted
-  obtain ⟨hello, hhello, rest⟩ := accepted
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨received, hreceived, hstep⟩ := rest
-  rw [← hstep, appendReceived_eq_of_read read (by simp [Message.isRetry]) hreceived]
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, received, hreceived, rfl⟩ := accepted
+  rw [appendReceived_eq_of_read read rfl hreceived]
   exact ⟨rfl, rfl, rfl⟩
 
-/-- CertificateRequest acceptance keeps the negotiated parameters. -/
+/-- Accepting CertificateRequest enters the Certificate phase and saves the request. -/
 private theorem clientCertificateRequest_negotiated {config : Config} {state : State}
     {request : CertificateRequest} {input : FlightMessage} {step : Step}
     (read : readMessage .handshake input = .ok (.certificateRequest request))
@@ -122,35 +52,32 @@ private theorem clientCertificateRequest_negotiated {config : Config} {state : S
       step.state.request = some request := by
   simp only [clientCertificateRequest, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
     at accepted
-  obtain ⟨_, _, rest⟩ := accepted
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨_, _, rest⟩ := rest
-  obtain ⟨received, hreceived, hstep⟩ := rest
-  rw [← hstep, appendReceived_eq_of_read read (by simp [Message.isRetry]) hreceived]
+  obtain ⟨_, _, _, _, _, _, _, _, received, hreceived, rfl⟩ := accepted
+  rw [appendReceived_eq_of_read read rfl hreceived]
   exact ⟨rfl, rfl, rfl⟩
 
-/-- Certificate acceptance keeps the negotiated parameters. -/
+/-- Accepting the server's Certificate authenticates its chain and keeps the other fields. -/
 private theorem clientCertificate_negotiated {config : Config} {expected : ByteArray}
     {state : State} {certificate : CertificateMessage} {input : FlightMessage} {step : Step}
     (phase : state.phase = .serverCertificate)
     (read : readMessage .handshake input = .ok (.certificate certificate))
     (accepted : clientStep config expected state input = .ok step) :
     step.state.phase = .serverCertificateVerify ∧ step.state.negotiated = state.negotiated ∧
-      step.state.request = state.request := by
+      step.state.request = state.request ∧
+      ∃ peer, authenticate config (some expected) (certificate.entries.map (·.data)) =
+        .ok peer := by
   simp only [clientStep, phase, bind_ok_iff] at accepted
-  obtain ⟨message, hread, hrest⟩ := accepted
-  have messageEq : message = .certificate certificate := by
-    apply Except.ok.inj
-    exact hread.symm.trans read
-  subst message
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hrest
-  obtain ⟨_, _, saved, checked, received, appended, hstep⟩ := hrest
-  rw [← hstep, appendReceived_eq_of_read read (by simp [Message.isRetry]) appended,
-    receiveCertificate_eq checked]
-  exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨message, hread, accepted⟩ := accepted
+  cases Except.ok.inj (hread.symm.trans read)
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  obtain ⟨_, _, checked, hchecked, received, hreceived, rfl⟩ := accepted
+  have authenticated := hchecked
+  simp only [receiveCertificate, bind_ok_iff, pure, Except.pure] at authenticated
+  obtain ⟨_, _, _, _, _, _, peer, hpeer, _⟩ := authenticated
+  rw [appendReceived_eq_of_read read rfl hreceived, receiveCertificate_eq hchecked]
+  exact ⟨rfl, rfl, rfl, peer, hpeer⟩
 
-/-- CertificateVerify acceptance keeps the negotiated parameters. -/
+/-- Accepting the server's CertificateVerify enters the Finished phase and keeps the fields. -/
 private theorem clientCertificateVerify_negotiated {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
     (phase : state.phase = .serverCertificateVerify)
@@ -162,191 +89,56 @@ private theorem clientCertificateVerify_negotiated {config : Config} {expected :
   cases message with
   | certificateVerify algorithm signature =>
     simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hrest
-    obtain ⟨hello, hhello, rest⟩ := hrest
-    obtain ⟨_, _, rest⟩ := rest
-    obtain ⟨_, _, rest⟩ := rest
-    obtain ⟨received, hreceived, hstep⟩ := rest
-    rw [← hstep, appendReceived_eq_of_read hread (by simp [Message.isRetry]) hreceived]
+    obtain ⟨_, _, _, _, _, _, received, hreceived, rfl⟩ := hrest
+    rw [appendReceived_eq_of_read hread rfl hreceived]
     exact ⟨rfl, rfl, rfl⟩
   | _ => simp [throw] at hrest
 
-private theorem clientCertificate_authenticated {config : Config} {expected : ByteArray}
-    {state : State} {certificate : CertificateMessage} {input : FlightMessage} {step : Step}
-    (phase : state.phase = .serverCertificate)
-    (read : readMessage .handshake input = .ok (.certificate certificate))
-    (accepted : clientStep config expected state input = .ok step) :
-    ∃ peer, authenticate config (some expected) (certificate.entries.map (·.data)) = .ok peer := by
-  simp only [clientStep, phase, bind_ok_iff] at accepted
-  obtain ⟨message, hread, hrest⟩ := accepted
-  have messageEq : message = .certificate certificate := by
-    apply Except.ok.inj
-    exact hread.symm.trans read
-  subst message
-  simp only [bind_ok_iff] at hrest
-  obtain ⟨hello, hhello, received, hreceived, rest⟩ := hrest
-  obtain ⟨after, _, _⟩ := rest
-  exact receiveCertificate_authenticated hreceived
-
-private theorem clientFinished_state {config : Config} {expected : ByteArray}
-    {state : State} {value : ByteArray} {input : FlightMessage} {step : Step}
+/-- A client step on the server's Finished sends Certificate, CertificateVerify and Finished. -/
+private theorem clientFinished_flight {config : Config} {expected : ByteArray} {state : State}
+    {input : FlightMessage} {value : ByteArray} {step : Step}
     -- The client waits for the server's Finished.
     (phase : state.phase = .serverFinished)
     -- The input reads as a Finished with `value`.
     (read : readMessage .handshake input = .ok (.finished value))
     -- The client accepts the input with `step`.
-    (accepted : clientStep config expected state input = .ok step)
-    -- Every emitted client message fits the input bound.
-    (outputSmall : ∀ message ∈ step.output, message.data.size ≤ maxMessageSize) :
-    -- The client states, messages and negotiated value are exposed.
-    ∃ received boundary certificateState certificateVerifyState finishedState
-      certificate certificateVerify finished request offered negotiated,
-      -- The client appends the server's Finished.
-      appendReceived state input = .ok received ∧
-      -- The client derives the final boundary.
-      serverBoundary received = .ok boundary ∧
-      -- The client emits Certificate.
-      emit boundary .handshake (certificateMessage config) = .ok (certificateState, certificate) ∧
-      -- The boundary saves the CertificateRequest.
-      saved boundary.request = .ok request ∧
-      -- The request exposes the offered signature schemes.
+    (accepted : clientStep config expected state input = .ok step) :
+    -- The client holds `negotiated` and the CertificateRequest `request`.
+    ∃ negotiated secrets request offered certificateState certificateVerifyState finishedState
+      certificate certificateVerify finished,
+      state.negotiated = some negotiated ∧ state.request = some request ∧
+      -- The key schedule through the server's Finished gives `secrets`.
+      keySchedule (bytesOfVector negotiated.sharedSecret) negotiated.helloTranscript
+        (state.transcript.bytes ++ input.data) = .ok secrets ∧
+      -- The request offers the signature schemes `offered`.
       offeredSignatureSchemes request.extensions = .ok offered ∧
+      -- The client emits Certificate after it saves that transcript and those secrets.
+      emit { state with
+          transcript :=
+            { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried }
+          negotiated := some { negotiated with
+            serverTranscript := state.transcript.bytes ++ input.data, secrets := secrets } }
+        .handshake (certificateMessage config) = .ok (certificateState, certificate) ∧
       -- The client emits CertificateVerify.
       sendCertificateVerify config false offered certificateState =
         .ok (certificateVerifyState, certificateVerify) ∧
       -- The client emits Finished.
       sendFinished false certificateVerifyState = .ok (finishedState, finished) ∧
-      -- The client completes with the three-message output.
-      complete config (some expected) finishedState
-        [certificate, certificateVerify, finished] = .ok step ∧
-      -- The output has exactly those three messages.
-      step.output = [certificate, certificateVerify, finished] ∧
-      -- Certificate fits the input bound.
-      certificate.data.size ≤ maxMessageSize ∧
-      -- CertificateVerify fits the input bound.
-      certificateVerify.data.size ≤ maxMessageSize ∧
-      -- Finished fits the input bound.
-      finished.data.size ≤ maxMessageSize ∧
-      -- The state after Finished saves `negotiated`.
-      finishedState.negotiated = some negotiated ∧
-      -- The state after CertificateVerify saves `negotiated`.
-      certificateVerifyState.negotiated = some negotiated := by
-  obtain ⟨received, boundary, certificateState, certificateVerifyState, finishedState,
-    certificate, certificateVerify, finished, clientAppend, clientBoundaryAccepted,
-    clientCertificateEmission, clientVerifyAndFinished⟩ := clientFinished_fields phase read accepted
-  obtain ⟨request, offered, clientRequestSaved, clientOfferedRead,
-    clientCertificateVerifyEmission, clientFinishedEmission, clientComplete⟩ :=
-    clientVerifyAndFinished
-  have clientComplete' := clientComplete
-  simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientComplete'
-  obtain ⟨negotiated, clientSaved, _, _, _, _, clientOutputEq⟩ := clientComplete'
-  have clientOutput : step.output = [certificate, certificateVerify, finished] := by
-    have output := congrArg (fun value : Step => value.output) clientOutputEq
-    simpa using output.symm
-  have certificateSmall : certificate.data.size ≤ maxMessageSize := by
-    exact outputSmall certificate (by simp [clientOutput])
-  have certificateVerifySmall : certificateVerify.data.size ≤ maxMessageSize := by
-    exact outputSmall certificateVerify (by simp [clientOutput])
-  have finishedSmall : finished.data.size ≤ maxMessageSize := by
-    exact outputSmall finished (by simp [clientOutput])
-  have finishedNegotiated := sendFinished_negotiated clientFinishedEmission
-  have finishedStateNegotiated : finishedState.negotiated = some negotiated :=
-    (saved_eq_ok_iff _ _).mp clientSaved
-  have certificateVerifyNegotiated :
-      certificateVerifyState.negotiated = some negotiated := by
-    rw [finishedNegotiated] at finishedStateNegotiated
-    exact finishedStateNegotiated
-  exact ⟨received, boundary, certificateState, certificateVerifyState, finishedState,
-    certificate, certificateVerify, finished, request, offered, negotiated,
-    clientAppend, clientBoundaryAccepted, clientCertificateEmission, clientRequestSaved,
-    clientOfferedRead, clientCertificateVerifyEmission, clientFinishedEmission, clientComplete,
-    clientOutput, certificateSmall, certificateVerifySmall, finishedSmall,
-    (saved_eq_ok_iff _ _).mp clientSaved, certificateVerifyNegotiated⟩
-
-private theorem serverFlight_final_state {config : Config} {state : State} {hello : ClientHello}
-    {suite group : CodePoint} {share : KeyShareEntry} {step : Step}
-    -- The server flight accepts the client share.
-    (accepted : serverFlight config state hello suite group share = .ok step) :
-    -- The server's negotiated states and key schedules are exposed.
-    ∃ (flightNegotiated : Negotiated) (flightShared : Vector UInt8 32)
-      (flightInitial : KeySchedule) (serverFinalNegotiated : Negotiated)
-      (finalSecrets : KeySchedule),
-      -- The final server state saves the final negotiated values.
-      step.state.negotiated = some serverFinalNegotiated ∧
-      -- The same state saves the initial flight negotiation.
-      step.state.negotiated = some flightNegotiated ∧
-      -- The final schedule uses the final server transcript.
-      keySchedule (bytesOfVector serverFinalNegotiated.sharedSecret)
-        serverFinalNegotiated.helloTranscript serverFinalNegotiated.serverTranscript =
-          .ok finalSecrets ∧
-      -- The final and initial schedules agree on the client handshake secret.
-      serverFinalNegotiated.secrets.clientHandshake = flightInitial.clientHandshake ∧
-      -- The negotiated shared secret is `flightShared`.
-      flightNegotiated.sharedSecret = flightShared ∧
-      -- The initial schedule's client handshake secret is saved in the negotiation.
-      flightInitial.clientHandshake = flightNegotiated.secrets.clientHandshake ∧
-      -- The initial schedule uses `flightShared` and the hello transcript.
-      keySchedule (bytesOfVector flightShared) flightNegotiated.helloTranscript ByteArray.empty =
-        .ok flightInitial := by
-  obtain ⟨serverSecret, serverShared, ownShare, serverHelloExtensions, eeExtensions,
-    requestExtensions, offered, serverHelloState, eeState, requestState, certificateState,
-    certificateVerifyState, finishedState, boundaryState, serverHelloMessage, eeMessage,
-    requestMessage, serverCertificateMessage, serverCertificateVerifyMessage,
-    serverFinishedMessage, negotiatedState, hserverSecret, hserverShared, hownShare,
-    hserverHelloExtensions, hserverHelloEmission, hnegotiatedState, heeExtensions,
-    heeEmission, hrequestExtensions, hrequestEmission, hcertificateEmission,
-    hoffered, hcertificateVerifyEmission, hfinishedEmission, hboundary, outputEq,
-    stateEq⟩ := Agreement.serverFlight_emissions accepted
-  obtain ⟨serverInput, flightNegotiated, hserverInput, hflightNegotiatedState,
-    hflightSuite, hflightGroup, hflightTranscript, flightShared, flightSecret,
-    flightInitial, hflightEphemeral, hflightComputed, hflightSharedEq, hflightSchedule,
-    hflightHandshake, hflightMain, hflightClientHandshake, hflightServerHandshake⟩ :=
-    Agreement.serverFlight_handshake_fields accepted
-  have hboundary' := hboundary
-  simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hboundary'
-  obtain ⟨boundaryNegotiated, hboundarySaved, finalSecrets, hfinalSchedule, hboundaryEq⟩ :=
-    hboundary'
-  let serverFinalNegotiated : Negotiated :=
-    { suite := boundaryNegotiated.suite, group := boundaryNegotiated.group,
-      sharedSecret := boundaryNegotiated.sharedSecret,
-      helloTranscript := boundaryNegotiated.helloTranscript,
-      serverTranscript := finishedState.transcript.bytes, secrets := finalSecrets }
-  have hboundaryStateNegotiated : boundaryState.negotiated = some serverFinalNegotiated := by
-    have h := congrArg (fun value : State => value.negotiated) hboundaryEq
-    simpa [serverFinalNegotiated] using h.symm
-  have hserverFinalNegotiated : step.state.negotiated = some serverFinalNegotiated := by
-    rw [stateEq, hboundaryStateNegotiated]
-  have hserverFinalEq : serverFinalNegotiated = flightNegotiated := by
-    apply Option.some.inj
-    exact hserverFinalNegotiated.symm.trans hflightNegotiatedState
-  have serverSharedEq : boundaryNegotiated.sharedSecret = flightNegotiated.sharedSecret := by
-    have h := congrArg (fun value : Negotiated => value.sharedSecret) hserverFinalEq
-    simpa [serverFinalNegotiated] using h
-  have serverHelloEq : boundaryNegotiated.helloTranscript = flightNegotiated.helloTranscript := by
-    have h := congrArg (fun value : Negotiated => value.helloTranscript) hserverFinalEq
-    simpa [serverFinalNegotiated] using h
-  have hfinalScheduleRaw :
-      keySchedule (bytesOfVector boundaryNegotiated.sharedSecret)
-        boundaryNegotiated.helloTranscript finishedState.transcript.bytes = .ok finalSecrets :=
-    mapError_ok_iff.mp hfinalSchedule
-  have hfinalScheduleAligned :
-      keySchedule (bytesOfVector flightShared) flightNegotiated.helloTranscript
-        finishedState.transcript.bytes = .ok finalSecrets := by
-    simpa [serverSharedEq, serverHelloEq, hflightSharedEq] using hfinalScheduleRaw
-  have serverFinalFields := keySchedule_handshake_fields_eq hflightSchedule hfinalScheduleAligned
-  have serverHandshakeFinal :
-      serverFinalNegotiated.secrets.clientHandshake = flightInitial.clientHandshake := by
-    calc
-      serverFinalNegotiated.secrets.clientHandshake = finalSecrets.clientHandshake := by
-        rfl
-      _ = flightInitial.clientHandshake := serverFinalFields.2.2.1.symm
-  have serverFinalSchedule :
-      keySchedule (bytesOfVector serverFinalNegotiated.sharedSecret)
-        serverFinalNegotiated.helloTranscript serverFinalNegotiated.serverTranscript =
-          .ok finalSecrets := by
-    simpa [serverFinalNegotiated] using hfinalScheduleRaw
-  exact ⟨flightNegotiated, flightShared, flightInitial, serverFinalNegotiated, finalSecrets,
-    hserverFinalNegotiated, hflightNegotiatedState, serverFinalSchedule, serverHandshakeFinal,
-    hflightSharedEq, hflightClientHandshake, hflightSchedule⟩
+      -- The client's output is those three messages.
+      step.output = [certificate, certificateVerify, finished] := by
+  have final : clientFinished config expected state value input = .ok step := by
+    simpa only [clientStep, phase, read, bind, Except.bind] using accepted
+  simp only [clientFinished, bind_ok_iff] at final
+  obtain ⟨_, _, received, appended, boundary, bounded, request, hrequest, offered, hoffered,
+    ⟨certificateState, certificate⟩, certified, ⟨certificateVerifyState, certificateVerify⟩,
+    verified, ⟨finishedState, finished⟩, sent, done⟩ := final
+  rw [appendReceived_eq_of_read read rfl appended] at bounded
+  obtain ⟨negotiated, secrets, hsaved, hsecrets, rfl⟩ := serverBoundary_eq bounded
+  simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at done
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := done
+  exact ⟨negotiated, secrets, request, offered, certificateState, certificateVerifyState,
+    finishedState, certificate, certificateVerify, finished, hsaved,
+    (saved_eq_ok_iff _ _).mp hrequest, hsecrets, hoffered, certified, verified, sent, rfl⟩
 
 /-- A server accepts the Certificate emitted by a client with an authenticated chain. -/
 theorem serverCertificate_emitted {clientConfig serverConfig : Config}
@@ -376,62 +168,21 @@ theorem serverCertificate_emitted {clientConfig serverConfig : Config}
       next.state.peerChain = clientConfig.certificates ∧
       -- The saved CertificateRequest is unchanged.
       next.state.request = state.request := by
-  have certNonempty : clientConfig.certificates ≠ [] := by
-    intro empty
-    rw [empty] at authenticated
-    simp [authenticate, Libp2p.Tls.authenticate, bind, Except.bind, Except.mapError]
-      at authenticated
-  have chainEq :
-      List.map ((fun x : CertificateEntry => x.data) ∘
-        fun data : ByteArray => { data, extensions := [] }) clientConfig.certificates =
-        clientConfig.certificates := by
-    simp [Function.comp_def]
-  have entriesChecked :
-      List.forM
-        (List.map (fun data : ByteArray =>
-          ({ data, extensions := [] } : CertificateEntry)) clientConfig.certificates)
-        (fun entry : CertificateEntry =>
-          checkExtensions .certificate (some request.extensions) entry.extensions) = .ok () := by
-    simp [checkExtensions, List.forM_map]
-    induction clientConfig.certificates with
-    | nil => rfl
-    | cons _ _ _ => simp_all [List.forM_cons]
-  have appended :
-      appendReceived { state with peerChain := clientConfig.certificates } input = .ok
-        { { state with peerChain := clientConfig.certificates } with transcript :=
-          { bytes := state.transcript.bytes ++ input.data,
-            retried := state.transcript.retried } } := by
-    exact appendReceived_of_read read (by simp [certificateMessage, Message.isRetry])
-  let received : State := { state with transcript :=
-    { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried } }
-  let nextState : State :=
-    { phase := .clientCertificateVerify, transcript := received.transcript,
-      hello := received.hello, retry := received.retry, negotiated := received.negotiated,
-      peerChain := clientConfig.certificates, request := received.request }
-  let next : Step := { state := nextState, output := [], completion := none }
-  have receivedCertificate :
-      receiveCertificate serverConfig none request.extensions state
-        { context := ByteArray.empty,
-          entries := clientConfig.certificates.map fun data =>
-            { data, extensions := [] } } = .ok
-        { state with peerChain := clientConfig.certificates } := by
-    simp [receiveCertificate, certNonempty, entriesChecked, authenticated, chainEq, ensure,
-      bind, Except.bind, pure, Except.pure]
-  have certificateMessageEq : certificateMessage clientConfig =
-      Message.certificate
-        ({ context := ByteArray.empty,
-           entries := List.map (fun data : ByteArray =>
-             ({ data, extensions := [] } : CertificateEntry)) clientConfig.certificates } :
-          CertificateMessage) := rfl
-  have accepted : serverStep serverConfig state input = .ok next := by
-    rw [certificateMessageEq] at read
-    have appended' := appended
-    rw [requestSaved, phase] at appended'
-    simp [serverStep, phase, read, requestSaved, certNonempty, receivedCertificate,
-      next, nextState, received, ensure, saved, bind, Except.bind, pure, Except.pure]
-    rw [appended']
-  refine ⟨next, accepted, ?_⟩
-  simp [next, nextState, received]
+  obtain ⟨nonempty, received⟩ := receiveCertificate_certificateMessage
+    (offered := request.extensions) (state := state) authenticated
+  have appended := appendReceived_of_read (state := { state with
+    peerChain := clientConfig.certificates }) read rfl
+  simp only [certificateMessage] at read
+  rw [requestSaved, phase] at appended
+  let transcript : Transcript :=
+    { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried }
+  let next : State := { state with
+    phase := .clientCertificateVerify, transcript, peerChain := clientConfig.certificates }
+  refine ⟨{ state := next, output := [], completion := none }, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl⟩
+  simp [serverStep, phase, read, requestSaved, nonempty, received, next, transcript, ensure,
+    saved, bind, Except.bind, pure, Except.pure]
+  rw [appended]
 
 /-- A server accepts the CertificateVerify emitted by a client with a matching key. -/
 theorem serverCertificateVerify_emitted {clientConfig serverConfig : Config}
@@ -440,6 +191,8 @@ theorem serverCertificateVerify_emitted {clientConfig serverConfig : Config}
     {peer : Libp2p.Tls.AuthenticatedPeer}
     -- The client configuration validates.
     (clientValid : validateConfig clientConfig = .ok ())
+    -- The server configuration validates.
+    (serverValid : validateConfig serverConfig = .ok ())
     -- The server waits for the client's CertificateVerify.
     (phase : state.phase = .clientCertificateVerify)
     -- The server saved the CertificateRequest.
@@ -448,8 +201,6 @@ theorem serverCertificateVerify_emitted {clientConfig serverConfig : Config}
     (peerChain : state.peerChain = clientConfig.certificates)
     -- The request's signature algorithms decode to `offered`.
     (offeredRead : offeredSignatureSchemes request.extensions = .ok offered)
-    -- The request offers exactly the server's configured algorithms.
-    (offeredEq : offered = serverConfig.policy.signatureSchemes)
     -- The server authenticates the client's chain as `peer`.
     (authenticated : authenticate serverConfig none clientConfig.certificates = .ok peer)
     -- The client and server have the same transcript before CertificateVerify.
@@ -475,63 +226,25 @@ theorem serverCertificateVerify_emitted {clientConfig serverConfig : Config}
       next.state.peerChain = state.peerChain ∧
       -- The saved CertificateRequest is unchanged.
       next.state.request = state.request := by
-  have hcv := emitted
-  simp only [sendCertificateVerify, bind_ok_iff] at hcv
-  obtain ⟨selectedAlgorithm, hselected, content, hsign, cvEmit⟩ := hcv
-  have read : readMessage .handshake input =
-      .ok (.certificateVerify selectedAlgorithm content) :=
-    readMessage_emit_of_small cvEmit small
-  have algorithmValue := select_signatureScheme_eq_of_validateConfig clientValid hselected
-  have algorithmMember := select_signatureScheme_mem hselected
-  have policyMember : selectedAlgorithm ∈ serverConfig.policy.signatureSchemes := by
-    rw [← offeredEq]
-    exact algorithmMember
-  have authenticatedKey := authenticated_publicKeyMatches_none clientValid authenticated
-  obtain ⟨signingSecret, signingPoint, signingKey, signingPublic, signingPointEq⟩ :=
-    publicKeyMatches_fields authenticatedKey
-  let contentValue := certificateVerifyInput false clientCertificateState.transcript.hash
-  have signedAlgorithm : Crypto.signCertificateVerify 0x0403 clientConfig.signingKey contentValue =
-      .ok content := by
-    have signed := mapError_ok_iff.mp hsign
-    have selectedAlgorithmEq : selectedAlgorithm = 0x0403 := by
-      ext
-      exact algorithmValue
-    simpa [contentValue, selectedAlgorithmEq] using signed
-  have signingPublic' : Libp2p.Tls.readP256 peer.certificate.spki =
-      .ok (EthLib.Cryptography.Secp256r1.Point.mul signingSecret .generator) := by
-    rw [signingPointEq] at signingPublic
-    exact signingPublic
-  have verified :
-      Crypto.verifyCertificateVerify 0x0403 peer.certificate.spki contentValue content = true :=
-    Crypto.verifyCertificateVerify_signCertificateVerify
-      clientConfig.signingKey contentValue content peer.certificate.spki signingSecret signingKey
-      signingPublic' signedAlgorithm
-  have contentEq : certificateVerifyInput false state.transcript.hash = contentValue := by
-    simp [contentValue, Transcript.hash, transcript]
-  have verifiedP256 : Libp2p.Tls.verifyP256 peer.certificate.spki contentValue content = true :=
-    (Crypto.verifyCertificateVerify_eq_true_iff
-      0x0403 peer.certificate.spki contentValue content).mp verified |>.2
-  have authenticatedState : authenticate serverConfig none state.peerChain = .ok peer := by
-    rw [peerChain]
-    exact authenticated
-  have checked : checkCertificateVerify serverConfig none false offered state
-      selectedAlgorithm content = .ok () := by
+  obtain ⟨signature, algorithmMember, cvEmit, verified⟩ :=
+    sendCertificateVerify_verifies clientValid authenticated emitted
+  have read := readMessage_emit_of_small cvEmit small
+  -- The server checks the signature on its own transcript, which is the client's.
+  have checked : checkCertificateVerify serverConfig none false offered state 0x0403 signature =
+      .ok () := by
     rw [checkCertificateVerify_eq_ok_iff]
-    refine ⟨algorithmMember, policyMember, ?_, ?_⟩
-    · exact algorithmValue
-    · refine ⟨peer, authenticatedState, ?_⟩
-      simpa [contentEq] using verifiedP256
-  let received : State := { state with transcript :=
-    { bytes := state.transcript.bytes ++ input.data, retried := state.transcript.retried } }
-  let nextState : State := { received with phase := .clientFinished }
-  let next : Step := { state := nextState, output := [], completion := none }
-  have appended : appendReceived state input = .ok received := by
-    exact appendReceived_of_read read (by simp [Message.isRetry])
-  have accepted : serverStep serverConfig state input = .ok next := by
-    simp [serverStep, phase, read, requestSaved, offeredRead, checked, appended,
-      received, next, nextState, bind, Except.bind, saved, pure, Except.pure]
-  refine ⟨next, accepted, ?_⟩
-  simp [next, nextState, received]
+    refine ⟨algorithmMember, mem_signatureSchemes_of_validateConfig serverValid, rfl, peer,
+      by rw [peerChain]; exact authenticated, ?_⟩
+    rw [Crypto.verifyCertificateVerify_eq_true_iff] at verified
+    simpa only [Transcript.hash, transcript] using verified.2
+  let next : State := { state with
+    phase := .clientFinished,
+    transcript := { bytes := state.transcript.bytes ++ input.data,
+                    retried := state.transcript.retried } }
+  refine ⟨{ state := next, output := [], completion := none }, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl⟩
+  simp [serverStep, phase, read, requestSaved, offeredRead, checked,
+    appendReceived_of_read read rfl, next, bind, Except.bind, saved, pure, Except.pure]
 
 /-- A server accepts the Finished emitted by a client with the agreed handshake secret. -/
 theorem serverFinished_emitted {serverConfig : Config}
@@ -554,7 +267,7 @@ theorem serverFinished_emitted {serverConfig : Config}
       .ok (finishedState, input))
     -- The emitted input fits the receiver's input bound.
     (small : input.data.size ≤ maxMessageSize)
-    -- The key schedule accepts the saved server transcript.
+    -- The key schedule succeeds on the saved secret and transcripts with `finalSecrets`.
     (finalSchedule : keySchedule (bytesOfVector serverNegotiated.sharedSecret)
       serverNegotiated.helloTranscript serverNegotiated.serverTranscript = .ok finalSecrets)
     -- The server authenticates the client's chain as `peer`.
@@ -608,7 +321,7 @@ theorem serverFinished_emitted {serverConfig : Config}
   · simp [next, nextState, received]
   · exact ⟨result, rfl, rfl, rfl⟩
 
-/-- A server accepts the final flight of a client after accepting the server flight. -/
+/-- A server accepts the final flight of a client that accepted the server's flight. -/
 theorem clientFlight_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer clientAnswer clientFinal : Step}
@@ -640,7 +353,7 @@ theorem clientFlight_accepted_of_start
     -- The client accepts CertificateVerify after Certificate.
     (cvAccepted :
       clientStep clientConfig expected afterCert.state cv = .ok afterCv)
-    -- The client accepts Finished after CertificateVerify with `clientFinal`.
+    -- The client accepts Finished after CertificateVerify, and sends its flight in `clientFinal`.
     (finAccepted :
       clientStep clientConfig expected afterCv.state fin = .ok clientFinal)
     -- Every emitted client message fits the receiver's input bound.
@@ -649,17 +362,17 @@ theorem clientFlight_accepted_of_start
     -- The server authenticates the client's configured chain as `clientPeer`.
     (serverAuthenticated :
       authenticate serverConfig none clientConfig.certificates = .ok clientPeer) :
-    -- The client emits exactly Certificate, CertificateVerify and Finished.
+    -- The client's flight is three messages, which the server accepts in turn.
     ∃ clientCert clientCv clientFin s1 s2 s3,
-      -- The emitted client flight has those three messages.
+      -- The client's output is exactly those three messages.
       clientFinal.output = [clientCert, clientCv, clientFin] ∧
-      -- The server accepts the client's Certificate.
+      -- The server accepts the client's first message.
       serverStep serverConfig serverAnswer.state clientCert = .ok s1 ∧
-      -- The server accepts the client's CertificateVerify.
+      -- The server accepts the second.
       serverStep serverConfig s1.state clientCv = .ok s2 ∧
-      -- The server accepts the client's Finished.
+      -- The server accepts the third.
       serverStep serverConfig s2.state clientFin = .ok s3 ∧
-      -- The final transcript contains every handshake message in order.
+      -- The final transcript is the bytes of all ten handshake messages in order.
       s3.state.transcript.bytes =
         clientHello.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++ cv.data ++
           fin.data ++ clientCert.data ++ clientCv.data ++ clientFin.data ∧
@@ -668,528 +381,165 @@ theorem clientFlight_accepted_of_start
       -- The completion reports the authenticated client peer and chain.
       ∃ result, s3.completion = some result ∧ result.peerId = clientPeer.peerId ∧
         result.peerChain = clientConfig.certificates := by
-  have clientValid : validateConfig clientConfig = .ok () := by
-    have started := clientStarted_ok
-    simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at started
-    obtain ⟨_, valid, _, _, _, _, _⟩ := started
-    simpa using valid
+  -- The client validates its configuration and sends `clientHello` from a fresh state.
+  have clientStarted' := clientStarted_ok
+  simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientStarted'
+  obtain ⟨_, clientValid, hello, _, ⟨clientState, sentHello⟩, hemitted, rfl⟩ := clientStarted'
+  have clientValidUnit : validateConfig clientConfig = .ok () := by simpa using clientValid
+  have sentEq : sentHello = clientHello := by simpa using clientSent
+  subst sentHello
+  have clientStateEq := emit_eq_of_not_retry (message := .clientHello hello) rfl hemitted
+  -- The server validates its configuration, whose random is not that of a retry.
   have serverStarted' := serverStarted
   simp only [serverStart, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq]
     at serverStarted'
-  obtain ⟨_, _, _, notRetryRandom, rfl⟩ := serverStarted'
+  obtain ⟨_, serverValid, _, notRetryRandom, rfl⟩ := serverStarted'
+  have serverValidUnit : validateConfig serverConfig = .ok () := by simpa using serverValid
+  -- The server answers `clientHello` with its whole flight, not with a retry.
   have serverAccepted' := serverAccepted
   simp only [serverStep, initialState, bind_ok_iff] at serverAccepted'
   obtain ⟨message, hread, serverRest⟩ := serverAccepted'
-  cases message with
-  | clientHello hello =>
-    change serverClientHello serverConfig (initialState .clientHello) hello clientHello =
-      .ok serverAnswer at serverRest
-    have serverRest' := serverRest
-    rcases Agreement.serverClientHello_cases rfl serverRest' with
-      ⟨keyShares, suite, group, share, received, hkeyShares, hfound, hreceived, hflight⟩ |
-      ⟨serverNegotiated, retry, prior, sent, hrandom, hemitRetry, houtput⟩
-    · obtain ⟨serverSecret, serverShared, ownShare, serverHelloExtensions, eeExtensions,
-          requestExtensions, offered, serverHelloState, eeState, requestState, certificateState,
-          certificateVerifyState, finishedState, boundaryState, serverHelloMessage, eeMessage,
-          requestMessage, serverCertificateMessage, serverCertificateVerifyMessage,
-          serverFinishedMessage, negotiatedState, hserverSecret, hserverShared, hownShare,
-          hserverHelloExtensions, hserverHelloEmission, hnegotiatedState, heeExtensions,
-          heeEmission, hrequestExtensions, hrequestEmission, hcertificateEmission,
-          hoffered, hcertificateVerifyEmission, hfinishedEmission, hboundary, outputEq,
-          stateEq⟩ := Agreement.serverFlight_emissions hflight
-      have outputEq' :
-          [serverHelloMessage, eeMessage, requestMessage, serverCertificateMessage,
-            serverCertificateVerifyMessage, serverFinishedMessage] =
-            [serverHello, ee, cr, cert, cv, fin] := by
-        rw [← serverOutput]
-        exact outputEq.symm
-      cases outputEq'
-      obtain ⟨flightNegotiated, flightShared, flightInitial, serverFinalNegotiated, finalSecrets,
-        hserverFinalNegotiated, hflightNegotiatedState, serverFinalSchedule,
-        serverHandshakeFinal, hflightSharedEq, hflightClientHandshake, hflightSchedule⟩ :=
-        serverFlight_final_state hflight
-      have hboundary' := hboundary
-      simp only [serverBoundary, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hboundary'
-      obtain ⟨_, _, _, _, hboundaryEq⟩ := hboundary'
-      have clientStarted' := clientStarted_ok
-      simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientStarted'
-      obtain ⟨_, clientValid, hello, made, emitted, hemitted, rfl⟩ := clientStarted'
-      have sentEq : emitted.2 = clientHello := by simpa using clientSent
-      subst sentEq
-      have clientStateEq := emit_eq_of_not_retry (message := .clientHello hello)
-        (by simp [Message.isRetry]) hemitted
-      have clientPhase : emitted.1.phase = .serverHello := by
-        rw [clientStateEq]
-        rfl
-      have clientRetry : emitted.1.retry = none := by
-        rw [clientStateEq]
-        rfl
-      have serverSent : serverAnswer.output.head? = some serverHello := by
-        simp [serverOutput]
-      have agreement := Agreement.handshake_agree_of_start clientStarted_ok clientSent serverStarted
-        serverAccepted serverSent clientAccepted
-      have serverAccepted' := serverAccepted
-      simp only [serverStep, initialState, bind_ok_iff] at serverAccepted'
-      obtain ⟨message, hread, serverRest⟩ := serverAccepted'
-      cases readMessage_emit hemitted hread
-      have clientAccepted' := clientAccepted
-      simp only [clientStep, clientPhase, bind_ok_iff] at clientAccepted'
-      obtain ⟨clientMessage, hclientRead, clientRest⟩ := clientAccepted'
-      cases clientMessage with
-      | serverHello server =>
-        obtain ⟨_, _, serverRandom, _, _, _⟩ :=
-          serverHello_fields hflight serverSent hclientRead
-        have notRetry : server.random ≠ retryRandom := serverRandom ▸ notRetryRandom
-        have serverConfigNotRetry : serverConfig.random ≠ retryRandom := by
-          intro same
-          exact notRetry (serverRandom.trans same)
-        have clientHelloRest :
-            clientServerHello clientConfig emitted.1 server serverHello = .ok clientAnswer := by
-          simpa using clientRest
-        have clientHelloInputs :=
-          EthLib.Networking.Proofs.Quic.Tls.ServerFlight.clientServerHello_inputs
-            notRetry clientRetry clientHelloRest
-        have eeAccepted' := eeAccepted
-        simp only [clientStep, clientHelloInputs.1, bind_ok_iff] at eeAccepted'
-        obtain ⟨_, heeRead, _⟩ := eeAccepted'
-        have eeSmall := readMessage_small_of_ok heeRead
-        have no_retry : ¬ (∃ retry, readMessage .initial serverHello = .ok (.serverHello retry) ∧
-            retry.random = retryRandom ∧ clientAnswer.state.negotiated = none ∧
-            serverAnswer.state.negotiated = none) := by
-          rintro ⟨_, _, _, _, hserverNone⟩
-          have contradiction : (none : Option Negotiated) = some flightNegotiated :=
-            hserverNone.symm.trans hflightNegotiatedState
-          simp at contradiction
-        obtain ⟨clientInitial, agreementServerInitial, hclientInitialState,
-          hagreementServerState, _, _, hclientSharedAgreement, hclientHelloTranscript,
-          hserverHelloTranscript, _, _, hclientHandshakeAgreement, _⟩ :=
-          agreement.resolve_right no_retry
-        have agreementServerEq : agreementServerInitial = flightNegotiated := by
-          apply Option.some.inj
-          exact hagreementServerState.symm.trans hflightNegotiatedState
-        have clientInitialHandshake :
-            clientInitial.secrets.clientHandshake = flightInitial.clientHandshake := by
-          calc
-            clientInitial.secrets.clientHandshake =
-              agreementServerInitial.secrets.clientHandshake :=
-              hclientHandshakeAgreement
-            _ = flightNegotiated.secrets.clientHandshake := by rw [agreementServerEq]
-            _ = flightInitial.clientHandshake := hflightClientHandshake.symm
-        have clientInitialShared : clientInitial.sharedSecret = flightShared := by
-          calc
-            clientInitial.sharedSecret = agreementServerInitial.sharedSecret :=
-              hclientSharedAgreement
-            _ = flightNegotiated.sharedSecret := by rw [agreementServerEq]
-            _ = flightShared := hflightSharedEq
-        have clientInitialHello :
-            clientInitial.helloTranscript = flightNegotiated.helloTranscript := by
-          calc
-            clientInitial.helloTranscript = agreementServerInitial.helloTranscript :=
-              hclientHelloTranscript.trans hserverHelloTranscript.symm
-            _ = flightNegotiated.helloTranscript := by rw [agreementServerEq]
-        have eeRead : readMessage .handshake ee = .ok (.encryptedExtensions eeExtensions) :=
-          readMessage_emit_of_small heeEmission eeSmall
-        have eeStep : clientEncryptedExtensions clientAnswer.state eeExtensions ee =
-            .ok afterEe := by
-          simpa [clientStep, clientHelloInputs.1, eeRead, bind, Except.bind] using eeAccepted
-        have eeFields := clientEncryptedExtensions_negotiated eeRead eeStep
-        have crAccepted' := crAccepted
-        simp only [clientStep, eeFields.1, bind_ok_iff] at crAccepted'
-        obtain ⟨_, hcrRead, _⟩ := crAccepted'
-        have crSmall := readMessage_small_of_ok hcrRead
-        let request : CertificateRequest :=
-          { context := ByteArray.empty, extensions := requestExtensions }
-        have crRead : readMessage .handshake cr = .ok (.certificateRequest request) := by
-          simpa [request] using readMessage_emit_of_small hrequestEmission crSmall
-        have crStep : clientCertificateRequest clientConfig afterEe.state request cr =
-            .ok afterCr := by
-          simpa [clientStep, eeFields.1, crRead, bind, Except.bind] using crAccepted
-        have crFields := clientCertificateRequest_negotiated crRead crStep
-        have certAccepted' := certAccepted
-        simp only [clientStep, crFields.1, bind_ok_iff] at certAccepted'
-        obtain ⟨_, hcertRead, _⟩ := certAccepted'
-        have certSmall := readMessage_small_of_ok hcertRead
-        have certRead : readMessage .handshake cert =
-            .ok (certificateMessage serverConfig) :=
-          readMessage_emit_of_small hcertificateEmission certSmall
-        have certFields := clientCertificate_negotiated crFields.1 certRead certAccepted
-        have cvFields := clientCertificateVerify_negotiated certFields.1 cvAccepted
-        have cvAccepted' := cvAccepted
-        simp only [clientStep, certFields.1, bind_ok_iff] at cvAccepted'
-        obtain ⟨_, hcvRead, _⟩ := cvAccepted'
-        have cvSmall := readMessage_small_of_ok hcvRead
-        have finAccepted' := finAccepted
-        simp only [clientStep, cvFields.1, bind_ok_iff] at finAccepted'
-        obtain ⟨_, finReadAny, _⟩ := finAccepted'
-        have finSmall := readMessage_small_of_ok finReadAny
-        have serverOutput_small : ∀ message ∈ serverAnswer.output,
-            message.data.size ≤ maxMessageSize := by
-          rw [serverOutput]
-          intro message hmessage
-          simp only [List.mem_cons] at hmessage
-          rcases hmessage with rfl | rfl | rfl | rfl | rfl | rfl | hmessage
-          · exact readMessage_small_of_ok hclientRead
-          · exact eeSmall
-          · exact crSmall
-          · exact certSmall
-          · exact cvSmall
-          · exact finSmall
-          · simp at hmessage
-        obtain ⟨serverPeer, serverAuthenticatedClient⟩ :=
-          clientCertificate_authenticated crFields.1 certRead certAccepted
-        have serverAuthenticatedClient' :
-            authenticate clientConfig (some expected) serverConfig.certificates =
-              .ok serverPeer := by
-          simpa [certificateMessage, Function.comp_def] using serverAuthenticatedClient
-        obtain ⟨afterEe', afterCr', afterCert', afterCv', _, eeAccepted', crAccepted',
-          certAccepted', cvAccepted', cvPhase, _, serverTranscript, finRead', _⟩ :=
-          serverFlight_accepted_of_start clientStarted_ok clientSent serverStarted serverAccepted
-            serverOutput serverOutput_small serverAuthenticatedClient' clientAccepted
-        have afterEeEq : afterEe' = afterEe :=
-          Except.ok.inj (eeAccepted'.symm.trans eeAccepted)
-        cases afterEeEq
-        have afterCrEq : afterCr' = afterCr :=
-          Except.ok.inj (crAccepted'.symm.trans crAccepted)
-        cases afterCrEq
-        have afterCertEq : afterCert' = afterCert :=
-          Except.ok.inj (certAccepted'.symm.trans certAccepted)
-        cases afterCertEq
-        have afterCvEq : afterCv' = afterCv :=
-          Except.ok.inj (cvAccepted'.symm.trans cvAccepted)
-        cases afterCvEq
-        obtain ⟨clientReceived, clientBoundary, clientCertificateState,
-          clientCertificateVerifyState, clientFinishedState, clientCertificate,
-          clientCertificateVerify, clientFinished,
-          clientRequest, clientOffered, clientNegotiated, clientAppend, clientBoundaryAccepted,
-          clientCertificateEmission, clientRequestSaved, clientOfferedRead,
-          clientCertificateVerifyEmission, clientFinishedEmission, clientComplete, clientOutput,
-          clientCertificateSmall, clientCertificateVerifySmall, clientFinishedSmall,
-          clientFinishedStateNegotiated, clientCertificateVerifyNegotiated⟩ :=
-          clientFinished_state cvPhase finRead' finAccepted clientOutput_small
-        have clientFinishedNegotiated := sendFinished_negotiated clientFinishedEmission
-        have helloSaved : clientAnswer.state.hello = some hello := by
-          rw [clientHelloInputs.2.1, clientStateEq]
-        have afterCvNegotiated : afterCv.state.negotiated = clientAnswer.state.negotiated := by
-          exact cvFields.2.1.trans (certFields.2.1.trans (crFields.2.1.trans eeFields.2.1))
-        have clientReceivedNegotiated : clientReceived.negotiated = afterCv.state.negotiated := by
-          have receivedEq :=
-            appendReceived_eq_of_read finRead' (by simp [Message.isRetry]) clientAppend
-          rw [receivedEq]
-        have clientReceivedNegotiated' : clientReceived.negotiated = some clientInitial := by
-          calc
-            clientReceived.negotiated = afterCv.state.negotiated := clientReceivedNegotiated
-            _ = clientAnswer.state.negotiated := afterCvNegotiated
-            _ = some clientInitial := hclientInitialState
-        have clientBoundary' := clientBoundaryAccepted
-        simp only [serverBoundary, bind_ok_iff, pure, Except.pure,
-          Except.ok.injEq] at clientBoundary'
-        obtain ⟨clientBoundaryNegotiated, hclientBoundarySaved, clientFinalSecrets,
-          hclientFinalSchedule, hclientBoundaryEq⟩ := clientBoundary'
-        have clientBoundaryInput : clientBoundaryNegotiated = clientInitial := by
-          have savedOption := (saved_eq_ok_iff _ _).mp hclientBoundarySaved
-          exact Option.some.inj (savedOption.symm.trans clientReceivedNegotiated')
-        have clientCertificateStateNegotiated :
-            clientCertificateState.negotiated = clientBoundary.negotiated := by
-          rw [emit_eq_of_not_retry (message := certificateMessage clientConfig)
-            (by simp [certificateMessage, Message.isRetry]) clientCertificateEmission]
-        have clientVerifyNegotiated := sendCertificateVerify_negotiated
-          clientCertificateVerifyEmission
-        have clientBoundaryNegotiatedState : clientBoundary.negotiated = some clientNegotiated := by
-          calc
-            clientBoundary.negotiated = clientCertificateState.negotiated :=
-              clientCertificateStateNegotiated.symm
-            _ = clientCertificateVerifyState.negotiated := clientVerifyNegotiated.symm
-            _ = clientFinishedState.negotiated := clientFinishedNegotiated.symm
-            _ = some clientNegotiated := clientFinishedStateNegotiated
-        let clientFinalNegotiated : Negotiated :=
-          { suite := clientBoundaryNegotiated.suite, group := clientBoundaryNegotiated.group,
-            sharedSecret := clientBoundaryNegotiated.sharedSecret,
-            helloTranscript := clientBoundaryNegotiated.helloTranscript,
-            serverTranscript := clientReceived.transcript.bytes, secrets := clientFinalSecrets }
-        have hclientBoundaryStateNegotiated :
-            clientBoundary.negotiated = some clientFinalNegotiated := by
-          have h := congrArg (fun value : State => value.negotiated) hclientBoundaryEq
-          simpa [clientFinalNegotiated] using h.symm
-        have hclientFinalNegotiated : clientFinalNegotiated = clientNegotiated := by
-          apply Option.some.inj
-          exact hclientBoundaryStateNegotiated.symm.trans clientBoundaryNegotiatedState
-        have hclientScheduleRaw :
-            keySchedule (bytesOfVector clientBoundaryNegotiated.sharedSecret)
-              clientBoundaryNegotiated.helloTranscript clientReceived.transcript.bytes =
-                .ok clientFinalSecrets :=
-          mapError_ok_iff.mp hclientFinalSchedule
-        have hclientScheduleAligned :
-            keySchedule (bytesOfVector flightShared) flightNegotiated.helloTranscript
-              clientReceived.transcript.bytes = .ok clientFinalSecrets := by
-          simpa [clientBoundaryInput, clientInitialShared, clientInitialHello]
-            using hclientScheduleRaw
-        have clientFinalFields :=
-          keySchedule_handshake_fields_eq hflightSchedule hclientScheduleAligned
-        have clientHandshakeFinal : clientNegotiated.secrets.clientHandshake =
-            flightInitial.clientHandshake := by
-          calc
-            clientNegotiated.secrets.clientHandshake = clientFinalSecrets.clientHandshake := by
-              have h := congrArg (fun value : Negotiated => value.secrets.clientHandshake)
-                hclientFinalNegotiated
-              exact h.symm
-            _ = flightInitial.clientHandshake := clientFinalFields.2.2.1.symm
-        have serverPhase : serverAnswer.state.phase = .clientCertificate := by
-          rw [stateEq]
-        have requestStateRequest : requestState.request = some request := by
-          have h := emit_eq_of_not_retry (message := .certificateRequest request)
-            (by simp [Message.isRetry]) hrequestEmission
-          rw [h]
-        have certificateStateRequest : certificateState.request = requestState.request := by
-          rw [emit_eq_of_not_retry (message := certificateMessage serverConfig)
-            (by simp [certificateMessage, Message.isRetry]) hcertificateEmission]
-        have hcv := hcertificateVerifyEmission
-        simp only [sendCertificateVerify, bind_ok_iff] at hcv
-        obtain ⟨_, _, _, _, cvEmit⟩ := hcv
-        have certificateVerifyStateRequest :
-            certificateVerifyState.request = certificateState.request := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) cvEmit]
-        have hfinished := hfinishedEmission
-        simp only [sendFinished, bind_ok_iff] at hfinished
-        obtain ⟨_, _, _, _, finishedEmit⟩ := hfinished
-        have finishedStateRequest : finishedState.request = certificateVerifyState.request := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) finishedEmit]
-        have finishedRequest : finishedState.request = some request := by
-          calc
-            finishedState.request = certificateVerifyState.request := finishedStateRequest
-            _ = certificateState.request := certificateVerifyStateRequest
-            _ = requestState.request := certificateStateRequest
-            _ = some request := requestStateRequest
-        have hboundaryRequest : boundaryState.request = finishedState.request := by
-          have h := congrArg (fun value : State => value.request) hboundaryEq
-          simpa using h.symm
-        have serverRequestSaved : serverAnswer.state.request = some request := by
-          rw [stateEq, hboundaryRequest, finishedRequest]
-        have hboundaryTranscript :
-            boundaryState.transcript.bytes = finishedState.transcript.bytes := by
-          have h := congrArg (fun value : State => value.transcript.bytes) hboundaryEq
-          simpa using h.symm
-        have serverAnswerTranscript :
-            serverAnswer.state.transcript.bytes = finishedState.transcript.bytes := by
-          rw [stateEq, hboundaryTranscript]
-        have receivedTranscript : received.transcript.bytes = emitted.2.data := by
-          have h := appendReceived_eq_of_read hread (by simp [Message.isRetry]) hreceived
-          rw [h]
-          simp [initialState]
-        have serverHelloTranscript :
-            serverHelloState.transcript.bytes = emitted.2.data ++ serverHello.data := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry, serverConfigNotRetry])
-            hserverHelloEmission]
-          simp [receivedTranscript]
-        have negotiatedTranscript :
-            negotiatedState.transcript.bytes = serverHelloState.transcript.bytes := by
-          have h := hnegotiatedState
-          simp only [negotiate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at h
-          obtain ⟨_, _, rfl⟩ := h
-          rfl
-        have eeTranscript : eeState.transcript.bytes =
-            negotiatedState.transcript.bytes ++ ee.data := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) heeEmission]
-        have requestTranscript : requestState.transcript.bytes =
-            eeState.transcript.bytes ++ cr.data := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) hrequestEmission]
-        have certificateTranscript : certificateState.transcript.bytes =
-            requestState.transcript.bytes ++ cert.data := by
-          rw [emit_eq_of_not_retry (by simp [certificateMessage, Message.isRetry])
-            hcertificateEmission]
-        have certificateVerifyTranscript : certificateVerifyState.transcript.bytes =
-            certificateState.transcript.bytes ++ cv.data := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) cvEmit]
-        have finishedTranscript : finishedState.transcript.bytes =
-            certificateVerifyState.transcript.bytes ++ fin.data := by
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) finishedEmit]
-        have clientBoundaryTranscript :
-            clientBoundary.transcript.bytes = clientReceived.transcript.bytes := by
-          have h := congrArg (fun value : State => value.transcript.bytes) hclientBoundaryEq
-          simpa using h.symm
-        have clientReceivedTranscript :
-            clientReceived.transcript.bytes = afterCv.state.transcript.bytes ++ fin.data := by
-          have h := appendReceived_eq_of_read finRead' (by simp [Message.isRetry]) clientAppend
-          rw [h]
-        have clientCertificateTranscript : clientCertificateState.transcript.bytes =
-            clientBoundary.transcript.bytes ++ clientCertificate.data := by
-          rw [emit_eq_of_not_retry (message := certificateMessage clientConfig)
-            (by simp [certificateMessage, Message.isRetry]) clientCertificateEmission]
-        have clientCertificateVerifyTranscript :
-            clientCertificateVerifyState.transcript.bytes =
-              clientCertificateState.transcript.bytes ++ clientCertificateVerify.data := by
-          have clientHcv := clientCertificateVerifyEmission
-          simp only [sendCertificateVerify, bind_ok_iff] at clientHcv
-          obtain ⟨_, _, _, _, clientCvEmit⟩ := clientHcv
-          rw [emit_eq_of_not_retry (by simp [Message.isRetry]) clientCvEmit]
-        have offeredRequest :
-            offeredSignatureSchemes request.extensions =
-              .ok serverConfig.policy.signatureSchemes := by
-          have h := hrequestExtensions
-          simp [List.mapM, List.mapM.loop, encodedPayload] at h
-          obtain ⟨encoded, hencoded, rfl⟩ := h
-          have hencoded' :
-              encodedPayload (.signatureAlgorithms serverConfig.policy.signatureSchemes) =
-                .ok encoded := by
-            simpa [encodedPayload] using hencoded
-          have hkind := Agreement.encodedPayload_kind hencoded'
-          have hdecoded :
-              decodePayload PayloadForm.signatureAlgorithms encoded =
-                .ok (.signatureAlgorithms serverConfig.policy.signatureSchemes) := by
-            simpa [Payload.form, PayloadForm.type] using
-              Agreement.encodedPayload_decode hencoded'
-          simp [request, offeredSignatureSchemes, payload, extension, Payload.form,
-            PayloadForm.type, hkind, required, liftWireError, hdecoded, bind, Except.bind,
-            pure, Except.pure]
-        have serverFlightTranscript :
-            finishedState.transcript.bytes =
-              emitted.2.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++ cv.data ++
-                fin.data := by
-          calc
-            finishedState.transcript.bytes =
-                certificateVerifyState.transcript.bytes ++ fin.data := finishedTranscript
-            _ = (certificateState.transcript.bytes ++ cv.data) ++ fin.data := by
-              rw [certificateVerifyTranscript]
-            _ = (requestState.transcript.bytes ++ cert.data ++ cv.data) ++ fin.data := by
-              rw [certificateTranscript]
-            _ = (eeState.transcript.bytes ++ cr.data ++ cert.data ++ cv.data) ++ fin.data := by
-              rw [requestTranscript]
-            _ = (negotiatedState.transcript.bytes ++ ee.data ++ cr.data ++ cert.data ++ cv.data) ++
-                fin.data := by
-              rw [eeTranscript]
-            _ = (serverHelloState.transcript.bytes ++ ee.data ++ cr.data ++ cert.data ++ cv.data) ++
-                fin.data := by
-              rw [negotiatedTranscript]
-            _ = (emitted.2.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++
-                cv.data) ++ fin.data := by
-              rw [serverHelloTranscript]
-        have finishedAfterCvTranscript :
-            finishedState.transcript.bytes = afterCv.state.transcript.bytes ++ fin.data := by
-          rw [serverTranscript]
-          simp [serverFlightTranscript]
-        have serverCertificateTranscript :
-            serverAnswer.state.transcript.bytes ++ clientCertificate.data =
-              clientCertificateState.transcript.bytes := by
-          calc
-            serverAnswer.state.transcript.bytes ++ clientCertificate.data =
-                finishedState.transcript.bytes ++ clientCertificate.data := by
-              rw [serverAnswerTranscript]
-            _ = (afterCv.state.transcript.bytes ++ fin.data) ++ clientCertificate.data := by
-              rw [finishedAfterCvTranscript]
-            _ = clientBoundary.transcript.bytes ++ clientCertificate.data := by
-              rw [← clientReceivedTranscript, clientBoundaryTranscript]
-            _ = clientCertificateState.transcript.bytes := clientCertificateTranscript.symm
-        have clientReceivedRequest : clientReceived.request = afterCv.state.request := by
-          have h := appendReceived_eq_of_read finRead' (by simp [Message.isRetry]) clientAppend
-          rw [h]
-        have clientBoundaryRequestEq : clientReceived.request = clientBoundary.request := by
-          have h := congrArg (fun value : State => value.request) hclientBoundaryEq
-          simpa using h
-        have clientBoundaryRequest : clientBoundary.request = some clientRequest := by
-          exact (saved_eq_ok_iff _ _).mp clientRequestSaved
-        have afterCvRequest : afterCv.state.request = some request := by
-          exact cvFields.2.2.trans (certFields.2.2.trans crFields.2.2)
-        have clientBoundaryRequestServer : clientBoundary.request = some request := by
-          calc
-            clientBoundary.request = clientReceived.request := clientBoundaryRequestEq.symm
-            _ = afterCv.state.request := clientReceivedRequest
-            _ = some request := afterCvRequest
-        have clientRequestEq : clientRequest = request := by
-          exact Option.some.inj (clientBoundaryRequest.symm.trans clientBoundaryRequestServer)
-        have clientOfferedRead' :
-            offeredSignatureSchemes request.extensions = .ok clientOffered := by
-          simpa [clientRequestEq] using clientOfferedRead
-        have clientOfferedEq : clientOffered = serverConfig.policy.signatureSchemes := by
-          exact Except.ok.inj (clientOfferedRead'.symm.trans offeredRequest)
-        have clientCertRead : readMessage .handshake clientCertificate =
-            .ok (certificateMessage clientConfig) :=
-          readMessage_emit_of_small clientCertificateEmission clientCertificateSmall
-        obtain ⟨serverCertificateState, serverCertificateAccepted, serverCertificatePhase,
-          serverCertificateStepTranscript, serverCertificateStepHello, serverCertificateStepRetry,
-          serverCertificateStepNegotiated, serverCertificateStepPeerChain,
-          serverCertificateStepRequest⟩ :=
-          serverCertificate_emitted serverPhase serverRequestSaved serverAuthenticated
-            clientCertRead
-        have serverCertificateVerifyTranscript :
-            serverCertificateState.state.transcript.bytes =
-              clientCertificateState.transcript.bytes := by
-          exact serverCertificateStepTranscript.trans serverCertificateTranscript
-        obtain ⟨serverCertificateVerifyState, serverCertificateVerifyAccepted,
-          serverCertificateVerifyPhase, serverCertificateVerifyStepTranscript,
-          serverCertificateVerifyStepHello, serverCertificateVerifyStepRetry,
-          serverCertificateVerifyStepNegotiated, serverCertificateVerifyStepPeerChain,
-          serverCertificateVerifyStepRequest⟩ :=
-          serverCertificateVerify_emitted clientValid serverCertificatePhase
-            (serverCertificateStepRequest.trans serverRequestSaved)
-            serverCertificateStepPeerChain clientOfferedRead' clientOfferedEq serverAuthenticated
-            serverCertificateVerifyTranscript clientCertificateVerifyEmission
-            clientCertificateVerifySmall
-        have serverFinishedTranscript :
-            serverCertificateVerifyState.state.transcript.bytes =
-              clientCertificateVerifyState.transcript.bytes := by
-          calc
-            serverCertificateVerifyState.state.transcript.bytes =
-                serverCertificateState.state.transcript.bytes ++ clientCertificateVerify.data :=
-              serverCertificateVerifyStepTranscript
-            _ = (clientCertificateState.transcript.bytes ++ clientCertificateVerify.data) := by
-              rw [serverCertificateVerifyTranscript]
-            _ = clientCertificateVerifyState.transcript.bytes :=
-              clientCertificateVerifyTranscript.symm
-        have serverCertificateVerifyNegotiated :
-            serverCertificateVerifyState.state.negotiated = some serverFinalNegotiated := by
-          calc
-            serverCertificateVerifyState.state.negotiated =
-              serverCertificateState.state.negotiated :=
-              serverCertificateVerifyStepNegotiated
-            _ = serverAnswer.state.negotiated := serverCertificateStepNegotiated
-            _ = some serverFinalNegotiated := hserverFinalNegotiated
-        have handshakeSecret :
-            serverFinalNegotiated.secrets.clientHandshake =
-              clientNegotiated.secrets.clientHandshake := by
-          calc
-            serverFinalNegotiated.secrets.clientHandshake = flightInitial.clientHandshake :=
-              serverHandshakeFinal
-            _ = clientNegotiated.secrets.clientHandshake := clientHandshakeFinal.symm
-        have serverFinishedAuthenticated :
-            authenticate serverConfig none serverCertificateVerifyState.state.peerChain =
-              .ok clientPeer := by
-          rw [serverCertificateVerifyStepPeerChain, serverCertificateStepPeerChain]
-          exact serverAuthenticated
-        obtain ⟨serverFinishedState, serverFinishedAccepted, serverFinishedPhase,
-          serverFinishedStepTranscript, serverFinishedStepPeerId,
-          serverFinishedStepPeerChain, serverFinishedResult⟩ :=
-          serverFinished_emitted (serverConfig := serverConfig) serverCertificateVerifyPhase
-            serverCertificateVerifyNegotiated clientCertificateVerifyNegotiated handshakeSecret
-            serverFinishedTranscript clientFinishedEmission clientFinishedSmall serverFinalSchedule
-            serverFinishedAuthenticated
-        refine ⟨clientCertificate, clientCertificateVerify, clientFinished,
-          serverCertificateState, serverCertificateVerifyState, serverFinishedState,
-          clientOutput, serverCertificateAccepted, serverCertificateVerifyAccepted,
-          serverFinishedAccepted, ?_, serverFinishedPhase, ?_⟩
-        · calc
-            serverFinishedState.state.transcript.bytes =
-                serverCertificateVerifyState.state.transcript.bytes ++ clientFinished.data :=
-              serverFinishedStepTranscript
-            _ = clientCertificateVerifyState.transcript.bytes ++ clientFinished.data := by
-              rw [serverFinishedTranscript]
-            _ = (clientCertificateState.transcript.bytes ++ clientCertificateVerify.data) ++
-                clientFinished.data := by
-              rw [clientCertificateVerifyTranscript]
-            _ = ((clientBoundary.transcript.bytes ++ clientCertificate.data) ++
-                clientCertificateVerify.data) ++ clientFinished.data := by
-              rw [clientCertificateTranscript]
-            _ = (((afterCv.state.transcript.bytes ++ fin.data) ++ clientCertificate.data) ++
-                clientCertificateVerify.data) ++ clientFinished.data := by
-              rw [clientBoundaryTranscript, clientReceivedTranscript]
-            _ = (emitted.2.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++ cv.data ++
-                fin.data ++ clientCertificate.data ++ clientCertificateVerify.data) ++
-                clientFinished.data := by
-              rw [serverTranscript]
-        · refine ⟨serverFinishedStepPeerId, serverFinishedStepPeerChain,
-            serverFinishedResult.1, ?_⟩
-          exact serverFinishedResult.2.trans
-            (serverCertificateVerifyStepPeerChain.trans serverCertificateStepPeerChain)
-      | _ => simp at clientRest
-    · simp [serverOutput] at houtput
-  | _ => simp at serverRest
+  cases readMessage_emit hemitted hread
+  rcases Agreement.serverClientHello_cases rfl serverRest with
+    ⟨_, _, _, _, received, _, _, hreceived, hflight⟩ | ⟨_, _, _, _, _, _, houtput⟩
+  swap
+  · simp [serverOutput] at houtput
+  obtain ⟨_, _, _, _, eeExtensions, requestExtensions, _, serverHelloState, eeState,
+    requestState, certificateState, certificateVerifyState, finishedState, boundaryState,
+    _, _, _, _, _, _, negotiatedState, _, _, _, _, hserverHelloEmission, hnegotiatedState, _,
+    heeEmission, _, hrequestEmission, hcertificateEmission, _, hcertificateVerifyEmission,
+    hfinishedEmission, hboundary, outputEq, stateEq⟩ := Agreement.serverFlight_emissions hflight
+  have outputEq' := serverOutput.symm.trans outputEq
+  simp only [List.cons.injEq, and_true] at outputEq'
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := outputEq'
+  -- After its flight, the server waits for the client's Certificate and saves the request.
+  obtain ⟨serverNegotiated, serverSecrets, _, serverSchedule, hboundaryEq⟩ :=
+    serverBoundary_eq hboundary
+  let request : CertificateRequest := { context := .empty, extensions := requestExtensions }
+  have serverPhase : serverAnswer.state.phase = .clientCertificate := by rw [stateEq]
+  have serverRequest : serverAnswer.state.request = some request := by
+    rw [stateEq, hboundaryEq, sendFinished_eq hfinishedEmission,
+      sendCertificateVerify_eq hcertificateVerifyEmission,
+      emit_eq_of_not_retry rfl hcertificateEmission, emit_eq_of_not_retry rfl hrequestEmission]
+  -- Its transcript holds `clientHello` and its own six messages.
+  simp only [negotiate, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hnegotiatedState
+  obtain ⟨_, _, rfl⟩ := hnegotiatedState
+  have serverTranscript : serverAnswer.state.transcript.bytes =
+      clientHello.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++ cv.data ++
+        fin.data := by
+    rw [stateEq, hboundaryEq, sendFinished_eq hfinishedEmission,
+      sendCertificateVerify_eq hcertificateVerifyEmission,
+      emit_eq_of_not_retry rfl hcertificateEmission, emit_eq_of_not_retry rfl hrequestEmission,
+      emit_eq_of_not_retry rfl heeEmission,
+      emit_eq_of_not_retry (by simp [Message.isRetry, notRetryRandom]) hserverHelloEmission,
+      appendReceived_eq_of_read hread rfl hreceived]
+    simp
+  have serverNegotiatedState : serverAnswer.state.negotiated = some { serverNegotiated with
+      serverTranscript := finishedState.transcript.bytes, secrets := serverSecrets } := by
+    rw [stateEq, hboundaryEq]
+  -- The client reads each server message, so each fits the input bound.
+  have serverOutput_small : ∀ message ∈ serverAnswer.output,
+      message.data.size ≤ maxMessageSize := by
+    rw [serverOutput]
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro message (rfl | rfl | rfl | rfl | rfl | rfl)
+    exacts [clientStep_size_le clientAccepted, clientStep_size_le eeAccepted,
+      clientStep_size_le crAccepted, clientStep_size_le certAccepted,
+      clientStep_size_le cvAccepted, clientStep_size_le finAccepted]
+  -- The client's steps on ServerHello through CertificateVerify keep its negotiated values.
+  have clientPhase : clientState.phase = .serverHello := by rw [clientStateEq]; rfl
+  have clientRetry : clientState.retry = none := by rw [clientStateEq]; rfl
+  have clientAccepted' := clientAccepted
+  simp only [clientStep, clientPhase, bind_ok_iff] at clientAccepted'
+  obtain ⟨clientMessage, hclientRead, clientRest⟩ := clientAccepted'
+  cases clientMessage with
+  | serverHello server =>
+    have serverSent : serverAnswer.output.head? = some serverHello := by simp [serverOutput]
+    obtain ⟨_, _, serverRandom, _, _, _⟩ := serverHello_fields hflight serverSent hclientRead
+    have clientHelloInputs := clientServerHello_inputs (serverRandom ▸ notRetryRandom)
+      clientRetry (by simpa using clientRest)
+    have eeRead : readMessage .handshake ee = .ok (.encryptedExtensions eeExtensions) :=
+      readMessage_emit_of_small heeEmission (serverOutput_small ee (by simp [serverOutput]))
+    have eeFields := clientEncryptedExtensions_negotiated eeRead
+      (by simpa [clientStep, clientHelloInputs.1, eeRead, bind, Except.bind] using eeAccepted)
+    have crRead : readMessage .handshake cr = .ok (.certificateRequest request) :=
+      readMessage_emit_of_small hrequestEmission (serverOutput_small cr (by simp [serverOutput]))
+    have crFields := clientCertificateRequest_negotiated crRead
+      (by simpa [clientStep, eeFields.1, crRead, bind, Except.bind] using crAccepted)
+    have certRead : readMessage .handshake cert = .ok (certificateMessage serverConfig) :=
+      readMessage_emit_of_small hcertificateEmission
+        (serverOutput_small cert (by simp [serverOutput]))
+    obtain ⟨certPhase, certNegotiated, certRequest, serverPeer, clientAuthenticated⟩ :=
+      clientCertificate_negotiated crFields.1 certRead certAccepted
+    have cvFields := clientCertificateVerify_negotiated certPhase cvAccepted
+    -- The server's flight passes the client's checks, so the client's transcript matches.
+    obtain ⟨afterEe', afterCr', afterCert', afterCv', _, eeAccepted', crAccepted',
+      certAccepted', cvAccepted', cvPhase, _, clientTranscript, finRead, _⟩ :=
+      serverFlight_accepted_of_start clientStarted_ok clientSent serverStarted serverAccepted
+        serverOutput serverOutput_small
+        (by simpa [certificateMessage, Function.comp_def] using clientAuthenticated)
+        clientAccepted
+    cases Except.ok.inj (eeAccepted'.symm.trans eeAccepted)
+    cases Except.ok.inj (crAccepted'.symm.trans crAccepted)
+    cases Except.ok.inj (certAccepted'.symm.trans certAccepted)
+    cases Except.ok.inj (cvAccepted'.symm.trans cvAccepted)
+    -- The two sides agree on the ECDHE secret and the hello transcript.
+    have noRetry : ¬ (∃ retry, readMessage .initial serverHello = .ok (.serverHello retry) ∧
+        retry.random = retryRandom ∧ clientAnswer.state.negotiated = none ∧
+        serverAnswer.state.negotiated = none) := by
+      rintro ⟨_, _, _, _, serverNone⟩
+      simp [serverNegotiatedState] at serverNone
+    obtain ⟨clientInitial, agreedServer, hclientInitial, hagreedServer, _, _, sharedAgreed,
+      clientHelloTranscript, serverHelloTranscript, _⟩ :=
+      (Agreement.handshake_agree_of_start clientStarted_ok clientSent serverStarted
+        serverAccepted serverSent clientAccepted).resolve_right noRetry
+    rw [serverNegotiatedState] at hagreedServer
+    cases Option.some.inj hagreedServer
+    -- The client's final step sends three messages from the agreed values.
+    obtain ⟨clientNegotiated, clientSecrets, clientRequest, offered, clientCertificateState,
+      clientCertificateVerifyState, clientFinishedState, clientCert, clientCv, clientFin,
+      clientSaved, clientRequestSaved, clientSchedule, offeredRead, clientCertEmission,
+      clientCvEmission, clientFinEmission, clientOutput⟩ :=
+      clientFinished_flight cvPhase finRead finAccepted
+    have clientNegotiatedEq : clientNegotiated = clientInitial := by
+      apply Option.some.inj
+      rw [← clientSaved, ← hclientInitial, cvFields.2.1, certNegotiated, crFields.2.1,
+        eeFields.2.1]
+    subst clientNegotiatedEq
+    have clientRequestEq : clientRequest = request := by
+      apply Option.some.inj
+      rw [← clientRequestSaved, cvFields.2.2, certRequest, crFields.2.2]
+    subst clientRequestEq
+    -- Both final key schedules share their inputs up to the server transcript.
+    rw [sharedAgreed, clientHelloTranscript.trans serverHelloTranscript.symm] at clientSchedule
+    have handshakeSecret :=
+      (keySchedule_handshake_fields_eq serverSchedule clientSchedule).2.2.1
+    -- The server accepts the three messages in turn.
+    have clientCertificateStateEq :=
+      emit_eq_of_not_retry rfl clientCertEmission
+    have clientCertificateVerifyStateEq := sendCertificateVerify_eq clientCvEmission
+    obtain ⟨s1, serverCertAccepted, s1Phase, s1Transcript, _, _, s1Negotiated, s1PeerChain,
+      s1Request⟩ :=
+      serverCertificate_emitted serverPhase serverRequest serverAuthenticated
+        (readMessage_emit_of_small clientCertEmission
+          (clientOutput_small clientCert (by simp [clientOutput])))
+    obtain ⟨s2, serverCvAccepted, s2Phase, s2Transcript, _, _, s2Negotiated, s2PeerChain, _⟩ :=
+      serverCertificateVerify_emitted clientValidUnit serverValidUnit s1Phase
+        (s1Request.trans serverRequest) s1PeerChain offeredRead serverAuthenticated
+        (by rw [s1Transcript, clientCertificateStateEq, serverTranscript, clientTranscript])
+        clientCvEmission (clientOutput_small clientCv (by simp [clientOutput]))
+    obtain ⟨s3, serverFinAccepted, s3Phase, s3Transcript, result, s3Completion, resultPeerId,
+      resultPeerChain⟩ :=
+      serverFinished_emitted s2Phase (by rw [s2Negotiated, s1Negotiated, serverNegotiatedState])
+        (by rw [clientCertificateVerifyStateEq, clientCertificateStateEq]) handshakeSecret
+        (by rw [s2Transcript, clientCertificateVerifyStateEq, s1Transcript,
+          clientCertificateStateEq, serverTranscript, clientTranscript])
+        clientFinEmission (clientOutput_small clientFin (by simp [clientOutput])) serverSchedule
+        (by rw [s2PeerChain, s1PeerChain]; exact serverAuthenticated)
+    refine ⟨clientCert, clientCv, clientFin, s1, s2, s3, clientOutput, serverCertAccepted,
+      serverCvAccepted, serverFinAccepted, ?_, s3Phase, result, s3Completion, resultPeerId,
+      resultPeerChain.trans (s2PeerChain.trans s1PeerChain)⟩
+    rw [s3Transcript, s2Transcript, s1Transcript, serverTranscript]
+  | _ => simp at clientRest
 
 end EthLib.Networking.Proofs.Quic.Tls.ClientFlight
