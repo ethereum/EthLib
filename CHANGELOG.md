@@ -9,9 +9,6 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, EthLib widens the 64-bit next-base-fee supply bound from `2^63` to `7 * 2^61` when the gas limit is at least 16 ([#7610](https://github.com/ethereum/EthLib/pull/7610)).
-  `calculateBaseFeePerGas_lt_two_pow_64_of_gasLimit` (new, `Execution/Proofs/Fees/BaseFee.lean`) uses the target bound of at least 8 to cap the one-block rise at an eighth of nine eighths of the quotient.
-  `stateTransition_expectedBaseFee_lt_two_pow_64_of_gasLimit` and `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths_of_gasLimit` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) apply this bound to accepted London-and-later blocks.
 - In Lean, EthLib proves that one light client update per learned sync committee period replays every update that a run accepts ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
   `exists_lightClient_replay_one_update_per_period` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) keeps one update of the run per period it learns.
   The replay store of each signature period accepts every update that a store of the run accepts.
