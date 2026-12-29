@@ -12945,6 +12945,11 @@ The endpoint came after the Fulu fork, and [beacon-APIs#687](https://github.com/
 `syncDuties_seats_eq_syncSeats` shows that the seats of a sync duty are exactly those of its key in the committee of the period, in order.
 The same theorem shows that each duty has at least one seat.
 `syncDuties_seats` follows from it: each seat of a sync duty holds the key of the validator.
+`syncDuties_eq_of_run` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) shows that along a run from Altair a sync duties answer stays the same, error or not.
+It needs each requested index that names a validator at the end of the run to name one at the start.
+The period of the epoch must be at least that of the last state and at most the one after that of the first.
+So an answer for the current period stays the same while the run remains in that period.
+An answer for the next period also stays after the boundary, where the next committee becomes the current one.
 `dependentRoot_genesis` shows that the dependent root of the first two epochs, with a lag of one, is the genesis root.
 `dependentRoot_genesis_zero` shows the same for epoch 0 without a lag.
 `dependentRoot_eq` unfolds the case past the underflow: the block root at the slot before the start of the epoch a lag before.
@@ -13054,9 +13059,6 @@ It holds along any chain from a state that has this property, as every state bef
 `dutiesResponse_proposer_error_code_of_chainSteps` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) follows: at the last state of such a chain, from Fulu, a proposer answer that fails has code 400.
 `Run.assignedProposers` and `dutiesResponse_proposer_error_code_of_run` are the case of a run from the Phase 0 genesis state of deposits.
 It needs the bounds of `dutiesResponse_proposer_error_code` on the slots of the epoch and on the slot of the state.
-
-`syncDuties_eq_of_run` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) shows that sync duties fetched at Altair or later stay unchanged along any run.
-This covers epochs in the current or next sync committee period while the run stays in the same period or crosses into the next, for every index registered at the start.
 These cases of code 500 remain without a theorem:
 
 - A state decoded from bytes, as the export of the duty answers takes it, can hold an entry of the lookahead past the registry.
