@@ -5,9 +5,11 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 
 /-!
-# FIFO delivery of builder deposits and exits
+# Proofs: first-in, first-out delivery of the builder queues of EIP-8282
 
-Follow surviving submissions and [system calls][queue] under the [state gas meter][gas].
+Each [system call][queue] returns the oldest surviving requests, up to the cap, and keeps the rest.
+
+The submissions run under the [state gas meter][gas].
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#request-queue-and-system-call
 [gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions
@@ -41,7 +43,9 @@ def Kind.width : Kind → Nat
   | .deposit => BuilderDeposits.SLOTS_PER_REQUEST
   | .exit => BuilderExits.SLOTS_PER_REQUEST
 
-/-- Both fees count earlier submissions in the block, and a deposit must also fund the stake. -/
+/-- Both fees add the submissions since the last system call to the excess.
+
+A deposit must also fund the stake. -/
 def Kind.accepts : Kind → (U256 → U256) → ByteArray → U256 → Bool
   | .deposit => BuilderDeposits.accepts
   | .exit => fun r _ => BuilderExits.BUILDER_EXIT_REQUEST.pays r
@@ -52,7 +56,7 @@ def Kind.encode : Kind → Address → ByteArray → ByteArray
     input.extract 0 80 ++ ⟨(input.extract 80 88).data.reverse⟩ ++ input.extract 88 184
   | .exit => requestLog
 
-/-- The execution gas, before the storage scale, that the add rule of each contract needs. -/
+/-- The execution gas that the proofs assume for an addition, before the storage scale. -/
 def Kind.addGas : Kind → Nat
   | .deposit => 300000
   | .exit => 200000
@@ -196,7 +200,7 @@ theorem Submission.inhibited (call : Submission k msg state ss meter steps evm)
 
 /-- A paid submission appends one record and increments the count for the next fee. -/
 theorem Submission.accepted
-    -- The frame runs under the state gas meter.
+    -- The frame meets the code, input and gas bounds of a submission.
     (call : Submission k msg state ss meter steps evm)
     -- The value covers the counted fee and any required stake.
     (paid : k.accepts (storageOf state msg.currentTarget) msg.calldata msg.value = true)
@@ -243,7 +247,7 @@ structure Drain (k : Kind) {fork : Fork} (env : BlockEnvironment fork) (block : 
   slots : firstSlot k.width (storageOf (.ofBlock block) k.contract.entry.address 3).toNat ≤ 2 ^ 256
   /-- The input size fits a word. -/
   size : data.size < 2 ^ 256
-  /-- The block sends empty input, but the contract also handles a nonempty input. -/
+  /-- The call with this input returns the output; a block sends empty input. -/
   ran : systemCall env block k.contract.entry.address data = .ok out
 
 variable {env : BlockEnvironment fork} {block : BlockState} {data : ByteArray}
@@ -263,7 +267,7 @@ theorem Drain.result
     out.returnData = (queue.take k.contract.maxPerBlock).foldl (· ++ ·) ByteArray.empty ∧
     -- Exactly the remaining records stay live.
     queuedRecords k.contract.record post = queue.drop k.contract.maxPerBlock ∧
-    -- The input controls inhibition.
+    -- The input sets, clears or updates the excess.
     post 0 = nextExcess k.contract.targetPerBlock data r ∧
     -- The count starts again at zero.
     post 1 = 0 := by
@@ -308,13 +312,16 @@ inductive Run (k : Kind) :
   | nil (r) : Run k r [] [] r
   | add {fork : Fork} {msg : Message fork} {state : TransactionState} {ss : Substate}
       {meter : StateGasMeter} {steps : Nat} {evm : Evm fork StateGasMeter} {events returns final}
-      -- A surviving submission that meets the payment rule.
+      -- A surviving submission.
       (call : Submission k msg state ss meter steps evm)
+      -- The value pays the counted fee and any stake.
       (paid : k.accepts (storageOf state msg.currentTarget) msg.calldata msg.value = true)
-      -- The pointers are in order, and the new record and count fit.
+      -- The head has not passed the tail.
       (order : (storageOf state msg.currentTarget 2).toNat ≤
         (storageOf state msg.currentTarget 3).toNat)
+      -- All slots of the new record fit.
       (slots : firstSlot k.width (storageOf state msg.currentTarget 3).toNat + k.width ≤ 2 ^ 256)
+      -- The count can increase without overflow.
       (count : (storageOf state msg.currentTarget 1).toNat + 1 < 2 ^ 256)
       -- The later calls start from the storage the frame leaves.
       (rest : Run k (storageOf evm.state msg.currentTarget) events returns final) :

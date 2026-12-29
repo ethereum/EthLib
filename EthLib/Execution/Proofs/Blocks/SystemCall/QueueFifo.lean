@@ -297,7 +297,7 @@ theorem queuedRecords_afterHead
   rw [e] at h4
   exact absurd h4 (by decide)
 
-/-- Writing the excess and count after moving the head leaves the same suffix. -/
+/-- Storage that differs from the moved head only in the excess and count keeps the same suffix. -/
 theorem queuedRecords_of_agree_afterHead
     -- The limit of the contract.
     (max : Nat)
