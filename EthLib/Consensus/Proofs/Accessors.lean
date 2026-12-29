@@ -936,11 +936,12 @@ theorem toNat_length_getActiveValidatorIndices {state : BeaconState preset fork}
     Nat.mod_eq_of_lt (length_getActiveValidatorIndices_lt within epoch)]
 
 /-- Checked division gives the committee count for every preset and active count. -/
-theorem committeeCountOf_eq_divChecked (preset : Preset) (active : UInt64) :
-    Except.ok (committeeCountOf preset active) = (do
+theorem divChecked_committeeCount_eq_ok (preset : Preset) (active : UInt64) :
+    (do
       let perSlot ← divChecked active preset.SLOTS_PER_EPOCH
       let count ← divChecked perSlot preset.TARGET_COMMITTEE_SIZE
-      return max 1 (min preset.MAX_COMMITTEES_PER_SLOT count)) := by
+      return max 1 (min preset.MAX_COMMITTEES_PER_SLOT count)) =
+      (Except.ok (committeeCountOf preset active) : Except ArithError UInt64) := by
   simp only [committeeCountOf, divChecked, preset.SLOTS_PER_EPOCH_ne_zero,
     preset.TARGET_COMMITTEE_SIZE_ne_zero, ↓reduceIte]
   rfl

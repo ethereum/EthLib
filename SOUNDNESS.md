@@ -10624,7 +10624,8 @@ Then the block, signed by the proposer, passes the block step of a run with the 
 
 `committeeSizes_of_length_le` (`Consensus/Proofs/PlausibleLiveness.lean`) gives the committee size condition of a proposal from a bound on the active count, on a preset whose committee sizes fit.
 The count bound asks that at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE` validators are active in the current epoch of the state.
-`Preset.CommitteeSizesFit` requires a largest size of at least twice the target size of a committee, which every preset has positive.
+`Preset.CommitteeSizesFit` requires a largest size of at least twice the target size of a committee.
+Every preset has a positive target (`Preset.targetCommitteeSize_toNat_pos`, `Consensus/Proofs/Preset.lean`).
 `Preset.committeeSizesFit_mainnet` and `Preset.committeeSizesFit_minimal` show that mainnet and minimal meet it.
 The count bound is an assumption: no rule caps the active validators below the registry limit, `2^40` on mainnet before Gloas; from Gloas the registry has no limit in its type.
 A genesis state takes any list of fewer than `2^64` deposits that pass and that the registry has room for, and each of its validators with an effective balance of `MAX_EFFECTIVE_BALANCE` is active at genesis.
@@ -15159,12 +15160,12 @@ Python's integer division and remainder raise an error on a zero divisor, so the
 In Lean a division of 64-bit integers by zero returns zero and a remainder returns the dividend.
 EthLib checks some of these divisors, among them the increment and the quotients of the churn limits.
 When one of those is zero, a step that divides by it fails, as in the specification.
-For a divisor that can be zero and goes unchecked, a step can succeed in EthLib where the specification fails.
+It does not check others, such as `SLOTS_PER_HISTORICAL_ROOT` in the upgrade to Gloas, so there a step can succeed in EthLib where the specification fails.
 
 The committee count divides the active count by the slots per epoch and then by the target committee size.
 `Preset` (`Consensus/Preset.lean`) requires proofs that both divisors are nonzero.
 EthLib excludes a zero target at construction, while the specification fails at the division.
-`committeeCountOf_eq_divChecked` (`Consensus/Proofs/Accessors.lean`) proves that both checked divisions succeed and give the same count after the cap and the minimum of one.
+`divChecked_committeeCount_eq_ok` (`Consensus/Proofs/Accessors.lean`) proves that both checked divisions succeed and give the same count after the cap and the minimum of one.
 
 `Preset.DivisorsPositive` and `Config.DivisorsPositive` (`Proofs/Transition/Totality/Bound.lean`) name the presets and configurations whose divisors in a run of slots are positive, and the mainnet and minimal ones are proved to be such.
 Block processing divides by further constants, which these predicates do not list.
