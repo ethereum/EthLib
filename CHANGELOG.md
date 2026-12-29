@@ -12,6 +12,8 @@ Not yet released.
 - In Lean on the PQ branch, the loss on the first 32 ETH of a slashed non-compounding validator on mainnet from Electra through PQ is bounded until it may withdraw ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
   `slashingCost_le_of_run` (new, `Consensus/Proofs/AccountablePq/SlashingCost.lean`) bounds it by the initial penalty, 7,380 Gwei per epoch of missed votes, and one correlation penalty.
   It assumes a zero inactivity score before the slashing and an inactivity recovery rate at least the inactivity bias.
+  Along the run, it assumes no inactivity leak, no sync committee seat, at least 30 million ETH active, and a bound on the slashed balance.
+  It also assumes a positive withdrawability delay and a registry within its limit of `2^40` validators.
   Along the run, it assumes no inactivity leak, no sync committee seat, and at least 30 million ETH active.
 - In Lean on the PQ branch, a slashed non-compounding validator on mainnet from Electra through PQ bounds its total balance loss until withdrawal ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
   `slashingCost_lt_of_isolated_slashing` (new, same file) shows that when at most 512 ETH are slashed in the window, a 32 ETH validator loses strictly less than 0.07 ETH over 8,192 epochs.

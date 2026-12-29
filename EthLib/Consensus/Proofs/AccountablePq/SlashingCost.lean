@@ -17,7 +17,9 @@ import EthLib.Consensus.Proofs.Transition.SlashedFlags
 
 Bounds the loss on the first 32 ETH of a slashed non-compounding validator until it may withdraw.
 
-With at most 512 ETH slashed, its first 8,192 epochs cost at most 69,907,860 Gwei, under 0.07 ETH.
+The bound assumes no inactivity leak, no sync committee seat, and 30 million ETH active.
+
+Then with at most 512 ETH slashed, its first 8,192 epochs cost at most 69,907,860 Gwei.
 
 [EIP-2982 §Parameters][eip-2982] sets the base reward factor `2^6` that the vote penalty uses.
 
@@ -173,7 +175,7 @@ private theorem cappedLoss_processBlockExecution (el : .pectra ≤ fork) {be : .
     exact ⟨q, DirectSafety.getPendingPartialWithdrawals_reset qO (by simp [g])
       (by simp [withdrawnFrom]), l⟩
 
-/-- With 30 million ETH active and a zero score, rewards cost at most 7,380 Gwei to 32 ETH. -/
+/-- With 30 million ETH active and a zero score, rewards take at most 7,380 Gwei from 32 ETH. -/
 private theorem balance_le_add_processRewardsAndPenalties {al : .altair ≤ fork}
     (ix : s.RegistryIndexable) (fv : s.validators.data[i]? = some v)
     {b : Gwei} (hb : s.balances.data[i]? = some b)
@@ -215,7 +217,7 @@ private theorem balance_le_add_processRewardsAndPenalties {al : .altair ≤ fork
   omega
 
 /-- The correlation penalty of 32 ETH with at most `m` Gwei slashed and 30 million ETH active. -/
--- Per ETH, it is 3 times the slashed balance, capped at the total, over the total in whole ETH.
+-- From Electra, each ETH pays 3 times the slashed balance, at most the total, over the total ETH.
 private abbrev correlationBound (m : ℕ) : ℕ := 3 * m / 30000000 * 32
 private abbrev epochNat (x : MainnetForkedState) : ℕ := (getCurrentEpoch x.state).toNat
 private abbrev ZeroScore (n : ValidatorIndex) (x : MainnetForkedState) : Prop :=
@@ -259,7 +261,7 @@ private theorem zeroScore_processInactivityUpdates {al : .altair ≤ fork}
     · exact absurd kO calm
   · rwa [keep i fun j h e => m ⟨j, h, e⟩]
 
-/-- An epoch costs a slashed 32 ETH validator at most 7,380 Gwei plus any correlation penalty. -/
+/-- An epoch costs at most 7,380 Gwei plus the correlation penalty, at most 32 ETH effective. -/
 private theorem balance_le_add_processEpoch {W : Epoch} {m : ℕ} {al}
     (ok : processEpoch config checks s = .ok t) (q : QuietWindow n m ⟨fork, s⟩)
     (h : SlashedExiting n W ⟨fork, s⟩)
@@ -552,7 +554,7 @@ omit recovers
 
 public section
 
-/-- Bounds the loss on the first 32 ETH of a slashed non-compounding validator on mainnet. -/
+/-- Bounds the loss on the first 32 ETH of a slashed validator, from Electra until withdrawal. -/
 theorem slashingCost_le_of_run {config : Config} {checks : SignatureChecks}
     {genesis before slashing last final : ForkedBeaconState .mainnet}
     -- The chain starts from a valid genesis state.
@@ -607,8 +609,9 @@ theorem slashingCost_le_of_run {config : Config} {checks : SignatureChecks}
       7812500 +
       -- Per epoch, 40/64 (Altair, §Constants) of a base reward of at most `32 · 369` Gwei.
       (epoch final - epoch before) * 7380 +
-      -- One correlation penalty `2^12` epochs before withdrawal, factor 3 (Bellatrix, §Presets).
+      -- One correlation penalty, half of `2^13` epochs (Phase 0, §Presets) before withdrawal.
       (if validator.withdrawableEpoch.toNat < epoch final + 4096 then
+        -- Its factor is 3 (Bellatrix, §Presets, Rewards and penalties), over 30 million ETH.
         3 * slashed / 30000000 * 32 else 0) := by
   intro epoch balance
   have small : last.state.validators.data.size ≤ 2 ^ 40 := withinLimit
