@@ -7,19 +7,11 @@ import EthLib.Consensus.Proofs.Time
 /-!
 # Proofs: one light client update per sync committee period
 
-A processed update teaches a light client at most one new sync committee.
+A processed update teaches a light client at most one sync committee, so a run needs one per period.
 
-So a run of processed updates from a bootstrap has at least one update per period that it learns.
+One update of the run per learned period then accepts every update that the run accepts.
 
-One update per learned period, taken from the run itself, already reaches every learned committee.
-
-An update that a store of the run accepts is accepted at the replay store of its signature period.
-
-That store checks it against the same committee.
-
-When the store of the run moves its finalized header, the replay store moves to the same header.
-
-Forced updates are outside these theorems: they can learn a committee with fewer than two thirds.
+Forced updates and fork upgrades are outside these theorems.
 -/
 
 @[expose] public section
@@ -80,11 +72,14 @@ private theorem update_periods (h : processLightClientUpdate cfg checks s v c g 
 
 -- Either the committee fields stay put, or the committee of the old horizon becomes current.
 private theorem update_committees (h : processLightClientUpdate cfg checks s v c g = .ok t) :
+    -- Either the period and both committees stay, and the update learns nothing at the horizon,
     (storePeriod t = storePeriod s ∧ t.currentSyncCommittee = s.currentSyncCommittee ∧
       t.nextSyncCommittee = s.nextSyncCommittee ∧ ¬learnsCommitteeAt v (knownPeriodHorizon s)) ∨
+    -- or the store moves to the old horizon and takes the next committee of the update,
     (storePeriod t = knownPeriodHorizon s ∧
       t.currentSyncCommittee = committeeAt s (knownPeriodHorizon s) ∧
       t.nextSyncCommittee = v.nextSyncCommittee ∧
+      -- which it learns at the old horizon when that committee is not empty.
       (v.nextSyncCommittee ≠ SyncCommittee.empty p →
         learnsCommitteeAt v (knownPeriodHorizon s))) := by
   obtain ⟨valid, fit, fields⟩ := processLightClientUpdate_eq_ok_iff.mp h
@@ -282,7 +277,7 @@ private theorem exists_crossing (F : Nat → Nat) (n : Nat) (inc : ∀ i < n, F 
 
 end Helpers
 
-/-- After a number of processed updates, the period horizon has grown by at most that number. -/
+/-- After some processed updates, the period horizon has grown by at most their count. -/
 theorem knownPeriodHorizon_le_add_steps
     {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks} {genesis : Root}
     (stores : Nat → LightClientStore preset fork) (steps : Nat)
@@ -299,7 +294,7 @@ theorem knownPeriodHorizon_le_add_steps
     exact Nat.le_trans (update_horizon h).2.1
       (Nat.succ_le_succ (ih fun j hj => run j (Nat.lt_succ_of_lt hj)))
 
-/-- The horizon passes `k` exactly when an earlier update finalized in `k` brought a committee. -/
+/-- From the bootstrap period, the horizon passes `k` exactly when an update learned at `k`. -/
 theorem lt_knownPeriodHorizon_iff
     {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
     {trusted genesis : Root} {boot : LightClientBootstrap preset fork}
@@ -315,8 +310,7 @@ theorem lt_knownPeriodHorizon_iff
     {i k : Nat} (hi : i ≤ n)
     -- The period is at or after the bootstrap period.
     (hk : (computeSyncCommitteePeriodAtSlot preset boot.header.beacon.slot).toNat ≤ k) :
-    -- The horizon at step `i` is above `k` exactly when an earlier update finalized in `k`,
-    -- with two thirds, carried the next committee.
+    -- The horizon at step `i` is above `k` exactly when an earlier update learned at `k`.
     k < (stores i).knownPeriodHorizon ↔ ∃ j < i, (updates j).learnsCommitteeAt k := by
   have start := initializeLightClientStore_knownPeriodHorizon init
   induction i with
@@ -356,7 +350,7 @@ theorem exists_lightClient_replay_one_update_per_period
       genesis = .ok (stores (i + 1))) :
     -- Let `b` be the bootstrap sync committee period.
     let b := (computeSyncCommitteePeriodAtSlot preset boot.header.beacon.slot).toNat
-    -- There are a step `crossing k` of the run for each period `k`, and a replay store per period.
+    -- There is a step `crossing k` of the run for each period `k`, and a replay store per period.
     --
     -- The replay store of the bootstrap period is the bootstrap store.
     ∃ (crossing : Nat → Nat) (replay : Nat → LightClientStore preset fork), replay b = stores 0 ∧

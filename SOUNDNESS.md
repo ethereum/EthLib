@@ -10257,11 +10257,11 @@ So applying the update during processing cannot fail.
 `lt_knownPeriodHorizon_iff` shows that it rises above a period exactly when an update of the run carried the committee of the next period.
 That update finalizes a header in the period, with two thirds of the committee.
 `exists_lightClient_replay_one_update_per_period` keeps one update of the run per learned period.
-From the bootstrap, these updates reach the final horizon of the run, so no run from that bootstrap reaches it with fewer updates.
+From the bootstrap, these updates reach the final horizon of the run, and `knownPeriodHorizon_le_add_steps` shows that no run from that bootstrap reaches it with fewer updates.
 Take an update that a store of the run accepts.
 The replay store of its signature period accepts it at the same clock, with the same signing committee.
 When the store of the run moves its finalized header, the replay store moves to the same header.
-The theorems cover processed updates only.
+The theorems cover processed updates within one fork only.
 A forced update (`processLightClientStoreForceUpdate`) can learn a committee with fewer than two thirds, so it is outside them.
 The replay keeps neither the optimistic header, nor the best update, nor the counts of signers.
 

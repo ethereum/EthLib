@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, EthLib proves that one processed light client update per learned sync committee period replays a run ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
+- In Lean, EthLib proves that one light client update per learned sync committee period replays every update that a run accepts ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
   `exists_lightClient_replay_one_update_per_period` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) keeps one update of the run per period it learns.
-  The replay store of each signature period accepts every update that a store of the run accepts, with the same committee and the same finalized header when the run moves it.
-  `LightClientStore.knownPeriodHorizon`, `LightClientUpdate.learnsCommitteeAt`, `knownPeriodHorizon_le_add_steps` and `lt_knownPeriodHorizon_iff` (new, same file) show that the horizon grows by at most one per update, exactly when an update learns it, so no run needs fewer updates.
+  The replay store of each signature period accepts every update that a store of the run accepts.
+  It reads the same committee, and it reaches the same finalized header when the run moves it.
+  `LightClientStore.knownPeriodHorizon`, `LightClientUpdate.learnsCommitteeAt`, `knownPeriodHorizon_le_add_steps` and `lt_knownPeriodHorizon_iff` (new, same file) define the horizon and show that it grows by at most one per update, exactly when an update learns it.
+  So no run reaches the final horizon with fewer updates.
 - In Lean, EthLib proves that every light client update run has a shortest replay per learned sync committee period ([#7612](https://github.com/ethereum/EthLib/pull/7612)).
   `exists_shortest_lightClient_replay` (new, `Consensus/Proofs/LightClient/ShortestReplay.lean`) extracts one update per period crossing from the bootstrap store.
   The replay preserves every query's signing committee and every strict finality advance.
