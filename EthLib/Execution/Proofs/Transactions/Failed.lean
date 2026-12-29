@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.Nonce
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
+import Batteries.Data.List.Lemmas
 
 /-!
 # Proofs: what a transaction whose message fails leaves
@@ -131,6 +132,120 @@ theorem createdAccounts_foldlM_applyAuthorization {chainId : Nat} :
       b.state.createdAccounts = a.state.createdAccounts)
     (fun _ => rfl) (fun one two => two.trans one)
     (fun _ _ _ h => createdAccounts_applyAuthorization h)
+
+/-! ## The exact authorization credit to the refund counter, before the cap -/
+
+section Refund
+
+open State.TransactionState (accountExists getAccount)
+
+variable {chainId : Nat} {auths : List Authorization} {start finish : Delegations Meter}
+
+/-- The gas credited for nonce increments after the authority has an account. -/
+private def refundFromNonces (before after : State.TransactionState) (address : Address) : Nat :=
+  12500 * ((after.getAccount address).nonce.toNat - (before.getAccount address).nonce.toNat -
+    if before.accountExists address then 0 else 1)
+
+/-- The refund of the remaining list falls by the credit of the next accepted tuple. -/
+private theorem refundFromNonces_accept {next : Delegations Meter} {auth : Authorization}
+    -- The tuple is in scope on this chain.
+    {address : Address} (scope : authorizationInScope chainId auth = true)
+    -- The signature names this authority.
+    (recovered : recoverAuthority auth = some address)
+    -- The authority accepts the tuple.
+    (accepts : authorityAccepts start.state address auth = .ok true)
+    -- The step succeeds.
+    (step : applyAuthorization fork chainId start auth = .ok next)
+    -- The rest of the list lowers no nonce.
+    (later : NonceLe next.state finish.state) :
+    -- Only an authority that already has an account earns the credit.
+    refundFromNonces start.state finish.state address =
+      refundFromNonces next.state finish.state address +
+        if start.state.accountExists address then 12500 else 0 := by
+  have guard : (start.state.getAccount address).nonce ≠ State.MAX_NONCE := by
+    rw [nonce_of_authorityAccepts accepts]
+    exact UInt64.ne_of_lt (nonce_lt_of_authorizationInScope scope)
+  have raised : (next.state.getAccount address).nonce.toNat =
+      (start.state.getAccount address).nonce.toNat + 1 := by
+    rw [authority_applyAuthorization step scope recovered accepts]
+    exact State.nonce_add_one_toNat guard
+  -- A positive nonce means the account exists even when the tuple cleared the code.
+  have existsNow : next.state.accountExists address = true := by
+    cases acc : next.state.getAccountOptional address with
+    | none => simp [getAccount, acc, State.EMPTY_ACCOUNT] at raised
+    | some account => simp [accountExists, acc]
+  have le := UInt64.le_iff_toNat_le.mp (later address)
+  unfold refundFromNonces
+  rw [ite_eq_left existsNow]
+  split <;> omega
+
+/-- The refund is the sum of the credits from nonce increases over any list of all authorities. -/
+private theorem refund_foldlM_applyAuthorization
+    -- The fork still credits authorizations.
+    (pre : fork < .glamsterdam)
+    -- Count each address at most once.
+    {addresses : List Address} (unique : addresses.Nodup)
+    -- Include all authorities of tuples in scope, even those that refuse.
+    (covers : ∀ auth ∈ auths, authorizationInScope chainId auth = true →
+      ∀ address, recoverAuthority auth = some address → address ∈ addresses)
+    -- The fold succeeds.
+    (h : auths.foldlM (applyAuthorization fork chainId) start = .ok finish) :
+    -- Add the credits to the initial refund.
+    finish.refund = start.refund +
+      (addresses.map (refundFromNonces start.state finish.state)).sum := by
+  induction auths generalizing start with
+  | nil =>
+    cases h
+    have zero : refundFromNonces finish.state finish.state = fun _ => 0 := by
+      funext address
+      simp [refundFromNonces]
+    rw [zero, List.map_const', List.sum_replicate_nat, Nat.mul_zero, Nat.add_zero]
+  | cons auth rest ih =>
+    obtain ⟨next, step, tail⟩ := bind_ok_iff.mp h
+    have restRefund := ih (fun a ha => covers a (List.mem_cons_of_mem _ ha)) tail
+    rcases applyAuthorization_cases step with rfl | ⟨address, scope, recovered, ⟨-, rfl⟩ |
+      ⟨accepts, -⟩⟩
+    · exact restRefund
+    · exact restRefund
+    -- At every other address the term of the sum stays the same.
+    have same := sameOutside_applyAuthorization step
+    rw [recovered] at same
+    have off : ∀ other, other ≠ address →
+        refundFromNonces next.state finish.state other =
+          refundFromNonces start.state finish.state other := by
+      intro other ne
+      unfold refundFromNonces getAccount accountExists
+      rw [(same other (by simpa using ne)).1]
+    have sum := sum_map_add_eq_of_eq_off off unique
+      (covers auth List.mem_cons_self scope address recovered)
+    rw [refundFromNonces_accept scope recovered accepts step
+      (nonceLe_foldlM_applyAuthorization tail)] at sum
+    rw [refund_applyAuthorization_of_accepts pre scope recovered accepts step] at restRefund
+    omega
+
+/-- Up to BPO5, the list and the state after buying gas determine the authorization refund. -/
+theorem refund_applyAuthorizations {state : State.TransactionState}
+    -- The initial accesses, meter and paid writes.
+    {accessed paid : Std.ExtTreeSet Address} {meter : Meter}
+    -- The fork still credits authorizations.
+    (pre : fork < .glamsterdam)
+    -- The authorities have readable code and real code stays under its hash.
+    (codes : AuthorizationCodes chainId state auths)
+    -- The list succeeds.
+    (h : applyAuthorizations fork chainId state accessed meter paid auths = .ok finish) :
+    -- Each authority earns 12500 per acceptance after it has an account.
+    finish.refund = authorizationRefund chainId state auths := by
+  have total := refund_foldlM_applyAuthorization pre
+    (addresses := recoveredAuthorities chainId auths) List.nodup_eraseDups
+    (fun auth mem scope address recovered => List.mem_eraseDups.mpr
+      (List.mem_filterMap.mpr ⟨auth, List.mem_filter.mpr ⟨mem, scope⟩, recovered⟩)) h
+  rw [total, Nat.zero_add]
+  unfold authorizationRefund
+  refine congrArg List.sum (List.map_congr_left fun address mem => ?_)
+  unfold refundFromNonces
+  rw [nonce_foldlM_applyAuthorization_eq_add_acceptedCount codes h mem, Nat.add_sub_cancel_left]
+
+end Refund
 
 /-! ## The frame -/
 
@@ -582,6 +697,57 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
     -- The frame starts from the read of its code: of the recipient, or also of the delegate.
     exact run.result_of (fun _ => ⟨run.done, run.doneOk, rfl, read _ base.1, base.2⟩)
       fun _ _ _ => ⟨run.done, run.doneOk, rfl, read _ (read _ base.1), base.2⟩
+
+/-- Up to BPO5, the first frame of a call carries the credit of its authorization list. -/
+theorem refund_prepareFirstFrame {chainId : Nat} {message : Message fork}
+    -- The state after buying gas, the substate, the original list and the paid writes.
+    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter} {target : Address}
+    -- The fork still credits authorizations.
+    (pre : fork < .glamsterdam)
+    -- The message calls an address.
+    (call : message.target = some target)
+    -- The authorities have readable code and real code stays under its hash.
+    (codes : AuthorizationCodes chainId state auths)
+    -- Preparation gives the first frame.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    -- The frame takes the sum of the authorities' credits.
+    first.refund = authorizationRefund chainId state auths := by
+  have reads := prepareFirstFrame_reads h
+  rw [call] at reads
+  obtain ⟨done, applied, refund, -⟩ := reads
+  exact refund.trans (refund_applyAuthorizations pre codes applied)
+
+/-- Up to BPO5, a failed call returns the credit of its authorizations, before the refund cap. -/
+theorem refund_processMessageCall_of_error [LawfulGasMeter Meter] {chainId : Nat}
+    -- The message, the state after buying gas, the substate, the original list and the output.
+    {message : Message fork} {state : State.TransactionState} {substate : Substate}
+    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    {target : Address}
+    -- The fork still credits authorizations.
+    (pre : fork < .glamsterdam)
+    -- The message calls an address.
+    (call : message.target = some target)
+    -- The authorities have readable code and real code stays under its hash.
+    (codes : AuthorizationCodes chainId state auths)
+    -- The run returns an output.
+    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok output)
+    -- Execution failed, for example with REVERT.
+    (failed : output.error.isSome = true) :
+    -- The failed frame contributes none of its own counter.
+    output.refund = authorizationRefund chainId state auths := by
+  rcases processMessageCall_ok_cases h with ⟨e, read, halt, returns, -⟩ |
+    ⟨first, prepared, ⟨create, -⟩ | ⟨_, _, evm, _, _, rfl⟩⟩
+  · -- Before Glamsterdam, failure to prepare a call aborts the run and gives no output.
+    rw [aborts_of_prepareFirstFrame_of_lt_glamsterdam pre call halt] at returns
+    contradiction
+  · rw [call] at create
+    contradiction
+  · rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact refund_prepareFirstFrame pre call codes prepared
 
 /-- The first frame of a transaction lowers no nonce. -/
 theorem nonceLe_prepareFirstFrame {chainId : Nat} {message : Message fork}

@@ -1587,6 +1587,78 @@ theorem foldlM_applyAuthorization_authority {code : ByteArray} {auths : List Aut
         (start.state.getAccount authority).codeHash } :=
   foldlM_applyAuthorization_account h ⟨code, hcode, hdelegable⟩
 
+/-! ## The refund by authority
+
+[EIP-7702, Behavior][behavior] credits a nonempty authority before raising its nonce.
+
+[behavior]: https://eips.ethereum.org/EIPS/eip-7702#behavior
+-/
+
+/-- The distinct authorities recovered from tuples in scope, including those that refuse. -/
+def recoveredAuthorities (chainId : Nat) (auths : List Authorization) : List Address :=
+  ((auths.filter (authorizationInScope chainId)).filterMap recoverAuthority).eraseDups
+
+/-- Each authority has readable code, and no tuple can replace real code under its hash. -/
+def AuthorizationCodes (chainId : Nat) (state : TransactionState)
+    (auths : List Authorization) : Prop :=
+  ∀ address ∈ recoveredAuthorities chainId auths,
+    ∃ code, state.getAccountCode address = .ok code ∧
+      -- A write under the same hash is harmless when the code already permits delegation.
+      (code.size ≠ 0 → isValidDelegation code = false →
+        ∀ auth ∈ auths, Cryptography.Hash.Keccak.keccak256 (delegationCode auth) ≠
+          (state.getAccount address).codeHash)
+
+/-- How many tuples an authority with readable, stable code accepts from its starting nonce. -/
+def acceptedCount (chainId : Nat) (state : TransactionState) (auths : List Authorization)
+    (address : Address) : Nat :=
+  -- Step 5 checks for empty code or a delegation indicator, which step 8 preserves.
+  if (state.getAccountCode address).toOption.any fun code =>
+      code.size = 0 || isValidDelegation code then
+    -- Steps 6 and 9 advance the nonce for the next tuple only on acceptance.
+    (acceptedBy chainId address (state.getAccount address).nonce auths).length
+  else 0
+
+/-- The authorization credit up to BPO5 from the state after buying gas and the original list.
+
+It is the gain of the refund counter, before the cap of EIP-3529.
+
+It assumes readable code and no replacement of real code under its hash.
+
+The sender's nonce already includes the transaction increment. -/
+def authorizationRefund (chainId : Nat) (state : TransactionState)
+    (auths : List Authorization) : Nat :=
+  ((recoveredAuthorities chainId auths).map fun address =>
+    -- Step 7 credits `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST`, 25000 - 12500 gas.
+    --
+    -- It credits nothing when the tuple creates the account.
+    12500 * (acceptedCount chainId state auths address -
+      if state.accountExists address then 0 else 1)).sum
+
+/-- Each authority gains exactly one nonce per acceptance, even if a tuple clears its code. -/
+theorem nonce_foldlM_applyAuthorization_eq_add_acceptedCount
+    -- The original list and the delegations before and after it.
+    {auths : List Authorization} {start finish : Delegations Meter}
+    -- The authorities have readable code and real code stays under its hash.
+    (codes : AuthorizationCodes chainId start.state auths)
+    -- The list succeeds.
+    (h : auths.foldlM (applyAuthorization fork chainId) start = .ok finish)
+    -- The authority occurs in the list.
+    (mem : authority ∈ recoveredAuthorities chainId auths) :
+    -- The nonce increase is the count from the starting state, without wraparound.
+    (finish.state.getAccount authority).nonce.toNat =
+      (start.state.getAccount authority).nonce.toNat +
+        acceptedCount chainId start.state auths authority := by
+  obtain ⟨code, read, stable⟩ := codes authority mem
+  simp only [acceptedCount, read, Except.toOption, Option.any]
+  by_cases ok : (code.size = 0 || isValidDelegation code) = true
+  · rw [ite_eq_left ok, foldlM_applyAuthorization_authority h read ok]
+    exact toNat_add_length_acceptedBy _ _ _ _
+  · -- Real code rules out every acceptance, even with matching nonces.
+    have real : code.size ≠ 0 ∧ isValidDelegation code = false := by simpa using ok
+    have kept := (foldlM_applyAuthorization_keeps real.1 real.2 h read
+      (stable real.1 real.2)).1
+    simp only [ite_eq_right ok, getAccount, kept, Nat.add_zero]
+
 /-! ## The storage of an authority -/
 
 /-- An authority keeps its storage through authorizations that succeed, unless one deletes it. -/

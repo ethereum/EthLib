@@ -3906,6 +3906,25 @@ It assumes that no authorization of the list carries a code to set whose Keccak-
 When the state stores each code under its own hash, only a collision of Keccak-256 breaks this assumption.
 `meter_foldlM_applyAuthorization_of_lt_glamsterdam` proves that up to BPO5 the authorizations keep the meter.
 
+Up to BPO5, `authorizationRefund` calculates the credit before the refund cap from the original list and the state after buying gas.
+The sender's nonce already includes the transaction increment.
+`recoveredAuthorities` lists each authority recovered from a tuple in scope once.
+`AuthorizationCodes` requires that their code is readable and that no tuple sets code whose hash matches the hash of an authority's real code.
+When the state stores each code under its own hash, only a collision of Keccak-256 breaks the second part.
+For empty code or a delegation indicator, `acceptedCount` counts the tuples that `acceptedBy` selects in order from the starting nonce.
+For real code the count is zero.
+`nonce_foldlM_applyAuthorization_eq_add_acceptedCount` proves that this count is the nonce increase when the list succeeds.
+
+Each acceptance adds 12500 gas, except the first at an absent address.
+That acceptance creates the account even if it clears the code, since it raises the nonce.
+A skipped or refused tuple adds nothing.
+`authorizationRefund_eq_of_noEmptyAccount` (`Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the same sum with the nonemptiness test of step 7 if no recovered authority holds an empty account after gas purchase.
+
+Under those code assumptions, `refund_applyAuthorizations` and `refund_prepareFirstFrame` (`Execution/Proofs/Transactions/Failed.lean`) give the sum for a successful list and the first frame of a call.
+`refund_processMessageCall_of_error` in the same file proves that the output of a failed call keeps exactly that credit before the cap, even on REVERT.
+The failed frame adds none of its own counter.
+At these forks, a failure to prepare a call aborts the run before it returns an output.
+
 The two theorems below hold for any recovery of an authority.
 Both assume that the state holds the code of every account.
 `foldlM_applyAuthorization_isOk_of_lt_glamsterdam` proves that up to BPO5 the authorizations succeed over any meter.
