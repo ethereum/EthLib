@@ -11,7 +11,7 @@ When each search takes the oracle's answer for its slot as its seed, a collision
 
 The seed of a slot and a draw both hash a 32-byte seed and an 8-byte number, so inputs can be equal.
 
-The searches follow the proposer and committee accessors of the Phase 0 and Gloas specifications.
+They model the proposer, sync committee and payload timeliness committee, from Phase 0 to Gloas.
 -/
 
 @[expose] public section
@@ -117,7 +117,7 @@ private theorem prEvent_mapM_fails_le {α γ : Type}
     (L : List α) (cache : (ByteArray →ₒ Bytes32).QueryCache)
     -- The seeds of the steps are pairwise distinct.
     (distinct : (L.map seedOf).Nodup)
-    -- No draw input that a step reads is in the starting cache.
+    -- No draw input of a seed below the limit of its step is in the starting cache.
     (fresh : ∀ a ∈ L, ∀ b < limitOf a, cache (drawInput (seedOf a) b) = none) :
     -- The chance that some step fails is at most the sum of their bounds.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (L.mapM step)).run' cache}[
@@ -314,7 +314,7 @@ theorem prEvent_querySearch_run_fails_le (preset : Preset)
     (cache : (ByteArray →ₒ Bytes32).QueryCache) (m : Nat) (fork : Fin m → Base.Fork)
     (indices : Fin m → Array ValidatorIndex) (balances : Fin m → Array Gwei)
     (order : Fin m → Nat → Nat) (size : Nat) (seed : Fin m → Bytes32)
-    -- Every fork fits draw arithmetic in 64 bits.
+    -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
     (fits : ∀ k, DrawFits preset (fork k))
     -- Every fork has a positive draw cap.
     (positive : ∀ k, 0 < drawCap preset (fork k))
@@ -325,7 +325,7 @@ theorem prEvent_querySearch_run_fails_le (preset : Preset)
       ((balances k).getD (order k j) 0).toNat ≤ drawCap preset (fork k))
     -- The seeds are pairwise distinct.
     (distinct : Function.Injective seed)
-    -- No draw input that a search reads is in the starting cache.
+    -- No draw input of a seed is in the starting cache, below block `2^64 / k` for `k` per hash.
     (fresh : ∀ k, ∀ b < 2 ^ 64 / drawsPerHash (fork k), cache (drawInput (seed k) b) = none) :
     -- The chance that some search fails, the searches run in order from that cache.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
@@ -349,14 +349,14 @@ theorem prEvent_querySearch_run_fails_le (preset : Preset)
 
 /-- Searches seeded by the oracle's answer for their slot add a collision term to their bounds.
 
-For `m` searches, the term is `(m * |F| + C(m, 2)) / 2^256`, with `F` every epoch seed and more. -/
+For `m` searches, the term is `(m * |F| + C(m, 2)) / 2^256`, `F` holding the epoch seeds. -/
 theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     (cache : (ByteArray →ₒ Bytes32).QueryCache) (m : Nat) (fork : Fin m → Base.Fork)
     (indices : Fin m → Array ValidatorIndex) (balances : Fin m → Array Gwei)
     -- The order of the candidates may depend on the seed, as a shuffle does.
     (order : Fin m → Bytes32 → Nat → Nat) (size : Nat)
     (epochSeed : Fin m → Bytes32) (slot : Fin m → Nat) (F : Finset Bytes32)
-    -- Every fork fits draw arithmetic in 64 bits.
+    -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
     (fits : ∀ k, DrawFits preset (fork k))
     -- Every fork has a positive draw cap.
     (positive : ∀ k, 0 < drawCap preset (fork k))
@@ -371,7 +371,7 @@ theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     (distinct : Function.Injective fun k => (epochSeed k, slot k))
     -- The set `F` holds every epoch seed.
     (epochSeedMem : ∀ k, epochSeed k ∈ F)
-    -- No draw input of a seed outside `F` that a search would read is in the starting cache.
+    -- No draw input of a seed outside `F` is in the cache, below block `2^64 / k` for `k` per hash.
     (freshOutside : ∀ k, ∀ s ∉ F, ∀ b < 2 ^ 64 / drawsPerHash (fork k),
       cache (drawInput s b) = none)
     -- The input hashed for the seed of each slot is not in the starting cache.
@@ -380,9 +380,9 @@ theorem prEvent_interleaved_querySearch_fails_le (preset : Preset)
     --
     -- The seed of a slot hashes those bytes: Phase 0, §`get_beacon_proposer_index`.
     --
-    -- So do the proposers and the payload timeliness committee of Gloas, from that seed.
+    -- The payload timeliness committee does so per slot: Gloas, §New `compute_ptc`.
     --
-    -- Gloas beacon chain specification, §Modified `compute_proposer_indices`, §New `compute_ptc`.
+    -- Gloas proposers hash those bytes too, all seeds first: §Modified `compute_proposer_indices`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       ((List.finRange m).mapM fun k =>
         liftM ((ByteArray →ₒ Bytes32).query (drawInput (epochSeed k) (slot k))) >>= fun s =>
@@ -413,7 +413,7 @@ theorem prEvent_interleaved_queryProposerSearch_fails_le (preset : Preset)
     -- The order of the candidates may depend on the seed, as a shuffle does.
     (order : Fin m → Bytes32 → Nat → Nat)
     (epochSeed : Fin m → Bytes32) (slot : Fin m → Nat) (F : Finset Bytes32)
-    -- Every fork fits draw arithmetic in 64 bits.
+    -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
     (fits : ∀ k, DrawFits preset (fork k))
     -- Every fork has a positive draw cap.
     (positive : ∀ k, 0 < drawCap preset (fork k))
@@ -428,7 +428,7 @@ theorem prEvent_interleaved_queryProposerSearch_fails_le (preset : Preset)
     (distinct : Function.Injective fun k => (epochSeed k, slot k))
     -- The set `F` holds every epoch seed.
     (epochSeedMem : ∀ k, epochSeed k ∈ F)
-    -- No draw input of a seed outside `F` that a search would read is in the starting cache.
+    -- No draw input of a seed outside `F` is in the cache, below block `2^64 / k` for `k` per hash.
     (freshOutside : ∀ k, ∀ s ∉ F, ∀ b < 2 ^ 64 / drawsPerHash (fork k),
       cache (drawInput s b) = none)
     -- The input hashed for the seed of each slot is not in the starting cache.
@@ -437,7 +437,7 @@ theorem prEvent_interleaved_queryProposerSearch_fails_le (preset : Preset)
     --
     -- The seed of a slot hashes those bytes: Phase 0, §`get_beacon_proposer_index`.
     --
-    -- So does the Fulu lookahead: Fulu beacon chain specification, §New `compute_proposer_indices`.
+    -- Fulu hashes the same bytes, all seeds of an epoch first: §New `compute_proposer_indices`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       ((List.finRange m).mapM fun k =>
         liftM ((ByteArray →ₒ Bytes32).query (drawInput (epochSeed k) (slot k))) >>= fun s =>
