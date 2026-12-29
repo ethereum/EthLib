@@ -15,7 +15,9 @@ import EthLib.Consensus.Proofs.LightClient.Execution
 /-!
 # Proofs: light client finality agrees with a full node
 
-A light client finalized header matches a finalized block of a full node, or yields a collision.
+From Capella to Fulu, a light client finalized header stays put or matches a full node block.
+
+Otherwise the run yields a hash collision.
 -/
 
 @[expose] public section
@@ -44,7 +46,7 @@ private theorem checkpoint_on_chain
     (reachable : Store.Reachable config anchorState anchorBlock node)
     -- The anchor block has a nonzero state root.
     (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
-    -- Fork choice selects `head` on a viable branch.
+    -- Fork choice selects `head`.
     {head : ForkChoiceNode} (chosen : node.getHead config = .ok head)
     -- The filtered tree is nonempty.
     (viable : node.getFilteredNodeTree config ≠ .ok [])
@@ -98,7 +100,7 @@ private theorem checkpoint_on_chain
   rw [← Store.getCheckpointBlock_trans final low]
   exact onHead
 
-/-- A valid header for a held block matches its beacon and execution headers or collides. -/
+/-- A valid header for a held block has its slot, state root and execution header, or collides. -/
 private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
@@ -115,7 +117,7 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (valid : isValidLightClientHeader config header = .ok true)
     -- The block has the root `root`.
     (blockRooted : SszType.hashTreeRoot block = .ok root) :
-    -- Either the beacon and execution headers match `block`,
+    -- Either the slot, the state root and the execution payload header match `block`,
     (header.beacon.slot = block.slot ∧ header.beacon.stateRoot = block.stateRoot ∧
       (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
         .ok (header.execution era)) ∨
@@ -185,14 +187,14 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   · exact .inr (.inl ⟨bodyRoot, bodyOk, same,
       (BeaconBlock.hashTreeRoot_header bodyOk).trans blockRooted⟩)
 
-/-- A light client finalized header matches a finalized block of a full node or a hash collision. -/
+/-- A light client finalized header stays put, matches a finalized full node block, or collides. -/
 theorem processLightClientUpdate_finalizedHeader_on_node
     [LawfulSszType (BeaconState preset fork)]
     -- Preset sizes are nonzero.
     [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
-    -- The full node is a fork choice store reached from a valid anchor.
+    -- The full node is a fork choice store reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock node)
     -- The anchor state satisfies the consensus invariant.
     (anchor : Invariant anchorState)
@@ -204,7 +206,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The block roots ring covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- The fork is between Capella and Fulu, where headers and bodies both carry the payload.
+    -- The fork is from Capella to Fulu: headers carry an execution header, bodies a payload.
     (era : .shapella ≤ fork ∧ fork < .glamsterdam)
     -- The fork schedule is non-decreasing from Capella through Fulu.
     (schedule : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
@@ -223,7 +225,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
     -- The light client processes a list of updates in order, with no forced update.
     (ran : rounds.foldlM (fun client round =>
       processLightClientUpdate config checks client round.1 round.2 genesisRoot) first = .ok last)
-    -- Assume each update attests to a block on the head chain, finalized after the anchor epoch.
+    -- Each update attests to the slot and state root of a block on the head chain.
     (attested : ∀ round ∈ rounds, ∃ (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork),
       node.blocks[root]? = some block ∧
@@ -232,6 +234,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
         { root := root, payloadStatus := .pending } = .ok true ∧
       round.1.attestedHeader.beacon.slot = block.slot ∧
       round.1.attestedHeader.beacon.stateRoot = block.stateRoot ∧
+      -- The state of that block finalized an epoch strictly after the anchor epoch.
       getCurrentEpoch anchorState < state.finalizedCheckpoint.epoch) :
     -- Either the light client finalized header is unchanged from the start,
     last.finalizedHeader = first.finalizedHeader ∨
@@ -250,7 +253,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
               Nat.log2 (finalizedRootGindex fork))).map fun node => ⟨node.toArray⟩)
           ((honest.drop (honest.length - Nat.log2 (finalizedRootGindex fork))).map
             fun node => ⟨node.toArray⟩) = some (x, y)) ∨
-      -- or the root of the finalized header is a block held by the full node,
+      -- or the root of the finalized header is the root of a block held by the full node,
       ∃ epoch root block,
         node.blocks[root]? = some block ∧
         SszType.hashTreeRoot last.finalizedHeader.beacon = .ok root ∧
@@ -259,12 +262,12 @@ theorem processLightClientUpdate_finalizedHeader_on_node
         -- and on the finalized chain at a finalized epoch,
         epoch ≤ node.finalizedCheckpoint.epoch ∧
         node.getCheckpointBlock node.finalizedCheckpoint.root epoch = .ok root ∧
-        -- whose beacon and execution headers the finalized header has,
+        -- with the slot, the state root and the execution payload header of that block,
         ((last.finalizedHeader.beacon.slot = block.slot ∧
           last.finalizedHeader.beacon.stateRoot = block.stateRoot ∧
           (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
             .ok (last.finalizedHeader.execution era)) ∨
-        -- or the finalized header and the header of the block are distinct with one root,
+        -- or the beacon part of the finalized header differs from the block header, with one root,
         (∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
           last.finalizedHeader.beacon ≠
             { slot := block.slot, proposerIndex := block.proposerIndex,
