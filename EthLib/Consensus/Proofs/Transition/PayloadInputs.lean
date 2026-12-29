@@ -13,8 +13,6 @@ The checks of a payload and of a bid read a few fields of the state.
 
 Most steps of a block keep all of these fields, when they succeed.
 
-Empty slots keep the latest execution payload header, even across an epoch boundary.
-
 From Gloas, the steps of a block after its withdrawals keep what it records for the payload.
 
 The latest bid after a block from Gloas has a block hash other than its parent hash.

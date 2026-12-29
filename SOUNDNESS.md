@@ -9221,11 +9221,13 @@ At a single fork from Capella through Fulu, `forkchoiceUpdated_ne_error_of_getHe
 The handlers build the store from an anchor block no later than its state.
 Some leaf must be viable.
 The proposer advances the head state to the proposal slot and takes both hashes from the store.
+Each is the payload hash of its block, as in the [Bellatrix proposer](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/bellatrix/validator.md#executionpayload) and its [safe block hash](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/bellatrix/fast-confirmation.md#new-get_safe_execution_block_hash).
 The safe block must be the head or an ancestor, and neither the safe nor the finalized block may be the anchor.
 This excludes finality at the genesis epoch, so the head selection gives the ancestry of the finalized block.
 
 Each beacon block carries a payload at these forks.
-For each non-anchor block in the store, the payload names the latest execution hash of the parent state as its parent, as the [Capella payload step](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/capella/beacon-chain.md#modified-process_execution_payload) checks.
+For each non-anchor block in the store, the payload names as its parent the latest execution hash of the parent state.
+The [Capella payload step](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/capella/beacon-chain.md#modified-process_execution_payload) checks this link.
 Its own hash becomes the latest one in the block state (`Store.Reachable.blockState_payloadHashes`, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
 Empty slots keep that header, even across epochs.
 So the update names the payload of the head block, which the [Capella proposer](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/capella/validator.md#executionpayload) reads from the latest header as its head.
@@ -9257,11 +9259,12 @@ By the third hypothesis, the theorem does not cover a store whose finalized bloc
 It reads `Store.isAncestor_finalized_of_getHead` (`Consensus/Proofs/ForkChoice/Ghost.lean`).
 The checks can still answer `SYNCING`, when the execution layer does not hold the head, or `INVALID`.
 They also answer `VALID` without applying the update when the head is a strict ancestor of the finalized block that the execution layer knows.
-The theorems for both kinds of update cover only the state checks.
+The theorems before and from Gloas cover only the state checks.
 They do not show that the safe block is the one that the fast confirmation rule gives.
 A request can also fail on its format, its fork or its attributes.
 
 The Python suite builds the store of a fork choice case and checks the update on the full and the empty parent at Gloas.
+No Python test checks the update of a proposer before Gloas.
 
 ### Honest builder
 

@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Shapella through Fusaka, a proposer can rule out `-38002` for the forkchoice update it prepares on the selected head ([#7576](https://github.com/ethereum/EthLib/pull/7576)).
+- In Lean, from Capella through Fulu, the forkchoice update that a proposer prepares on the selected head never gets `-38002` ([#7576](https://github.com/ethereum/EthLib/pull/7576)).
   `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) derives execution ancestry when some leaf is viable and the safe block is the head or an ancestor.
   The store must be reachable at one fork with the anchor block no later than its state.
   Neither the safe nor the finalized block may be the anchor.

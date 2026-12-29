@@ -22,7 +22,7 @@ Step 5 of [`engine_forkchoiceUpdatedV1`][fcu] requires both on the chain of the 
 
 From Capella to Fulu, payloads link the chains when the execution layer records their parents.
 
-From Gloas the bids link the chains when the execution layer holds the verified payloads.
+From Gloas, the bids link the chains when the execution layer holds the verified payloads.
 
 Neither block may be the anchor block, and the execution layer holds no block at the zero hash.
 
