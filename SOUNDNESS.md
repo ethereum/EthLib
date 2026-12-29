@@ -10878,8 +10878,6 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   `Run.paymentFacts` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) proves `QueuedWithdrawalsFunded` and `BuilderDebtCovered` along a run from genesis, so `reachable_builderWithdrawalsInside` gives the bound on the builder index.
   It needs a positive payment quorum, at least two slots in an epoch and at most 2^40 entries in each registry of the last state.
   `Run.pendingPartialWithdrawals_size_le` (`Consensus/Proofs/Transition/PartialWithdrawalQueueBound.lean`) bounds the queue of partial withdrawals by `PENDING_PARTIAL_WITHDRAWALS_LIMIT` along a run whose first state meets that bound, as every state before Gloas does, so along every run from genesis.
-- `pendingPartialWithdrawal_paid_by_deadline` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) bounds how long a queued partial withdrawal waits from Electra to before Gloas.
-  Once due, an entry with `i` ahead is paid or dropped within `n` blocks when `i` is below `n` times the per-block sweep cap.
   That limit is a 64-bit value, so the bound gives the condition that the queue has fewer than 2^64 entries.
   The statements above take that condition as a hypothesis.
   The other conditions require at most 2^40 entries in each registry and room for one payload at the next withdrawal index.
@@ -16171,6 +16169,17 @@ In `Run.chargedWithdrawals_of_taken` the matching withdrawals form a sublist of 
 For an entry of the queue at the start, `Run.chargedWithdrawal_of_queue_position` fixes the block, the offset and the withdrawal index instead.
 The queue itself need never become empty, since new entries can join its end.
 While payloads are missing, the state keeps the charged withdrawals for the next one (`payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty`, same file).
+
+Before Gloas, the queue of pending partial withdrawals has a similar deadline.
+`pendingPartialWithdrawal_processed_by_deadline` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis that reaches Electra and stays before Gloas.
+Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, the limit that the Electra beacon chain specification sets in `get_pending_partial_withdrawals`.
+The Electra and Capella beacon chain specifications set these constants to `2^3` and `2^4` on mainnet (§Presets), so `c` is 8.
+Take an entry at position `i` of the queue, counted from zero, and suppose it is withdrawable once the run has reached some state.
+If the rest of the run has `n` blocks and `i < c * n`, one of its blocks reads the entry.
+The payload of that block pays it if its validator is still eligible for a partial withdrawal, and otherwise the entry is dropped with no withdrawal.
+The proof uses that the queue stays sorted by withdrawable epoch along such a run (`Run.pendingPartialWithdrawals_sorted`, same file), since a request joins its end at an epoch that never moves back.
+`Run.pendingPartialWithdrawal_withdrawableEpoch_le` (same file) bounds that epoch by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+From Gloas no such bound holds per block: the builder withdrawals come first and can fill every place, and a block on an empty parent withdraws nothing.
 
 For a run within one fork from Gloas on, the theorems below bound how many entries precede a newly released payment.
 As above, `c` is the number of places of a block on a full parent.
