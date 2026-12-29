@@ -8542,6 +8542,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the block access list names exactly the accessed accounts, now also in blocks with EIP-8141 frame transactions ([#7568](https://github.com/ethereum/EthLib/pull/7568)).
+  `ApplyBodyRun.namesAccount_build_iff` (changed, `Execution/Proofs/Blocks/AccessListSupport.lean`) no longer takes the `regular` argument: drop it.
+  `AccessedByTransactions` (changed, same file) now states the run of each transaction with `RunCovered`, as `ApplyBodyRun.AccessedKey` does, so it also covers frame transactions.
+  Before Hegotá, and for a transaction other than a frame transaction, its meaning is unchanged.
+
 - In Lean on the PQ branch, the storage bounds of the EIP-2935 and EIP-4788 contracts now hold at every fork from Cancun, including Hegotá blocks with ordinary and EIP-8141 frame transactions ([#7535](https://github.com/ethereum/EthLib/pull/7535)).
   `HistoryStorage.ring_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/HistoryRing.lean`) keeps every slot from 8191 up at zero, and `BeaconRoots.twoRing_of_reaches` (changed, `Execution/Proofs/Blocks/SystemCall/BeaconRootsRing.lean`) every slot from 16382 up.
   Both take any reachability predicate, with separate hypotheses: each block runs from Cancun, meets `BlockApart`, and from Hegotá meets `IndicatorsApartFrom`.

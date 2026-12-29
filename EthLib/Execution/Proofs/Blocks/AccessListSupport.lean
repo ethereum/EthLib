@@ -5,15 +5,15 @@ public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 /-!
 # Proofs: the accounts and keys named by the block access list
 
-From Glamsterdam, the built list names exactly the storage keys that the calls recorded.
+From Glamsterdam, the built list names exactly the accounts and keys that the calls recorded.
 
-The same holds for accounts in blocks without frame transactions.
+This holds for blocks with frame transactions too.
 
 So a block without transactions names its fee recipient only when another call accesses it.
 
 Sources are EIP-7928, [Scope and Inclusion][scope], [Balance][balance] and [Storage][storage].
 
-For the keys of frame transactions, sources are EIP-8141, [Set-key][setkey] and [Vouch][vouch].
+For frame transactions, sources are EIP-8141, [Set-key][setkey] and [Vouch][vouch].
 
 [storage]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#storage
 [scope]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
@@ -47,15 +47,12 @@ def AccessedOutsideTransactions (env : BlockEnvironment fork)
       ∃ o, checkedSystemCall env pre.body.blockState (requestContracts fork)[j].address
         .empty = .ok o ∧ AccessesAccount a o.postState
 
-/-- A transaction of the body accesses the account. -/
+/-- A transaction of the body accesses the account, a frame transaction through its own run. -/
 def AccessedByTransactions (env : BlockEnvironment fork) (started : BodyState)
     (transactions : List Transaction) (a : Address) : Prop :=
   ∃ (i : Nat) (hi : i < transactions.length) (pre : BodyOutput fork),
     applyTransactions env started (transactions.take i) = .ok pre ∧
-    ∃ included out,
-      checkInclusion env.chainId env pre.gas (.ofBlock pre.block) transactions[i] = .ok included ∧
-      processTransaction env pre.block included transactions[i] = .ok out ∧
-      AccessesAccount a out.state
+    RunCovered env pre transactions[i] (AccessesAccount a)
 
 section Helpers
 
@@ -191,48 +188,61 @@ private theorem foldlM_adds_iff {α β ε : Type} {f : β → α → Except ε �
       · rw [List.take_succ_cons, List.foldlM_cons, hu] at hb
         exact .inr ⟨i, Nat.lt_of_succ_lt_succ hi, b, hb, q⟩
 
-/-- A transaction adds to the builder exactly the accounts that its run accessed. -/
-private theorem mem_accounts_applyTransaction_iff
+/-- After either kind of transaction, a builder property holds iff it held or the run gives it. -/
+private theorem adds_applyBodyTransaction_iff
     -- The environment, body outputs, index and transaction.
     {env : BlockEnvironment fork} {x z : BodyOutput fork} {i : Nat} {tx : Transaction}
-    -- Applying the transaction succeeds with `z`.
-    (h : applyTransaction env i x tx = .ok z)
-    -- The queried address.
-    (a : Address) :
-    -- The builder after holds the account exactly when the one before did or the run accessed it.
-    a ∈ z.body.accessListBuilder.accounts ↔
-      a ∈ x.body.accessListBuilder.accounts ∨
-        ∃ included out,
-          checkInclusion env.chainId env x.gas (.ofBlock x.block) tx = .ok included ∧
-          processTransaction env x.block included tx = .ok out ∧
-          AccessesAccount a out.state := by
-  obtain ⟨run, rfl⟩ := applyTransaction_steps h
-  refine (mem_accounts_joinCall_iff run.bodyOk a).trans (or_congr Iff.rfl ⟨?_, ?_⟩)
-  · intro ha
-    exact ⟨run.included, run.out, run.includedOk, run.outOk, ha⟩
-  · rintro ⟨inc, out, hInc, hOut, ha⟩
-    cases Except.ok.inj (hInc.symm.trans run.includedOk)
-    cases Except.ok.inj (hOut.symm.trans run.outOk)
-    exact ha
+    -- The transaction enters the body.
+    (h : applyBodyTransaction env i x tx = .ok z)
+    -- A property of builders and what one call adds to it.
+    (P : AccessListBuilder → Prop) (Q : TransactionState → Prop)
+    -- Beginning a position keeps the property.
+    (begin : ∀ b j s, P (b.beginBlockAccessIndex j s) ↔ P b)
+    -- Joining a call adds exactly what that call picks.
+    (step : ∀ {b c : BodyState} {t}, b.joinCall t = .ok c →
+      (P c.accessListBuilder ↔ P b.accessListBuilder ∨ Q t)) :
+    -- The property held before or the run of the transaction adds it.
+    P z.body.accessListBuilder ↔ P x.body.accessListBuilder ∨ RunCovered env x tx Q := by
+  rcases applyBodyTransaction_cases h with ⟨plain, ran⟩ | ⟨frame, rfl, since, ran⟩
+  · obtain ⟨run, rfl⟩ := applyTransaction_steps ran
+    refine (step run.bodyOk).trans (or_congr (begin _ _ _) ⟨?_, ?_⟩)
+    · intro hq
+      refine ⟨fun _ => ⟨_, _, run.includedOk, run.outOk, hq⟩, ?_⟩
+      rintro _ rfl
+      cases plain
+    · intro access
+      obtain ⟨_, _, inc, out, hq⟩ := access.1 (.inr plain)
+      cases Except.ok.inj (inc.symm.trans run.includedOk)
+      cases Except.ok.inj (out.symm.trans run.outOk)
+      exact hq
+  · obtain ⟨_, _, checked, ran, joined, -⟩ := applyFrameTransaction_eq_ok ran
+    refine (step joined).trans (or_congr (begin _ _ _) ⟨?_, ?_⟩)
+    · intro hq
+      refine ⟨?_, ?_⟩
+      · rintro (early | plain)
+        · exact False.elim (Nat.not_lt_of_le since early)
+        · cases plain
+      · rintro _ eq
+        cases eq
+        exact ⟨_, _, checked, ran, hq⟩
+    · intro access
+      obtain ⟨_, _, inc, out, hq⟩ := access.2 frame rfl
+      cases Except.ok.inj (inc.symm.trans checked)
+      cases Except.ok.inj (out.symm.trans ran)
+      exact hq
 
-/-- A list of transactions adds to the builder exactly the accounts that their runs accessed.
-
-From Hegotá, the list must hold no frame transaction. -/
+/-- A list of transactions adds to the builder exactly the accounts that their runs accessed. -/
 private theorem mem_accounts_applyTransactions_iff {env : BlockEnvironment fork} {b : BodyState}
     {z : BodyOutput fork} {xs : List Transaction} (h : applyTransactions env b xs = .ok z)
-    (regular : fork < .hegota ∨ ∀ tx ∈ xs, tx.isFrame = false) (a : Address) :
+    (a : Address) :
     a ∈ z.body.accessListBuilder.accounts ↔
       a ∈ b.accessListBuilder.accounts ∨ AccessedByTransactions env b xs a := by
   rw [applyTransactions_unfold] at h
   have iff := foldlM_adds_iff
     (fun o : BodyOutput fork => a ∈ o.body.accessListBuilder.accounts)
-    (fun o (p : Transaction × Nat) =>
-      ∃ included out,
-        checkInclusion env.chainId env o.gas (.ofBlock o.block) p.1 = .ok included ∧
-        processTransaction env o.block included p.1 = .ok out ∧
-        AccessesAccount a out.state)
-    (fun _ ⟨tx, _⟩ _ mem hs => mem_accounts_applyTransaction_iff (applyBodyTransaction_regular hs
-      (regular.imp_right fun plain => plain tx (List.fst_mem_of_mem_zipIdx mem))).2 a) h
+    (fun o (p : Transaction × Nat) => RunCovered env o p.1 (AccessesAccount a))
+    (fun _ _ _ _ hs => adds_applyBodyTransaction_iff hs (a ∈ ·.accounts) (AccessesAccount a)
+      (fun _ _ _ => Iff.rfl) (fun hj => mem_accounts_joinCall_iff hj a)) h
   simpa only [applyTransactions_unfold, zipIdx_take, List.getElem_zipIdx, List.length_zipIdx,
     AccessedByTransactions] using iff
 
@@ -287,9 +297,7 @@ theorem AccessListBuilder.namesAccount_build_recordCall_iff
   rw [AccessListBuilder.namesAccount_build_iff, AccessListBuilder.namesAccount_build_iff]
   exact mem_accounts_recordCall_iff h a
 
-/-- From Glamsterdam, the list built after a body names exactly the accounts its calls accessed.
-
-From Hegotá, the block must hold no frame transaction. -/
+/-- From Glamsterdam, the list built after a body names exactly the accounts its calls accessed. -/
 theorem ApplyBodyRun.namesAccount_build_iff
     -- The chain configuration, block environment, block and starting state.
     {cfg : ChainConfig} {env : BlockEnvironment fork}
@@ -306,8 +314,6 @@ theorem ApplyBodyRun.namesAccount_build_iff
     -- The second system call at the start is the EIP-2935 history storage call.
     (hSecond : systemCall env first.block HISTORY_STORAGE_ADDRESS
       ⟨block.header.parentHash.toArray⟩ = .ok second)
-    -- The block comes before Hegotá, or holds no frame transaction.
-    (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     -- The queried address.
     (a : Address) :
     -- The list names the account exactly when a call of the body accessed it.
@@ -336,7 +342,7 @@ theorem ApplyBodyRun.namesAccount_build_iff
     (fun b => a ∈ b.accessListBuilder.accounts) (AccessesAccount a)
     (fun h => mem_accounts_joinCall_iff h a),
     mem_accounts_joinCall_iff jw, accessesAccount_withdrawalState_iff hw]
-  have batch := mem_accounts_applyTransactions_iff run.txsOk regular a
+  have batch := mem_accounts_applyTransactions_iff run.txsOk a
   rw [mem_accounts_joinCall_iff hj', mem_accounts_joinCall_iff hj] at batch
   have empty : a ∉ (BodyState.init start).accessListBuilder.accounts := by
     simp [BodyState.init, AccessListBuilder.init]
@@ -546,45 +552,6 @@ private theorem namesKey_joinCall_iff {b c : BodyState} {t : TransactionState}
   obtain ⟨_, hb, rfl⟩ := BodyState.joinCall_eq_ok h
   exact AccessListBuilder.namesKey_recordCall_iff hb a k
 
-/-- Either kind of transaction adds exactly the keys in its final state. -/
-private theorem namesKey_applyBodyTransaction_iff
-    -- The environment, body outputs, index and transaction.
-    {env : BlockEnvironment fork} {x z : BodyOutput fork} {i : Nat} {tx : Transaction}
-    -- The transaction enters the body.
-    (h : applyBodyTransaction env i x tx = .ok z)
-    -- The address and storage key.
-    (a : Address) (k : Bytes32) :
-    -- The key was already present or the transaction accessed it.
-    z.body.accessListBuilder.NamesKey a k ↔
-      x.body.accessListBuilder.NamesKey a k ∨ RunCovered env x tx (AccessesKey a k) := by
-  rcases applyBodyTransaction_cases h with ⟨plain, step⟩ | ⟨frame, rfl, since, step⟩
-  · obtain ⟨run, rfl⟩ := applyTransaction_steps step
-    refine (namesKey_joinCall_iff run.bodyOk a k).trans (or_congr Iff.rfl ⟨?_, ?_⟩)
-    · intro hk
-      refine ⟨fun _ => ⟨_, _, run.includedOk, run.outOk, hk⟩, ?_⟩
-      rintro _ rfl
-      cases plain
-    · intro access
-      obtain ⟨_, _, inc, out, hk⟩ := access.1 (.inr plain)
-      cases Except.ok.inj (inc.symm.trans run.includedOk)
-      cases Except.ok.inj (out.symm.trans run.outOk)
-      exact hk
-  · obtain ⟨_, _, checked, ran, joined, -⟩ := applyFrameTransaction_eq_ok step
-    refine (namesKey_joinCall_iff joined a k).trans (or_congr Iff.rfl ⟨?_, ?_⟩)
-    · intro hk
-      refine ⟨?_, ?_⟩
-      · rintro (early | plain)
-        · exact False.elim (Nat.not_lt_of_le since early)
-        · cases plain
-      · rintro _ eq
-        cases eq
-        exact ⟨_, _, checked, ran, hk⟩
-    · intro access
-      obtain ⟨_, _, inc, out, hk⟩ := access.2 frame rfl
-      cases Except.ok.inj (inc.symm.trans checked)
-      cases Except.ok.inj (out.symm.trans ran)
-      exact hk
-
 /-- From Glamsterdam, the built list names exactly the keys recorded by the calls of the body. -/
 theorem ApplyBodyRun.namesKey_build_iff
     -- The chain configuration, environment, block and starting state.
@@ -613,7 +580,8 @@ theorem ApplyBodyRun.namesKey_build_iff
   have batch := foldlM_adds_iff
     (fun o : BodyOutput fork => o.body.accessListBuilder.NamesKey a k)
     (fun o (item : Transaction × Nat) => RunCovered env o item.1 (AccessesKey a k))
-    (fun _ _ _ _ hs => namesKey_applyBodyTransaction_iff hs a k) txs
+    (fun _ _ _ _ hs => adds_applyBodyTransaction_iff hs (·.NamesKey a k) (AccessesKey a k)
+      (fun _ _ _ => Iff.rfl) (fun hj => namesKey_joinCall_iff hj a k)) txs
   simp only [List.length_zipIdx, List.getElem_zipIdx, ← zipIdx_take] at batch
   -- Only the two start calls can supply a key before the first transaction.
   have init : ¬(BodyState.init start).accessListBuilder.NamesKey a k := by
