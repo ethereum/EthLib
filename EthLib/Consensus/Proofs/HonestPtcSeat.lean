@@ -248,17 +248,8 @@ theorem Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignme
   have ptcOk := reached.getPtc_of_dependentRoot anchorSlot dutyDependent blockDependent dutyFound
     known dutyRun blockRun dutyRead (by rw [blockEpoch]; omega) (by rw [blockEpoch]; omega)
   -- The store holds both kinds of votes for the block, so recording them succeeds.
-  obtain ⟨block, held⟩ := reached.reachable.known_of_blockState known
-  have contained : store.blocks.contains message.data.beaconBlockRoot := by
-    simp [Std.TreeMap.contains_eq_isSome_getElem?, held]
-  obtain ⟨timeliness, timelinessFound⟩ :=
-    Option.isSome_iff_exists.mp (reached.reachable.payloadTimelinessVote_isSome contained gloas)
-  obtain ⟨availability, availabilityFound⟩ := Option.isSome_iff_exists.mp
-    (reached.reachable.payloadDataAvailabilityVote_isSome contained gloas)
-  obtain ⟨after, recorded⟩ : ∃ after, store.recordPtcVotes gloas message.data
-      (ptcPositions ptc message.validatorIndex) = .ok after := by
-    simp [Store.recordPtcVotes, ptcVotes, timelinessFound, availabilityFound, bind, Except.bind,
-      pure, Except.pure]
+  obtain ⟨after, recorded⟩ :=
+    reached.reachable.recordPtcVotes_ok known gloas (ptcPositions ptc message.validatorIndex)
   refine ⟨ptc, after, ptcOk, recorded, .trans ?_ recorded⟩
   refine onPayloadAttestationMessage_getPayloadAttestationMessageSignature known
     atSlot ptcOk member ?_ found keyed current

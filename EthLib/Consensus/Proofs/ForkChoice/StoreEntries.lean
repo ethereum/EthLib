@@ -203,20 +203,9 @@ private theorem onPayloadAttestationMessage_keeps {checks : SignatureChecks}
     {after : Store preset fork}
     (accepted : a.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) : Fixes a after := by
-  unfold onPayloadAttestationMessage at accepted
-  simp only [bind_ok_iff] at accepted
-  obtain ⟨_, _, accepted⟩ := accepted
-  split at accepted
-  · simp only [pure, Except.pure, Except.ok.injEq] at accepted
-    subst accepted
-    exact .refl _
-  · simp only [bind_ok_iff] at accepted
-    obtain ⟨_, _, _, _, accepted⟩ := accepted
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
-      obtain ⟨_, -, accepted⟩ := accepted
-      exact recordPtcVotes_keeps accepted
-    · exact recordPtcVotes_keeps (by simpa using accepted)
+  obtain ⟨_, -, ⟨-, rfl⟩ | ⟨-, _, -, -, recorded⟩⟩ := onPayloadAttestationMessage_cases accepted
+  · exact .refl _
+  · exact recordPtcVotes_keeps recorded
 
 private theorem notifyPtcMessages_keeps {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
@@ -821,6 +810,23 @@ theorem Store.Reachable.payloadDataAvailabilityVote_isSome
     (known : store.blocks.contains root) (gloas : .glamsterdam ≤ fork) :
     ((store.payloadDataAvailabilityVote gloas)[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).2.2
+
+/-- From Gloas, in a reachable store, recording a vote on a block whose state it holds succeeds. -/
+theorem Store.Reachable.recordPtcVotes_ok
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {data : PayloadAttestationData} {state : BeaconState preset fork}
+    (held : store.blockStates[data.beaconBlockRoot]? = some state)
+    (gloas : .glamsterdam ≤ fork) (positions : List (Fin preset.PTC_SIZE.toNat)) :
+    ∃ after, store.recordPtcVotes gloas data positions = .ok after := by
+  obtain ⟨_, found⟩ := reachable.known_of_blockState held
+  have known : store.blocks.contains data.beaconBlockRoot := by
+    simp [Std.TreeMap.contains_eq_isSome_getElem?, found]
+  obtain ⟨_, timeliness⟩ :=
+    Option.isSome_iff_exists.mp (reachable.payloadTimelinessVote_isSome known gloas)
+  obtain ⟨_, availability⟩ :=
+    Option.isSome_iff_exists.mp (reachable.payloadDataAvailabilityVote_isSome known gloas)
+  simp [Store.recordPtcVotes, ptcVotes, timeliness, availability, bind, Except.bind, pure,
+    Except.pure]
 
 /-- In a reachable store, each known block has an unrealized justified checkpoint. -/
 theorem Store.Reachable.unrealizedJustification_ok

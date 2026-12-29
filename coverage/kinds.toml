@@ -48,6 +48,7 @@ refinement = [
   "EthLib.Consensus.Proofs.ForkChoice.Optimistic",
   "EthLib.Consensus.Proofs.ForkChoice.PayloadGhost",
   "EthLib.Consensus.Proofs.ForkChoice.PayloadReveal",
+  "EthLib.Consensus.Proofs.ForkChoice.PtcRetention",
   "EthLib.Consensus.Proofs.ForkChoice.Reachable",
   "EthLib.Consensus.Proofs.ForkChoice.Supporters",
   "EthLib.Consensus.Proofs.ForkChoice.VoteDelivery",

@@ -1078,6 +1078,44 @@ theorem recordPtcVotes_onlyPtcVotes {gloas : .glamsterdam ≤ fork}
   obtain ⟨_, _, _, _, rfl⟩ := recorded
   exact ⟨_, _, rfl⟩
 
+/-- An accepted vote of the payload committee either keeps the store or records its votes. -/
+theorem onPayloadAttestationMessage_cases {checks : SignatureChecks}
+    {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    {after : Store preset fork}
+    -- The handler accepts the vote with the store `after`.
+    (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
+      .ok after) :
+    -- The store holds the state `state` after the voted block.
+    ∃ state, store.blockStates[message.data.beaconBlockRoot]? = some state ∧
+      -- Either the vote is for another slot, and the store does not change.
+      ((message.data.slot ≠ state.slot ∧ after = store) ∨
+        -- Or it is for that slot, and the committee `ptc` of that slot holds its validator.
+        message.data.slot = state.slot ∧ ∃ ptc, getPtc config state gloas state.slot = .ok ptc ∧
+          ptcPositions ptc message.validatorIndex ≠ [] ∧
+          -- The store records the vote at every position of the validator.
+          store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) =
+            .ok after) := by
+  unfold onPayloadAttestationMessage at accepted
+  rw [bind_ok_iff] at accepted
+  obtain ⟨state, stateOk, accepted⟩ := accepted
+  refine ⟨state, blockState_ok_iff.mp stateOk, ?_⟩
+  split at accepted
+  · simp only [pure, Except.pure, Except.ok.injEq] at accepted
+    exact .inl ⟨‹_›, accepted.symm⟩
+  rename_i same
+  have slot := Decidable.of_not_not same
+  simp only [bind_ok_iff, mapError_ok_iff] at accepted
+  obtain ⟨ptc, ptcOk, first, firstOk, accepted⟩ := accepted
+  have nonempty : ptcPositions ptc message.validatorIndex ≠ [] := by
+    intro empty
+    simp [empty, throw, throwThe, MonadExceptOf.throw] at firstOk
+  refine .inr ⟨slot, ptc, slot ▸ ptcOk, nonempty, ?_⟩
+  -- Both kinds of vote end with the same record of the votes.
+  cases isFromBlock
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
+    exact accepted.choose_spec.2
+  · simpa using accepted
+
 /-- A vote of the payload committee changes only the vote maps. -/
 theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
@@ -1085,21 +1123,9 @@ theorem onPayloadAttestationMessage_onlyPtcVotes {checks : SignatureChecks}
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
     OnlyPtcVotes store after := by
-  unfold onPayloadAttestationMessage at accepted
-  simp only [bind_ok_iff] at accepted
-  obtain ⟨_, _, accepted⟩ := accepted
-  split at accepted
-  · simp only [pure, Except.pure, Except.ok.injEq] at accepted
-    subst accepted
-    exact .refl _
-  · simp only [bind_ok_iff] at accepted
-    obtain ⟨_, _, _, _, accepted⟩ := accepted
-    -- Both kinds of vote end with the same record of the votes.
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
-      obtain ⟨_, -, accepted⟩ := accepted
-      exact recordPtcVotes_onlyPtcVotes accepted
-    · exact recordPtcVotes_onlyPtcVotes (by simpa using accepted)
+  obtain ⟨_, -, ⟨-, rfl⟩ | ⟨-, _, -, -, recorded⟩⟩ := onPayloadAttestationMessage_cases accepted
+  · exact .refl _
+  · exact recordPtcVotes_onlyPtcVotes recorded
 
 /-- From Gloas, a vote of the payload committee keeps the clock. -/
 theorem onPayloadAttestationMessage_sameClock {checks : SignatureChecks}
@@ -2761,25 +2787,11 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
         timeliness[position] = some message.data.payloadPresent ∧
         -- The availability vote is whether the blob data is available.
         availability[position] = some message.data.blobDataAvailable := by
-  unfold onPayloadAttestationMessage at accepted
-  rw [bind_ok_iff] at accepted
-  obtain ⟨_, stateOk, accepted⟩ := accepted
-  rw [blockState_ok_iff, found, Option.some.injEq] at stateOk
-  subst stateOk
-  simp only [same, ne_eq, not_true_eq_false, ↓reduceIte, bind_ok_iff, mapError_ok_iff] at accepted
-  obtain ⟨ptc, ptcOk, first, firstOk, accepted⟩ := accepted
-  have nonempty : ptcPositions ptc message.validatorIndex ≠ [] := by
-    intro empty
-    simp [empty, throw, throwThe, MonadExceptOf.throw] at firstOk
-  -- Both kinds of vote end with the same record of the votes.
-  replace accepted :
-      store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) =
-        .ok after := by
-    cases isFromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at accepted
-      obtain ⟨_, -, accepted⟩ := accepted
-      exact accepted
-    · simpa using accepted
+  obtain ⟨_, held, ⟨other, -⟩ | ⟨-, ptc, ptcOk, nonempty, accepted⟩⟩ :=
+    onPayloadAttestationMessage_cases accepted
+  · cases found.symm.trans held
+    exact absurd same other
+  cases found.symm.trans held
   unfold recordPtcVotes at accepted
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨timeliness, -, availability, -, rfl⟩ := accepted
