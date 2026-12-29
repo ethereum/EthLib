@@ -22,7 +22,9 @@ open EthLib.Execution.Blocks
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions
 
-/-- A completed SLOTNUM costs 2, and the very next entry has the same depth and the slot on top. -/
+/-- A completed SLOTNUM costs 2.
+
+The very next entry has the same depth and the previous stack with the slot on top. -/
 @[expose] public def SlotnumPushesSlot (slot : U256) (logs : Array StructLog) : Prop :=
   ∀ i entry, logs[i]? = some entry → entry.op = "SLOTNUM" → entry.error = none →
     entry.gasCost = 2 ∧ ∃ stack next,
