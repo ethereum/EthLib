@@ -10,8 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, before Gloas, two quiet up-to-date honest nodes choose one fork-choice head one delay past `GST`, or collide ([#7634](https://github.com/ethereum/EthLib/pull/7634)).
-  `Execution.getHead_eq_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) assumes `BlocksAdmitted` and equal clock, checkpoints, proposer boost, and equivocators.
-  `Store.getHead_eq_of_shared_finalized` and `Store.SameVote` (new, same file) give the store-level head equality above a shared finalized checkpoint.
+  `Execution.getHead_eq_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) assumes `BlocksAdmitted`, equal clock, checkpoints and proposer boost, and counted votes that match or were seen a delay earlier.
+  `Store.getHead_eq_of_shared_finalized` and `Store.SameVote` (new, same file) give the store-level head equality from shared blocks above finality.
+  `Store.Reachable.proposerBoostRoot_held` (now public, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) and `flatMapM_congr` (new, `Base/Proofs/MapM.lean`) serve the proof.
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).
   `Execution.mem_equivocatingIndices_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves it stays known at every later event.
   The assumptions are on the slashing that first named the validator at the sender.
@@ -8894,6 +8895,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the origin of an unrealized justification also tells whether its root is that of the anchor block ([#7634](https://github.com/ethereum/EthLib/pull/7634)).
+  `Store.Reachable.unrealizedJustification_origin` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) states that fact first in each case, so its patterns take one more component.
 
 - In Lean, when the store adds a block, the store before the pull-up keeps its unrealized finalized checkpoint, and a held block reaches a later receiver under partial synchrony ([#7632](https://github.com/ethereum/EthLib/pull/7632)).
   `Store.onBlock_pulledUp` (`Consensus/Proofs/ForkChoice/Checkpoints.lean`) states it after the unrealized justified checkpoint, so its patterns take one more component.

@@ -15,9 +15,13 @@ import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 /-!
 # Proofs: two quiet honest nodes choose one fork-choice head
 
-Before Gloas, two quiet up-to-date honest nodes choose one head a delay past GST, or collide.
+Before Gloas, two stores of one anchor choose one head when they agree on what the head rule reads.
 
-They must agree on their clock, checkpoints, proposer boost, equivocators, and non-honest votes.
+Two quiet up-to-date honest nodes do so a delay past GST, or collide.
+
+They must agree on checkpoints and boost, and each vote must match or be seen a delay earlier.
+
+From Gloas the head also reads payload nodes and votes, which these premises leave out.
 -/
 
 @[expose] public section
@@ -66,6 +70,7 @@ private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
   viable : ∀ root, tree root → a.isViableLeaf config { root := root } =
     b.isViableLeaf config { root := root }
 
+/-- A node of the shared tree has the same children in both stores. -/
 private theorem children_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
     (before : fork < .glamsterdam) {node : ForkChoiceNode} (inside : tree node.root) :
     a.getNodeChildren node = b.getNodeChildren node := by
@@ -78,6 +83,7 @@ private theorem children_eq {tree : Root → Prop} (shared : Shared config fork 
     (pure (l.map fun p => ({ root := p.1 } : ForkChoiceNode)) :
       Except ForkChoiceError (List ForkChoiceNode))) lists
 
+/-- The children of a node of the shared tree are in the tree. -/
 private theorem children_tree {tree : Root → Prop} (shared : Shared config fork tree a b)
     (before : fork < .glamsterdam) {node : ForkChoiceNode} (inside : tree node.root)
     {children : List ForkChoiceNode} (read : a.getNodeChildren node = .ok children) :
@@ -89,6 +95,7 @@ private theorem children_tree {tree : Root → Prop} (shared : Shared config for
   simp only at status
   rw [status]
 
+/-- A node of the shared tree has the same rank in both stores. -/
 private theorem rank_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
     {node : ForkChoiceNode} (inside : tree node.root) : a.nodeRank node = b.nodeRank node := by
   obtain ⟨block, left, right⟩ := shared.held _ inside
@@ -177,6 +184,7 @@ private theorem walk_eq {tree : Root → Prop} (shared : Shared config fork tree
           exact lower
         · rfl
 
+/-- Two stores that share the tree, the tally and the weights above the justified root agree. -/
 private theorem head_eq {tree : Root → Prop}
     -- The two stores share the subtree rooted at `tree`.
     (shared : Shared config fork tree a b)
@@ -338,6 +346,7 @@ def Store.SameVote (a b : Store preset fork) (validator : ValidatorIndex) : Prop
     (a.equivocatingIndices.contains validator = false →
       a.latestMessages[validator]? = b.latestMessages[validator]?)
 
+/-- Two stores that count the same votes group them alike. -/
 private theorem group_same (before : fork < .glamsterdam) :
     ∀ (votes : List (ValidatorIndex × Gwei)) (nodes : List ForkChoiceNode)
         (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare),
@@ -431,7 +440,7 @@ variable {preset : Preset} {config : Config} {fork : Fork} {a b : Store preset f
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- Every held block sits after its held parent, but for the anchor block. -/
+/-- A child of a block at or after an epoch start sits after it and reads its checkpoint block. -/
 private theorem read_child {store : Store preset fork}
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -457,7 +466,7 @@ private theorem read_child {store : Store preset fork}
     Store.getCheckpointBlock_of_isAncestor (node := { root := next }) parentHeld
       (Store.isAncestor_pending_parent_of_slot_lt held parentHeld lower) startOk above read⟩
 
-/-- One validator's fresh votes in two up-to-date stores are the same. -/
+/-- Two honest nodes whose votes of one validator bound each other in rank hold one vote. -/
 private theorem vote_same
     -- A slot lasts a positive time.
     (slots : 0 < config.SLOT_DURATION_MS)
@@ -530,6 +539,7 @@ private def Tree (fork : Fork) (a b : Store preset fork) (first : Slot) (root : 
     a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root ∧
     b.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root
 
+/-- Two stores with one clock, checkpoints and reads at a root judge it alike as a leaf. -/
 private theorem viable_same {root : Root}
     -- Both stores read the same voting source epoch for `root`.
     (source : (a.getVotingSource config root).map (·.epoch) =
@@ -565,7 +575,7 @@ private theorem viable_same {root : Root}
         simp only [one, two, Except.map, Except.ok.injEq] at source
         simp only [source]
 
-/-- Two reachable stores with matching checkpoints, blocks above finality, and votes pick one. -/
+/-- Two reachable stores sharing blocks above finality, checkpoints and votes choose one head. -/
 theorem Store.getHead_eq_of_shared_finalized
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
@@ -609,8 +619,9 @@ theorem Store.getHead_eq_of_shared_finalized
     -- The justified block sits at or after the first slot of the finalized epoch.
     (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first → first ≤ block.slot)
-    -- Both stores count the same vote for every validator.
-    (same : ∀ i, Store.SameVote a b i)
+    -- Both stores count the same vote for every voter of the justified checkpoint state.
+    (same : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, Store.SameVote a b voter.1)
     -- Every latest message in the first store names a held block.
     (heldA : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
       ∃ block, a.blocks[message.root]? = some block)
@@ -692,16 +703,16 @@ theorem Store.getHead_eq_of_shared_finalized
     simp only [Store.justifiedTally, baseAOk, bind, Except.bind, pure, Except.pure]
   have tallyB : b.justifiedTally = .ok (a.tallyVotes baseA) := by
     simp only [Store.justifiedTally, ← justified, baseBOk, bind, Except.bind, pure, Except.pure,
-      Store.tallyVotes, group_same before _ [] ∅ (fun vote _ => same vote.1)]
+      Store.tallyVotes, group_same before _ [] ∅ (same baseA baseAOk)]
   refine Except.ok.inj (chosenA.symm.trans (Eq.trans ?_ chosenB))
   refine head_eq shared before justified inside (tallyA.trans tallyB.symm) ?_
   rintro root ⟨block, one, two, -⟩
   rw [tallyA]
   refine weight_same before ?_ boost ?_ ?_
   · rintro ⟨node, weight⟩ mem
-    obtain ⟨vote, -, message, held, counted, rfl⟩ := group_root before mem
+    obtain ⟨vote, member, message, held, counted, rfl⟩ := group_root before mem
     obtain ⟨x, voted⟩ := heldA _ _ held
-    obtain ⟨y, votedB⟩ := heldB _ _ (((same vote.1).2 counted).symm.trans held)
+    obtain ⟨y, votedB⟩ := heldB _ _ (((same baseA baseAOk vote member).2 counted).symm.trans held)
     exact ancestor_same left right anchorSlot absentA agree voted votedB one two
   · intro boosted
     obtain ⟨x, -, heldBoost, -⟩ := left.proposerBoostRoot_held.resolve_left boosted
@@ -777,7 +788,7 @@ private theorem delivered {GST Δ last : ℕ}
     (start u hu) late bounded ready known (quiet ▸ found) moved).resolve_right none
   exact ⟨arrived.1, arrived.2 _ _ (UInt64.le_refl _) moved⟩
 
-/-- Two quiet, up-to-date honest nodes that agree on their checkpoints choose one head. -/
+/-- Two quiet up-to-date honest nodes that agree on checkpoints choose one head, or collide. -/
 theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     -- The fork is before Gloas.
     (before : fork < .glamsterdam) {GST Δ last : ℕ}
@@ -813,7 +824,7 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     (atN : e.world n = wn)
     -- World at event `k`.
     (atK : e.world k = wk)
-    -- Event `m` is at least one delay before events `n` and `k`, past GST.
+    -- Events `n` and `k` come at least one delay after event `m` and after GST.
     (late : max wm.time GST + Δ ≤ min wn.time wk.time)
     -- Both events `n` and `k` fall at or before `last`.
     (bound : max wn.time wk.time ≤ last)
@@ -850,18 +861,21 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
       first ≤ block.slot)
-    -- Both stores know the same equivocators.
-    (slashed : ∀ i, a.equivocatingIndices.contains i = b.equivocatingIndices.contains i)
-    -- Each non-equivocator either shares an old vote or has only fresh votes from before `m`.
-    (votes : ∀ i, a.equivocatingIndices.contains i = false →
-      a.latestMessages[i]? = b.latestMessages[i]? ∨
+    -- Both stores agree on which voters of the justified checkpoint state equivocate.
+    (slashed : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 =
+        b.equivocatingIndices.contains voter.1)
+    -- Each other voter has one vote in both stores, or each took it from one seen by event `m`.
+    (votes : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 = false →
+      a.latestMessages[voter.1]? = b.latestMessages[voter.1]? ∨
       ∀ x y w, (x = a ∧ y = b ∧ w = v ∨ x = b ∧ y = a ∧ w = u) →
-        ∀ message, x.latestMessages[i]? = some message →
+        ∀ message, x.latestMessages[voter.1]? = some message →
           ∃ attestation indexed after, .attestation attestation ∈ wm.view w ∧
             message = LatestMessage.ofAttestation attestation ∧
             y.onAttestation config checks attestation false = .ok after ∧
             ReadsAttestation config checks y attestation indexed ∧
-            i ∈ indexed.attestingIndices.data.toList)
+            voter.1 ∈ indexed.attestingIndices.data.toList)
     -- No non-honest non-equivocator signs two different votes for one target epoch across views.
     (single : ∀ i ∉ J, a.equivocatingIndices.contains i = false →
       ∀ one ∈ wn.view v, ∀ two ∈ wk.view u, ∀ first second : AttestationData,
@@ -878,8 +892,9 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
   subst atM atN atK atV atU
   obtain ⟨lateV, lateU⟩ := le_min_iff.mp late
   obtain ⟨boundV, boundU⟩ := max_le_iff.mp bound
-  replace votes := fun i known => (votes i known).imp_right fun both =>
-    And.intro (both _ _ _ (.inl ⟨rfl, rfl, rfl⟩)) (both _ _ _ (.inr ⟨rfl, rfl, rfl⟩))
+  replace votes := fun base baseOk voter member known =>
+    (votes base baseOk voter member known).imp_right fun both =>
+      And.intro (both _ _ _ (.inl ⟨rfl, rfl, rfl⟩)) (both _ _ _ (.inr ⟨rfl, rfl, rfl⟩))
   by_cases none : HonestCollision (e := e) last
   · exact .inr none
   refine .inl ?_
@@ -902,13 +917,16 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
       have := sync.1
       have := le_max_left (e.world m).time GST
       omega) u hu v hv _ seen lateV
-  have same : ∀ i, Store.SameVote ((e.world n).state v) ((e.world k).state u) i := by
-    refine fun i => ⟨slashed i, fun counted => ?_⟩
-    rcases votes i counted with old | ⟨toU, toV⟩
+  have same : ∀ base, ((e.world n).state v).checkpointState
+      ((e.world n).state v).justifiedCheckpoint = .ok base → ∀ voter ∈ unslashedActiveBalances base,
+        Store.SameVote ((e.world n).state v) ((e.world k).state u) voter.1 := by
+    intro base baseOk voter member
+    refine ⟨slashed base baseOk voter member, fun counted => ?_⟩
+    rcases votes base baseOk voter member counted with old | ⟨toU, toV⟩
     · exact old
-    have countedU := (slashed i).symm.trans counted
+    have countedU := (slashed base baseOk voter member).symm.trans counted
     refine vote_same slots before anchored start hv hu ?_ ?_
-      (fun outside => single i outside counted)
+      (fun outside => single voter.1 outside counted)
     · intro message held
       obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toU message held
       exact readyU.recorded (crossU seen) taken reads voter (by simpa using countedU)

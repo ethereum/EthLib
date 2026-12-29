@@ -8844,11 +8844,16 @@ No theorem yet shows that the store of an honest node holds those blocks.
 Both nodes are up to date and in one epoch, and read at least one network delay after `GST` and after an event since which neither added a block.
 Otherwise it returns `HonestCollision`, `CrossStoreJustifiedEvidence` or `CrossStoreDirectSafetyEvidence`.
 It assumes `BlocksAdmitted`, and it takes no bound on Byzantine stake.
-
-`Execution.getHead_eq_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that before Gloas two quiet up-to-date honest nodes choose one head one delay past `GST`, or collide.
-They must agree on their clock, checkpoints, proposer boost, equivocators, and non-honest votes, under `BlocksAdmitted`.
-`Store.getHead_eq_of_shared_finalized` (same file) gives the store-level head equality from shared blocks above finality, matching checkpoints, and matching votes (`Store.SameVote`).
 Its other premises are those of `Execution.crossStoreFinality_or_evidence` and `Execution.selectedCheckpointsAgree_or_evidence`, among them the horizon, the stake floors and `HeldStatesBeforeUpgrade`.
+
+`Execution.getHead_eq_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that, before Gloas, two quiet up-to-date honest nodes choose one head, or `HonestCollision` holds.
+Both read at least one network delay after `GST` and after an event since which neither added a block, under `BlocksAdmitted`.
+They must agree on their clock, checkpoints and proposer boost, and on which voters of the justified checkpoint state equivocate.
+Each other voter has one latest vote at both nodes, or each node took its vote from an attestation seen by that event that the other store accepts, so the votes must be quiet too.
+No dishonest voter may sign two votes for one target epoch across the two views.
+The justified block must be on the finalized chain and not before the first slot of the finalized epoch, which fails when both checkpoints name a block from before that slot.
+`Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
+From Gloas the head also reads payload nodes and payload votes, which these premises do not cover.
 
 ### Balance-weighted draws
 
