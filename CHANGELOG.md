@@ -11,6 +11,11 @@ Not yet released.
 
 - In Lean, from Capella to Fulu, a light client finalized header agrees with the finalized chain and execution payload header of a full node ([#7629](https://github.com/ethereum/EthLib/pull/7629)).
   `processLightClientUpdate_finalizedHeader_on_node` (new, `Consensus/Proofs/LightClient/ForkChoiceFinality.lean`) takes a reachable fork choice store with a viable head and a run of `processLightClientUpdate`.
+  It assumes that each update attests to a block on the head chain that finalized after the anchor epoch.
+  The finalized header either stays unchanged, or has the root of a block held by the full node on its head chain and its finalized chain.
+  In that case the slot, state root and execution payload header agree, or two distinct headers have one root.
+  Otherwise a branch search finds a SHA-256 collision.
+  Forced updates are outside the theorem.
   Each update attests to a block on the head chain that finalized after the anchor epoch.
   The finalized header either stays unchanged or matches a block held and finalized by the full node.
   In the matched case the slot, state root, and execution payload header agree, or a SHA-256 collision witness is produced.

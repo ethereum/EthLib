@@ -104,33 +104,43 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     -- The fork is between Capella and Fulu.
     (era : .shapella ≤ fork ∧ fork < .glamsterdam)
-    -- The fork schedule is non-decreasing from Capella through Gloas.
+    -- The fork schedule is non-decreasing from Capella through Fulu.
     (schedule : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
-      config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
-    {block : BeaconBlock preset fork} {header : LightClientHeader preset fork}
+      config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
+    {block : BeaconBlock preset fork} {header : LightClientHeader preset fork} {root : Root}
     -- The block slot is scheduled for `fork`.
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork)
     -- The light client header passes header validation.
-    (valid : isValidLightClientHeader config header = .ok true) :
+    (valid : isValidLightClientHeader config header = .ok true)
+    -- The block has the root `root`.
+    (blockRooted : SszType.hashTreeRoot block = .ok root) :
     -- Either the beacon and execution headers match `block`,
     (header.beacon.slot = block.slot ∧ header.beacon.stateRoot = block.stateRoot ∧
       (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
         .ok (header.execution era)) ∨
-      -- or the beacon header differs from the block header,
+      -- or the beacon header differs from the header of the block, which has the root `root`,
       (∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
         header.beacon ≠
           { slot := block.slot, proposerIndex := block.proposerIndex,
             parentRoot := block.parentRoot, stateRoot := block.stateRoot,
-            bodyRoot := bodyRoot }) ∨
+            bodyRoot := bodyRoot } ∧
+        SszType.hashTreeRoot (α := BeaconBlockHeader)
+            { slot := block.slot, proposerIndex := block.proposerIndex,
+              parentRoot := block.parentRoot, stateRoot := block.stateRoot,
+              bodyRoot := bodyRoot } = .ok root) ∨
       -- or two distinct execution payload headers share one root,
       (∃ made, (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
           .ok made ∧ header.execution era ≠ made ∧
         SszType.hashTreeRoot (header.execution era) = SszType.hashTreeRoot made) ∨
-      -- or the execution branch search finds a SHA-256 collision.
+      -- or the execution branch search finds a SHA-256 collision,
       ∃ (x y : ByteArray) (leaf payloadRoot : Bytes32) (honest : List Bytes32),
         MessageCollision x y ∧
+        -- starting from the root of the execution header of `header`
+        SszType.hashTreeRoot (header.execution era) = .ok leaf ∧
+        -- and from the root of the payload of the block.
+        SszType.hashTreeRoot (block.body.executionPayload
+          ⟨Nat.le_trans (by decide) era.1, era.2⟩) = .ok payloadRoot ∧
         computeMerkleProof block.body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
           (((header.executionBranch era.1).toList.drop
@@ -153,7 +163,7 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
             config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
       unfold Config.consensusForkAtEpoch at scheduled
       have order : ∀ a b : Fork, (a ≤ b) = (a.ctorIdx ≤ b.ctorIdx) := fun _ _ => rfl
-      split_ifs at scheduled <;> subst scheduled <;>
+      split_ifs at scheduled <;> subst scheduled <;> (try exact absurd era.2 (by decide)) <;>
         simp only [order, Fork.ctorIdx, UInt64.le_iff_toNat_le, Nat.not_le] at * <;> omega
     obtain ⟨fromDeneb, fromCapella⟩ := startedBoth
     have slots : header.beacon.slot = block.slot := by rw [same]
@@ -170,15 +180,12 @@ private theorem header_of_block [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       · exact .inl ⟨slots, by rw [same], by rw [payload]; exact madeOk⟩
       · refine .inr (.inr (.inl ⟨made, madeOk, payload, ?_⟩))
         rw [ExecutionPayload.hashTreeRoot_header era.2 madeOk, payloadRooted, ownRoot, equal]
-    · exact .inr (.inr (.inr ⟨x, y, _, _, honest, ⟨first, second, differ, digest⟩, built,
-        search⟩))
-  · exact .inr (.inl ⟨bodyRoot, bodyOk, same⟩)
+    · exact .inr (.inr (.inr ⟨x, y, _, _, honest, ⟨first, second, differ, digest⟩, ownRoot,
+        payloadRooted, built, search⟩))
+  · exact .inr (.inl ⟨bodyRoot, bodyOk, same,
+      (BeaconBlock.hashTreeRoot_header bodyOk).trans blockRooted⟩)
 
-/-- A light client finalized header matches a finalized block of a full node or a hash collision.
-
-The updates are signed for blocks on the chain of the full node head from Capella to Fulu.
-
-Either the finalized header stays unchanged, or it matches a finalized block of the full node. -/
+/-- A light client finalized header matches a finalized block of a full node or a hash collision. -/
 theorem processLightClientUpdate_finalizedHeader_on_node
     [LawfulSszType (BeaconState preset fork)]
     -- Preset sizes are nonzero.
@@ -197,13 +204,12 @@ theorem processLightClientUpdate_finalizedHeader_on_node
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The block roots ring covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- The fork is between Capella and Fulu.
+    -- The fork is between Capella and Fulu, where headers and bodies both carry the payload.
     (era : .shapella ≤ fork ∧ fork < .glamsterdam)
-    -- The fork schedule is non-decreasing from Capella through Gloas.
+    -- The fork schedule is non-decreasing from Capella through Fulu.
     (schedule : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
-      config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
+      config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
     -- Each held block of the full node lies at a slot scheduled for this fork.
     (dated : ∀ (root : Root) (block : BeaconBlock preset fork),
         node.blocks[root]? = some block →
@@ -214,11 +220,11 @@ theorem processLightClientUpdate_finalizedHeader_on_node
     (viable : node.getFilteredNodeTree config ≠ .ok [])
     {first last : LightClientStore preset fork}
     {rounds : List (LightClientUpdate preset fork × Slot)}
-    -- The light client processes a list of updates in order.
+    -- The light client processes a list of updates in order, with no forced update.
     (ran : rounds.foldlM (fun client round =>
       processLightClientUpdate config checks client round.1 round.2 genesisRoot) first = .ok last)
-    -- Each update attests to a block on the head chain that finalized after the anchor epoch.
-    (signed : ∀ round ∈ rounds, ∃ (root : Root) (block : BeaconBlock preset fork)
+    -- Assume each update attests to a block on the head chain, finalized after the anchor epoch.
+    (attested : ∀ round ∈ rounds, ∃ (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork),
       node.blocks[root]? = some block ∧
       node.blockStates[root]? = some state ∧
@@ -229,20 +235,12 @@ theorem processLightClientUpdate_finalizedHeader_on_node
       getCurrentEpoch anchorState < state.finalizedCheckpoint.epoch) :
     -- Either the light client finalized header is unchanged from the start,
     last.finalizedHeader = first.finalizedHeader ∨
-      -- or it is the header of a block held and finalized by the full node,
-      (∃ epoch root block,
-        node.blocks[root]? = some block ∧
-        SszType.hashTreeRoot last.finalizedHeader.beacon = .ok root ∧
-        node.getCheckpointBlock head.root epoch = .ok root ∧
-        epoch ≤ node.finalizedCheckpoint.epoch ∧
-        node.getCheckpointBlock node.finalizedCheckpoint.root epoch = .ok root ∧
-        last.finalizedHeader.beacon.slot = block.slot ∧
-        last.finalizedHeader.beacon.stateRoot = block.stateRoot ∧
-        (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
-          .ok (last.finalizedHeader.execution era)) ∨
-      -- or the finality branch search finds a SHA-256 collision,
+      -- or the finality branch search of an update finds a SHA-256 collision,
       (∃ round ∈ rounds, ∃ (x y : ByteArray) (state : BeaconState preset fork) (leaf : Root)
         (honest : List Bytes32), MessageCollision x y ∧
+        -- starting from the root of the finalized header of that update,
+        SszType.hashTreeRoot round.1.finalizedHeader.beacon = .ok leaf ∧
+        -- against the attested state.
         SszType.hashTreeRoot state = .ok round.1.attestedHeader.beacon.stateRoot ∧
         computeMerkleProof state (finalizedRootGindex fork) = .ok honest ∧
         findBranchCollision (finalizedRootGindex fork) 0 ⟨leaf.toArray⟩
@@ -252,21 +250,43 @@ theorem processLightClientUpdate_finalizedHeader_on_node
               Nat.log2 (finalizedRootGindex fork))).map fun node => ⟨node.toArray⟩)
           ((honest.drop (honest.length - Nat.log2 (finalizedRootGindex fork))).map
             fun node => ⟨node.toArray⟩) = some (x, y)) ∨
-      -- or the finalized beacon or execution header collides with the held block.
-      ∃ root block,
+      -- or the root of the finalized header is a block held by the full node,
+      ∃ epoch root block,
         node.blocks[root]? = some block ∧
         SszType.hashTreeRoot last.finalizedHeader.beacon = .ok root ∧
-        ((∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
+        -- on the head chain,
+        node.getCheckpointBlock head.root epoch = .ok root ∧
+        -- and on the finalized chain at a finalized epoch,
+        epoch ≤ node.finalizedCheckpoint.epoch ∧
+        node.getCheckpointBlock node.finalizedCheckpoint.root epoch = .ok root ∧
+        -- whose beacon and execution headers the finalized header has,
+        ((last.finalizedHeader.beacon.slot = block.slot ∧
+          last.finalizedHeader.beacon.stateRoot = block.stateRoot ∧
+          (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
+            .ok (last.finalizedHeader.execution era)) ∨
+        -- or the finalized header and the header of the block are distinct with one root,
+        (∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
           last.finalizedHeader.beacon ≠
             { slot := block.slot, proposerIndex := block.proposerIndex,
               parentRoot := block.parentRoot, stateRoot := block.stateRoot,
-              bodyRoot := bodyRoot }) ∨
+              bodyRoot := bodyRoot } ∧
+          SszType.hashTreeRoot (α := BeaconBlockHeader)
+              { slot := block.slot, proposerIndex := block.proposerIndex,
+                parentRoot := block.parentRoot, stateRoot := block.stateRoot,
+                bodyRoot := bodyRoot } = .ok root) ∨
+        -- or two distinct execution payload headers share one root,
         (∃ made, (block.body.executionPayload ⟨Nat.le_trans (by decide) era.1, era.2⟩).header =
             .ok made ∧
           last.finalizedHeader.execution era ≠ made ∧
           SszType.hashTreeRoot (last.finalizedHeader.execution era) = SszType.hashTreeRoot made) ∨
+        -- or the execution branch search finds a SHA-256 collision,
         ∃ (x y : ByteArray) (leaf payloadRoot : Bytes32) (honest : List Bytes32),
           MessageCollision x y ∧
+          -- starting from the root of the execution header of the finalized header
+          SszType.hashTreeRoot (last.finalizedHeader.execution era) = .ok leaf ∧
+          -- and from the root of the payload of the block.
+          SszType.hashTreeRoot (block.body.executionPayload
+            ⟨Nat.le_trans (by decide) era.1, era.2⟩) = .ok payloadRoot ∧
           computeMerkleProof block.body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
           findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((last.finalizedHeader.executionBranch era.1).toList.drop
@@ -281,8 +301,8 @@ theorem processLightClientUpdate_finalizedHeader_on_node
   | cons round rest ih =>
     rw [List.foldlM_cons, bind_ok_iff] at ran
     obtain ⟨next, step, ran⟩ := ran
-    rcases ih ran (fun other member => signed other (List.mem_cons_of_mem _ member)) with
-      same | found | ⟨other, member, broken⟩ | broken
+    rcases ih ran (fun other member => attested other (List.mem_cons_of_mem _ member)) with
+      same | ⟨other, member, broken⟩ | found
     · by_cases moved : next.finalizedHeader = first.finalizedHeader
       · exact .inl (same.trans moved)
       · right
@@ -292,39 +312,36 @@ theorem processLightClientUpdate_finalizedHeader_on_node
         have newer := (processLightClientUpdate_finalizedHeader_ne_iff step).mp moved
         rw [ite_eq_left newer] at header
         obtain ⟨root, block, state, held, stored, above, atSlot, atRoot, later⟩ :=
-          signed round List.mem_cons_self
+          attested round List.mem_cons_self
         have rooted : SszType.hashTreeRoot state =
             .ok round.1.attestedHeader.beacon.stateRoot := by
           rw [atRoot]; exact reachable.blockState_root held stored
         have light : .altair ≤ fork := Nat.le_trans (by decide) era.1
         have layout := (stateForkAtSlot_gindices (preset := preset) light (Nat.le_refl _)
           (slot := round.1.attestedHeader.beacon.slot) (by rw [atSlot]; exact dated _ _ held)
-          schedule.2.2.1).1
+          schedule.2.2).1
         obtain ⟨leaf, value, proved, valueOk, equal⟩ :=
           validateLightClientUpdate_finalizedCheckpoint accepted finality light state rooted layout
         obtain rfl : state.finalizedCheckpoint.root = value :=
           Except.ok.inj ((SszType.hashTreeRoot_bytes32 _).symm.trans valueOk)
+        rcases proved with ⟨empty, -⟩ | ⟨full, hashed⟩
+        · have low := newer.2
+          rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty empty] at low
+          exact absurd low UInt64.not_lt_zero
         rcases equal with equal | ⟨honest, x, y, built, search, sizeX, sizeY, differ, digest⟩
-        · rcases proved with ⟨empty, -⟩ | ⟨full, hashed⟩
-          · have low := newer.2
-            rw [LightClientHeader.slot_eq_zero_of_sameSszValue_empty empty] at low
-            exact absurd low UInt64.not_lt_zero
-          · obtain ⟨onHead, low, onFinal⟩ := checkpoint_on_chain anchor slot positive window
-              reachable nonzero chosen viable held stored above later
-            obtain ⟨_, kept, -, keptOk, -⟩ := Store.isAncestor_of_getCheckpointBlock onHead
-            have shown : last.finalizedHeader = round.1.finalizedHeader := same.trans header
-            have valid := validateLightClientUpdate_finalizedHeader_valid accepted finality full
-            rw [← shown] at valid hashed
-            rw [equal] at hashed
-            rcases header_of_block era schedule (dated _ _ keptOk) valid with
-              ⟨slots, roots, payload⟩ | broken
-            · exact .inl ⟨_, _, kept, keptOk, hashed, onHead, low, onFinal, slots, roots, payload⟩
-            · exact .inr (.inr ⟨_, kept, keptOk, hashed, broken⟩)
-        · exact .inr (.inl ⟨round, List.mem_cons_self, x, y, state, leaf, honest,
-            ⟨sizeX, sizeY, differ, digest⟩, rooted, built, search⟩)
-    · exact .inr (.inl found)
-    · exact .inr (.inr (.inl ⟨other, List.mem_cons_of_mem _ member, broken⟩))
-    · exact .inr (.inr (.inr broken))
+        · obtain ⟨onHead, low, onFinal⟩ := checkpoint_on_chain anchor slot positive window
+            reachable nonzero chosen viable held stored above later
+          obtain ⟨_, kept, -, keptOk, -⟩ := Store.isAncestor_of_getCheckpointBlock onHead
+          have shown : last.finalizedHeader = round.1.finalizedHeader := same.trans header
+          have valid := validateLightClientUpdate_finalizedHeader_valid accepted finality full
+          rw [← shown] at valid hashed
+          rw [equal] at hashed
+          exact .inr ⟨_, _, kept, keptOk, hashed, onHead, low, onFinal,
+            header_of_block era schedule (dated _ _ keptOk) valid (reachable.root keptOk)⟩
+        · exact .inl ⟨round, List.mem_cons_self, x, y, state, leaf, honest,
+            ⟨sizeX, sizeY, differ, digest⟩, hashed, rooted, built, search⟩
+    · exact .inr (.inl ⟨other, List.mem_cons_of_mem _ member, broken⟩)
+    · exact .inr (.inr found)
 
 end
 
