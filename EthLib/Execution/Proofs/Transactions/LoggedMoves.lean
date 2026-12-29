@@ -90,7 +90,7 @@ theorem processMessageCall_balanceOf_add_loggedFrom {Meter : Type} [GasMeter Met
 
 /-! ## The transaction -/
 
-/-- Gas settlement and deletions leave the system account's nonce and code as the message did. -/
+/-- Gas settlement and deletions keep the nonce and code of the system address. -/
 private theorem not_settled_of_final
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
@@ -190,7 +190,7 @@ private theorem messageCall_loggedMoves
     -- The inputs of the first frame and the observed result.
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {r : CallOutput × MoveTrace}
-    -- The observer starts with the transfer of the outer message.
+    -- The first frame runs under an observer that starts with the outer transfer.
     (h : processMessageCallWith (Meter := StateGasMeter) (M := StateT MoveTrace (Except EvmError))
       (fun event => modify (MoveTrace.record event)) chainId message state substate auths paid
       (fun _ => pure ()) { moves := messageMoves message, saved := [] } = .ok r)
@@ -200,7 +200,7 @@ private theorem messageCall_loggedMoves
     (empty : substate.logs = #[])
     -- The system address ends with nonce 0 and no code.
     (system : ¬Settled fork r.1.state SYSTEM_ADDRESS) :
-    -- Failure drops all moves, including those of successful children.
+    -- The logs give the observed moves, or none if the frame failed.
     r.1.logs.toList.filterMap loggedMove? = if r.1.error.isSome then [] else r.2.moves := by
   rw [processMessageCallWith] at h
   revert h
@@ -229,7 +229,7 @@ private theorem messageCall_loggedMoves
   · exact processMessageWith_loggedMoves hfork (hosts_prepareFirstFrame (target _ ht ▸ ht) hp)
       fresh ran system
 
-/-- Run the transaction with its fork's gas meter and observe its moves before outer rollback. -/
+/-- Run the transaction with its fork's gas meter and observe its moves, kept even if the outer message fails. -/
 def observeTransactionMoves (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) : Except EvmError (TransactionOutput × MoveTrace) := do
   -- The outer message has no caller step, so start with its value and its recipient.

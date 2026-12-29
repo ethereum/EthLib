@@ -526,7 +526,9 @@ structure MoveTrace where
 
 A halt before the transfer leaves the balance unchanged.
 
-[EIP-8246][burn] keeps the balance on a transfer to self.
+A transfer to self leaves the balance unchanged.
+
+[EIP-8246][burn] keeps this for a contract created in the same transaction.
 
 [burn]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 -/
@@ -547,7 +549,7 @@ def MoveTrace.record (event : RunEvent fork Meter) (s : MoveTrace) : MoveTrace :
     { moves := messageMoves message, saved := s.moves :: s.saved }
   -- Only SELFDESTRUCT can transfer value without a child.
   | .step evm (.ok (.next after)) =>
-    -- Avoid copying the list at every ordinary instruction.
+    -- Append only when SELFDESTRUCT moved value, so ordinary instructions copy nothing.
     let moves := selfdestructMoves evm after
     { s with moves := if moves.isEmpty then s.moves else s.moves ++ moves }
   | .step _ (.error _) => s
@@ -559,7 +561,7 @@ def MoveTrace.record (event : RunEvent fork Meter) (s : MoveTrace) : MoveTrace :
       { moves := parent ++ (if child.error.isSome then [] else s.moves), saved := rest }
     | [] => s
 
-/-! ## The projection through a frame -/
+/-! ## Decoded logs through a frame -/
 
 /-- A SELFDESTRUCT contributes the move from its stack and balance, unless it halts early. -/
 private theorem filterMap_loggedMove_selfdestructStep (hfork : .glamsterdam ≤ fork)
@@ -595,7 +597,7 @@ private theorem filterMap_loggedMove_selfdestructStep (hfork : .glamsterdam ≤ 
     simp only [selfdestructMoves, frameStepRules_balanceOf.static halted, ne_eq,
       not_true_eq_false, and_false, ↓reduceIte, halted.logs, List.append_nil]
 
-/-- The trace agrees with the frame whenever the system address has no code or nonce. -/
+/-- The trace agrees with the frame whenever the system address has nonce 0 and no code. -/
 private def Agrees (evm : Evm fork Meter) (s : MoveTrace) : Prop :=
   ¬Settled fork evm.state SYSTEM_ADDRESS → evm.substate.logs.toList.filterMap loggedMove? = s.moves
 
@@ -620,12 +622,13 @@ private theorem agrees_next (hfork : .glamsterdam ≤ fork) {evm after : Evm for
   · simp only [selfdestructMoves, other, false_and, ↓reduceIte, List.append_nil]
     exact sameMoves_step (fun code eq => before (eq ▸ hosts code)) other h
 
-/-- A run restores the stack of suspended callers even if it fails. -/
+/-- A run keeps the callers' saved moves, and on success its trace agrees with the frame. -/
 private def MovesEnd (saved : List (List LoggedMove)) (evm : Evm fork Meter) (s : MoveTrace) :
     Prop :=
   s.saved = saved ∧ (evm.error = none → Agrees evm s)
 
 omit [GasMeter Meter] in
+/-- A frame that ends as the trace says passes on its moves, or none on failure. -/
 private theorem MovesEnd.passed {saved : List (List LoggedMove)} {evm : Evm fork Meter}
     {s : MoveTrace} (ended : MovesEnd saved evm s)
     (system : ¬Settled fork evm.state SYSTEM_ADDRESS) :
@@ -673,7 +676,7 @@ private theorem agrees_resume {evm caller child after : Evm fork Meter}
     start before, ended.passed system]
   simp only [MoveTrace.record, ended.1]
 
-/-- A run leaves the caller stack intact and gives the exact projection on success. -/
+/-- A run keeps the callers' saved moves, and on success its decoded logs equal its trace. -/
 private theorem runFrameWith_moves [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ fork)
     {bound : Nat}
     {runChild : MessageRunnerIn (StateT MoveTrace (Except EvmError)) fork Meter bound}
@@ -736,6 +739,7 @@ private theorem runFrameWith_moves [LawfulGasMeter Meter] (hfork : .glamsterdam 
 
 /-! ## Calls and creations with an observer -/
 
+/-- Rolling back on error keeps the saved moves of the callers. -/
 private theorem MovesEnd.rollback {saved : List (List LoggedMove)} {evm : Evm fork Meter}
     {s : MoveTrace} (ended : MovesEnd saved evm s) (state : TransactionState) :
     MovesEnd saved (rollbackOnError state evm) s := by
@@ -745,7 +749,7 @@ private theorem MovesEnd.rollback {saved : List (List LoggedMove)} {evm : Evm fo
 
 /-- Observe calls and creations together, since init code runs as a call with the same gas. -/
 private theorem process_moves [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ fork) (n : Nat) :
-    -- The gas of each child is smaller.
+    -- The message holds the gas that the induction counts down.
     ∀ m : Message fork, m.gas = n →
     -- The call starts with no logs and runs code only at a settled address.
     (∀ (u : TransactionState) (v : Substate) (b : Meter) held saved r,
@@ -852,7 +856,7 @@ private theorem process_moves [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ f
       have kept := ((processMessage_logged hfork n).1 m prepared v b held gas _ plain hosts).1
       exact settledLe_initCode nonce kept coded _ settled
 
-/-- From Glamsterdam, a hosted call with fresh logs passes on exactly its committed moves. -/
+/-- From Glamsterdam, a call with fresh logs passes on exactly its committed moves. -/
 theorem processMessageWith_loggedMoves [LawfulGasMeter Meter]
     -- EIP-7708 applies.
     (hfork : .glamsterdam ≤ fork)
@@ -867,7 +871,7 @@ theorem processMessageWith_loggedMoves [LawfulGasMeter Meter]
     (h : processMessageWith (M := StateT MoveTrace (Except EvmError)) fork
       (fun event => modify (MoveTrace.record event)) message state substate meter held
       { moves := messageMoves message, saved } = .ok r)
-    -- The system address ends with nonce zero and no code.
+    -- The system address ends with nonce 0 and no code.
     (system : ¬Settled fork r.1.val.state SYSTEM_ADDRESS) :
     -- Only a successful message passes on its moves, in order.
     (passedLogs r.1.val).toList.filterMap loggedMove? =
@@ -889,7 +893,7 @@ theorem processCreateMessageWith_loggedMoves [LawfulGasMeter Meter]
     (h : processCreateMessageWith (M := StateT MoveTrace (Except EvmError)) fork
       (fun event => modify (MoveTrace.record event)) message state substate meter held
       { moves := messageMoves message, saved } = .ok r)
-    -- The system address ends with nonce zero and no code.
+    -- The system address ends with nonce 0 and no code.
     (system : ¬Settled fork r.1.val.state SYSTEM_ADDRESS) :
     -- Only a successful message passes on its moves, in order.
     (passedLogs r.1.val).toList.filterMap loggedMove? =

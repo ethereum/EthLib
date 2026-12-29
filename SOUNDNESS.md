@@ -3835,7 +3835,7 @@ Ordinary LOG instructions and fees contribute no moves.
 Both proofs need premises on the system address, since code there could write a log that reads as a transfer log.
 After the transaction that address has nonce 0 and no code, and the transaction started no creation there, not even one that then reverted.
 The premise on the nonce comes from the proof, which follows every address that has a nonce or code.
-Only the balance equation also assumes that the gas limit covers the least gas, which the checks of the block require.
+The balance equation, unlike the list of moves, also assumes that the gas limit covers the least gas, which the checks of the block require.
 
 The receipt of the transaction holds the same logs (`applyTransaction_steps`, `Execution/Proofs/Blocks/Transition.lean`).
 Neither result covers what a block does outside its transactions.

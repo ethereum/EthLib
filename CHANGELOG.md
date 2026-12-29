@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, the transfer logs of a transaction give exactly the value transfers of its messages and SELFDESTRUCT that took effect, in order and with repetitions ([#7582](https://github.com/ethereum/EthLib/pull/7582)).
+- In Lean, from Glamsterdam, the transfer logs of a transaction list the value transfers that took effect, in order and with repetitions ([#7582](https://github.com/ethereum/EthLib/pull/7582)).
+  These come from its messages and SELFDESTRUCT; fees give no transfer log.
   `processTransaction_loggedMoves` (new, `Execution/Proofs/Transactions/LoggedMoves.lean`) relates the transaction output to `observeTransactionMoves` (new, same file), which follows execution without reading logs.
   The system address must end with nonce 0 and no code, and no creation may have started there, even one that reverted.
-  `MoveTrace.record` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) saves the caller's moves and appends the child's moves only on success.
+  `MoveTrace`, `messageMoves` and `selfdestructMoves` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) hold the observed moves, the entry transfer of a message and the transfer of SELFDESTRUCT.
+  `MoveTrace.record` (new, same file) saves the caller's moves and appends the child's moves only on success.
   `processMessageWith_loggedMoves` and `processCreateMessageWith_loggedMoves` (new, same file) prove the correspondence for calls and creations with fresh logs.
   `valueMove` and `filterMap_loggedMove_pushTransferLog` (new, `Execution/Proofs/Evm/Call/TransferLog.lean`) give the move that a transfer log records.
 - In Lean, a builder can prove that the signed Gloas envelope of a payload served by `engine_getPayloadV6` passes verification on the chain that built it ([#7580](https://github.com/ethereum/EthLib/pull/7580)).
