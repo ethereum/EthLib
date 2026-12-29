@@ -11,9 +11,10 @@ Not yet released.
 
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).
   `Execution.mem_equivocatingIndices_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves it stays known at every later event.
-  If the sender took a standalone slashing naming the validator while open, standalone slashings must still be open at the receiver (EIP-8560 from Fulu).
-  The receiver must hold each held block of the sender that carries a slashing naming the validator.
-  Each slashing naming the validator that the sender accepted before that event must have its signers in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`, new).
+  The assumptions are on the slashing that first named the validator at the sender.
+  If a held block carried it, the receiver must hold one such block.
+  If it came alone, standalone slashings must still be open at the receiver (EIP-8560 from Fulu).
+  Its signers must be in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`, new).
   `Execution.mem_equivocatingIndices_of_le` (new, same file) proves equivocator lists only grow.
   `Execution.equivocatingIndices_contains_eq_of_quiet` concludes that two quiet up-to-date honest nodes agree on equivocator membership.
 - In Lean, before Gloas under synchrony, an honest proposer's block reaches every up-to-date honest store one delay later, without assuming `BlocksAdmitted` ([#7635](https://github.com/ethereum/EthLib/pull/7635)).

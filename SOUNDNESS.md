@@ -7643,10 +7643,11 @@ Each of its votes in a sent message stays in its view, so no two of them can be 
 
 `Execution.mem_equivocatingIndices_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves that an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST`.
 The validator stays on the receiver's list at every later event (`Execution.mem_equivocatingIndices_of_le`).
-If the sender took a standalone attester slashing naming the validator while open, standalone slashings must still be open at the receiver (EIP-8560 from Fulu).
-The receiver must hold each held block of the sender that carries a slashing naming the validator.
-Each slashing naming the validator that the sender accepted before that event must have its signers in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`).
-The anchor state meets this condition when the signers were registered at the anchor.
+The assumptions are on the slashing that first named the validator at the sender.
+If a held block carried it, the receiver must hold one such block.
+If it came alone, standalone slashings must still be open at the receiver (EIP-8560 from Fulu).
+Its signers must be in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`).
+The anchor state should meet it when the signers were registered at the anchor, but no lemma proves this.
 
 `Execution.isSlashableAttestationData_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves that no two votes of one honest validator in sent messages can be slashed together, when slots last a positive time.
 The check before signing that gives it is the last condition of `MaySign` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`), a rule on the votes in the validator's view.
