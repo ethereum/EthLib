@@ -10,7 +10,9 @@ import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 
 Take a store that the handlers build, before Gloas.
 
-Any list of invalid payload removals on it succeeds and keeps the justified checkpoint.
+Any list of invalid payload removals on it, of blocks at its fork that each have a root, succeeds.
+
+The removals keep the justified checkpoint.
 
 Afterward, the head can be computed exactly when the justified block is still held.
 
@@ -248,7 +250,7 @@ private theorem HeadComputable.getHead_ok_iff
   · -- A held justified block gives the viable nodes, and then the head.
     intro held
     rw [Std.TreeMap.contains_eq_isSome_getElem?] at held
-    obtain ⟨nodes, tree⟩ := getFilteredNodeTree_exists_of_held facts.linked.parentsBelow
+    obtain ⟨nodes, tree⟩ := getFilteredNodeTree_exists_of_bounds facts.linked.parentsBelow
       facts.epochOk facts.room facts.boundaryOk facts.orphansLow facts.sources
       (Option.isSome_iff_exists.mp held)
     exact getHead_exists_of_held before facts.linked.parentsBelow facts.orphansLe facts.votes
@@ -264,11 +266,9 @@ private theorem HeadComputable.getHead_ok_iff
 
 /-- Before Gloas, invalid payload removals leave a head exactly when the justified block stays.
 
-The removals run in turn on a store that the handlers build.
+The removals run in turn on a store that the handlers build, with no handler after them.
 
-No other handler runs after them.
-
-Each of them succeeds and keeps the justified checkpoint. -/
+When each reported block has a root, each removal succeeds and keeps the justified checkpoint. -/
 theorem ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
@@ -286,7 +286,7 @@ theorem ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload
     -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     -- The epoch of the latest 64-bit time plus two fits in 64 bits.
-    (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) + 2 <
+    (epochRoom : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) + 2 <
       2 ^ 64)
     -- An epoch has a slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -309,7 +309,7 @@ theorem ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload
         ∃ head, after.getHead config fork = .ok head) := by
   -- The store that the handlers build has the facts.
   obtain ⟨epoch, boundary, epochOk, room, boundaryOk, orphansLow⟩ :=
-    forward.orphans_le_finalizedStart sound slots anchorSlot anchorBoundary seeds
+    forward.orphans_le_finalizedStart sound slots anchorSlot anchorBoundary epochRoom
   have facts : HeadComputable config fork anchorBlock.parentRoot epoch boundary store :=
     { linked := forward.reachable.linked_of_unknown anchorSlot unknown
       unknown

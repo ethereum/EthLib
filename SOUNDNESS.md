@@ -9408,11 +9408,11 @@ From Gloas the second case of an optimistic node reads the dropped blocks as bef
 `isOptimisticNode_of_not_isHeadOptimistic` shows that, at every fork, the second case needs a dropped block at or above the justified block.
 An invalid payload of the justified block drops only the blocks built on that payload, so the node of that block without its payload can stay viable.
 `isOptimisticNode_of_isHeadOptimistic_error` shows that it fails as the optimism of the head does.
+The store holds the blocks of one fork, so a payload chain does not cross from Gloas into Fulu.
 Before Gloas, `ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (`Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) takes a store that the handlers build from an anchor at the first slot of an epoch.
-Any list of removals on that store then succeeds and keeps the justified checkpoint.
+Any list of removals on that store, of blocks at its fork that each have a root, then succeeds and keeps the justified checkpoint.
 When the store holds the justified state, with active stake at most `2 * 10^17` Gwei, a head is then computed exactly when the justified block stays.
 It does not cover a block, a tick or an attestation after a removal, as `Store.ReachableWithInvalidPayloads` allows.
-The store holds the blocks of one fork, so a payload chain does not cross from Gloas into Fulu.
 `BlockSources.withPayloadStatus` puts the status that the execution layer gives a payload into the sources that the handlers read.
 For a payload not yet validated, the execution layer of those sources accepts every payload.
 For an invalidated one, it rejects every payload.
@@ -12945,10 +12945,10 @@ Over all the answers, these cases of code 500 remain on an input that a run or t
 
 - The head of the store, which the headers answer without filters, the attestation data answer and, from Gloas, the payload attestation data answer need.
   `getHead_exists` and `getHead_exists_of_gloas` give it when the viable nodes are computed and the store holds the state of the justified checkpoint.
-  `ForwardReachable.getFilteredNodeTree_exists` computes the viable nodes when the store holds its justified block, from an anchor at the first slot of an epoch.
   That state can be missing on a reachable store, as described with the debug answers below.
   They also take conditions on the configuration, and a cap of `2 * 10^17` Gwei on the weights of the justified state.
   From Gloas they also take the registries of the held states within the limit, and every active equivocator registered in the justified state.
+  `ForwardReachable.getFilteredNodeTree_exists` computes the viable nodes when the store holds its justified block, from an anchor at the first slot of an epoch.
 - The registration of every equivocator that is active in a held state, in the justified state, from Gloas.
   No theorem shows it on a reachable store.
 - The empty slots from the state of the head up to a requested slot, for the attestation data answer.

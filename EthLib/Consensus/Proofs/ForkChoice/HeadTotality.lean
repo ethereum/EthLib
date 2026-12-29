@@ -648,7 +648,7 @@ theorem ForwardReachable.getVotingSource_le {anchorState : BeaconState preset fo
 Its chains must be well formed, and its orphans must sit at or below the finalized epoch start.
 
 The voting source of each held block must be no later than the current epoch. -/
-theorem getFilteredNodeTree_exists_of_held
+theorem getFilteredNodeTree_exists_of_bounds
     -- Each known parent sits at a lower slot than its child.
     (lower : store.ParentsBelow) {epoch : Epoch} {boundary : Slot}
     -- The store reads its current epoch `epoch`.
@@ -731,7 +731,7 @@ theorem ForwardReachable.orphans_le_finalizedStart {anchorState : BeaconState pr
     -- The slot of the anchor block is the first slot of an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- The epoch of the latest 64-bit time plus two fits in 64 bits.
-    (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) + 2 <
+    (epochRoom : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) + 2 <
       2 ^ 64) :
     -- The store reads its current epoch `epoch`, which leaves room for two more.
     ∃ epoch boundary, store.getCurrentStoreEpoch config = .ok epoch ∧
@@ -803,15 +803,15 @@ theorem ForwardReachable.getFilteredNodeTree_exists {anchorState : BeaconState p
     -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     -- The epoch of the latest 64-bit time plus two fits in 64 bits.
-    (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) + 2 <
+    (epochRoom : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) + 2 <
       2 ^ 64)
     -- The store holds its justified block.
     (justifiedHeld : ∃ block, store.blocks[store.justifiedCheckpoint.root]? = some block) :
     -- The filtered tree of the store can be computed.
     ∃ nodes, store.getFilteredNodeTree config fork = .ok nodes := by
   obtain ⟨epoch, boundary, epochOk, room, boundaryOk, orphansLow⟩ :=
-    forward.orphans_le_finalizedStart sound slots anchorSlot anchorBoundary seeds
-  exact getFilteredNodeTree_exists_of_held (forward.reachable.parentsBelow anchorSlot unknown)
+    forward.orphans_le_finalizedStart sound slots anchorSlot anchorBoundary epochRoom
+  exact getFilteredNodeTree_exists_of_bounds (forward.reachable.parentsBelow anchorSlot unknown)
     epochOk room boundaryOk orphansLow
     (fun _ _ found => forward.getVotingSource_le sound slots anchorSlot epochOk found)
     justifiedHeld
