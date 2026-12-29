@@ -8495,6 +8495,7 @@ Not yet released.
   `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) takes the dependent root of the named block and its state at the slot of the message, in place of the head, its state and the lookahead bounds.
   `voteSubnet_eq`, `validateItem_voteSubnet_beacon_of_accept` and `validateItem_voteSubnet_single_of_accept` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) show that the pool refuses no attestation that gossip accepts on some subnet.
   `voteSubnet_of_votedBlock`, `voteSubnet_of_clock` and `voteSubnet_of_target` (new, same file) show that it picks subnet 0 when the block, clock or target check fails.
+
 - In Lean, an execution node keeps a build with no transaction when the build with its builder's transactions fails ([#7560](https://github.com/ethereum/EthLib/pull/7560)).
   So a payload ID that a forkchoice update answered stays known.
   `Node.storeBuild` (`Engine/Node.lean`) falls back to the builder's choices with an empty blobs bundle and no transaction, through `Builder.empty` (new, same file).
