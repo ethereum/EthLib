@@ -402,6 +402,34 @@ theorem sinceValue_of_atFork {p : Json.AnyPayload} {q : ExecutionPayload fork}
   exact ⟨Json.sinceValue_of_sinceOfOption hw, Json.sinceValue_of_sinceOfOption hb,
       Json.sinceValue_of_sinceOfOption he⟩
 
+/-- From Capella, the block of a payload holds the withdrawals of the payload in order. -/
+theorem withdrawals_of_payloadBlock {config : ChainConfig}
+    -- A payload, its parent beacon root and its request lists.
+    {payload : Consensus.ExecutionPayload preset fork} {root : Since .dencun fork Consensus.Root}
+    {requests : Since .pectra fork (List ByteArray)}
+    -- A fork of the execution layer and a block at that fork.
+    {executionFork : Fork} {block : Block executionFork Transaction}
+    -- Both forks are Capella or later, where payloads carry withdrawals.
+    (capella : .shapella ≤ fork) (shapella : .shapella ≤ executionFork)
+    -- The payload builds that block at that fork.
+    (built : payloadBlock config payload root requests = some ⟨executionFork, block⟩) :
+    -- The withdrawals of the block are those of the payload, converted one by one.
+    block.withdrawals shapella =
+      (payload.withdrawals capella).data.toList.map executionWithdrawal := by
+  obtain ⟨any, structured, -, -, read, _, _, _, _, readOk, -, -, -, -, made⟩ :=
+    payloadBlock_eq_some_iff.mp built
+  have kept := (sinceValue_of_atFork readOk).1
+  unfold anyPayloadOf at structured
+  split at structured
+  · cases structured
+    simp only [ExecutionPayload.toBlock, ExecutionPayload.toBlockUnchecked, bind_ok_iff,
+      Base.pure_eq_ok, Except.ok.injEq] at made
+    obtain ⟨_, ⟨_, -, _, -, _, -, _, -, rfl⟩, -, -, rfl⟩ := made
+    -- Both structures have withdrawals at these forks.
+    simp only [sinceValue, dite_eq_left shapella, dite_eq_left capella] at kept
+    exact Option.some.inj kept
+  · cases structured
+
 /-- Two structures that give one payload at some fork give the same result at every fork.
 
 The payload at a fork reads only the common fields and the optional fields, never the version. -/

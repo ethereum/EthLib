@@ -34,6 +34,7 @@ public import EthLib.Engine.Proofs.Node.View
 public import EthLib.Engine.Proofs.PayloadBodies
 public import EthLib.Engine.Proofs.PreparePayload
 public import EthLib.Engine.Proofs.RpcView
+public import EthLib.Engine.Proofs.Supply
 public import EthLib.Engine.Proofs.Testing
 public import EthLib.Engine.Proofs.TraceSlotnum
 public import EthLib.Engine.Proofs.TransitionConfiguration
