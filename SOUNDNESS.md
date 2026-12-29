@@ -16465,7 +16465,7 @@ This holds for any grouping that keeps the transactions in order.
 It does not check the claim against execution in order.
 
 A fitting summary gives the final execution, state and blob gas counts and the receipts in block order (`applyTransactionsFromAccessList_of_fits`, same file).
-Each receipt gives the transaction type, the status of the call, its logs and the cumulative gas paid by senders through that transaction.
+Each receipt, paired with its transaction type, gives the status of the call, its logs and the cumulative gas paid by senders through that transaction.
 A call can revert in a transaction that passes, in which case the receipt records failure and still counts the gas paid.
 
 From Glamsterdam, a transaction reserves its gas limit for state gas, and at most `2^24` of that limit for execution gas ([EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation), with the cap of [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification)).

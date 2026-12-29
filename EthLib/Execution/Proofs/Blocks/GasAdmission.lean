@@ -347,9 +347,9 @@ theorem applyTransactionsFromAccessList_of_fits
     (body : BodyState) {rs : List IndependentTransaction}
     -- The fork has separate execution and state gas.
     (glam : .glamsterdam ≤ fork)
-    -- The state before the block holds the code of each account.
+    -- Assumed of the state before, as on mainnet: it holds the code of each account.
     (available : pre.HasCodes)
-    -- Run `i`, counting from 0, starts with the changes of the claimed list through position `i`.
+    -- Run `i`, from 0, starts with the claimed changes through position `i`, in 32 bits.
     (blocks : ∀ (i : Nat) (hi : i < rs.length), rs[i].block =
       { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
         storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
@@ -403,9 +403,9 @@ theorem exists_applyTransactionsFromAccessList_iff
     (body : BodyState) {groups : List (List IndependentTransaction)}
     -- The fork has separate execution and state gas.
     (glam : .glamsterdam ≤ fork)
-    -- The state before the block holds the code of each account.
+    -- Assumed of the state before, as on mainnet: it holds the code of each account.
     (available : pre.HasCodes)
-    -- Transaction `i` of all groups, counting from 0, starts with the changes through position `i`.
+    -- Transaction `i` of the groups, from 0, starts with the changes through `i`, in 32 bits.
     (blocks : ∀ (i : Nat) (hi : i < groups.flatten.length), groups.flatten[i].block =
       { preState := applyAccessList pre (bal.upTo (UInt32.ofNat i)), accountWrites := ∅,
         storageWrites := ∅, codeWrites := ∅, storageClears := ∅ })
