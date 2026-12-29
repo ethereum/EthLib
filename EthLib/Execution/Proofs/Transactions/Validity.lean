@@ -1,8 +1,12 @@
 module
 
 public import EthLib.Base.Proofs.Except
+public import EthLib.Execution.Evm.Instructions.EnvironmentData
 public import EthLib.Execution.Transactions.Validity
+import EthLib.Base.Proofs.ByteOrder
+import EthLib.Base.Proofs.U256
 import EthLib.Execution.Proofs.Evm.Gas.Prices
+import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
 import EthLib.Execution.Proofs.State.Nonce
 
 /-!
@@ -13,6 +17,8 @@ The theorems bound the intrinsic gas, and through it the counts of the parts it 
 They also give the exact condition for a transaction to pass each of its rules.
 
 They say when the call data floor raises the least gas limit, and by how much.
+
+They also tie valid blob hashes to the word returned by BLOBHASH.
 -/
 
 @[expose] public section
@@ -779,5 +785,64 @@ theorem checkContents_eq_ok_iff {fork : Fork} {tx : Transaction} :
       exact fun h => hempty (List.isEmpty_iff.mpr h)
     simpa using key
   | _ => simp [checkContents]
+
+
+/-- Each in-range hash of a valid blob transaction carries the KZG version byte in its top byte.
+
+Source: [EIP-4844][eip4844].
+
+[eip4844]: https://eips.ethereum.org/EIPS/eip-4844#specification -/
+theorem toNat_blobHash_div_of_checkContents {fork : Fork} {tx : BlobTransaction} {index : U256}
+    -- The blob transaction passes its content checks at the fork.
+    (valid : checkContents fork (.blob tx) = .ok ())
+    -- The queried index is within the blob hashes of the transaction.
+    (inRange : index.toNat < tx.blobVersionedHashes.length) :
+    -- The top byte of the word returned by BLOBHASH is the KZG version byte.
+    (blobHash tx.blobVersionedHashes index).toNat / 2 ^ 248 =
+      Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG.toNat := by
+  -- Validity fixes the leading byte of every versioned hash to the KZG version byte.
+  obtain ⟨-, -, versions⟩ := (checkContents_eq_ok_iff.mp valid).1 tx rfl
+  have version := versions tx.blobVersionedHashes[index.toNat] (List.getElem_mem inRange)
+  rw [blobHash_of_lt inRange, U256.toNat_fromBeBytes]
+  -- Split the 32-byte big-endian word at its leading byte and bound the remaining 31 bytes.
+  have hlen : tx.blobVersionedHashes[index.toNat].bytes.toList.length = 32 := by simp
+  cases hlist : tx.blobVersionedHashes[index.toNat].bytes.toList with
+  | nil => simp [hlist] at hlen
+  | cons head rest =>
+    have hhead : head = tx.blobVersionedHashes[index.toNat].bytes[0] := by
+      have h0 : tx.blobVersionedHashes[index.toNat].bytes.toList[0]? = some head := by
+        rw [hlist]; rfl
+      rw [Vector.getElem?_toList, Vector.getElem?_eq_getElem (by omega : 0 < 32)] at h0
+      exact (Option.some.inj h0).symm
+    have hrest : rest.length = 31 := by
+      rw [hlist] at hlen
+      simp at hlen
+      omega
+    have hlt : ByteOrder.ofBE rest < 2 ^ 248 := by
+      have h := ByteOrder.ofBE_lt rest
+      rw [hrest] at h
+      exact h
+    rw [ByteOrder.ofBE_cons, hrest, hhead, version]
+    have hpow : (256 : Nat) ^ 31 = 2 ^ 248 := by decide
+    rw [hpow, Nat.mul_comm, Nat.mul_add_div (by decide : 0 < 2 ^ 248),
+      Nat.div_eq_of_lt hlt, Nat.add_zero]
+
+/-- On a valid blob transaction, BLOBHASH returns zero exactly when the index is past the blobs.
+
+Source: [EIP-4844][eip4844].
+
+[eip4844]: https://eips.ethereum.org/EIPS/eip-4844#specification -/
+theorem blobHash_eq_zero_iff_of_checkContents {fork : Fork} {tx : BlobTransaction} {index : U256}
+    -- The blob transaction passes its content checks at the fork.
+    (valid : checkContents fork (.blob tx) = .ok ()) :
+    -- The word returned by BLOBHASH is zero exactly at or past the end of the blob list.
+    blobHash tx.blobVersionedHashes index = 0 ↔ tx.blobVersionedHashes.length ≤ index.toNat := by
+  constructor
+  · intro zero
+    exact Nat.le_of_not_lt fun inRange => by
+      have top := toNat_blobHash_div_of_checkContents valid inRange
+      rw [zero] at top
+      simp [Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG] at top
+  · exact blobHash_of_le
 
 end EthLib.Execution.Transactions

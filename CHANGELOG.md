@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `toNat_blobHash_div_of_checkContents` and `blobHash_eq_zero_iff_of_checkContents` (new, `Execution/Proofs/Transactions/Validity.lean`) show that for a blob transaction passing `checkContents`, every in-range `BLOBHASH` word carries the KZG version byte `0x01` in its top byte, and `BLOBHASH` returns zero exactly when the index is at or past the blob count ([#7601](https://github.com/ethereum/EthLib/pull/7601)).
+  No existing public statement changes.
 - In Lean, a validator already slashed when a Gloas run starts proposes only at the slots that the initial proposer lookahead gives it ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
   `Run.proposerLookahead_iff_of_slashed` and `Run.getBeaconProposerIndex_iff_of_slashed` (new, `Consensus/Proofs/Transition/SlashedProposers.lean`) cover each remaining entry and the proposer at each slot reached.
   `Run.proposerLookahead_ne_of_block_of_slashed` shows that the run accepts no block at any of those assigned slots.
