@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
 public import EthLib.Consensus.Proofs.Transition.Operations
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # The total deducted for Gloas withdrawals
@@ -81,7 +80,7 @@ private theorem builderBalanceSum_foldlM_applyWithdrawal (gloas : .glamsterdam �
       exact tail
 
 /-- From Gloas, with bounded registries and covered debt, the expected withdrawals leave in full. -/
-public theorem BuilderDebtSettled.balanceSum_applyExpectedWithdrawals
+public theorem BuilderDebtSettled.balanceSum_add_builderBalanceSum_applyExpectedWithdrawals
     -- The states before and after the withdrawals, from Gloas.
     {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     -- The fork supports withdrawals, and the list of expected withdrawals is given.
@@ -100,7 +99,7 @@ public theorem BuilderDebtSettled.balanceSum_applyExpectedWithdrawals
     balanceSum after + builderBalanceSum after gloas +
         (expected.withdrawals.toList.map fun w => w.amount.toNat).sum =
       balanceSum state + builderBalanceSum state gloas := by
-  have validators := EthLib.Consensus.balanceSum_applyExpectedWithdrawals expectedOk computed
+  have validators := balanceSum_applyExpectedWithdrawals expectedOk computed
   obtain ⟨applied, appliedOk, -, kept⟩ := applyExpectedWithdrawals_balances computed
   rw [applyWithdrawals, ← Array.foldlM_toList] at appliedOk
   have builders := builderBalanceSum_foldlM_applyWithdrawal gloas _ _ _ appliedOk
@@ -113,7 +112,7 @@ public theorem BuilderDebtSettled.balanceSum_applyExpectedWithdrawals
     rfl
   -- Split the total by the same builder flag that selects the registry of each withdrawal.
   rw [same, ← validators, ← builders]
-  rw [Nat.add_add_add_comm, ← List.sum_map_add]
+  rw [Nat.add_add_add_comm, ← sum_map_add]
   congr 3
   funext w
   split <;> simp

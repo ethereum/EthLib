@@ -24,7 +24,9 @@ open Base
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
 
-/-- The Gwei in the parent's builder deposit requests, including any the transition ignores. -/
+/-- The Gwei in the parent's builder deposit requests, including any the transition ignores.
+
+Before Gloas it is 0. -/
 def builderDepositAmount (body : BeaconBlockBody preset fork) : Nat :=
   if gloas : .glamsterdam ≤ fork then
     (((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList.map

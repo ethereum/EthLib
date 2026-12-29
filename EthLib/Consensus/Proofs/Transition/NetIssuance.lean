@@ -556,7 +556,7 @@ def Run.chargedWithdrawalAmount {preset : Preset} {config : Config} {checks : Si
   ((run.stepList Step.chargedWithdrawals).map (·.amount.toNat)).sum
 
 /-- Carry the builder balances on the two sides of the bound, without adding reserved payments. -/
-private theorem runBound_gloas {config : Config} {checks : SignatureChecks}
+private theorem RunBound.of_gloas_run {config : Config} {checks : SignatureChecks}
     -- The chain starts at genesis.
     {genesisState first last : ForkedBeaconState Preset.mainnet}
     (genesis : Genesis config checks genesisState)
@@ -605,7 +605,7 @@ private theorem runBound_gloas {config : Config} {checks : SignatureChecks}
       -- The run from genesis to this block gives the builder debt invariant.
       have facts := (before.append prefixRun).paymentFacts paymentQuorumPositive_presets.1
         twoSlotsPerEpoch_presets.1 genesis (fun _ => validators) (fun _ => builders) early
-      have paid := supply_add_chargedWithdrawals_le_of_block facts.covered validatorsFit
+      have paid := applySignedBlock_supply_add_chargedWithdrawals_le facts.covered validatorsFit
         buildersFit due computed
       obtain ⟨applied, rfl⟩ := applySignedBlock_steps computed
       simp only [List.sum_cons, List.sum_nil, Nat.add_zero]
@@ -628,6 +628,8 @@ theorem netIssuance_le_of_gloas_run {config : Config} {checks : SignatureChecks}
     (window : Run config checks { fork := .glamsterdam, state := first }
       { fork := .glamsterdam, state := last })
     -- The validator registry fits below the builder flag at bit 40.
+    --
+    -- The flag: Gloas beacon chain specification, §Constants, Index flags.
     (validatorsFit : last.validators.data.size ≤ 2 ^ 40)
     -- The builder registry meets the same limit.
     (buildersFit : (last.builders (by decide)).data.size ≤ 2 ^ 40)
@@ -639,15 +641,19 @@ theorem netIssuance_le_of_gloas_run {config : Config} {checks : SignatureChecks}
     -- Count every epoch the window touches.
     let epochs := (getCurrentEpoch last).toNat + 1 - (getCurrentEpoch first).toNat
     -- Add back each new charge and take off the deposits and the slashing allowance.
+    --
+    -- The quotient: Electra beacon chain specification, §Presets, Rewards and penalties.
     let issued := balanceSum last + pendingDepositSum last + builderBalanceSum last (by decide) +
         window.chargedWithdrawalAmount -
       (balanceSum first + pendingDepositSum first + builderBalanceSum first (by decide) +
         window.spent.deposits + window.builderDeposits +
         window.slashedRise / Preset.mainnet.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat)
     -- The flag, proposer and sync rewards have the same per-epoch bound as in Electra and Fulu.
+    --
+    -- The comments on the Electra and Fulu statement above derive each of its numbers.
     4480000 * issued ≤ epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) *
         Preset.mainnet.epochIssuanceBeforeAltair stakeCap) := by
-  have bound := runBound_gloas genesis before window (Nat.le_refl _) (Nat.le_refl _)
+  have bound := RunBound.of_gloas_run genesis before window (Nat.le_refl _) (Nat.le_refl _)
     validatorsFit buildersFit percentAtLeastHundred bounded
   have result := bound.issued_le (window.invariant (before.invariant genesis.invariant))
     (bounded _ window.last_mem)

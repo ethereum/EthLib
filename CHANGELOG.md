@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the bound on net staking issuance also holds for mainnet runs within Gloas ([#7581](https://github.com/ethereum/EthLib/pull/7581)).
+  `netIssuance_le_of_gloas_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) includes builder balances alongside validator balances and pending deposits.
+  It requires a run from genesis, at most `2^40` entries in each final registry and the same stake bounds as in Electra and Fulu.
+  `Run.builderDeposits` (new, same file) sums builder requests separately from the validator deposits in `Run.spent`.
+  `Run.chargedWithdrawalAmount` (new, same file) adds back each new charge once, even when later blocks keep the same list.
+  `applySignedBlock_supply_add_chargedWithdrawals_le` (new, `Consensus/Proofs/Transition/Totality/GloasSupplyBlock.lean`) gives the block bound under the builder debt invariant and the registry limits.
+  `processBlock_supply_add_validator_debit_le` (new, `Consensus/Proofs/Transition/Totality/SupplyBlock.lean`) gives the validator part of that bound, with the withdrawal debit added back.
+  `BuilderDebtSettled.balanceSum_add_builderBalanceSum_applyExpectedWithdrawals` (new, `Consensus/Proofs/Transition/BuilderWithdrawalSum.lean`) shows that settled builder debt lets the expected withdrawals leave both registries in full.
+  `builderDepositAmount` and `builderBalanceSum_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDepositSum.lean`) bound the rise of the builder balances in a parent payload by its builder deposit requests.
+  `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
+  No existing public statement changes.
 - In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
   Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
   Callers link surviving submissions and system calls by storage.
@@ -107,15 +118,6 @@ Not yet released.
   From Fusaka, with blob gas used under the target and a first excess between the target minus that gas and the threshold, `iterate_calcExcessBlobGas_crossing` gives the block at which the excess crosses the threshold, and the band it then stays in.
   With blob gas used under the target and a parent base fee above 16 wei, `exists_le_iterate_calcExcessBlobGas_lt` bounds the blocks the excess takes to fall below the threshold.
   No existing statement changes.
-
-- In Lean, the bound on net staking issuance also holds for mainnet runs within Gloas.
-  `netIssuance_le_of_gloas_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) includes builder balances alongside validator balances and pending deposits.
-  It requires a run from genesis, at most `2^40` entries in each final registry and the same stake bounds as in Electra and Fulu.
-  `Run.builderDeposits` (new, same file) sums builder requests separately from the validator deposits in `Run.spent`.
-  `Run.chargedWithdrawalAmount` (new, same file) adds back each new charge once, even when later blocks keep the same list.
-  `supply_add_chargedWithdrawals_le_of_block` (new, `Consensus/Proofs/Transition/Totality/GloasSupplyBlock.lean`) gives the block bound under the builder debt invariant and the registry limits.
-  `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
-  No existing public statement changes.
 
 - In Lean, the net issuance of a mainnet run in Electra and Fulu grows at most as the square root of a stake cap, plus a slashing allowance ([#7567](https://github.com/ethereum/EthLib/pull/7567)).
   `netIssuance_le_of_run` (new, `Consensus/Proofs/Transition/NetIssuance.lean`) bounds it per epoch, while the effective stake stays within a percentage of the active stake.

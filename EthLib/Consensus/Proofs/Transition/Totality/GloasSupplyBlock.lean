@@ -21,7 +21,7 @@ namespace EthLib.Consensus
 open Base
 
 /-- A Gloas block keeps the supply bound with its newly charged withdrawals added back. -/
-public theorem supply_add_chargedWithdrawals_le_of_block
+public theorem applySignedBlock_supply_add_chargedWithdrawals_le
     -- The engine, the signed block and the two states of a Gloas block step.
     {preset : Preset} {config : Config} {checks : SignatureChecks} {fork : Fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
@@ -73,8 +73,8 @@ public theorem supply_add_chargedWithdrawals_le_of_block
   · -- The recorded list is the one just deducted from the two registries.
     obtain ⟨expected, found, charged, -⟩ := processWithdrawals_recorded gloas parentFull withdrawnOk
     have settled := (covered.headed parentOk headerOk).1
-    have paid := settled.balanceSum_applyExpectedWithdrawals (Nat.le_trans grows validatorsFit)
-      (by rw [size]; exact buildersFit) found charged
+    have paid := settled.balanceSum_add_builderBalanceSum_applyExpectedWithdrawals
+      (Nat.le_trans grows validatorsFit) (by rw [size]; exact buildersFit) found charged
     obtain ⟨_, _, _, _, parentOk', headerOk', withdrawnOk', -, -, recorded⟩ :=
       payloadExpectedWithdrawals_processBlock gloas ok
     cases parentOk'.symm.trans parentOk
