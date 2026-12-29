@@ -15894,6 +15894,8 @@ A block step of a `Run` applies its block to a state already at the slot of the 
 At each slot step that reaches PQ it also assumes that the consolidation backlog of the state before the step fits (`ConsolidationBacklogBounded`).
 An honest proposer need not keep the first two, since its block carries every deposit that the state expects, of any amount.
 From Fulu the state expects no deposit, but a block still carries the deposit requests of a payload, of any amount.
+
+`consolidationBacklogBounded_of_requestDeadlines` and `requestDeadlines_of_consolidationBacklogBounded` (`Consensus/Proofs/Transition/ConsolidationDeadlines.lean`) give sufficient and necessary opening and suffix demand bounds for `ConsolidationBacklogBounded` across accepted consolidation requests with changing per-epoch churn rates.
 The next paragraph gives the first two from Fulu for the honest block of the liveness model, which carries no request.
 An honest run need not keep the third either: a validator that signed in the previous epoch and exits at the epoch boundary is no longer active.
 `Run.signersAtEnds_of_noExitAtBoundary` (`Proofs/Transition/Totality/ChainRun.lean`) gives the third when `NoExitAtBoundary` holds at the state before each slot step of the `Run` that ends an epoch.
