@@ -345,10 +345,7 @@ def traceBlockByParam (v : ChainView) (choice : TracerChoice) (p : BlockParam) :
   | none =>
     match p with
     | .number 0 => .error genesisNotTraceable
-    | .number n =>
-      if n < v.lowest.block.header.number then .error (prunedHistoryUnavailable.toRpcError none)
-      else .error blockNotFound
-    | _ => .error blockNotFound
+    | _ => .error (v.missingBlockError p blockNotFound)
 
 /-- The trace of the transaction with a hash, in the first canonical block that holds it. -/
 def traceTransactionByHash (v : ChainView) (choice : TracerChoice) (hash : Hash32) :

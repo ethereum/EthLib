@@ -46,6 +46,53 @@ theorem ofBlock_eq_ok {α : Type} {v : ChainView} {p : BlockParam}
   rcases v.resolve p with e | _ | r <;> simp [bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
+/-- A pruning-aware lookup gives a value exactly when the parameter names a block that gives it. -/
+theorem ofBlockOrPruned_eq_ok {α : Type} {v : ChainView} {p : BlockParam}
+    {f : BlockRecord → Except Serialization.JsonRpc.RpcError α} {a : α} :
+    v.ofBlockOrPruned p f = .ok a ↔ ∃ r, v.resolve p = .ok (some r) ∧ f r = .ok a := by
+  unfold ofBlockOrPruned
+  rcases v.resolve p with e | _ | r <;> simp [bind, Except.bind, throw, throwThe,
+    MonadExceptOf.throw]
+
+/-- A pruning-aware lookup answers 4444 for a number below the lowest block that names no block.
+
+The four raw getters and the proof query use this lookup. -/
+theorem ofBlockOrPruned_of_lt_lowest {α : Type} {v : ChainView}
+    {f : BlockRecord → Except Serialization.JsonRpc.RpcError α} {n : Nat}
+    -- The number is below that of the lowest block that the node holds.
+    (hlt : n < v.lowest.block.header.number)
+    -- No canonical block has that number.
+    (hnone : v.byNumber n = none) :
+    -- The answer is the error of pruned history, with no data.
+    v.ofBlockOrPruned (.number n) f = .error (prunedHistoryUnavailable.toRpcError none) := by
+  simp [ofBlockOrPruned, resolve, hnone, missingBlockError, hlt, bind, Except.bind, throw,
+    throwThe, MonadExceptOf.throw]
+
+/-- In a valid view, a pruning-aware lookup answers 4444 for every number below the lowest block. -/
+theorem Valid.ofBlockOrPruned_of_lt_lowest {α : Type} {v : ChainView} {checkSeal : Bool}
+    {f : BlockRecord → Except Serialization.JsonRpc.RpcError α} {n : Nat}
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- The number is below that of the lowest block that the node holds.
+    (hlt : n < v.lowest.block.header.number) :
+    -- The answer is the error of pruned history, with no data.
+    v.ofBlockOrPruned (.number n) f = .error (prunedHistoryUnavailable.toRpcError none) :=
+  ChainView.ofBlockOrPruned_of_lt_lowest hlt (hv.byNumber_eq_none_of_lt hlt)
+
+/-- A pruning-aware lookup answers -32001 for an unknown number at or above the lowest block.
+
+Such a number is above the head, or names a block that the node does not hold. -/
+theorem ofBlockOrPruned_of_lowest_le {α : Type} {v : ChainView}
+    {f : BlockRecord → Except Serialization.JsonRpc.RpcError α} {n : Nat}
+    -- The number is at or above that of the lowest block that the node holds.
+    (hle : v.lowest.block.header.number ≤ n)
+    -- No canonical block has that number.
+    (hnone : v.byNumber n = none) :
+    -- The answer is the error of an unknown block.
+    v.ofBlockOrPruned (.number n) f = .error (unknownResourceError "block") := by
+  simp [ofBlockOrPruned, resolve, hnone, missingBlockError, Nat.not_lt.mpr hle, bind,
+    Except.bind, throw, throwThe, MonadExceptOf.throw]
+
 /-- The bytes of a transaction hash to the hash that names it in the request. -/
 theorem keccak256_rawTransaction {v : ChainView} {hash : Hash32} {raw : ByteArray}
     (h : v.rawTransaction hash = .ok raw) : keccak256 raw = hash := by
@@ -117,7 +164,7 @@ theorem Valid.rawHeader_eq_ok {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
     {p : BlockParam} {raw : ByteArray} (h : v.rawHeader p = .ok raw) :
     ∃ r, v.resolve p = .ok (some r) ∧ keccak256 raw = r.hash ∧
       Codec.decode raw = .ok r.block.header := by
-  obtain ⟨r, hr, hraw⟩ := ofBlock_eq_ok.mp h
+  obtain ⟨r, hr, hraw⟩ := ofBlockOrPruned_eq_ok.mp h
   obtain ⟨raw', hraw', hk, hd⟩ := hv.rawHeader (resolve_mem hr)
   obtain rfl : raw = raw' := Except.ok.inj (hraw.symm.trans hraw')
   exact ⟨r, hr, hk, hd⟩
@@ -176,7 +223,7 @@ theorem Valid.rawReceipts_eq_ok {v : ChainView} {checkSeal : Bool} (hv : v.Valid
     (hp : v.resolve p = .ok (some v.canonical[i + 1])) {raws : List ByteArray}
     (h : v.rawReceipts p = .ok raws) :
     indexedRoot raws = .ok v.canonical[i + 1].block.header.receiptRoot := by
-  obtain ⟨r, hr, hraws⟩ := ofBlock_eq_ok.mp h
+  obtain ⟨r, hr, hraws⟩ := ofBlockOrPruned_eq_ok.mp h
   obtain rfl : v.canonical[i + 1] = r := Option.some.inj (Except.ok.inj (hp.symm.trans hr))
   obtain ⟨raws', hraws', hroot⟩ := hv.rawReceipts_root hi
   obtain rfl : raws = raws' := Except.ok.inj (hraws.symm.trans hraws')

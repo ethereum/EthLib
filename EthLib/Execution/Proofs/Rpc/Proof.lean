@@ -324,7 +324,7 @@ private theorem accountProof_eq_ok {v : ChainView} {a : Address} {keys : List St
   unfold accountProof at h
   split at h
   · cases h
-  obtain ⟨r, hr, hf⟩ := ofBlock_eq_ok.mp h
+  obtain ⟨r, hr, hf⟩ := ofBlockOrPruned_eq_ok.mp h
   refine ⟨r, hr, ?_⟩
   cases hx : AccountProof.ofState keccak256 r.postState a keys with
   | error e => rw [hx] at hf; cases hf
@@ -340,10 +340,28 @@ theorem accountProof_tooManyKeys {v : ChainView} {a : Address} {keys : List Stor
 /-- A request with at most 1024 storage keys proceeds to block resolution. -/
 theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey}
     (p : BlockParam) (h : keys.length ≤ 1024) :
-    v.accountProof a keys p = v.ofBlock p fun r =>
+    v.accountProof a keys p = v.ofBlockOrPruned p fun r =>
       (AccountProof.ofState keccak256 r.postState a keys).mapError fun _ =>
         internalError.toRpcError (some "proof: the state has no proof") := by
   simp [accountProof, maxProofKeys, Nat.not_lt.mpr h]
+
+/-- In a valid view, a request of at most 1024 keys gets code 4444 below the lowest block.
+
+The [method][method] lists that error alone, for pruned history.
+
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L202-L204 -/
+theorem Valid.accountProof_of_lt_lowest {v : ChainView} {checkSeal : Bool} {a : Address}
+    {keys : List StorageKey} {n : Nat}
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- The request has at most 1024 storage keys.
+    (hle : keys.length ≤ 1024)
+    -- The number is below that of the lowest block that the node holds.
+    (hlt : n < v.lowest.block.header.number) :
+    -- The answer is the error of pruned history, with no data.
+    v.accountProof a keys (.number n) = .error (prunedHistoryUnavailable.toRpcError none) := by
+  rw [accountProof_of_le _ hle]
+  exact hv.ofBlockOrPruned_of_lt_lowest hlt
 
 /-- A resolved block gives an answer for up to 1024 storage keys, including duplicates.
 
@@ -360,7 +378,7 @@ theorem accountProof_exists_ok {v : ChainView} {p : BlockParam} {r : BlockRecord
     ∃ answer, v.accountProof a keys p = .ok answer := by
   obtain ⟨answer, made⟩ := AccountProof.ofState_exists_ok keccak256 r.postState a keys
   simp only [accountProof_of_le p hle]
-  exact ⟨answer, ofBlock_eq_ok.mpr ⟨r, hres, by rw [made]; rfl⟩⟩
+  exact ⟨answer, ofBlockOrPruned_eq_ok.mpr ⟨r, hres, by rw [made]; rfl⟩⟩
 
 /-- When the proof query answers, it agrees with the account queries of the same block. -/
 theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey}

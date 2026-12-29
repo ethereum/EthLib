@@ -583,7 +583,7 @@ theorem rawBlock_pruneAccessLists_of_viewOf {cfg : PyValue} {state : ByteArray}
   obtain ⟨hlt, hr⟩ := rawBlock_getElem_pruneAccessLists numbers h hi
   have hp := resolve_number_at ((valid_of_viewOf h).pruneAccessLists numbers) hlt
   rcases lowest_pruneAccessLists v numbers with e | e <;> rw [e] at hp <;>
-    exact ChainView.ofBlock_eq_ok.mpr ⟨_, hp, hr⟩
+    exact ChainView.ofBlockOrPruned_eq_ok.mpr ⟨_, hp, hr⟩
 
 /-- After access-list pruning, the block getter by height succeeds on each input block.
 

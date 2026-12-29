@@ -197,10 +197,10 @@ def blockAccessList (v : ChainView) : BlockParam → Except RpcError Json
 
 /-- The RLP list of the requested block, with an error for an unknown block. -/
 def rawBlockAccessList (v : ChainView) (p : BlockParam) : Except RpcError ByteArray :=
-  -- The method: an unknown block gets code -32001.
+  -- The method: a number below the lowest block gets code 4444, any other unknown block -32001.
   --
   -- The source leaves the pending block open for the raw getter, and EthLib reads it from the view.
-  v.ofBlock p BlockRecord.rawBlockAccessList
+  v.ofBlockOrPruned p BlockRecord.rawBlockAccessList
 
 /-- Forget retained access lists at the named block numbers, while keeping their blocks. -/
 def pruneAccessLists (v : ChainView) (numbers : List Nat) : ChainView :=

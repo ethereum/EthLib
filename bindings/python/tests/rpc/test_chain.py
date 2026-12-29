@@ -904,16 +904,30 @@ BAD_FILTERS = [
     pytest.param({"blockHash": "0x" + "11" * 32, "fromBlock": "0x1"}, -32602, id="hash-with-from"),
     pytest.param({"blockHash": "0x" + "11" * 32, "toBlock": "0x1"}, -32602, id="hash-with-to"),
     pytest.param({"blockHash": "0x" + "11" * 32}, -32001, id="unknown-hash"),
+    # Null is refused for the bounds and the block hash; with a block hash, any bound is refused.
+    pytest.param({"fromBlock": None}, -32602, id="null-from"),
+    pytest.param({"toBlock": None}, -32602, id="null-to"),
+    pytest.param({"blockHash": None}, -32602, id="null-hash"),
+    pytest.param({"blockHash": "0x" + "11" * 32, "fromBlock": None}, -32602, id="hash-null-from"),
 ]
 
 
 @pytest.mark.parametrize(("log_filter", "code"), BAD_FILTERS)
 def test_bad_filter(
-    log_filter: dict[str, str], code: int, answers: dict[str, dict[str, Any]]
+    log_filter: dict[str, str | None], code: int, answers: dict[str, dict[str, Any]]
 ) -> None:
     """The method rejects each bad filter with the expected error code."""
     answer = _error_of(answers[request_text("eth_getLogs", [log_filter])])
     assert answer["error"]["code"] == code
+
+
+def test_null_addresses_and_topics() -> None:
+    """Null addresses and null topics take any log, as when they are absent."""
+    absent = {"fromBlock": "earliest"}
+    null = {**absent, "address": None, "topics": None}
+    logs = [_answer(request_text("eth_getLogs", [f])) for f in (absent, null)]
+    assert logs[0] == logs[1]
+    assert as_object(logs[0])["result"]
 
 
 def test_filter_of_five_topic_positions() -> None:
@@ -1441,6 +1455,26 @@ def test_pruned_capabilities() -> None:
     # A log range that starts below it is pruned history.
     logs = _answer_of(chain, request_text("eth_getLogs", [{"fromBlock": "0x63"}]))
     assert logs["error"]["code"] == 4444
+
+
+# Each method that lists code 4444, with its parameters before the block number.
+PRUNED_LOOKUPS = [
+    pytest.param("debug_getRawHeader", [], id="raw-header"),
+    pytest.param("debug_getRawBlock", [], id="raw-block"),
+    pytest.param("debug_getRawReceipts", [], id="raw-receipts"),
+    pytest.param("debug_getRawBlockAccessList", [], id="raw-access-list"),
+    pytest.param("eth_getProof", ["0x" + "00" * 20, []], id="proof"),
+]
+
+
+@pytest.mark.parametrize(("method", "head"), PRUNED_LOOKUPS)
+def test_pruned_lookups(method: str, head: list[object]) -> None:
+    """Such a method answers code 4444 below the lowest block, and -32001 above the head."""
+    chain = _pruned_chain()
+    below = _answer_of(chain, request_text(method, [*head, "0x63"]))
+    assert below["error"] == {"code": 4444, "message": "Pruned history unavailable"}
+    above = _answer_of(chain, request_text(method, [*head, "0x65"]))
+    assert above["error"] == {"code": -32001, "message": "Resource not found: unknown block"}
 
 
 # Each call on block 100 of the pruned view that reads no unknown hash, and what it returns.

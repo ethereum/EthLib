@@ -8478,6 +8478,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and in the Python bindings, three JSON-RPC answers follow execution-apis more closely ([#7564](https://github.com/ethereum/EthLib/pull/7564)).
+  A raw getter of a block and `eth_getProof` answer code 4444, pruned history, for a number below the lowest block that the view holds.
+  They answered -32001 there, where the trace methods already answer 4444.
+  This covers `debug_getRawHeader`, `debug_getRawBlock`, `debug_getRawReceipts`, `debug_getRawBlockAccessList` and `eth_getProof`, through `ofBlockOrPruned` (new, `Execution/Rpc/Raw.lean`).
+  `missingBlockError` (new, `Execution/Rpc/View.lean`) gives that error, and the trace methods now share it.
+  A log filter with `null` as `fromBlock`, `toBlock` or `blockHash` is an invalid parameter, -32602; it read as absent.
+  So `{"blockHash": H, "fromBlock": null}`, which read as the block of `H`, is now refused, as a block hash with any bound is.
+  `null` still means any address for `address`, and no topic position for `topics`, through `filterTopics` (new, `Execution/Rpc/Filter.lean`).
+  `members` (new, `Serialization/JsonRpc.lean`) reads the members of an object with their `null` values.
+  A `transactionReceipts` subscription with `{"transactionHashes": null}` is an invalid parameter, -32602; it read as no filter.
+  `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) changes: it reads the members through `members "filter" j` in place of `fields "filter" j`, and a member `topics` through `filterTopics t` in place of `array "topics" filterTopic t`.
+  `accountProof_of_le` (`Execution/Proofs/Rpc/Proof.lean`) changes: its right side is `v.ofBlockOrPruned p fun r => …` in place of `v.ofBlock p fun r => …`.
+  `ofBlockOrPruned_of_lt_lowest`, `Valid.ofBlockOrPruned_of_lt_lowest`, `ofBlockOrPruned_of_lowest_le` and `ofBlockOrPruned_eq_ok` (new, `Execution/Proofs/Rpc/Raw.lean`) state the answers of the lookup.
+  `Valid.byNumber_eq_none_of_lt` (new, `Execution/Proofs/Rpc/View.lean`) and `Valid.accountProof_of_lt_lowest` (new, `Execution/Proofs/Rpc/Proof.lean`) support and apply them.
+  `filterOfJson_isOk_of_null` (new, `Execution/Proofs/Rpc/Filter.lean`) and `receiptsFilterOfJson_isOk_of_null` (new, `Execution/Proofs/Rpc/Subscribe.lean`) state the rejections.
 - In Lean and in the Python bindings, gossip checks attestations, aggregates and payload attestation messages in the state of the block they vote for ([#7563](https://github.com/ethereum/EthLib/pull/7563)).
   `validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) check the committee index after the clock and target checks.
   The two vote topics check the subnet there too.

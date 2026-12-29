@@ -65,29 +65,41 @@ def ofBlock {α : Type} (v : ChainView) (p : BlockParam) (f : BlockRecord → Ex
   match ← v.resolve p with
   -- An unknown block, a block below the lowest one, or no pending block: code -32001.
   --
-  -- Of the getters, only that of a block access list names this error, and requires its code.
-  --
-  -- EIP-1898 recommends it for a block not found, and EthLib gives it for every getter.
+  -- EIP-1898 recommends it for a block not found, and EthLib follows it.
   | none => throw (unknownResourceError "block")
   | some r => f r
 
+/-- A value of the block that a parameter names, or the error of a block that the node lacks.
+
+It is the lookup of the methods that list code 4444 for pruned history.
+
+A number below the lowest block that the node holds gets that code. -/
+def ofBlockOrPruned {α : Type} (v : ChainView) (p : BlockParam)
+    (f : BlockRecord → Except RpcError α) : Except RpcError α := do
+  match ← v.resolve p with
+  -- A number below the lowest block: code 4444.
+  --
+  -- Any other unknown number, hash or tag, or no pending block: code -32001.
+  --
+  -- Of these methods, only the getter of a block access list names -32001, and requires it.
+  --
+  -- EIP-1898 recommends it for a block not found, and EthLib gives it for every such method.
+  | none => throw (v.missingBlockError p (unknownResourceError "block"))
+  | some r => f r
+
 -- No result schema of the raw getters allows null.
---
--- Every raw getter but that of bad blocks lists 4444 for pruned history.
---
--- The view never gives that error.
 
 /-- The RLP form of the header of the block that a parameter names. -/
 def rawHeader (v : ChainView) (p : BlockParam) : Except RpcError ByteArray :=
-  v.ofBlock p BlockRecord.rawHeader
+  v.ofBlockOrPruned p BlockRecord.rawHeader
 
 /-- The RLP form of the block that a parameter names. -/
 def rawBlock (v : ChainView) (p : BlockParam) : Except RpcError ByteArray :=
-  v.ofBlock p BlockRecord.rawBlock
+  v.ofBlockOrPruned p BlockRecord.rawBlock
 
 /-- The bytes of the receipts of the block that a parameter names, in order. -/
 def rawReceipts (v : ChainView) (p : BlockParam) : Except RpcError (List ByteArray) :=
-  v.ofBlock p BlockRecord.rawReceipts
+  v.ofBlockOrPruned p BlockRecord.rawReceipts
 
 /-- The bytes of the transaction of a hash, from the first canonical block that holds one. -/
 def rawTransaction (v : ChainView) (hash : Hash32) : Except RpcError ByteArray :=

@@ -96,12 +96,7 @@ Any other block that the node lacks is not found: -32000, the code of the offici
 def traceCallBlock (v : ChainView) (p : BlockParam) : Except RpcError BlockRecord := do
   match ← v.resolve p with
   | some r => return r
-  | none =>
-    match p with
-    | .number n =>
-      if n < v.lowest.block.header.number then .error (prunedHistoryUnavailable.toRpcError none)
-      else .error blockNotFound
-    | _ => .error blockNotFound
+  | none => .error (v.missingBlockError p blockNotFound)
 
 /-- The call of a request on the state after the block that `p` names, after the overrides.
 

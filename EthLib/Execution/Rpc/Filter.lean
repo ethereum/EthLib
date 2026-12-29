@@ -97,20 +97,32 @@ def filterTopic (j : Json) : Read (Option (List Hash32)) :=
   | .arr _ => some <$> array "topic" (hash32 "topic") j
   | _ => (some [·]) <$> hash32 "topic" j
 
+/-- The topic positions of a filter: `null` for none, so any topics, or an array of positions. -/
+def filterTopics (j : Json) : Read (List (Option (List Hash32))) :=
+  -- The two forms of the schema.
+  match j with
+  | .null => pure []
+  | _ => array "topics" filterTopic j
+
 /-- A filter, from the object `Filter`.
 
-A field whose value is `null` counts as absent.
+Only the addresses and the topics take the value `null`.
 
 A field that the schema does not name is ignored. -/
 def filterOfJson (j : Json) : Read Filter := do
-  let fs ← fields "filter" j
+  -- The members as sent, `null` included.
+  --
+  -- Without a block hash, the schema allows `null` for neither bound.
+  --
+  -- With one, a bound of any value is refused below, EthLib's reading.
+  let fs ← members "filter" j
   -- The addresses, any address when absent.
   let address ← match fs.lookup "address" with
     | some a => filterAddress a
     | none => pure none
   -- The topics, no position when absent, so any topics.
   let topics ← match fs.lookup "topics" with
-    | some t => array "topics" filterTopic t
+    | some t => filterTopics t
     | none => pure []
   -- The two bounds, each a number or a tag of a range.
   let fromBlock ← (fs.lookup "fromBlock").mapM (blockNumberOrTagForRange "fromBlock")

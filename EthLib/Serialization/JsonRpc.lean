@@ -159,6 +159,11 @@ def fields (what : String) : Json → Read (List (String × Json))
   | .obj kvs => pure (kvs.toList.filter fun (_, v) => !v.isNull)
   | _ => reject s!"{what}: not an object"
 
+/-- The members of an object by name, a member with the value `null` included. -/
+def members (what : String) : Json → Read (List (String × Json))
+  | .obj kvs => pure kvs.toList
+  | _ => reject s!"{what}: not an object"
+
 /-- Whether a list of fields holds exactly the named fields. -/
 def hasExactly (fs : List (String × Json)) (names : List String) : Bool :=
   -- Step 1 of `engine_newPayloadV3`: the fields strictly match the expected ones.
