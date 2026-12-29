@@ -1820,7 +1820,7 @@ def eth_access_lists_answer(version: int, request: bytes, response: bytes, expec
     ...
 
 def eth_check_access_lists_response(version: int, request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...], /) -> bool:
-    """Check a BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    """Check a BlockAccessLists reply against its request and authenticated Glamsterdam headers."""
     ...
 
 def eth_check_partial_receipts(gas_limits: bytes, block_gas_limit: int, receipts: bytes, /) -> bool:
@@ -1852,7 +1852,7 @@ def snap_access_lists_answer(request: bytes, response: bytes, expected: Sequence
     ...
 
 def snap_check_access_lists_response(request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...], /) -> bool:
-    """Check a snap/2 BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    """Check a snap/2 BlockAccessLists reply against its request and authenticated Glamsterdam headers."""
     ...
 
 def snap_catch_up(state: bytes, response: bytes, expected: list[bytes] | tuple[bytes, ...], /) -> tuple[bytes, bytes, int]:
@@ -1860,7 +1860,7 @@ def snap_catch_up(state: bytes, response: bytes, expected: list[bytes] | tuple[b
     ...
 
 def snap_catch_up_response(state: bytes, request: bytes, response: bytes, headers: list[bytes] | tuple[bytes, ...], /) -> tuple[bytes, bytes, int]:
-    """Apply a snap/2 reply checked against its request and authenticated Amsterdam headers."""
+    """Apply a snap/2 reply checked against its request and authenticated Glamsterdam headers."""
     ...
 
 def snap_entries_to_fetch(old: list[bytes] | tuple[bytes, ...], new: list[bytes] | tuple[bytes, ...], /) -> tuple[list[bytes], list[tuple[bytes, bytes]]]:

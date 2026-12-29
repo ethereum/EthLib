@@ -178,7 +178,7 @@ def checkAccessListsResponseOf (args : UInt64 × ByteArray × ByteArray × List 
   let resp ← toResult none (Message.decode v BLOCK_ACCESS_LISTS_ID response)
   return Message.checkAccessListsResponse (← Snap.Exports.readAccessListHeaders headers) req resp
 
-/-- Check a BlockAccessLists reply against its request and authenticated Amsterdam headers.
+/-- Check a BlockAccessLists reply against its request and authenticated Glamsterdam headers.
 
 Give one RLP header per requested hash, in request order. -/
 @[export eth_check_access_lists_response]

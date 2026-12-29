@@ -122,7 +122,7 @@ def access_lists_answer(
 def check_access_lists_response(
     version: int, request: bytes, response: bytes, headers: Sequence[bytes]
 ) -> bool:
-    """Check a BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    """Check a BlockAccessLists reply against its request and authenticated Glamsterdam headers."""
     # Give one RLP header per requested hash in request order, even for a reply cut short.
     return _native.eth_check_access_lists_response(version, request, response, list(headers))
 

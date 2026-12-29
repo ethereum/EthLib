@@ -5895,12 +5895,13 @@ From Glamsterdam the refund does not lower the gas of a block ([EIP-7778](https:
 ### The block access lists and the cells of the eth protocol
 
 On eth/71 and snap/2, a receiver can check a BlockAccessLists reply from the two decoded messages and the headers it has authenticated locally.
-Give one Amsterdam header per requested position, even for repeated hashes and a tail the peer omits.
+Give one Glamsterdam header per requested position, even for repeated hashes and a tail the peer omits.
+Neither EIP asks for the header of an omitted entry: this requirement is EthLib's choice, and it can only refuse a reply.
 `Message.checkAccessListsResponse` and `SnapMessage.checkAccessListsResponse` (`Execution/Network/Message.lean` and `Execution/Network/Snap.lean`) require the reply to repeat the request ID.
 The hash of each whole header must equal the block hash at its position in the request.
 The receiver checks this correspondence but does not establish that the headers belong to a valid chain.
 
-The answer may have fewer entries than requested, as the [soft limit of eth/71](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit) and [tail rule of snap/2](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08) allow.
+EthLib's reading: the answer may have fewer entries than requested, as the [soft limit of eth/71](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit) and [tail rule of snap/2](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08) allow.
 It cannot have more.
 The RLP empty string (`0x80`) marks an absent list.
 For every other entry, including the empty list (`0xc0`), the Keccak-256 hash of the received bytes must equal the access list hash in that header.

@@ -376,7 +376,7 @@ def accessListsResponse (expected : List Hash32) (request response : Message) : 
     i == j && accessListsAnswer expected lists
   | _, _ => false
 
-/-- Check an eth/71 reply against one locally authenticated Amsterdam header per requested block. -/
+/-- Check an eth/71 reply against one authenticated Glamsterdam header per requested block. -/
 def checkAccessListsResponse (headers : List (Blocks.Header .glamsterdam))
     (request response : Message) : Bool :=
   match request with

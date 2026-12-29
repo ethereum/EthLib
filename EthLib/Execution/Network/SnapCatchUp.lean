@@ -73,7 +73,7 @@ def catchUp (state : State) (expected : List Hash32) (lists : List Encoded) :
   -- EIP-8189, §Application Order: the lists apply in strict block order.
   return (bals.foldl applyAccessList state, bals.length)
 
-/-- Apply a snap/2 reply with one locally authenticated Amsterdam header per requested block.
+/-- Apply a snap/2 reply with one authenticated Glamsterdam header per requested block.
 
 A mismatch refuses the whole reply, even after the first absent list. -/
 def catchUpResponse (state : State) (headers : List (Blocks.Header .glamsterdam))

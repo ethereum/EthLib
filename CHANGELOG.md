@@ -8288,7 +8288,7 @@ Not yet released.
 
 ### Additions
 
-- On eth/71 and snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Amsterdam headers.
+- On eth/71 and snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Glamsterdam headers ([#7595](https://github.com/ethereum/EthLib/pull/7595)).
   Give one header per requested position, including repeated hashes and any tail the peer omits.
   `Message.checkAccessListsResponse` and `SnapMessage.checkAccessListsResponse` (new, `Execution/Network/Message.lean` and `Execution/Network/Snap.lean`) check the ID, the header hashes, the entry count and each present list.
   `catchUpResponse` (new, `Execution/Network/SnapCatchUp.lean`) checks the whole snap/2 reply and applies the lists before the first absent one.

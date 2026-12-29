@@ -1,4 +1,4 @@
-"""The block access lists of a snap/2 answer applied to a state, against the state transition."""
+"""BlockAccessLists answers checked against their headers and applied to a state on snap/2."""
 
 from collections.abc import Sequence
 from typing import NamedTuple
@@ -188,7 +188,7 @@ def test_reply_against_headers(run: Run, positions: list[int | None], count: int
 
 
 def test_repeated_block_and_empty_list(run: Run) -> None:
-    # The genesis header commits to the empty list, 0xc0, by EIP-7928.
+    # The genesis header of the fixture commits to the empty list, 0xc0.
     # A missing list, 0x80, stops application before that position.
     headers = (run.headers[0],) * 2
     eth_req, snap_req = _requests([run.block_hashes[0]] * 2)
@@ -229,7 +229,7 @@ def test_wrong_reply_or_local_headers(run: Run) -> None:
 def test_malformed_local_header(run: Run) -> None:
     eth_req, snap_req = _requests([run.block_hashes[1]])
     reply = _entries(run, [0])
-    message = "header does not decode at Amsterdam"
+    message = "header does not decode at Glamsterdam"
     with raises(network.EthWireError, message) as eth_error:
         network.check_access_lists_response(71, eth_req, reply, [b"\xc0"])
     assert eth_error.value.code == 0
@@ -239,3 +239,10 @@ def test_malformed_local_header(run: Run) -> None:
     with raises(SnapError, message) as catch_up_error:
         snap.catch_up_response(run.states[0], snap_req, reply, [b"\xc0"])
     assert catch_up_error.value.code == 0
+
+
+def test_request_of_wrong_form(run: Run) -> None:
+    # A request that is not GetBlockAccessLists data has code 2, as the export module states.
+    with raises(SnapError, "message data is not RLP of the expected shape") as error:
+        snap.catch_up_response(run.states[0], b"\x80", _entries(run, [0]), run.headers[1:2])
+    assert error.value.code == 2

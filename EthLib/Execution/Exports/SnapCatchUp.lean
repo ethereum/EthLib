@@ -75,7 +75,7 @@ def catchUpResponseOf (args : ByteArray × ByteArray × ByteArray × List ByteAr
   let (root, accounts) ← Blocks.Exports.encodeState post
   return (root, accounts, count)
 
-/-- Apply a snap/2 reply checked against its request and authenticated Amsterdam headers.
+/-- Apply a snap/2 reply checked against its request and authenticated Glamsterdam headers.
 
 Give the state before the first block and one RLP header per requested hash, in request order.
 

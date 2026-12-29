@@ -37,7 +37,7 @@ def access_lists_answer(request: bytes, response: bytes, expected: Sequence[byte
 
 
 def check_access_lists_response(request: bytes, response: bytes, headers: Sequence[bytes]) -> bool:
-    """Check a BlockAccessLists reply against its request and authenticated Amsterdam headers."""
+    """Check a BlockAccessLists reply against its request and authenticated Glamsterdam headers."""
     # Give one RLP header per requested hash in request order, even for a reply cut short.
     return _native.snap_check_access_lists_response(request, response, list(headers))
 
@@ -58,7 +58,7 @@ def catch_up_response(
     state: bytes, request: bytes, response: bytes, headers: Sequence[bytes]
 ) -> tuple[bytes, bytes, int]:
     """Check a snap/2 reply and apply the lists before the first absent one."""
-    # Give the state before the first block and one authenticated Amsterdam header per request hash.
+    # Give the state before the first block and an authenticated Glamsterdam header per block.
     # The result is the root of the updated state, its accounts and the number of lists applied.
     # A partial state gives its own root, which can differ from the root in the block header.
     return _native.snap_catch_up_response(state, request, response, list(headers))
