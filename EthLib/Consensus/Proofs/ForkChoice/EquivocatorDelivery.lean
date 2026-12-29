@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
+public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 import EthLib.Consensus.Proofs.Transition.SigningContextKept
@@ -8,11 +8,11 @@ import EthLib.Consensus.Proofs.Transition.SigningContextKept
 /-!
 # Proofs: equivocators propagate across honest stores
 
-Once one honest node records an equivocator, every up-to-date honest node knows it one delay later.
+An equivocator known to one honest node reaches every up-to-date honest node.
 
-The validator stays on each honest node's list at every later event.
+It arrives one delay after the later of that event and GST, under the assumptions below.
 
-If neither of two honest nodes catches a new equivocator during that delay, their lists agree.
+The validator then stays on the receiver's list at every later event.
 -/
 
 @[expose] public section
@@ -25,7 +25,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {sources : BlockSources preset fork} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 
-/-- A slashing accepted by one store passes on another sharing an ancestor with all signers. -/
+/-- A slashing accepted by one store passes on another through a shared state with its signers. -/
 theorem Store.onAttesterSlashing_of_common_ancestor
     -- The anchor block is at or before the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -91,7 +91,8 @@ private theorem Handles.new_equivocator {time : ℕ} {view : Set (Message preset
       store.onAttesterSlashing config checks slashing = .ok after ∧
       i ∈ slashing.attestation1.attestingIndices.data ∧
       i ∈ slashing.attestation2.attestingIndices.data ∧
-      (.attesterSlashing slashing ∈ view ∨
+      -- A standalone slashing comes while standalone slashings are open at the store.
+      ((.attesterSlashing slashing ∈ view ∧ StandaloneSlashingsOpen config store) ∨
         ∃ (signed : SignedBeaconBlock preset fork) (root : Root), .block signed ∈ view ∧
           SszType.hashTreeRoot signed.message = .ok root ∧
           store.blocks.contains root ∧ slashing ∈ signed.message.body.attesterSlashings.data) := by
@@ -113,7 +114,7 @@ private theorem Handles.new_equivocator {time : ℕ} {view : Set (Message preset
   | attesterSlashing allowed slashed =>
     have both := ((Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mp
       member).resolve_left fresh
-    exact ⟨_, slashed, both.1, both.2, .inl allowed.1⟩
+    exact ⟨_, slashed, both.1, both.2, .inl allowed⟩
 
 /-- Every known equivocator entered the store by a slashing at some earlier event. -/
 private theorem Execution.first_seen_equivocator {v i : ValidatorIndex}
@@ -139,7 +140,7 @@ private theorem Execution.first_seen_equivocator {v i : ValidatorIndex}
       · exact absurd (same ▸ member) old
       · exact ⟨n, Nat.lt_succ_self n, old, member, moved⟩
 
-/-- Once a validator is on an honest store's equivocator list, it stays there at later events. -/
+/-- Once a validator is on a store's equivocator list, it stays there at later events. -/
 theorem Execution.mem_equivocatingIndices_of_le
     {u i : ValidatorIndex} {k l : ℕ}
     -- The second event is at or after the first.
@@ -168,7 +169,9 @@ theorem Execution.mem_equivocatingIndices_of_le
       | attesterSlashing _ slashed =>
         exact (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mpr (.inl ih)
 
-/-- An equivocator known to one honest node reaches another up-to-date node one delay later. -/
+/-- An equivocator known to one honest node reaches another up-to-date node one delay later.
+
+The delay counts from the later of the sender's event and GST. -/
 theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     {anchor : Store preset fork}
     -- The shared anchor store is built from the anchor state and block.
@@ -193,14 +196,25 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     -- At event k the receiving node has processed all messages in its view.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    -- Standalone attester slashings are open at the receiving store.
-    (openSlashings : StandaloneSlashingsOpen config ((e.world k).state u))
-    -- At event k the receiver holds the blocks that the sender held at event n.
-    (blocks : ∀ root : Root, ((e.world n).state v).blocks.contains root →
+    -- Standalone slashings are open at the receiver, or were closed at the sender before n.
+    (openSlashings : StandaloneSlashingsOpen config ((e.world k).state u) ∨
+      ∀ m < n, ¬ StandaloneSlashingsOpen config ((e.world m).state v))
+    {i : ValidatorIndex}
+    -- The receiver holds each block the sender held at n that carries a slashing naming `i` twice.
+    (blocks : ∀ (signed : SignedBeaconBlock preset fork) (root : Root),
+      SszType.hashTreeRoot signed.message = .ok root →
+      ((e.world n).state v).blocks.contains root →
+      (∃ slashing ∈ signed.message.body.attesterSlashings.data,
+        i ∈ slashing.attestation1.attestingIndices.data ∧
+        i ∈ slashing.attestation2.attestingIndices.data) →
       ((e.world k).state u).blocks.contains root)
-    -- Any slashing the sender accepted before n shares a justified ancestor with the receiver at k.
-    (shared : ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
-      ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
+    -- A slashing naming `i` twice that moves the sender before n has signers in a shared state.
+    (shared : ∀ m < n, ∀ slashing : AttesterSlashing preset fork,
+      i ∈ slashing.attestation1.attestingIndices.data →
+      i ∈ slashing.attestation2.attestingIndices.data →
+      ((e.world m).state v).onAttesterSlashing config checks slashing =
+        .ok ((e.world (m + 1)).state v) →
+      -- The state sits on the walk back from the justified block of each of the two stores.
       ∃ (x y : ForkChoiceNode) (s t : Slot) (common : BeaconState preset fork),
         ((e.world m).state v).getAncestor
           { root := ((e.world m).state v).justifiedCheckpoint.root,
@@ -210,10 +224,10 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
             payloadStatus := .pending } t = .ok y ∧
         ((e.world m).state v).blockStates[x.root]? = some common ∧
         ((e.world k).state u).blockStates[y.root]? = some common ∧
+        -- Its registry holds every signer of either attestation.
         ∀ j, j ∈ slashing.attestation1.attestingIndices.data ∨
           j ∈ slashing.attestation2.attestingIndices.data →
           j.toNat < common.validators.data.size)
-    {i : ValidatorIndex}
     -- The validator is on the sender's equivocator list at event n.
     (known : i ∈ ((e.world n).state v).equivocatingIndices)
     {l : ℕ}
@@ -228,7 +242,8 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
   have reachU := e.reachable_of_start (startU ▸ Store.Reachable.anchor anchored) k
   obtain ⟨m, lt, fresh, member, moved⟩ := e.first_seen_equivocator emptyV n known
   obtain ⟨slashing, accepted, one, two, source⟩ := moved.new_equivocator member fresh
-  obtain ⟨x, y, s, t, common, walkA, walkB, atA, atB, inside⟩ := shared m lt slashing _ accepted
+  obtain ⟨x, y, s, t, common, walkA, walkB, atA, atB, inside⟩ :=
+    shared m lt slashing one two accepted
   have ok := Store.onAttesterSlashing_of_common_ancestor anchorSlot (reachV m) reachU accepted
     walkA walkB atA atB inside
   have timeLe : (e.world m).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt lt)
@@ -240,10 +255,12 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     omega
   have move : Handles config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u) (((e.world k).state u).addEquivocators slashing) := by
-    rcases source with mem | ⟨signed, root, mem, hashed, holds, carried⟩
-    · exact .attesterSlashing ⟨sync.2.2 m k order v hv u hu _ mem bound, openSlashings⟩ ok
+    rcases source with ⟨mem, opened⟩ | ⟨signed, root, mem, hashed, holds, carried⟩
+    · -- A standalone slashing moved the sender, so slashings were open there.
+      have receiverOpen := openSlashings.resolve_right fun closed => closed m lt opened
+      exact .attesterSlashing ⟨sync.2.2 m k order v hv u hu _ mem bound, receiverOpen⟩ ok
     · refine .blockAttesterSlashing (sync.2.2 m k order v hv u hu _ mem bound) hashed
-        (blocks root ?_) carried ok
+        (blocks signed root hashed ?_ ⟨slashing, carried, one, two⟩) carried ok
       obtain ⟨block, found⟩ : ∃ block, ((e.world m).state v).blocks[root]? = some block :=
         Option.isSome_iff_exists.mp (by simpa using holds)
       have now := e.blocks_of_le (Nat.le_of_lt lt) found
@@ -253,91 +270,6 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     rw [← upToDate.2 _ move]
     exact Store.mem_addEquivocators.mpr (.inr ⟨one, two⟩)
   exact e.mem_equivocatingIndices_of_le later atK
-
-/-- Two quiet up-to-date honest nodes agree on equivocator membership after one network delay. -/
-theorem Execution.equivocatingIndices_contains_eq_of_quiet
-    {anchor : Store preset fork}
-    -- The shared anchor store is built from the anchor state and block.
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is at or before the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {v u : ValidatorIndex}
-    -- The first node is honest.
-    (hv : v ∈ J)
-    -- The second node is honest.
-    (hu : u ∈ J)
-    -- The first node starts from the anchor store.
-    (startV : e.start v = anchor)
-    -- The second node starts from the anchor store.
-    (startU : e.start u = anchor)
-    {GST Δ : ℕ}
-    -- After GST the network delivers every message within Δ.
-    (sync : e.PartiallySynchronous GST Δ)
-    {n k : ℕ}
-    -- Event k is at least one delay after event n and GST.
-    (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
-    -- The first node is up to date at event k.
-    (upToDateV : UpToDate config checks sources (e.world k).time ((e.world k).view v)
-      ((e.world k).state v))
-    -- The second node is up to date at event k.
-    (upToDateU : UpToDate config checks sources (e.world k).time ((e.world k).view u)
-      ((e.world k).state u))
-    -- Standalone attester slashings are open at the first store at event k.
-    (openV : StandaloneSlashingsOpen config ((e.world k).state v))
-    -- Standalone attester slashings are open at the second store at event k.
-    (openU : StandaloneSlashingsOpen config ((e.world k).state u))
-    -- At event k the second node holds the blocks the first held at event n.
-    (blocksVU : ∀ root : Root, ((e.world n).state v).blocks.contains root →
-      ((e.world k).state u).blocks.contains root)
-    -- At event k the first node holds the blocks the second held at event n.
-    (blocksUV : ∀ root : Root, ((e.world n).state u).blocks.contains root →
-      ((e.world k).state v).blocks.contains root)
-    -- Every slashing the first node accepted before n shares a justified ancestor with the second.
-    (sharedVU : ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
-      ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
-      ∃ (x y : ForkChoiceNode) (s t : Slot) (common : BeaconState preset fork),
-        ((e.world m).state v).getAncestor
-          { root := ((e.world m).state v).justifiedCheckpoint.root,
-            payloadStatus := .pending } s = .ok x ∧
-        ((e.world k).state u).getAncestor
-          { root := ((e.world k).state u).justifiedCheckpoint.root,
-            payloadStatus := .pending } t = .ok y ∧
-        ((e.world m).state v).blockStates[x.root]? = some common ∧
-        ((e.world k).state u).blockStates[y.root]? = some common ∧
-        ∀ j, j ∈ slashing.attestation1.attestingIndices.data ∨
-          j ∈ slashing.attestation2.attestingIndices.data →
-          j.toNat < common.validators.data.size)
-    -- Every slashing the second node accepted before n shares a justified ancestor with the first.
-    (sharedUV : ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
-      ((e.world m).state u).onAttesterSlashing config checks slashing = .ok after →
-      ∃ (x y : ForkChoiceNode) (s t : Slot) (common : BeaconState preset fork),
-        ((e.world m).state u).getAncestor
-          { root := ((e.world m).state u).justifiedCheckpoint.root,
-            payloadStatus := .pending } s = .ok x ∧
-        ((e.world k).state v).getAncestor
-          { root := ((e.world k).state v).justifiedCheckpoint.root,
-            payloadStatus := .pending } t = .ok y ∧
-        ((e.world m).state u).blockStates[x.root]? = some common ∧
-        ((e.world k).state v).blockStates[y.root]? = some common ∧
-        ∀ j, j ∈ slashing.attestation1.attestingIndices.data ∨
-          j ∈ slashing.attestation2.attestingIndices.data →
-          j.toNat < common.validators.data.size)
-    -- The first node added no new equivocator between events n and k.
-    (quietV : ∀ i ∈ ((e.world k).state v).equivocatingIndices,
-      i ∈ ((e.world n).state v).equivocatingIndices)
-    -- The second node added no new equivocator between events n and k.
-    (quietU : ∀ i ∈ ((e.world k).state u).equivocatingIndices,
-      i ∈ ((e.world n).state u).equivocatingIndices)
-    -- Any validator index.
-    (i : ValidatorIndex) :
-    -- Both stores agree on whether the validator is an equivocator at event k.
-    ((e.world k).state v).equivocatingIndices.contains i =
-      ((e.world k).state u).equivocatingIndices.contains i := by
-  rw [Bool.eq_iff_iff, List.contains_iff_mem, List.contains_iff_mem]
-  exact ⟨fun mem => e.mem_equivocatingIndices_of_partiallySynchronous anchored anchorSlot hv hu
-      startV startU sync late upToDateU openU blocksVU sharedVU (quietV i mem) (Nat.le_refl _),
-    fun mem => e.mem_equivocatingIndices_of_partiallySynchronous anchored anchorSlot hu hv
-      startU startV sync late upToDateV openV blocksUV sharedUV (quietU i mem) (Nat.le_refl _)⟩
 
 end Models.Network
 

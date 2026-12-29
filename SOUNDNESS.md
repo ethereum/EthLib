@@ -7641,11 +7641,11 @@ In the model an honest validator signs a vote only after checking it against its
 Each of its votes in a sent message stays in its view, so no two of them can be slashed together.
 `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) restates `Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed` for such a store, without that assumption.
 
-`Execution.mem_equivocatingIndices_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves that an equivocator known to one honest node reaches every up-to-date honest node one delay past `GST`.
+`Execution.mem_equivocatingIndices_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves that an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST`.
 The validator stays on the receiver's list at every later event (`Execution.mem_equivocatingIndices_of_le`).
-Standalone attester slashings must be open at the receiver (EIP-8560 from Fulu), and the receiver must hold the sender's blocks.
-Each accepted slashing must share a justified-block ancestor whose state holds all signers (`Store.onAttesterSlashing_of_common_ancestor`).
-`Execution.equivocatingIndices_contains_eq_of_quiet` concludes that two quiet up-to-date honest nodes agree on equivocator membership.
+Standalone attester slashings must be open at the receiver (EIP-8560 from Fulu), unless they were already closed at the sender.
+The receiver must hold each held block of the sender that carries a slashing naming the validator.
+Each slashing naming the validator that the sender accepted before that event must have its signers in a state on both nodes' justified chains (`Store.onAttesterSlashing_of_common_ancestor`).
 
 `Execution.isSlashableAttestationData_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves that no two votes of one honest validator in sent messages can be slashed together, when slots last a positive time.
 The check before signing that gives it is the last condition of `MaySign` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`), a rule on the votes in the validator's view.
