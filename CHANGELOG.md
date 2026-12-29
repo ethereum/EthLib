@@ -442,6 +442,13 @@ Not yet released.
   It models each side reading the other's bytes unchanged, and does not cover the client's full step on Finished or the client's own flight.
   No existing statement changes.
 
+- In Lean, from Glamsterdam, a node can recover the receipts of a checked block in finitely many eth/70 replies.
+  `WireReceipt.encode_size_le_two_mib_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) bounds each encoded wire receipt by 2 MiB even when the transaction gas limit exceeds `2^24`.
+  `Message.overflows_receipts_singleton_eq_false` (new, `Execution/Proofs/Network/Message.lean`) shows that one such receipt fits with any request ID and the RLP framing.
+  `Message.boundedReceipts_reconstruct_of_stateTransitionWith` (new, `Execution/Proofs/Network/ReceiptBinding.lean`) assumes the server keeps the block's wire receipts in order.
+  Starting at index zero, the receiver keeps every flagged part and completes the list against the header's receipts root.
+  The general theorem for arbitrary stored lists still requires each remaining receipt to fit alone.
+
 - In Lean, a block that passes its transition records its transaction and receipt gas in 64 bits, at every fork and for a parent of any gas limit ([#7485](https://github.com/ethereum/EthLib/pull/7485)).
   Before Fusaka it needs the gas limit of the block itself below `2^64` (`stateTransition_gas_lt_of_gasLimit`, new, `Execution/Proofs/Blocks/BodyGas.lean`).
   `stateTransition_gas_lt` and the receipt bound behind the EIP-7975 wire size now follow from it.

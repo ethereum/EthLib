@@ -5802,6 +5802,19 @@ For one stored block, `boundedReceipts_reconstruct` shows that a finite sequence
 Each remaining receipt must fit alone with the request ID chosen for its index.
 The 10 MiB limit does not bound the memory used to encode candidate answers.
 
+For a block that passes its transition from Glamsterdam, the fit condition follows from the execution gas cap.
+[EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation) allows a transaction gas limit above `2^24`, but the block counts at most `2^24` execution gas for that transaction.
+That gas pays for the whole wire receipt at 8 gas per byte, including the RLP prefixes.
+So each encoded receipt takes at most 2 MiB (`WireReceipt.encode_size_le_two_mib_of_stateTransitionWith`, `Execution/Proofs/Network/ReceiptBinding.lean`).
+`Message.overflows_receipts_singleton_eq_false` (`Execution/Proofs/Network/Message.lean`) includes the request ID, flag and enclosing lists in the 10 MiB check.
+
+From eth/70, `Message.boundedReceipts_reconstruct_of_stateTransitionWith` (`Execution/Proofs/Network/ReceiptBinding.lean`) assumes the server keeps those wire forms in order under the requested hash.
+Starting at index zero, the receiver keeps every flagged part with the actual encoding sizes.
+The last flagged part still leaves at least one receipt, so the held list is shorter than the transaction list.
+The reply with the flag clear completes the list against the receipts root, even for an empty block.
+The theorem gives a finite sequence of replies from this server function.
+It makes no claim about peer availability or delivery.
+
 `receiveReceiptsPart` (`Execution/Network/Receipts.lean`) is the side of the node that asks for a list in parts.
 It holds the receipts of a block received so far, each with the size of its encoding in the answer, and adds each new part after them.
 The sizes are those that `receiptSizes` reads from the answer, and the rule trusts them, as `checkPartialReceipts` does.

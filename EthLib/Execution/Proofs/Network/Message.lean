@@ -721,6 +721,31 @@ private theorem empty_receipts_fit (i : UInt64) {lists : List (List Item)}
   refine fits_iff.mpr ⟨data, ?_, Nat.le_trans bound (by simp [RECEIPTS_SIZE_LIMIT])⟩
   exact congrArg (Except.mapError EthError.rlp) encoded
 
+/-- A single receipt of at most 2 MiB fits in an eth/70 answer with any request ID. -/
+theorem overflows_receipts_singleton_eq_false (id : UInt64) {x : Item} {e : ByteArray}
+    (encoded : Serialization.Rlp.encode x = .ok e) (size : e.size ≤ 2 ^ 21) :
+    overflows (receipts id (some false) [[x]]) = false := by
+  -- Each of the block list and the list of blocks adds at most nine bytes of RLP prefix.
+  obtain ⟨block, hb, sb⟩ := encode_list_exists_ok_of_size_le (2 ^ 21) [x]
+    (by simp only [List.mem_singleton, forall_eq]; exact ⟨e, encoded, size⟩) (by simp)
+  obtain ⟨lists, hl, sl⟩ := encode_list_exists_ok_of_size_le (2 ^ 21 + 9) [.list [x]]
+    (by simp only [List.mem_singleton, forall_eq]; exact ⟨block, hb, by simpa using sb⟩)
+    (by simp)
+  -- Even charging all three fields the bound for the largest leaves room for the outer list.
+  have fields : ∀ y ∈ [Item.scalar id.toNat, Item.scalar 0, Item.list [.list [x]]],
+      ∃ b, Serialization.Rlp.encode y = .ok b ∧ b.size ≤ 2 ^ 21 + 18 := by
+    intro y hy
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | rfl | rfl
+    · obtain ⟨b, h, s⟩ := encode_scalar_exists_ok id.toNat (by have := id.toNat_lt; omega)
+      exact ⟨b, h, by omega⟩
+    · obtain ⟨b, h, s⟩ := encode_scalar_exists_ok 0 (by decide)
+      exact ⟨b, h, by omega⟩
+    · exact ⟨lists, hl, by simpa using sl⟩
+  obtain ⟨data, h, s⟩ := encode_list_exists_ok_of_size_le _ _ fields (by simp)
+  exact fits_iff.mpr ⟨data, congrArg (Except.mapError EthError.rlp) h,
+    Nat.le_trans s (by simp [RECEIPTS_SIZE_LIMIT])⟩
+
 private theorem overflows_receipts_flag (i : UInt64) (lists : List (List Item)) :
     overflows (receipts i (some true) lists) = overflows (receipts i (some false) lists) := by
   -- RLP gives both 0 and 1 one byte, so even the enclosing length prefix stays the same.
