@@ -605,6 +605,42 @@ theorem calculateBaseFeePerGas_lt_two_pow_64
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
   omega
 
+/-- From a target of 8, the next base fee stays below `2^64` when the fee and the supply are small.
+
+The fee of the parent is below `2^64`, and `supply / (t + 1)` is below `7 * 2^61`.
+
+Here the parent's gas cost at most `supply` wei at its fee, and `t` is its target.
+
+A full parent raises the fee by at most 9/64 of itself, or by 1.
+
+And 73/64 of `7 * 2^61` is below `2^64`. -/
+theorem calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target
+    {parentGasLimit parentGasUsed parentBaseFeePerGas supply : Nat}
+    -- The parent uses at most its gas limit.
+    (used : parentGasUsed ≤ parentGasLimit)
+    -- The parent's gas cost at most `supply` wei at its base fee.
+    (paid : parentBaseFeePerGas * parentGasUsed ≤ supply)
+    -- The parent's own base fee is below `2^64`.
+    (fee : parentBaseFeePerGas < 2 ^ 64)
+    -- The parent's target is at least 8.
+    (target : 8 ≤ parentGasLimit / ELASTICITY_MULTIPLIER)
+    -- The supply over the parent's target plus one is below `7 * 2^61`.
+    (small : supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
+    -- The next base fee stays below `2^64`.
+    calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas < 2 ^ 64 := by
+  refine Nat.lt_of_le_of_lt (calculateBaseFeePerGas_le_of_mul_le used paid)
+    (Nat.max_lt.mpr ⟨fee, ?_⟩)
+  -- After a full parent, the fee rises by at most `(f + f / t) / 8`, or by 1.
+  have rise := calculateBaseFeePerGas_le_of_le_gasLimit
+    (supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1)) (Nat.le_refl parentGasLimit)
+  generalize supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1) = f at rise small
+  generalize parentGasLimit / ELASTICITY_MULTIPLIER = t at rise target
+  -- With `t` at least 8, `f / t` is at most an eighth of `f`.
+  have hdiv : f / t * 8 ≤ f :=
+    Nat.le_trans (Nat.mul_le_mul_left _ target) (Nat.div_mul_le_self f t)
+  unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
+  omega
+
 /-- The next base fee stays below `2^256` when twice the fee of the parent is below it.
 
 The parent must use at most its gas limit, so the fee rises by at most itself plus 1. -/

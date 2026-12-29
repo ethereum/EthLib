@@ -492,6 +492,14 @@ theorem stateTransition_checkGasLimitAcross {chain : BlockChain} {block : Block 
   obtain ⟨-, -, -, -, hLimit, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hHead
   exact ⟨parent, hLast, hFork, hLimit⟩
 
+/-- A block that passes its transition has a gas limit of at least the floor of the rule, 5000. -/
+theorem stateTransition_limitMinimum_le_gasLimit {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
+    (h : stateTransition chain block checkSeal = .ok post) :
+    Fees.GasLimit.LIMIT_MINIMUM ≤ block.header.gasLimit := by
+  obtain ⟨_, -, -, hLimit⟩ := stateTransition_checkGasLimitAcross h
+  exact ((Fees.GasLimit.checkGasLimit_iff _ _).mp hLimit).2.2
+
 /-- A block that passes its transition has a parent, the last recent block.
 
 The gas limit rule keeps 1024 times the gas limit of the block below 1025 times that of the parent.
