@@ -89,6 +89,26 @@ def accessListsAnswerExport (request response : ByteArray) (expected : Array Byt
     return SnapMessage.answers req resp && accessListsAnswer hashes lists
   | _ => return false
 
+/-- Read the Glamsterdam headers that the caller has authenticated, one per requested block. -/
+def readAccessListHeaders (headers : List ByteArray) : Result (List (Blocks.Header .glamsterdam)) :=
+  headers.mapM fun header =>
+    toResult none ((Serialization.Rlp.Codec.decode header).mapError fun _ =>
+      UnreadArgument.mk "header does not decode at Glamsterdam")
+
+/-- Read the snap/2 request and reply and check them against the local headers. -/
+def checkAccessListsResponseOf (args : ByteArray × ByteArray × List ByteArray) : Result Bool := do
+  let (request, response, headers) := args
+  let req ← run (SnapMessage.decode .snap2 0x08 request)
+  let resp ← run (SnapMessage.decode .snap2 0x09 response)
+  return SnapMessage.checkAccessListsResponse (← readAccessListHeaders headers) req resp
+
+/-- Check a snap/2 BlockAccessLists reply against its request and authenticated Glamsterdam headers.
+
+Give one RLP header per requested hash, in request order. -/
+@[export eth_snap_check_access_lists_response]
+def checkAccessListsResponseExport (args : PyValue) : Result PyValue :=
+  pyExport checkAccessListsResponseOf args
+
 /-- Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.
 
 It must repeat the request ID, and hold at most one node per requested node.

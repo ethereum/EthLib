@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Blocks.Header
 public import EthLib.Execution.Network.Protocol
 public import EthLib.Execution.State.Account
 public import EthLib.Execution.Trie.HexPrefix
@@ -395,6 +396,43 @@ def accessListsAnswer (expected : List Hash32) (lists : List Encoded) : Bool :=
     -- The decoder keeps those bytes as its encoding.
     (lists.zip expected).all fun (list, hash) =>
       list.item == .bytes .empty || Cryptography.Hash.Keccak.keccak256 list.bytes == hash
+
+/-- The block access list hashes in the Glamsterdam headers, in order.
+
+See [EIP-7928, Block Structure Modification][bal].
+
+[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification -/
+def accessListHashes (headers : List (Blocks.Header .glamsterdam)) : List Hash32 :=
+  headers.map fun header => header.blockAccessListHash (by decide)
+
+/-- Whether the locally authenticated headers hash to the requested block hashes in order.
+
+Both [eth/71][eth] and [snap/2][snap] check each list against its corresponding header.
+
+EthLib's reading: that header is the one that hashes to the block hash requested at its position.
+
+The caller authenticates the headers: this check does not validate them.
+
+[eth]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#validation
+[snap]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#validation -/
+def accessListHeadersMatch (headers : List (Blocks.Header .glamsterdam))
+    (requested : List Hash32) : Bool :=
+  -- Compare the full lists, including repeated positions and any tail the peer omits.
+  (headers.mapM Blocks.Header.hash).toOption == some requested
+
+/-- Whether the snap/2 reply has the right kind and ID and the headers match the request. -/
+def SnapMessage.matchesAccessListRequest (headers : List (Blocks.Header .glamsterdam))
+    (request response : SnapMessage) : Bool :=
+  match request with
+  | .getBlockAccessLists _ hashes _ =>
+    request.answers response && accessListHeadersMatch headers hashes
+  | _ => false
+
+/-- Check a snap/2 reply against one authenticated Glamsterdam header per requested block. -/
+def SnapMessage.checkAccessListsResponse (headers : List (Blocks.Header .glamsterdam))
+    (request response : SnapMessage) : Bool :=
+  matchesAccessListRequest headers request response &&
+    accessListsAnswer (accessListHashes headers) response.encodedItems
 
 /-! ## Trie node paths -/
 

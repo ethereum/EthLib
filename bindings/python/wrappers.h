@@ -755,6 +755,7 @@ PyObject* py_eth_wire_hash                                (PyObject* self, PyObj
 PyObject* py_eth_receipts_match                           (PyObject* self, PyObject* args);
 PyObject* py_eth_check_body                               (PyObject* self, PyObject* args);
 PyObject* py_eth_access_lists_answer                      (PyObject* self, PyObject* args);
+PyObject* py_eth_check_access_lists_response              (PyObject* self, PyObject* args);
 PyObject* py_eth_check_partial_receipts                   (PyObject* self, PyObject* args);
 PyObject* py_eth_check_cells                              (PyObject* self, PyObject* args);
 PyObject* py_eth_verify_cells                             (PyObject* self, PyObject* args);
@@ -762,7 +763,9 @@ PyObject* py_eth_verify_pooled_cells                      (PyObject* self, PyObj
 PyObject* py_snap_message_decode                          (PyObject* self, PyObject* args);
 PyObject* py_snap_codes_answer                            (PyObject* self, PyObject* args);
 PyObject* py_snap_access_lists_answer                     (PyObject* self, PyObject* args);
+PyObject* py_snap_check_access_lists_response             (PyObject* self, PyObject* args);
 PyObject* py_snap_catch_up                                (PyObject* self, PyObject* args);
+PyObject* py_snap_catch_up_response                       (PyObject* self, PyObject* args);
 PyObject* py_snap_entries_to_fetch                        (PyObject* self, PyObject* args);
 PyObject* py_snap_trie_nodes_answer                       (PyObject* self, PyObject* args);
 PyObject* py_snap_full_account                            (PyObject* self, PyObject* args);

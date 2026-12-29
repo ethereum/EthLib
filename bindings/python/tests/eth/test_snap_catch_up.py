@@ -1,4 +1,4 @@
-"""The block access lists of a snap/2 answer applied to a state, against the state transition."""
+"""BlockAccessLists answers of eth/71 and snap/2, checked and applied to a state."""
 
 from collections.abc import Sequence
 from typing import NamedTuple
@@ -9,7 +9,8 @@ from blocks.test_apply_block_access_list import ACCESS_LIST_HASH, CHAIN, GENESIS
 from engine.cases import config
 from ethlib import state
 from ethlib.cryptography.keccak import keccak256
-from ethlib.execution import blocks
+from ethlib.execution import blocks, network
+from ethlib.execution.network import snap
 from ethlib.execution.network.snap import SnapError, catch_up
 from ethlib.serialization import rlp
 from json_values import as_object
@@ -28,6 +29,8 @@ class Run(NamedTuple):
     roots: list[bytes]
     lists: list[rlp.Item]
     hashes: list[bytes]
+    headers: list[bytes]
+    block_hashes: list[bytes]
 
 
 def _by_address(accounts: bytes) -> dict[bytes, rlp.Item]:
@@ -54,6 +57,9 @@ def run() -> Run:
         [as_bytes(header[STATE_ROOT]) for header in headers],
         [rlp.decode(bal) for bal in _lists(chain_config, states[0])],
         [as_bytes(header[ACCESS_LIST_HASH]) for header in headers[1:]],
+        [rlp.encode(header) for header in headers],
+        # The next block gives the hash of each header except the last.
+        [as_bytes(header[0]) for header in headers[1:]],
     )
 
 
@@ -158,3 +164,86 @@ def test_argument_that_does_not_read(
     with raises(SnapError, message) as error:
         catch_up(accounts, response, [digest])
     assert error.value.code == code
+
+
+def _requests(hashes: list[bytes]) -> tuple[bytes, bytes]:
+    """GetBlockAccessLists of eth/71 and snap/2, by EIP-8159 and EIP-8189 at EIPs edba685d."""
+    return rlp.encode([b"\x07", hashes]), rlp.encode([b"\x07", hashes, b"\x20\x00\x00"])
+
+
+@pytest.mark.parametrize(
+    ("positions", "count"),
+    [([0, 1], 2), ([0, None], 1), ([0], 1), ([], 0)],
+    ids=["complete", "gap", "cut tail", "empty reply"],
+)
+def test_reply_against_headers(run: Run, positions: list[int | None], count: int) -> None:
+    # Blocks 1 and 2 of block_intermediate_state, with their hashes from blocks 2 and 3.
+    headers = run.headers[1:3]
+    eth_req, snap_req = _requests(run.block_hashes[1:3])
+    reply = _entries(run, positions)
+    assert network.check_access_lists_response(71, eth_req, reply, headers)
+    assert snap.check_access_lists_response(snap_req, reply, headers)
+    result = snap.catch_up_response(run.states[0], snap_req, reply, headers)
+    assert result == (run.roots[count], run.states[count], count)
+
+
+def test_repeated_block_and_empty_list(run: Run) -> None:
+    # The genesis header of the fixture commits to the empty list, 0xc0.
+    # A missing list, 0x80, stops application before that position.
+    headers = (run.headers[0],) * 2
+    eth_req, snap_req = _requests([run.block_hashes[0]] * 2)
+    for reply, count in [(_answer([[], []]), 2), (_answer([b"", []]), 0)]:
+        assert network.check_access_lists_response(72, eth_req, reply, headers)
+        assert snap.check_access_lists_response(snap_req, reply, headers)
+        result = snap.catch_up_response(EMPTY_STATE, snap_req, reply, headers)
+        assert result == (state.state_root(EMPTY_STATE), EMPTY_STATE, count)
+
+
+def test_wrong_reply_or_local_headers(run: Run) -> None:
+    first, second = run.block_hashes[1:3]
+    headers = run.headers[1:3]
+    both = _entries(run, [0, 1])
+    for hashes, local_headers, reply in [
+        # Each list matches its own header, but fewer blocks were requested.
+        ([first], headers, both),
+        ([], headers, both),
+        ([first], headers[:1], both),
+        # The lists still match both headers, but the requested hashes changed order.
+        ([second, first], headers, both),
+        # Even a cut reply requires a matching local header for the omitted position.
+        ([first, first], headers, _entries(run, [0])),
+        ([first, second], headers[:1], _entries(run, [0])),
+        # A present list that does not hash to its header, or a reply with another ID.
+        ([first, second], headers, _entries(run, [None, 0])),
+        ([first, second], headers, _answer([[]])),
+        ([first, second], headers, rlp.encode([b"\x08", []])),
+    ]:
+        eth_req, snap_req = _requests(hashes)
+        assert not network.check_access_lists_response(71, eth_req, reply, local_headers)
+        assert not snap.check_access_lists_response(snap_req, reply, local_headers)
+        message = "access lists rejected: EthLib.Execution.Network.CatchUpError.wrongAnswer"
+        with raises(SnapError, message) as error:
+            snap.catch_up_response(run.states[0], snap_req, reply, local_headers)
+        assert error.value.code == 9
+
+
+def test_malformed_local_header(run: Run) -> None:
+    eth_req, snap_req = _requests([run.block_hashes[1]])
+    reply = _entries(run, [0])
+    message = "header does not decode at Glamsterdam"
+    with raises(network.EthWireError, message) as eth_error:
+        network.check_access_lists_response(71, eth_req, reply, [b"\xc0"])
+    assert eth_error.value.code == 0
+    with raises(SnapError, message) as snap_error:
+        snap.check_access_lists_response(snap_req, reply, [b"\xc0"])
+    assert snap_error.value.code == 0
+    with raises(SnapError, message) as catch_up_error:
+        snap.catch_up_response(run.states[0], snap_req, reply, [b"\xc0"])
+    assert catch_up_error.value.code == 0
+
+
+def test_request_of_wrong_form(run: Run) -> None:
+    # A request that is not GetBlockAccessLists data has code 2, as the export module states.
+    with raises(SnapError, "message data is not RLP of the expected shape") as error:
+        snap.catch_up_response(run.states[0], b"\x80", _entries(run, [0]), run.headers[1:2])
+    assert error.value.code == 2

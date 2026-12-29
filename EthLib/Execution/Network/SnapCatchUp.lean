@@ -73,4 +73,15 @@ def catchUp (state : State) (expected : List Hash32) (lists : List Encoded) :
   -- EIP-8189, §Application Order: the lists apply in strict block order.
   return (bals.foldl applyAccessList state, bals.length)
 
+/-- Apply a snap/2 reply with one authenticated Glamsterdam header per requested block.
+
+A wrong ID, header or list hash refuses the whole reply, even after the first absent list.
+
+Local headers that do not hash to the request give the same error as a faulty reply. -/
+def catchUpResponse (state : State) (headers : List (Blocks.Header .glamsterdam))
+    (request response : SnapMessage) : Except CatchUpError (State × Nat) := do
+  -- Match the request and the block hashes before checking and applying the lists.
+  ensure (SnapMessage.matchesAccessListRequest headers request response) .wrongAnswer
+  catchUp state (accessListHashes headers) response.encodedItems
+
 end EthLib.Execution.Network

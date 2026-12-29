@@ -8288,6 +8288,16 @@ Not yet released.
 
 ### Additions
 
+- From eth/71 on, and on snap/2, a receiver can check a BlockAccessLists reply against the requested block hashes and locally authenticated Glamsterdam headers ([#7595](https://github.com/ethereum/EthLib/pull/7595)).
+  Give one header per requested position, including repeated hashes and any tail the peer omits.
+  `Message.checkAccessListsResponse` and `SnapMessage.checkAccessListsResponse` (new, `Execution/Network/Message.lean` and `Execution/Network/Snap.lean`) check the ID, the header hashes, the entry count and each present list.
+  `catchUpResponse` (new, `Execution/Network/SnapCatchUp.lean`) checks the whole snap/2 reply and applies the lists before the first absent one.
+  `catchUpResponse_eq_ok_iff` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) states that it succeeds exactly when the whole reply passes and `catchUp` succeeds with the list hashes of those headers.
+  In Python, `ethlib.execution.network` and its `snap` module add `check_access_lists_response`, and `snap` adds `catch_up_response`.
+  They take the headers in RLP form.
+  The C symbols are `eth_check_access_lists_response`, `eth_snap_check_access_lists_response` and `eth_snap_catch_up_response`.
+  The operations that take the list hashes directly remain available.
+
 - In Lean, a consensus client can turn an `engine_getBlobsV4` reply into unverified partial columns for a Gloas block ([#7597](https://github.com/ethereum/EthLib/pull/7597)).
   `getBlobsV4Request` (new, `Engine/GetBlobs/Columns.lean`) requests one hash per bid commitment, including repeats.
   `getBlobsV4Columns` (new, same file) checks the reply dimensions and groups the columns by block root and slot, or fails with a `BlobColumnError` (new, same file).

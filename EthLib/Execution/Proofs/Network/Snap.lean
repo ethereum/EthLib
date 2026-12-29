@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Network.Status
 public import EthLib.Execution.Proofs.Trie.HexPrefix
 public import EthLib.Serialization.Proofs.Rlp.Encodings
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: the snap capability
@@ -352,6 +353,59 @@ theorem of_accessListsAnswer {expected : List Hash32} {lists : List Encoded}
         lists[i].item = .bytes .empty ∨
           Cryptography.Hash.Keccak.keccak256 lists[i].bytes = expected[i] :=
   accessListsAnswer_eq_true_iff.mp h
+
+/-- Each requested block has its header and each present list has the hash in that header. -/
+def AccessListsMatch (headers : List (Blocks.Header .glamsterdam))
+    (hashes : List Hash32) (lists : List Encoded) : Prop :=
+  -- The headers hash to the requested block hashes in order.
+  (∃ size : hashes.length = headers.length,
+    ∀ (i : Nat) (hi : i < headers.length), headers[i].hash = .ok hashes[i]) ∧
+  -- The peer can omit a tail of the answer.
+  lists.length ≤ hashes.length ∧
+  -- Each entry is absent or its original bytes hash to the commitment at this position.
+  ∀ (k : Nat) (hk : k < lists.length) (hh : k < headers.length),
+    lists[k].item = .bytes .empty ∨
+      Cryptography.Hash.Keccak.keccak256 lists[k].bytes = headers[k].blockAccessListHash (by decide)
+
+/-- The two checks bind the answer to the request, including the bound on its length. -/
+theorem accessListsMatch_iff {headers : List (Blocks.Header .glamsterdam)}
+    {hashes : List Hash32} {lists : List Encoded} :
+    AccessListsMatch headers hashes lists ↔
+      accessListHeadersMatch headers hashes = true ∧
+      accessListsAnswer (accessListHashes headers) lists = true := by
+  simp only [AccessListsMatch, accessListHeadersMatch, beq_iff_eq, toOption_eq_some_iff,
+    accessListsAnswer_eq_true_iff, accessListHashes, List.length_map, List.getElem_map]
+  -- A successful map gives one computed hash for every header, even for repeated blocks.
+  rw [mapM_eq_ok_iff]
+  apply and_congr_right
+  rintro ⟨size, -⟩
+  rw [size]
+
+/-- A snap/2 reply passes exactly when its ID and entries match the request and local headers. -/
+theorem SnapMessage.checkAccessListsResponse_eq_true_iff
+    -- The local headers and the decoded messages.
+    {headers : List (Blocks.Header .glamsterdam)} {request response : SnapMessage} :
+    -- The receiver accepts the reply.
+    checkAccessListsResponse headers request response = true ↔
+      -- The request names these block hashes.
+      ∃ i hashes limit lists, request = .getBlockAccessLists i hashes limit ∧
+        -- The reply repeats the ID.
+        response = .blockAccessLists i lists ∧
+        -- Its entries match the headers of the requested blocks.
+        AccessListsMatch headers hashes lists := by
+  simp only [checkAccessListsResponse, matchesAccessListRequest, Bool.and_eq_true,
+    accessListsMatch_iff]
+  split
+  · cases response <;>
+      simp only [answers, encodedItems, Bool.and_eq_true, Bool.false_and, Bool.false_eq_true,
+        beq_iff_eq, false_and, and_false, true_and, and_assoc, reduceCtorEq,
+        getBlockAccessLists.injEq, blockAccessLists.injEq, exists_const, exists_and_left,
+        exists_and_right, exists_eq_left', exists_eq', and_congr_left_iff, and_imp]
+    exact fun _ _ => eq_comm
+  · rename_i other
+    simp only [Bool.false_eq_true, false_and, false_iff, not_exists, not_and]
+    rintro i hashes limit lists rfl
+    exact (other i hashes limit rfl).elim
 
 /-! ## Trie node paths -/
 

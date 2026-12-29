@@ -151,6 +151,21 @@ theorem catchUp_eq_ok_iff {next : State} {count : Nat} :
     exact mapM_eq_ok_iff.mpr ⟨listed.length_eq.symm, fun i inside => mapError_ok_iff.mpr
       (Codec.decode_encode ((List.forall₂_iff_get.mp listed).2 i inside _).2)⟩
 
+/-- Catch-up succeeds exactly when the reply passes and its lists apply up to the first gap. -/
+theorem catchUpResponse_eq_ok_iff
+    -- The local headers, decoded messages and result.
+    {headers : List (Header .glamsterdam)} {request response : SnapMessage}
+    {next : State} {count : Nat} :
+    -- The node accepts the reply and advances by this many blocks.
+    catchUpResponse state headers request response = .ok (next, count) ↔
+      -- The whole reply passes the check against the request and headers.
+      SnapMessage.checkAccessListsResponse headers request response = true ∧
+      -- The same headers supply the hashes for the state update.
+      catchUp state (accessListHashes headers) response.encodedItems = .ok (next, count) := by
+  simp only [catchUpResponse, bind_ok_iff, ensure_ok_iff, SnapMessage.checkAccessListsResponse,
+    Bool.and_eq_true, catchUp_eq_ok_iff]
+  simp only [ne_eq, Option.mem_def, exists_and_left, exists_const, and_assoc, and_self_left]
+
 /-- An entry of a checked answer that is not the empty string has the hash at its position. -/
 private theorem hash_of_accessListsAnswer {i : Nat} {entry : Encoded}
     -- The answer passes the check against the hashes.

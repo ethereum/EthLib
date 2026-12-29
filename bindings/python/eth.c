@@ -65,6 +65,7 @@ eth_access_lists_answer(
   lean_object* expected
 );
 
+extern lean_object* eth_check_access_lists_response(lean_object* args);
 extern lean_object* eth_check_cells(lean_object* args);
 extern lean_object* eth_verify_cells(lean_object* args);
 extern lean_object* eth_verify_pooled_cells(lean_object* args);
@@ -225,6 +226,14 @@ py_eth_access_lists_answer(
   PyMem_Free(hashes);
   return except_into_pybool(
     eth_access_lists_answer(version, request, response, expected), ETH_WIRE_ERROR);
+}
+
+PyObject*
+py_eth_check_access_lists_response(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_check_access_lists_response, args, 4, ETH_WIRE_ERROR);
 }
 
 PyObject*

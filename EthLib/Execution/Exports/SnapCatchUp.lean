@@ -11,7 +11,9 @@ The C-ABI exports of the catch-up on snap/2, and of what to fetch after a reorga
 
 The state takes the form of the state root export, and the answer is its BlockAccessLists data.
 
-Answer data of another form has code 2, and a refused answer or list has the code of its fault.
+A request or reply of the wrong form has code 2.
+
+A refused answer or list has the code of its fault.
 
 Any other argument that does not read has code 0.
 -/
@@ -59,6 +61,28 @@ It returns the state root, the accounts of the state as RLP, and the number of l
 @[export eth_snap_catch_up]
 def catchUpExport (args : PyValue) : Result PyValue :=
   pyExport catchUpOf args
+
+/-- Check a snap/2 exchange against the local headers and apply the lists before the first gap. -/
+def catchUpResponseOf (args : ByteArray × ByteArray × ByteArray × List ByteArray) :
+    Result (ByteArray × ByteArray × Nat) := do
+  let (state, request, response, headers) := args
+  let pre ← toResult none
+    ((State.Exports.ofInput state).mapError fun e => UnreadArgument.mk e.message)
+  let req ← run (SnapMessage.decode .snap2 0x08 request)
+  let resp ← run (SnapMessage.decode .snap2 0x09 response)
+  let localHeaders ← readAccessListHeaders headers
+  let (post, count) ← toResult "access lists rejected" (catchUpResponse pre localHeaders req resp)
+  let (root, accounts) ← Blocks.Exports.encodeState post
+  return (root, accounts, count)
+
+/-- Apply a snap/2 reply checked against its request and authenticated Glamsterdam headers.
+
+Give the state before the first block and one RLP header per requested hash, in request order.
+
+It returns the updated root of the supplied state, its accounts and the number of lists applied. -/
+@[export eth_snap_catch_up_response]
+def catchUpResponseExport (args : PyValue) : Result PyValue :=
+  pyExport catchUpResponseOf args
 
 /-- Give the accounts and the slots that a node on snap/2 fetches after a reorganization.
 

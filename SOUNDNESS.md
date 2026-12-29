@@ -5894,15 +5894,25 @@ From Glamsterdam the refund does not lower the gas of a block ([EIP-7778](https:
 
 ### The block access lists and the cells of the eth protocol
 
-`accessListsResponse` (`Execution/Network/Message.lean`) checks a BlockAccessLists answer of eth/71 against the access list hashes of the requested blocks.
-It follows "BlockAccessLists (0x13)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit).
-The soft limit there tells the peer when to stop appending entries, so a response may hold only the first entries that its request asks for.
-`accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes: it repeats the request ID and has no more entries than the hashes that the caller gives.
-Each entry is the RLP empty string, or the bytes it was decoded from have that hash under Keccak-256.
+From eth/71 on, and on snap/2, a receiver can check a BlockAccessLists reply from the two decoded messages and the headers it has authenticated locally.
+Give one Glamsterdam header per requested position, even for repeated hashes and a tail the peer omits.
+Neither EIP asks for the header of an omitted entry: this requirement is EthLib's choice, and it can only refuse a reply.
+`Message.checkAccessListsResponse` and `SnapMessage.checkAccessListsResponse` (`Execution/Network/Message.lean` and `Execution/Network/Snap.lean`) require the reply to repeat the request ID.
+The hash of each whole header must equal the block hash at its position in the request.
+The receiver checks this correspondence but does not establish that the headers belong to a valid chain.
+
+A snap/2 peer may cut the tail of the answer ([GetBlockAccessLists (0x08)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08)).
+EthLib's reading of the [soft limit of eth/71](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit) allows the same.
+It cannot have more.
+The RLP empty string (`0x80`) marks an absent list.
+For every other entry, including the empty list (`0xc0`), the Keccak-256 hash of the received bytes must equal the access list hash in that header.
+`Message.checkAccessListsResponse_eq_true_iff` and `SnapMessage.checkAccessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean` and `Execution/Proofs/Network/Snap.lean`) state these conditions with `AccessListsMatch` (the latter file).
 `Message.encodedItemsAgree_of_decode` and `SnapMessage.encodedItemsAgree_of_decode` state that those bytes are the RLP encoding of the entry.
+
+The lower-level `accessListsResponse` (`Execution/Network/Message.lean`) takes the access list hashes directly.
+It checks the ID and bounds the reply by the number of supplied hashes (`accessListsResponse_eq_true_iff`, `Execution/Proofs/Network/Message.lean`).
 `accessListsAnswer_eq_true_iff` (`Execution/Proofs/Network/Snap.lean`) states the check of the entries alone, which snap/2 shares.
-The caller gives the access list hash of each requested block, in the order of the request.
-The check trusts these hashes: it reads neither the block hashes of the request nor their number.
+Neither check relates the supplied hashes to the block hashes of the request.
 
 `servesAccessLists` (`Execution/Network/Snap.lean`) states the other side: the rule that a node follows when it answers GetBlockAccessLists, on eth/71 and on snap/2.
 It reads the encoded access lists that are available at the node, by block hash.
@@ -5945,7 +5955,9 @@ The rule judges one answer, so it cannot ask that a node always answers.
 It takes the available lists as an input, so it says nothing on how long a node must keep one.
 
 A node that syncs over snap/2 asks a peer for the lists of the blocks that it missed, and applies them ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
-`catchUp` (`Execution/Network/SnapCatchUp.lean`) takes the entries of an answer, and the hash in the header of each block that the node asked for.
+`catchUpResponse` (`Execution/Network/SnapCatchUp.lean`) checks the request and reply against the local headers.
+It succeeds exactly when the whole reply passes and `catchUp` succeeds with the access list hashes from those headers (`catchUpResponse_eq_ok_iff`, `Execution/Proofs/Network/SnapCatchUp.lean`).
+Called directly, `catchUp` takes the entries and the list hashes from the caller.
 It checks the whole answer against these hashes with `accessListsAnswer`.
 It then decodes each list from the bytes that the check hashed, and applies the lists in block order.
 The type of an entry does not tie its item to its bytes, but `SnapMessage.encodedItemsAgree_of_decode` shows that the decoder does.
@@ -5962,7 +5974,9 @@ A node can also keep the other lists of such an answer, and apply them in block 
 
 Take an answer that `catchUp` accepts, and the blocks from Glamsterdam whose lists it applies.
 These blocks must be valid, and the hashes given to `catchUp` must be those in their headers.
-So the node must have the right headers first.
+For `catchUpResponse`, `catchUpResponse_eq_ok_iff` gives the run of `catchUp` with the list hashes of the local headers.
+So the hash premise holds when the blocks applied have the local headers at their positions.
+Equal block hashes alone do not prove that the headers are equal.
 While it downloads the state, a node holds only a part of it.
 If that part is right before these blocks, it is right after them (`ChainRunTo.agreesOn_of_catchUp`, `Execution/Proofs/Network/SnapCatchUp.lean`).
 The theorem also takes the hypotheses of `ChainRunTo.agreesOn_foldl_applyAccessList` on the state and on wiped storage.
@@ -17711,12 +17725,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 629 operations and 27 size constants.
-The Python extension calls 629 of the operations and 27 of the constants.
+Lean exports 632 operations and 27 size constants.
+The Python extension calls 632 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12904 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2881), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (21), `era1.c` (30), `ere.c` (39), `eth.c` (276), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1546), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (268), `trie.c` (128), `wrappers.h` (936), `x25519.c` (21).
+12939 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2881), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (21), `era1.c` (30), `ere.c` (39), `eth.c` (285), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1549), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (190), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (268), `trie.c` (128), `wrappers.h` (939), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

@@ -1322,6 +1322,9 @@
 #define DOC_eth_access_lists_answer \
   "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash."
 
+#define DOC_eth_check_access_lists_response \
+  "Check a BlockAccessLists reply against its request and authenticated Glamsterdam headers."
+
 #define DOC_eth_check_partial_receipts \
   "The checks that EIP-7975 asks of the receipts of a block that arrive in parts."
 
@@ -1343,8 +1346,14 @@
 #define DOC_snap_access_lists_answer \
   "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash."
 
+#define DOC_snap_check_access_lists_response \
+  "Check a snap/2 BlockAccessLists reply against its request and authenticated Glamsterdam headers."
+
 #define DOC_snap_catch_up \
   "Apply the block access lists of a snap/2 answer to a state, up to the first absent one."
+
+#define DOC_snap_catch_up_response \
+  "Apply a snap/2 reply checked against its request and authenticated Glamsterdam headers."
 
 #define DOC_snap_entries_to_fetch \
   "Give the accounts and the slots that a node on snap/2 fetches after a reorganization."

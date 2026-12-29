@@ -643,6 +643,33 @@ theorem accessListsResponse_eq_true_iff {expected : List Hash32} {request respon
     rintro i hashes lists rfl rfl
     exact absurd rfl (hne i hashes i lists rfl)
 
+/-- An eth/71 reply passes exactly when its ID and entries match the request and local headers. -/
+theorem checkAccessListsResponse_eq_true_iff
+    -- The local headers and the decoded messages.
+    {headers : List (Blocks.Header .glamsterdam)} {request response : Message} :
+    -- The receiver accepts the reply.
+    checkAccessListsResponse headers request response = true ↔
+      -- The request names these block hashes.
+      ∃ i hashes lists, request = getBlockAccessLists i hashes ∧
+        -- The reply repeats the ID.
+        response = blockAccessLists i lists ∧
+        -- Its entries match the headers of the requested blocks.
+        AccessListsMatch headers hashes lists := by
+  unfold checkAccessListsResponse
+  split
+  · rename_i id requested
+    simp only [Bool.and_eq_true, accessListsResponse_eq_true_iff, accessListsMatch_iff,
+      accessListsAnswer_eq_true_iff, getBlockAccessLists.injEq]
+    constructor
+    · rintro ⟨matched, _, _, lists, ⟨rfl, rfl⟩, rfl, checked⟩
+      exact ⟨id, requested, lists, ⟨rfl, rfl⟩, rfl, matched, checked⟩
+    · rintro ⟨_, _, lists, ⟨rfl, rfl⟩, rfl, matched, checked⟩
+      exact ⟨matched, id, requested, lists, ⟨rfl, rfl⟩, rfl, checked⟩
+  · rename_i other
+    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    rintro i hashes lists rfl
+    exact (other i hashes rfl).elim
+
 /-- A Receipts answer passes exactly when it repeats the request ID and its lists obey the rule. -/
 theorem receiptsResponse_eq_true_iff {version : EthVersion}
     -- Take `stored`, the receipt lists that the node holds by block hash, and the message fields.

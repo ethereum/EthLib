@@ -362,7 +362,9 @@ def checkCellsResponse (blobs : List Nat) (request response : Message) :
 
 /-- Whether `response` is BlockAccessLists that answers the GetBlockAccessLists `request`.
 
-`expected` holds the access list hash of the header of each requested block. -/
+The caller supplies the access list hashes in request order.
+
+This check reads neither the requested block hashes nor their number. -/
 def accessListsResponse (expected : List Hash32) (request response : Message) : Bool :=
   match request, response with
   | getBlockAccessLists i _, blockAccessLists j lists =>
@@ -375,6 +377,15 @@ def accessListsResponse (expected : List Hash32) (request response : Message) : 
     -- So the peer may cut the tail, as in snap/2: there are no more entries than requests.
     i == j && accessListsAnswer expected lists
   | _, _ => false
+
+/-- From eth/71 on, check a reply against one authenticated Glamsterdam header per block. -/
+def checkAccessListsResponse (headers : List (Blocks.Header .glamsterdam))
+    (request response : Message) : Bool :=
+  match request with
+  | getBlockAccessLists _ hashes =>
+    accessListHeadersMatch headers hashes &&
+      accessListsResponse (accessListHashes headers) request response
+  | _ => false
 
 /-- Whether the data of a message, encoded, is larger than 10 MiB.
 
