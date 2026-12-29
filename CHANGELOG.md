@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, BLOBHASH returns zero exactly at or past the end of the blob hashes, when each hash starts with the KZG version byte, as a valid blob transaction requires ([#7601](https://github.com/ethereum/EthLib/pull/7601)).
+- In Lean, BLOBHASH returns zero exactly for an index at or past the end of the blob hashes ([#7601](https://github.com/ethereum/EthLib/pull/7601)).
+  This holds when each hash starts with the KZG version byte, as a valid blob transaction requires.
   `blobHash_eq_zero_iff` (new, `Execution/Proofs/Evm/Instructions/EnvironmentData.lean`) states it, so a contract can count the blobs from the zero word.
   No existing public statement changes.
 - In Lean, a validator already slashed when a Gloas run starts proposes only at the slots that the initial proposer lookahead gives it ([#7600](https://github.com/ethereum/EthLib/pull/7600)).
