@@ -299,6 +299,7 @@ public import EthLib.Consensus.Proofs.LightClient.Containers
 public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Consensus.Proofs.LightClient.FinalityRandomOracle
 public import EthLib.Consensus.Proofs.LightClient.ExecutionRandomOracle
+public import EthLib.Consensus.Proofs.LightClient.ForkChoiceFinality
 public import EthLib.Consensus.Proofs.LightClient.FullNode
 public import EthLib.Consensus.Proofs.LightClient.ShortestReplay
 public import EthLib.Consensus.Proofs.LightClient.Sync

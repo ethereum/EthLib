@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Capella to Fulu, a light client finalized header agrees with the finalized chain and execution payload header of a full node ([#7629](https://github.com/ethereum/EthLib/pull/7629)).
+  `processLightClientUpdate_finalizedHeader_on_node` (new, `Consensus/Proofs/LightClient/ForkChoiceFinality.lean`) takes a reachable fork choice store with a viable head and a run of `processLightClientUpdate`.
+  Each update attests to a block on the head chain that finalized after the anchor epoch.
+  The finalized header either stays unchanged or matches a block held and finalized by the full node.
+  In the matched case the slot, state root, and execution payload header agree, or a SHA-256 collision witness is produced.
 - In Lean, two runs pass through one beacon state at the first slot of the earlier finalized epoch ([#7631](https://github.com/ethereum/EthLib/pull/7631)).
   Otherwise they show the accountable-safety bound, hash evidence, or a SHA-256 collision in two state roots.
   `accountable_safety_finalized_state` (new, `Consensus/Proofs/DirectSafety/FinalizedState.lean`) takes the hypotheses of `accountable_safety` without the conflict.

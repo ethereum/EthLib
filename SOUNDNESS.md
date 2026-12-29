@@ -10103,6 +10103,14 @@ So `isValidLightClientHeader_execution_eq` takes the binding to the fields, for 
 The execution header of the light client header is then the header of the payload of the body, field by field.
 Otherwise a search over the two branch climbs, or one over the hash inputs of the two header roots, names a SHA-256 collision.
 `isValidLightClientHeader_execution_binding` states this step once, for two payload headers of one fork whose roots are the execution root and the root of the payload header of the body.
+
+`Consensus/Proofs/LightClient/ForkChoiceFinality.lean` joins light client finality to a full node fork choice store.
+From Capella to Fulu, `processLightClientUpdate_finalizedHeader_on_node` takes a reachable fork choice store with a viable head.
+It takes any run of `processLightClientUpdate` whose updates attest to blocks on the head chain finalizing after the anchor epoch.
+Either the light client finalized header stays at its initial value, or it matches a block held and finalized by the full node.
+In the matched case, the slot, state root, and execution payload header all agree.
+Otherwise the theorem names a SHA-256 branch collision or two distinct beacon or execution payload headers with one root.
+It assumes the updates attest to blocks on the head chain and does not cover forced updates.
 From Deneb, `isValidLightClientHeader_blobGas` applies this to the blob gas used and the excess blob gas, at a slot from Deneb.
 The fork schedule must start Capella no later than Deneb.
 `isValidLightClientHeader_blobGas_zero` shows that a valid header of an earlier slot has zero for both.
