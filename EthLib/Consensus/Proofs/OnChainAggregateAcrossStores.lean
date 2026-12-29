@@ -470,38 +470,4 @@ theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
     slotRoom increment scaled holds participation room recent slotEpoch past early deadline
     committees source payloadIndex paid valid proposer
 
-/-- Conditions on one vote at the start of a block's attestation list. -/
-structure Store.VoteInclusionConditions (config : Config) (store : Store preset fork)
-    (anchorState first : BeaconState preset fork) (parentRoot : Root) (data : AttestationData) :
-    Prop where
-  /-- From Gloas a nonzero payload vote needs the transition invariant at the anchor. -/
-  anchor : .glamsterdam ≤ fork → data.index ≠ 0 → Invariant anchorState
-  /-- In this case the anchor state does not hash to the zero root. -/
-  anchorRoot : .glamsterdam ≤ fork → data.index ≠ 0 →
-    Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0)
-  /-- In this case the vote is after the slot of the anchor state. -/
-  afterAnchor : .glamsterdam ≤ fork → data.index ≠ 0 → anchorState.slot < data.slot
-  /-- The proposer holds the voted block. -/
-  votedHeld : data.beaconBlockRoot ∈ store.blocks
-  /-- The chain of the including block's parent has the vote's target checkpoint. -/
-  parentTarget : store.getCheckpointBlock parentRoot data.target.epoch = .ok data.target.root
-  /-- The vote state is before the seed's mix of the target epoch is written again. -/
-  voteInRing : ∀ state,
-    store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state →
-    (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-      data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
-  /-- So is the state after slashings. -/
-  blockInRing : (getCurrentEpoch first).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-    data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
-  /-- The target is in the current or previous epoch. -/
-  recent : data.target.epoch = getPreviousEpoch first ∨ data.target.epoch = getCurrentEpoch first
-  /-- The minimum inclusion delay has passed. -/
-  early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ first.slot.toNat
-  /-- The vote predates the block. -/
-  past : data.slot.toNat < first.slot.toNat
-  /-- The source is the justified checkpoint for the target epoch. -/
-  source : data.source =
-    if data.target.epoch = getCurrentEpoch first then first.currentJustifiedCheckpoint
-    else first.previousJustifiedCheckpoint
-
 end EthLib.Consensus

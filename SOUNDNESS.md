@@ -9066,19 +9066,6 @@ From Gloas, for a vote with a nonzero index, it assumes that the anchor state ke
 The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
 It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
 
-`Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (`Consensus/Proofs/HonestAttestationList.lean`) applies the same store result to a whole list from Electra.
-The block's attestation list must be a minimum cover of the attestations inside the signed aggregates.
-`JoinablePool.exists_coversPool` (`Consensus/Proofs/VotePacking.lean`) supplies such a list given delivery, compatible groups and enough entries.
-The result assumes the steps up to the operations and both sets of slashings succeed.
-`Store.VoteInclusionConditions` (`Consensus/Proofs/OnChainAggregateAcrossStores.lean`) collects the conditions for each vote, including the source, target, timing and mix bounds, at the state after slashings.
-The state must have a proposer in its registry, participation lists of the right size and room for the pending payments from Gloas.
-The budget must leave room for a proposer reward per entry and the reward bound for all validators.
-
-Under these conditions the attestation steps succeed in the order of the body, or a gossip store for an input and the proposer's store hold different blocks at one root.
-Each step supplies the successful prefix for the next.
-When the target root matches the state after slashings, every voter of that group has the timely target flag in the corresponding epoch's participation list after the last step.
-The theorem leaves the proposer's choice, the rest of block validation and finality open.
-
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
@@ -9119,6 +9106,24 @@ The condition on the aggregate takes the place of the condition of `fastAggregat
 The Python suite checks the new state root against the state root of each valid sanity block case that the repository holds, at six forks from Phase 0 to Gloas.
 It checks the Eth1 vote, the pending deposit count, the custody requirement, the on-chain aggregate, the sync aggregate and the execution requests.
 The test works out the expected values from the guides, with py_ecc for the aggregate signatures.
+
+`Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (`Consensus/Proofs/VoteInclusion.lean`) applies the one-step store result above to a whole list from Electra.
+The block's attestation list must be a minimum cover of the attestations inside the signed aggregates.
+`JoinablePool.exists_coversPool` (`Consensus/Proofs/VotePacking.lean`) supplies such a list when the aggregates arrive, each group can be joined, and the distinct data values are at most 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)).
+The list type holds at most that many entries, so with more distinct data values the premises fail and the theorem says nothing.
+Each group must name distinct committees, so the inputs hold at most one aggregate per committee and data value: the ones the proposer keeps.
+Entries that a proposer builds from anything other than accepted aggregates are outside the theorem.
+The result assumes the steps up to the operations and both sets of slashings succeed.
+`Store.VoteInclusionConditions` (same file) collects the conditions for each vote at the state after slashings.
+They are the source, timing and mix bounds, and a target checkpoint on the chain of the including block's parent.
+The attestation step does not check the target root, so a block with a vote for a target off that chain is outside the theorem.
+The state must have a proposer in its registry, participation lists of the right size and room for the pending payments from Gloas.
+The budget must leave room for a proposer reward per entry and the reward bound for all validators.
+
+Under these conditions the attestation steps succeed in the order of the body, or a gossip store for an input and the proposer's store hold different blocks at one root.
+Take an input whose target root matches the state after slashings.
+After the last step, each of its voters has the timely target flag in the participation list of its target epoch.
+The theorem says nothing of the source and head flags, and leaves the proposer's choice, the rest of block validation and finality open.
 
 The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
 That function reads the parent of the head block before any test, at every fork, and so does `Store.getProposerHead`.

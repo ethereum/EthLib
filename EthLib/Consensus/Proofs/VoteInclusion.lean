@@ -3,11 +3,14 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.AnchoredVote
 public import EthLib.Consensus.Proofs.ForkChoice.ProposalRun
 public import EthLib.Consensus.Proofs.VotePacking
+public import EthLib.Consensus.Proofs.HonestAttestationList
+public import EthLib.Consensus.Proofs.OnChainAggregateAcrossStores
 public import EthLib.Consensus.Proofs.Transition.DelayedFinality
 import EthLib.Consensus.Proofs.HonestAggregation
 import EthLib.Consensus.Proofs.Transition.EpochAttesters
 import EthLib.Consensus.Proofs.Transition.EpochReads
 import EthLib.Consensus.Proofs.Transition.FfgSlackChain
+import EthLib.Consensus.Proofs.Transition.Committees
 
 /-!
 # Inclusion of honest votes from an anchored epoch
@@ -522,3 +525,195 @@ theorem VoteCoverage.finalized_of_delayed_votes
   exact (anchored.included_append apart sync unforged vote).1
 
 end EthLib.Consensus.Models.Network
+
+namespace EthLib.Consensus
+
+open Base Models.Network Networking.Gossip Networking.Gossip.ValidationResult
+
+variable {preset : Preset} {fork : Fork} {config : Config}
+
+/-! ## A minimum list of aggregates accepted at different stores -/
+
+/-- Conditions on one vote at the start of a block's attestation list. -/
+structure Store.VoteInclusionConditions (config : Config) (store : Store preset fork)
+    (anchorState first : BeaconState preset fork) (parentRoot : Root) (data : AttestationData) :
+    Prop where
+  /-- From Gloas a nonzero payload vote needs the transition invariant at the anchor. -/
+  anchor : .glamsterdam ≤ fork → data.index ≠ 0 → Invariant anchorState
+  /-- In this case the anchor state does not hash to the zero root. -/
+  anchorRoot : .glamsterdam ≤ fork → data.index ≠ 0 →
+    Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0)
+  /-- In this case the vote is after the slot of the anchor state. -/
+  afterAnchor : .glamsterdam ≤ fork → data.index ≠ 0 → anchorState.slot < data.slot
+  /-- The proposer holds the voted block. -/
+  votedHeld : data.beaconBlockRoot ∈ store.blocks
+  /-- The chain of the including block's parent has the vote's target checkpoint. -/
+  parentTarget : store.getCheckpointBlock parentRoot data.target.epoch = .ok data.target.root
+  /-- The vote state is before the seed's mix of the target epoch is written again. -/
+  voteInRing : ∀ state,
+    store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch = .ok state →
+    (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
+  /-- So is the state after slashings. -/
+  blockInRing : (getCurrentEpoch first).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+    data.target.epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
+  /-- The target is in the current or previous epoch. -/
+  recent : data.target.epoch = getPreviousEpoch first ∨ data.target.epoch = getCurrentEpoch first
+  /-- The minimum inclusion delay has passed. -/
+  early : data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ first.slot.toNat
+  /-- The vote predates the block. -/
+  past : data.slot.toNat < first.slot.toNat
+  /-- The source is the justified checkpoint for the target epoch. -/
+  source : data.source =
+    if data.target.epoch = getCurrentEpoch first then first.currentJustifiedCheckpoint
+    else first.previousJustifiedCheckpoint
+
+/-- From Electra a minimum cover of gossip aggregates passes and flags voters, or stores collide. -/
+theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each signed aggregate names its own gossip store.
+    {signedAggregates : List (SignedAggregateAndProof preset fork)}
+    {gossipStore : SignedAggregateAndProof preset fork → Store preset fork}
+    {view : Set (Models.Network.Message preset fork)}
+    {anchorState parent advanced input proposersDone first : BeaconState preset fork}
+    {anchorBlock inclusion : BeaconBlock preset fork} {store : Store preset fork}
+    {engine : ExecutionEngine preset fork} {budget scoreBound : Nat}
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers build the proposer's store from the anchor with BLS checks.
+    (reached : Store.ForwardReachableWith config .bls anchorState anchorBlock store)
+    -- Each gossip store has the same anchor and checks, and accepts its aggregate.
+    (accepted : ∀ signed ∈ signedAggregates,
+      Store.ForwardReachableWith config .bls anchorState anchorBlock (gossipStore signed) ∧
+      ∃ (seen : Seen) (statuses : PayloadStatuses) (currentTimeMs : UInt64),
+        validateAggregateAndProof config .bls seen (gossipStore signed) statuses signed
+          currentTimeMs = .ok .accept)
+    -- The proposer's store holds the state of the parent of the including block.
+    (parentHeld : store.blockStates[inclusion.parentRoot]? = some parent)
+    -- The slots up to the including block take the parent state to `advanced`.
+    (slotsOk : processSlots config .bls parent inclusion.slot = .ok advanced)
+    -- The including block starts its operations at `input`.
+    (started : OperationsInput config .bls engine advanced inclusion input)
+    -- Its proposer slashings run first.
+    (proposers : inclusion.body.proposerSlashings.data.toList.foldlM
+      (processProposerSlashing config .bls) input = .ok proposersDone)
+    -- Its attester slashings then give the state before the first attestation.
+    (slashings : inclusion.body.attesterSlashings.data.toList.foldlM
+      (processAttesterSlashing config .bls) proposersDone = .ok first)
+    -- The actual attestation list covers the delivered aggregates at that state.
+    (covers : CoversPool first view (signedAggregates.map (·.message.aggregate))
+      inclusion.body.attestations)
+    -- It has exactly one entry per distinct vote.
+    (minimum : inclusion.body.attestations.data.size =
+      ((signedAggregates.map (·.message.aggregate)).map (·.data)).dedup.length)
+    -- The preset allows fewer than `2^24` committees in an epoch, as mainnet and minimal do.
+    (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
+    -- The preset shuffles with at least one round, as mainnet and minimal do.
+    (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
+    -- The preset fixes activity at least as far ahead as the seed, as mainnet and minimal do.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The vote conditions hold for every group at the state after slashings.
+    (votes : ∀ data ∈ (signedAggregates.map (·.message.aggregate)).map (·.data),
+      store.VoteInclusionConditions config anchorState first inclusion.parentRoot data)
+    -- The buffer of block roots reaches the previous epoch.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- From Gloas it covers two epochs.
+    (window : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The block slot plus the length of that buffer fits.
+    (slotRoom : first.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The increment of effective balance is positive.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- Its product with the reward factor fits.
+    (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The state after slashings is within the budget and the score bound.
+    (holds : WithinBudget budget scoreBound first)
+    -- Its participation lists match the registry.
+    (participation : ParticipationMatches first)
+    -- From Gloas each payment has room for the validators that may weigh it.
+    (paid : PaymentRoom first)
+    -- The proposer is in the registry.
+    (proposer : ∃ index, getBeaconProposerIndex first = .ok index ∧
+      index.toNat < first.validators.data.size)
+    -- The budget leaves one proposer share per entry and room for each validator's rewards.
+    (room : budget + inclusion.body.attestations.data.size * (first.validators.data.size *
+      (64 * preset.baseRewardCeiling) / 448) +
+        first.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
+    -- All attestation steps succeed with the parent slot read before the header update.
+    (∃ after, inclusion.body.attestations.data.toList.foldlM
+      (processAttestation config .bls · advanced.latestBlockHeader.slot ·) first = .ok after ∧
+      -- Take any delivered aggregate whose target root matches the state.
+      ∀ a ∈ signedAggregates.map (·.message.aggregate),
+        getBlockRoot first a.data.target.epoch = .ok a.data.target.root →
+        -- Every one of its attesters has the target flag of that epoch after the list.
+        ∀ indices, getAttestingIndices first a = .ok indices →
+          ∀ index ∈ indices, TargetFlagAt (recentParticipation after
+            (Nat.le_trans (by decide) electra) (a.data.target.epoch == getCurrentEpoch first))
+            index.toNat) ∨
+    -- Or a gossip store and the proposer's store hold different blocks at one root.
+    ∃ signed ∈ signedAggregates, ∃ root collision,
+      Store.findBlockCollision (gossipStore signed) store [root] = some collision := by
+  by_cases collides : ∃ signed ∈ signedAggregates, ∃ root collision,
+      Store.findBlockCollision (gossipStore signed) store [root] = some collision
+  · exact .inr collides
+  refine .inl ?_
+  have positive : 0 < first.validators.data.size := by
+    obtain ⟨_, _, inside⟩ := proposer
+    omega
+  have twoSlots := roots.twoSlots
+  have reach := roots.reach
+  have fitsRoots := preset.SLOTS_PER_HISTORICAL_ROOT.toNat_lt
+  let entries := inclusion.body.attestations.data.toList
+  -- Mark the voters of each joined entry at the state after slashings.
+  obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from
+    (config := config) (state := first) (parentSlot := advanced.latestBlockHeader.slot)
+    (items := entries) (attestations := entries) (Nat.le_trans (by decide) electra)
+    increment scaled positive (by omega) (by omega)
+    (fun entry index =>
+      getBlockRoot first entry.data.target.epoch = .ok entry.data.target.root ∧
+        ∃ indices, getAttestingIndices first entry = .ok indices ∧ index ∈ indices)
+    (fun entry => entry.data.target.epoch == getCurrentEpoch first)
+    (List.forall₂_same.mpr fun entry member funds block shaped funded matched payments enough
+        earlier prefixOk => by
+      obtain ⟨listed, distinct, joined⟩ :=
+        covers.join_of_mem electra minimum (Array.mem_toList_iff.mp member)
+      have vote := votes _ listed
+      -- Filter the signed inputs before projecting out the aggregates so each keeps its store.
+      let group := signedAggregates.filter fun signed =>
+        decide (signed.message.aggregate.data = entry.data)
+      have same : ∀ signed ∈ group, signed.message.aggregate.data = entry.data :=
+        fun _ h => of_decide_eq_true (List.mem_filter.mp h).2
+      have project : voteGroup (signedAggregates.map (·.message.aggregate)) entry.data =
+          group.map (·.message.aggregate) := List.filter_map
+      rw [project] at joined distinct
+      -- The prefix changes only balances, participation and pending payments.
+      have unchanged : getAttestingIndices block entry = getAttestingIndices first entry := by
+        obtain ⟨_, _, _, _, rfl⟩ := shaped
+        apply getAttestingIndices_eq_of_eq <;> rfl
+      obtain ⟨balances, previous, current, pending, rfl⟩ := shaped
+      have step := reached.processAttestation_onChainAggregate_of_gossip electra same
+        (gossipStore := gossipStore) (fun signed h => accepted signed (List.mem_filter.mp h).1)
+        small shuffles distinct joined anchorSlot vote.anchor vote.anchorRoot
+        vote.afterAnchor vote.votedHeld vote.parentTarget parentHeld slotsOk
+        started proposers slashings prefixOk lookahead vote.voteInRing vote.blockInRing
+        roots window slotRoom increment scaled funded matched enough vote.recent
+        vote.early vote.past vote.source payments proposer
+      obtain ⟨middle, processed, flags⟩ := step.resolve_right fun ⟨signed, h, found⟩ =>
+        collides ⟨signed, (List.mem_filter.mp h).1, found⟩
+      exact ⟨middle, processed, fun index ⟨root, indices, read, inside⟩ =>
+        flags indices (unchanged.trans read) root index inside⟩)
+    first 0 (DiffersByAttestationWrites.refl first) [] rfl
+    (by rwa [Nat.zero_mul, Nat.add_zero]) participation
+    paid (by simpa only [Nat.zero_add, entries, Array.length_toList] using room)
+  refine ⟨after, folded, ?_⟩
+  intro a member rooted indices read index inside
+  -- Coverage transfers the final flag of the joined entry to each input voter.
+  obtain ⟨entry, listed, same, _, _, _, voters, computed, members⟩ := covers a member
+  have included := (members index).mpr
+    ⟨a, List.mem_filter.mpr ⟨member, decide_eq_true rfl⟩, indices, read, inside⟩
+  have kept := flagged entry (Array.mem_toList_iff.mpr listed) index
+  rw [same] at kept
+  exact kept ⟨rooted, voters, computed, included⟩
+
+end EthLib.Consensus
