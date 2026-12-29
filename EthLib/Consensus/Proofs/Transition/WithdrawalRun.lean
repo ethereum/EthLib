@@ -506,6 +506,91 @@ private theorem chargesIndices_block
       rw [kept, known, bid] at builds
       exact empty builds
 
+/-- Two runs of the steps of a block before its operations reach one state after the header. -/
+private theorem StateBeforeOperationsRun.headed_eq {engine : ExecutionEngine preset fork}
+    {s : BeaconState preset fork} {block : BeaconBlock preset fork}
+    (one two : StateBeforeOperationsRun config checks engine s block) :
+    one.headed = two.headed := by
+  have parented : one.parented = two.parented := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · exact Except.ok.inj ((one.parentedOk gloas).symm.trans (two.parentedOk gloas))
+    · rw [one.parentedBefore (Nat.lt_of_not_le gloas),
+        two.parentedBefore (Nat.lt_of_not_le gloas)]
+  have read := two.headedOk
+  rw [← parented] at read
+  exact Except.ok.inj (one.headedOk.symm.trans read)
+
+/-- From Capella, an accepted block charges the withdrawals that its state after the header expects.
+
+From Gloas, a block on an empty parent charges none, as its withdrawal step does not run. -/
+theorem Step.chargedWithdrawals_block
+    -- The engine, the states before and after, and the signed block.
+    {engine : ExecutionEngine preset fork} {before after : BeaconState preset fork}
+    {signed : SignedBeaconBlock preset fork}
+    -- No upgrade is due before the block.
+    {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block applies to `before` and gives `after`.
+    {ok : applySignedBlock config checks engine before signed true = .ok after}
+    -- The fork is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The steps of the block before its operations.
+    (input : StateBeforeOperationsRun config checks engine before signed.message) :
+    -- Either, from Gloas, the parent has no payload, and the block charges none.
+    ((∃ gloas : .glamsterdam ≤ fork, isParentBlockFull input.headed gloas = false) ∧
+        (Step.block engine signed due ok).chargedWithdrawals = []) ∨
+      -- Or the block charges the withdrawals that the state after the header expects.
+      ∃ expected : ExpectedWithdrawals, getExpectedWithdrawals input.headed capella = .ok expected ∧
+        (Step.block engine signed due ok).chargedWithdrawals = expected.withdrawals.toList := by
+  obtain ⟨blockRun, same⟩ := applySignedBlock_steps ok
+  obtain ⟨run, -⟩ := processBlock_ok blockRun.processedOk
+  rw [← run.input.headed_eq input]
+  obtain ⟨execution, -, -⟩ := run.exists_execution (Nat.le_trans (by decide) capella)
+  have moved := execution.withdrawnOk capella
+  simp only [Step.chargedWithdrawals, capella, ↓reduceDIte]
+  by_cases gloas : .glamsterdam ≤ fork
+  · rw [dite_eq_left gloas]
+    -- The header keeps the latest bid and block hash that the parent payload step leaves.
+    obtain ⟨_, -, headedEq⟩ := processBlockHeader_eq run.input.headedOk
+    have bid : run.input.headed.latestExecutionPayloadBid gloas =
+        before.latestExecutionPayloadBid gloas := by
+      rw [headedEq]
+      exact congrFun (payloadInputs_processParentExecutionPayload
+        (run.input.parentedOk gloas)).latestExecutionPayloadBid gloas
+    split
+    · rename_i full
+      have known : isParentBlockFull run.input.headed gloas = true := by
+        simp only [isParentBlockFull, beq_iff_eq]
+        have hash : run.input.headed.latestBlockHash = run.input.parented.latestBlockHash := by
+          rw [headedEq]
+        rw [bid, hash]
+        exact latestBlockHash_of_parentFull (run.input.parentedOk gloas) full
+      obtain ⟨expected, found, -, -⟩ := processWithdrawals_recorded gloas known moved
+      -- The block keeps the list that its withdrawal step records for the next payload.
+      obtain ⟨parented, headed, withdrawn, _, parentedOk, headedOk, withdrawnOk, -, -, recorded⟩ :=
+        payloadExpectedWithdrawals_processBlock gloas blockRun.processedOk
+      cases (run.input.parentedOk gloas).symm.trans parentedOk
+      cases run.input.headedOk.symm.trans headedOk
+      obtain ⟨_, found', -, charged⟩ := processWithdrawals_recorded gloas known withdrawnOk
+      cases found'.symm.trans found
+      refine .inr ⟨expected, found, ?_⟩
+      rw [same]
+      change (blockRun.processed.payloadExpectedWithdrawals gloas).data.toList = _
+      rw [recorded, charged]
+    · rename_i empty
+      refine .inl ⟨⟨gloas, ?_⟩, rfl⟩
+      cases known : isParentBlockFull run.input.headed gloas
+      · rfl
+      -- A full parent passes the bid check only when the bid builds on it.
+      obtain ⟨checked, -⟩ := processExecutionPayloadBid_ok (execution.bidOk gloas)
+      have builds := (checkExecutionPayloadBid_ok_iff.mp checked).2.2.2.2.1
+      simp only [isParentBlockFull, beq_iff_eq] at known
+      rw [(payloadInputs_processWithdrawals moved).latestBlockHash, known, bid] at builds
+      exact absurd builds empty
+  · rw [dite_eq_right gloas]
+    obtain ⟨expected, found, carried, -⟩ :=
+      processWithdrawals_expected (Nat.lt_of_not_le gloas) moved
+    exact .inr ⟨expected, found, congrArg Array.toList carried⟩
+
 /-- Converting array-indexed withdrawal payment into a consecutive list range. -/
 private theorem ChargesIndices.list {s t : BeaconState preset fork} {capella : .shapella ≤ fork}
     {ws : Array Withdrawal} (paid : ChargesIndices s t capella ws) :

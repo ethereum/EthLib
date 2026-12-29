@@ -14,6 +14,7 @@ import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
+public import EthLib.Consensus.Proofs.Transition.InactivityLeakVoter
 import EthLib.Consensus.Proofs.Transition.EpochPending
 import Batteries.Data.UInt
 
@@ -56,6 +57,16 @@ def effectiveAt (s : ForkedBeaconState preset) (i : Nat) : Nat :=
 /-- The balance at a registry position, or zero past the end of the balances. -/
 def actualBalanceAt (s : ForkedBeaconState preset) (i : Nat) : Nat :=
   ((s.state.balances.data[i]?).map (·.toNat)).getD 0
+
+/-- A step that lowers no balance at a position does not lower the balance read there. -/
+theorem BalanceNotLowered.actualBalanceAt_le {fork : Fork} {s t : BeaconState preset fork}
+    {i : Nat} (kept : BalanceNotLowered i s t) :
+    actualBalanceAt ⟨fork, s⟩ i ≤ actualBalanceAt ⟨fork, t⟩ i := by
+  cases read : s.balances.data[i]? with
+  | none => simp [actualBalanceAt, read]
+  | some earlier =>
+    obtain ⟨later, read', le⟩ := kept earlier read
+    simpa [actualBalanceAt, read, read'] using UInt64.le_iff_toNat_le.mp le
 
 /-- A balance increase adds its amount at its own index and keeps every other balance. -/
 theorem actualBalanceAt_increaseBalance {fork : Fork} {u w : BeaconState preset fork}

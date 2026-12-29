@@ -9,8 +9,17 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, EthLib bounds balance loss of an unslashed exited validator from Electra up to PQ ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
-  `exitedValidator_balance_le_add_withdrawals` (new, `Consensus/Proofs/DirectSafety/ExitedBalance.lean`) shows that once a full sync committee period past exit and the withdrawal delay have passed, the validator stays unslashed with no sync committee seat and its balance falls only by withdrawals paid to its own credential address.
+- In Lean on the PQ branch, the balance of an unslashed exited validator before PQ falls only by its own withdrawals ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
+  `exitedValidator_balance_le_add_withdrawals` (new, `Consensus/Proofs/DirectSafety/ExitedBalance.lean`) covers a run from Electra to Heze.
+  It assumes that the first sync committee period starting at or after the exit has ended, and that the withdrawal delay has passed.
+  The validator then stays unslashed, with no seat in the current sync committee.
+  Its balance falls by no more than the withdrawals that the run charges to this validator, each paid to the address of its credentials.
+  `Step.chargedWithdrawals_block` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives the withdrawals that an accepted block charges.
+  They are those that its state after the header expects, or none on an empty parent from Gloas.
+  `getNextSyncCommittee_active` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) shows that each drawn key belongs to a validator active in the next epoch.
+  `Run.currentSyncCommittee_not_mem_of_exited` (new, same file) shows that a validator that exits by the start of a period has no seat once that period has ended.
+  `balanceRises_processSyncAggregate_of_unseated` (new, `Consensus/Proofs/Transition/BalanceNotRaisedBlock.lean`), `BalanceNotLowered.actualBalanceAt_le` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`), `hasExecutionWithdrawalCredential_congr` (new, `Consensus/Proofs/Credentials.lean`) and `rewardsAltair_ineligible_balance` (now public, `Consensus/Proofs/Transition/ValidatorStep.lean`) support it.
+  `getExpectedWithdrawals_address` (`Consensus/Proofs/Transition/WithdrawalCredentials.lean`) also states that the validator of each such withdrawal has not begun to exit, or has credentials that name an address.
 
 - In Lean on the PQ branch, the loss on the first 32 ETH of a slashed non-compounding validator on mainnet from Electra through PQ is bounded until it may withdraw ([#7566](https://github.com/ethereum/EthLib/pull/7566)).
   `slashingCost_le_of_run` (new, `Consensus/Proofs/AccountablePq/SlashingCost.lean`) bounds it by the initial penalty, 7,380 Gwei per epoch of missed votes, and one correlation penalty.

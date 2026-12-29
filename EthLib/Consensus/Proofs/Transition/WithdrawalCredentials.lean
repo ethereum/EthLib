@@ -609,15 +609,20 @@ private theorem moves_of_chainSteps {first last : ForkedBeaconState preset}
 
 /-! ## Payments -/
 
-/-- The withdrawal names a builder, or it pays the address of the validator that it names. -/
+/-- The withdrawal names a builder, or it pays the address of the validator that it names.
+
+That validator has not begun to exit, or its credentials name an address. -/
 private def PaysCredentialAddress (s : BeaconState preset fork) (x : Withdrawal) : Prop :=
   (.glamsterdam ≤ fork ∧ isBuilderIndex x.validatorIndex = true) ∨
     ∃ v, getValidator s x.validatorIndex = .ok v ∧
-      x.address = credentialAddress v.withdrawalCredentials
+      x.address = credentialAddress v.withdrawalCredentials ∧
+      (v.exitEpoch = FAR_FUTURE_EPOCH ∨ hasWithdrawalAddress fork v = true)
 
 private theorem paysCredentialAddress_appendWithdrawal {s : BeaconState preset fork}
     {xs ys : Array Withdrawal} {k m : WithdrawalIndex} {i : ValidatorIndex} {v : Validator}
-    {a : Gwei} (found : getValidator s i = .ok v) (held : ∀ x ∈ xs, PaysCredentialAddress s x)
+    {a : Gwei} (found : getValidator s i = .ok v)
+    (named : v.exitEpoch = FAR_FUTURE_EPOCH ∨ hasWithdrawalAddress fork v = true)
+    (held : ∀ x ∈ xs, PaysCredentialAddress s x)
     (ok : appendWithdrawal xs k i (credentialAddress v.withdrawalCredentials) a = .ok (ys, m)) :
     ∀ x ∈ ys, PaysCredentialAddress s x := by
   simp only [appendWithdrawal, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
@@ -626,7 +631,7 @@ private theorem paysCredentialAddress_appendWithdrawal {s : BeaconState preset f
   intro x member
   rcases Array.mem_push.mp member with member | rfl
   · exact held x member
-  · exact .inr ⟨v, found, rfl⟩
+  · exact .inr ⟨v, found, rfl, named⟩
 
 private theorem paysCredentialAddress_partials {s : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} :
@@ -652,10 +657,13 @@ private theorem paysCredentialAddress_partials {s : BeaconState preset fork}
     · simp only [bind_ok_iff, liftAccessor_ok] at ok
       obtain ⟨_, found, _, _, ok⟩ := ok
       split at ok
-      · simp only [bind_ok_iff, liftAccessor_ok] at ok
+      · rename_i eligible
+        simp only [bind_ok_iff, liftAccessor_ok] at ok
         obtain ⟨⟨_, _⟩, appended, more⟩ := ok
+        -- A partial withdrawal reads only a validator that has not begun to exit.
+        simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, beq_iff_eq] at eligible
         exact paysCredentialAddress_partials rest _ _ _
-          (paysCredentialAddress_appendWithdrawal found held appended) more
+          (paysCredentialAddress_appendWithdrawal found (.inl eligible.1.1) held appended) more
       · exact paysCredentialAddress_partials rest _ _ _ held ok
 
 private theorem paysCredentialAddress_sweep {s : BeaconState preset fork}
@@ -683,20 +691,27 @@ private theorem paysCredentialAddress_sweep {s : BeaconState preset fork}
     · simp only [bind_ok_iff, liftAccessor_ok] at ok
       obtain ⟨_, found, _, _, ok⟩ := ok
       split at ok
-      · simp only [bind_ok_iff, liftAccessor_ok] at ok
+      · rename_i full
+        simp only [bind_ok_iff, liftAccessor_ok] at ok
         obtain ⟨⟨_, _⟩, appended, _, _, more⟩ := ok
+        -- The sweep withdraws only from credentials that name an address.
+        simp only [isFullyWithdrawableValidator, Bool.and_eq_true] at full
         exact paysCredentialAddress_sweep visits _ _ _ _
-          (paysCredentialAddress_appendWithdrawal found held appended) more
+          (paysCredentialAddress_appendWithdrawal found (.inr full.1.1) held appended) more
       · split at ok
-        · simp only [bind_ok_iff, liftAccessor_ok] at ok
+        · rename_i part
+          simp only [bind_ok_iff, liftAccessor_ok] at ok
           obtain ⟨⟨_, _⟩, appended, _, _, more⟩ := ok
+          simp only [isPartiallyWithdrawableValidator, Bool.and_eq_true] at part
           exact paysCredentialAddress_sweep visits _ _ _ _
-            (paysCredentialAddress_appendWithdrawal found held appended) more
+            (paysCredentialAddress_appendWithdrawal found (.inr part.1.1) held appended) more
         · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, exists_eq_left'] at ok
           obtain ⟨_, _, more⟩ := ok
           exact paysCredentialAddress_sweep visits _ _ _ _ held more
 
-/-- Every expected withdrawal names a builder, or pays the credential address of its validator. -/
+/-- Every expected withdrawal names a builder, or pays the credential address of its validator.
+
+That validator has not begun to exit, or its credentials name an address. -/
 theorem getExpectedWithdrawals_address
     -- A state at or after Capella.
     {s : BeaconState preset fork} {capella : .shapella ≤ fork}
@@ -708,7 +723,9 @@ theorem getExpectedWithdrawals_address
       (.glamsterdam ≤ fork ∧ isBuilderIndex x.validatorIndex = true) ∨
       -- Or it pays the address in the credentials of the validator that it names.
       ∃ v, getValidator s x.validatorIndex = .ok v ∧
-        x.address = credentialAddress v.withdrawalCredentials := by
+        x.address = credentialAddress v.withdrawalCredentials ∧
+        -- The validator has no exit epoch, or credentials that name an address.
+        (v.exitEpoch = FAR_FUTURE_EPOCH ∨ hasWithdrawalAddress fork v = true) := by
   obtain ⟨builders, partials, buildersSweep, sweep, _, _, _, _, _, _, _, _, parts, -,
     buildersOk, buildersEmpty, partialsOk, partialsEmpty, buildersSweepOk, buildersSweepEmpty,
     sweepOk⟩ := getExpectedWithdrawals_parts ok
@@ -914,7 +931,7 @@ theorem getExpectedWithdrawals_address_of_chainSteps
     x.address = credentialAddress v.withdrawalCredentials := by
   obtain ⟨w, read, -, sameAddress⟩ :=
     executionWithdrawalAddress_of_chainSteps chain found executes
-  rcases getExpectedWithdrawals_address ok x member with ⟨gloas, builder⟩ | ⟨u, located, pays⟩
+  rcases getExpectedWithdrawals_address ok x member with ⟨gloas, builder⟩ | ⟨u, located, pays, -⟩
   · rcases apart with early | plain
     · exact absurd gloas (Nat.not_le_of_lt early)
     · rw [plain] at builder
