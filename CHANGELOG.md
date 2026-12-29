@@ -128,6 +128,13 @@ Not yet released.
   `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots, once the merge is complete.
   No existing statement changes.
 
+- In Lean, each completed SLOTNUM in an unlimited Amsterdam block trace with stacks costs 2 execution gas.
+  The next entry has the same depth and the previous stack with the block slot appended, even in a nested call.
+  `SlotnumTrace` (new, `Execution/Proofs/Rpc/TraceSlotnum.lean`) states this property of the log.
+  `traceBlock_slotnum` (new, same file) proves it for the header slot.
+  For a Gloas envelope verified with the concrete engine, `VerifiedParent.traceBlock_slotnum` (new, `Engine/Proofs/TraceSlotnum.lean`) identifies that slot with the beacon state slot.
+  `VerifiedParent.exists_traceBlock_slotnum` (new, same file) also gives the executed block and its trace.
+
 - In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
   `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
   The state before the block must hold each account's code.

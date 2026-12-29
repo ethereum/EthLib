@@ -33,6 +33,7 @@ public import EthLib.Execution.Proofs.Rpc.Trace
 public import EthLib.Execution.Proofs.Rpc.TraceCall
 public import EthLib.Execution.Proofs.Rpc.TraceGas
 public import EthLib.Execution.Proofs.Rpc.TraceRefund
+public import EthLib.Execution.Proofs.Rpc.TraceSlotnum
 public import EthLib.Execution.Proofs.Rpc.TraceView
 public import EthLib.Execution.Proofs.Rpc.Eip3155
 public import EthLib.Execution.Proofs.Rpc.Transaction

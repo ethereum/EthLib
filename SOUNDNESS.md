@@ -12777,6 +12777,18 @@ A transaction that the body of a block runs has a trace (`traceTransaction_ok`),
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).
 So a block that passes its transition has a trace with one entry per receipt, and from Byzantium each entry failed exactly when its receipt says so (`stateTransition_traceBlock`).
+
+In a successful Amsterdam block trace with `limit = 0` and `disableStack = false`, each SLOTNUM entry without an error costs 2 execution gas.
+The very next entry exists at the same depth, even in a nested call or creation.
+Its stack is the previous stack with the header slot appended, since the logger records the stack before each step, bottom first (`traceBlock_slotnum`, `Execution/Proofs/Rpc/TraceSlotnum.lean`).
+This includes the implicit STOP after a final SLOTNUM.
+A failed SLOTNUM can end its frame, and a step limit can omit the next entry.
+
+For a signed Gloas envelope verified against a beacon state with the concrete execution engine, the word is the slot of that state.
+`VerifiedParent.traceBlock_slotnum` (`Engine/Proofs/TraceSlotnum.lean`) gives this result for a trace of the block converted from that payload on the same chain.
+`VerifiedParent.exists_traceBlock_slotnum` also derives the executed block and its trace from verification.
+These statements assume the supplied signature checks and say nothing about the slot of a simulated block.
+
 Before it traces, a method runs the transactions once more with the observer `hashGuard`.
 When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
 When tracing a block succeeds for either tracer, tracing any transaction the view finds in that block returns the trace of the entry at its index, and that entry carries its hash (`ChainView.traceTransactionByHash_of_traceBlockRecord`, `Proofs/Rpc/TraceView.lean`).
