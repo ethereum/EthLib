@@ -62,6 +62,11 @@ private def Safe (e : Evm fork Nat) : Prop :=
 
 variable {env : BlockEnvironment fork} {Inv : (Bytes32 → U256) → Prop}
 
+/-- From Pectra, frames that store no colliding code and skip the write path keep the invariant. -/
+private theorem frames (active : .pectra ≤ fork) :
+    FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Nat Inv Safe :=
+  framesKeepCode_of_noSystemWrite (Nat.le_trans (by decide) active) (fun _ he => he.2)
+
 /-- A system call other than the history call keeps the code and the storage invariant. -/
 private theorem goodAt_other
     -- The code can use PUSH0 and the meter counts gas in one counter.
@@ -75,19 +80,8 @@ private theorem goodAt_other
     -- The account holds the code and meets the invariant.
     (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Inv (.ofBlock b)) :
     -- Both facts still hold after the call.
-    GoodAt HISTORY_STORAGE_ADDRESS CODE Inv out.postState := by
-  rw [systemCall_unfold] at h
-  dsimp only at h
-  split at h
-  · exact absurd (by assumption) (Nat.not_le_of_lt counter)
-  obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
-  cases h
-  have frames : FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Nat Inv Safe :=
-    framesKeepCode_of_noSystemWrite (Nat.le_trans (by decide) active) (fun _ he => he.2)
-  refine (goodAt_processMessageCall_of_all codeHyp_CODE frames (fun _ he => he.1)
-    (fun _ ht => (Option.some.inj ht).symm) (by simp [systemMessage]) hcall
-    (apart.1 counter).1 ?_ good (by simp [TransactionState.ofBlock])).1
-  exact fun first hf e hr => ⟨(apart.1 counter).2 first hf e hr, only first hf e hr⟩
+    GoodAt HISTORY_STORAGE_ADDRESS CODE Inv out.postState :=
+  goodAt_systemCall_of_all counter codeHyp_CODE (frames active) h apart only good
 
 /-- Each transaction keeps the code and the storage invariant, even if it reads history. -/
 private theorem goodAt_transaction
@@ -104,18 +98,9 @@ private theorem goodAt_transaction
     -- The account holds the code and meets the invariant.
     (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Inv (.ofBlock b)) :
     -- Both facts still hold after the transaction.
-    GoodAt HISTORY_STORAGE_ADDRESS CODE Inv out.state := by
-  rw [processTransaction_of_lt_glamsterdam counter] at h
-  have frames : FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Nat Inv Safe :=
-    framesKeepCode_of_noSystemWrite (Nat.le_trans (by decide) active) (fun _ he => he.2)
-  refine goodAt_runTransaction_of_all codeHyp_CODE frames (fun _ he => he.1)
-    (Nat.le_trans (by decide) active) h (apart.1 counter).1 ?_ good
-  intro _ _ _ _ _ run first hf e hr
-  exact ⟨(apart.1 counter).2 run first hf e hr, only run first hf e hr⟩
-
-/-- Each storage word equals the value given by the function. -/
-private def Matches (read : U256 → U256) (storage : Bytes32 → U256) : Prop :=
-  ∀ s, storage (U256.toBeBytes s) = read s
+    GoodAt HISTORY_STORAGE_ADDRESS CODE Inv out.state :=
+  goodAt_processTransaction_of_all (Nat.le_trans (by decide) active) counter codeHyp_CODE
+    (frames active) h apart only good
 
 /-- The word at the parent's slot changes to the parent hash. -/
 private def updated (chain : BlockChain) (block : Block fork Transaction) (s : U256) : U256 :=
@@ -144,7 +129,7 @@ private theorem goodAt_started
     (started : startSystemCalls (blockEnvironment chain.config hashes block.header)
       block.header.parentHash (.init (blockStart chain.state)) = .ok body) :
     -- The body holds the code and the updated words.
-    GoodAt HISTORY_STORAGE_ADDRESS CODE (Matches (updated chain block))
+    GoodAt HISTORY_STORAGE_ADDRESS CODE (StorageMatches (updated chain block))
       (.ofBlock body.blockState) := by
   have dencun : .dencun ≤ fork := Nat.le_trans (by decide) adm.active
   have dao : daoTransfer chain.config fork block.header.number (blockStart chain.state) =
@@ -152,7 +137,7 @@ private theorem goodAt_started
   obtain ⟨mid, beacon, -, history, -⟩ := startSystemCalls_eq_ok started
   obtain ⟨out, hcall, join⟩ := beacon dencun
   -- The beacon call precedes the history call and preserves all its words.
-  have before : GoodAt HISTORY_STORAGE_ADDRESS CODE (Matches (historyWords chain.state))
+  have before : GoodAt HISTORY_STORAGE_ADDRESS CODE (StorageMatches (historyWords chain.state))
       (.ofBlock mid.blockState) :=
     goodAt_joinCall (goodAt_other adm.active adm.counter hcall
       ((adm.apart hashes hh _ dao).1 dencun) ((adm.only hashes hh _ dao).1 dencun)
@@ -167,7 +152,7 @@ private theorem goodAt_started
     (env := blockEnvironment chain.config hashes block.header)
     (data := ⟨block.header.parentHash.toArray⟩) adm.active loaded pos adm.fits
   obtain rfl : actual = result := Except.ok.inj (success.symm.trans ran)
-  refine goodAt_joinCall (Inv := Matches (updated chain block)) ?_ joined
+  refine goodAt_joinCall (Inv := StorageMatches (updated chain block)) ?_ joined
   refine ⟨⟨?_, (writes.2.2.2 _).trans before.1.2⟩, fun s => ?_⟩
   · simp only [TransactionState.getAccount, writes.2.2.1]
     exact before.1.1
@@ -191,7 +176,7 @@ private theorem transition
       startSystemCalls (blockEnvironment chain.config hashes block.header)
         block.header.parentHash (.init (blockStart chain.state)) = .ok body ∧
       -- It already holds the code and the updated history.
-      GoodAt HISTORY_STORAGE_ADDRESS CODE (Matches (updated chain block))
+      GoodAt HISTORY_STORAGE_ADDRESS CODE (StorageMatches (updated chain block))
         (.ofBlock body.blockState) ∧
       -- So does the block state before each transaction.
       ∀ before item, FoldVisits
@@ -199,7 +184,7 @@ private theorem transition
           (blockEnvironment chain.config hashes block.header) index before tx)
         { body := body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [],
           transactionResults := [] } block.transactions.zipIdx before item →
-        GoodAt HISTORY_STORAGE_ADDRESS CODE (Matches (updated chain block))
+        GoodAt HISTORY_STORAGE_ADDRESS CODE (StorageMatches (updated chain block))
           (.ofBlock before.body.blockState) := by
   obtain ⟨-, checks, hashes, output, _, hh, hb, -, -, rfl⟩ := stateTransition_eq_ok tr
   obtain ⟨_, -, number, -⟩ := checkBlock_link checks
@@ -237,8 +222,8 @@ structure SameHistory (body : BodyState) (state : TransactionState) : Prop where
 /-- Two states that hold the code and match the same words have the same history. -/
 private theorem sameHistory_of_matches {read : U256 → U256} {body : BodyState}
     {state : TransactionState}
-    (opened : GoodAt HISTORY_STORAGE_ADDRESS CODE (Matches read) (.ofBlock body.blockState))
-    (good : GoodAt HISTORY_STORAGE_ADDRESS CODE (Matches read) state) :
+    (opened : GoodAt HISTORY_STORAGE_ADDRESS CODE (StorageMatches read) (.ofBlock body.blockState))
+    (good : GoodAt HISTORY_STORAGE_ADDRESS CODE (StorageMatches read) state) :
     SameHistory body state where
   code := by
     rw [TransactionState.getAccountCode, good.1.1]
