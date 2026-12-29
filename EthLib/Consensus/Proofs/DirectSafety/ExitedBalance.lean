@@ -13,7 +13,7 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 /-!
 # Proofs: an exited validator loses balance only to its own withdrawals
 
-Once its sync committee seats and its withdrawal delay end, an exited validator keeps its balance.
+Before PQ, an unslashed validator past its sync seats and withdrawal delay keeps its balance.
 
 It loses only the withdrawals that the run charges to it, each paid to its credentials' address.
 -/
@@ -837,9 +837,7 @@ private theorem notConsolidating_of_withdrawable {g x : ForkedBeaconState p} (ru
     electra).2 pending member v (by rw [source]; exact read)
   exact absurd (UInt64.le_iff_toNat_le.mp withdrawable) (Nat.not_le_of_lt late.2)
 
-/-- An unslashed exited validator loses balance only to withdrawals to its own address.
-
-The run charges each withdrawal index once, so no withdrawal counts twice. -/
+/-- An unslashed exited validator loses balance only to withdrawals to its own address. -/
 theorem exitedValidator_balance_le_add_withdrawals {preset : Preset} {config : Config}
     {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
     -- A chain from genesis to `x`, then any run of slots and signed blocks to `y`.

@@ -660,7 +660,7 @@ private theorem paysCredentialAddress_partials {s : BeaconState preset fork}
       · rename_i eligible
         simp only [bind_ok_iff, liftAccessor_ok] at ok
         obtain ⟨⟨_, _⟩, appended, more⟩ := ok
-        -- A partial withdrawal reads only a validator that has not begun to exit.
+        -- A partial withdrawal pays only a validator that has not begun to exit.
         simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, beq_iff_eq] at eligible
         exact paysCredentialAddress_partials rest _ _ _
           (paysCredentialAddress_appendWithdrawal found (.inl eligible.1.1) held appended) more
@@ -724,7 +724,7 @@ theorem getExpectedWithdrawals_address
       -- Or it pays the address in the credentials of the validator that it names.
       ∃ v, getValidator s x.validatorIndex = .ok v ∧
         x.address = credentialAddress v.withdrawalCredentials ∧
-        -- The validator has no exit epoch, or credentials that name an address.
+        -- The validator has not begun to exit, or its credentials name an address.
         (v.exitEpoch = FAR_FUTURE_EPOCH ∨ hasWithdrawalAddress fork v = true) := by
   obtain ⟨builders, partials, buildersSweep, sweep, _, _, _, _, _, _, _, _, parts, -,
     buildersOk, buildersEmpty, partialsOk, partialsEmpty, buildersSweepOk, buildersSweepEmpty,

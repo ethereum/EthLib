@@ -1266,7 +1266,7 @@ theorem signers_elsewhere_of_unseated {n : Nat}
 
 /-- The sync aggregate lowers no balance of a validator that has no seat in the committee. -/
 theorem balanceRises_processSyncAggregate_of_unseated
-    -- From Altair, a sync aggregate and the validator at a position.
+    -- From Altair to before PQ, a sync aggregate and the validator at a position.
     {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset} {index : Nat}
     {validator : Validator}
     -- The sync aggregate takes `state` to `after`.

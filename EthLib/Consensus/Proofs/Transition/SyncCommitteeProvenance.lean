@@ -2237,7 +2237,7 @@ theorem Run.currentSyncCommittee_not_mem_of_exited {g x : ForkedBeaconState pres
     (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     -- The state `x` is from Altair and before PQ.
     (during : .altair ≤ x.fork ∧ x.fork < .pq)
-    -- The keys of the registry at `x` are distinct.
+    -- The keys of the registry at `x` are distinct, as every run from genesis before PQ shows.
     (distinct : PubkeysDistinct x.state)
     -- The validator `v` sits at position `i` of `x`.
     {i : Nat} {v : Validator} (found : x.state.validators.data[i]? = some v)
