@@ -123,6 +123,24 @@ theorem processExecutionPayload_ok {config : Config} {engine : ExecutionEngine p
   subst isTrue
   exact ⟨accepted, header, made, (Except.ok.inj result).symm⟩
 
+/-- The payload step leaves the block hash of the payload in the latest header. -/
+theorem processExecutionPayload_blockHash {config : Config} {engine : ExecutionEngine preset fork}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    (computed : processExecutionPayload config engine state body bellatrix = .ok after) :
+    (after.latestExecutionPayloadHeader bellatrix).blockHash =
+      (body.executionPayload bellatrix).blockHash := by
+  obtain ⟨-, header, made, rfl⟩ := processExecutionPayload_ok computed
+  unfold ExecutionPayload.header at made
+  obtain ⟨_, -, rest⟩ := bind_ok_iff.mp made
+  dsimp only at rest
+  split at rest
+  · obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+    cases rest
+    rfl
+  · cases rest
+    rfl
+
 /-- Once the merge is complete, and always from Capella, an accepted payload extends the latest. -/
 theorem processExecutionPayload_parentHash {config : Config} {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
