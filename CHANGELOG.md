@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, the opcode trace shows how state gas moves the gas between two entries ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
+  `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes two consecutive entries at one depth, the first with no error and no call or creation.
+  The gas falls by the cost of the first plus the change of the state gas taken from the gas left; that change is 0 except at SSTORE, where it follows EIP-8037.
+  `traceRun_gas`, before Glamsterdam, now follows from the same induction over the logger, for any gas meter.
 - In Lean, EthLib proves the exact EIP-8037 SSTORE spill correction between adjacent opcode trace entries from Glamsterdam ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
   `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGasSpill.lean`) proves that the signed gas residual between consecutive same-depth non-call/non-create entries equals the change in state gas spill, is bounded by `STORAGE_SET_STATE_GAS`, vanishes outside SSTORE, and matches the reservoir-first charge minus spill-capped refill on SSTORE.
 - In Lean, a change of the head changes the `txpool_content` answer exactly when a pooled nonce lies between the old and the new next nonce of its sender ([#7628](https://github.com/ethereum/EthLib/pull/7628)).
