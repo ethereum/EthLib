@@ -20,7 +20,7 @@ open Base EpochStage EpochTrace
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Altair, the most that a number of epochs take from a validator at most at a cap.
+/-- From Altair, the most that some epochs take from a validator at or below a cap.
 
 The scores start at most at a bound, and rise by at most the bias in each epoch.
 

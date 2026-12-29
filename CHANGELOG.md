@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, a quiet run of slots from Electra or Fulu that ends before the Gloas fork epoch meets the four hypotheses that a run takes ([#7590](https://github.com/ethereum/EthLib/pull/7590)).
   `runHypotheses_of_quiet_electra` (new, `Consensus/Proofs/Transition/Totality/RunFromElectra.lean`) proves `SignersEarly`, `DrawsAtCap`, `StatesSized` and `EpochLimitBeforeAltair` for such a run.
   It tracks a compounding validator at the cap (`AtCapElectra`, new, `Consensus/Proofs/Transition/Totality/AtCap.lean`) whose balance covers the cap and the leak, with empty queues of pending deposits and consolidations.
-  `processEpoch_atCapElectra` and `run_readyStages_atCapElectra` (new, same file) keep that validator through an epoch from Electra before Gloas.
+  `processEpoch_atCapElectra` (new, same file) keeps that validator through an epoch from Electra before Gloas, and `run_readyStages_atCapElectra` (new, same file) through the stages before the sync committee update.
   `Preset.capPenalty`, `Preset.capDrain`, `Preset.capDrain_le` and `Preset.capDrain_mono` take the cap as a new argument after the configuration; pass `preset.MAX_EFFECTIVE_BALANCE` for the old value.
   `Preset.capPenalty_le_of_funded` and `epoch_succ_of_last_slot` (`Consensus/Proofs/Transition/Totality/RunFromAltair.lean`) are now public.
 - In Lean, quiet-run totality hypotheses now extend from Electra through Fulu before the Gloas fork epoch ([#7590](https://github.com/ethereum/EthLib/pull/7590)).

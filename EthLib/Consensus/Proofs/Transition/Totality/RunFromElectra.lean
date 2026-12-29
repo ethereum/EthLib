@@ -6,11 +6,13 @@ import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 /-!
 # Proofs: a run from Electra before Gloas meets its hypotheses
 
-A run of slots from Electra or Fulu that ends before Gloas meets the four hypotheses that a run takes.
+A run of slots from Electra or Fulu that ends before Gloas meets the four hypotheses of a run.
 
 It needs a compounding validator at the cap whose balance stays above the cap.
 
-The queues of pending deposits and consolidations must be empty, so that no key enters the registry.
+The queue of pending deposits must be empty, so that no key enters the registry.
+
+The queue of pending consolidations must be empty, so that none moves the balance of the validator.
 -/
 
 @[expose] public section
@@ -29,7 +31,7 @@ private theorem AtCapElectra.mono {epoch later : Epoch} {validator : Validator}
     UInt64.le_iff_toNat_le.mpr (Nat.le_trans (UInt64.le_iff_toNat_le.mp atCap.active) le),
     atCap.staying, atCap.compounding, atCap.capped⟩
 
-/-- A validator at the cap from an epoch is active at any later epoch before the last one. -/
+/-- A validator at the cap from an epoch is active at any later epoch below the far future one. -/
 private theorem AtCapElectra.isActive {epoch later : Epoch} {validator : Validator}
     (atCap : AtCapElectra preset epoch validator) (le : epoch.toNat ≤ later.toNat)
     (small : later.toNat < 2 ^ 64 - 1) :
@@ -146,21 +148,31 @@ private theorem processUpgrades_beforeGloas
         nextConsolidations.trans consolidations⟩)
     ⟨electra, beforeGloas, rfl, rfl, rfl, rfl, rfl, rfl⟩ computed
 
-/-- From Electra before Gloas, the upgrades on the way draw only at a validator at the cap.
+/-- From Electra before Gloas, each draw of an upgrade on the way meets a validator at the cap.
 
 The upgrade to Fulu draws the proposers of the epochs up to the seed lookahead. -/
 private theorem UpgradesPass.beforeGloas {forked reached : ForkedBeaconState preset}
+    -- The upgrades due at the slot pass from `forked` through `reached`.
     (passes : UpgradesPass config checks forked reached)
-    (electra : .pectra ≤ forked.fork) (beforeGloas : forked.fork < .glamsterdam)
+    -- The fork of `forked` is from Electra.
+    (electra : .pectra ≤ forked.fork)
+    -- The fork of `forked` is before Gloas.
+    (beforeGloas : forked.fork < .glamsterdam)
+    -- The epoch of the slot is before the Gloas fork epoch.
     (early : forked.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
       config.GLOAS_FORK_EPOCH.toNat)
-    -- The epochs up to the seed lookahead are below the last one.
+    -- The epoch of the slot plus the seed lookahead stays below the far future epoch.
     (room : forked.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat +
       preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 - 1)
+    -- A position and its validator.
     {index : Nat} {validator : Validator}
+    -- The position holds `validator`.
     (found : forked.state.validators.data[index]? = some validator)
+    -- That validator is compounding and at the cap from the current epoch.
     (atCap : AtCapElectra preset (getCurrentEpoch forked.state) validator)
+    -- An upgrade is due from `reached`.
     (due : upgradeDue config reached = true) :
+    -- The draws of that upgrade stop at a validator at the cap.
     UpgradeDraws reached := by
   induction passes with
   | refl forked =>
@@ -502,14 +514,14 @@ theorem runHypotheses_of_quiet_electra
     ⟨electra, beforeGloas, quiet, keys, noDeposits, noConsolidations, found, atCap, Nat.le_refl _,
       ⟨balance, held, by rw [Nat.sub_self]; exact Nat.le_add_right _ _⟩,
       by rw [Nat.sub_self, Nat.mul_zero, Nat.add_zero]; exact scored⟩
-  -- A run of slots from Electra applies no block, so a quiet state stays quiet.
+  -- Every state the run reaches keeps the tracked facts, and its slot counts the steps.
   have tracked : ∀ steps < count, ∀ reached,
       advanceSlotsAcross config checks steps forked = .ok reached →
       TrackedElectra config (getCurrentEpoch forked.state).toNat index validator balance
         scoreStart reached ∧ reached.state.slot.toNat = forked.state.slot.toNat + steps :=
     fun steps short _ computed => TrackedElectra.of_advanceSlotsAcross aligned ejection quotients
       funded beforeGloasEpoch steps start (by omega) computed
-  -- The bound for runs before Altair holds, since the run starts at Electra.
+  -- The bound for runs before Altair holds, since the run starts from Electra.
   refine ⟨?_, ?_, ?_, fun early =>
     absurd (Nat.lt_of_le_of_lt (Nat.le_trans (by decide : Fork.altair ≤ .pectra) electra) early)
       (by decide)⟩
@@ -593,9 +605,10 @@ theorem runHypotheses_of_quiet_electra
             (getCurrentEpoch reached.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 := by
           rw [epoch, UInt64.toNat_add, UInt64.toNat_add, UInt64.toNat_one,
             Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
-        exact ⟨validator, Array.mem_of_getElem? (by rw [kept]; exact (atReady readyState readyOk).2),
+        exact ⟨validator,
+          Array.mem_of_getElem? (by rw [kept]; exact (atReady readyState readyOk).2),
           holds.atCap.isActive (by omega) (by omega), fun _ => holds.atCap.unslashed, capped⟩
-    · -- The upgrades on the way draw only at the validator at the cap.
+    · -- Each draw of the upgrades on the way meets the validator at the cap.
       have advancedHolds := TrackedElectra.of_advanceSlot aligned ejection quotients funded
         (by omega) holds advancedOk
       have advancedSlot := advanceSlot_slot advancedOk

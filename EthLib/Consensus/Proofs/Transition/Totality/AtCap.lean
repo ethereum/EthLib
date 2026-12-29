@@ -17,7 +17,9 @@ From Altair, a validator at the cap loses at most one base reward and its inacti
 
 If it starts at least that much above the cap, its record is the same after the epoch.
 
-From Electra the cap is that of compounding credentials, and the queues must also be empty.
+From Electra the cap is that of compounding credentials.
+
+There, the queues of pending deposits and consolidations must also be empty.
 -/
 
 @[expose] public section
@@ -29,7 +31,7 @@ open Base Uint64 EpochStage EpochTrace
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state ready after : BeaconState preset fork}
 
-/-- From Altair, a bound on what an epoch's rewards take from a validator at most at a cap.
+/-- From Altair, a bound on what an epoch's rewards take from a validator at or below a cap.
 
 The score is a bound on its inactivity score after the update. -/
 def Preset.capPenalty (preset : Preset) (config : Config) (cap : Gwei) (score : Nat) : Nat :=
@@ -296,7 +298,7 @@ private theorem flagPenalty_le
     · exact Nat.zero_le _
     · exact Nat.div_le_div_right (Nat.mul_le_mul_right _ bounded)
 
-/-- From Altair, the inactivity penalty of a validator is at most that of a cap and a score bound. -/
+/-- From Altair, the inactivity penalty of a validator is at most that of a cap and a bound. -/
 private theorem inactivityPenalty_le
     -- The fork is Altair or later, and a state.
     (altair : .altair ≤ fork) {s : BeaconState preset fork}
@@ -519,7 +521,7 @@ private theorem slashings_atCap (beforeGloas : fork < .glamsterdam)
     simp only [notDue, ↓reduceIte]
     cases s.balances.data[i]? <;> rfl
 
-/-- The effective balance updates keep a validator at its largest effective balance above it. -/
+/-- The effective balance updates keep a validator at its cap while its balance is above it. -/
 private theorem effective_atCap
     -- The effective balance updates take `s` to `t`.
     {s t : BeaconState preset fork} (computed : processEffectiveBalanceUpdates s = .ok t)
@@ -777,7 +779,7 @@ private theorem registry_atCapElectra (electra : .pectra ≤ fork)
   obtain ⟨activation, activationOk, outcomes⟩ :=
     processRegistryUpdates_cases_of_electra electra computed
   obtain ⟨updated, updatedFound, outcome⟩ := outcomes i validator found
-  -- The epoch of an activation fits, so the current epoch is below the last one.
+  -- The epoch of an activation fits, so the current epoch plus one is below `2^64`.
   have small : (getCurrentEpoch s).toNat + 1 < 2 ^ 64 := by
     unfold computeActivationExitEpoch at activationOk
     simp only [bind_ok_iff] at activationOk
@@ -804,13 +806,20 @@ private theorem registry_atCapElectra (electra : .pectra ≤ fork)
   · exact updatedFound
 
 /-- A pass of the pending deposits over an empty list keeps the state and processes nothing. -/
-private theorem passPendingDeposits_of_nil {stop : PendingDeposit → Bool} {nextEpoch : Epoch}
-    {available : Gwei} {s : BeaconState preset fork} {processed : Gwei} {count : Nat}
-    {postponed : Array PendingDeposit} {deposits : List PendingDeposit} (empty : deposits = [])
+private theorem passPendingDeposits_of_nil
+    -- The inputs of the pass: its stop test, epoch, churn, state, counts and postponed deposits.
+    {stop : PendingDeposit → Bool} {nextEpoch : Epoch} {available : Gwei}
+    {s : BeaconState preset fork} {processed : Gwei} {count : Nat}
+    {postponed : Array PendingDeposit}
+    -- The list of deposits is empty.
+    {deposits : List PendingDeposit} (empty : deposits = [])
+    -- The result of the pass.
     {pass : { pass : PendingDepositsPass preset fork //
       pass.rest.length + pass.postponed.size ≤ deposits.length + postponed.size }}
+    -- The pass over the list gives `pass`.
     (computed : passPendingDeposits config checks stop nextEpoch available s processed count
       postponed deposits = .ok pass) :
+    -- The pass keeps the state, leaves nothing and reaches no churn limit.
     pass.val = { state := s, rest := [], postponed, processed, churnReached := false } := by
   subst empty
   simp only [passPendingDeposits, pure, Except.pure, Except.ok.injEq] at computed
@@ -1081,7 +1090,7 @@ theorem processEpoch_atCapElectra
   obtain ⟨keys, deposits, consolidations, kept, left, leftHeld, lost⟩ :=
     run_readyStages_atCapElectra electra beforeGloas aligned ejection quotients
       (run_ok_iff.mpr head) noDeposits noConsolidations found atCap held scored funded
-  -- The update of the sync committees and of the proposer lookahead keep the state.
+  -- The sync committee and lookahead updates keep the registry, the balances and the queues.
   have same1 := same_action altair beforeGloas (by simp) e1
   cases tail; rename_i moved e2 tail
   have same2 := same_action altair beforeGloas (by simp) e2
