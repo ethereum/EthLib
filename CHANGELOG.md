@@ -10,8 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, EthLib accounts for per-key builder deposits and withdrawals across an accepted Gloas block ([#7607](https://github.com/ethereum/EthLib/pull/7607)).
-  `processBlock_builderKeyBalance_eq` (new, `Consensus/Proofs/Transition/BuilderKeyBalance.lean`) shows that for any builder key, closing balances plus the block's withdrawals from those builders equal opening balances plus the credited suffix of matching parent builder deposits.
-  Every matching deposit counts when one registry index holds the key before and after the block.
+  `processBlock_builderKeyBalance_eq` (new, `Consensus/Proofs/Transition/BuilderKeyBalance.lean`) shows that for any builder key, closing balances plus the block's withdrawals from those builders equal opening balances plus credited deposits.
+  The credited deposits are a suffix of the parent builder deposits that carry the builder prefix and name the key.
+  Every such deposit counts when one registry index holds the key before and after the block.
   Otherwise counting starts at the first deposit with an accepted signature.
   That choice reads the registry after the block.
   The theorem assumes the builder debt invariant, a positive builder exit delay, at least two slots in an epoch, and registries of at most `2^40` entries at the end of the block.

@@ -11,7 +11,9 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 
 [EIP-8282] tops up a known key without a signature, and registers a new key only with one.
 
-A new key may take the index of a builder that has exited and been fully withdrawn ([EIP-7732]).
+A new key may reuse an index ([EIP-7732]).
+
+It is the first with a balance of 0 whose withdrawable epoch has come: Gloas beacon chain spec.
 
 [EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-index-reuse
@@ -33,7 +35,7 @@ private def builderKeyBalance (key : BLSPubkey) (builder : Builder) : Nat :=
 private def builderKeyBalanceSum (key : BLSPubkey) (builders : Array Builder) : Nat :=
   (builders.toList.map (builderKeyBalance key)).sum
 
-/-- One deposit writes a single row, left unreusable, over the same key or a reusable row. -/
+/-- One deposit writes a single unreusable row: its own key's, or one a signed deposit may take. -/
 private def BuilderDepositWrite (epoch : Epoch) (before after : Array Builder) (key : BLSPubkey)
     (amount : Nat) (valid : Prop) : Prop :=
   ∃ (index : Nat) (builder : Builder), after[index]? = some builder ∧ builder.pubkey = key ∧
@@ -187,7 +189,7 @@ private theorem builderKeys_getElem? (state : BeaconState preset fork)
       ((state.builders gloas).data[index]?).map Builder.pubkey := by
   rw [builderKeys, List.getElem?_map, Array.getElem?_toList]
 
-/-- Unreusable builders keep their indices, and the credited suffix gives the sum. -/
+/-- Unreusable builders keep their keys at their indices, and the credited suffix gives the sum. -/
 private theorem foldlM_processBuilderDepositRequest_keyBalance {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} (key : BLSPubkey)
     {requests : List BuilderDepositRequest}
@@ -396,7 +398,7 @@ theorem processBlock_builderKeyBalance_eq {gloas : .glamsterdam ≤ fork}
     (delay : 0 < config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- Any builder key: held by one row, by none, or, in a state no run reaches, by several.
+    -- Any builder key, held by one row or by none; a run never holds it in several.
     (key : BLSPubkey) :
     -- The parent builder deposits of the block in order.
     let raw := ((block.body.parentExecutionRequests gloas).builderDeposits gloas).data.toList
