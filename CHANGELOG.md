@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an honest server accepts the final flight of an honest client in the libp2p QUIC TLS handshake, and completes ([#????](https://github.com/ethereum/EthLib/pull/????)).
+- In Lean, an honest server accepts the final flight of an honest client in the libp2p QUIC TLS handshake, and completes ([#7615](https://github.com/ethereum/EthLib/pull/7615)).
   `clientFlight_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them.
   It also assumes that each message of the client's flight fits the 64 KiB input bound, and that the server's policy authenticates the client's chain as `clientPeer`.
   The server then accepts the client's Certificate, CertificateVerify and Finished in turn, and its completion reports the peer ID of `clientPeer` and the client's chain.
