@@ -90,16 +90,18 @@ private theorem recordAccountWrite_restart {b : AccessListBuilder} {start : Bloc
     | ok found => exact congrArg Except.ok (by simp only [← setField_restart])
   · exact congrArg Except.ok (by simp only [← setField_restart])
 
-/-- Two calls with the same reads and writes give the same record, from states that read alike.
+/-- Two calls with the same reads and writes give the same record from two start states.
 
-They must also find the same code for each account that they wrote. -/
+The start states must agree on each account and word that the calls wrote.
+
+The calls must also find the same code for each account that they wrote. -/
 theorem recordCall_restart {b c : AccessListBuilder} {start : BlockState}
     {tx tx' : TransactionState}
-    -- The two start states have the same accounts.
-    (account : ∀ address,
+    -- The two start states have the same account at each address that the first call wrote.
+    (account : ∀ address ∈ tx.accountWrites,
       (TransactionState.ofBlock start).getAccount address = b.positionStartAccount address)
-    -- They have the same words.
-    (word : ∀ address key,
+    -- They have the same word at each key that it wrote.
+    (word : ∀ address keys key, tx.storageWrites[address]? = some keys → key ∈ keys →
       (TransactionState.ofBlock start).getStorage address key = b.positionStartStorage address key)
     -- The two calls recorded the same reads and writes.
     (tracker : TransactionState.SameTracker tx tx')
@@ -121,14 +123,18 @@ theorem recordCall_restart {b c : AccessListBuilder} {start : BlockState}
       Restarted (l.foldl (fun d x => d.modifyRecord (key x) (change x)) d)
         (l.foldl (fun d x => d.modifyRecord (key x) (change x)) d') := fun _ _ _ _ _ same =>
     List.foldl_rel (r := Restarted) same fun _ _ _ _ same => ⟨same.1, by rw [same.2]; rfl⟩
-  have words : ∀ (address : Address) (l : List (Bytes32 × U256)) {d d' : AccessListBuilder},
+  have words : ∀ (address : Address) (l : List (Bytes32 × U256)),
+      (∀ y ∈ l, (TransactionState.ofBlock start).getStorage address y.1 =
+        b.positionStartStorage address y.1) → ∀ {d d' : AccessListBuilder},
       Restarted d d' → Restarted (l.foldl (fun d y => d.recordStorageWrite address y.1 y.2) d)
-        (l.foldl (fun d y => d.recordStorageWrite address y.1 y.2) d') := fun address _ _ _ same =>
-    List.foldl_rel (r := Restarted) same fun y _ d d' same => by
+        (l.foldl (fun d y => d.recordStorageWrite address y.1 y.2) d') :=
+    fun address _ written _ _ same =>
+    List.foldl_rel (r := Restarted) same fun y member d d' same => by
       refine ⟨(recordStorageWrite_position _ _ _ _).2.trans same.1, ?_⟩
       have read : d'.positionStartStorage address y.1 = d.positionStartStorage address y.1 := by
         rw [same.2]
-        exact (word address y.1).trans (by rw [positionStartStorage, positionStartStorage, same.1])
+        exact (written y member).trans
+          (by rw [positionStartStorage, positionStartStorage, same.1])
       unfold recordStorageWrite
       rw [read, same.2]
       split <;> rfl
@@ -144,9 +150,15 @@ theorem recordCall_restart {b c : AccessListBuilder} {start : BlockState}
         tx.storageReads.toList
         (reads (fun x => x) (fun _ => id) tx.accountReads.toList ⟨rfl, rfl⟩)))
       fun same _ _ => (List.foldl_rel (r := Restarted) (l := tx.storageWrites.toList) same
-        fun x _ _ _ same => words x.1 x.2.toList same).2
+        fun x member _ _ same => words x.1 x.2.toList (fun y written => word x.1 x.2 y.1
+          (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
+          (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by
+            rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp written]; rfl))) same).2
     rw [same.2, recordAccountWrite_restart (b := d) (tx := tx)
-      (by rw [account, positionStartAccount, positionStartAccount, same.1])
+      (by
+        rw [account x.1 (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by
+            rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member]; rfl)),
+          positionStartAccount, positionStartAccount, same.1])
       (code _ _ (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member))]
     cases step : d.recordAccountWrite tx x.1 x.2 with
     | error _ => rfl
@@ -217,8 +229,8 @@ theorem applyTransaction_of_readsAlike {env : BlockEnvironment fork} {index : Na
   obtain ⟨builder, record, joined⟩ := BodyState.joinCall_eq_ok run.bodyOk
   have record' := AccessListBuilder.recordCall_restart
     (start := body.blockState) (tx' := state)
-    (fun address => fresh.getAccount_eq (.inr trivial))
-    (fun address key => fresh.getStorage_eq (.inr (.inr trivial))) agrees.tracker
+    (fun address _ => fresh.getAccount_eq (.inr trivial))
+    (fun address _ key _ _ => fresh.getStorage_eq (.inr (.inr trivial))) agrees.tracker
     (fun address written wrote => by
       -- The code of a written account is new, or is that of an account in the block state.
       have account : run.out.state.getAccount address = written.getD EMPTY_ACCOUNT := by

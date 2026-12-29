@@ -175,8 +175,8 @@ theorem BodyState.ReadsAlike.joinCall {body other next : BodyState}
   have fresh := TransactionState.AgreesOn.ofBlock alike.start
   have record' := AccessListBuilder.recordCall_restart (tx' := tx')
     (start := other.accessListBuilder.positionStartState)
-    (fun address => fresh.getAccount_eq (.inr trivial))
-    (fun address key => fresh.getStorage_eq (.inr (.inr trivial))) agrees.tracker
+    (fun address _ => fresh.getAccount_eq (.inr trivial))
+    (fun address _ key _ _ => fresh.getStorage_eq (.inr (.inr trivial))) agrees.tracker
     (fun address written wrote => by
       have account : tx.getAccount address = written.getD EMPTY_ACCOUNT := by
         simp [TransactionState.getAccount, TransactionState.getAccountOptional, wrote]

@@ -56,8 +56,21 @@ abbrev _root_.EthLib.Execution.State.TransactionState.AgreesOnList (bal : BlockA
     (block : BlockState) (tx other : TransactionState) : Prop :=
   TransactionState.AgreesOn bal.NamesAccount bal.NamesKey (bal.NamesCode block) tx other
 
+/-- Agreement on what a list names holds in both directions.
+
+The code hashes come from the other block state, where the named accounts are the same. -/
+theorem _root_.EthLib.Execution.State.BlockState.AgreesOnList.symm {bal : BlockAccessList}
+    {block other : BlockState} (h : BlockState.AgreesOnList bal block other) :
+    BlockState.AgreesOnList bal other block := by
+  have back := BlockState.AgreesOn.symm h
+  refine ⟨back.account, back.slot, fun hash named => back.code hash ?_⟩
+  -- A named account has the same code hash in both block states.
+  obtain ⟨address, hnamed, rfl⟩ := named
+  exact ⟨address, hnamed,
+    ((TransactionState.AgreesOn.ofBlock h).getAccount_eq (.inr hnamed) ▸ rfl)⟩
+
 /-- A list that covers a transaction state names everything that the state read. -/
-private theorem BlockAccessList.Covers.readsIn {bal : BlockAccessList} {tx : TransactionState}
+theorem BlockAccessList.Covers.readsIn {bal : BlockAccessList} {tx : TransactionState}
     (h : bal.Covers tx) : ReadsIn bal.NamesAccount bal.NamesKey tx := by
   refine ⟨h.accountRead, fun address key hkey => ?_⟩
   cases hkeys : tx.storageReads[address]? with

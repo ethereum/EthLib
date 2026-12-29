@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Paris, transactions give the same output on two states before the block when the body agrees on what their EIP-7928 block access list names ([#7621](https://github.com/ethereum/EthLib/pull/7621)).
+  `applyTransactions_iff_of_agreesOnList` (new, `Execution/Proofs/Blocks/AccessListReplay.lean`) covers ordinary and EIP-8141 frame transactions.
+  The block states of the body on the two states must agree on each named account and each named storage key.
+  They must also hold the same code under the code hash, in the first one, of each named account.
+  The two outputs differ only in their references to the state before the block.
+  `AccessListBuilder.recordCall_restart` (changed, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`) now asks the two start states to agree only at the accounts and keys that the first call wrote.
+  The two calls still have the same tracker.
+  A caller gives its account argument one more binder, and its word argument three more.
+  `BlockState.AgreesOnList.symm` (new) and `BlockAccessList.Covers.readsIn` (now public) are in `Execution/Proofs/Blocks/AccessListAgrees.lean`.
+
 - In Lean on the PQ branch, EthLib derives both fast-confirmation stake ceilings from bounded slot histories ([#7619](https://github.com/ethereum/EthLib/pull/7619)).
   `Execution.checkpointHeadWeightCeiling_of_slotHistory` and `Execution.checkpointStakeCeiling_of_slotHistory` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/SlotHistoryCeilings.lean`) hold at a consensus fork with no upgrade through the horizon.
   They take the chain bounds at the anchor, for a chain budget at most the cap over a window that covers the horizon.
