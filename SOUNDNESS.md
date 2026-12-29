@@ -2287,7 +2287,11 @@ The network serves a set of columns that is fixed before the oracle answers, and
 `prEvent_queryCustodyGroups_served_le` bounds the probability that every group returned for a node is served by `C(a, k) / C(G, k)`.
 Here `G` counts the groups, `a` the served groups and `k` the groups that the node asks for, and `G` must divide `2^64`.
 An error of the search, such as running out of fuel, counts as a rejection.
-`prEvent_queryCustodyGroups_served_le_mainnet` takes the mainnet configuration and at most 63 served columns of 128, too few to rebuild the data.
+`mul_servedGroupCount_le` counts the served groups from the served columns, for any configuration and preset.
+Each group holds `w = floor(NUMBER_OF_COLUMNS / G)` columns, distinct groups hold distinct columns, and a served group has all of them served.
+So `w a` is at most the number of served columns below `NUMBER_OF_COLUMNS`.
+`prEvent_queryCustodyGroups_served_le_of_withheld` then bounds the probability by `C(s / w, k) / C(G, k)` when at most `s` columns are served and `w` is positive.
+`prEvent_queryCustodyGroups_served_le_mainnet` is its case of the mainnet configuration, with one column per group and at most 63 served columns of 128, too few to rebuild the data.
 The bound is then `C(63, k) / C(128, k)`, and `choose_sixtyThree_div_lt` shows that it is below `2^-k` for `k ≥ 1`.
 For the 8 groups that a node samples by default, it is about 0.0027, one node in 369.
 The served columns cannot depend on the answers of the oracle.
