@@ -411,6 +411,8 @@ Both [eth/71][eth] and [snap/2][snap] check each list against its corresponding 
 
 EthLib's reading: that header is the one that hashes to the block hash requested at its position.
 
+The caller authenticates the headers: this check does not validate them.
+
 [eth]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#validation
 [snap]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#validation -/
 def accessListHeadersMatch (headers : List (Blocks.Header .glamsterdam))
