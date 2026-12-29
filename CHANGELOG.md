@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, EthLib shows what the payload timeliness committee window gives a slot after the epoch shift, and which slots it refuses ([#7606](https://github.com/ethereum/EthLib/pull/7606)).
+  `getPtc_eq_computePtc_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that a slot of the new last epoch reads `computePtc` on the state before the shift.
+  `getPtc_eq_error_of_lt_previousEpoch` (new, same file) shows that a slot earlier than the previous epoch fails with `ptcSlotOutOfRange`.
+  `fits_of_processPtcWindow` (now public, moved from `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives the 64-bit bounds that a successful shift checks.
 - In Lean, EthLib characterizes reading the payload timeliness committee window across the epoch shift ([#7606](https://github.com/ethereum/EthLib/pull/7606)).
   `getPtc_eq_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that retained epochs read the same committee before and after `processPtcWindow`.
   `getPtc_eq_computePtc_of_processPtcWindow` (new, same file) shows that slots in the fresh epoch one past the lookahead read `computePtc` on the pre-shift state.

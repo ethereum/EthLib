@@ -172,23 +172,6 @@ private theorem PtcKept.trans {gloas : .glamsterdam ≤ fork}
   kept slot committee near read := one.kept slot committee near
     (two.kept slot committee (Nat.le_trans near (Nat.add_le_add_right one.later _)) read)
 
-/-- Moving the window checks the last epoch of the next lookahead, and the length of the window. -/
-private theorem fits_of_processPtcWindow {gloas : .glamsterdam ≤ fork}
-    {state moved : BeaconState preset fork} (move : processPtcWindow state gloas = .ok moved) :
-    (getCurrentEpoch state).toNat + 1 + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 ∧
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
-  unfold processPtcWindow at move
-  obtain ⟨_, nextOk, -⟩ := bind_ok_iff.mp move
-  obtain ⟨last, lastOk, nextOk⟩ := bind_ok_iff.mp (mapError_ok_iff.mp nextOk)
-  obtain ⟨epoch, epochOk, nextOk⟩ := bind_ok_iff.mp nextOk
-  obtain ⟨_, listed, -⟩ := bind_ok_iff.mp nextOk
-  obtain ⟨-, lastNat⟩ := addChecked_ok_iff.mp lastOk
-  obtain ⟨epochFits, epochNat⟩ := addChecked_ok_iff.mp epochOk
-  rw [UInt64.toNat_one] at epochFits epochNat
-  refine ⟨by omega, Nat.lt_of_le_of_lt ?_ (epochSlots_eq_ok_iff.mp listed).1⟩
-  rw [← Nat.succ_mul]
-  exact Nat.mul_le_mul_right _ (by omega)
-
 private theorem ptcKept_advanceSlot {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} (ok : advanceSlot config checks state = .ok after) :
     PtcKept config gloas state after := by

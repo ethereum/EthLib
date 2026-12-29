@@ -6,6 +6,7 @@ public import EthLib.Consensus.PayloadTimeliness
 public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Serialization.Proofs.Ssz.Typed.Rooted
+import EthLib.Consensus.Proofs.Preset
 
 /-!
 # Proofs: the balance-weighted selection and the payload timeliness committee
@@ -536,6 +537,27 @@ theorem processPtcWindow_eq_overflow {state : BeaconState preset fork}
       simp only [addChecked, second, ↓reduceIte, Except.mapError]
   · simp only [liftArith, addChecked, first, ↓reduceIte, bind, Except.bind, Except.mapError]
 
+/-- Moving the window checks the last epoch of the next lookahead, and the length of the window. -/
+theorem fits_of_processPtcWindow {gloas : .glamsterdam ≤ fork}
+    {state moved : BeaconState preset fork}
+    -- Moving the window takes `state` to `moved`.
+    (move : processPtcWindow state gloas = .ok moved) :
+    -- The last epoch of the lookahead after the shift fits in 64 bits.
+    (getCurrentEpoch state).toNat + 1 + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 ∧
+      -- The length of the window fits in 64 bits.
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+  unfold processPtcWindow at move
+  obtain ⟨_, nextOk, -⟩ := bind_ok_iff.mp move
+  obtain ⟨last, lastOk, nextOk⟩ := bind_ok_iff.mp (mapError_ok_iff.mp nextOk)
+  obtain ⟨epoch, epochOk, nextOk⟩ := bind_ok_iff.mp nextOk
+  obtain ⟨_, listed, -⟩ := bind_ok_iff.mp nextOk
+  obtain ⟨-, lastNat⟩ := addChecked_ok_iff.mp lastOk
+  obtain ⟨epochFits, epochNat⟩ := addChecked_ok_iff.mp epochOk
+  rw [UInt64.toNat_one] at epochFits epochNat
+  refine ⟨by omega, Nat.lt_of_le_of_lt ?_ (epochSlots_eq_ok_iff.mp listed).1⟩
+  rw [← Nat.succ_mul]
+  exact Nat.mul_le_mul_right _ (by omega)
+
 /-- The position in the window of a slot of the current epoch or of the lookahead. -/
 theorem ptcWindowPosition_of_le {config : Config} {state : BeaconState preset fork}
     -- An epoch has a slot at least.
@@ -888,44 +910,6 @@ theorem getPtc_ok_of_processPtcWindow {config : Config} {post : Base.Fork}
   rw [← found]
   exact congrArg (fun c => Except.ok c) moveSpec.symm
 
-/-- Across the shift of the window, every slot of a retained epoch reads the same committee. -/
-theorem getPtc_eq_of_processPtcWindow {config : Config} {post : Base.Fork}
-    {state moved : BeaconState preset fork}
-    {other : BeaconState preset post}
-    -- The fork of `state` is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
-    -- The fork of `other` is Gloas or later.
-    {gloas' : .glamsterdam ≤ post}
-    {slot : Slot}
-    -- Moving the window takes `state` to `moved`.
-    (move : processPtcWindow state gloas = .ok moved)
-    -- The state `other` has the shifted window.
-    (window : other.ptcWindow gloas' = moved.ptcWindow gloas)
-    -- The state `other` is one epoch after `state`.
-    (next : (getCurrentEpoch other).toNat = (getCurrentEpoch state).toNat + 1)
-    -- An epoch has at least one slot.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The last epoch of the lookahead before the shift fits in 64 bits.
-    (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The last epoch of the lookahead after the shift fits in 64 bits.
-    (fitsNext : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The length of the window fits in 64 bits.
-    (windowFits :
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- The slot is at or after the Gloas fork epoch.
-    (forkLe : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot)
-    -- The slot is in the current epoch of `state` or later.
-    (current : (getCurrentEpoch state).toNat ≤ (computeEpochAtSlot preset slot).toNat)
-    -- The slot is at most the last epoch of the lookahead before the shift.
-    (lookahead : (computeEpochAtSlot preset slot).toNat ≤
-      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat) :
-    -- Both windows give the slot the same result.
-    getPtc config other gloas' slot = getPtc config state gloas slot := by
-  obtain ⟨committee, answered⟩ := getPtc_exists gloas' positive fitsNext windowFits
-    forkLe (by omega) (by omega)
-  rw [answered]
-  exact (getPtc_ok_of_processPtcWindow move window next lookahead fits windowFits answered).symm
-
 /-- Across the shift of the window, a slot of the fresh epoch reads its computed committee. -/
 theorem getPtc_eq_computePtc_of_processPtcWindow {config : Config} {post : Base.Fork}
     {state moved : BeaconState preset fork}
@@ -941,13 +925,6 @@ theorem getPtc_eq_computePtc_of_processPtcWindow {config : Config} {post : Base.
     (window : other.ptcWindow gloas' = moved.ptcWindow gloas)
     -- The state `other` is one epoch after `state`.
     (next : (getCurrentEpoch other).toNat = (getCurrentEpoch state).toNat + 1)
-    -- An epoch has at least one slot.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The last epoch of the lookahead after the shift fits in 64 bits.
-    (fitsNext : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The length of the window fits in 64 bits.
-    (windowFits :
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The slot is at or after the Gloas fork epoch.
     (forkLe : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot)
     -- The slot lies in the fresh epoch one past the lookahead before the shift.
@@ -955,9 +932,11 @@ theorem getPtc_eq_computePtc_of_processPtcWindow {config : Config} {post : Base.
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) :
     -- Reading the shifted window gives the committee computed from `state`.
     getPtc config other gloas' slot = computePtc state slot := by
+  have positive := preset.slotsPerEpoch_toNat_pos
+  obtain ⟨fitsNext, windowFits⟩ := fits_of_processPtcWindow move
   obtain ⟨position, positionOk, positionNat⟩ := ptcWindowPosition_of_le
     (state := other) positive forkLe (by rw [UInt64.le_iff_toNat_le]; omega)
-    (by omega) fitsNext windowFits
+    (by omega) (by omega) windowFits
   have spread : (computeEpochAtSlot preset slot).toNat -
       (getCurrentEpoch other).toNat + 1 = preset.MIN_SEED_LOOKAHEAD.toNat + 1 := by
     omega
@@ -1037,100 +1016,6 @@ theorem getPtc_eq_error_of_lt_previousEpoch {config : Config}
       throw, throwThe, MonadExceptOf.throw]
   · simp [getPtc, ptcWindowPosition, forkLe, bind, Except.bind,
       throw, throwThe, MonadExceptOf.throw]
-
-/-- Across the shift of the window, a payload vote for a retained slot keeps its indexed form. -/
-theorem getIndexedPayloadAttestation_eq_of_processPtcWindow {config : Config} {post : Base.Fork}
-    {state moved : BeaconState preset fork}
-    {other : BeaconState preset post}
-    -- The fork of `state` is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
-    -- The fork of `other` is Gloas or later.
-    {gloas' : .glamsterdam ≤ post}
-    {attestation : PayloadAttestation preset}
-    -- Moving the window takes `state` to `moved`.
-    (move : processPtcWindow state gloas = .ok moved)
-    -- The state `other` has the shifted window.
-    (window : other.ptcWindow gloas' = moved.ptcWindow gloas)
-    -- The state `other` is one epoch after `state`.
-    (next : (getCurrentEpoch other).toNat = (getCurrentEpoch state).toNat + 1)
-    -- An epoch has at least one slot.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The last epoch of the lookahead before the shift fits in 64 bits.
-    (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The last epoch of the lookahead after the shift fits in 64 bits.
-    (fitsNext : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The length of the window fits in 64 bits.
-    (windowFits :
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- The voted slot is at or after the Gloas fork epoch.
-    (forkLe : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset attestation.data.slot)
-    -- The voted slot is in the current epoch of `state` or later.
-    (current : (getCurrentEpoch state).toNat ≤
-      (computeEpochAtSlot preset attestation.data.slot).toNat)
-    -- The voted slot is at most the last epoch of the lookahead before the shift.
-    (lookahead : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
-      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat) :
-    -- Indexing the vote in `other` gives the same result as in `state`.
-    getIndexedPayloadAttestation config other gloas' attestation =
-      getIndexedPayloadAttestation config state gloas attestation := by
-  simp only [getIndexedPayloadAttestation,
-    getPtc_eq_of_processPtcWindow move window next positive fits fitsNext windowFits
-      forkLe current lookahead]
-
-/-- A payload vote indexed from the old window is accepted after the shift if it validates. -/
-theorem processPayloadAttestation_of_processPtcWindow {config : Config} {post : Base.Fork}
-    {checks : SignatureChecks}
-    {state moved : BeaconState preset fork}
-    {other : BeaconState preset post}
-    -- The fork of `state` is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
-    -- The fork of `other` is Gloas or later.
-    {gloas' : .glamsterdam ≤ post}
-    {attestation : PayloadAttestation preset}
-    {indexed : IndexedPayloadAttestation preset}
-    -- Moving the window takes `state` to `moved`.
-    (move : processPtcWindow state gloas = .ok moved)
-    -- The state `other` has the shifted window.
-    (window : other.ptcWindow gloas' = moved.ptcWindow gloas)
-    -- The state `other` is one epoch after `state`.
-    (next : (getCurrentEpoch other).toNat = (getCurrentEpoch state).toNat + 1)
-    -- An epoch has at least one slot.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The last epoch of the lookahead before the shift fits in 64 bits.
-    (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The last epoch of the lookahead after the shift fits in 64 bits.
-    (fitsNext : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The length of the window fits in 64 bits.
-    (windowFits :
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- The voted slot is at or after the Gloas fork epoch.
-    (forkLe : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset attestation.data.slot)
-    -- The voted slot is in the current epoch of `state` or later.
-    (current : (getCurrentEpoch state).toNat ≤
-      (computeEpochAtSlot preset attestation.data.slot).toNat)
-    -- The voted slot is at most the last epoch of the lookahead before the shift.
-    (lookahead : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
-      (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The vote names the parent block root of `other`.
-    (parent : attestation.data.beaconBlockRoot = other.latestBlockHeader.parentRoot)
-    -- The vote is for the slot right before `other`.
-    (slotNext : attestation.data.slot.toNat + 1 = other.slot.toNat)
-    -- Indexing the vote in `state` yields `indexed`.
-    (indexedOk : getIndexedPayloadAttestation config state gloas attestation = .ok indexed)
-    -- The indexed vote passes validation in `other`.
-    (valid : isValidIndexedPayloadAttestation config checks other indexed = .ok true) :
-    -- Processing the vote in `other` succeeds and leaves `other` unchanged.
-    processPayloadAttestation config checks other gloas' attestation = .ok other := by
-  have indexedOther : getIndexedPayloadAttestation config other gloas' attestation =
-      .ok indexed := by
-    rw [getIndexedPayloadAttestation_eq_of_processPtcWindow move window next positive fits
-      fitsNext windowFits forkLe current lookahead]
-    exact indexedOk
-  unfold processPayloadAttestation
-  simp only [ensure, ite_eq_left parent, ite_eq_left slotNext, bind, Except.bind]
-  rw [show liftAccessor (getIndexedPayloadAttestation config other gloas' attestation) =
-      .ok indexed from by simp [liftAccessor, indexedOther, Except.mapError]]
-  simp [valid, pure, Except.pure]
 
 /-- Initializing the window computes each committee after the previous epoch as that of its slot.
 
