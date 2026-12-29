@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, the attestation steps process a minimum list of joins from aggregates that gossip accepted at different stores, or a gossip store and the proposer's store hold different blocks at one root ([#7573](https://github.com/ethereum/EthLib/pull/7573)).
+  `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (new, `Consensus/Proofs/HonestAttestationList.lean`) starts after both sets of slashings, with a common anchor, the vote checks and room for the whole list's rewards and payments.
+  Each input voter whose target root matches the state keeps the target flag through the last entry.
+  `CoversPool.join_of_mem` (new, `Consensus/Proofs/VotePacking.lean`) shows that every entry in a minimum cover joins its whole group.
 - In Lean, from Capella through Fulu, the state checks give no error to the forkchoice update that a proposer prepares from its own store ([#7576](https://github.com/ethereum/EthLib/pull/7576)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayload` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) assumes that the safe and the finalized block are the head block or ancestors of it, other than the anchor block.
   `forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas` (new, same file) derives the ancestry of the finalized block for the head that the fork choice selects, when some leaf is viable.

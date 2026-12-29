@@ -7348,6 +7348,10 @@ The limit is 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consens
 This proves that a list exists under the stated conditions.
 It does not show that the aggregates arrive, that a proposer chooses the list or that a block containing it passes validation.
 
+`CoversPool.join_of_mem` (same file) shows why minimum size matters.
+Coverage alone permits unrelated entries.
+In a minimum cover every entry is the successful join of the whole group for its data.
+
 The latest header at the start of the run must predate the proposal slot.
 A state in the run must record that slot in its latest header.
 A block processed there must name the same proposer and have been sent in the execution.
@@ -9061,6 +9065,20 @@ The state of the vote is the one EthLib's gossip reads, the voted block's state 
 From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
 The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
 It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
+
+`Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (`Consensus/Proofs/HonestAttestationList.lean`) applies the same store result to a whole list from Electra.
+The block's attestation list must be a minimum cover of the attestations inside the signed aggregates.
+`JoinablePool.exists_coversPool` (`Consensus/Proofs/VotePacking.lean`) supplies such a list given delivery, compatible groups and enough entries.
+The result assumes the steps up to the operations and both sets of slashings succeed.
+`Store.VoteInclusionConditions` (`Consensus/Proofs/OnChainAggregateAcrossStores.lean`) collects the conditions for each vote, including the source, target, timing and mix bounds, at the state after slashings.
+The state must have a proposer in its registry, participation lists of the right size and room for the pending payments from Gloas.
+The budget must leave room for a proposer reward per entry and the reward bound for all validators.
+
+Under these conditions the attestation steps succeed in the order of the body, or a gossip store for an input and the proposer's store hold different blocks at one root.
+Each step supplies the successful prefix for the next.
+When the target root matches the state after slashings, every voter of that group has the timely target flag in the corresponding epoch's participation list after the last step.
+The theorem leaves the proposer's choice, the rest of block validation and finality open.
+
 Nothing in gossip makes aggregates share one data; the proposer, not gossip, groups the aggregates by their data.
 Their committees differ, and no validator attests in two of them.
 A proposer that joins two aggregates of one committee breaks the condition that the committees differ, and the theorem then says nothing.
