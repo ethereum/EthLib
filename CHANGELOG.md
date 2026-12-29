@@ -11,9 +11,13 @@ Not yet released.
 
 - In Lean, from Gloas, the withdrawal accounting along a branch of the fork choice store takes its signed run and verified envelopes from the handlers ([#7593](https://github.com/ethereum/EthLib/pull/7593), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `GloasHistory.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) applies `VerifiedParents.withdrawal_accounting` to the branch from a held node back to an ancestor other than the anchor.
-  `GloasHistory` (new, same file) records successful handlers without payload removals; blocks and envelopes use one setting of the signature checks, and each envelope a concrete execution engine, possibly on different chains.
+  `GloasHistory` (new, same file) records successful handlers without payload removals.
+  Blocks and envelopes use one setting of the signature checks.
+  Each envelope uses a concrete execution engine, and the chains can differ between envelopes.
   The anchor block must be no later than its state.
-  `RunOnBranch` and `FullParentsStored` (new, same file) tie each block of the run to the store and each full parent to the envelope message that the store holds at its root.
+  `RunOnBranch` (new, same file) ties each block of the run to the store.
+  `FullParentsStored` (new, same file) ties each full parent to the envelope message and state that the store holds at its root.
+  `GloasHistory.reachable` (new, same file) forgets the fixed checks and the concrete engines.
   `Step.fullParentRoots` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) gives the parent root of a block on a full parent.
   `Store.onBlock_blockStates_of_found` (new, `Consensus/Proofs/ForkChoice/Reachable.lean`) keeps the state of a known root through a block, and `Store.Reachable.getAncestor_induction` (new, `BlockRuns.lean`) carries a property along the ancestor walk.
   `Store.BlockStatesFromParents.rules` (`BlockStates.lean`) is now public.

@@ -902,7 +902,7 @@ def Step.onFullParent {x y : ForkedBeaconState preset} : Step config checks x y 
         (before.latestExecutionPayloadBid gloas).blockHash)
     else false
 
-/-- The parent root of a block that builds on the payload of its parent, from Gloas on. -/
+/-- The parent root of a block on a full parent as a one-entry list, from Gloas on; else empty. -/
 def Step.fullParentRoots {x y : ForkedBeaconState preset} : Step config checks x y → List Root
   | .slot _ => []
   | .block engine signed due ok =>

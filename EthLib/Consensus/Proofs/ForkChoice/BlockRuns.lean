@@ -34,7 +34,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 theorem Store.Reachable.getAncestor_induction {allowed : SignatureChecks → Prop}
     -- A property of the root and the state of a block.
     (P : Root → BeaconState preset fork → Prop)
-    -- It passes to the child under the allowed checks, with both blocks held in the store.
+    -- It passes to a non-anchor held child under allowed checks, from the state held at its parent.
     (step : ∀ {root : Root} {parent : BeaconBlock preset fork} {s t : BeaconState preset fork}
       {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
       {signed : SignedBeaconBlock preset fork},

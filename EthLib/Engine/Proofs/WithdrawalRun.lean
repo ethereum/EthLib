@@ -254,7 +254,7 @@ Each envelope uses a concrete execution engine, whose chain may differ between e
 inductive GloasHistory (config : Config) (checks : SignatureChecks)
     (anchorState : BeaconState preset .glamsterdam)
     (anchorBlock : BeaconBlock preset .glamsterdam) : Store preset .glamsterdam → Prop where
-  /-- The initial store has no verified payload. -/
+  /-- The store built from the anchor, with no verified payload. -/
   | anchor {store} (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
       GloasHistory config checks anchorState anchorBlock store
   /-- A tick need not move the clock forward. -/
@@ -289,7 +289,7 @@ inductive GloasHistory (config : Config) (checks : SignatureChecks)
       (ok : store.onExecutionPayloadEnvelope config checks sources (by decide) signed = .ok after) :
       GloasHistory config checks anchorState anchorBlock after
 
-/-- The blocks of a run follow held parent links from the opening root to the tip. -/
+/-- Each block of a run is held in the store and names the root before it, from the opening root. -/
 inductive RunOnBranch (store : Store preset .glamsterdam) (start : Root)
     {first : BeaconState preset .glamsterdam} :
     {last : BeaconState preset .glamsterdam} →
@@ -313,12 +313,16 @@ inductive RunOnBranch (store : Store preset .glamsterdam) (start : Root)
       store.blocks[root]? = some signed.message →
       RunOnBranch store start (.snoc pre (.block engine signed due ok)) root
 
-/-- The store holds the envelope of each full parent of the run, in the order of the run. -/
+/-- The store holds the envelope message and the post-state of each full parent of the run.
+
+The parents come in the order of the run. -/
 def FullParentsStored (store : Store preset .glamsterdam)
     (run : Run config checks { fork := .glamsterdam, state := first }
       { fork := .glamsterdam, state := last })
     (parents : List (VerifiedParent preset config checks)) : Prop :=
-  List.Forall₂ (fun parent root => (store.payloads (by decide))[root]? = some parent.signed.message)
+  List.Forall₂
+    (fun parent root => (store.payloads (by decide))[root]? = some parent.signed.message ∧
+      store.blockStates[root]? = some parent.post)
     parents (run.stepList Step.fullParentRoots)
 
 namespace GloasHistory
@@ -326,7 +330,7 @@ namespace GloasHistory
 variable {anchorState : BeaconState preset .glamsterdam}
   {anchorBlock : BeaconBlock preset .glamsterdam} {store : Store preset .glamsterdam}
 
-/-- Forgetting the engines gives an ordinary reachable store. -/
+/-- Forgetting the fixed checks and the concrete engines gives a reachable store. -/
 theorem reachable (history : GloasHistory config checks anchorState anchorBlock store) :
     Store.Reachable config anchorState anchorBlock store := by
   induction history with
@@ -407,7 +411,7 @@ private def Selected (store : Store preset .glamsterdam) (start tip : Root)
 
 variable {start tip : Root} {history : GloasHistory config checks anchorState anchorBlock store}
 
-/-- Slot processing keeps the parent at its post-state even across an epoch boundary. -/
+/-- Slot processing within Gloas extends the run and keeps the post-state of the last block. -/
 private theorem Selected.slots {after : BeaconState preset .glamsterdam} {slot : Slot}
     (selected : Selected (config := config) (checks := checks) store start tip first post last)
     (ok : processSlots config checks last slot = .ok after) :
@@ -476,11 +480,11 @@ private theorem Selected.block (history : GloasHistory config checks anchorState
       ((Std.TreeMap.contains_eq_isSome_getElem? (t := store.payloads g)).symm.trans
         (checked status))
     obtain ⟨witness, named, verifiedOn⟩ := history.verified payload
-    rw [held, Option.some.injEq] at verifiedOn
+    have post : last = witness.post := by rwa [held, Option.some.injEq] at verifiedOn
     refine ⟨run.snoc step, parents ++ [witness], path.block found,
-      .full witness (verifiedOn ▸ prior) full, ?_⟩
+      .full witness (post ▸ prior) full, ?_⟩
     rw [FullParentsStored, roots, full, ite_eq_left rfl]
-    exact List.rel_append stored (.cons (named ▸ payload) .nil)
+    exact List.rel_append stored (.cons ⟨named ▸ payload, verifiedOn⟩ .nil)
 
 /-- A walk to a non-anchor block gives the signed run, verified parents and withdrawal ledger. -/
 theorem withdrawal_accounting
@@ -502,7 +506,7 @@ theorem withdrawal_accounting
         { fork := .glamsterdam, state := last },
         -- Each signed block extends this branch, including blocks on empty parents.
         RunOnBranch store ancestor.root run node.root ∧
-        -- Full parents have verified envelopes, held in the store, in branch order.
+        -- Full parents have verified envelopes and states held in the store, in branch order.
         ∃ parents, VerifiedParents run last parents ∧ FullParentsStored store run parents ∧
           -- Each of their execution blocks credits the recipients at the withdrawal step.
           ∃ blocks, List.Forall₂ VerifiedParent.Executed parents blocks ∧
