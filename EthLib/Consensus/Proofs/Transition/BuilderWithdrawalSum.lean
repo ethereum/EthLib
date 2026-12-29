@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
 public import EthLib.Consensus.Proofs.Transition.Operations
 
 /-!
-# The total deducted for Gloas withdrawals
+# Proofs: the total deducted for Gloas withdrawals
 
 The builder flag selects which balance pays each withdrawal of [EIP-7732].
 
@@ -79,7 +79,7 @@ private theorem builderBalanceSum_foldlM_applyWithdrawal (gloas : .glamsterdam â
           omega
       exact tail
 
-/-- From Gloas, with bounded registries and covered debt, the expected withdrawals leave in full. -/
+/-- With bounded registries and builder debt settled, the expected withdrawals leave in full. -/
 public theorem BuilderDebtSettled.balanceSum_add_builderBalanceSum_applyExpectedWithdrawals
     -- The states before and after the withdrawals, from Gloas.
     {state after : BeaconState preset fork} {gloas : .glamsterdam â‰¤ fork}

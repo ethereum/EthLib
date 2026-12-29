@@ -650,7 +650,7 @@ theorem netIssuance_le_of_gloas_run {config : Config} {checks : SignatureChecks}
         window.slashedRise / Preset.mainnet.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat)
     -- The flag, proposer and sync rewards have the same per-epoch bound as in Electra and Fulu.
     --
-    -- The comments on the Electra and Fulu statement above derive each of its numbers.
+    -- The bound on Electra and Fulu runs in this file derives each of its numbers.
     4480000 * issued ≤ epochs * ((378 * percent ^ 2 + 10800 * percent + 160000) *
         Preset.mainnet.epochIssuanceBeforeAltair stakeCap) := by
   have bound := RunBound.of_gloas_run genesis before window (Nat.le_refl _) (Nat.le_refl _)
