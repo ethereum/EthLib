@@ -787,7 +787,7 @@ theorem ProposalAt.extendsPayload_of_timely_of_votes
 
 /-- The next honest proposer extends the payload when both majorities survive later votes. -/
 theorem ProposalAt.extendsPayload_of_ptcSends
-    -- The payload committee has a delivery bound after stabilization.
+    -- The network delivers within `delay` after the stabilization time `GST`.
     {GST delay k : ℕ} (delivery : e.PartiallySynchronous GST delay)
     -- Event k is no later than the proposal.
     (later : k ≤ n)
@@ -797,16 +797,16 @@ theorem ProposalAt.extendsPayload_of_ptcSends
     {voted : BeaconState preset fork}
     -- It held the state of the voted block.
     (held : ((e.world k).state v).blockStates[root]? = some voted)
-    -- The votes concern the slot immediately before the proposal.
+    -- The voted state has the slot of the block.
     (slot : voted.slot = block.slot)
     {ptc : PayloadTimelinessCommittee preset}
     -- The state gives the payload committee for that slot.
     (seats : getPtc config voted gloas block.slot = .ok ptc)
-    -- Timely positive sends cover both bits, with separate bounds on later negative votes.
+    -- Timely positive timeliness sends, with a bound on later negative votes.
     (times : PtcSupport e gloas v root voted ptc GST delay k n .timeliness)
     -- More than half the positions retain a positive timeliness vote.
     (timely : ptcThreshold preset < times.retained.card)
-    -- The availability votes can come from other positions.
+    -- Timely positive availability sends, possibly from other positions, with their own bound.
     (data : PtcSupport e gloas v root voted ptc GST delay k n .availability)
     -- More than half retain a positive availability vote.
     (available : ptcThreshold preset < data.retained.card)
@@ -820,10 +820,14 @@ theorem ProposalAt.extendsPayload_of_ptcSends
   have initial : Store.Reachable config anchorState anchorBlock (e.start v) :=
     start v honest ▸ Store.Reachable.anchor anchored
   rw [← slot] at seats
-  obtain ⟨_, _, ht, ct, ha, ca⟩ := e.ptcMajorities_of_partiallySynchronous delivery honest
-    initial ready held seats later times timely data available
+  obtain ⟨_, timelinessRead, -, timelinessCount⟩ :=
+    times.votes_of_partiallySynchronous delivery honest initial ready held seats later
+  obtain ⟨_, availabilityRead, -, availabilityCount⟩ :=
+    data.votes_of_partiallySynchronous delivery honest initial ready held seats later
   exact proposal.extendsPayload_of_timely_of_votes anchored start anchorSlot honest unknown found
-    nextOk sync fits agree deadline votes stateOk active margin tree ht ct ha ca fullIn
+    nextOk sync fits agree deadline votes stateOk active margin tree timelinessRead
+    (timely.trans_le timelinessCount) availabilityRead (available.trans_le availabilityCount)
+    fullIn
 
 omit agree in
 /-- A lasting honest stake lead keeps the child and the parent's full node on later honest heads. -/

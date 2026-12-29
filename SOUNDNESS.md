@@ -15986,6 +15986,7 @@ Assume also that the head of the store goes through the block.
 The duty puts the block of the head before the slot of the proposal, so that assumption says that the head is a node of the block, and it alone makes the block the parent of the proposal.
 The theorem derives that the head is the full node, so the bid of the proposal builds on the block hash of the bid of that block, and its parent is full.
 The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
+A later paragraph derives both counts from timely sends under partial synchrony.
 The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
 
 `ProposalAt.isAncestor_getHead_of_votes` (same file) derives the head assumption at the event where the proposer sends the block.
@@ -16011,31 +16012,32 @@ Once the walk reaches the block, the two majorities suffice to select its viable
 The majorities do not replace the stake bound: with no boost, a sibling of weight 41 ETH beats a branch of 40 ETH, so the walk never reaches the block.
 `ProposalAt.extendsPayload_of_timely_of_votes` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) combines the two steps.
 
-`Execution.ptcMajorities_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/PtcRetention.lean`) derives both counts from sends and bounds on later votes.
+`PtcSupport.votes_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/PtcRetention.lean`) derives one count from sends and a bound on later votes.
 Take an honest receiver whose store starts reachable and is up to date at event k in the voted slot.
 It holds the state of the voted block and reads the payload timeliness committee there.
-For each bit separately, select positions whose honest members sent positive votes for this root and slot.
+For one bit, select positions whose honest members sent positive votes for this root and slot.
 Each vote must pass the receiver's wire checks at k.
 Let GST be the stabilization time and D the delivery bound.
 For a vote sent at time t, the time at event k must be at least `max(t, GST) + D`.
 The vote is then in the receiver's view, and processing it must leave the store unchanged.
 So every position of the signer already records that bit.
 
-For each bit, exclude two sets of positions from the selection, counting overlaps once.
-From event k up to but excluding the event where we read the counts, the sets must cover matching negative votes on these two paths.
+Exclude from the selection a set of positions that covers matching negative votes on two paths, at each event from k until the count is read.
 
 - A wire vote must pass the handler in the voted slot.
 - A newly admitted block can carry a negative vote for its parent in the next slot.
   The state after the new block gives the signers of the aggregate.
   The handler skips the wire checks and writes every position of each signer in the voted block's committee.
 
-`PtcSupport.votes_of_partiallySynchronous` (same file) proves that each remaining position still records a positive vote and contributes to the count.
-With 512 positions, 258 positive positions can lose one and still exceed 256.
+Each remaining position still records a positive vote and contributes to the count.
+The honest moves of the network model never remove a block or its votes, so the voted state stays held; removal of blocks with an invalid payload is outside this result.
+On the mainnet preset the committee has 512 positions and the threshold is 256 (`PTC_SIZE` and `PTC_SIZE // 2`, [EIP-7732, Preset and Fork-Choice changes](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes)).
+Then 258 positive positions can lose one and still exceed 256.
 One negative vote from a signer at two of those positions can overwrite both, leaving only 256 guaranteed votes.
 The network model places no signing duty on payload committee messages and takes signature checks as a parameter.
-The loss bounds are assumptions and can exclude every position.
+So it cannot show that honest members send no later negative vote: the loss bound is an assumption and can exclude every position.
 
-`ProposalAt.extendsPayload_of_ptcSends` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies the two strict majorities to the next honest proposal.
+`ProposalAt.extendsPayload_of_ptcSends` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies the count to both bits of the next honest proposal, when more than half the positions remain for each.
 The proposer's state at the voted root must have the slot of the block.
 The proof still needs the synchrony and stake assumptions for the head and a viable full node for local verification.
 Even together, the counts alone do not establish verification or inclusion.

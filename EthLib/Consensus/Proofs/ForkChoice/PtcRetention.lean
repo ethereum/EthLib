@@ -8,11 +8,11 @@ import Mathlib.Data.Fintype.Fin
 /-!
 # Proofs: votes of the payload timeliness committee under partial synchrony
 
-A later vote on the wire or in an admitted block can replace a vote at every seat of its signer.
+A later vote on the wire or in an admitted block can replace a vote at every position of its signer.
 
-We bound the two counts of [EIP-7732, Fork choice][epbs] separately.
+We bound the two counts of [EIP-7732, Fork-Choice changes][epbs] separately.
 
-[epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
+[epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
 -/
 
 @[expose] public section
@@ -45,7 +45,7 @@ def PtcBit.votes (bit : PtcBit) (gloas : .glamsterdam ≤ fork) (s : Store prese
   | .timeliness => (s.payloadTimelinessVote gloas)[root]?
   | .availability => (s.payloadDataAvailabilityVote gloas)[root]?
 
-/-- Timely positive sends for one bit and two bounds on the positions that can lose it. -/
+/-- Timely positive sends for one bit and a bound on the positions that can lose it. -/
 structure PtcSupport
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J)
@@ -54,25 +54,27 @@ structure PtcSupport
     (GST Δ k n : ℕ) (bit : PtcBit) where
   /-- Positions with a timely positive vote from their honest member. -/
   positive : Finset (Fin preset.PTC_SIZE.toNat)
-  /-- Positions at risk from the wire. -/
-  wire : Finset (Fin preset.PTC_SIZE.toNat)
-  /-- Positions at risk from admitted blocks. -/
-  carried : Finset (Fin preset.PTC_SIZE.toNat)
-  -- Each member sent a vote that passes the slot and signature checks at the receiver.
+  /-- Positions at risk from later negative votes, on the wire or in admitted blocks. -/
+  lost : Finset (Fin preset.PTC_SIZE.toNat)
+  -- Each honest member sent a positive vote for this root and slot, delivered by event k.
+  --
+  -- The vote passes the receiver's slot and signature checks at k.
   sent : ∀ i ∈ positive, ptc[i] ∈ J ∧ ∃ j m,
     e.events j = .send ptc[i] (.payloadAttestation gloas m) ∧
     max (e.world j).time GST + Δ ≤ (e.world k).time ∧
     m.validatorIndex = ptc[i] ∧ m.data.beaconBlockRoot = root ∧ m.data.slot = state.slot ∧
     ((e.world k).state u).validatePtcMessage config checks state m i.pos = .ok () ∧
     bit.value m.data = true
-  -- The wire bound covers matching negative votes accepted between the two events.
+  -- The bound covers matching negative votes from the wire, accepted between the two events.
   wireBound : ∀ j, k ≤ j → j < n → ∀ m,
     Message.payloadAttestation gloas m ∈ (e.world j).view u →
     ((e.world j).state u).onPayloadAttestationMessage config checks gloas m false =
       .ok ((e.world (j + 1)).state u) →
     m.data.beaconBlockRoot = root → m.data.slot = state.slot → bit.value m.data = false →
-    ∀ i ∈ positive, m.validatorIndex = ptc[i] → i ∈ wire
-  -- A new block supplies the state for reading the signers of each aggregate.
+    ∀ i ∈ positive, m.validatorIndex = ptc[i] → i ∈ lost
+  -- It also covers the signers of matching negative aggregates in newly admitted blocks.
+  --
+  -- The new block supplies the state for reading those signers.
   --
   -- Each signer can overwrite every one of its positions in the voted block's committee.
   blockBound : ∀ j, k ≤ j → j < n → ∀ signed, Message.block signed ∈ (e.world j).view u →
@@ -82,16 +84,16 @@ structure PtcSupport
     ∀ a ∈ (signed.message.body.payloadAttestations gloas).data.toList,
     ∀ indexed, getIndexedPayloadAttestation config post gloas a = .ok indexed →
     a.data.beaconBlockRoot = root → a.data.slot = state.slot → bit.value a.data = false →
-    ∀ i ∈ positive, ptc[i] ∈ indexed.attestingIndices.data.toList → i ∈ carried
+    ∀ i ∈ positive, ptc[i] ∈ indexed.attestingIndices.data.toList → i ∈ lost
 
 variable {gloas : .glamsterdam ≤ fork} {u : ValidatorIndex} {root : Root}
   {state : BeaconState preset fork} {ptc : PayloadTimelinessCommittee preset}
   {GST Δ k n : ℕ} {bit : PtcBit} {i : Fin preset.PTC_SIZE.toNat}
   {s t : Store preset fork}
 
-/-- Exclude a position at most once, even if both routes can overwrite it. -/
+/-- The positive positions that no later negative vote can reach. -/
 def PtcSupport.retained (support : PtcSupport e gloas u root state ptc GST Δ k n bit) :=
-  support.positive \ (support.wire ∪ support.carried)
+  support.positive \ support.lost
 
 private def Recorded (gloas : .glamsterdam ≤ fork) (root : Root)
     (state : BeaconState preset fork) (bit : PtcBit) (i : Fin preset.PTC_SIZE.toNat)
@@ -127,32 +129,29 @@ private theorem PtcSupport.recorded_of_sent
   have seen := e.mem_view_of_send sync sent member honest due
   subst root
   have mem := mem_ptcPositions.mpr signer.symm
-  have known := contains_of_state reach held
-  -- Reachability supplies both vote maps before the handler runs.
-  obtain ⟨tv, times⟩ := Option.isSome_iff_exists.mp (reach.payloadTimelinessVote_isSome known gloas)
-  obtain ⟨av, data⟩ := Option.isSome_iff_exists.mp
-    (reach.payloadDataAvailabilityVote_isSome known gloas)
-  have ok : ∃ after, ((e.world k).state u).onPayloadAttestationMessage config checks gloas m
+  -- Reachability supplies both vote maps, so the handler records the vote.
+  obtain ⟨after, recorded⟩ :=
+    reach.recordPtcVotes_ok held gloas (ptcPositions ptc m.validatorIndex)
+  have accepted : ((e.world k).state u).onPayloadAttestationMessage config checks gloas m
       false = .ok after := by
-    cases ps : ptcPositions ptc m.validatorIndex with
-    | nil => simp [ps] at mem
+    cases positions : ptcPositions ptc m.validatorIndex with
+    | nil => simp [positions] at mem
     | cons first rest =>
+      rw [positions] at recorded
       simp [Store.onPayloadAttestationMessage, Store.blockState_ok_iff.mpr held, slot, seats,
-        ps, valid, Store.recordPtcVotes, Store.ptcVotes, times, data, bind, Except.bind,
-        Except.mapError, pure, Except.pure]
-  obtain ⟨after, accepted⟩ := ok
+        positions, valid, recorded, bind, Except.bind, Except.mapError, pure, Except.pure]
   -- The successful handler is an allowed move, so its result equals the store at k.
   have fixed := ready.2 after (.payloadAttestation seen accepted)
   subst after
-  obtain ⟨c, times, data, read, -, ht, ha, set⟩ :=
+  obtain ⟨_, timeliness, availability, read, -, timelinessRead, availabilityRead, set⟩ :=
     Store.onPayloadAttestationMessage_votes held slot accepted
   rw [slot, seats] at read
   cases read
   obtain ⟨timely, available⟩ := set i mem
   refine ⟨held, ?_⟩
   cases bit
-  · exact ⟨times, ht, timely.trans (congrArg some yes)⟩
-  · exact ⟨data, ha, available.trans (congrArg some yes)⟩
+  · exact ⟨timeliness, timelinessRead, timely.trans (congrArg some yes)⟩
+  · exact ⟨availability, availabilityRead, available.trans (congrArg some yes)⟩
 
 /-- A write at another root or another position leaves the vote in place. -/
 private theorem Recorded.recordPtcVotes
@@ -184,7 +183,7 @@ private theorem Recorded.recordPtcVotes
   · exact ⟨votes, by cases bit <;> simpa [PtcBit.votes, getElem?_insert_root, named] using read,
       yes⟩
 
-/-- Both routes use the committee of the voted block for the write. -/
+/-- A message keeps the vote unless it is a matching negative vote from this member. -/
 private theorem Recorded.message
     -- The vote and its committee before this message.
     (held : Recorded gloas root state bit i s)
@@ -199,32 +198,20 @@ private theorem Recorded.message
       bit.value m.data = false → m.validatorIndex = ptc[i] → False) :
     -- The message preserves the vote.
     Recorded gloas root state bit i t := by
-  unfold Store.onPayloadAttestationMessage at ok
-  obtain ⟨other, found, ok⟩ := bind_ok_iff.mp ok
-  split at ok
+  obtain ⟨_, found, ⟨-, rfl⟩ | ⟨slot, _, read, -, write⟩⟩ :=
+    Store.onPayloadAttestationMessage_cases ok
   · -- The handler ignores a vote for a different slot.
-    cases ok
     exact held
-  rename_i same
-  simp only [bind_ok_iff, mapError_ok_iff] at ok
-  obtain ⟨committee, read, _, -, ok⟩ := ok
-  have write : s.recordPtcVotes gloas m.data (ptcPositions committee m.validatorIndex) =
-      .ok t := by
-    cases fromBlock
-    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at ok
-      exact ok.choose_spec.2
-    · simpa using ok
   apply held.recordPtcVotes write
   intro named mem
   subst root
-  cases (Store.blockState_ok_iff.mp found).symm.trans held.1
-  have slot := Decidable.of_not_not same
-  rw [slot, seats] at read
+  cases found.symm.trans held.1
+  rw [seats] at read
   cases read
   exact Bool.eq_true_of_not_eq_false fun no =>
     safe rfl slot no (mem_ptcPositions.mp mem).symm
 
-/-- A block can replace a vote even after the wire deadline. -/
+/-- The aggregates of a block keep the vote unless one names this member with a negative vote. -/
 private theorem Recorded.notify
     -- The stored vote and the committee of the voted block.
     (held : Recorded gloas root state bit i s)
@@ -372,14 +359,12 @@ private theorem PtcSupport.recorded_of_handles
   | payloadAttestation seen ok =>
     apply held.message seats ok
     intro named slot no signer
-    exact outside (Finset.mem_union_left _
-      (support.wireBound j lo lt _ seen ok named slot no i pos signer))
+    exact outside (support.wireBound j lo lt _ seen ok named slot no i pos signer)
   | block seen ok =>
     apply held.block (contains_of_state reach held.1) seats ok
     intro r hash fresh run a member indexed read named slot no signer
-    exact outside (Finset.mem_union_right _
-      (support.blockBound j lo lt _ seen r hash fresh ok run.state run.validOk a member
-        indexed read named slot no i pos signer))
+    exact outside (support.blockBound j lo lt _ seen r hash fresh ok run.state run.validOk a member
+      indexed read named slot no i pos signer)
 
 private theorem card_le_countP {N : ℕ} {votes : Vector (Option Bool) N} {positions : Finset (Fin N)}
     (yes : ∀ i ∈ positions, votes[i] = some true) :
@@ -392,7 +377,7 @@ private theorem card_le_countP {N : ℕ} {votes : Vector (Option Bool) N} {posit
 
 /-- Under partial synchrony each retained position contributes to the count at the later event. -/
 theorem PtcSupport.votes_of_partiallySynchronous
-    -- Timely positive sends and separate bounds on negative wire and block votes.
+    -- Timely positive sends and a bound on later negative votes.
     (support : PtcSupport e gloas u root state ptc GST Δ k n bit)
     -- The network bounds delivery after stabilization.
     (sync : e.PartiallySynchronous GST Δ)
@@ -407,7 +392,7 @@ theorem PtcSupport.votes_of_partiallySynchronous
     (seats : getPtc config state gloas state.slot = .ok ptc)
     -- Read the votes at or after k.
     (later : k ≤ n) :
-    -- The actual vote vector of the receiver at n exists.
+    -- The receiver holds a vote vector at n.
     ∃ votes, bit.votes gloas ((e.world n).state u) root = some votes ∧
       -- Every selected position outside the loss bounds still votes yes.
       (∀ i ∈ support.retained, votes[i] = some true) ∧
@@ -430,7 +415,7 @@ theorem PtcSupport.votes_of_partiallySynchronous
       · rwa [same]
       exact support.recorded_of_handles hi seats lo bound (e.reachable_of_start start j) prior move
   -- Even when no positions remain, reachability supplies the vote vector.
-  obtain ⟨block, found⟩ := (e.reachable_of_start start k).known_of_blockState held
+  obtain ⟨_, found⟩ := (e.reachable_of_start start k).known_of_blockState held
   have known : ((e.world n).state u).blocks.contains root := by
     simp [Std.TreeMap.contains_eq_isSome_getElem?, e.blocks_of_le later found]
   have reach := e.reachable_of_start start n
@@ -444,42 +429,5 @@ theorem PtcSupport.votes_of_partiallySynchronous
     cases read.symm.trans eq
     exact ok
   exact ⟨votes, read, yes, card_le_countP yes⟩
-
-/-- Both counts exceed half when each bit retains a strict majority of positions. -/
-theorem Execution.ptcMajorities_of_partiallySynchronous
-    -- The network bounds delivery after stabilization.
-    (sync : e.PartiallySynchronous GST Δ)
-    -- The honest receiver starts from a reachable store.
-    (honest : u ∈ J) (start : Store.Reachable config anchorState anchorBlock (e.start u))
-    -- The receiver is up to date at k.
-    (ready : UpToDate config checks sources (e.world k).time ((e.world k).view u)
-      ((e.world k).state u))
-    -- It holds the state at the voted root.
-    (held : ((e.world k).state u).blockStates[root]? = some state)
-    -- That state gives the committee for its slot.
-    (seats : getPtc config state gloas state.slot = .ok ptc)
-    -- Read the votes at or after k.
-    (later : k ≤ n)
-    -- The timeliness votes come from these sends, with these loss bounds.
-    (times : PtcSupport e gloas u root state ptc GST Δ k n .timeliness)
-    -- More than half the positions retain a positive timeliness vote.
-    (timely : ptcThreshold preset < times.retained.card)
-    -- Availability can have different senders and losses.
-    (data : PtcSupport e gloas u root state ptc GST Δ k n .availability)
-    -- More than half retain a positive availability vote.
-    (available : ptcThreshold preset < data.retained.card) :
-    -- The receiver holds both vote vectors at n.
-    ∃ tv av, (((e.world n).state u).payloadTimelinessVote gloas)[root]? = some tv ∧
-      -- The timeliness count exceeds half.
-      ptcThreshold preset < tv.toList.countP (· == some true) ∧
-      -- The availability votes are for the same root.
-      (((e.world n).state u).payloadDataAvailabilityVote gloas)[root]? = some av ∧
-      -- The availability count also exceeds half.
-      ptcThreshold preset < av.toList.countP (· == some true) := by
-  obtain ⟨tv, ht, -, ct⟩ := times.votes_of_partiallySynchronous sync honest start ready held
-    seats later
-  obtain ⟨av, ha, -, ca⟩ := data.votes_of_partiallySynchronous sync honest start ready held
-    seats later
-  exact ⟨tv, av, ht, timely.trans_le ct, ha, available.trans_le ca⟩
 
 end EthLib.Consensus.Models.Network

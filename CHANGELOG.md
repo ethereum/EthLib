@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the next honest proposer extends a payload whose payload committee votes were sent on time, under partial synchrony ([#7577](https://github.com/ethereum/EthLib/pull/7577), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `PtcSupport.votes_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`) shows that each position with a timely honest positive vote still counts at a later event, unless a later negative vote can reach it.
+  The receiver must be up to date in the voted slot, with the voted state and valid messages.
+  The caller bounds the positions that later negative votes, on the wire or in admitted blocks, can overwrite; the model does not derive that bound.
+  `ProposalAt.extendsPayload_of_ptcSends` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies both counts to the next honest proposal when more than half the positions remain for each vote, under the existing synchrony, stake and viability conditions.
+  `Store.onPayloadAttestationMessage_cases` and `Store.Reachable.recordPtcVotes_ok` (new, `Consensus/Proofs/ForkChoice/Handlers.lean` and `StoreEntries.lean`) state how the handler of a payload committee vote succeeds.
+  No existing statement changes.
+
 - In Lean, from Electra, the attestation steps process a minimum list of joins from aggregates that gossip accepted at different stores, or a gossip store and the proposer's store hold different blocks at one root ([#7573](https://github.com/ethereum/EthLib/pull/7573)).
   `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` (new, `Consensus/Proofs/VoteInclusion.lean`) starts after both sets of slashings, with a common anchor, the vote checks of `Store.VoteInclusionConditions` (new, same file) and room for the whole list's rewards and payments.
   The inputs hold at most one aggregate per committee and data value, which the caller chooses.
@@ -27,7 +35,6 @@ Not yet released.
   `processSlots_latestExecutionPayloadHeader` (new, `Consensus/Proofs/Transition/PayloadInputs.lean`) keeps the latest payload header across missed slots.
   `Store.Reachable.blockState_payloadHashes` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) links consecutive payloads of the store.
   `headBlockHash_of_prepareExecutionPayload` (new, `Engine/Proofs/PreparePayload.lean`) gives the head hash from the state before the empty slots, once the merge is complete.
-  No existing statement changes.
 
 - In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
   `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
@@ -118,13 +125,6 @@ Not yet released.
   `refund_applyAuthorizations`, `refund_prepareFirstFrame` and `refund_processMessageCall_of_error` (new, `Execution/Proofs/Transactions/Failed.lean`) give that sum for the list, the first frame of a call and the output when the call fails.
   They assume readable code for the recovered authorities and that no tuple overwrites real code under its hash.
   `authorizationRefund_eq_of_noEmptyAccount` (new, `Execution/Proofs/Transactions/NoEmptyAccount.lean`) gives the sum in terms of nonemptiness when no such authority holds an empty account.
-
-- In Lean, from Gloas, callers can derive both payload committee majorities from timely honest sends under partial synchrony.
-  The receiver must be up to date in the voted slot, with the voted state and valid messages.
-  For each bit, exclude positions that later negative votes can overwrite on the wire or in admitted blocks.
-  More than half the committee positions must remain for each bit (`Execution.ptcMajorities_of_partiallySynchronous`, new, `Consensus/Proofs/ForkChoice/PtcRetention.lean`).
-  `ProposalAt.extendsPayload_of_ptcSends` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) applies both counts to the next honest proposal under the existing synchrony, stake and viability conditions.
-  No existing statement changes.
 
 - In Lean, after skipped slots, an honest proposer extends a timely payload even when its backers vote again in a later epoch ([#7546](https://github.com/ethereum/EthLib/pull/7546), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_skipped_slots_with_revotes` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states it.
