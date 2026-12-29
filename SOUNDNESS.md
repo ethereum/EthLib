@@ -16457,7 +16457,7 @@ Each transaction there runs on the state that the claimed list gives at its posi
 From Glamsterdam, take results whose inclusion check and run each pass on their own starting state with the full block budgets.
 They pass in order exactly when the combined summary fits (`exists_admittedInOrder_flatten_iff`, same file).
 
-Suppose also that the state before the block holds the code of each account.
+Suppose also that the state before the block holds the code of each account (`State.HasCodes`, `Execution/Proofs/Blocks/Codes.lean`), which a block keeps (`stateTransition_hasCodes`, same file).
 For transaction `i`, counting from 0, take the state before the block with the changes of the claimed list through position `i`.
 Each such state still holds every account's code, and the run preserves that property, so its writes join the builder.
 On these states, the transaction fold succeeds exactly when the combined summary fits (`exists_applyTransactionsFromAccessList_iff`, same file).

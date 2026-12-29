@@ -9,6 +9,8 @@ public import EthLib.Execution.Proofs.Transactions.StateGas
 
 From Glamsterdam, runs alone pass the gas checks in order exactly when their combined summary fits.
 
+The access-list model then succeeds, with the final gas counts and receipts in block order.
+
 Sources: [EIP-7928][bal], EIP-8037 [validation][validation] and [charges][charges].
 
 Also [EIP-7778][refunds] for refunds and [EIP-4844][blobs] for blob gas.
@@ -111,6 +113,10 @@ def Fits (s : GasSummary) (env : BlockEnvironment fork) (used : BlockGas) : Prop
   used.state + s.stateNeeded ≤ env.gasLimit ∧
   used.blob + s.spent.blob ≤ maxBlobGasPerBlock env
 
+/-- An empty group fits from no gas spent. -/
+private theorem empty_fits_zero {env : BlockEnvironment fork} : empty.Fits env .zero := by
+  simp [Fits, empty, BlockGas.zero]
+
 end GasSummary
 
 open GasSummary
@@ -197,8 +203,7 @@ theorem exists_admittedInOrder_flatten_iff
     (∃ final, AdmittedInOrder env .zero groups.flatten final) ↔
       -- Equivalently, the summary of the groups fits in the block.
       ((groups.map (ofList fork)).foldr combine empty).Fits env .zero := by
-  have start : empty.Fits env .zero := by simp [Fits, empty, BlockGas.zero]
-  simp only [admittedInOrder_iff glam start, ofList_flatten]
+  simp only [admittedInOrder_iff glam empty_fits_zero, ofList_flatten]
   exact ⟨fun ⟨_, _, fit, _⟩ => fit, fun fit => ⟨_, runs, fit, rfl⟩⟩
 
 /-- A successful fold of runs on given block states is admitted, with one result per transaction. -/
@@ -263,14 +268,18 @@ theorem admitted_of_applyTransactionsFromAccessList {env : BlockEnvironment fork
 
 [EIP-7928][index] assigns position `i + 1` to transaction `i`.
 
-Receipts use the [type][type], [status][status] and [cumulative gas paid by senders][gas].
+Receipts use the [type][type], [status][status], [cumulative gas paid by senders][gas] and logs.
+
+Section 4.4.1 of the [Yellow Paper][yp], Shanghai version, defines the logs of a receipt.
 
 [index]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment
 [type]: https://eips.ethereum.org/EIPS/eip-2718#receipts
-
-[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#receipt-semantics
 [status]: https://eips.ethereum.org/EIPS/eip-658#specification
+[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#receipt-semantics
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
+
+section AccessListModel
 
 variable {env : BlockEnvironment fork} {pre : State} {bal : BlockAccessList}
 
@@ -361,9 +370,8 @@ theorem applyTransactionsFromAccessList_of_fits
   have codes : ∀ i, HasCodes (.ofBlock (stateAt i)) := fun i =>
     (State.hasCodes_ofState_iff _).mpr fun address _ read =>
       exists_getCode_applyAccessList _ (available address) read
-  have start : empty.Fits env .zero := by simp [Fits, empty, BlockGas.zero]
   have admitted : AdmittedInOrder env .zero rs (ofList fork rs).spent :=
-    (admittedInOrder_iff glam start).mpr
+    (admittedInOrder_iff glam empty_fits_zero).mpr
       ⟨runs, fits, by simp [BlockGas.add, BlockGas.zero]⟩
   obtain ⟨output, fold, gas, paid, receipts⟩ :=
     exists_foldlM_of_admittedInOrder (Nat.le_trans (by decide) glam) codes rs 0
@@ -407,8 +415,7 @@ theorem exists_applyTransactionsFromAccessList_iff
   constructor
   · rintro ⟨output, fold⟩
     obtain ⟨rs, txs, states, admitted⟩ := admitted_of_applyTransactionsFromAccessList fold
-    have start : empty.Fits env .zero := by simp [Fits, empty, BlockGas.zero]
-    obtain ⟨alone, fit, _⟩ := (admittedInOrder_iff glam start).mp admitted
+    obtain ⟨alone, fit, _⟩ := (admittedInOrder_iff glam empty_fits_zero).mp admitted
     -- Identify the results by position, even if a transaction occurs more than once.
     have same : rs = groups.flatten := by
       apply List.ext_getElem (by simpa only [List.length_map] using congrArg List.length txs)
@@ -424,5 +431,7 @@ theorem exists_applyTransactionsFromAccessList_iff
     obtain ⟨output, fold, _⟩ :=
       applyTransactionsFromAccessList_of_fits body glam available blocks runs fit
     exact ⟨output, fold⟩
+
+end AccessListModel
 
 end EthLib.Execution.Blocks

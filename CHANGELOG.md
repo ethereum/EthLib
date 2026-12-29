@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits (`exists_applyTransactionsFromAccessList_iff`, new, `Execution/Proofs/Blocks/GasAdmission.lean`).
+- In Lean, from Glamsterdam, the transaction fold on a claimed block access list succeeds exactly when the combined gas summary of consecutive groups fits ([#7575](https://github.com/ethereum/EthLib/pull/7575)).
+  `exists_applyTransactionsFromAccessList_iff` (new, `Execution/Proofs/Blocks/GasAdmission.lean`) states it.
   The state before the block must hold each account's code, and each transaction must pass alone with the full budgets on the state that the list gives at its index.
   `applyTransactionsFromAccessList_of_fits` (new, same file) gives the execution, state and blob gas counts and the receipts in block order.
   Each receipt counts the gas paid by senders through that transaction, even when its call reverts.
