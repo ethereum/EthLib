@@ -210,137 +210,6 @@ open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
 variable {preset : Preset} {config : Config} {fork : Fork} {store after : Store preset fork}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
 
-/-- Unrealized justifications match the anchor epoch at the anchor and pulled states elsewhere. -/
-private def Entries (anchorState : BeaconState preset fork)
-    (anchorBlock : BeaconBlock preset fork) (store : Store preset fork) : Prop :=
-  ∀ (root : Root) (checkpoint : Checkpoint) (state : BeaconState preset fork),
-    store.unrealizedJustifications[root]? = some checkpoint →
-    store.blockStates[root]? = some state →
-    (SszType.hashTreeRoot anchorBlock = .ok root ∧
-      checkpoint.epoch = getCurrentEpoch anchorState) ∨
-    (SszType.hashTreeRoot anchorBlock ≠ .ok root ∧ ∃ pulled,
-      processJustificationAndFinalization state = .ok pulled ∧
-      checkpoint = pulled.currentJustifiedCheckpoint)
-
-private theorem Entries.of_eq (holds : Entries anchorState anchorBlock store)
-    (entries : after.unrealizedJustifications = store.unrealizedJustifications)
-    (states : after.blockStates = store.blockStates) :
-    Entries anchorState anchorBlock after := by
-  intro root checkpoint state found stored
-  exact holds root checkpoint state (entries ▸ found) (states ▸ stored)
-
-private theorem Entries.tick {timeMs : UInt64} (holds : Entries anchorState anchorBlock store)
-    (ticked : store.onTick config timeMs = .ok after) :
-    Entries anchorState anchorBlock after := by
-  have step : ∀ {s t : Store preset fork} {time : UInt64}, Entries anchorState anchorBlock s →
-      s.onTickPerSlot config time = .ok t → Entries anchorState anchorBlock t := by
-    intro s t time old moved
-    obtain ⟨-, -, -, -, states, kept, which, -, justifications⟩ := Store.onTickPerSlot_frame moved
-    refine old.of_eq ?_ states
-    rcases which with rfl | rfl
-    · exact justifications
-    · simpa [Store.updateCheckpoints_unrealizedJustifications] using justifications
-  obtain ⟨_, caught, -, caughtUp, last⟩ := Store.onTick_ok ticked
-  exact step (Store.tickToSlot_preserves (P := fun s => Entries anchorState anchorBlock s)
-    (fun old moved => step old moved) holds caughtUp) last
-
-private theorem Entries.pull {root : Root} (holds : Entries anchorState anchorBlock store)
-    (other : SszType.hashTreeRoot anchorBlock ≠ .ok root)
-    (pulled : store.computePulledUpTip config root = .ok after) :
-    Entries anchorState anchorBlock after := by
-  obtain ⟨-, -, states, -, state, counted, found, counting, moved, which, -, justifications⟩ :=
-    Store.computePulledUpTip_frame pulled
-  intro key checkpoint read entry stored
-  rw [justifications, getElem?_insert_root] at entry
-  rw [states] at stored
-  by_cases here : root = key
-  · subst here
-    simp only [↓reduceIte, Option.some.injEq] at entry
-    rw [found, Option.some.injEq] at stored
-    cases stored
-    exact .inr ⟨other, counted, counting, entry.symm⟩
-  · simp only [here, ↓reduceIte] at entry
-    exact holds key checkpoint read entry stored
-
-private theorem Entries.block {checks : SignatureChecks} {sources : BlockSources preset fork}
-    {signed : SignedBeaconBlock preset fork}
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    (holds : Entries anchorState anchorBlock store)
-    (added : store.onBlock config checks sources signed = .ok after) :
-    Entries anchorState anchorBlock after := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e => simp [Store.onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [Store.onBlock_known root known] at added
-      cases added
-      exact holds
-    have unknown : store.blocks[blockRoot]? = none := by
-      rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
-      simpa using known
-    have other : SszType.hashTreeRoot anchorBlock ≠ .ok blockRoot := by
-      intro hashed
-      obtain ⟨anchorRoot, anchorOk, anchorFound⟩ := reachable.anchor_known
-      rw [hashed, Except.ok.injEq] at anchorOk
-      rw [← anchorOk, unknown] at anchorFound
-      cases anchorFound
-    rcases Store.onBlock_cases added with rfl | ⟨blockRoot', hashed, -, -, ⟨run⟩⟩
-    · exact holds
-    obtain rfl : blockRoot = blockRoot' := Except.ok.inj (root.symm.trans hashed)
-    have noEntry : store.unrealizedJustifications[blockRoot]? = none := by
-      cases entry : store.unrealizedJustifications[blockRoot]? with
-      | none => rfl
-      | some checkpoint =>
-        have origin := reachable.unrealizedJustification_origin entry
-        have fresh := reachable.blockState_eq_none unknown
-        rw [fresh] at origin
-        simp at origin
-    obtain ⟨-, -, recordedStates, -, -, recordedEntries⟩ :=
-      Store.recordBlockTimeliness_frame run.recordedOk
-    obtain ⟨-, -, boostedStates, -, -, boostedEntries⟩ :=
-      Store.updateProposerBoostRoot_frame run.boostedOk
-    refine Entries.pull ?_ other run.pulledOk
-    intro key checkpoint read entry stored
-    rw [Store.updateCheckpoints_unrealizedJustifications, boostedEntries, recordedEntries,
-      run.votedEq] at entry
-    rw [Store.updateCheckpoints_blockStates, boostedStates, recordedStates, run.votedEq] at stored
-    dsimp only at entry stored
-    rw [getElem?_insert_root] at stored
-    by_cases here : blockRoot = key
-    · subst here
-      rw [noEntry] at entry
-      cases entry
-    · simp only [here, ↓reduceIte] at stored
-      exact holds key checkpoint read entry stored
-
-private theorem entries_of_reachable
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
-    Entries anchorState anchorBlock store := by
-  induction reachable with
-  | anchor made =>
-    obtain ⟨anchorRoot, hashed, justifications⟩ :=
-      getForkchoiceStore_unrealizedJustifications made
-    intro root checkpoint state entry stored
-    rw [justifications, getElem?_insert_root] at entry
-    by_cases same : anchorRoot = root
-    · simp only [same, ↓reduceIte, Option.some.injEq] at entry
-      exact .inl ⟨same ▸ hashed, by rw [← entry]⟩
-    · simp [same] at entry
-  | tick _ ticked ih => exact ih.tick ticked
-  | block previous added ih => exact ih.block previous added
-  | attestation _ attested ih =>
-    obtain ⟨-, -, states, -, justifications⟩ := Store.onAttestation_frame attested
-    exact ih.of_eq justifications states
-  | attesterSlashing _ slashed ih =>
-    obtain ⟨-, -, states, -, justifications⟩ := Store.onAttesterSlashing_frame slashed
-    exact ih.of_eq justifications states
-  | payloadAttestation _ voted ih =>
-    obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
-    exact ih.of_eq rfl rfl
-  | envelope _ accepted ih =>
-    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
-    exact ih.of_eq rfl rfl
-
 /-- Two reachable stores with one block and one state at a root read one voting source epoch. -/
 private theorem source_epoch {a b : Store preset fork} {root : Root}
     {block : BeaconBlock preset fork} {state : BeaconState preset fork}
@@ -368,14 +237,17 @@ private theorem source_epoch {a b : Store preset fork} {root : Root}
     (right.unrealizedJustification_isSome (root := root)
       (by simp [Std.TreeMap.contains_eq_isSome_getElem?, rightBlock]))
   have same : first.epoch = second.epoch := by
-    rcases entries_of_reachable left _ _ _ firstOk leftState with
-        ⟨at₁, one⟩ | ⟨off₁, p, run₁, one⟩ <;>
-      rcases entries_of_reachable right _ _ _ secondOk rightState with
-        ⟨at₂, two⟩ | ⟨off₂, q, run₂, two⟩
+    rcases left.unrealizedJustification_origin firstOk with
+        ⟨at₁, one, -⟩ | ⟨off₁, s₁, p, held₁, run₁, one⟩ <;>
+      rcases right.unrealizedJustification_origin secondOk with
+        ⟨at₂, two, -⟩ | ⟨off₂, s₂, q, held₂, run₂, two⟩
     · rw [one, two]
     · exact absurd at₁ off₂
     · exact absurd at₂ off₁
-    · rw [run₁, Except.ok.injEq] at run₂
+    · rw [leftState, Option.some.injEq] at held₁
+      rw [rightState, Option.some.injEq] at held₂
+      subst held₁ held₂
+      rw [run₁, Except.ok.injEq] at run₂
       rw [one, two, run₂]
   simp only [Store.getVotingSource, Store.block_ok_iff.mpr leftBlock,
     Store.block_ok_iff.mpr rightBlock, clock, firstOk, secondOk, leftState,
@@ -900,10 +772,10 @@ private theorem delivered {GST Δ last : ℕ}
           .ok ((e.world k).state u).finalizedCheckpoint.root := by
   have reached := e.reachable_of_start (start u hu ▸ Store.Reachable.anchor anchored) k
   have known := reached.finalized_known sound anchorSlot positive window nonzero
+  have moved := Store.getCheckpointBlock_of_blocks (fun held => quiet ▸ held) read
   have arrived := (e.blocks_of_partiallySynchronous sync admitted anchored hv hu (start v hv)
-    (start u hu) late bounded ready known (quiet ▸ found) (Store.getCheckpointBlock_of_blocks (fun held => quiet ▸ held) read)).resolve_right
-      none
-  exact ⟨arrived.1, arrived.2 _ _ (UInt64.le_refl _) (Store.getCheckpointBlock_of_blocks (fun held => quiet ▸ held) read)⟩
+    (start u hu) late bounded ready known (quiet ▸ found) moved).resolve_right none
+  exact ⟨arrived.1, arrived.2 _ _ (UInt64.le_refl _) moved⟩
 
 /-- Two quiet, up-to-date honest nodes that agree on their checkpoints choose one head. -/
 theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous

@@ -464,8 +464,8 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
   | some checkpoint =>
     simp only [entry, pure, Except.pure, Except.ok.injEq] at voting
     subst source
-    rcases reachable.unrealizedJustification_origin entry with ⟨-, held⟩ |
-      ⟨st, pulled, held, run, same⟩
+    rcases reachable.unrealizedJustification_origin entry with ⟨-, -, held⟩ |
+      ⟨-, st, pulled, held, run, same⟩
     · rw [tipStored, Option.some.injEq] at held
       rw [held] at tipEpochState
       rw [tipEpochState] at anchorBefore

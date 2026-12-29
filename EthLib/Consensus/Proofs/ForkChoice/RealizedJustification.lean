@@ -318,8 +318,8 @@ private theorem walk_realized_le_unrealized {store : Store preset fork}
     (stored : store.blockStates[root]? = some state)
     (entry : store.unrealizedJustifications[root]? = some checkpoint) :
     state.currentJustifiedCheckpoint.epoch ≤ checkpoint.epoch := by
-  rcases reachable.unrealizedJustification_origin entry with ⟨epoch, held⟩ |
-    ⟨base, pulled, held, run, same⟩
+  rcases reachable.unrealizedJustification_origin entry with ⟨-, epoch, held⟩ |
+    ⟨-, base, pulled, held, run, same⟩
   · rw [stored, Option.some.injEq] at held
     subst state
     rw [epoch]
@@ -549,7 +549,7 @@ theorem Store.ForwardReachable.votingSource_le_justified
     | some value =>
       simp only [entry, pure, Except.pure, Except.ok.injEq] at read
       subst source
-      rcases (reached.unrealizedJustification_origin entry).imp And.left id with anchorEpoch |
+      rcases (reached.unrealizedJustification_origin entry).imp (·.2.1) (·.2) with anchorEpoch |
         ⟨state, pulled, held, run, same⟩
       · rw [anchorEpoch]
         exact anchorLower
@@ -620,7 +620,7 @@ theorem Store.ForwardReachable.unrealizedJustification_epoch_le {store : Store p
     checkpoint.epoch ≤ store.unrealizedJustifiedCheckpoint.epoch := by
   have reachable := forward.reachable
   rcases reachable.unrealizedJustification_origin found with
-    ⟨epochEq, -⟩ | ⟨state, pulled, held, run, rfl⟩
+    ⟨-, epochEq, -⟩ | ⟨-, state, pulled, held, run, rfl⟩
   · rw [epochEq]
     exact UInt64.le_trans reachable.anchor_le_finalized (UInt64.le_trans
       (reachable.finalized_le_justified sound)

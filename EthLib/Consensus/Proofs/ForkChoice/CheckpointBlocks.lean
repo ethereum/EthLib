@@ -327,13 +327,14 @@ private structure Tracked (store : Store preset fork) (anchorState : BeaconState
     store.unrealizedFinalizedCheckpoint
   justifications : ∀ (root : Root) (checkpoint : Checkpoint),
     store.unrealizedJustifications[root]? = some checkpoint →
-      -- Each unrealized justification may have the anchor epoch.
+      -- The unrealized justification of the anchor block has the anchor epoch.
       --
-      -- Its block then has the anchor state as its state.
-      (checkpoint.epoch = getCurrentEpoch anchorState ∧
+      -- The anchor block then has the anchor state as its state.
+      (hashTreeRoot anchorBlock = .ok root ∧ checkpoint.epoch = getCurrentEpoch anchorState ∧
           store.blockStates[root]? = some anchorState) ∨
-        -- Otherwise it is the current justified checkpoint of its block state after justification.
-        ∃ state pulled, store.blockStates[root]? = some state ∧
+        -- Any other is the current justified checkpoint of its block state after justification.
+        hashTreeRoot anchorBlock ≠ .ok root ∧ ∃ state pulled,
+          store.blockStates[root]? = some state ∧
           processJustificationAndFinalization state = .ok pulled ∧
           checkpoint = pulled.currentJustifiedCheckpoint
 
@@ -416,9 +417,10 @@ private theorem Tracked.of_grow
     unrealizedFinalized ▸ tracked.unrealizedFinalized.mono grow, ?_⟩
   intro root checkpoint found
   rw [justifications] at found
-  rcases tracked.justifications root checkpoint found with same | ⟨state, pulled, kept, rest⟩
-  · exact .inl ⟨same.1, grow same.2⟩
-  · exact .inr ⟨state, pulled, grow kept, rest⟩
+  rcases tracked.justifications root checkpoint found with
+    ⟨anchor, epoch, kept⟩ | ⟨other, state, pulled, kept, rest⟩
+  · exact .inl ⟨anchor, epoch, grow kept⟩
+  · exact .inr ⟨other, state, pulled, grow kept, rest⟩
 
 /-- Replacing the checkpoints at later epochs keeps the store tracked. -/
 private theorem Tracked.updateCheckpoints
@@ -492,7 +494,8 @@ private theorem Tracked.of_eq
 
 It must be the current justified checkpoint of the block state after justification. -/
 private theorem Tracked.insertJustification (tracked : store.Tracked anchorState anchorBlock)
-    {root : Root} {state counted : BeaconState preset fork}
+    {root : Root} (other : hashTreeRoot anchorBlock ≠ .ok root)
+    {state counted : BeaconState preset fork}
     (found : store.blockStates[root]? = some state)
     (counting : processJustificationAndFinalization state = .ok counted) :
     ({ store with unrealizedJustifications :=
@@ -506,13 +509,13 @@ private theorem Tracked.insertJustification (tracked : store.Tracked anchorState
   by_cases same : root = key
   · simp only [same, ↓reduceIte, Option.some.injEq] at keyFound
     subst same
-    exact .inr ⟨state, counted, found, counting, keyFound.symm⟩
+    exact .inr ⟨other, state, counted, found, counting, keyFound.symm⟩
   · simp only [same, ↓reduceIte] at keyFound
     exact tracked.justifications key checkpoint keyFound
 
 /-- The tip pulled up to the end of its epoch keeps the store tracked. -/
 private theorem Tracked.computePulledUpTip {config : Config} {root : Root}
-    (tracked : store.Tracked anchorState anchorBlock)
+    (tracked : store.Tracked anchorState anchorBlock) (other : hashTreeRoot anchorBlock ≠ .ok root)
     (pulled : store.computePulledUpTip config root = .ok after) :
     after.Tracked anchorState anchorBlock := by
   obtain ⟨-, -, states, -, state, counted, found, counting, moved, which, ⟨justified, finalized,
@@ -534,7 +537,7 @@ private theorem Tracked.computePulledUpTip {config : Config} {root : Root}
       simp [updateCheckpoints_unrealizedJustifications,
         updateUnrealizedCheckpoints_unrealizedJustifications]
   -- The pull-up records the current justified checkpoint of that state for the block.
-  exact (movedTracked.insertJustification (by rw [movedStates]; exact found) counting).of_eq
+  exact (movedTracked.insertJustification other (by rw [movedStates]; exact found) counting).of_eq
     justified finalized unrealizedJustified unrealizedFinalized
     (by rw [justifications, movedJustifications]) (states.trans movedStates.symm)
 
@@ -607,6 +610,13 @@ private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
     rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
     simpa using known
   have fresh := reachable.blockState_eq_none unknown
+  -- The new block is not the anchor block, which the store holds.
+  have other : hashTreeRoot anchorBlock ≠ .ok blockRoot := by
+    intro hashed
+    obtain ⟨anchorRoot, anchorOk, anchorFound⟩ := reachable.anchor_known
+    rw [hashed, Except.ok.injEq] at anchorOk
+    rw [← anchorOk, unknown] at anchorFound
+    cases anchorFound
   -- The new block adds a state at a fresh root, so every old state stays.
   have inserted : ({ store with
       blocks := store.blocks.insert blockRoot signed.message
@@ -634,7 +644,7 @@ private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
       run.boosted.FromState field (field run.state) :=
     ⟨blockRoot, run.state, stateFound, .inl rfl⟩
   exact (boostedTracked.updateCheckpoints (.inr (source (·.currentJustifiedCheckpoint)))
-    (.inr (source (·.finalizedCheckpoint)))).computePulledUpTip run.pulledOk
+    (.inr (source (·.finalizedCheckpoint)))).computePulledUpTip other run.pulledOk
 
 end Store
 
@@ -661,7 +671,7 @@ private theorem Store.Reachable.tracked
     by_cases same : anchorRoot' = root
     · simp only [same, ↓reduceIte, Option.some.injEq] at found
       have rootEq : anchorRun.anchorRoot = root := anchorRun.anchorRoot_eq (same ▸ hashed')
-      exact .inl ⟨by rw [← found], rootEq ▸ anchorRun.blockStatesOk⟩
+      exact .inl ⟨same ▸ hashed', by rw [← found], rootEq ▸ anchorRun.blockStatesOk⟩
     · simp [same] at found
   | tick _ ticked ih => exact ih.onTick ticked
   | block previous added ih => exact ih.onBlock previous added
@@ -682,12 +692,12 @@ theorem Store.Reachable.unrealizedJustification_origin
     {root : Root} {checkpoint : Checkpoint}
     -- The store records the checkpoint as the unrealized justification of that block.
     (found : store.unrealizedJustifications[root]? = some checkpoint) :
-    -- Either the checkpoint has the epoch of the anchor state.
-    (checkpoint.epoch = getCurrentEpoch anchorState ∧
+    -- Either the root is that of the anchor block, and the checkpoint has the anchor epoch.
+    (hashTreeRoot anchorBlock = .ok root ∧ checkpoint.epoch = getCurrentEpoch anchorState ∧
         -- The store then holds the anchor state at that root.
         store.blockStates[root]? = some anchorState) ∨
-      -- Or the store holds a state for that block.
-      ∃ state pulled, store.blockStates[root]? = some state ∧
+      -- Or the root is another one, and the store holds a state for that block.
+      hashTreeRoot anchorBlock ≠ .ok root ∧ ∃ state pulled, store.blockStates[root]? = some state ∧
         -- Justification and finalization run on that state and give `pulled`.
         processJustificationAndFinalization state = .ok pulled ∧
         -- The checkpoint is the current justified checkpoint of `pulled`.
@@ -736,9 +746,9 @@ theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
         store.blocks.contains checkpoint.root) ∨
       -- The other case is an anchor state that hashes to the zero root.
       hashTreeRoot anchorState = .ok (Vector.replicate 32 0) := by
-  rcases reachable.tracked.justifications root checkpoint found with same |
-    ⟨state, pulled, stateFound, pulledOk, rfl⟩
-  · rw [same.1] at later
+  rcases reachable.tracked.justifications root checkpoint found with ⟨-, same, -⟩ |
+    ⟨-, state, pulled, stateFound, pulledOk, rfl⟩
+  · rw [same] at later
     exact absurd later (UInt64.lt_irrefl _)
   · exact reachable.getCheckpointBlock_of_blockState anchor anchorSlot positive window stateFound
       (.inr ⟨pulled, pulledOk, by simp⟩) later
