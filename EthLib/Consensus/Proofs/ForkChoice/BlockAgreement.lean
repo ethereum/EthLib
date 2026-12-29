@@ -155,6 +155,30 @@ theorem Execution.exists_signed_of_blocks
   · exact .inl old
   · exact .inr ⟨sb, pre, post, mem, msg, hash, rest⟩
 
+/-- Two signed forms of one block give one state after it. -/
+theorem _root_.EthLib.Consensus.stateTransition_eq_of_message_eq {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {pre left right : BeaconState preset fork}
+    {a b : SignedBeaconBlock preset fork} {validateResult : Bool}
+    -- The two signed forms carry the same block.
+    (same : a.message = b.message)
+    -- The transition of the first form gives `left`.
+    (leftOk : stateTransition config checks engine pre a validateResult = .ok left)
+    -- The transition of the second form gives `right`.
+    (rightOk : stateTransition config checks engine pre b validateResult = .ok right) :
+    -- The two states are equal.
+    left = right := by
+  obtain ⟨leftRun, rfl⟩ := stateTransition_steps leftOk
+  obtain ⟨rightRun, rfl⟩ := stateTransition_steps rightOk
+  have lslots := leftRun.advancedOk
+  have rslots := rightRun.advancedOk
+  have lprocess := leftRun.block.processedOk
+  have rprocess := rightRun.block.processedOk
+  rw [same] at lslots
+  have advanced := Except.ok.inj (lslots.symm.trans rslots)
+  -- Rewrite the left side only: the run's type names the state at the slot.
+  conv at lprocess => lhs; rw [advanced, same]
+  exact Except.ok.inj (lprocess.symm.trans rprocess)
+
 /-- Stores from one anchor agree on states wherever their blocks agree. -/
 theorem Execution.blockStates_eq (e : Execution (forkChoice config checks sources signed sends) J)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -253,19 +277,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
         exact UInt64.lt_iff_toNat_lt.mp earlier
       have parents := ih lp.slot.toNat lower lpFound rpFound rfl
       rw [parents] at lt
-      obtain ⟨leftRun, rfl⟩ := stateTransition_steps lt
-      obtain ⟨rightRun, rfl⟩ := stateTransition_steps rt
-      have lslots := leftRun.advancedOk
-      have rslots := rightRun.advancedOk
-      have lprocess := leftRun.block.processedOk
-      have rprocess := rightRun.block.processedOk
-      rw [lmsg] at lslots
-      rw [rmsg] at rslots
-      have advanced := Except.ok.inj (lslots.symm.trans rslots)
-      -- Rewrite the left side only: the run's type names the state at the slot.
-      conv at lprocess => lhs; rw [advanced, lmsg]
-      rw [rmsg] at rprocess
-      exact Except.ok.inj (lprocess.symm.trans rprocess)
+      exact stateTransition_eq_of_message_eq (lmsg.trans rmsg.symm) lt rt
 
 /-- From Gloas, a verified payload was verified at the start, or came from an accepted envelope. -/
 theorem Execution.exists_envelope_of_verified
@@ -446,6 +458,12 @@ def HonestCollision (time : ℕ) : Prop :=
   ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
     ∃ r evidence, Store.findBlockCollision ((e.world i).state a) ((e.world j).state b) [r] =
       some evidence
+
+/-- A collision by a time is a collision by any later time. -/
+theorem HonestCollision.mono {earlier later : ℕ} (le : earlier ≤ later)
+    (collision : HonestCollision (e := e) earlier) : HonestCollision (e := e) later := by
+  obtain ⟨a, ha, b, hb, i, j, first, second, found⟩ := collision
+  exact ⟨a, ha, b, hb, i, j, first.trans le, second.trans le, found⟩
 
 /-- Honest stores up to a time agree on every block they both hold, or two of them collide. -/
 theorem Execution.blocksAgree_or_collision (time : ℕ) :

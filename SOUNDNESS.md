@@ -7939,11 +7939,13 @@ The theorem keeps these hypotheses:
 - the store holds the state of the justified checkpoint, the block is viable, and the votes against it weigh less than the proposer score;
 - the receiver holds no block at the parent root of the anchor.
 
-`Execution.honestHeads_and_blocksAdmitted_or_evidence` (`Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) derives `BlocksAdmitted` with `GST` zero, before Gloas and under synchrony.
+`Execution.honestHeadsExist_and_blocksAdmitted_or_evidence` (`Consensus/Proofs/ForkChoice/ProposalDelivery.lean`) derives `BlocksAdmitted` with `GST` zero, before Gloas and under synchrony.
 It proves `HonestHeadsExist` and `BlocksAdmitted` together by strong induction on time, or a collision or direct-safety evidence holds.
 The justified state at a time needs admission only strictly before it (`Execution.justifiedState_or_evidence_of_prior`), and a head gives admission at that time.
-It keeps the other premises of `Execution.honestHeadsExist_or_evidence`: prompt stores, validated votes, honest signers, the stake floors and ceiling, and the anchor facts.
-The proof covers forks before Gloas only: from Gloas the handler also records payload timeliness and processes the payload committee votes of the block, and the head computation is proved total by another theorem with other premises.
+It keeps all the other premises of `Execution.honestHeadsExist_or_evidence`, so it implies that theorem from `first` zero.
+The proof covers forks before Gloas only.
+From Gloas the handler also records payload timeliness and processes the payload committee votes of the block.
+There the head computation is proved total by another theorem, with other premises.
 Synchrony is assumed from the start, not only after `GST`, because the justified-state step reads an honest vote for the justified target that may have been sent at any earlier time.
 The step from heads to admission needs no synchrony.
 `Execution.proposal_held_of_synchronous` (same file) derives the admission of the proposal itself, from the receiver's head, under the same premises.

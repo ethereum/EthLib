@@ -341,7 +341,7 @@ theorem Execution.justifiedState_or_evidence_of_prior {Δ : ℕ}
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
     -- Eligible held terminal states have more than three halves of an increment in stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
-    -- Up to `last`, each up-to-date honest store holds its justified state given earlier blocks.
+    -- Up to `last`, an up-to-date honest store with blocks admitted before its time has that state.
     (∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
       (∀ t < (e.world k).time, BlocksAdmitted e 0 Δ t) →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
@@ -480,14 +480,13 @@ theorem Execution.justifiedState_or_evidence_of_prior {Δ : ℕ}
     (chain w hw early early (le_refl _) earlyBound)
   obtain ⟨earlyLeTarget, earlyRead⟩ := reads early (earlyLe.trans arrivalLe)
   have admittedEarly : BlocksAdmitted e 0 Δ (e.world early).time := admitted _ (by omega)
+  -- The head block reaches the receiver by the event one millisecond before that start.
   rcases e.blocks_of_partiallySynchronous sync admittedEarly anchored hv hw (start v hv)
       (start w hw) (by simp only [Nat.max_zero]; omega) (Nat.le_refl _) earlyCurrent
       ⟨finalized, finalizedKnown⟩ (dataRoot ▸ headKnown) earlyRead with
     ⟨votedEarly, transport⟩ | collision
   swap
-  · exact absurd (by
-      obtain ⟨x, hx, y, hy, i, j, f1, f2, eq⟩ := collision
-      exact ⟨x, hx, y, hy, i, j, f1.trans earlyBound, f2.trans earlyBound, eq⟩) noCollision
+  · exact absurd (collision.mono earlyBound) noCollision
   have votedKnown := e.blocks_of_le earlyLe votedEarly
   have receiverRead := Store.getCheckpointBlock_of_blocks (fun f => e.blocks_of_le earlyLe f)
     (transport _ _ earlyLeTarget targetRead)
