@@ -145,6 +145,12 @@ def ofAnchor (config : ChainConfig) (transition : TransitionConfiguration) (anch
     else some none
   -- The safe and finalized hashes are zero, and the node knows no finalized block.
   --
+  -- It holds no block below the anchor.
+  --
+  -- So an update on a valid head that names one as safe or finalized gives `-38002`.
+  --
+  -- That answer is EthLib's choice in step 5 of `engine_forkchoiceUpdatedV1`.
+  --
   -- It has adopted no custody columns yet.
   return { config, transition,
            blocks := (∅ : ByHash KnownBlock).insert hash ⟨⟨_, block⟩, pow, .valid post⟩,
