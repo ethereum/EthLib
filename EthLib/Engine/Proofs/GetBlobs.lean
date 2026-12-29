@@ -38,7 +38,12 @@ open EthLib.Serialization.JsonRpc (CaseFoldsTo)
 @[simp] theorem mem_selectedCells (bits : CellBitarray) (i : Fin CELLS_PER_EXT_BLOB) :
     i ∈ selectedCells bits ↔
       (bits.toArray[i.val / 8]?.getD 0 >>> UInt8.ofNat (i.val % 8)) &&& 1 = 1 := by
-  simp [selectedCells, Serialization.Ssz.unpackBits]
+  have byteInBounds : i.val / 8 < CELL_BITARRAY_BYTES := by
+    have : i.val < 128 := i.isLt
+    change i.val / 8 < 16
+    omega
+  have arrayByteInBounds : i.val / 8 < bits.toArray.size := by simpa using byteInBounds
+  simp [selectedCells, Array.getElem?_eq_getElem arrayByteInBounds]
 
 /-- The selected cell indices strictly increase. -/
 theorem selectedCells_sorted (bits : CellBitarray) :
@@ -54,13 +59,11 @@ theorem map_val_selectedCells (bits : CellBitarray) :
   unfold selectedCells Execution.Network.CellMask.indices
   rw [show Execution.Network.CELL_INDICES = CELLS_PER_EXT_BLOB from rfl, ← hr, List.filter_map,
     List.map_inj_left.mpr (fun _ _ => rfl)]
-  congr 1
+  apply congrArg (List.map Fin.val)
   apply List.filter_congr
   intro i _
   have hi : i.val / 8 < 16 := by have := i.isLt; change i.val < 128 at this; omega
-  have hb : i.val / 8 < CELL_BITARRAY_BYTES := hi
-  simp [Serialization.Ssz.unpackBits, Execution.Network.CellMask.has, hi, Nat.toUInt8,
-    Vector.getElem?_eq_getElem hb]
+  simp [Execution.Network.CellMask.has, hi, Nat.toUInt8]
   rfl
 
 /-! ## The request limit -/
