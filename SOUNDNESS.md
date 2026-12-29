@@ -3394,6 +3394,28 @@ So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-count
 From Cancun onward, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 `BeaconRoots.framesKeepCode` covers every lawful gas meter.
 
+### Beacon root reads
+
+From Dencun until Glamsterdam, `BeaconRoots.opening_of_chainRunTo` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the EIP-4788 writes from a run of accepted blocks and the current accepted block.
+The initial storage is arbitrary and the account must hold the deployed code under its hash.
+Each block must meet `BlockApart` for that code.
+The storage bound alone permits another write inside the rings.
+So `BeaconRoots.NoOtherSystemWrite` excludes nonstatic calls by the system address at the beacon roots address in the history call, transactions and request calls, including nested frames.
+Ordinary reads are allowed.
+
+Each header supplies its timestamp and parent beacon root.
+The header checks make the timestamps positive and strictly increasing.
+`BeaconRoots.Opening.response_of_written` returns the 32 bytes of the root unless a later header through this opening uses the same timestamp modulo 8191.
+In that case the old query reverts with no output, even if the roots are equal.
+`BeaconRoots.Opening.response_of_overwrite` proves both answers when a block writes at `t + 12 * 8191` after a write at `t`.
+The old query reverts and the new query returns the replacement.
+A missed slot makes no write, however long the gap.
+
+These direct calls use the block environment and the block state after the opening calls or before any transaction.
+A caller other than the system address sends a 32-byte big-endian timestamp, no value and no authorizations, with at least 5,100 gas.
+The call targets the beacon roots address for code and storage, and its precompile table maps that address to itself.
+The result does not cover the state after gas purchase, nested queries, genesis writes or the consensus validity of the header's root.
+
 ### History reads and BLOCKHASH
 
 From Pectra and before Glamsterdam, `HistoryStorage.opening_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the contents of the history slots after the opening calls of an accepted block.

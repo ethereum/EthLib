@@ -515,7 +515,7 @@ open EthLib.Execution.State (BlockState)
 
 Each event is a timestamp and an input, which the system call writes.
 
-No theorem here shows that the rest of a block keeps the storage. -/
+The block transition proofs derive these writes from accepted headers. -/
 def writeTrace (initial : U256 → U256) (events : List (U256 × ByteArray)) : U256 → U256 :=
   events.foldl (fun read event => setRoot event.1 event.2 read) initial
 
@@ -692,6 +692,29 @@ theorem getRoot_writeTrace_cons
     unfold getRoot
     rw [hquery]
     exact ite_eq_right (fun h => hne (htag.symm.trans h.2.2))
+
+/-- A read for a written timestamp returns the exact root bytes or reverts after a collision. -/
+theorem readResult_writeTrace
+    -- The initial words and the writes before and after this header.
+    (initial : U256 → U256) (earlier later : List (U256 × ByteArray))
+    -- This header supplies a positive timestamp and a 32-byte root.
+    (t : U256) (root : EthLib.Base.Hash32) (pos : t ≠ 0)
+    -- No later write repeats the timestamp.
+    (unique : ∀ event ∈ later, event.1 ≠ t) :
+    -- The query encodes the timestamp in 32 big-endian bytes.
+    readResult (getRoot (writeTrace initial (earlier ++ (t, ⟨root.toArray⟩) :: later))
+      (wordBytes t)) =
+      -- A later write to the same slots makes the old timestamp fail the comparison.
+      if ∀ event ∈ later, timestampSlot event.1 ≠ timestampSlot t then
+        (none, ⟨root.toArray⟩) else (some .revert, .empty) := by
+  rw [writeTrace, List.foldl_append, ← writeTrace,
+    getRoot_writeTrace_cons _ _ _ _ (size_wordBytes t) (loadWord_wordBytes t) pos _ unique]
+  split
+  · -- Reading the header root as a word and writing it back preserves all 32 bytes.
+    have word := loadWord_wordBytes (U256.fromBeBytes root)
+    rw [wordBytes, U256.toBeBytes_fromBeBytes] at word
+    simp only [readResult, inputWord, word, wordBytes, U256.toBeBytes_fromBeBytes]
+  · rfl
 
 /-- A query for a timestamp that no event writes gets no root.
 

@@ -91,6 +91,12 @@ Not yet released.
   `excessBlobGas_lt_of_supply_budget` (new, same file) keeps the excess below `46 * F` under a budget of `98 * F` ETH on the supply.
   `checkHeaderWithoutSeal_of_addBlock` and `config_eq_of_next` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) are now public.
 
+- In Lean, a direct EIP-4788 query after the opening calls or before any transaction returns the parent beacon root from an accepted header or reverts after an overwrite.
+  `BeaconRoots.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the writes from the headers from Dencun until Glamsterdam.
+  It assumes installed code, `BlockApart` and no other nonstatic call from the system address at the contract, including in nested frames.
+  `BeaconRoots.Opening.response_of_written` and `BeaconRoots.Opening.response_of_overwrite` (new, same file) cover direct reads with at least 5,100 gas, zero value and no authorizations.
+  A later write to the same slots invalidates the old timestamp even if both roots are equal.
+
 - In Lean, a replay of the trace of a call or a creation rebuilds each transient slot, so each TLOAD reads the replayed word across nested messages and rollbacks ([#7516](https://github.com/ethereum/EthLib/pull/7516)).
   `transientReplay` (new, `Execution/Proofs/Evm/Call/TransientReplay.lean`) rebuilds the word of one slot from the trace: TSTORE writes it, and a message that fails puts back the word it started from (EIP-1153).
   `ReplaysTransientStorage` (new, same file) states this for a trace, and `processMessage_transientStorage_replay` and `processCreateMessage_transientStorage_replay` (new, same file) prove it: each step starts from that word, each TLOAD of the slot pushes it, and the run ends with it, or with the starting word if it fails.
