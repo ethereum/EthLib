@@ -72,13 +72,13 @@ private theorem lookup_partialColumnEntries_isSome_iff
       ⟨message, member, same, k, pos, Array.getElem?_eq_getElem hc,
         Array.getElem?_eq_getElem hp⟩, by simp⟩
 
-/-- For a known block and passing counts, a column exists exactly when the bid is nonempty and
-matching messages cover every position. -/
+/-- For a known block, a column exists exactly when the bid is nonempty and messages cover it. -/
 theorem assembleGloasDataColumnSidecar_isSome_iff
     -- The store holds the block of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     -- Every message passes the count checks of partial gossip.
     (counts : ∀ message ∈ messages, partialCountsOutcome message.sidecar = .accept) :
+    -- The messages give a full sidecar.
     (assembleGloasDataColumnSidecar store gloas group index messages).isSome ↔
       -- The bid is nonempty.
       (block.bidCommitments gloas).data.size ≠ 0 ∧

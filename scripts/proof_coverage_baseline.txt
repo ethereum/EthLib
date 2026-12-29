@@ -5309,6 +5309,7 @@ touched dencun EthLib.Consensus.PROPOSER_WEIGHT
 touched pectra EthLib.Consensus.PROPOSER_WEIGHT
 touched fusaka EthLib.Consensus.PROPOSER_WEIGHT
 touched glamsterdam EthLib.Consensus.PROPOSER_WEIGHT
+touched glamsterdam EthLib.Consensus.PartialColumnMessage.Matches
 touched phase0 EthLib.Consensus.PartialDataColumnGroupID.names
 touched altair EthLib.Consensus.PartialDataColumnGroupID.names
 touched bellatrix EthLib.Consensus.PartialDataColumnGroupID.names
@@ -8390,7 +8391,6 @@ touched dencun EthLib.Consensus.chooseHeaviest
 touched pectra EthLib.Consensus.chooseHeaviest
 touched fusaka EthLib.Consensus.chooseHeaviest
 touched glamsterdam EthLib.Consensus.chooseHeaviest
-touched glamsterdam EthLib.Consensus.columnEntries
 touched phase0 EthLib.Consensus.columnsValid
 touched altair EthLib.Consensus.columnsValid
 touched bellatrix EthLib.Consensus.columnsValid
@@ -10964,6 +10964,7 @@ touched dencun EthLib.Consensus.partialCellsOutcome
 touched pectra EthLib.Consensus.partialCellsOutcome
 touched fusaka EthLib.Consensus.partialCellsOutcome
 touched glamsterdam EthLib.Consensus.partialCellsOutcome
+touched glamsterdam EthLib.Consensus.partialColumnEntries
 touched phase0 EthLib.Consensus.partialCountsOutcome
 touched altair EthLib.Consensus.partialCountsOutcome
 touched bellatrix EthLib.Consensus.partialCountsOutcome

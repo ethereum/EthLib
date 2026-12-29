@@ -93,7 +93,7 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1563 | 103 |
 | pectra | 1589 | 103 |
 | fusaka | 1598 | 103 |
-| glamsterdam | 1713 | 113 |
+| glamsterdam | 1714 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -2395,7 +2395,8 @@ There the limit is at the epoch of the block, and the commitments are those of i
 
 From Gloas, a node that supports [partial messages](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8136.md#backwards-compatibility) can assemble one column from several messages.
 `assembleGloasDataColumnSidecar` (`Consensus/Gossip/ColumnAssembly.lean`) uses only messages for the requested root, slot and column.
-For a known block whose messages pass the count checks of partial gossip, `assembleGloasDataColumnSidecar_isSome_iff` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) shows that a column assembles exactly when the bid is nonempty and the matching messages set a bit at every bid position.
+Take a known block, and messages that pass the count checks of partial gossip.
+`assembleGloasDataColumnSidecar_isSome_iff` (`Consensus/Proofs/Gossip/ColumnAssembly.lean`) shows that a column then assembles exactly when the bid is nonempty and the matching messages set a bit at every bid position.
 `partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar` (`Consensus/Proofs/Gossip/Sidecar.lean`) gives those counts for every accepted message.
 `assembleGloasDataColumnSidecar_provenance` gives one cell and one proof per bid commitment, both from the same offset of one matching message.
 The node takes the first pair at each position, in input order.
