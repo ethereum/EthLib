@@ -15210,9 +15210,10 @@ The hypothesis reads the earliest consolidation epoch of that one state, so it d
 With the mainnet delays of 256 and `2^14` epochs, the backlog then fits unless the consolidations queued at the crossing reach more than 16,124 epochs past the activation exit epoch of the state before it, about 72 days.
 `SlotBacklogsBounded.of_lt_pq` gives it for a run whose last slot is before PQ, `SlotBacklogsBounded.of_fork_lt_pq` for a run that ends before PQ, and `SlotBacklogsBounded.mainnet` for the mainnet configuration, which sets no PQ fork epoch.
 No theorem derives it for a run that crosses PQ; it stays a hypothesis.
-`consolidationBacklogBounded_of_churnDemandFits` (`Proofs/Transition/ConsolidationDeadlines.lean`) gives it at the state after accepted consolidation requests at one fork, when their balances fit by the deadline at a lower bound on their churn.
+`consolidationBacklogBounded_of_churnDemandFits` (`Proofs/Transition/ConsolidationDeadlines.lean`) gives it at a state after accepted consolidation requests, at any forks from Electra, when their balances fit by the deadline at a lower bound on their churn.
 `churnDemandFits_of_consolidationBacklogBounded` (same file) shows that before PQ they must fit at an upper bound on their churn, so the condition is exact when the churn stays fixed and the queue starts with at most one churn left.
-Both take the states between the requests as a hypothesis: each request moves the consolidation queue from one state to the next, and nothing else moves it.
+Both take as a hypothesis that the requests are the only steps that move the consolidation queue between the first state and that state.
+A slot step keeps the queue across its upgrades (`advanceSlotAcross_consolidationQueue`); to apply them to a run, the other steps of each block must keep it too.
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
 With one slot an epoch the specification itself can fail there.
 Before Altair they also assume that the committees of the pending attestations can be computed (`PendingResolved`), which a block checked when it included them.

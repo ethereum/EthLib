@@ -10,11 +10,9 @@ Before PQ, the earliest consolidation epoch must stay by a deadline for the back
 
 Each accepted consolidation request moves that epoch by its balance over the churn of its state.
 
-The churn can change from one request to the next.
-
 The requests keep the epoch by the deadline if their balances fit a lower churn per epoch.
 
-They must fit an upper churn per epoch, so the two bounds meet when the churn stays fixed.
+From a queue with at most one churn left, they must fit an upper churn per epoch.
 
 The requests are linked to the states only through the consolidation queue.
 -/
@@ -25,7 +23,7 @@ namespace EthLib.Consensus
 
 open Base Uint64
 
-/-- Remaining churn capacity from `epoch` to `deadline` at per-epoch rate `rate`. -/
+/-- The churn `left` plus `rate` per epoch from `epoch` to `deadline`. -/
 private def capacity (deadline rate epoch left : Nat) : Nat :=
   left + (deadline - epoch) * rate
 
@@ -40,7 +38,7 @@ private theorem capacity_split {deadline start finish left rate : Nat}
 
 /-- One placement that starts by the deadline, at a churn of at least `lower`, ends by it.
 
-It spends at most the capacity at `lower` between its first and last epochs. -/
+The capacity at `lower` drops by at most its amount. -/
 private theorem lowerStep {deadline lower begin available amount finish left churn : Nat}
     (ordered : begin ≤ finish) (faster : lower ≤ churn)
     (spend : left + amount = available + (finish - begin) * churn)
@@ -189,7 +187,9 @@ private theorem foldUpper {k : Nat} {calls : List ChurnCall} {q out : ChurnQueue
           split at spent <;> omega
         · omega
       obtain ⟨firsts, suffix⟩ := ih tailFold nextLeft (fun a ha => rates a (by simp [ha]))
-      -- The queue as the call opens it places the call alike, so the window bound covers the list.
+      -- The queue moved to the first epoch of the call places it alike.
+      --
+      -- So the window bound covers the list from that queue.
       have opened : placeInChurnQueue
           { epoch := max q.epoch call.firstEpoch
             churnLeft := if q.epoch < max q.epoch call.firstEpoch then call.perEpochChurn
@@ -219,8 +219,8 @@ private theorem foldUpper {k : Nat} {calls : List ChurnCall} {q out : ChurnQueue
         unfold demand
         omega
 
-/-- Read the consolidation churn queue of a state from Electra onward. -/
-private def consolidationQueue {preset : Preset} {fork : Fork} (electra : .pectra ≤ fork)
+/-- From Electra, the consolidation churn queue of a state. -/
+def consolidationQueue {preset : Preset} {fork : Fork} (electra : .pectra ≤ fork)
     (state : BeaconState preset fork) : ChurnQueue :=
   { epoch := state.earliestConsolidationEpoch electra
     churnLeft := state.consolidationBalanceToConsume electra }
@@ -268,9 +268,9 @@ private theorem foldBoundaries {calls : List ChurnCall} {queue : Nat → ChurnQu
     simp only [List.foldlM_cons, first, bind, Except.bind, List.length_cons]
     exact ih (queue := fun i => queue (i + 1)) (fun i hi => steps (i + 1) (by simpa using hi))
 
-/-- Before PQ, the last earliest consolidation epoch with a consolidation backlog that fits.
+/-- The fork epoch of PQ plus the delay for unregistered validators, less the minimum delay.
 
-It is the fork epoch of PQ plus the delay for unregistered validators, less the minimum delay. -/
+When the minimum delay is at most the sum, an earliest consolidation epoch fits until it. -/
 def pqConsolidationDeadline (config : Config) : Nat :=
   config.PQ_FORK_EPOCH.toNat + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat -
     config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat
@@ -290,17 +290,17 @@ structure ChurnDemandFits (calls : List ChurnCall) (start carry deadline rate : 
     ((head :: tail).map fun call => call.amount.toNat).sum ≤
       (deadline - head.firstEpoch.toNat + 1) * rate
 
-/-- From Electra, each call comes from an accepted consolidation request between two states.
+/-- Each call comes from an accepted consolidation request, from one queue to the next.
 
-Call `i` reads the state before its request, which matches state `i` on the consolidation queue.
+Call `i` reads the state before its request, at any fork from Electra, with queue `i`.
 
-The state after the request matches state `i + 1` there, so other steps that keep it may follow. -/
-def ConsolidationRequestSteps {preset : Preset} {fork : Fork} (config : Config)
-    (electra : .pectra ≤ fork) (calls : List ChurnCall) (states : Nat → BeaconState preset fork) :
-    Prop :=
+The state after the request has queue `i + 1`, so other steps that keep the queue may follow. -/
+def ConsolidationRequestSteps (preset : Preset) (config : Config) (calls : List ChurnCall)
+    (queues : Nat → ChurnQueue) : Prop :=
   ∀ i (inside : i < calls.length),
-    ∃ (before after : BeaconState preset fork) (request : ConsolidationRequest)
-      (sourceIndex targetIndex : ValidatorIndex) (source target : Validator),
+    ∃ (fork : Fork) (electra : .pectra ≤ fork) (before after : BeaconState preset fork)
+      (request : ConsolidationRequest) (sourceIndex targetIndex : ValidatorIndex)
+      (source target : Validator),
       -- The request is accepted at `before` and leads to `after`.
       ConsolidationAccepted config before electra request sourceIndex source targetIndex target ∧
       processConsolidationRequest config before electra request = .ok after ∧
@@ -308,98 +308,86 @@ def ConsolidationRequestSteps {preset : Preset} {fork : Fork} (config : Config)
       computeActivationExitEpoch preset (getCurrentEpoch before) = .ok calls[i].firstEpoch ∧
       getConsolidationChurnLimit config before = .ok calls[i].perEpochChurn ∧
       calls[i].amount = source.effectiveBalance ∧
-      -- The queue of `before` is that of state `i`.
-      before.earliestConsolidationEpoch electra = (states i).earliestConsolidationEpoch electra ∧
-      before.consolidationBalanceToConsume electra =
-        (states i).consolidationBalanceToConsume electra ∧
-      -- The queue of `after` is that of state `i + 1`.
-      after.earliestConsolidationEpoch electra =
-        (states (i + 1)).earliestConsolidationEpoch electra ∧
-      after.consolidationBalanceToConsume electra =
-        (states (i + 1)).consolidationBalanceToConsume electra
+      -- The queue goes from queue `i` before the request to queue `i + 1` after it.
+      consolidationQueue electra before = queues i ∧
+      consolidationQueue electra after = queues (i + 1)
 
-/-- Consolidation requests between the states fold their calls from the first queue to the last. -/
-private theorem foldRequests {preset : Preset} {fork : Fork} {config : Config}
-    {electra : .pectra ≤ fork} {calls : List ChurnCall} {states : Nat → BeaconState preset fork}
-    (steps : ConsolidationRequestSteps config electra calls states) :
-    calls.foldlM placeCall (consolidationQueue electra (states 0)) =
-      .ok (consolidationQueue electra (states calls.length)) := by
-  refine foldBoundaries (calls := calls) (queue := fun i => consolidationQueue electra (states i))
-    fun i hi => ?_
-  obtain ⟨_, _, _, _, _, _, _, accepted, processed, first, rate, amount,
-    beforeEpoch, beforeLeft, afterEpoch, afterLeft⟩ := steps i hi
-  have placed := placeCall_of_accepted accepted processed first rate amount
-  unfold consolidationQueue at placed ⊢
-  rw [beforeEpoch, beforeLeft, afterEpoch, afterLeft] at placed
-  exact placed
+/-- Consolidation requests from one queue to the next fold their calls from the first queue. -/
+private theorem foldRequests {preset : Preset} {config : Config} {calls : List ChurnCall}
+    {queues : Nat → ChurnQueue} (steps : ConsolidationRequestSteps preset config calls queues) :
+    calls.foldlM placeCall (queues 0) = .ok (queues calls.length) :=
+  foldBoundaries fun i inside => by
+    obtain ⟨_, _, _, _, _, _, _, _, _, accepted, processed, first, rate, amount, before, after⟩ :=
+      steps i inside
+    rw [← before, ← after]
+    exact placeCall_of_accepted accepted processed first rate amount
 
-/-- Consolidation requests whose calls fit by the deadline at a lower churn leave a backlog that
-fits. -/
+/-- Requests whose calls fit by the deadline at a lower churn leave a backlog that fits. -/
 theorem consolidationBacklogBounded_of_churnDemandFits
-    {preset : Preset} {fork : Fork} {config : Config} {electra : .pectra ≤ fork}
-    {calls : List ChurnCall} {states : Nat → BeaconState preset fork} {lower : Nat}
+    {preset : Preset} {config : Config} {calls : List ChurnCall} {queues : Nat → ChurnQueue}
+    {lower : Nat} {fork : Fork}
+    -- The state `last` is at a fork from Electra.
+    {electra : .pectra ≤ fork} {last : BeaconState preset fork}
     -- The minimum delay is at most the fork epoch of PQ plus the delay for unregistered validators.
     (delayFits : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
       config.PQ_FORK_EPOCH.toNat + config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- Each call comes from an accepted consolidation request between two states.
-    (steps : ConsolidationRequestSteps config electra calls states)
+    -- Each call comes from an accepted consolidation request, from one queue to the next.
+    (steps : ConsolidationRequestSteps preset config calls queues)
     -- Each call has a churn of at least `lower` per epoch.
     (rates : ∀ call ∈ calls, lower ≤ call.perEpochChurn.toNat)
-    -- The calls fit by the deadline at `lower` per epoch, from the queue of the first state.
-    (fits : ChurnDemandFits calls ((states 0).earliestConsolidationEpoch electra).toNat
-      ((states 0).consolidationBalanceToConsume electra).toNat (pqConsolidationDeadline config)
-      lower) :
-    -- The last state has a consolidation backlog that fits.
-    ConsolidationBacklogBounded config (states calls.length) := by
+    -- The calls fit by the deadline at `lower` per epoch, from the first queue.
+    (fits : ChurnDemandFits calls (queues 0).epoch.toNat (queues 0).churnLeft.toNat
+      (pqConsolidationDeadline config) lower)
+    -- The state `last` has the last queue.
+    (reached : consolidationQueue electra last = queues calls.length) :
+    -- The state `last` has a consolidation backlog that fits.
+    ConsolidationBacklogBounded config last := by
   have bounded := foldLower (foldRequests steps) fits.opens
     (fun call member => ⟨fits.firstEpochs call member, rates call member⟩) fits.total fits.suffix
+  rw [← reached] at bounded
   intro _ _
-  change ((states calls.length).earliestConsolidationEpoch electra).toNat ≤
-    pqConsolidationDeadline config at bounded
+  change (last.earliestConsolidationEpoch electra).toNat ≤ pqConsolidationDeadline config
+    at bounded
   unfold pqConsolidationDeadline at bounded
   omega
 
-/-- Before PQ, consolidation requests that leave a backlog that fits have calls that fit by the
-deadline at an upper churn.
+/-- Before PQ, requests that leave a backlog that fits have calls that fit at an upper churn.
 
 With one churn for both, and at most that churn left at the start, the two theorems meet. -/
 theorem churnDemandFits_of_consolidationBacklogBounded
-    {preset : Preset} {fork : Fork} {config : Config} {electra : .pectra ≤ fork}
-    {calls : List ChurnCall} {states : Nat → BeaconState preset fork} {upper : Nat}
-    -- The fork is before PQ.
+    {preset : Preset} {config : Config} {calls : List ChurnCall} {queues : Nat → ChurnQueue}
+    {upper : Nat} {fork : Fork}
+    -- The state `last` is at a fork from Electra.
+    {electra : .pectra ≤ fork} {last : BeaconState preset fork}
+    -- The fork of `last` is before PQ.
     (prePq : fork < .pq)
-    -- Each call comes from an accepted consolidation request between two states.
-    (steps : ConsolidationRequestSteps config electra calls states)
+    -- Each call comes from an accepted consolidation request, from one queue to the next.
+    (steps : ConsolidationRequestSteps preset config calls queues)
     -- Each call has a churn of at most `upper` per epoch.
     (rates : ∀ call ∈ calls, call.perEpochChurn.toNat ≤ upper)
-    -- The churn left in the queue of the first state is at most `upper`.
-    (carry : ((states 0).consolidationBalanceToConsume electra).toNat ≤ upper)
-    -- The last state has a consolidation backlog that fits.
-    (bounded : ConsolidationBacklogBounded config (states calls.length)) :
-    -- The calls fit by the deadline at `upper` per epoch, from the queue of the first state.
-    ChurnDemandFits calls ((states 0).earliestConsolidationEpoch electra).toNat
-      ((states 0).consolidationBalanceToConsume electra).toNat (pqConsolidationDeadline config)
-      upper := by
+    -- The churn left in the first queue is at most `upper`.
+    (carry : (queues 0).churnLeft.toNat ≤ upper)
+    -- The state `last` has the last queue.
+    (reached : consolidationQueue electra last = queues calls.length)
+    -- The state `last` has a consolidation backlog that fits.
+    (bounded : ConsolidationBacklogBounded config last) :
+    -- The calls fit by the deadline at `upper` per epoch, from the first queue.
+    ChurnDemandFits calls (queues 0).epoch.toNat (queues 0).churnLeft.toNat
+      (pqConsolidationDeadline config) upper := by
   have folded := foldRequests steps
-  have closes : ((states calls.length).earliestConsolidationEpoch electra).toNat ≤
-      pqConsolidationDeadline config := by
+  have closes : (queues calls.length).epoch.toNat ≤ pqConsolidationDeadline config := by
     have fitted := bounded electra prePq
+    rw [← reached]
+    change (last.earliestConsolidationEpoch electra).toNat ≤ _
     unfold pqConsolidationDeadline
     omega
-  obtain ⟨reached, spent⟩ := placeInChurnQueue_window_le upper calls _ _ _ _ rates folded
+  obtain ⟨reachedEpoch, spent⟩ := placeInChurnQueue_window_le upper calls _ _ _ _ rates folded
   obtain ⟨firsts, suffix⟩ := foldUpper folded carry rates
-  have room := Nat.mul_le_mul_right upper (Nat.sub_le_sub_right closes
-    ((states 0).earliestConsolidationEpoch electra).toNat)
-  refine
-    { opens := by
-        change _ ≤ ((states calls.length).earliestConsolidationEpoch electra).toNat at reached
-        omega
+  have room := Nat.mul_le_mul_right upper (Nat.sub_le_sub_right closes (queues 0).epoch.toNat)
+  exact
+    { opens := Nat.le_trans reachedEpoch closes
       firstEpochs := fun call member => (firsts call member).trans closes
-      total := by
-        change _ + _ ≤ ((states 0).consolidationBalanceToConsume electra).toNat +
-          (((states calls.length).earliestConsolidationEpoch electra).toNat -
-            ((states 0).earliestConsolidationEpoch electra).toNat) * upper at spent
-        omega
+      total := by omega
       suffix := fun previous head tail eq => (suffix previous head tail eq).trans
         (Nat.mul_le_mul_right upper (Nat.add_le_add_right (Nat.sub_le_sub_right closes _) 1)) }
 
