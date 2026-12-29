@@ -10,6 +10,7 @@ public import EthLib.Engine.Proofs.ExecutionEngine
 public import EthLib.Engine.Proofs.ForkchoiceConsistent
 public import EthLib.Engine.Proofs.ForkchoiceUpdated
 public import EthLib.Engine.Proofs.GetBlobs
+public import EthLib.Engine.Proofs.GetBlobs.Columns
 public import EthLib.Engine.Proofs.GetPayload
 public import EthLib.Engine.Proofs.GloasEnvelope
 public import EthLib.Engine.Proofs.HeaderProofGindex
