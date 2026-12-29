@@ -9110,13 +9110,14 @@ The test works out the expected values from the guides, with py_ecc for the aggr
 The block's attestation list must be a minimum cover of the attestations inside the signed aggregates.
 `JoinablePool.exists_coversPool` (`Consensus/Proofs/VotePacking.lean`) supplies such a list when the aggregates arrive, each group can be joined, and the distinct data values are at most 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)).
 The list type holds at most that many entries, so with more distinct data values the premises fail and the theorem says nothing.
-A minimum cover joins each group whole, so each group names distinct committees: the inputs hold at most one aggregate per committee and data value, the ones the proposer keeps.
+A minimum cover joins each group whole, so each group names distinct committees.
+With two inputs for one committee and data value the premises fail, so the theorem covers only the aggregates the caller keeps.
 Entries that a proposer builds from anything other than accepted aggregates are outside the theorem.
 The result assumes the steps up to the operations and both sets of slashings succeed.
 `Store.VoteInclusionConditions` (same file) collects the conditions for each vote at the state after slashings.
 They are the source, timing and mix bounds, a recent target, and the voted block in the proposer's store.
 They also ask for a target checkpoint on the chain of the including block's parent, and from Gloas the anchor conditions for a vote with a nonzero index.
-The attestation step does not check the target root, so a block with a vote for a target off that chain is outside the theorem.
+The attestation step accepts a vote for a target off that chain, but this condition excludes it, so such a block is outside the theorem.
 The state must have a proposer in its registry, participation lists of the right size and room for the pending payments from Gloas.
 The budget must leave room for a proposer reward per entry and the reward bound for all validators.
 

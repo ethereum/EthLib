@@ -568,7 +568,7 @@ structure Store.VoteInclusionConditions (config : Config) (store : Store preset 
     if data.target.epoch = getCurrentEpoch first then first.currentJustifiedCheckpoint
     else first.previousJustifiedCheckpoint
 
-/-- From Electra a minimum cover of gossip aggregates passes and flags voters, or stores collide. -/
+/-- From Electra a minimum gossip cover passes and flags matching voters, or stores collide. -/
 theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -601,7 +601,7 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     -- Its attester slashings then give the state before the first attestation.
     (slashings : inclusion.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config .bls) proposersDone = .ok first)
-    -- The block's attestation list covers the attestations of the signed aggregates there.
+    -- The block's list covers the inputs, which hold one aggregate per committee and data.
     (covers : CoversPool first view (signedAggregates.map (·.message.aggregate))
       inclusion.body.attestations)
     -- It has exactly one entry per distinct data value.
