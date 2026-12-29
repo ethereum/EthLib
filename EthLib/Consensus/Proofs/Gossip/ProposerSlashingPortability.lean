@@ -93,6 +93,8 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-- From Electra, a state within the chain bounds has room to slash any validator of its registry.
 
+The proportional slashing multiplier must be at least one, and eight times the budget below `2^64`.
+
 Its proposer, the whistleblower, must be a validator of the registry too. -/
 theorem ChainHolds.slashRoom [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     -- The fork is at least Electra.
@@ -268,6 +270,84 @@ private theorem held_context {checks : SignatureChecks}
     (fun next scheduled _ _ found =>
       (UInt64.le_iff_toNat_le.mp (statesLe _ _ found)).trans_lt (early next scheduled)) held
 
+/-- A proposer slashing that one node accepts does on another node what slashing the proposer does.
+
+Both nodes build their stores from one anchor state, and the proposer is in its registry.
+
+This holds at any preset, on a state of a branch of the other node advanced to a slot. -/
+theorem processProposerSlashing_eq_slashValidator_of_validateProposerSlashing
+    {checks : SignatureChecks} {anchorBlock' : BeaconBlock preset fork}
+    {here there : Store preset fork}
+    -- The first node built its store from the anchor state.
+    (hereReached : Store.ForwardReachableWith config checks anchorState anchorBlock here)
+    -- The second node built its store from the same anchor state.
+    (thereReached : Store.ForwardReachableWith config checks anchorState anchorBlock' there)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block of the first node is not after the anchor state.
+    (hereAnchor : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor block of the second node is not after the anchor state.
+    (thereAnchor : anchorBlock'.slot ≤ anchorState.slot)
+    -- The first node computes its current slot.
+    {hereSlot thereSlot : Slot} (hereNow : here.getCurrentSlot config = .ok hereSlot)
+    -- The second node computes its current slot.
+    (thereNow : there.getCurrentSlot config = .ok thereSlot)
+    -- No upgrade to a later consensus fork is due at the current slot of the first node.
+    (hereEarly : ∀ next ∈ config.nextConsensusFork fork,
+      hereSlot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- Nor at the current slot of the second node.
+    (thereEarly : ∀ next ∈ config.nextConsensusFork fork,
+      thereSlot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    {seen : Seen} {slashing : ProposerSlashing}
+    -- The first node accepts the proposer slashing on gossip.
+    (accepts : validateProposerSlashing config checks seen here slashing = .ok .accept)
+    -- The proposer is in the registry of the anchor state.
+    (registered : slashing.signedHeader1.message.proposerIndex.toNat <
+      anchorState.validators.data.size)
+    {root : Root} {parent state : BeaconState preset fork} {slot : Slot}
+    -- The second node holds `parent` on some branch.
+    (held : there.blockStates[root]? = some parent)
+    -- The slot `slot` is not after the current slot of the second node.
+    (notFuture : slot ≤ thereSlot)
+    -- Advancing `parent` to `slot` gives `state`.
+    (advanced : processSlots config checks parent slot = .ok state)
+    {validator : Validator}
+    -- The proposer is `validator` in `state`.
+    (found : getValidator state slashing.signedHeader1.message.proposerIndex = .ok validator)
+    -- It is still slashable there.
+    (slashable : isSlashableValidator validator (getCurrentEpoch state) = true) :
+    -- Processing the slashing on `state` gives the same result as slashing the proposer.
+    processProposerSlashing config checks state slashing =
+      liftAccessor (slashValidator config state slashing.signedHeader1.message.proposerIndex) := by
+  -- The head state of the first node keeps the signing context of the anchor.
+  obtain ⟨head, signer, headOk, atHead, sameSlot, sameProposer, distinct, valid1, valid2⟩ :=
+    accepted accepts
+  obtain ⟨headRoot, headHeld⟩ := Store.exists_blockStates_of_headState headOk
+  obtain ⟨toHead⟩ := held_context hereReached slots hereAnchor hereNow hereEarly headHeld
+  -- So does the state of the second node.
+  obtain ⟨toParent⟩ := held_context thereReached slots thereAnchor thereNow thereEarly held
+  obtain ⟨toState⟩ := run_of_processSlots advanced fun next scheduled =>
+    (UInt64.le_iff_toNat_le.mp notFuture).trans_lt (thereEarly next scheduled)
+  have keptHead : SigningContextKept anchorState head := .of_chainSteps toHead.chainSteps
+  have keptState : SigningContextKept anchorState state :=
+    .of_chainSteps (toParent.append toState).chainSteps
+  -- Both states read the key that the anchor state holds at the index.
+  obtain ⟨base, baseFound⟩ : ∃ base,
+      anchorState.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
+        some base := ⟨_, Array.getElem?_eq_getElem registered⟩
+  obtain ⟨atHead', atHead'Found, headKey⟩ :=
+    validators_getElem?_of_validatorKeys_prefix keptHead.keys baseFound
+  obtain ⟨atState, atStateFound, stateKey⟩ :=
+    validators_getElem?_of_validatorKeys_prefix keptState.keys baseFound
+  rw [atHead] at atHead'Found
+  obtain rfl := Option.some.inj atHead'Found
+  rw [getValidator_eq_ok_iff.mp found] at atStateFound
+  obtain rfl := Option.some.inj atStateFound
+  have key : validator.pubkey = signer.pubkey := stateKey.trans headKey.symm
+  exact processProposerSlashing_eq_slashValidator sameSlot sameProposer distinct found slashable
+    (key ▸ checkHeaderSignature_of_isValidHeaderSignature keptHead keptState valid1)
+    (key ▸ checkHeaderSignature_of_isValidHeaderSignature keptHead keptState valid2)
+
 end Chain
 
 section Mainnet
@@ -277,15 +357,11 @@ variable {fork : Fork} {genesis : ForkedBeaconState Preset.mainnet}
   {anchorBlock anchorBlock' : BeaconBlock Preset.mainnet fork}
   {here there : Store Preset.mainnet fork}
 
-/-- From Fulu, a proposer slashing that one mainnet node accepts slashes on any branch of another.
+/-- From Fulu, a proposer slashing that one mainnet node accepts succeeds on a branch of another.
 
-Both nodes build their stores from one anchor state, with the signature checks on.
+The anchor state follows genesis and is within the mainnet chain bounds, for 6500 epochs.
 
-The anchor state follows genesis and keeps the chain bounds of mainnet.
-
-The blocks of the second node stay within the limits and the allowance of those bounds.
-
-The proposer must be in the registry of the anchor state, and still slashable on the branch. -/
+It assumes the signer bound, the block limits and the allowance on every branch of the other. -/
 theorem processProposerSlashing_of_validateProposerSlashing
     -- The fork of the chain is from Fulu.
     (fulu : .fusaka ≤ fork) (consensus : fork.consensus = fork)
@@ -322,12 +398,12 @@ theorem processProposerSlashing_of_validateProposerSlashing
     (bounded : ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
       there.blocks[root]? = some block → block ≠ anchorBlock' →
         BlockBounded BlockLimits.mainnet block.body)
-    -- Every branch of the second node stays within the chain allowance.
+    -- Assume that every branch of the second node stays within the chain allowance.
     (allowance : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       there.blockStates[root]? = some state → ∀ count spent,
         ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
           ⟨fork, state⟩ → spent ≤ BlockStep.mainnet.allowance)
-    -- Every held state of the second node satisfies the signer bound through the current slot.
+    -- Assume that every held state of the second node keeps the signer bound to the current slot.
     (signers : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       there.blockStates[root]? = some state →
         SignersAtEnds Config.mainnet .bls ⟨fork, state⟩ (thereSlot.toNat - state.slot.toNat))
@@ -347,40 +423,15 @@ theorem processProposerSlashing_of_validateProposerSlashing
     (found : getValidator state slashing.signedHeader1.message.proposerIndex = .ok validator)
     -- The validator is still slashable at the advanced state.
     (slashable : isSlashableValidator validator (getCurrentEpoch state) = true) :
-    -- The block step accepts the evidence, and the validator is slashed.
+    -- Processing the slashing on the advanced state succeeds, and marks the validator slashed.
     ∃ after, processProposerSlashing Config.mainnet .bls state slashing = .ok after ∧
       slashedFlag after slashing.signedHeader1.message.proposerIndex = .ok true := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) fulu
   have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide
-  -- The head state of the first node keeps the signing context of the anchor.
-  obtain ⟨head, signer, headOk, atHead, sameSlot, sameProposer, distinct, valid1, valid2⟩ :=
-    accepted accepts
-  obtain ⟨headRoot, headHeld⟩ := Store.exists_blockStates_of_headState headOk
-  obtain ⟨toHead⟩ := held_context hereReached slots hereAnchor hereNow hereEarly headHeld
-  -- So does the state of the second node.
-  obtain ⟨toParent⟩ := held_context thereReached slots thereAnchor thereNow thereEarly held
   have slotLe := UInt64.le_iff_toNat_le.mp notFuture
-  obtain ⟨toState⟩ := run_of_processSlots advanced fun next scheduled =>
-    slotLe.trans_lt (thereEarly next scheduled)
-  have whole := toParent.append toState
-  have keptHead : SigningContextKept anchorState head := .of_chainSteps toHead.chainSteps
-  have keptState : SigningContextKept anchorState state := .of_chainSteps whole.chainSteps
-  -- Both states read the key that the anchor state holds at the index.
-  obtain ⟨base, baseFound⟩ : ∃ base,
-      anchorState.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
-        some base := ⟨_, Array.getElem?_eq_getElem registered⟩
-  obtain ⟨atHead', atHead'Found, headKey⟩ :=
-    validators_getElem?_of_validatorKeys_prefix keptHead.keys baseFound
-  obtain ⟨atState, atStateFound, stateKey⟩ :=
-    validators_getElem?_of_validatorKeys_prefix keptState.keys baseFound
-  rw [atHead] at atHead'Found
-  obtain rfl := Option.some.inj atHead'Found
-  rw [getValidator_eq_ok_iff.mp found] at atStateFound
-  obtain rfl := Option.some.inj atStateFound
-  have key : validator.pubkey = signer.pubkey := stateKey.trans headKey.symm
-  rw [processProposerSlashing_eq_slashValidator sameSlot sameProposer distinct found slashable
-    (key ▸ checkHeaderSignature_of_isValidHeaderSignature keptHead keptState valid1)
-    (key ▸ checkHeaderSignature_of_isValidHeaderSignature keptHead keptState valid2)]
+  rw [processProposerSlashing_eq_slashValidator_of_validateProposerSlashing hereReached
+    thereReached slots hereAnchor thereAnchor hereNow thereNow hereEarly thereEarly accepts
+    registered held notFuture advanced found slashable]
   -- The state keeps the facts of a chain.
   obtain ⟨count, spent, reaches⟩ :=
     chain_of_held thereReached slots thereAnchor consensus thereNow thereEarly bounded signers held
@@ -402,9 +453,12 @@ theorem processProposerSlashing_of_validateProposerSlashing
   have stateHolds := ChainHolds.of_advanceSlotsAcross conditions (Nat.le_refl _) _ parentHolds
     (by dsimp only; rw [Nat.add_sub_cancel' ahead.le]; exact slotWithin)
     (fun steps below => signers _ _ held steps (by dsimp only at below ⊢; omega)) run
-  -- Its proposer is a validator of the registry, so the slashing has room.
-  obtain ⟨proposer, proposes, inside⟩ := (first.append whole).getBeaconProposerIndex_ok
-    (by decide) begins fulu
+  -- The state follows genesis, so its proposer is a validator of the registry.
+  obtain ⟨toParent⟩ := held_context thereReached slots thereAnchor thereNow thereEarly held
+  obtain ⟨toState⟩ := run_of_processSlots advanced fun next scheduled =>
+    slotLe.trans_lt (thereEarly next scheduled)
+  obtain ⟨proposer, proposes, inside⟩ :=
+    ((first.append toParent).append toState).getBeaconProposerIndex_ok (by decide) begins fulu
   have room := ChainHolds.slashRoom electra (by cases fork <;> decide) conditions (Nat.le_refl _)
     (by decide) stateHolds (by rw [getCurrentEpoch_toNat, atSlot]; omega) proposes inside
     (getValidator_eq_ok_iff.mp found)

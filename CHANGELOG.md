@@ -9,10 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Fulu, a proposer slashing that one mainnet node accepts on gossip slashes its proposer on any branch of another node ([#7622](https://github.com/ethereum/EthLib/pull/7622)).
-  `processProposerSlashing_of_validateProposerSlashing` (new, `Consensus/Proofs/Gossip/ProposerSlashingPortability.lean`) assumes both stores built from one anchor state with the BLS checks, and the mainnet chain bounds at that anchor.
-  The proposer must be in the registry of the anchor state and still slashable on the branch of the second node.
-  `ChainHolds.slashRoom` (new, same file) gives, for any preset from Electra, the room to slash a validator in a state within the chain bounds.
+- In Lean, a proposer slashing that one node accepts on gossip does, on any branch of another node, what slashing its proposer does ([#7622](https://github.com/ethereum/EthLib/pull/7622)).
+  `processProposerSlashing_eq_slashValidator_of_validateProposerSlashing` (new, `Consensus/Proofs/Gossip/ProposerSlashingPortability.lean`) holds at any preset, for two stores built from one anchor state whose registry holds the proposer.
+  It applies to a held state of the second node advanced to a slot, where the proposer is still slashable.
+  No upgrade to a later consensus fork may be due at either node.
+  `processProposerSlashing_of_validateProposerSlashing` (new, same file) shows that on mainnet from Fulu, with the BLS checks, the slashing then succeeds and marks the proposer slashed.
+  It takes the chain bounds at an anchor state that follows genesis, over a window of 6500 epochs.
+  It assumes the signer bound, the block limits and the allowance on every branch of the second node.
+  `ChainHolds.slashRoom` (new, same file) gives, for any preset from Electra, the room to slash a validator of a state within the chain bounds.
 
 - In Lean, the SSZ answer of a light client bootstrap refuses exactly when the bootstrap does, for any preset whose largest bootstrap over all forks stays below `2^32` bytes ([#7620](https://github.com/ethereum/EthLib/pull/7620)).
   `maxSize_lightClientHeader_le` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) bounds a light client header by `BYTES_PER_LOGS_BLOOM + MAX_EXTRA_DATA_BYTES + 572` bytes at every fork of any preset.
