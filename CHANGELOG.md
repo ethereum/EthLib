@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, votes and attester slashings never turn EIP-7732 proposer boost off ([#7623](https://github.com/ethereum/EthLib/pull/7623)).
-  `Store.ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings` (new, `Consensus/Proofs/ForkChoice/ProposerBoostRestore.lean`) covers forks from Gloas.
-  Within one slot, any sequence of accepted attestations and attester slashings preserves support credit.
+  `Store.ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings` (new, `Consensus/Proofs/ForkChoice/ProposerBoostRestore.lean`) covers forks from Gloas, for a boosted block whose parent is from the previous slot.
+  Within one slot, any sequence of accepted attestations and attester slashings keeps the stake that counts for the parent.
   A weak-parent veto lifts exactly when combined supporter and equivocator stake reaches the threshold.
 - In Lean on the PQ branch, from Paris, transactions give the same output on two states before the block when the body agrees on what their EIP-7928 block access list names ([#7621](https://github.com/ethereum/EthLib/pull/7621)).
   `applyTransactions_iff_of_agreesOnList` (new, `Execution/Proofs/Blocks/AccessListReplay.lean`) covers ordinary and EIP-8141 frame transactions.

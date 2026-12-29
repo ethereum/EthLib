@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Basic
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
+public import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 public import EthLib.Consensus.Proofs.Transition.FfgStake
@@ -1021,11 +1022,13 @@ theorem headWeightAtMost_of_effectiveBalanceSum_le {cap : ℕ} {state : BeaconSt
   refine Nat.lt_of_not_le fun outside => nonzero ?_
   simp [balanceAt, Array.getElem?_eq_none outside]
 
-/-- The equivocator weight of some validators sums the stake of each equivocator among them. -/
-private theorem equivocatorWeight_eq (equivocators : List ValidatorIndex)
-    (state : BeaconState preset fork) (validators : List ValidatorIndex) :
-    equivocatorWeight equivocators state validators =
-      ((validators.filter equivocators.contains).map fun v => balanceAt state v.toNat).sum := by
+/-- The equivocator weight of distinct validators is the stake of the equivocators among them. -/
+theorem equivocatorWeight_eq_stake (equivocators : List ValidatorIndex)
+    (state : BeaconState preset fork) {validators : List ValidatorIndex}
+    (distinct : validators.Nodup) :
+    equivocatorWeight equivocators state validators = stake (fun v => balanceAt state v.toNat)
+      (validators.filter equivocators.contains).toFinset := by
+  rw [stake, List.sum_toFinset _ (distinct.filter _)]
   unfold equivocatorWeight
   generalize validators.filter equivocators.contains = members
   induction members with
@@ -1114,8 +1117,8 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
   set members := (committees.flatMap Array.toList).filter store.equivocatingIndices.contains
   have weightEq : equivocatorWeight store.equivocatingIndices state
       (committees.flatMap Array.toList) =
-        stake (fun v => balanceAt state v.toNat) members.toFinset := by
-    rw [equivocatorWeight_eq, stake, List.sum_toFinset _ (distinct.filter _)]
+        stake (fun v => balanceAt state v.toNat) members.toFinset :=
+    equivocatorWeight_eq_stake _ _ distinct
   have apart : Disjoint (store.supportersOf fork state ⟨root, .pending⟩) members.toFinset := by
     rw [Finset.disjoint_left]
     intro v supporter equivocator
