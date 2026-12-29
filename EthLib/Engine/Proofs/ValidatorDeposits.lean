@@ -32,7 +32,7 @@ def LegacyDeposits (calls : List DepositCall) (start : Nat) (deposits : Array De
   ∀ i deposit, deposits[i]? = some deposit →
     ∃ call, calls[start + i]? = some call ∧ call.Carries deposit.data
 
-/-- The deposit logs of the payload hold the events in order and decode to its requests. -/
+/-- Some logs hold the events of the batch in order and decode to these requests. -/
 def DepositLogs (addr : Address) (prior contract : DepositContract) (batch : List DepositCall)
     (requests : DepositRequests preset fork) : Prop :=
   ∃ events logs bytes,
@@ -41,7 +41,7 @@ def DepositLogs (addr : Address) (prior contract : DepositContract) (batch : Lis
     depositRequests addr logs = .ok bytes ∧
     SszType.deserialize (DepositRequests preset fork) bytes = .ok requests
 
-/-- A block reads legacy deposits by index and requests from the corresponding payload. -/
+/-- A block reads legacy deposits by index and requests decoded from the events of its batch. -/
 def StepDeposits (calls batch : List DepositCall) (prior contract : DepositContract) :
     {x y : ForkedBeaconState preset} → Step config checks x y → Prop
   -- A slot can process queued deposits without any new calls.
@@ -52,7 +52,7 @@ def StepDeposits (calls batch : List DepositCall) (prior contract : DepositContr
     -- Electra and Fulu take the deposits of this block's payload.
     (∀ electra, DepositLogs config.DEPOSIT_CONTRACT_ADDRESS prior contract batch
       (body.executionRequests electra).deposits) ∧
-    -- Gloas takes the parent's requests, empty if the child skips its payload.
+    -- Gloas takes the parent's requests, empty if the child skips the parent's payload.
     (∀ gloas, DepositLogs config.DEPOSIT_CONTRACT_ADDRESS prior contract batch
       (body.parentExecutionRequests gloas).deposits)
 
@@ -82,7 +82,7 @@ private theorem DepositLogs.carried
     {addr : Address} {prior : DepositContract}
     -- This batch succeeds from that state.
     (success : calls.foldlM (fun s a => Prod.fst <$> s.deposit a) prior = .ok contract)
-    -- The payload's list decodes from the logs of that batch.
+    -- The list decodes from logs that hold the events of that batch.
     {requests : DepositRequests preset fork}
     (source : DepositLogs addr prior contract calls requests)
     -- The request occurs in that list.
@@ -128,34 +128,39 @@ private theorem StepDeposits.carried {earlier batch : List DepositCall} {prior :
 
 variable {run : Run config checks g last}
 
-/-- The calls succeed from the empty contract and carry every deposit the run takes in. -/
-theorem DepositHistory.calls_of_run (history : DepositHistory deposits run calls contract) :
-    calls.foldlM (fun s a => Prod.fst <$> s.deposit a) DepositContract.empty = .ok contract ∧
-      ∀ data, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) →
-        ∃ call ∈ calls, call.Carries data := by
+/-- The calls of a history succeed in order from the empty contract. -/
+theorem DepositHistory.foldlM_eq_ok (history : DepositHistory deposits run calls contract) :
+    calls.foldlM (fun s a => Prod.fst <$> s.deposit a) DepositContract.empty = .ok contract := by
+  induction run generalizing calls contract with
+  | nil => exact history.1
+  | snoc pre step ih =>
+    obtain ⟨earlier, prior, batch, rfl, previous, success, _⟩ := history
+    rw [List.foldlM_append, ih previous]
+    exact success
+
+/-- A call of the history carries each genesis deposit and each deposit of the run. -/
+theorem DepositHistory.exists_carries (history : DepositHistory deposits run calls contract)
+    {data : DepositData}
+    -- The data is that of a genesis deposit or of a deposit the run takes in.
+    (input : (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) :
+    ∃ call ∈ calls, call.Carries data := by
   induction run generalizing calls contract with
   | nil =>
-    obtain ⟨success, legacy⟩ := history
-    refine ⟨success, ?_⟩
-    rintro _ (⟨deposit, member, rfl⟩ | impossible)
-    · exact legacy.carried member
+    rcases input with ⟨deposit, member, rfl⟩ | impossible
+    · exact history.2.carried member
     · exact False.elim impossible
   | snoc pre step ih =>
     obtain ⟨earlier, prior, batch, rfl, previous, success, backed⟩ := history
-    obtain ⟨done, carried⟩ := ih previous
-    constructor
-    · rw [List.foldlM_append, done]
-      exact success
-    · intro data input
-      -- An earlier input stays available when the pending queue finally processes it.
-      rw [Run.Deposit, ← or_assoc] at input
-      rcases input with old | fresh
-      · obtain ⟨call, found, fields⟩ := carried data old
-        exact ⟨call, List.mem_append_left _ found, fields⟩
-      · exact backed.carried success fresh
+    -- An earlier input stays available when the pending queue finally processes it.
+    rw [Run.Deposit, ← or_assoc] at input
+    rcases input with old | fresh
+    · obtain ⟨call, found, fields⟩ := ih previous old
+      exact ⟨call, List.mem_append_left _ found, fields⟩
+    · exact backed.carried success fresh
 
 /-- Cutting the run after any step cuts the same history at a prefix of its calls. -/
-theorem DepositHistory.prefix {pre : Run config checks g x} {tail : Run config checks x last}
+theorem DepositHistory.exists_prefix {pre : Run config checks g x}
+    {tail : Run config checks x last}
     (history : DepositHistory deposits (pre.append tail) calls contract) :
     ∃ earlier prior, earlier <+: calls ∧ DepositHistory deposits pre earlier prior := by
   induction tail generalizing calls contract with
@@ -167,7 +172,7 @@ theorem DepositHistory.prefix {pre : Run config checks g x} {tail : Run config c
 
 variable {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {phase0 : g.fork = .phase0}
 
-/-- Top-ups count towards the contract limit, but each public key can occupy only one entry. -/
+/-- The registry has at most one entry for each distinct key among the calls. -/
 theorem DepositHistory.validators_size_le_distinct
     -- The run starts at the Phase 0 genesis built from these deposits.
     (initialized : initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp
@@ -187,29 +192,23 @@ theorem DepositHistory.validators_size_le_distinct
     intro key member
     obtain ⟨pubkey, registered, rfl⟩ := List.mem_map.mp member
     obtain ⟨data, input, rfl, _⟩ := (run.depositsWitnessed initialized).keys pubkey registered
-    obtain ⟨call, found, fields⟩ := history.calls_of_run.2 data input
+    obtain ⟨call, found, fields⟩ := history.exists_carries input
     exact List.mem_dedup.mpr (List.mem_map.mpr ⟨call, found, fields.1⟩)
   simpa [validatorKeys] using (List.Nodup.map inj distinct).length_le_of_subset subset
 
-/-- The registry fits the deposit count, which counts every call and fits the contract limit. -/
+/-- Every validator costs at least one call, so the registry fits the deposit count. -/
 theorem DepositHistory.validators_size_le_depositCount
     -- The genesis uses the deposits at the start of the history.
     (initialized : initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp
       deposits phase0 = .ok g.state)
     -- The calls back this run from genesis.
     (history : DepositHistory deposits run calls contract) :
-    -- Every validator costs at least one call.
-    last.state.validators.data.size ≤ contract.depositCount ∧
-      -- Each successful call costs one slot.
-      contract.depositCount = calls.length ∧
-      -- The contract accepts at most 2^32 - 1 deposits.
-      contract.depositCount ≤ MAX_DEPOSIT_COUNT := by
-  obtain ⟨count, bound⟩ := DepositContract.depositCount_of_foldlM_deposit history.calls_of_run.1
-  refine ⟨Nat.le_trans (history.validators_size_le_distinct initialized) ?_, count, bound⟩
-  rw [count]
-  simpa using (List.dedup_sublist (calls.map (·.pubkey))).length_le
+    last.state.validators.data.size ≤ contract.depositCount := by
+  rw [(DepositContract.depositCount_of_foldlM_deposit history.foldlM_eq_ok).1]
+  exact Nat.le_trans (history.validators_size_le_distinct initialized)
+    (by simpa using (List.dedup_sublist (calls.map (·.pubkey))).length_le)
 
-/-- Every step of a backed run meets the registry premise of the Gloas withdrawal floor. -/
+/-- After each step of a backed run the registry fits the deposit limit, far below `2 ^ 40`. -/
 theorem DepositHistory.validators_size_le_of_contains
     -- The genesis uses the deposits at the start of the history.
     (initialized : initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp
@@ -218,11 +217,11 @@ theorem DepositHistory.validators_size_le_of_contains
     (history : DepositHistory deposits run calls contract)
     -- The step belongs to the run, with its own input and output states.
     {step : Step config checks x y} (member : run.Contains step) :
-    -- From Gloas the registry stays below the builder flag.
-    .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40 := by
+    -- The registry after the step holds at most `2 ^ 32 - 1` validators.
+    y.state.validators.data.size ≤ MAX_DEPOSIT_COUNT := by
   obtain ⟨pre, post, rfl⟩ := run.contains_split step member
-  obtain ⟨_, _, _, backed⟩ := history.prefix
-  obtain ⟨size, _, bound⟩ := backed.validators_size_le_depositCount initialized
-  exact fun _ => Nat.le_trans size (Nat.le_trans bound (by decide))
+  obtain ⟨_, _, _, backed⟩ := history.exists_prefix
+  exact Nat.le_trans (backed.validators_size_le_depositCount initialized)
+    (DepositContract.depositCount_of_foldlM_deposit backed.foldlM_eq_ok).2
 
 end EthLib.Engine

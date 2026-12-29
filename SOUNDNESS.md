@@ -10628,7 +10628,7 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   That limit is a 64-bit value, so the bound gives the condition that the queue has fewer than 2^64 entries.
   The statements above take that condition as a hypothesis.
   The other conditions require at most 2^40 entries in each registry and room for one payload at the next withdrawal index.
-  A run from genesis backed by the deposit contract gives the validator bound, as the withdrawal floor proof below shows.
+  A run from a Phase 0 genesis backed by the deposit contract meets the validator bound, by `DepositHistory.validators_size_le_depositCount` (`Engine/Proofs/ValidatorDeposits.lean`), described with the withdrawal floor below.
   The builder bound and the withdrawal index condition remain separate assumptions.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
@@ -11342,26 +11342,27 @@ Each of these is a function of plain numbers, and its `At` form reads those numb
 From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), and the floor trace of a step, `FloorTrace.step_general_of_route` and `FloorTrace.step`, assume that the registry at the end of the step holds at most `2^40` validators.
 From Gloas the registry is a progressive list, as [EIP-7688](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
 Withdrawals read an index with bit 40 set (`BUILDER_INDEX_FLAG`) as a builder index.
-The mainnet deposit contract in [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) accepts at most `2^32 - 1` deposits in total (`MAX_DEPOSIT_COUNT`).
-[consensus-specs#5402](https://github.com/ethereum/consensus-specs/pull/5402) proposed raising the builder flag to `2^63` and closed unmerged on 2026-06-30.
+The [deposit contract](https://github.com/ethereum/solidity-deposit-contract/blob/5bf2741b50c58b844225f89018041c5d54726f8e/deposit_contract.sol#L67) accepts at most `2^32 - 1` deposits in total (`MAX_DEPOSIT_COUNT`), one fewer than the leaves of its tree of depth 32.
+[EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) names its mainnet address.
+[consensus-specs#5402](https://github.com/ethereum/consensus-specs/pull/5402) proposed raising the builder flag to `2^63` and closed unmerged on 2026-06-30, since the deposit limit keeps `2^40` out of reach.
 
-`DepositHistory.validators_size_le_of_contains` (`Engine/Proofs/ValidatorDeposits.lean`) supplies the floor's premise for any step of a run from a Phase 0 genesis backed by one deposit history.
+`DepositHistory.validators_size_le_of_contains` (`Engine/Proofs/ValidatorDeposits.lean`) bounds the registry by `2^32 - 1` after any step of a run from a Phase 0 genesis backed by one deposit history, which gives the floor's premise.
 `DepositHistory` starts at the empty contract and each batch of calls must succeed from the state the preceding batch left.
 The caller matches the genesis deposits to the calls from index zero.
 For each block the legacy deposits must match the calls from the state's Eth1 deposit index.
-For Electra and Fulu the caller supplies logs for the block's payload.
+For Electra and Fulu the caller supplies some logs, which nothing ties to the block's payload.
 After filtering by the configured address and deposit event topic, the log data must match the batch's events in order.
 The extracted bytes must decode to the block's deposit requests.
 From Gloas the same conditions apply to the parent requests in the child block, empty when the child skips the parent payload.
 The proof does not authenticate the supplied logs against a receipt root or verify execution of the contract in the EVM.
 Requests without this backing fall outside the result.
 
-`DepositHistory.prefix` gives each prefix of the run its own prefix of the calls.
+`DepositHistory.exists_prefix` gives each prefix of the run its own prefix of the calls.
 Even when a slot processes an earlier deposit, `Run.depositsWitnessed` traces the key to an input of that prefix.
 The registry keys are distinct, so `DepositHistory.validators_size_le_distinct` bounds their number by the number of distinct keys in the calls.
 A top-up uses another slot in the contract for the same key.
-`DepositHistory.validators_size_le_depositCount` bounds the registry by the contract count at that prefix and the count by `2^32 - 1`.
-It gives no bound on the builder registry.
+`DepositHistory.validators_size_le_depositCount` bounds the registry by the contract count at that prefix, and `DepositContract.depositCount_of_foldlM_deposit` bounds the count by `2^32 - 1`.
+None of these results bounds the builder registry.
 
 The beacon transition alone does not prove the validator bound.
 Exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys.

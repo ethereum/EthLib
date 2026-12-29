@@ -271,7 +271,7 @@ private theorem foldlM_deposit_roots {calls : List DepositCall} {contract : Depo
         List.foldlM_cons, List.foldlM_nil, bind, Except.bind, push]
       rfl
 
-/-- From the empty contract each successful call counts once, up to the limit of the tree. -/
+/-- From the empty contract each successful call counts once, up to the contract limit. -/
 theorem depositCount_of_foldlM_deposit {calls : List DepositCall} {contract : DepositContract}
     (run : calls.foldlM (fun current call => Prod.fst <$> current.deposit call)
       DepositContract.empty = .ok contract) :
