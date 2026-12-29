@@ -18,12 +18,7 @@ Not yet released.
   `Store.getHead_exists_of_held`, `Store.getFilteredNodeTree_exists_of_bounds`, `Store.ForwardReachable.orphans_le_finalizedStart` and `Store.ForwardReachable.votes_held` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) derive the head and the viable nodes from facts that removals keep, and show those facts on a store that the handlers build.
   `Store.ForwardReachable.getFilteredNodeTree_exists` and `Store.ForwardReachable.getVotingSource_le` move there from `Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean` and become public; the first needs only room for two epochs, and the second holds at every fork.
   `Store.ReachableAt.boostHeld` becomes public.
-  `Store.getHead_exists_of_held` and `Store.getFilteredNodeTree_exists_of_held` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) compute the head and the viable nodes from facts that removals keep.
-  `Store.ForwardReachable.getFilteredNodeTree_exists`, `ForwardReachable.getVotingSource_le`, `ForwardReachable.orphans_le_finalizedStart`, `ForwardReachable.votes_held` and `ReachableAt.boostHeld` (same file) are now public.
-- In Lean on the PQ branch, repeated invalid-payload removals before Gloas keep head totality ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
-  `Store.ForwardReachable.getHead_iff_of_onInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) covers mainnet stores from a sound anchor.
-  Every sequence of invalid-payload removals succeeds and leaves the justified checkpoint unchanged.
-  Afterward, `getHead` succeeds with a held block exactly when the justified block stays in the store.
+
 - In Lean on the PQ branch, votes and attester slashings never turn EIP-7732 proposer boost off, barring an overflow ([#7623](https://github.com/ethereum/EthLib/pull/7623)).
   `Store.ForwardReachableWith.shouldApplyProposerBoost_of_votes_and_slashings` (new, `Consensus/Proofs/ForkChoice/ProposerBoostRestore.lean`) covers forks from Gloas with no upgrade by the parent's epoch, for a boosted block whose parent is from the previous slot.
   Within one slot, any sequence of accepted attestations and attester slashings never removes a validator from the stake credited to the parent.
