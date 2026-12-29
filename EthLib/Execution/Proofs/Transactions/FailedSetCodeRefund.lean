@@ -11,7 +11,7 @@ Up to BPO5, a failed set-code transaction keeps each accepted authorization ([EI
 
 Its final writes then give their refund, with no assumption on the code of the authorities.
 
-The refund fixes the gas used, with the cap of [EIP-3529][eip3529] and the floor of [EIP-7623][eip7623].
+The refund fixes the gas used, under the cap of [EIP-3529][eip3529] and floor of [EIP-7623][eip7623].
 
 [eip7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior
 [eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
@@ -34,7 +34,7 @@ def failedSetCodeRefund (block : BlockState) (sender : Address) (out : Transacti
     -- EIP-7702 step 7 credits `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST`, 25000 - 12500 gas.
     12500 * ((out.state.getAccount address).nonce.toNat -
       (getAccount (.ofBlock block) address).nonce.toNat -
-      -- The purchase of gas raises the nonce of the sender; a tuple that creates an account earns 0.
+      -- Buying gas raises the nonce of the sender, and a tuple that creates an account earns 0.
       --
       -- Step 7 credits an authority that is not empty; like the specs, EthLib tests existence.
       if address = sender ∨ accountExists (.ofBlock block) address = false then 1 else 0)).sum

@@ -180,7 +180,7 @@ private theorem refundFromNonces_accept {next : Delegations Meter} {auth : Autho
   rw [ite_eq_left existsNow]
   split <;> omega
 
-/-- The refund is the sum of the credits over a list of distinct addresses with each raised nonce. -/
+/-- The refund sums the credits over a list of distinct addresses that holds each raised nonce. -/
 theorem refund_foldlM_applyAuthorization
     -- The fork still credits authorizations.
     (pre : fork < .glamsterdam)
