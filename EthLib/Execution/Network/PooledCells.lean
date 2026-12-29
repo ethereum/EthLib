@@ -73,6 +73,8 @@ def Message.verifyPooledCells (setup : TrustedSetup) (pooled : List Encoded)
     let counts := forms.map fun w => w.tx.blobVersionedHashes.length
     (checkCellGroups counts groups mask).mapError (.cells ∘ .shape)
     -- The reply can also clear indices, so select proofs with its bitmap.
+    --
+    -- The signed body binds the commitments, not the proofs, so `false` may be the pool's fault.
     (verifyCells setup mask groups (forms.map fun w =>
       (w.commitments.map (·.bytes), w.proofs.map (·.bytes)))).mapError .cells
   | _, _ => throw (.cells (.shape .notAnswer))

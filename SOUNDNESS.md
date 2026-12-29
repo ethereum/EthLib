@@ -6006,6 +6006,9 @@ Code 411 means the item fails to decode as that wrapper or fails `validateElided
 The shape check counts the versioned hashes in each signed body.
 The proof check takes the commitments and proofs of each wrapper and uses the bitmap and groups of the reply.
 The result does not imply that a hash identifies a unique wrapper or that the transaction passes admission.
+The signed body binds the commitments through their versioned hashes, but not the cell proofs.
+When the pooled transactions come from another peer, a `false` verdict can come from wrong proofs in its wrapper.
+It then does not show that the peer that sent the cells is at fault.
 The caller still decides what to do with the peer.
 
 `verifyCells` (`Execution/Network/CellProofs.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
