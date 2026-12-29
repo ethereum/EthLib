@@ -11,8 +11,9 @@ Not yet released.
 
 - In Lean, a continuous history of successful deposit calls bounds the validator registry along a run from a Phase 0 genesis built from those deposits ([#7574](https://github.com/ethereum/EthLib/pull/7574)).
   When the legacy deposits and decoded requests match that history, the registry has at most `2^32 - 1` entries.
-  `DepositHistory.validators_size_le_depositCount` (new, `Engine/Proofs/ValidatorDeposits.lean`) bounds it at the last state, and `DepositHistory.validators_size_le_of_contains` after any step, which gives the `2^40` premise of the Gloas withdrawal floor.
-  `DepositContract.depositCount_of_foldlM_deposit` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) counts one deposit per successful call.
+  `DepositHistory.validators_size_le_depositCount` (new, `Engine/Proofs/ValidatorDeposits.lean`) bounds the last registry by the contract count.
+  `DepositContract.depositCount_of_foldlM_deposit` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) counts one deposit per successful call, at most `2^32 - 1`.
+  `DepositHistory.validators_size_le_of_contains` (new) bounds the registry by `2^32 - 1` after any step, which gives the `2^40` premise of the Gloas withdrawal floor.
   `DepositHistory.validators_size_le_of_contains` (new, `Engine/Proofs/ValidatorDeposits.lean`) supplies the Gloas withdrawal floor's `2^40` bound for any step in the run.
 - In Lean, the exit churn bounds the slashed stake that can pay the correlation penalty on mainnet runs from Electra to before Gloas ([#7570](https://github.com/ethereum/EthLib/pull/7570)).
   `newlySlashedStake_exitBy_le` (new, `Consensus/Proofs/DirectSafety/MassSlashing.lean`) bounds the newly slashed stake that exits by an epoch by 256 ETH per epoch, the exit churn cap.

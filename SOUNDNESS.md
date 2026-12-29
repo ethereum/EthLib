@@ -10628,7 +10628,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
   That limit is a 64-bit value, so the bound gives the condition that the queue has fewer than 2^64 entries.
   The statements above take that condition as a hypothesis.
   The other conditions require at most 2^40 entries in each registry and room for one payload at the next withdrawal index.
-  A run from a Phase 0 genesis backed by the deposit contract meets the validator bound, by `DepositHistory.validators_size_le_depositCount` (`Engine/Proofs/ValidatorDeposits.lean`), described with the withdrawal floor below.
+  A run from a Phase 0 genesis with a deposit history meets the validator bound, under the log conditions described with the withdrawal floor below.
+  `DepositHistory.validators_size_le_depositCount` (`Engine/Proofs/ValidatorDeposits.lean`) bounds its last registry by the contract count, which `DepositContract.depositCount_of_foldlM_deposit` bounds by `2^32 - 1`.
   The builder bound and the withdrawal index condition remain separate assumptions.
 Its execution part is then not assumed to pass, since from Gloas the payload runs outside the block.
 The number of aggregates and the attesters of each meet the other Gloas conditions of the honest block by construction, and the payload votes give the index condition.
