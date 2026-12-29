@@ -59,11 +59,16 @@ private theorem clientCertificateRequest_negotiated {config : Config} {state : S
 /-- Accepting the server's Certificate authenticates its chain and keeps the other fields. -/
 private theorem clientCertificate_negotiated {config : Config} {expected : ByteArray}
     {state : State} {certificate : CertificateMessage} {input : FlightMessage} {step : Step}
+    -- The client waits for the server's Certificate.
     (phase : state.phase = .serverCertificate)
+    -- The input reads as the Certificate `certificate`.
     (read : readMessage .handshake input = .ok (.certificate certificate))
+    -- The client accepts the input with `step`.
     (accepted : clientStep config expected state input = .ok step) :
+    -- The client waits for CertificateVerify and keeps its negotiated values and request.
     step.state.phase = .serverCertificateVerify ∧ step.state.negotiated = state.negotiated ∧
       step.state.request = state.request ∧
+      -- The client's policy authenticates the received chain.
       ∃ peer, authenticate config (some expected) (certificate.entries.map (·.data)) =
         .ok peer := by
   simp only [clientStep, phase, bind_ok_iff] at accepted
