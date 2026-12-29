@@ -18,11 +18,7 @@ Not yet released.
   The preset must read at least one pending deposit per epoch.
   The last assumption is that `churn` is a positive floor in whole increments within the deposit churn limits.
   `PendingDepositReadBy` (new, same file) names the epoch pass that reads the deposit, and whether it applies or postpones it.
-  It assumes that those deposits are finalized, and that the deposit has no builder credentials if the run reaches Gloas.
-  It also assumes that `churn` is a positive floor in whole increments within the deposit churn limits.
-  `PendingDepositReadBy` (new, same file) names the pass of the epoch transition that reads the deposit, and whether it applies or postpones it.
-  A finalized pending deposit at `place` with prefix total `total` is read in queue order by `start + place / MAX_PENDING_DEPOSITS_PER_EPOCH + total / churn`.
-  `PendingDepositReadBy` (new, same file) records the epoch transition, queue prefix, and application or exit-postponement outcome.
+
 - In Lean, from Electra on, finality alone sets when a validator activates ([#7616](https://github.com/ethereum/EthLib/pull/7616)).
   `Run.activationEpoch_ne_farFuture_iff` (new, `Consensus/Proofs/Transition/ActivationClock.lean`) covers a run from genesis to a state at Electra or later.
   There, a validator has an activation epoch other than `FAR_FUTURE_EPOCH` exactly when its eligibility epoch is finalized.
