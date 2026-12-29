@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a paid `SSTORE` under `StateGasMeter` gives the next frame with its exact meter and slot ([#7588](https://github.com/ethereum/EthLib/pull/7588)).
+  `step_sstore_of_enough_gas` (new, `Execution/Proofs/Evm/Logic/SstoreGas.lean`) starts from a known slot of the frame's account.
+  Execution gas must exceed the stipend and cover the execution price, and with the reservoir pay both charges.
+  It gives the execution gas left, the reservoir and the spill separately, so a proof can price the next write.
+  The state is the write after the read of the slot.
+  The written slot becomes warm, the substate changes only in its accessed keys and refund counter, and every other slot keeps its value and warmth.
+  No existing public statement changes.
+
 - In Lean, iterated gossipsub counter decay has a closed form ([#7585](https://github.com/ethereum/EthLib/pull/7585)).
   `decayCounter_iterate_succ` (new, `Networking/Proofs/Gossip/Score.lean`) shows that `n + 1` decays of a nonnegative counter equal one decay by the factor to the power `n + 1`, for a factor in `[0, 1]`.
   `decayCounter_iterate_eq_zero_iff` (new, same file) shows that, for such a factor and a positive threshold, `n + 1` decays of any counter give zero exactly when `value * factor ^ (n + 1) < decayToZero`.

@@ -1,12 +1,12 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Instructions.Storage
-public import EthLib.Execution.Proofs.Evm.Logic.Reach
+public import EthLib.Execution.Proofs.Evm.Logic.Slots
 public import EthLib.Execution.Proofs.Evm.Op
 public import EthLib.Execution.Proofs.State.Tracker
 
 /-!
-# Proofs: the out-of-gas test of SSTORE under the state gas meter
+# Proofs: SSTORE under the state gas meter
 
 From Glamsterdam, an SSTORE step halts out of gas exactly when one of three checks fails.
 
@@ -57,7 +57,14 @@ private theorem stateGasMeter_charge_cases (m : StateGasMeter) (p d r : Nat)
     let low := m.gasLeft < p ∨ m.gasLeft + m.reservoir < p + d
     -- A shortage stops the step and a paid step reduces gas held by the execution price.
     (low ∧ bill = .error .outOfGas) ∨
-      (¬low ∧ ∃ u, bill = .ok u ∧ u.gasHeld + p = m.gasHeld) := by
+      (¬low ∧ ∃ u, bill = .ok u ∧ u.gasHeld + p = m.gasHeld ∧
+        -- After a refill, only the state charge that exceeds the reservoir adds to the spill.
+        let q := m.refill r
+        let excess := d - q.reservoir
+        u = { q with
+          gasLeft := q.gasLeft - p - excess
+          reservoir := q.reservoir - d
+          spill := q.spill + excess }) := by
   have cond : r = 0 ∨ (p ≤ CALL_STIPEND ∧ d = 0) := by
     by_cases h : r = 0
     · exact .inl h
@@ -67,12 +74,12 @@ private theorem stateGasMeter_charge_cases (m : StateGasMeter) (p d r : Nat)
   · exact .inl ⟨by omega, rfl⟩
   · simp only [Except.bind, StateGasMeter.chargeState]
     split
-    · refine .inr ⟨by omega, _, rfl, ?_⟩
-      dsimp only
+    · refine .inr ⟨by omega, _, rfl, by dsimp only; omega, ?_⟩
+      simp only [StateGasMeter.mk.injEq, and_true, true_and]
       omega
     · split
-      · refine .inr ⟨by omega, _, rfl, ?_⟩
-        dsimp only
+      · refine .inr ⟨by omega, _, rfl, by dsimp only; omega, ?_⟩
+        simp only [StateGasMeter.mk.injEq, and_true, true_and]
         omega
       · exact .inl ⟨by omega, rfl⟩
 
@@ -187,7 +194,7 @@ theorem step_sstore_of_glamsterdam {f : Fork}
   have be : f ≥ .berlin := Nat.le_trans (by decide) hf
   have safe := sstoreCost_le_stipend_of_refill (f := f) o c v h.1
   rcases stateGasMeter_charge_cases x.gas p d (sstoreStateRefill f o c v) safe low with
-    ⟨short, fail⟩ | ⟨enough, u, paid, held⟩
+    ⟨short, fail⟩ | ⟨enough, u, paid, held, -⟩
   · rw [fail] at calcStep
     rw [calcStep] at dispatch
     have step : Step f x _ := Step.next go dispatch
@@ -207,5 +214,146 @@ theorem step_sstore_of_glamsterdam {f : Fork}
         be, ↓reduceIte, go, Bool.true_eq_false, false_implies]
     · simp only [advance, recordStorageRead, accessStorageKey,
         be, ↓reduceIte, ok]
+
+/-! ## A write to a known slot
+
+[EIP-8038][price] sets the price and refund, and [EIP-8037][state] sets the state charge or refill.
+
+[price]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#sstore-pricing
+[state]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
+-/
+
+/-- From Glamsterdam, a paid SSTORE gives the next frame with its warm slot and exact meter. -/
+theorem step_sstore_of_enough_gas {f : Fork}
+    -- The fork uses the state gas meter of EIP-8037.
+    (hf : .glamsterdam ≤ f) {x : Evm f StateGasMeter}
+    -- The slot, the word to write and the rest of the stack.
+    {fact : SlotFact} {v : U256} {rest : List U256}
+    -- The frame is running.
+    (go : x.running = true)
+    -- The frame has no pending error.
+    (ok : x.error = none)
+    -- The frame may write.
+    (dyn : x.message.isStatic = false)
+    -- The program counter is inside the code.
+    (pc : x.pc < x.code.size)
+    -- The current instruction is SSTORE.
+    (op : x.code.get x.pc pc = 0x55)
+    -- The stack starts with the key and the new word.
+    (stack : x.stack.val = fact.key :: v :: rest)
+    -- The target account exists.
+    (live : x.state.accountExists x.message.currentTarget = true)
+    -- The slot belongs to the target.
+    (target : fact.address = x.message.currentTarget)
+    -- The original word, current word and access kind agree with the frame.
+    (slot : fact.Holds x.state x.substate)
+    -- Execution gas alone exceeds the stipend.
+    (high : CALL_STIPEND < x.gas.gasLeft)
+    -- Execution gas covers the access and write.
+    (exec : sstoreCost f fact.original fact.current v fact.access ≤ x.gas.gasLeft)
+    -- The two pools together cover that price and any state gas.
+    (total : sstoreTotalCost f fact.original fact.current v fact.access ≤
+      x.gas.gasLeft + x.gas.reservoir) :
+    -- A refill first repays the state gas drawn from execution gas.
+    let q := x.gas.refill (sstoreStateRefill f fact.original fact.current v)
+    -- A state charge draws on execution gas only for the excess over the reservoir.
+    let d := sstoreStateGas f fact.original fact.current v
+    let excess := d - q.reservoir
+    -- The interpreter takes one step.
+    ∃ y, Step f x y ∧
+      -- The frame keeps running.
+      y.running = true ∧
+      -- It has no error.
+      y.error = none ∧
+      -- The message stays the same.
+      y.message = x.message ∧
+      -- The code stays the same.
+      y.code = x.code ∧
+      -- The valid jump destinations stay the same.
+      y.validJumpDestinations = x.validJumpDestinations ∧
+      -- The counter advances one byte.
+      y.pc = x.pc + 1 ∧
+      -- The key and the word leave the stack.
+      y.stack.val = rest ∧
+      -- Memory stays the same.
+      y.memory = x.memory ∧
+      -- The output stays the same.
+      y.output = x.output ∧
+      -- The return data stays the same.
+      y.returnData = x.returnData ∧
+      -- The state is the write of the new word after the read of the slot.
+      (x.state.recordStorageRead x.message.currentTarget (U256.toBeBytes fact.key)).setStorage
+        x.message.currentTarget (U256.toBeBytes fact.key) v = .ok y.state ∧
+      -- The target still exists.
+      y.state.accountExists y.message.currentTarget = true ∧
+      -- The slot is warm and holds the new word with the same original word.
+      ({ fact with current := v, access := .warm } : SlotFact).Holds y.state y.substate ∧
+      -- The slot joins the accessed keys, the refund adjusts the counter, and the rest stays.
+      y.substate = { x.substate with
+        accessedStorageKeys := x.substate.accessedStorageKeys.insert x.message.currentTarget
+          ((x.substate.accessedStorageKeys.getD x.message.currentTarget ∅).insert
+            (U256.toBeBytes fact.key))
+        refundCounter := x.substate.refundCounter +
+          sstoreRefund f fact.original fact.current v } ∧
+      -- The frame pays the execution price and the excess.
+      y.gas = { q with
+        gasLeft := q.gasLeft - sstoreCost f fact.original fact.current v fact.access - excess
+        -- The reservoir pays as much of the state charge as it holds.
+        reservoir := q.reservoir - d
+        -- The excess adds to the spill.
+        spill := q.spill + excess } ∧
+      -- All other slots keep their values and warmth, and every account stays the same.
+      Agrees [fact.slot] [] [] x.state x.substate.accessedStorageKeys y.state
+        y.substate.accessedStorageKeys := by
+  intro q d excess
+  have be : .berlin ≤ f := Nat.le_trans (by decide) hf
+  obtain ⟨ho, hc, hw⟩ := slot
+  rw [target] at ho hc hw
+  -- The target exists after the read, so the state accepts the write.
+  obtain ⟨s, write⟩ := TransactionState.exists_setStorage
+    (tx := x.state.recordStorageRead x.message.currentTarget (U256.toBeBytes fact.key))
+    (address := x.message.currentTarget) (U256.toBeBytes fact.key) v live
+  have bill := sstoreStep_eq_bill hf stack dyn (Nat.not_le.mpr high) write
+  simp only [accessStorageKey, be, ↓reduceIte, ho, hc, hw] at bill
+  -- The two price bounds exclude both shortages in the billing rule.
+  have safe := sstoreCost_le_stipend_of_refill (f := f) fact.original fact.current v fact.access
+  rcases stateGasMeter_charge_cases x.gas _ _ _ safe (Nat.not_le.mpr high) with
+    ⟨short, -⟩ | ⟨-, u, paid, -, meter⟩
+  · exact (short.elim (Nat.not_lt.mpr exec) (Nat.not_lt.mpr total)).elim
+  -- Dispatch the paid instruction and read the fields of its result.
+  have dispatch : step f x = .next <$> sstoreStep x := step_of_instruction (op := .sstore) pc
+    (Op.ofByte_eq_some_iff.mpr ⟨op.symm, Nat.le_trans (by decide) hf⟩) rfl
+  rw [paid] at bill
+  simp only [bill, Except.map, keepReads, recordStorageRead, advance] at dispatch
+  have account (a : Address) : s.getAccountOptional a = x.state.getAccountOptional a := by
+    rw [TransactionState.getAccountOptional_setStorage write]
+    rfl
+  have original : s.getStorageOriginal = x.state.getStorageOriginal := by
+    rw [TransactionState.getStorageOriginal_setStorage write]
+    rfl
+  refine ⟨_, Step.next go dispatch, go, ok, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    write, ?_, ?_, rfl, meter, ?_⟩
+  · change s.accountExists x.message.currentTarget = true
+    rw [TransactionState.accountExists, account]
+    exact live
+  · simp only [SlotFact.Holds]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [original, target]
+      exact ho
+    · rw [target]
+      exact TransactionState.getStorage_setStorage_self write
+    · simp [AccessKind.of, target]
+  -- Agreement with the input frame needs just the one exception for the written slot.
+  refine (Agrees.refl [] [] [] x.state x.substate.accessedStorageKeys).touch
+    (slots := []) (fact' := fact) ?_ ?_ original account
+    (fun hash => by rw [TransactionState.getCode_setStorage write]; rfl)
+    (by rw [TransactionState.blockState_setStorage write]; rfl)
+  · intro a k h
+    rw [target] at h
+    rw [TransactionState.getStorage_setStorage_of_ne write (h.imp Ne.symm Ne.symm)]
+    rfl
+  · intro a k h
+    rw [target] at h
+    exact mem_insert_getD_of_ne x.substate (h.imp Ne.symm Ne.symm)
 
 end EthLib.Execution.Evm.Logic
