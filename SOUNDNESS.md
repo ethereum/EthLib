@@ -9442,11 +9442,6 @@ It is the next committee of the state when the slot after it starts a period, an
 The Python suite checks each duty signature against py_ecc, on signing roots computed in the test, and each committee against the shuffle export.
 It checks each payload timeliness assignment and the upcoming proposal slots against the window and the lookahead that it reads from a Gloas state.
 
-`Execution.validateSyncCommitteeMessage_ne_reject_of_accept` and `Execution.validateContributionAndProof_ne_reject_of_accept` in `Consensus/Proofs/Gossip/SyncCommitteePortability.lean` prove cross-node portability from Altair.
-Any sync committee message or contribution accepted by one honest node is not rejected by another whose head shares a recent ancestor block.
-The alternative is `HonestCollision`, where two honest nodes hold different blocks under one root.
-Both theorems assume a nonzero sync committee period, a genesis-to-anchor run, no pending fork upgrade at held states, and a slot within one period of the shared ancestor.
-
 ### Honest aggregation
 
 `Consensus/HonestAggregation.lean` holds the attestation data and the vote of an honest attester, and the aggregates that an honest aggregator builds from votes.
@@ -9554,6 +9549,15 @@ No theorem derives from the network model that two honest nodes have such a comm
 The contribution takes the sync committee as an argument.
 The caller passes the committee of the next slot, which gossip and the next block check.
 The Python suite checks each vote and each aggregate against values worked out in the test from the guide, with py_ecc for the signatures.
+
+From Altair, `Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and `Execution.validateContributionAndProof_ne_reject_or_collision` (`Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) take two honest nodes of one execution started from one anchor.
+A sync committee message or contribution that the sender's store accepts is never rejected by the receiver's store, unless a search over one root finds two different blocks in the two stores.
+The receiver may still ignore it, or fail with an error.
+The message or contribution need not come from an honest validator.
+The two heads may be on two branches, but their walks back to one slot must reach the same block.
+The slot of the message must be in the sync committee period of that block's state or in the next one.
+Both theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
+Runs from the shared state keep the committee keys, the indices of its members and the genesis validators root that gossip reads in each head state.
 
 ### Honest proposer
 

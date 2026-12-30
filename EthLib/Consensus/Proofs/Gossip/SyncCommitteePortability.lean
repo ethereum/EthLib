@@ -1,22 +1,25 @@
 module
 
-public import EthLib.Consensus.Proofs.Gossip.SyncCommittee
+public import EthLib.Consensus.Gossip.SyncCommittee
 public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.DirectSafety.Fields
 import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
+import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 import EthLib.Consensus.Proofs.Transition.SigningContextKept
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
-import EthLib.Consensus.Proofs.DirectSafety.Fields
 
 /-!
-# Proofs: cross-node portability of accepted sync committee messages
+# Proofs: forwarding sync committee messages and contributions between honest nodes
 
-A sync committee message or contribution that one honest node accepts is not rejected by another.
+An honest node never rejects a sync committee message or contribution that another accepts.
 
-The two nodes' heads may lie on different branches, provided they share a recent ancestor block.
+The only exception: a search over one root finds two different blocks in the two stores.
 
-Otherwise two honest nodes hold different blocks under one root, a hash collision.
+The two heads may lie on different branches, if they share an ancestor block.
+
+The slot must be in the sync committee period of that block's state or in the next one.
 -/
 
 @[expose] public section
@@ -29,10 +32,10 @@ section Helpers
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- A state holds only one of the two committee key lists of a common ancestor for a near period. -/
+/-- A run keeps the keys of the current or next committee of its start for a near period. -/
 private theorem committee_pubkeys_of_run {common s : BeaconState preset fork}
-    -- The fork is from Altair onward and the sync committee period is nonzero.
-    (altair : .altair ≤ fork) (syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
+    -- The fork is from Altair onward.
+    (altair : .altair ≤ fork)
     -- A run leads from `common` to `s`.
     (tail : Run config checks ⟨fork, common⟩ ⟨fork, s⟩)
     {period : UInt64}
@@ -47,16 +50,15 @@ private theorem committee_pubkeys_of_run {common s : BeaconState preset fork}
       if period.toNat = (computeSyncCommitteePeriod preset (getCurrentEpoch common)).toNat
       then (common.currentSyncCommittee altair).value.pubkeys.toList
       else (common.nextSyncCommittee altair).value.pubkeys.toList := by
-  have periodPos : 0 < preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := by
-    have neZero : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≠ 0 := fun h =>
-      syncPeriod (UInt64.toNat_inj.mp (by rw [UInt64.toNat_zero]; exact h))
-    omega
   have maxEq : max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
-      preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := Nat.max_eq_right periodPos
+      preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat :=
+    Nat.max_eq_right (Nat.pos_of_ne_zero fun zero =>
+      preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero (UInt64.toNat_inj.mp zero))
   have periodOf (state : BeaconState preset fork) :
       (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat =
         (getCurrentEpoch state).toNat / preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat :=
     UInt64.toNat_div _ _
+  -- The period only grows along the run.
   have low : (getCurrentEpoch common).toNat ≤ (getCurrentEpoch s).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
   have lowDiv := Nat.div_le_div_right (c := preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) low
@@ -64,7 +66,8 @@ private theorem committee_pubkeys_of_run {common s : BeaconState preset fork}
   dsimp only at read
   rw [periodOf] at near ⊢
   split at read
-  · rename_i now
+  · -- The period is the current one of `s`: the current or the next committee of `common`.
+    rename_i now
     cases read
     have nowNat : period.toNat =
         (getCurrentEpoch s).toNat / preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat :=
@@ -75,10 +78,12 @@ private theorem committee_pubkeys_of_run {common s : BeaconState preset fork}
       exact tail.currentSyncCommittee_eq_of_same_period
         (by dsimp only; rw [maxEq]; omega) altair altair
     · rw [ite_eq_right stays]
-      exact tail.currentSyncCommittee_eq_nextSyncCommittee_of_next_period syncPeriod
+      exact tail.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
+        preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero
         (by dsimp only; rw [maxEq]; omega) altair altair
   · split at read
-    · rename_i _ ahead
+    · -- The period is the next one of `s`, so `s` is still in the period of `common`.
+      rename_i _ ahead
       cases read
       rw [periodOf] at ahead
       rw [ite_eq_right (by omega)]
@@ -88,83 +93,24 @@ private theorem committee_pubkeys_of_run {common s : BeaconState preset fork}
 
 /-- A committee member of one branch has the same index and key on the other branch. -/
 private theorem member_kept {common one other : BeaconState preset fork}
+    -- Both states keep the signing context of `common`.
     (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
+    -- The keys of the registry of `one` are distinct.
     (unique : PubkeysDistinct one) {index : Nat} {v : Validator}
+    -- The validator `v` is at `index` in `one`.
     (found : one.validators.data[index]? = some v)
+    -- Its key is in the registry of `common`.
     (member : v.pubkey ∈ validatorKeys common) :
+    -- The state `other` has a validator with that key at `index`.
     ∃ w, other.validators.data[index]? = some w ∧ w.pubkey = v.pubkey := by
-  obtain ⟨j, inside, atJ⟩ := List.getElem_of_mem member
-  have base : (validatorKeys common)[j]? = some v.pubkey := by
-    rw [List.getElem?_eq_getElem inside, atJ]
-  have read {s : BeaconState preset fork} (kept : validatorKeys common <+: validatorKeys s) :
-      ∃ w, s.validators.data[j]? = some w ∧ w.pubkey = v.pubkey := by
-    obtain ⟨rest, split⟩ := kept
-    have atS : (validatorKeys s)[j]? = some v.pubkey := by
-      rw [← split, List.getElem?_append_left inside, base]
-    simpa [validatorKeys] using atS
-  obtain ⟨u, atU, keyU⟩ := read toOne.keys
-  obtain rfl := unique.index_eq atU found keyU
-  exact read toOther.keys
+  obtain ⟨u, inside, keyU⟩ := List.mem_map.mp member
+  obtain ⟨j, atU⟩ := Array.mem_iff_getElem?.mp (Array.mem_toList_iff.mp inside)
+  obtain ⟨u', atOne, keyOne⟩ := validators_getElem?_of_validatorKeys_prefix toOne.keys atU
+  obtain rfl := unique.index_eq atOne found (keyOne.trans keyU)
+  obtain ⟨w, atOther, keyOther⟩ := validators_getElem?_of_validatorKeys_prefix toOther.keys atU
+  exact ⟨w, atOther, keyOther.trans keyU⟩
 
-private theorem past_ignore {ε : Type} {condition : Bool} {text reason : String}
-    {next : Unit → Except ε ValidationResult}
-    (h : (ignoreUnless condition text).andThenM next = .ok (.reject reason)) :
-    next () = .ok (.reject reason) := by
-  cases condition
-  · cases h
-  · exact h
-
-private theorem past_reject {ε : Type} {condition : Bool} {text reason : String}
-    {next : Unit → Except ε ValidationResult}
-    (h : (rejectUnless condition text).andThenM next = .ok (.reject reason))
-    (holds : condition = true) : next () = .ok (.reject reason) := by
-  subst holds
-  exact h
-
-private theorem past_bind {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β}
-    (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x with
-  | error e => cases h
-  | ok a => exact ⟨a, rfl, h⟩
-
-private theorem taken {ε : Type} {first : ValidationResult}
-    {next : Unit → Except ε ValidationResult}
-    (h : first.andThenM next = .ok .accept) : first = .accept ∧ next () = .ok .accept :=
-  ValidationResult.andThenM_eq_ok_accept.mp h
-
-private theorem subnet_member {committee : SyncCommittee preset} {key : Cryptography.Bls.BLSPubkey}
-    {subnetId : UInt64} (h : (syncSubnetsOfPubkey committee key).contains subnetId = true) :
-    key ∈ committee.pubkeys.toList := by
-  rw [List.contains_iff_mem, syncSubnetsOfPubkey, List.mem_eraseDups, List.mem_filterMap] at h
-  obtain ⟨⟨k, position⟩, member, some⟩ := h
-  by_cases same : k = key
-  · subst same
-    exact (List.mem_zipIdx member).2.2 ▸ List.getElem_mem _
-  · simp [same] at some
-
-private theorem subcommittee_member {committee : SyncCommittee preset} {index : UInt64}
-    {pubkeys : List Cryptography.Bls.BLSPubkey}
-    (read : getSyncSubcommitteePubkeys committee index = .ok pubkeys)
-    {key : Cryptography.Bls.BLSPubkey} (h : pubkeys.contains key = true) :
-    key ∈ committee.pubkeys.toList := by
-  rw [List.contains_iff_mem] at h
-  obtain ⟨_, -, same⟩ := past_bind read
-  simp only [pure, Except.pure, Except.ok.injEq] at same
-  subst same
-  unfold syncSubcommitteePubkeys at h
-  exact List.mem_of_mem_drop (List.mem_of_mem_take h)
-
-private theorem syncSubnetsOfPubkey_eq_of_pubkeys {a b : SyncCommittee preset}
-    (same : a.pubkeys.toList = b.pubkeys.toList) (key : Cryptography.Bls.BLSPubkey) :
-    syncSubnetsOfPubkey a key = syncSubnetsOfPubkey b key := by
-  simp only [syncSubnetsOfPubkey, same]
-
-private theorem getSyncSubcommitteePubkeys_eq_of_pubkeys {a b : SyncCommittee preset}
-    (same : a.pubkeys.toList = b.pubkeys.toList) (index : UInt64) :
-    getSyncSubcommitteePubkeys a index = getSyncSubcommitteePubkeys b index := by
-  simp only [getSyncSubcommitteePubkeys, syncSubcommitteePubkeys, same]
-
-/-- What two heads agree on for the sync committee of one slot. -/
+/-- What two head states agree on for the sync committee of one slot. -/
 private structure SyncHeadsAgree (altair : .altair ≤ fork) (slot : Slot)
     (one other : BeaconState preset fork) : Prop where
   committee : ∀ a b, syncCommitteeAtSlot one altair slot = some a →
@@ -172,17 +118,7 @@ private structure SyncHeadsAgree (altair : .altair ≤ fork) (slot : Slot)
   member : ∀ a, syncCommitteeAtSlot one altair slot = some a → ∀ (index : Nat) (v : Validator),
     one.validators.data[index]? = some v → v.pubkey ∈ a.pubkeys.toList →
     ∃ w, other.validators.data[index]? = some w ∧ w.pubkey = v.pubkey
-  versions : other.forkVersions = one.forkVersions
-  genesis : other.genesisValidatorsRoot = one.genesisValidatorsRoot
-
-private theorem SyncHeadsAgree.signature {altair : .altair ≤ fork} {slot : Slot}
-    {one other : BeaconState preset fork} (agree : SyncHeadsAgree altair slot one other)
-    {α : Type} [SszType α] (domainType : DomainType) (atSlot : Slot) (object : α)
-    (key : Cryptography.Bls.BLSPubkey) (signature : Cryptography.Bls.BLSSignature) :
-    isValidSignatureAtSlot config checks other domainType atSlot object key signature =
-      isValidSignatureAtSlot config checks one domainType atSlot object key signature := by
-  simp only [isValidSignatureAtSlot, isValidSignatureAtEpoch, getDomain,
-    agree.versions, agree.genesis, Option.getD_some]
+  genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot
 
 /-- A sync committee message accepted under one head is not rejected under the other. -/
 private theorem message_kept {altair : .altair ≤ fork} {first second : Store preset fork}
@@ -199,35 +135,50 @@ private theorem message_kept {altair : .altair ≤ fork} {first second : Store p
       secondTime subnetId ≠ .ok (.reject reason) := by
   intro h
   unfold validateSyncCommitteeMessage at accepted h
-  obtain ⟨-, a⟩ := taken accepted
-  obtain ⟨_, -, a⟩ := past_bind a
-  obtain ⟨-, a⟩ := taken a
-  obtain ⟨one, oneOk, a⟩ := past_bind a
-  obtain ⟨_, -, h⟩ := past_bind (past_ignore h)
-  obtain ⟨other, otherOk, h⟩ := past_bind (past_ignore h)
-  have same := agree one other oneOk otherOk
+  -- The first store passes each check, under its head state `one`.
+  obtain ⟨-, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, a⟩ := bind_ok_iff.mp a
+  obtain ⟨-, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨one, oneOk, a⟩ := bind_ok_iff.mp a
   rcases atOne : one.validators.data[message.validatorIndex.toNat]? with _ | v
-  · simp only [atOne] at a
-    cases a
+  · simp [atOne, pure, Except.pure] at a
   rcases readOne : syncCommitteeAtSlot one altair message.slot with _ | committee
-  · simp only [atOne, readOne] at a
-    cases a
+  · simp [atOne, readOne, pure, Except.pure] at a
   simp only [atOne, readOne] at a
-  obtain ⟨member, a⟩ := taken a
-  obtain ⟨valid, validOk, sure⟩ := past_bind a
-  simp only [pure, Except.pure, Except.ok.injEq] at sure
-  rw [rejectUnless_eq_accept] at member sure
-  obtain ⟨w, atOther, key⟩ := same.member _ readOne _ v atOne (subnet_member member)
-  rcases readOther : syncCommitteeAtSlot other altair message.slot with _ | committee'
-  · simp only [atOther, readOther] at h
-    cases h
-  have keysEq := same.committee _ _ readOne readOther
-  simp only [atOther, readOther, key, syncSubnetsOfPubkey_eq_of_pubkeys keysEq] at h
-  obtain ⟨_, validOk', h⟩ := past_bind (past_reject h member)
-  rw [same.signature, validOk] at validOk'
-  cases validOk'
+  obtain ⟨member, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨valid, validOk, sure⟩ := bind_ok_iff.mp a
+  simp only [pure, Except.pure, Except.ok.injEq, rejectUnless_eq_accept] at member sure
   subst sure
-  cases h
+  -- An ignore check cannot reject, so the second store reaches its head state `other`.
+  rw [ignoreUnless_andThenM] at h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  rw [ignoreUnless_andThenM] at h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
+  obtain ⟨other, otherOk, h⟩ := bind_ok_iff.mp h
+  have same := agree one other oneOk otherOk
+  -- The same validator holds the same seat, so the index and subnet checks pass.
+  have seat := (mem_syncSubnetsOfPubkey.mp (List.contains_iff_mem.mp member))
+  obtain ⟨position, atPosition, -⟩ := seat
+  obtain ⟨w, atOther, key⟩ :=
+    same.member _ readOne _ v atOne (List.mem_of_getElem? atPosition)
+  rcases readOther : syncCommitteeAtSlot other altair message.slot with _ | committee'
+  · simp [atOther, readOther, pure, Except.pure] at h
+  have keysEq := same.committee _ _ readOne readOther
+  simp only [atOther, readOther, key, syncSubnetsOfPubkey, keysEq] at h
+  simp only [syncSubnetsOfPubkey] at member
+  rw [rejectUnless_andThenM, ite_eq_left member] at h
+  -- The signature check reads only the genesis validators root of the head state.
+  obtain ⟨_, validOk', h⟩ := bind_ok_iff.mp h
+  simp only [isValidSyncSignature, syncCommitteeDomain, same.genesisValidatorsRoot] at validOk'
+  simp only [isValidSyncSignature, syncCommitteeDomain] at validOk
+  rw [validOk] at validOk'
+  cases validOk'
+  simp [pure, Except.pure, rejectUnless] at h
 
 /-- A sync committee contribution accepted under one head is not rejected under the other. -/
 private theorem contribution_kept {altair : .altair ≤ fork} {first second : Store preset fork}
@@ -245,79 +196,79 @@ private theorem contribution_kept {altair : .altair ≤ fork} {first second : St
       secondTime ≠ .ok (.reject reason) := by
   intro h
   unfold validateContributionAndProof at accepted h
-  obtain ⟨-, a⟩ := taken accepted
-  obtain ⟨-, a⟩ := taken a
-  obtain ⟨_, -, a⟩ := past_bind a
-  obtain ⟨-, a⟩ := taken a
-  obtain ⟨range, a⟩ := taken a
-  obtain ⟨some, a⟩ := taken a
-  obtain ⟨aggregator, a⟩ := taken a
-  obtain ⟨one, oneOk, a⟩ := past_bind a
+  -- The first store passes each check, under its head state `one`.
+  obtain ⟨-, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨_, -, a⟩ := bind_ok_iff.mp a
+  obtain ⟨-, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨range, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨some, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨aggregator, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨one, oneOk, a⟩ := bind_ok_iff.mp a
   rw [rejectUnless_eq_accept] at range some aggregator
-  obtain ⟨_, -, h⟩ := past_bind (past_ignore (past_ignore h))
-  obtain ⟨other, otherOk, h⟩ :=
-    past_bind (past_reject (past_reject (past_reject (past_ignore h) range) some) aggregator)
-  have same := agree one other oneOk otherOk
+  have inRange := of_decide_eq_true range
   rcases atOne : one.validators.data[signed.message.aggregatorIndex.toNat]? with _ | v
-  · simp only [atOne] at a
-    cases a
+  · simp [atOne, pure, Except.pure] at a
   rcases readOne : syncCommitteeAtSlot one altair signed.message.contribution.slot
     with _ | committee
-  · simp only [atOne, readOne] at a
-    cases a
-  simp only [atOne, readOne] at a
-  obtain ⟨pubkeys, keysOk, a⟩ := past_bind a
-  obtain ⟨member, a⟩ := taken a
-  obtain ⟨selected, selectedOk, a⟩ := past_bind a
-  obtain ⟨selectedTrue, a⟩ := taken a
-  obtain ⟨valid, validOk, a⟩ := past_bind a
-  obtain ⟨validTrue, a⟩ := taken a
-  obtain ⟨whole, wholeOk, sure⟩ := past_bind a
-  simp only [pure, Except.pure, Except.ok.injEq] at sure
-  rw [rejectUnless_eq_accept] at member selectedTrue validTrue sure
-  have keysRead : getSyncSubcommitteePubkeys committee
-      signed.message.contribution.subcommitteeIndex = .ok pubkeys := by
-    cases read : getSyncSubcommitteePubkeys committee
-        signed.message.contribution.subcommitteeIndex with
-    | error e => rw [read] at keysOk; cases keysOk
-    | ok found => rw [read] at keysOk; cases keysOk; rfl
-  obtain ⟨w, atOther, key⟩ :=
-    same.member _ readOne _ v atOne (subcommittee_member keysRead member)
+  · simp [atOne, readOne, pure, Except.pure] at a
+  simp only [atOne, readOne, getSyncSubcommitteePubkeys_eq inRange] at a
+  obtain ⟨_, keysOk, a⟩ := bind_ok_iff.mp a
+  cases keysOk
+  obtain ⟨member, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨selected, selectedOk, a⟩ := bind_ok_iff.mp a
+  obtain ⟨selectedTrue, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨valid, validOk, a⟩ := bind_ok_iff.mp a
+  obtain ⟨validTrue, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  obtain ⟨whole, wholeOk, sure⟩ := bind_ok_iff.mp a
+  rw [rejectUnless_eq_accept] at member selectedTrue validTrue
+  simp only [pure, Except.pure, Except.ok.injEq, rejectUnless_eq_accept] at sure
+  subst selectedTrue validTrue sure
+  -- Ignore checks cannot reject, and the second store passes the first reject checks too.
+  simp only [ignoreUnless_andThenM] at h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
+  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
+  rw [rejectUnless_andThenM, ite_eq_left range, rejectUnless_andThenM, ite_eq_left some,
+    rejectUnless_andThenM, ite_eq_left aggregator] at h
+  obtain ⟨other, otherOk, h⟩ := bind_ok_iff.mp h
+  have same := agree one other oneOk otherOk
+  -- The aggregator has the same index and key, and the subcommittee has the same keys.
+  obtain ⟨w, atOther, key⟩ := same.member _ readOne _ v atOne
+    (List.mem_of_mem_drop (List.mem_of_mem_take (List.contains_iff_mem.mp member)))
   rcases readOther : syncCommitteeAtSlot other altair signed.message.contribution.slot
     with _ | committee'
-  · simp only [atOther, readOther] at h
-    cases h
+  · simp [atOther, readOther, pure, Except.pure] at h
   have keysEq := same.committee _ _ readOne readOther
-  simp only [atOther, readOther, key, getSyncSubcommitteePubkeys_eq_of_pubkeys keysEq] at h
-  obtain ⟨_, keysOk', h⟩ := past_bind h
-  rw [keysOk] at keysOk'
-  cases keysOk'
-  obtain ⟨_, selectedOk', h⟩ := past_bind (past_reject h member)
-  rw [same.signature, selectedOk] at selectedOk'
-  cases selectedOk'
-  obtain ⟨_, validOk', h⟩ := past_bind (past_reject h selectedTrue)
-  rw [same.signature, validOk] at validOk'
-  cases validOk'
-  obtain ⟨_, wholeOk', h⟩ := past_bind (past_reject h validTrue)
-  unfold isValidContributionSignature at wholeOk wholeOk'
-  have domEq : getDomain config other DOMAIN_SYNC_COMMITTEE
-      (Option.some (computeEpochAtSlot preset signed.message.contribution.slot)) =
-      getDomain config one DOMAIN_SYNC_COMMITTEE
-      (Option.some (computeEpochAtSlot preset signed.message.contribution.slot)) := by
-    simp only [getDomain, same.versions, same.genesis, Option.getD_some]
-  rw [domEq, wholeOk] at wholeOk'
-  cases wholeOk'
-  subst sure
-  cases h
+  simp only [atOther, readOther, key, getSyncSubcommitteePubkeys_eq inRange,
+    syncSubcommitteePubkeys, keysEq] at h
+  simp only [syncSubcommitteePubkeys] at member
+  obtain ⟨_, keysOk, h⟩ := bind_ok_iff.mp h
+  cases keysOk
+  rw [rejectUnless_andThenM, ite_eq_left member] at h
+  -- The signature checks read only the genesis validators root of the head state.
+  have syncSig {α : Type} [SszType α] (domainType : DomainType) (slot : Slot) (object : α)
+      (key : Cryptography.Bls.BLSPubkey) (signature : Cryptography.Bls.BLSSignature) :
+      isValidSyncSignature config checks other domainType slot object key signature =
+        isValidSyncSignature config checks one domainType slot object key signature := by
+    simp only [isValidSyncSignature, syncCommitteeDomain, same.genesisValidatorsRoot]
+  have wholeSig (pubkeys : List Cryptography.Bls.BLSPubkey) :
+      isValidContributionSignature config checks other pubkeys signed.message.contribution =
+        isValidContributionSignature config checks one pubkeys signed.message.contribution := by
+    simp only [isValidContributionSignature, syncCommitteeDomain, same.genesisValidatorsRoot]
+  simp only [syncSubcommitteePubkeys] at wholeOk
+  simp only [syncSig, wholeSig, selectedOk, validOk, wholeOk, bind, Except.bind,
+    rejectUnless_andThenM, ite_true, pure, Except.pure] at h
+  simp [rejectUnless] at h
 
-private theorem known_of_walk {store : Store preset fork} {node ancestor : ForkChoiceNode}
-    {slot : Slot} (walk : store.getAncestor node slot = .ok ancestor) :
-    ∃ block, store.blocks[ancestor.root]? = some block := by
-  induction walk using Store.getAncestor_ok_induction with
-  | stop node block blockFound le => exact ⟨block, blockFound⟩
-  | step node ancestor block parent blockFound above parentFound lower walk ih => exact ih
-
-/-- The head state follows the state of each block of the store on its chain by a run. -/
+/-- The head state follows by a run the held state of a block that the head's walk reaches. -/
 private theorem head_run_of_ancestor
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -330,25 +281,27 @@ private theorem head_run_of_ancestor
       ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some state →
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- The store has head `head`, whose ancestor walk reaches `node`, and head state `state`.
+    -- The store has head `head`.
     {head node : ForkChoiceNode} {slot : Slot} (headOk : store.getHead config = .ok head)
     -- Walking back from `head` to `slot` reaches `node`.
     (walk : store.getAncestor head slot = .ok node)
     -- Reading the head state returns `state`.
     {state : BeaconState preset fork} (read : store.headState config = .ok state) :
-    -- A held state at `node` leads to `state` by a run.
+    -- The store holds a state `base` at `node`.
     ∃ base : BeaconState preset fork, store.blockStates[node.root]? = some base ∧
+      -- It holds `state` at the head.
       store.blockStates[head.root]? = some state ∧
+      -- A run leads from `base` to `state`.
       Nonempty (Run config checks ⟨fork, base⟩ ⟨fork, state⟩) := by
-  have reachable := reached.reachable
-  obtain ⟨block, known⟩ := known_of_walk walk
+  obtain ⟨block, known, -⟩ := Store.getAncestor_le walk
   obtain ⟨base, baseHeld, -⟩ := reached.blockStatesFromParents known
   unfold Store.headState at read
-  obtain ⟨_, nodeOk, h⟩ := past_bind read
+  obtain ⟨_, nodeOk, h⟩ := bind_ok_iff.mp read
   obtain rfl := Except.ok.inj (headOk.symm.trans nodeOk)
   have found := Store.blockState_ok_iff.mp h
   refine ⟨base, baseHeld, found, ?_⟩
-  exact reachable.getAncestor_induction
+  -- Each block on the walk adds its slots and itself to the run.
+  exact reached.reachable.getAncestor_induction
     (fun _ s => Nonempty (Run config checks ⟨fork, base⟩ ⟨fork, s⟩))
     (fun {root parent s t} {checks' engine signed} blockFound _ _ notAnchor hChecks transition
         ⟨pre⟩ => by
@@ -366,11 +319,11 @@ private theorem head_run_of_ancestor
       exact ⟨(pre.append slots).snoc (.block _ _ due applied)⟩)
     anchorSlot reached.blockStatesFromParents walk found baseHeld ⟨.nil⟩
 
-/-- Two heads that descend from one block by runs agree on the sync committee of a near slot. -/
+/-- Two heads that descend from one state by runs agree on the sync committee of a near slot. -/
 private theorem agree_of_common {slot : Slot} {base one other : BeaconState preset fork}
-    -- The fork is from Altair onward and the sync committee period is nonzero.
-    (altair : .altair ≤ fork) (syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
-    -- Runs lead from `base` to `one` and to `other`.
+    -- The fork is from Altair onward.
+    (altair : .altair ≤ fork)
+    -- A run leads from `base` to `one`.
     (toOne : Run config checks ⟨fork, base⟩ ⟨fork, one⟩)
     -- A run leads from `base` to `other`.
     (toOther : Run config checks ⟨fork, base⟩ ⟨fork, other⟩)
@@ -389,6 +342,7 @@ private theorem agree_of_common {slot : Slot} {base one other : BeaconState pres
     SyncHeadsAgree altair slot one other := by
   have sigOne : SigningContextKept base one := .of_chainSteps toOne.chainSteps
   have sigOther : SigningContextKept base other := .of_chainSteps toOther.chainSteps
+  -- A committee that signs in the slot is the committee of the period of the slot after.
   have read {s : BeaconState preset fork} {c : SyncCommittee preset}
       (h : syncCommitteeAtSlot s altair slot = some c) :
       syncCommitteeOfPeriod s altair (computeSyncCommitteePeriodAtSlot preset (slot + 1)) =
@@ -404,13 +358,17 @@ private theorem agree_of_common {slot : Slot} {base one other : BeaconState pres
         exact sum.2
       rw [← same]
       exact h
-  refine ⟨fun a b ha hb => ?_, fun a ha index v found member => ?_,
-    sigOther.forkVersions.trans sigOne.forkVersions.symm,
-    sigOther.genesisValidatorsRoot.trans sigOne.genesisValidatorsRoot.symm⟩
-  · rw [committee_pubkeys_of_run altair syncPeriod toOne near (read ha),
-      committee_pubkeys_of_run altair syncPeriod toOther near (read hb)]
-  · refine member_kept sigOne sigOther unique found ?_
-    rw [committee_pubkeys_of_run altair syncPeriod toOne near (read ha)] at member
+  refine
+    { committee := ?_
+      member := ?_
+      genesisValidatorsRoot := sigOther.genesisValidatorsRoot.trans
+        sigOne.genesisValidatorsRoot.symm }
+  · intro a b ha hb
+    rw [committee_pubkeys_of_run altair toOne near (read ha),
+      committee_pubkeys_of_run altair toOther near (read hb)]
+  · intro a ha index v found member
+    refine member_kept sigOne sigOther unique found ?_
+    rw [committee_pubkeys_of_run altair toOne near (read ha)] at member
     split at member
     · exact current _ member
     · exact next _ member
@@ -425,11 +383,11 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {assignment : Assignment preset} {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
   {g : ForkedBeaconState preset}
 
-/-- Two honest nodes whose heads share a recent ancestor agree on the sync committee of a slot. -/
+/-- Two honest stores whose heads share an ancestor agree on the sync committee of a near slot. -/
 private theorem honest_heads_agree
-    -- The fork is from Altair onward and the sync committee period is nonzero.
-    (altair : .altair ≤ fork) (syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
-    -- An execution where each honest node starts from the anchor store.
+    -- The fork is from Altair onward.
+    (altair : .altair ≤ fork)
+    -- An execution of the honest fork-choice network model.
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
       assignment genesisTimeMs) J)
     -- The anchor store is built from the anchor state and block.
@@ -438,15 +396,14 @@ private theorem honest_heads_agree
     (start : ∀ v ∈ J, e.start v = anchor)
     -- The anchor block is at or before the anchor state's slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- A genesis state built from deposits leads by a run to the anchor state.
+    -- A genesis state built from deposits.
     (genesis : Genesis config checks g)
-    -- The anchor state is reached from that genesis state.
+    -- A run leads from that genesis state to the anchor state.
     (chain : Run config checks g ⟨fork, anchorState⟩)
-    -- Two honest nodes at events by time `last`.
+    -- The sender and receiver are honest.
     {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J) (receiverHonest : receiver ∈ J)
-    -- Both events occur at or before time `last`.
-    {n k last : ℕ} (sendTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
-    -- No upgrade is due at a state held by either node.
+    {n k : ℕ}
+    -- No upgrade is due at a state held by the sender.
     (earlySend : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
       ⦃state : BeaconState preset fork⦄,
       ((e.world n).state sender).blockStates[root]? = some state →
@@ -456,7 +413,6 @@ private theorem honest_heads_agree
       ⦃state : BeaconState preset fork⦄,
       ((e.world k).state receiver).blockStates[root]? = some state →
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- The chains of the two heads share a block at or before `split`.
     {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split slot : Slot}
     -- The sender's store has head `senderHead`.
     (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
@@ -469,20 +425,18 @@ private theorem honest_heads_agree
       ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
     -- Both walks land on the same block root.
     (shared : senderShared.root = receiverShared.root)
-    -- The slot is served by the committee of the shared block's period or the next period.
+    -- The slot is in the sync committee period of the shared block's state or the next one.
     (near : ∀ base : BeaconState preset fork,
       ((e.world n).state sender).blockState senderShared.root = .ok base →
         (computeSyncCommitteePeriodAtSlot preset (slot + 1)).toNat ≤
           (computeSyncCommitteePeriod preset (getCurrentEpoch base)).toNat + 1)
-    -- Honest stores agree on blocks up to `last`.
-    (agree : ∀ u ∈ J, ∀ v ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
-      ∀ (r : Root) (a b : BeaconBlock preset fork), ((e.world i).state u).blocks[r]? = some a →
-        ((e.world j).state v).blocks[r]? = some b → a = b) :
+    -- The two stores agree on every block they both hold.
+    (sameBlocks : ∀ (r : Root) left right, ((e.world n).state sender).blocks[r]? = some left →
+      ((e.world k).state receiver).blocks[r]? = some right → left = right) :
     -- Any head states of the two stores agree on the sync committee of `slot`.
     ∀ one other, ((e.world n).state sender).headState config = .ok one →
       ((e.world k).state receiver).headState config = .ok other →
         SyncHeadsAgree altair slot one other := by
-  have sameBlocks := agree sender senderHonest receiver receiverHonest n k sendTime receiveTime
   have reached := e.forwardReachableWith
     (fun v honest => (start v honest) ▸ Store.ForwardReachableWith.anchor anchored)
   have sent := reached n sender senderHonest
@@ -492,96 +446,28 @@ private theorem honest_heads_agree
   obtain ⟨base', baseHeld', -, ⟨toOther⟩⟩ :=
     head_run_of_ancestor (reached k receiver receiverHonest) anchorSlot earlyRecv
       receiverHeadOk receiverWalk otherOk
+  -- Both stores hold the same state at the shared root.
   rw [← shared] at baseHeld'
   obtain rfl := e.blockStates_eq anchored (start sender senderHonest)
     (start receiver receiverHonest) sameBlocks baseHeld baseHeld'
+  -- Runs from genesis give the committee keys of `base` and distinct keys in `one`.
   obtain ⟨tail⟩ := sent.reachable.nonempty_run_of_blockState sent.blockStatesFromParents
     earlySend baseHeld
   obtain ⟨whole⟩ := sent.reachable.nonempty_run_of_blockState sent.blockStatesFromParents
     earlySend oneHeld
   have keys := (chain.append tail).syncCommittee_keys genesis altair
-  exact agree_of_common altair syncPeriod toOne toOther
-    ((chain.append whole).pubkeysDistinct genesis)
+  exact agree_of_common altair toOne toOther ((chain.append whole).pubkeysDistinct genesis)
     keys.1 keys.2 (near base (Store.blockState_ok_iff.mpr baseHeld))
 
-/-- A sync committee message accepted by one honest node is not rejected by another. -/
-theorem Execution.validateSyncCommitteeMessage_ne_reject_of_accept
-    -- The fork is from Altair onward.
-    (altair : .altair ≤ fork)
-    -- The sync committee period is nonzero.
-    (syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
-    -- An execution where each honest node starts from the anchor store.
-    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
-      assignment genesisTimeMs) J)
-    -- The anchor store is built from the anchor state and block.
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest node starts at the anchor store.
-    (start : ∀ v ∈ J, e.start v = anchor)
-    -- The anchor block is at or before the anchor state's slot.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- A genesis state built from deposits.
-    (genesis : Genesis config checks g)
-    -- A run leads from that genesis state to the anchor state.
-    (chain : Run config checks g ⟨fork, anchorState⟩)
-    -- The sender and receiver are honest validators.
-    {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J) (receiverHonest : receiver ∈ J)
-    -- Both events occur at or before time `last`.
-    {n k last : ℕ} (sendTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
-    -- No upgrade is due at a state held by the sender.
-    (earlySend : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
-      ⦃state : BeaconState preset fork⦄,
-      ((e.world n).state sender).blockStates[root]? = some state →
-        state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- No upgrade is due at a state held by the receiver.
-    (earlyRecv : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
-      ⦃state : BeaconState preset fork⦄,
-      ((e.world k).state receiver).blockStates[root]? = some state →
-        state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- The chains of the two heads share a block at or before `split`.
-    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split slot : Slot}
-    -- The sender's store has head `senderHead`.
-    (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
-    -- The receiver's store has head `receiverHead`.
-    (receiverHeadOk : ((e.world k).state receiver).getHead config = .ok receiverHead)
-    -- Walking back from the sender's head to `split` reaches `senderShared`.
-    (senderWalk : ((e.world n).state sender).getAncestor senderHead split = .ok senderShared)
-    -- Walking back from the receiver's head to `split` reaches `receiverShared`.
-    (receiverWalk :
-      ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
-    -- Both walks land on the same block root.
-    (shared : senderShared.root = receiverShared.root)
-    -- The slot is served by the committee of the shared block's period or the next period.
-    (near : ∀ base : BeaconState preset fork,
-      ((e.world n).state sender).blockState senderShared.root = .ok base →
-        (computeSyncCommitteePeriodAtSlot preset (slot + 1)).toNat ≤
-          (computeSyncCommitteePeriod preset (getCurrentEpoch base)).toNat + 1)
-    -- Arbitrary seen caches and clocks for both nodes.
-    {senderSeen receiverSeen : Seen} {senderClock receiverClock : UInt64} :
-    -- Any sync committee message for `slot` accepted by the sender is not rejected by the receiver.
-    (∀ (message : SyncCommitteeMessage) (subnetId : UInt64), message.slot = slot →
-      validateSyncCommitteeMessage config checks senderSeen ((e.world n).state sender)
-        altair message senderClock subnetId = .ok .accept →
-      ∀ reason : String, validateSyncCommitteeMessage config checks receiverSeen
-        ((e.world k).state receiver) altair message receiverClock subnetId ≠
-          .ok (.reject reason)) ∨
-    -- Or two honest nodes hold different blocks under one root.
-    HonestCollision (e := e) last := by
-  rcases e.blocksAgree_or_collision last with agree | collision
-  · refine .inl fun message subnetId atSlot accepted => ?_
-    subst atSlot
-    exact message_kept
-      (honest_heads_agree altair syncPeriod e anchored start anchorSlot genesis chain
-        senderHonest receiverHonest sendTime receiveTime earlySend earlyRecv
-        senderHeadOk receiverHeadOk senderWalk receiverWalk shared near agree) accepted
-  · exact .inr collision
+/-- An honest node never rejects a sync committee message that another accepts, or stores collide.
 
-/-- A sync committee contribution accepted by one honest node is not rejected by another. -/
-theorem Execution.validateContributionAndProof_ne_reject_of_accept
+The two heads share an ancestor, and the slot is in its sync committee period or the next one.
+
+The receiver may still ignore the message, or fail with an error. -/
+theorem Execution.validateSyncCommitteeMessage_ne_reject_or_collision
     -- The fork is from Altair onward.
     (altair : .altair ≤ fork)
-    -- The sync committee period is nonzero.
-    (syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
-    -- An execution where each honest node starts from the anchor store.
+    -- An execution of the honest fork-choice network model.
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
       assignment genesisTimeMs) J)
     -- The anchor store is built from the anchor state and block.
@@ -594,10 +480,9 @@ theorem Execution.validateContributionAndProof_ne_reject_of_accept
     (genesis : Genesis config checks g)
     -- A run leads from that genesis state to the anchor state.
     (chain : Run config checks g ⟨fork, anchorState⟩)
-    -- The sender and receiver are honest validators.
+    -- The sender and receiver are honest.
     {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J) (receiverHonest : receiver ∈ J)
-    -- Both events occur at or before time `last`.
-    {n k last : ℕ} (sendTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
+    {n k : ℕ}
     -- No upgrade is due at a state held by the sender.
     (earlySend : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
       ⦃state : BeaconState preset fork⦄,
@@ -608,11 +493,10 @@ theorem Execution.validateContributionAndProof_ne_reject_of_accept
       ⦃state : BeaconState preset fork⦄,
       ((e.world k).state receiver).blockStates[root]? = some state →
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- The chains of the two heads share a block at or before `split`.
-    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split slot : Slot}
-    -- The sender's store has head `senderHead`.
+    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split : Slot}
+    -- The sender's store after `n` events has head `senderHead`.
     (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
-    -- The receiver's store has head `receiverHead`.
+    -- The receiver's store after `k` events has head `receiverHead`.
     (receiverHeadOk : ((e.world k).state receiver).getHead config = .ok receiverHead)
     -- Walking back from the sender's head to `split` reaches `senderShared`.
     (senderWalk : ((e.world n).state sender).getAncestor senderHead split = .ok senderShared)
@@ -621,30 +505,108 @@ theorem Execution.validateContributionAndProof_ne_reject_of_accept
       ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
     -- Both walks land on the same block root.
     (shared : senderShared.root = receiverShared.root)
-    -- The slot is served by the committee of the shared block's period or the next period.
+    {message : SyncCommitteeMessage}
+    -- The slot is in the sync committee period of the shared block's state or the next one.
     (near : ∀ base : BeaconState preset fork,
       ((e.world n).state sender).blockState senderShared.root = .ok base →
-        (computeSyncCommitteePeriodAtSlot preset (slot + 1)).toNat ≤
+        (computeSyncCommitteePeriodAtSlot preset (message.slot + 1)).toNat ≤
           (computeSyncCommitteePeriod preset (getCurrentEpoch base)).toNat + 1)
-    -- Arbitrary seen caches and clocks for both nodes.
-    {senderSeen receiverSeen : Seen} {senderClock receiverClock : UInt64} :
-    -- Any contribution for `slot` accepted by the sender is not rejected by the receiver.
-    (∀ signed : SignedContributionAndProof preset,
-      signed.message.contribution.slot = slot →
-      validateContributionAndProof config checks senderSeen ((e.world n).state sender)
-        altair signed senderClock = .ok .accept →
-      ∀ reason : String, validateContributionAndProof config checks receiverSeen
-        ((e.world k).state receiver) altair signed receiverClock ≠ .ok (.reject reason)) ∨
-    -- Or two honest nodes hold different blocks under one root.
-    HonestCollision (e := e) last := by
-  rcases e.blocksAgree_or_collision last with agree | collision
-  · refine .inl fun signed atSlot accepted => ?_
-    subst atSlot
-    exact contribution_kept
-      (honest_heads_agree altair syncPeriod e anchored start anchorSlot genesis chain
-        senderHonest receiverHonest sendTime receiveTime earlySend earlyRecv
-        senderHeadOk receiverHeadOk senderWalk receiverWalk shared near agree) accepted
-  · exact .inr collision
+    {senderSeen receiverSeen : Seen} {senderClock receiverClock subnetId : UInt64}
+    -- The sender's store accepts the message on `subnetId`.
+    (accepted : validateSyncCommitteeMessage config checks senderSeen ((e.world n).state sender)
+      altair message senderClock subnetId = .ok .accept) :
+    -- Either the receiver's store never rejects it on `subnetId`,
+    (∀ reason : String, validateSyncCommitteeMessage config checks receiverSeen
+      ((e.world k).state receiver) altair message receiverClock subnetId ≠
+        .ok (.reject reason)) ∨
+      -- or a search over one root names two different blocks in those two stores.
+      ∃ root collision, Store.findBlockCollision ((e.world n).state sender)
+        ((e.world k).state receiver) [root] = some collision := by
+  by_cases sameBlocks : ∀ (r : Root) left right,
+      ((e.world n).state sender).blocks[r]? = some left →
+      ((e.world k).state receiver).blocks[r]? = some right → left = right
+  · exact .inl (message_kept (honest_heads_agree altair e anchored start anchorSlot genesis chain
+      senderHonest receiverHonest earlySend earlyRecv senderHeadOk receiverHeadOk senderWalk
+      receiverWalk shared near sameBlocks) accepted)
+  · -- Otherwise a search over a shared root finds two different blocks.
+    push Not at sameBlocks
+    obtain ⟨root, left, right, heldLeft, heldRight, different⟩ := sameBlocks
+    exact .inr ⟨root, (root, left, right),
+      by simp [Store.findBlockCollision, heldLeft, heldRight, different]⟩
+
+/-- An honest node never rejects a contribution that another accepts, or stores collide.
+
+The two heads share an ancestor, and the slot is in its sync committee period or the next one.
+
+The receiver may still ignore the contribution, or fail with an error. -/
+theorem Execution.validateContributionAndProof_ne_reject_or_collision
+    -- The fork is from Altair onward.
+    (altair : .altair ≤ fork)
+    -- An execution of the honest fork-choice network model.
+    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
+      assignment genesisTimeMs) J)
+    -- The anchor store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest node starts at the anchor store.
+    (start : ∀ v ∈ J, e.start v = anchor)
+    -- The anchor block is at or before the anchor state's slot.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- A genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run leads from that genesis state to the anchor state.
+    (chain : Run config checks g ⟨fork, anchorState⟩)
+    -- The sender and receiver are honest.
+    {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J) (receiverHonest : receiver ∈ J)
+    {n k : ℕ}
+    -- No upgrade is due at a state held by the sender.
+    (earlySend : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
+      ((e.world n).state sender).blockStates[root]? = some state →
+        state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- No upgrade is due at a state held by the receiver.
+    (earlyRecv : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
+      ((e.world k).state receiver).blockStates[root]? = some state →
+        state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split : Slot}
+    -- The sender's store after `n` events has head `senderHead`.
+    (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
+    -- The receiver's store after `k` events has head `receiverHead`.
+    (receiverHeadOk : ((e.world k).state receiver).getHead config = .ok receiverHead)
+    -- Walking back from the sender's head to `split` reaches `senderShared`.
+    (senderWalk : ((e.world n).state sender).getAncestor senderHead split = .ok senderShared)
+    -- Walking back from the receiver's head to `split` reaches `receiverShared`.
+    (receiverWalk :
+      ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
+    -- Both walks land on the same block root.
+    (shared : senderShared.root = receiverShared.root)
+    {signed : SignedContributionAndProof preset}
+    -- The slot is in the sync committee period of the shared block's state or the next one.
+    (near : ∀ base : BeaconState preset fork,
+      ((e.world n).state sender).blockState senderShared.root = .ok base →
+        (computeSyncCommitteePeriodAtSlot preset (signed.message.contribution.slot + 1)).toNat ≤
+          (computeSyncCommitteePeriod preset (getCurrentEpoch base)).toNat + 1)
+    {senderSeen receiverSeen : Seen} {senderClock receiverClock : UInt64}
+    -- The sender's store accepts the signed contribution.
+    (accepted : validateContributionAndProof config checks senderSeen ((e.world n).state sender)
+      altair signed senderClock = .ok .accept) :
+    -- Either the receiver's store never rejects it,
+    (∀ reason : String, validateContributionAndProof config checks receiverSeen
+      ((e.world k).state receiver) altair signed receiverClock ≠ .ok (.reject reason)) ∨
+      -- or a search over one root names two different blocks in those two stores.
+      ∃ root collision, Store.findBlockCollision ((e.world n).state sender)
+        ((e.world k).state receiver) [root] = some collision := by
+  by_cases sameBlocks : ∀ (r : Root) left right,
+      ((e.world n).state sender).blocks[r]? = some left →
+      ((e.world k).state receiver).blocks[r]? = some right → left = right
+  · exact .inl (contribution_kept (honest_heads_agree altair e anchored start anchorSlot genesis
+      chain senderHonest receiverHonest earlySend earlyRecv senderHeadOk receiverHeadOk senderWalk
+      receiverWalk shared near sameBlocks) accepted)
+  · -- Otherwise a search over a shared root finds two different blocks.
+    push Not at sameBlocks
+    obtain ⟨root, left, right, heldLeft, heldRight, different⟩ := sameBlocks
+    exact .inr ⟨root, (root, left, right),
+      by simp [Store.findBlockCollision, heldLeft, heldRight, different]⟩
 
 end Network
 
