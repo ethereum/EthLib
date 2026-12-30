@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after a libp2p QUIC TLS handshake from fresh starts without a retry, both sides complete with the same key schedule ([#7656](https://github.com/ethereum/EthLib/pull/7656)).
+  `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
+  It reports the peer ID that the client expected and the server's chain, and the same negotiated values as the server's completion: suite, group, ECDHE secret, transcripts and secrets.
+  Its hypotheses are unchanged.
+  A caller that destructures its conclusion by position takes the new parts after the server's peer chain.
 - In Lean, an aggregate that gossip accepts selects the matching attester duty of the Beacon API, when the first selection for the duty carries its selection proof ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
   `mem_aggregatingDuties_of_validateAggregateAndProof` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves this at every fork.
   It assumes that the duty state and the voted block's state that gossip reads descend by chain steps from one state that fixes validator activity for the duty epoch.
@@ -138,15 +143,6 @@ Not yet released.
   Here 8 is `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` (Electra presets) and 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1` (Capella presets).
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
-
-- In Lean, a successful libp2p QUIC TLS handshake gives both endpoints equal completion key schedules and authenticated peer IDs ([completion agreement](https://github.com/ethereum/EthLib/pull/7656)).
-  `completion_agree_of_start` is new in `Networking/Proofs/Quic/Tls/Completion.lean`.
-  It assumes fresh client and server starts, the server's six-message flight, and the client's acceptance of ServerHello.
-  It assumes the 64 KiB output-message bounds and both certificate-policy authentication results.
-  `serverFlight_accepted_of_start` derives the client's EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify accepts.
-  The client's Finished step remains a conditional premise because signing can fail.
-  The theorem proves both completions, equal `KeySchedule` values and both peer IDs.
-  It does not assume the four intermediate accepts, either completion, negotiated-record equality, transcript equality or key-schedule equality.
 
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.

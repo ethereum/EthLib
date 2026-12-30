@@ -78,7 +78,6 @@ public import EthLib.Networking.Proofs.Quic.Tls.Reachable
 public import EthLib.Networking.Proofs.Quic.Tls.Agreement
 public import EthLib.Networking.Proofs.Quic.Tls.ServerFlight
 public import EthLib.Networking.Proofs.Quic.Tls.ClientFlight
-public import EthLib.Networking.Proofs.Quic.Tls.Completion
 public import EthLib.Networking.Proofs.Quic.Tls.Transcript
 public import EthLib.Networking.Proofs.Quic.Varint
 public import EthLib.Networking.Proofs.ReqResp.Bounds

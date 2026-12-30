@@ -1538,9 +1538,7 @@ They also save the same handshake secret, main secret and handshake traffic secr
 At that point the application traffic secrets may differ, because the server has already derived them from its whole flight.
 After a HelloRetryRequest neither side has negotiated yet, and no theorem covers the second ClientHello.
 Both theorems model each side reading the other's bytes unchanged; they say nothing about an active attacker.
-`completion_agree_of_start` carries this agreement through both completion steps under the flight and authentication hypotheses below.
-It uses `completion_secrets_eq_of_inputs` after proving equality of the shared secret, hello transcript and server-Finished transcript.
-That lemma remains a functional key-schedule fact rather than a handshake theorem.
+`clientFlight_accepted_of_start` (below) carries this agreement to the secrets of both completions.
 
 `Reachable.invariant` (`Networking/Proofs/Quic/Tls/Reachable.lean`) proves that every reachable handshake state stays in its role's phases.
 Its phase fixes whether the ClientHello, the negotiated parameters and the request are saved, and that no peer chain is saved before the peer's Certificate.
@@ -1565,27 +1563,11 @@ The client's step on that Finished signs its CertificateVerify and completes, so
 It also assumes that each message of the client's flight fits the handshake message bound, and that the server's policy authenticates the client's chain as `clientPeer`.
 It proves that the server accepts the client's Certificate, CertificateVerify and Finished in turn, with a transcript of every handshake message in order.
 The server's completion reports the peer ID of `clientPeer` and the client's chain.
-The theorem does not compare the secrets of the two completions.
+The client's completion reports the peer ID that it expected and the server's chain.
+Both completions hold the same negotiated values: suite, group, ECDHE secret, both transcripts and the key schedule of RFC 9846 §7.1.
+This needs no assumption that the secrets agree: it follows from `handshake_agree_of_start` and the equal transcripts through the server's Finished.
+The six-message hypothesis excludes a HelloRetryRequest, and no theorem covers the handshake after one.
 As for the server's flight, that certificate authentication succeeds is a hypothesis, and an active attacker is out of scope.
-
-`completion_agree_of_start` (`Networking/Proofs/Quic/Tls/Completion.lean`) composes both flight proofs.
-It assumes fresh client and server starts, the server's six-message flight and the client's acceptance of ServerHello.
-It assumes that every server and client output message fits EthLib's 64 KiB handshake-message bound.
-It assumes that the client policy authenticates the server chain as `serverPeer` for the expected peer ID.
-It also assumes that the server policy authenticates the client chain as `clientPeer`.
-It derives the client's EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify accepts from `serverFlight_accepted_of_start`.
-Its conclusion is conditional on the client's Finished step, because that step may fail while signing CertificateVerify.
-It then proves both completions, equal complete `KeySchedule` values and both reported peer IDs.
-It does not assume the four intermediate accepts, either completion, negotiated-record equality, transcript equality or secret equality.
-The ServerHello acceptance remains a hypothesis because `serverFlight_accepted_of_start` takes `clientAccepted` as a premise and has no conclusion that supplies it.
-`handshake_agree_of_start` has the same gap: it also takes `clientAccepted` as a premise.
-The server acceptance and six-message output remain hypotheses because no theorem constructs the server's response from fresh starts.
-The two output-size bounds remain hypotheses because `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` take them as premises and prove no general size characterization of those outputs.
-The two authentication results remain hypotheses because the flight theorems take policy authentication as premises.
-No theorem derives either result from a start or a certificate list.
-The no-retry branch of `test_mutual_authentication` in `bindings/python/tests/quic/test_steps.py` exercises a concrete mutual-authentication run for both suites and groups.
-The repository has no concrete Lean witness term for this theorem.
-The theorem omits retries, active attackers, CRYPTO reassembly and the computational assumptions behind authentication and secrecy.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
