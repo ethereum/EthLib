@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `n` beacon-chain runs from a common prefix whose terminal views report pairwise distinct justified or finalized checkpoint roots at one epoch bound the accountable stake ([#7689](https://github.com/ethereum/EthLib/pull/7689)).
+  `DirectSafety.accountable_stake_many_branches` (new, `Consensus/Proofs/DirectSafety/ManyBranches.lean`) gives a single set of unslashed active keys at the split, each with tail slashing evidence or a double vote across two runs, weighing at least `(2n - 3) / (3n - 3)` of the unslashed active stake up to the sum of the tails' observed drifts.
+  `DirectSafety.view_drift` (now public, `Consensus/Proofs/DirectSafety/Safety.lean`) bounds the drift at a terminal view quorum by the tail's observed drift.
 - In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4`, or an update of any version, for the closing execution hash ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
   `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
   Start at a node reachable from an execution anchor.

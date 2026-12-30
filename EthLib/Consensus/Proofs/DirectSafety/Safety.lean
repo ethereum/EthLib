@@ -743,7 +743,7 @@ theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
 The quorum targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 
 The test of the step counts at the last state, at most one epoch past `high`. -/
-private theorem view_drift {g x a : ForkedBeaconState preset}
+theorem view_drift {g x a : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x a)
     (parameters : Parameters preset) (low high : Nat)
     (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)

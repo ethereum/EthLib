@@ -11581,6 +11581,10 @@ The horizon is the finalized epoch of `b` for `accountable_safety`, which `order
 It is `j.epoch` for `accountable_safety_at_calls`, `accountable_safety_justified`, `accountable_safety_justified_terminal` and `accountable_justified_unique`.
 A call in epoch `high + 1` can count votes targeting epoch `high`, so the floor covers that call too.
 The terminal form also needs that floor at the last state of each view that takes a step.
+`accountable_stake_many_branches` (`DirectSafety/ManyBranches.lean`) extends the bound to `n` runs from a common prefix `x` whose terminal views report pairwise distinct justified or finalized checkpoint roots at the same epoch.
+It gives a single set of active keys unslashed at `x`, each with slashing evidence in a tail or a double vote across two runs, such that `(2n - 3)` times the unslashed active stake at `x` is at most `3(n - 1)` times the accountable stake plus the sum of the tails' observed drifts.
+With zero drift, three distinct roots require at least half the unslashed active stake and four require at least five ninths.
+It needs no hash assumption, and takes the same preset parameters and epoch-call stake floors through one epoch past the target epoch.
 The theorems take no bound on the fork, so a run may cross every upgrade that the transition of this revision defines, from a genesis before Altair.
 `verifiedConflict_of_accountable` gives, for each accountable key, two checks of its conflicting messages.
 Each is a call of `isValidIndexedAttestation` or `checkHeaderSignature` that a block of a run executed, and that accepted.
