@@ -10,10 +10,11 @@ Not yet released.
 ### Proof additions
 
 - In Lean, before Gloas, a node started by checkpoint sync agrees with an older node on finality, head, and attestation data ([#7724](https://github.com/ethereum/EthLib/pull/7724)).
-  `BeaconApi.checkpointSync_same_head_and_finality` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.
+  `BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.
   The new store starts at an epoch-boundary block on the old store's finalized chain.
   It holds exactly the old store's blocks on that chain and the same latest votes, but it may lack a vote for a block off that chain.
   Both stores share the current slot, the proposer boost, and the equivocators.
+  It takes the two premises of `Store.getHead_eq_of_shared_finalized` on the justified block.
   When no two distinct checkpoints that the old store's states name share an epoch after the start, both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` answer.
 
 - In Lean, before Gloas, two consecutive agreed epoch starts with included honest quorums finalize the first checkpoint ([#7723](https://github.com/ethereum/EthLib/pull/7723)).

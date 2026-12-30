@@ -92,6 +92,29 @@ private theorem agree_processBlock {checks : SignatureChecks}
   · exact .bind before fun _ => .same _
   · exact .bind before fun _ => .same _
 
+/-- One block after one parent state gives one state, whichever engine judged its payload. -/
+private theorem stateTransition_eq_of_engines {checks : SignatureChecks}
+    {engine other : ExecutionEngine preset fork} {state left right : BeaconState preset fork}
+    {one two : SignedBeaconBlock preset fork}
+    -- The two signed blocks carry the same block.
+    (message : one.message = two.message)
+    -- The transition under the first engine gives `left`.
+    (leftOk : stateTransition config checks engine state one true = .ok left)
+    -- The transition under the second engine gives `right`.
+    (rightOk : stateTransition config checks other state two true = .ok right) :
+    -- The two states are equal.
+    left = right := by
+  obtain ⟨run, rfl⟩ := stateTransition_steps leftOk
+  obtain ⟨run', rfl⟩ := stateTransition_steps rightOk
+  have advancedOk := run.advancedOk
+  have advancedOk' := run'.advancedOk
+  have processed := run.block.processedOk
+  have processed' := run'.block.processedOk
+  rw [message] at advancedOk processed
+  have advanced := Except.ok.inj (advancedOk.symm.trans advancedOk')
+  conv at processed => lhs; rw [advanced]
+  exact agree_processBlock _ _ _ _ processed processed'
+
 /-! ## Two stores from one anchor -/
 
 /-- Two stores from one anchor and one setting of the checks hold one state for a shared root.
@@ -142,17 +165,7 @@ theorem Store.ForwardReachableWith.blockStates_eq_or_collision {checks : Signatu
     swap
     · exact .inr collision
     subst parents
-    obtain ⟨run, rfl⟩ := stateTransition_steps transition
-    obtain ⟨run', rfl⟩ := stateTransition_steps transition'
-    have advancedOk := run.advancedOk
-    have advancedOk' := run'.advancedOk
-    have processed := run.block.processedOk
-    have processed' := run'.block.processedOk
-    rw [message] at advancedOk processed
-    rw [message'] at advancedOk' processed'
-    have advanced := Except.ok.inj (advancedOk.symm.trans advancedOk')
-    conv at processed => lhs; rw [advanced]
-    exact .inl (agree_processBlock _ _ _ _ processed processed')
+    exact .inl (stateTransition_eq_of_engines (message.trans message'.symm) transition transition')
 
 /-! ## Two stores from any anchors -/
 

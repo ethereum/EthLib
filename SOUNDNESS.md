@@ -7963,15 +7963,6 @@ Each of these reaches the receiver by synchrony, since the voter held it at its 
 The receiver's block handler then validates the delivered block as the voter's did.
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
-`BeaconApi.checkpointSync_same_head_and_finality` (`Consensus/Proofs/BeaconApi/CheckpointSync.lean`) proves checkpoint sync equivalence before Gloas.
-Suppose a new store starts from an epoch-boundary block on the old store's finalized chain.
-Suppose it holds exactly the old store's blocks on that chain, and the same latest votes except votes off that chain that it lacks.
-Suppose both stores also share the current slot, proposer boost, and equivocator set.
-Assume the anchor invariant, a nonzero anchor state root, and a historical root window of at least two epochs.
-Assume also that no two distinct checkpoints that the old store's states justify or finalize share an epoch after the start.
-Under the double-vote rule of Casper FFG, two such checkpoints would make at least a third of the stake slashable.
-Then both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output.
-
 `Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (`Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) proves persistence of a block before Gloas.
 If every up-to-date honest head descends from a root at one attestation deadline, the heads from the next slot to a bound still do.
 So do the parents of honest proposals in that window.
@@ -9150,6 +9141,16 @@ The justified block must be on the finalized chain and not before the first slot
 `Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
 It takes the same two premises on the justified block.
 It also assumes that the anchor block is no later than the anchor state, and that neither store holds the parent of the anchor block.
+
+`BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (`Consensus/Proofs/BeaconApi/CheckpointSync.lean`) extends this result to checkpoint sync before Gloas.
+Suppose a new store starts from an epoch-boundary block on the old store's finalized chain.
+Suppose it holds exactly the old store's blocks on that chain, and the same latest votes except votes off that chain that it lacks.
+Suppose both stores also share the current slot, proposer boost, and equivocator set.
+Assume the anchor invariant, a nonzero anchor state root, and a historical root window of at least two epochs.
+It takes the same two premises on the justified block as `Store.getHead_eq_of_shared_finalized`.
+Assume also that no two distinct checkpoints that the old store's states justify or finalize share an epoch after the start.
+This is an assumption: two such checkpoints are conflicting Casper FFG justifications, evidence of a safety fault, and no theorem here bounds the slashable stake.
+Then both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output.
 
 A reachable store holds the block named by each latest vote (`Store.Reachable.votes_held`, `Consensus/Proofs/ForkChoice/VoteOrigins.lean`).
 A tick that sets the clock back keeps every latest vote and every block.

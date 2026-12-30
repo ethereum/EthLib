@@ -19,12 +19,16 @@ namespace EthLib.Consensus.BeaconApi
 
 section
 
-open EthLib EthLib.Base EthLib.Consensus
+open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
 
-variable {preset : Preset} {fork : Fork}
+variable {preset : Preset} {config : Config} {fork : Fork} {a b s t : Store preset fork}
+  {checks : SignatureChecks}
+  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+  {firstState : BeaconState preset fork} {firstBlock : BeaconBlock preset fork}
 
 /-- A walk to the start of an epoch gives the checkpoint read of its first block. -/
-private theorem walk_checkpoint {store : Store preset fork} {node ancestor : ForkChoiceNode}
+private theorem getCheckpointBlock_of_getAncestor {store : Store preset fork}
+    {node ancestor : ForkChoiceNode}
     {epoch : Epoch} {start : Slot}
     -- `start` is the first slot of `epoch`.
     (startOk : computeStartSlotAtEpoch preset epoch = .ok start)
@@ -34,7 +38,7 @@ private theorem walk_checkpoint {store : Store preset fork} {node ancestor : For
     store.getCheckpointBlock node.root epoch = .ok ancestor.root := by
   have roots := Store.getAncestor_root (store := store) node .pending start
   rw [walk] at roots
-  cases walked : store.getAncestor ⟨node.root, .pending⟩ start with
+  cases walked : store.getAncestor { root := node.root } start with
   | error fault => simp [walked, Functor.map, Except.map] at roots
   | ok other =>
     simp only [walked, Functor.map, Except.map, Except.ok.injEq] at roots
@@ -42,42 +46,8 @@ private theorem walk_checkpoint {store : Store preset fork} {node ancestor : For
     simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
     exact ⟨start, startOk, other, walked, roots.symm⟩
 
-end
-
-section
-
-open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
-
-variable {preset : Preset} {config : Config} {fork : Fork} {a b store : Store preset fork}
-  {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {firstState : BeaconState preset fork} {firstBlock : BeaconBlock preset fork}
-
-/-- One block gives one state to one parent state, under one setting of the checks. -/
-private theorem transition_same {engine engine' : ExecutionEngine preset fork}
-    {state left right : BeaconState preset fork}
-    {one two : SignedBeaconBlock preset fork}
-    -- The two signed blocks carry the same block.
-    (message : one.message = two.message)
-    -- The transition under the first engine gives `left`.
-    (lt : stateTransition config checks engine state one true = .ok left)
-    -- The transition under the second engine gives `right`.
-    (rt : stateTransition config checks engine' state two true = .ok right) :
-    -- The two states are equal.
-    left = right := by
-  obtain ⟨leftRun, rfl⟩ := stateTransition_steps lt
-  obtain ⟨rightRun, rfl⟩ := stateTransition_steps rt
-  have lslots := leftRun.advancedOk
-  have rslots := rightRun.advancedOk
-  have lprocess := leftRun.block.processedOk
-  have rprocess := rightRun.block.processedOk
-  rw [message] at lslots lprocess
-  have advanced := Except.ok.inj (lslots.symm.trans rslots)
-  conv at lprocess => lhs; rw [advanced]
-  exact agree_processBlock _ _ _ _ lprocess rprocess
-
 /-- A store that starts at a block of another store gives every shared block the same state. -/
-private theorem states_same
+private theorem blockStates_eq
     -- The handlers build the old store from its anchor.
     (old : Store.ForwardReachableWith config checks anchorState anchorBlock a)
     -- They build the new store from the new anchor, with the same signature checks.
@@ -126,10 +96,10 @@ private theorem states_same
     have lower := new.reachable.parentsBelow slot absentNew _ _ _ held parentHeld
     obtain rfl := ih _ (bound ▸ UInt64.lt_iff_toNat_lt.mp lower) parentLeft parentRight parent
       parentHeld rfl
-    exact transition_same (message'.trans message.symm) ranOld ranNew
+    exact stateTransition_eq_of_engines (message'.trans message.symm) ranOld ranNew
 
 /-- Two stores with one state of a checkpoint block read one state of the checkpoint. -/
-private theorem targets_same {checks : SignatureChecks}
+private theorem checkpointState_eq
     -- The handlers build the old store from its anchor.
     (old : Store.ForwardReachableWith config checks anchorState anchorBlock a)
     -- They build the new store from the new anchor, with the same signature checks.
@@ -156,42 +126,8 @@ private theorem targets_same {checks : SignatureChecks}
   · exact absurd le₂ (UInt64.not_le.mpr lt₁)
   · obtain ⟨_, rfl, r₁⟩ := run₁; obtain ⟨_, rfl, r₂⟩ := run₂; exact Except.ok.inj (r₁.symm.trans r₂)
 
-end
-
-section
-
-open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
-
-variable {preset : Preset} {config : Config} {fork : Fork} {a b store : Store preset fork}
-  {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {firstState : BeaconState preset fork} {firstBlock : BeaconBlock preset fork}
-
-/-- Every walk to the slot of the anchor block or later succeeds. -/
-private theorem walk_ok
-    -- The store is reachable from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor block is at or before the slot of the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The store does not hold the parent of the anchor block.
-    (absent : store.blocks[anchorBlock.parentRoot]? = none) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork}
-    -- The store holds the block of the node.
-    (held : store.blocks[node.root]? = some block) {slot : Slot}
-    -- The slot is at or after the anchor block.
-    (from_ : anchorBlock.slot ≤ slot) :
-    -- The walk from the node to the slot succeeds.
-    ∃ visited, store.getAncestor node slot = .ok visited :=
-  Store.getAncestor_ok_of_orphans_le (fork := fork)
-    (reachable.parentsBelow anchorSlot absent) (slot := slot)
-    (fun root block held orphan => by
-      by_cases same : block = anchorBlock
-      · rw [same]; exact from_
-      · obtain ⟨_, known, -⟩ := reachable.parent_of_ne_anchor anchorSlot held same
-        rw [orphan] at known; cases known) held
-
 /-- Every block of a store reads the anchor block as its checkpoint at the anchor epoch. -/
-private theorem reads_first
+private theorem getCheckpointBlock_anchor_of_held
     -- The store is reachable from the anchor.
     (new : Store.Reachable config firstState firstBlock b)
     -- The anchor block is at or before the slot of the anchor state.
@@ -207,7 +143,7 @@ private theorem reads_first
     (held : b.blocks[root]? = some block) :
     -- The checkpoint block of `epoch` from `root` is the anchor block.
     b.getCheckpointBlock root epoch = .ok first := by
-  obtain ⟨visited, walk⟩ := walk_ok new slot absent (node := ⟨root, .pending⟩) held
+  obtain ⟨visited, walk⟩ := walk_ok new slot absent (node := { root := root }) held
     (UInt64.le_refl _)
   obtain ⟨last, lastHeld, le⟩ := Store.getAncestor_le walk
   have same : last = firstBlock := by
@@ -218,10 +154,10 @@ private theorem reads_first
   have own := new.root (same ▸ lastHeld)
   rw [hashed, Except.ok.injEq] at own
   rw [own]
-  exact walk_checkpoint (node := ⟨root, .pending⟩) startOk walk
+  exact getCheckpointBlock_of_getAncestor (node := { root := root }) startOk walk
 
 /-- Two stores with one block and state agree on its voting source when neither anchors on it. -/
-private theorem source_two {root : Root} {block : BeaconBlock preset fork}
+private theorem votingSource_epoch_eq {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork}
     -- The old store is reachable from its anchor.
     (left : Store.Reachable config anchorState anchorBlock a)
@@ -259,28 +195,20 @@ private theorem source_two {root : Root} {block : BeaconBlock preset fork}
     obtain rfl := Option.some.inj (found₂.symm.trans rightState)
     rw [run₁, Except.ok.injEq] at run₂
     rw [one, two, run₂]
-  simp only [Store.getVotingSource, Store.block_ok_iff.mpr leftBlock,
-    Store.block_ok_iff.mpr rightBlock, clock, firstOk, secondOk, leftState,
-    rightState, bind, Except.bind]
-  cases b.getCurrentStoreEpoch config with
-  | error fault => rfl
-  | ok epoch =>
-    dsimp only
-    split
-    · simp [pure, Except.pure, Except.map, same]
-    · rfl
+  exact source_epoch_of_justification leftBlock rightBlock leftState rightState firstOk secondOk
+    same clock
 
 /-- Two stores give a node one score, when each vote counts for the node in both or in neither. -/
-private theorem score_two (before : fork < .glamsterdam) {node : ForkChoiceNode}
+private theorem attestationScore_eq (before : fork < .glamsterdam) {node : ForkChoiceNode}
     {state : BeaconState preset fork}
     -- Each vote of the old store answers whether it descends from the node.
     (left : ∀ (index : ValidatorIndex) (message : LatestMessage fork),
       a.latestMessages[index]? = some message →
-      ∃ descends, a.isAncestor ⟨message.root, .pending⟩ node = .ok descends)
+      ∃ descends, a.isAncestor { root := message.root } node = .ok descends)
     -- Each vote of the new store answers whether it descends from the node.
     (right : ∀ (index : ValidatorIndex) (message : LatestMessage fork),
       b.latestMessages[index]? = some message →
-      ∃ descends, b.isAncestor ⟨message.root, .pending⟩ node = .ok descends)
+      ∃ descends, b.isAncestor { root := message.root } node = .ok descends)
     -- Each validator's vote counts for the node in both stores or in neither.
     (same : ∀ index, a.voteCountsFor node index = b.voteCountsFor node index) :
     -- Both stores give the node the same score from the state.
@@ -296,25 +224,14 @@ private theorem score_two (before : fork < .glamsterdam) {node : ForkChoiceNode}
   simp only [same] at one
   exact one.trans two.symm
 
-end
-
-section
-
-open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
-
-variable {preset : Preset} {config : Config} {fork : Fork} {a b s t : Store preset fork}
-  {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {firstState : BeaconState preset fork} {firstBlock : BeaconBlock preset fork}
-
 /-- A checkpoint that a state justifies or finalizes, by itself or at the end of its epoch. -/
-private def Names (state : BeaconState preset fork) (c : Checkpoint) : Prop :=
+private def NamesCheckpoint (state : BeaconState preset fork) (c : Checkpoint) : Prop :=
   c = state.currentJustifiedCheckpoint ∨ c = state.finalizedCheckpoint ∨
     ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
       (c = pulled.currentJustifiedCheckpoint ∨ c = pulled.finalizedCheckpoint)
 
 /-- The block of a state reads each later checkpoint that the state names. -/
-private theorem names_read
+private theorem getCheckpointBlock_of_names
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock s)
     -- The anchor state keeps the invariant of the state transition.
@@ -329,7 +246,7 @@ private theorem names_read
     -- The store holds `state` for `root`.
     (stored : s.blockStates[root]? = some state)
     -- The state names the checkpoint `c`.
-    (names : Names state c)
+    (names : NamesCheckpoint state c)
     -- The checkpoint is after the anchor epoch.
     (later : getCurrentEpoch anchorState < c.epoch) :
     -- The checkpoint block of that epoch from `root` is the checkpoint root.
@@ -343,7 +260,7 @@ private theorem names_read
   · exact .inr ⟨pulled, run, by simp [same]⟩
 
 /-- The justified checkpoint of a store is that of its anchor, or a held state names it. -/
-private theorem justified_from
+private theorem justified_origin
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock s) :
     -- The justified checkpoint is the anchor checkpoint.
@@ -352,7 +269,7 @@ private theorem justified_from
     -- Or a state that the store holds names it.
     ∃ (root : Root) (state : BeaconState preset fork),
       s.blockStates[root]? = some state ∧
-      Names state s.justifiedCheckpoint := by
+      NamesCheckpoint state s.justifiedCheckpoint := by
   rcases reachable.justified_origins _ (.inl rfl) with
     ⟨root, hashed, same⟩ | ⟨root, state, stored, same⟩ | ⟨root, state, pulled, stored, run, same⟩
   · exact .inl (by rw [same]; exact ⟨hashed, rfl⟩)
@@ -360,7 +277,7 @@ private theorem justified_from
   · exact .inr ⟨root, state, stored, .inr (.inr ⟨pulled, run, .inl same⟩)⟩
 
 /-- The finalized checkpoint of a store is that of its anchor, or a held state names it. -/
-private theorem finalized_from
+private theorem finalized_origin
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock s) :
     -- The finalized checkpoint is the anchor checkpoint.
@@ -369,7 +286,7 @@ private theorem finalized_from
     -- Or a state that the store holds names it.
     ∃ (root : Root) (state : BeaconState preset fork),
       s.blockStates[root]? = some state ∧
-      Names state s.finalizedCheckpoint := by
+      NamesCheckpoint state s.finalizedCheckpoint := by
   rcases reachable.finalized_origins _ (.inl rfl) with
     ⟨root, hashed, same⟩ | ⟨root, state, stored, same⟩ | ⟨root, state, pulled, stored, run, same⟩
   · exact .inl (by rw [same]; exact ⟨hashed, rfl⟩)
@@ -377,7 +294,7 @@ private theorem finalized_from
   · exact .inr ⟨root, state, stored, .inr (.inr ⟨pulled, run, .inr same⟩)⟩
 
 /-- The justified epoch of a store is at most that of a store that holds the block behind it. -/
-private theorem justified_carried
+private theorem justified_epoch_le
     -- The first store is built from its anchor by forward handlers.
     (from_ : Store.ForwardReachable config anchorState anchorBlock s)
     -- The second store is built from its anchor by forward handlers.
@@ -393,7 +310,7 @@ private theorem justified_carried
     -- The second store holds each block and state of the first that names its justified checkpoint.
     (carry : ∀ (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork), s.blocks[root]? = some block →
-      s.blockStates[root]? = some state → Names state s.justifiedCheckpoint →
+      s.blockStates[root]? = some state → NamesCheckpoint state s.justifiedCheckpoint →
         t.blocks[root]? = some block ∧ t.blockStates[root]? = some state) :
     -- The justified epoch of the first store is at most that of the second.
     s.justifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch := by
@@ -413,7 +330,7 @@ private theorem justified_carried
       (clock ▸ currentOk) blockHeld stateHeld run earlier
 
 /-- The finalized epoch of a store is at most that of a store that holds the block behind it. -/
-private theorem finalized_carried
+private theorem finalized_epoch_le
     -- The first store is built from its anchor by forward handlers.
     (from_ : Store.ForwardReachable config anchorState anchorBlock s)
     -- The second store is built from its anchor by forward handlers.
@@ -429,7 +346,7 @@ private theorem finalized_carried
     -- The second store holds each block and state of the first that names its finalized checkpoint.
     (carry : ∀ (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork), s.blocks[root]? = some block →
-      s.blockStates[root]? = some state → Names state s.finalizedCheckpoint →
+      s.blockStates[root]? = some state → NamesCheckpoint state s.finalizedCheckpoint →
         t.blocks[root]? = some block ∧ t.blockStates[root]? = some state) :
     -- The finalized epoch of the first store is at most that of the second.
     s.finalizedCheckpoint.epoch ≤ t.finalizedCheckpoint.epoch := by
@@ -448,7 +365,7 @@ private theorem finalized_carried
     exact dest.finalized_le_of_pulledUp sound (clock ▸ currentOk) blockHeld stateHeld run earlier
 
 /-- Two checkpoints with one epoch are one, when each is the trusted one or named by a state. -/
-private theorem one_checkpoint {trusted c d : Checkpoint}
+private theorem checkpoint_eq_of_epoch_eq {trusted c d : Checkpoint}
     -- The two checkpoints share an epoch.
     (epochs : c.epoch = d.epoch)
     -- That epoch is at or after the trusted one.
@@ -469,7 +386,7 @@ private theorem one_checkpoint {trusted c d : Checkpoint}
     omega
 
 /-- A node started at a trusted checkpoint matches the older node's checkpoints. -/
-private theorem checkpoints
+private theorem checkpoints_eq
     -- The handlers build the old store from its anchor.
     (old : Store.ForwardReachableWith config checks anchorState anchorBlock a)
     -- They build the new store from the new anchor, with the same signature checks.
@@ -515,10 +432,10 @@ private theorem checkpoints
         b.blocks[root]? = some block)
     -- Both stores are at the same current slot.
     (clock : a.getCurrentSlot config = b.getCurrentSlot config)
-    -- No two distinct checkpoints that held states of the old store name share an epoch after it.
+    -- An assumption: no two distinct checkpoints that held states name share a later epoch.
     (single : ∀ (r r' : Root) (x y : BeaconState preset fork) (c d : Checkpoint),
       a.blockStates[r]? = some x → a.blockStates[r']? = some y →
-      Names x c → Names y d → getCurrentEpoch firstState < c.epoch →
+      NamesCheckpoint x c → NamesCheckpoint y d → getCurrentEpoch firstState < c.epoch →
       c.epoch = d.epoch → c = d) :
     -- Both stores hold the same justified and the same finalized checkpoint.
     a.justifiedCheckpoint = b.justifiedCheckpoint ∧
@@ -535,58 +452,61 @@ private theorem checkpoints
     intro root block state held right
     have known := within _ _ held
     obtain ⟨x, left, -⟩ := old.reachable.blockStatesFromParents known
-    obtain rfl := states_same old new newSlot absentOld absentNew hashed stored within left right
+    obtain rfl := blockStates_eq old new newSlot absentOld absentNew hashed stored within left right
     exact ⟨known, left⟩
   -- A state of the old node behind a checkpoint on the trusted chain is at the new node.
   have carry : ∀ (c : Checkpoint), getCurrentEpoch firstState ≤ c.epoch →
       a.getCheckpointBlock c.root (getCurrentEpoch firstState) = .ok first →
       ∀ (root : Root) (block : BeaconBlock preset fork)
       (state : BeaconState preset fork), a.blocks[root]? = some block →
-        a.blockStates[root]? = some state → Names state c →
+        a.blockStates[root]? = some state → NamesCheckpoint state c →
           b.blocks[root]? = some block ∧ b.blockStates[root]? = some state := by
     intro c le read root block state held left names
-    have through := names_read old.reachable sound oldSlot notZero window left names
+    have through :=
+      getCheckpointBlock_of_names old.reachable sound oldSlot notZero window left names
       (UInt64.lt_of_lt_of_le older le)
     have arrived := got root block held (by
       rw [Store.getCheckpointBlock_trans through le]; exact read)
     obtain ⟨y, right, -⟩ := new.reachable.blockStatesFromParents arrived
-    obtain rfl := states_same old new newSlot absentOld absentNew hashed stored within left right
+    obtain rfl := blockStates_eq old new newSlot absentOld absentNew hashed stored within left right
     exact ⟨arrived, right⟩
   have lowA := UInt64.le_trans final orderA
   have olderLe := UInt64.le_of_lt older
   have justEpochs := UInt64.le_antisymm
-    (justified_carried old.forwardReachable new.forwardReachable soundNew slots clock
+    (justified_epoch_le old.forwardReachable new.forwardReachable soundNew slots clock
       (UInt64.le_trans olderLe (UInt64.le_trans lowB orderB)) (carry _ lowA justRead))
-    (justified_carried new.forwardReachable old.forwardReachable sound slots clock.symm
+    (justified_epoch_le new.forwardReachable old.forwardReachable sound slots clock.symm
       lowA (fun root block state held right _ => back root block state held right))
   have finalEpochs := UInt64.le_antisymm
-    (finalized_carried old.forwardReachable new.forwardReachable soundNew slots clock
+    (finalized_epoch_le old.forwardReachable new.forwardReachable soundNew slots clock
       (UInt64.le_trans olderLe lowB) (carry _ final finalRead))
-    (finalized_carried new.forwardReachable old.forwardReachable sound slots clock.symm
+    (finalized_epoch_le new.forwardReachable old.forwardReachable sound slots clock.symm
       final (fun root block state held right _ => back root block state held right))
   -- The checkpoint of the old node is named by one of its states.
   have ofOld : ∀ c : Checkpoint, getCurrentEpoch firstState ≤ c.epoch →
       ((SszType.hashTreeRoot anchorBlock = .ok c.root ∧ c.epoch = getCurrentEpoch anchorState) ∨
         ∃ (root : Root) (state : BeaconState preset fork),
-      a.blockStates[root]? = some state ∧ Names state c) →
+      a.blockStates[root]? = some state ∧ NamesCheckpoint state c) →
       ∃ (root : Root) (state : BeaconState preset fork),
-      a.blockStates[root]? = some state ∧ Names state c := by
+      a.blockStates[root]? = some state ∧ NamesCheckpoint state c := by
     rintro c le (⟨-, same⟩ | found)
     · exact absurd (same ▸ UInt64.lt_of_lt_of_le older le) (UInt64.lt_irrefl _)
     · exact found
   have join : ∀ c d : Checkpoint, c.epoch = d.epoch → getCurrentEpoch firstState ≤ c.epoch →
       a.getCheckpointBlock c.root (getCurrentEpoch firstState) = .ok first →
       (∃ (root : Root) (state : BeaconState preset fork),
-      a.blockStates[root]? = some state ∧ Names state c) →
+      a.blockStates[root]? = some state ∧ NamesCheckpoint state c) →
       ((SszType.hashTreeRoot firstBlock = .ok d.root ∧ d.epoch = getCurrentEpoch firstState) ∨
         ∃ (root : Root) (state : BeaconState preset fork),
-      b.blockStates[root]? = some state ∧ Names state d) →
+      b.blockStates[root]? = some state ∧ NamesCheckpoint state d) →
       c = d := by
     rintro c d epochs low read ⟨root, state, left, names⟩ other
-    refine one_checkpoint (trusted := ⟨getCurrentEpoch firstState, first⟩) epochs low ?_ ?_
+    refine checkpoint_eq_of_epoch_eq (trusted := ⟨getCurrentEpoch firstState, first⟩)
+      epochs low ?_ ?_
     · intro same
       dsimp only at same ⊢
-      have through := names_read old.reachable sound oldSlot notZero window left names
+      have through :=
+        getCheckpointBlock_of_names old.reachable sound oldSlot notZero window left names
         (UInt64.lt_of_lt_of_le older low)
       have own := Store.getCheckpointBlock_trans through (UInt64.le_refl _)
       rw [through, same, read, Except.ok.injEq] at own
@@ -595,10 +515,11 @@ private theorem checkpoints
       · exact Except.ok.inj (anchored.symm.trans hashed)
       · obtain ⟨block, held⟩ := new.reachable.known_of_blockState right
         have moved := (back _ _ _ held right).2
-        have reads := names_read old.reachable sound oldSlot notZero window moved names'
+        have reads :=
+          getCheckpointBlock_of_names old.reachable sound oldSlot notZero window moved names'
           (UInt64.lt_of_lt_of_le older (epochs ▸ low))
         have trusted := Store.getCheckpointBlock_of_blocks (within _ _)
-          (reads_first new.reachable newSlot absentNew hashed startOk held)
+          (getCheckpointBlock_anchor_of_held new.reachable newSlot absentNew hashed startOk held)
         rw [← epochs, same, trusted, Except.ok.injEq] at reads
         exact reads.symm
     · intro above
@@ -608,35 +529,25 @@ private theorem checkpoints
       · obtain ⟨block, held⟩ := new.reachable.known_of_blockState right
         exact single _ _ _ _ _ _ left (back _ _ _ held right).2 names names' above epochs
   exact ⟨join _ _ justEpochs lowA justRead
-      (ofOld _ lowA (justified_from old.reachable))
-      (justified_from new.reachable),
+      (ofOld _ lowA (justified_origin old.reachable))
+      (justified_origin new.reachable),
     join _ _ finalEpochs final finalRead
-      (ofOld _ final (finalized_from old.reachable))
-      (finalized_from new.reachable)⟩
-
-end
-
-section
-
-open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
-
-variable {preset : Preset} {config : Config} {fork : Fork} {a b : Store preset fork}
-  {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {firstState : BeaconState preset fork} {firstBlock : BeaconBlock preset fork}
+      (ofOld _ final (finalized_origin old.reachable))
+      (finalized_origin new.reachable)⟩
 
 /-- A node with no child is its own head. -/
-private theorem head_alone (before : fork < .glamsterdam) {root : Root} {head : ForkChoiceNode}
+private theorem head_eq_of_childless (before : fork < .glamsterdam) {root : Root}
+    {head : ForkChoiceNode}
     {tally : Except ForkChoiceError VoteTally} {nodes : List ForkChoiceNode}
     -- The store holds no child of `root`.
     (alone : ∀ (next : Root) (block : BeaconBlock preset fork),
       a.blocks[next]? = some block → block.parentRoot ≠ root)
     -- The filtered tree from the pending node of `root` is `nodes`.
-    (tree : a.filterNodeTree config ⟨root, .pending⟩ = .ok nodes)
+    (tree : a.filterNodeTree config { root := root } = .ok nodes)
     -- The walk from that node over `nodes` gives `head`.
-    (walk : a.getHeadFrom config tally nodes ⟨root, .pending⟩ = .ok head) :
+    (walk : a.getHeadFrom config tally nodes { root := root } = .ok head) :
     -- The head is that node.
-    head = ⟨root, .pending⟩ := by
+    head = { root := root } := by
   rw [Store.filterNodeTree, bind_ok_iff] at tree
   obtain ⟨children, read, tree⟩ := tree
   have empty : children = [] := by
@@ -650,8 +561,8 @@ private theorem head_alone (before : fork < .glamsterdam) {root : Root} {head : 
   · exact same
   · cases viable <;> simp_all
 
-/-- A store started at a block of another, with its blocks and votes from there, picks the same head. -/
-private theorem heads_two (before : fork < .glamsterdam)
+/-- A store started at a block of another, with its later blocks and votes, picks the same head. -/
+private theorem head_eq (before : fork < .glamsterdam)
     -- The handlers build the old store from its anchor.
     (old : Store.ForwardReachableWith config checks anchorState anchorBlock a)
     -- They build the new store from the new anchor, with the same signature checks.
@@ -691,10 +602,10 @@ private theorem heads_two (before : fork < .glamsterdam)
     (finalized : a.finalizedCheckpoint = b.finalizedCheckpoint)
     -- Both stores boost the same block root.
     (boost : a.proposerBoostRoot = b.proposerBoostRoot)
-    -- The justified block lies on the chain of the finalized block.
+    -- An assumption: the justified block lies on the chain of the finalized block.
     (chain : a.getCheckpointBlock a.justifiedCheckpoint.root a.finalizedCheckpoint.epoch =
       .ok a.finalizedCheckpoint.root)
-    -- The justified block is at or after the first slot of the finalized epoch.
+    -- An assumption: the justified block is at or after the first slot of the finalized epoch.
     (room : ∀ block start, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok start → start ≤ block.slot)
     -- Both stores record the same equivocating validators.
@@ -739,8 +650,8 @@ private theorem heads_two (before : fork < .glamsterdam)
         .ok a.finalizedCheckpoint.root := by
     intro root block held read
     obtain ⟨visited, walked⟩ := walk_ok new.reachable newSlot absentNew
-      (node := ⟨root, .pending⟩) held aboveFirst
-    have mine := walk_checkpoint (node := ⟨root, .pending⟩) finalOk walked
+      (node := { root := root }) held aboveFirst
+    have mine := getCheckpointBlock_of_getAncestor (node := { root := root }) finalOk walked
     rw [Store.getCheckpointBlock_of_blocks (within _ _) mine, Except.ok.injEq] at read
     rw [mine, read]
   have rootOff : ∀ {next : Root} {block parent : BeaconBlock preset fork},
@@ -773,17 +684,18 @@ private theorem heads_two (before : fork < .glamsterdam)
       exact ⟨kept, .inl (rootOff moved parentHeld)⟩
     · rintro node ⟨⟨block, one, two, -, readLeft, readRight⟩, off⟩ leaf
       replace off : node.root ≠ first := off.resolve_right fun ⟨next, child, held, parent⟩ => by
-        have mem := (Store.mem_getNodeChildren (child := ⟨next, .pending⟩) before leaf).mpr
+        have mem := (Store.mem_getNodeChildren (child := { root := next }) before leaf).mpr
           ⟨rfl, child, held, parent⟩
         cases mem
       obtain ⟨x, stateLeft, -⟩ := old.reachable.blockStatesFromParents one
       obtain ⟨y, stateRight, -⟩ := new.reachable.blockStatesFromParents two
-      obtain rfl := states_same old new newSlot absentOld absentNew hashed stored within
+      obtain rfl := blockStates_eq old new newSlot absentOld absentNew hashed stored within
         stateLeft stateRight
       have offFirst : SszType.hashTreeRoot firstBlock ≠ .ok node.root := fun same =>
         off (Except.ok.inj (same.symm.trans hashed))
-      refine viable_same (source_two old.reachable new.reachable ?_ offFirst one two stateLeft
-        stateRight epochs) epochs justified finalized (readLeft.trans readRight.symm)
+      refine viable_same
+        (votingSource_epoch_eq old.reachable new.reachable ?_ offFirst one two stateLeft
+          stateRight epochs) epochs justified finalized (readLeft.trans readRight.symm)
       intro same
       have notFirst : block ≠ firstBlock := fun eq => offFirst (new.reachable.root (eq ▸ two))
       obtain ⟨parent, parentHeld, -⟩ := new.reachable.parent_of_ne_anchor newSlot two notFirst
@@ -810,14 +722,15 @@ private theorem heads_two (before : fork < .glamsterdam)
       block.parentRoot = a.justifiedCheckpoint.root
   swap
   · push Not at child
-    rw [head_alone before child treeA walkA,
-      head_alone before (fun next block held => child next block (within _ _ held)) treeB walkB]
-  have trees := filter_eq shared ⟨a.justifiedCheckpoint.root, .pending⟩ ⟨inside, .inr child⟩
+    rw [head_eq_of_childless before child treeA walkA,
+      head_eq_of_childless before (fun next block held => child next block (within _ _ held)) treeB
+         walkB]
+  have trees := filter_eq shared { root := a.justifiedCheckpoint.root } ⟨inside, .inr child⟩
   obtain rfl := Except.ok.inj (treeA.symm.trans (trees.trans treeB))
-  by_cases lone : ∀ x ∈ nodes, x = ⟨a.justifiedCheckpoint.root, .pending⟩
-  · have endA : headA = ⟨a.justifiedCheckpoint.root, .pending⟩ :=
+  by_cases lone : ∀ x ∈ nodes, x = { root := a.justifiedCheckpoint.root }
+  · have endA : headA = { root := a.justifiedCheckpoint.root } :=
       (Store.getHeadFrom_mem walkA).elim id (lone _)
-    have endB : headB = ⟨a.justifiedCheckpoint.root, .pending⟩ :=
+    have endB : headB = { root := a.justifiedCheckpoint.root } :=
       (Store.getHeadFrom_mem walkB).elim id (lone _)
     rw [endA, endB]
   push Not at lone
@@ -833,14 +746,15 @@ private theorem heads_two (before : fork < .glamsterdam)
     have moved := arrive justifiedHeld chain
     obtain ⟨x, stateLeft, -⟩ := old.reachable.blockStatesFromParents justifiedHeld
     obtain ⟨y, stateRight, -⟩ := new.reachable.blockStatesFromParents moved
-    rw [stateLeft, stateRight, states_same old new newSlot absentOld absentNew hashed stored within
+    rw [stateLeft, stateRight,
+      blockStates_eq old new newSlot absentOld absentNew hashed stored within
       stateLeft stateRight]
-  obtain rfl := targets_same old new baseStates baseAOk baseBOk
+  obtain rfl := checkpointState_eq old new baseStates baseAOk baseBOk
   have tallyA : a.justifiedTally = .ok (a.tallyVotes baseA) := by
     simp only [Store.justifiedTally, baseAOk, bind, Except.bind, pure, Except.pure]
   have tallyB : b.justifiedTally = .ok (b.tallyVotes baseA) := by
     simp only [Store.justifiedTally, ← justified, baseBOk, bind, Except.bind, pure, Except.pure]
-  refine walk_eq shared nodes ?_ ⟨a.justifiedCheckpoint.root, .pending⟩ ⟨inside, .inr child⟩ walkA
+  refine walk_eq shared nodes ?_ { root := a.justifiedCheckpoint.root } ⟨inside, .inr child⟩ walkA
     walkB
   rintro ⟨root, status⟩ member ⟨⟨block, one, two, above, readLeft, -⟩, -⟩ x y weighA weighB
   -- Before Gloas each node of the filtered tree is pending.
@@ -848,8 +762,8 @@ private theorem heads_two (before : fork < .glamsterdam)
     rcases (Store.filterNodeTree_parent before rfl treeA _ member).2 with same | ⟨pending, -⟩
     · cases same; rfl
     · exact pending
-  suffices weight : a.getWeight config (.ok (a.tallyVotes baseA)) ⟨root, .pending⟩ =
-      b.getWeight config (.ok (b.tallyVotes baseA)) ⟨root, .pending⟩ by
+  suffices weight : a.getWeight config (.ok (a.tallyVotes baseA)) { root := root } =
+      b.getWeight config (.ok (b.tallyVotes baseA)) { root := root } by
     rw [tallyA] at weighA
     rw [tallyB] at weighB
     simp only [Store.weighNode, Store.tiebreaker, later, ↓reduceDIte, weight] at weighA weighB
@@ -859,37 +773,38 @@ private theorem heads_two (before : fork < .glamsterdam)
     rw [Store.getCheckpointBlock_trans readLeft final]; exact finalRead
   -- A block of the new node answers alike in both stores.
   have answer : ∀ {voted : Root} {x : BeaconBlock preset fork}, b.blocks[voted]? = some x →
-      ∃ descends, a.isAncestor ⟨voted, .pending⟩ ⟨root, .pending⟩ = .ok descends ∧
-        b.isAncestor ⟨voted, .pending⟩ ⟨root, .pending⟩ = .ok descends := by
+      ∃ descends, a.isAncestor { root := voted } { root := root } = .ok descends ∧
+        b.isAncestor { root := voted } { root := root } = .ok descends := by
     intro voted x held
     obtain ⟨visited, walked⟩ := walk_ok new.reachable newSlot absentNew
-      (node := ⟨voted, .pending⟩) held slotLe
-    refine ⟨visited == ⟨root, .pending⟩, ?_, ?_⟩
+      (node := { root := voted }) held slotLe
+    refine ⟨visited == { root := root }, ?_, ?_⟩
     · simp only [Store.isAncestor, Store.block_ok_iff.mpr one,
         Store.getAncestor_of_blocks (within _ _) walked, later, ↓reduceIte, bind, Except.bind, pure,
         Except.pure]
     · simp only [Store.isAncestor, Store.block_ok_iff.mpr two, walked, later,
         ↓reduceIte, bind, Except.bind, pure, Except.pure]
   have answerOld : ∀ {voted : Root} {x : BeaconBlock preset fork}, a.blocks[voted]? = some x →
-      ∃ descends, a.isAncestor ⟨voted, .pending⟩ ⟨root, .pending⟩ = .ok descends ∧
+      ∃ descends, a.isAncestor { root := voted } { root := root } = .ok descends ∧
         (descends = true → a.getCheckpointBlock voted epoch = .ok first) := by
     intro voted x held
     obtain ⟨visited, walked⟩ := walk_ok old.reachable oldSlot absentOld
-      (node := ⟨voted, .pending⟩) held (UInt64.le_trans firstLe slotLe)
-    refine ⟨visited == ⟨root, .pending⟩, ?_, fun same => ?_⟩
+      (node := { root := voted }) held (UInt64.le_trans firstLe slotLe)
+    refine ⟨visited == { root := root }, ?_, fun same => ?_⟩
     · simp only [Store.isAncestor, Store.block_ok_iff.mpr one, walked, later,
         ↓reduceIte, bind, Except.bind, pure, Except.pure]
     · obtain rfl := beq_iff_eq.mp same
       obtain ⟨start', last, startOk', walk', rfl⟩ :=
         Store.getCheckpointBlock_walk_root trusted
       obtain rfl := Except.ok.inj (startOk.symm.trans startOk')
-      exact walk_checkpoint (node := ⟨voted, .pending⟩) startOk
+      exact getCheckpointBlock_of_getAncestor (node := { root := voted }) startOk
         ((Store.getAncestor_trans slotLe walked).trans walk')
-  have decision : a.isPreviousSlotPayloadDecision config ⟨root, .pending⟩ =
-      b.isPreviousSlotPayloadDecision config ⟨root, .pending⟩ := by
+  have decision : a.isPreviousSlotPayloadDecision config { root := root } =
+      b.isPreviousSlotPayloadDecision config { root := root } := by
     simp only [Store.isPreviousSlotPayloadDecision, Store.block_ok_iff.mpr one,
       Store.block_ok_iff.mpr two, clock]
-  refine weight_same (fun g => absurd g later) decision (score_two before ?_ ?_ ?_) boost ?_ ?_
+  refine weight_same (fun g => absurd g later) decision
+    (attestationScore_eq before ?_ ?_ ?_) boost ?_ ?_
   · intro index message held
     obtain ⟨x, found⟩ := heldA _ _ held
     obtain ⟨descends, ok, -⟩ := answerOld found
@@ -927,19 +842,8 @@ private theorem heads_two (before : fork < .glamsterdam)
     rw [boost, left, right]
   · simp only [Store.getProposerScore, ← justified, baseAOk, baseBOk]
 
-end
-
-section
-
-open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
-
-variable {preset : Preset} {config : Config} {fork : Fork} {a b store : Store preset fork}
-  {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {firstState : BeaconState preset fork} {firstBlock : BeaconBlock preset fork}
-
 /-- Two nodes with one head, one head block and one head state give one vote to sign. -/
-private theorem answer_same {head : ForkChoiceNode} {block : BeaconBlock preset fork}
+private theorem produceAttestationData_eq {head : ForkChoiceNode} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork}
     -- The old store selects `head`.
     (headA : a.getHead config = .ok head)
@@ -976,10 +880,10 @@ private theorem answer_same {head : ForkChoiceNode} {block : BeaconBlock preset 
       simp only [second] at right
       exact Except.ok.inj (left.symm.trans right)
 
-/-- A node started from a recent finalized checkpoint matches an older node.
+/-- A node started at an epoch-boundary block on the finalized chain of an older node matches it.
 
 Once it holds the blocks and votes on that chain, checkpoints, head, and vote data agree. -/
-theorem checkpointSync_same_head_and_finality
+theorem checkpointSync_same_checkpoints_head_and_attestationData
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
     -- The old node is reached from its anchor state and block.
@@ -990,8 +894,10 @@ theorem checkpointSync_same_head_and_finality
     (sound : Invariant anchorState)
     -- The old anchor state has a nonzero hash tree root.
     (notZero : SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
-    -- Each anchor block is at or before the slot of its anchor state.
-    (oldSlot : anchorBlock.slot ≤ anchorState.slot) (newSlot : firstBlock.slot ≤ firstState.slot)
+    -- The old anchor block is at or before the slot of the old anchor state.
+    (oldSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The new anchor block is at or before the slot of the new anchor state.
+    (newSlot : firstBlock.slot ≤ firstState.slot)
     -- The old node does not hold the parent of its anchor block.
     (absentOld : a.blocks[anchorBlock.parentRoot]? = none)
     -- A slot lasts a positive time.
@@ -1021,9 +927,9 @@ theorem checkpointSync_same_head_and_finality
     (final : start ≤ finalized.epoch)
     -- The finalized block descends from the new anchor block: its checkpoint at `start` is `first`.
     (finalRead : a.getCheckpointBlock finalized.root start = .ok first)
-    -- The justified block's checkpoint at the finalized epoch is the finalized root.
+    -- An assumption: the justified block lies on the chain of the finalized block.
     (chain : a.getCheckpointBlock justified.root finalized.epoch = .ok finalized.root)
-    -- The justified block is not earlier than the start slot of the finalized epoch.
+    -- An assumption: the justified block is at or after the first slot of the finalized epoch.
     (room : ∀ block slot, a.blocks[justified.root]? = some block →
       computeStartSlotAtEpoch preset finalized.epoch = .ok slot → slot ≤ block.slot)
     {named : Checkpoint → Prop}
@@ -1032,7 +938,7 @@ theorem checkpointSync_same_head_and_finality
       a.blockStates[root]? = some held →
       state = held ∨ processJustificationAndFinalization held = .ok state →
         named state.currentJustifiedCheckpoint ∧ named state.finalizedCheckpoint)
-    -- No two distinct named checkpoints share an epoch after `start`.
+    -- An assumption: no two distinct named checkpoints share an epoch after `start`.
     (single : ∀ c d, named c → named d → start < c.epoch → c.epoch = d.epoch → c = d)
     -- The new node holds exactly the old node's blocks whose checkpoint at `start` is `first`.
     (synced : ∀ (root : Root) (block : BeaconBlock preset fork),
@@ -1082,17 +988,17 @@ theorem checkpointSync_same_head_and_finality
       (getCurrentEpoch firstState) = .ok first := by
     rw [Store.getCheckpointBlock_trans chain final]; exact finalRead
   have mem : ∀ (root : Root) (held : BeaconState preset fork) (c : Checkpoint),
-      a.blockStates[root]? = some held → Names held c → named c := by
+      a.blockStates[root]? = some held → NamesCheckpoint held c → named c := by
     intro root held c found names
     rcases names with rfl | rfl | ⟨pulled, run, rfl | rfl⟩
     · exact (naming _ _ _ found (.inl rfl)).1
     · exact (naming _ _ _ found (.inl rfl)).2
     · exact (naming _ _ _ found (.inr run)).1
     · exact (naming _ _ _ found (.inr run)).2
-  obtain ⟨justified, finalized⟩ := checkpoints old new sound oldSlot newSlot notZero slots window
+  obtain ⟨justified, finalized⟩ := checkpoints_eq old new sound oldSlot newSlot notZero slots window
     absentOld absentNew hashed stored startOk older final finalRead justRead within got clock
     (fun _ _ _ _ c d hx hy cx dy => single c d (mem _ _ _ hx cx) (mem _ _ _ hy dy))
-  have oneHead : headA = headB := heads_two before old new oldSlot newSlot absentOld absentNew
+  have oneHead : headA = headB := head_eq before old new oldSlot newSlot absentOld absentNew
     hashed known stored startOk final finalRead within got clock justified finalized boost chain
     room slashed votes chosenA chosenB
   refine ⟨justified.symm, finalized.symm, oneHead,
@@ -1102,11 +1008,10 @@ theorem checkpointSync_same_head_and_finality
   have heldA := within _ _ heldB
   obtain ⟨x, stateA, -⟩ := old.reachable.blockStatesFromParents heldA
   obtain ⟨y, stateB, -⟩ := new.reachable.blockStatesFromParents heldB
-  obtain rfl := states_same old new newSlot absentOld absentNew hashed stored
+  obtain rfl := blockStates_eq old new newSlot absentOld absentNew hashed stored
     within stateA stateB
-  exact answer_same chosenA chosenB heldA heldB stateA stateB clock left right
+  exact produceAttestationData_eq chosenA chosenB heldA heldB stateA stateB clock left right
 
 end
-
 
 end EthLib.Consensus.BeaconApi
