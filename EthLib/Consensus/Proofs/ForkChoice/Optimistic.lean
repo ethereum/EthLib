@@ -924,7 +924,7 @@ theorem ParentsBelow.removeDescendants {first : Root} {after : Store preset fork
     after.ParentsBelow :=
   below.mono fun _ _ found => blocks_of_removeDescendants removed found
 
-/-- A known block leaves at a removal of descendants exactly when it descends from the first root.
+/-- A known block leaves at a removal of descendants exactly when it is the first root or above it.
 
 Each known parent must sit below its child, and the first root must name a known block. -/
 theorem blocks_removeDescendants_eq_none_iff {first root : Root} {after : Store preset fork}
@@ -933,8 +933,9 @@ theorem blocks_removeDescendants_eq_none_iff {first root : Root} {after : Store 
     (below : store.ParentsBelow)
     -- The removal from the root `first` gives the store `after`.
     (removed : store.removeDescendants first = .ok after)
-    -- The store knows the block of `first`, and the block at the root `root`.
+    -- The store knows the block of `first`.
     (firstFound : store.blocks[first]? = some firstBlock)
+    -- The store knows the block at the root `root`.
     (found : store.blocks[root]? = some block) :
     -- The block leaves exactly when `first` is the root or one of its ancestors.
     after.blocks[root]? = none ↔ (blockTree below).Ancestor (some first) (some root) := by

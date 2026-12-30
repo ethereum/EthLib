@@ -565,13 +565,19 @@ private theorem PayloadsLinked.mono {range : .bellatrix ≤ fork ∧ fork < .gla
   ⟨fun r b s f g => linked.hash r b s (blocks r b f) (states r s g),
     fun r b p f g => linked.link r b p (blocks r b f) (blocks _ p g)⟩
 
-private theorem Interleaved.payloadsLinked (capella : .shapella ≤ fork)
-    {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+/-- From Capella to Fulu, the steps keep the payload facts. -/
+private theorem Interleaved.payloadsLinked
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    -- The two stores come from the anchor through the steps, in any order.
     (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- The anchor block sits at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state holds the hash of the payload of the anchor block.
     (genuine : (anchorState.latestExecutionPayloadHeader range).blockHash =
       (anchorBlock.body.executionPayload range).blockHash) :
+    -- The store keeps the payload facts.
     PayloadsLinked range store := by
   have noGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt range.2
   induction interleaved with
@@ -648,8 +654,9 @@ private theorem Interleaved.payloadsLinked (capella : .shapella ≤ fork)
       · exact f
 
 /-- From Capella to Fulu, after any steps, each held payload extends that of its held parent. -/
-theorem Interleaved.payload_parentHash (capella : .shapella ≤ fork)
-    {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+theorem Interleaved.payload_parentHash
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     {optimistic : OptimisticStore preset fork} {store : Store preset fork}
     -- The two stores come from the anchor through the steps, in any order.
     (interleaved : Interleaved config anchorState anchorBlock optimistic store)

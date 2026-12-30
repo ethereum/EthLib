@@ -394,11 +394,13 @@ theorem Store.Reachable.blockState_header
   · simpa [message] using run.block.rootOk rfl
   · simpa [message] using latestBlockHeader_processBlock run.block.processedOk
 
-/-- From Capella to Fulu, a transition leaves the hash of its payload, which extends the state.
+/-- From Capella to Fulu, a transition writes the hash of its payload in the latest header.
 
-The payload extends the latest payload header of the state before the transition. -/
-theorem stateTransition_payloadHashes (capella : .shapella ≤ fork)
-    {range : .bellatrix ≤ fork ∧ fork < .glamsterdam} {checks : SignatureChecks}
+The parent hash of that payload is the hash in the latest header of the state before. -/
+theorem stateTransition_payloadHashes
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {pre state : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {validate : Bool}
     -- The transition takes the block from the state `pre` to the state `state`.
