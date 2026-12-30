@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, the net state gas of a message is proved through nested DELEGATECALLs and STATICCALLs, even when a child reverts ([#7668](https://github.com/ethereum/EthLib/pull/7668)).
+  A fresh slot holds a nonzero word that was zero before the transaction.
+  `stateGasUsed_processMessageWith_of_ledgerTrace` gives 97920 times the signed change in the number of fresh slots, including the effects of rollback.
+  97920 is `STATE_BYTES_PER_STORAGE_SET × CPSB` = 64 × 1530 ([EIP-8037, New parameters](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters) and [Parameter changes](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes)).
+  The message starts with a fresh meter, and a caller that sends a value must have a nonce that is not 0, or code.
+  `LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT from the complete record of executed steps at every depth.
+  Both declarations are new in `Execution/Proofs/Evm/Logic/StateGasLedger.lean`.
+
 - In Lean, after a libp2p QUIC TLS handshake from fresh starts without a retry, both sides complete with the same key schedule ([#7656](https://github.com/ethereum/EthLib/pull/7656)).
   `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
   That completion reports the peer ID that the client expected and the server's chain.
