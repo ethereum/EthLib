@@ -39,6 +39,13 @@ Not yet released.
   `Store.getHead_eq_of_shared_finalized` and `Store.SameVote` (new, same file) give the store-level head equality from shared blocks above finality.
   `Store.Reachable.proposerBoostRoot_held` (now public, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) and `flatMapM_congr` (new, `Base/Proofs/MapM.lean`) serve the proof.
 
+- In Lean, the proof that two reachable stores agree on the head now covers Gloas with zero proposer boost.
+  `Store.getHead_eq_of_shared_finalized_of_gloas` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that two successful reads give the same root and payload status.
+  It keeps the shared blocks, states, checkpoints, clock and counted votes of `Store.getHead_eq_of_shared_finalized` and adds `Store.PayloadAgreement` (new, same file).
+  The stores agree on payload verification above finality.
+  When both payload nodes of a previous-slot block are viable, each store needs a strict majority for timeliness and another for data availability.
+  The committee members who voted yes can differ between stores.
+
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).
   `Execution.mem_equivocatingIndices_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves it stays known at every later event.
   The assumptions are on the slashing that first named the validator at the sender.
