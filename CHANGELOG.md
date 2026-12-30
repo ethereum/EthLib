@@ -12,7 +12,7 @@ Not yet released.
 - In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `stateBeforeOperations_externalBid_of_pq_le` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
   `stateBeforeOperations_of_bidStep` (new, `Consensus/Proofs/HonestBlockInput.lean`) gives the steps for any bid that passes.
-  `processParentExecutionPayload_keepsUnlessAsked`, `BuilderKeptWithBalance` and `BuilderExitRequested` (`Consensus/Proofs/Transition/BuilderStakePq.lean`) are now public, and a builder kept also keeps its version and deposit epoch.
+  `processParentExecutionPayload_keepsUnlessAsked` (`Consensus/Proofs/Transition/BuilderStakePq.lean`) is now public, with `BuilderKeptWithBalance` and `BuilderExitRequested`, public forms of private definitions; a builder kept also keeps its version and deposit epoch.
   `pendingBuilderTotal_settleParentPayment_le` and `pendingBuilderTotal_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDebtBid.lean`) bound what the parent payload adds to what a builder owes.
   `getBuilder_processWithdrawals` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) and `processParentExecutionPayload_validators_size` (new, `Consensus/Proofs/Transition/Invariants.lean`) name two facts that were proved inline.
   `stateBeforeOperations_externalBid_of_pq` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.

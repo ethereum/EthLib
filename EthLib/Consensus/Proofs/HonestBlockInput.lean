@@ -955,7 +955,9 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
 
 The parent payload, the withdrawals and the bid must pass, three assumptions.
 
-The state reached names the proposer, and agrees with the state after the parent payload. -/
+The state reached names the proposer.
+
+It keeps the attestation reads and all mixes but the current of the state after the parent step. -/
 theorem stateBeforeOperations_of_bidStep
     -- The block body has a lawful encoding and the fork is Heze or later.
     [LawfulSszType (BeaconBlockBody preset fork)] (heze : .hegota ≤ fork)

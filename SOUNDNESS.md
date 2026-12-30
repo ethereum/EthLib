@@ -10223,10 +10223,12 @@ The state after the bid then keeps what the attestations of a block read: a bid 
 There the bid may build on the latest block hash or on the hash of the parent bid.
 An epoch must have at least two slots.
 Before the block, the balance of the builder must hold the minimum deposit, what it owes, the value held back for its latest bid and the bid.
+That bound is sufficient for the cover check after the parent payload, but stronger than it.
 No exit request from its address may name it in the parent requests.
 The debt of each builder must be covered, an invariant that `BuilderDebtCovered.stateTransition` keeps, and both registries must fit 2^40 entries, with room for the builder deposits of the parent payload.
 The parent payload and the withdrawals must pass, two assumptions.
 The block must name the proposer and parent of the state and carry the VRF reveal of an unslashed proposer that holds the VRF root.
+Its slot must lie inside the VRF tree and after that of the latest header, and its body must have a root.
 The steps then pass and name the proposer.
 They agree with the state after the parent payload on what the attestations read and on every mix but that of the current epoch.
 The operations of such a block remain outside the theorem.

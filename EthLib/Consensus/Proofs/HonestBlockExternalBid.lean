@@ -51,7 +51,7 @@ private theorem canBuilderCoverBid_of_parentPayload_withdrawals
     (active : isActiveBuilder state gloas index = .ok true)
     -- No exit request from its address names it in the parent requests.
     (notAsked : ¬ BuilderExitRequested gloas block.body builder)
-    -- Its balance covers the minimum deposit, its debt, the value held back and the bid.
+    -- A sufficient cover: its balance holds the minimum deposit, debt, value held back and bid.
     (solvent : preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
       lateBidValue state gloas index + value.toNat ≤ builder.balance.toNat)
     -- The parent payload takes `state` to `parented`.
@@ -143,11 +143,11 @@ private theorem canBuilderCoverBid_of_parentPayload_withdrawals
 
 /-- From PQ, the steps of a block before its operations pass with the bid of an external builder.
 
-The builder signs it with leanXMSS, asks no exit, and covers it.
+The parent payload, the withdrawals and the leanXMSS key pair of the builder are assumptions.
 
-The parent payload and the withdrawals must pass, two assumptions.
+The state reached names the proposer.
 
-The state reached names the proposer, and agrees with the state after the parent payload. -/
+It keeps the attestation reads and all mixes but the current of the state after the parent step. -/
 theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBody preset fork)]
     -- The states before and after the parent step, the block, its signed bid and its builder.
     {state parented : BeaconState preset fork} {block : BeaconBlock preset fork}
@@ -205,7 +205,7 @@ theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBo
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
     -- It has the version of payload builders.
     (version : builder.version = PAYLOAD_BUILDER_VERSION)
-    -- Its balance covers the minimum deposit, its debt, the value held back and the bid.
+    -- A sufficient cover: its balance holds the minimum deposit, debt, value held back and bid.
     (solvent : preset.MIN_DEPOSIT_AMOUNT.toNat +
       pendingBuilderTotal state gloas signed.message.builderIndex +
       lateBidValue state gloas signed.message.builderIndex + signed.message.value.toNat ≤
