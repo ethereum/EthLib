@@ -13,7 +13,7 @@ One forkchoice update naming the tip is then valid, with every post-state along 
 
 Otherwise the node met a Keccak-256 collision on a header, transaction trie or withdrawal trie.
 
-The node must know no block under the parent hash of the anchor, which would close a hash cycle.
+It assumes that the node knows no block under the parent hash of the anchor.
 -/
 
 @[expose] public section
@@ -342,7 +342,7 @@ private theorem chainOnlyFacts_of_distinct
         obtain ⟨j, hj, e⟩ := r.only x c hx
         exact ⟨j, by omega, e⟩
 
-/-- A node knows, under the hash of a payload of the chain, a block that clashes with it. -/
+/-- A node knows, under the hash of a payload of the chain, a block that collides with it. -/
 private def HoldsCollidingBlock (n : Nat) (C : (i : Nat) → CheckedBlock (V i)) (H : Nat → Hash32)
     (chain : Nat → BlockChain) (node : Node) : Prop :=
   ∃ i < n, ∃ c, node.blocks[H (i + 1)]? = some c ∧ BlockCollision (chainEntry C chain i) c
@@ -365,7 +365,7 @@ private theorem reachedFacts_of_reachable {node : Node}
   exact ⟨(sound_of_ofAnchor starts).reach r, r.consistent (consistent_of_ofAnchor starts),
     r.config.trans hc, r.transition.trans ht, unknown⟩
 
-/-- Under a hash of the chain, a node without a clash knows the block of the chain. -/
+/-- Under a hash of the chain, a node without a collision knows the block of the chain. -/
 private theorem full_eq_chainBlock {node : Node}
     (f : ChainFeed config transition anchor start n V P C H chain)
     (w : ReachedFacts config transition anchor.header.parentHash start node)
@@ -392,7 +392,7 @@ private theorem anchor_kept {node : Node}
   obtain ⟨-, -, b₀, hb₀, hr, -, hv, -⟩ := start_holds_anchor f
   exact ⟨b₀, hb₀, w.sound.base.lookup hb₀ (by simp [hv, Validity.isAccepted]), hr⟩
 
-/-- A hash that comes twice in the chain gives a clash in a node that knows it. -/
+/-- A hash that comes twice in the chain gives a collision in a node that knows it. -/
 private theorem distinct_of_known {node : Node}
     (f : ChainFeed config transition anchor start n V P C H chain)
     (w : ReachedFacts config transition anchor.header.parentHash start node)
@@ -636,7 +636,7 @@ private theorem reachedFacts_knows_chain {N : Nat → Node}
 private theorem validateChain_settles {node : Node}
     -- The feed describes a valid chain from the anchor.
     (f : ChainFeed config transition anchor start n V P C H chain)
-    -- The node is reachable from the anchor without knowing its parent.
+    -- The node is reached from the start without knowing the parent of the anchor.
     (w : ReachedFacts config transition anchor.header.parentHash start node)
     -- The node holds no block that collides with a block of the chain under its hash.
     (good : ¬ HoldsCollidingBlock n C H chain node)
@@ -689,7 +689,7 @@ private theorem validateChain_settles {node : Node}
 private theorem forkchoiceUpdatedStep_settles {node : Node}
     -- The feed describes a valid chain from the anchor.
     (f : ChainFeed config transition anchor start n V P C H chain)
-    -- The node is reachable from the anchor without knowing its parent.
+    -- The node is reached from the start without knowing the parent of the anchor.
     (w : ReachedFacts config transition anchor.header.parentHash start node)
     -- The node holds no block that collides with a block of the chain under its hash.
     (good : ¬ HoldsCollidingBlock n C H chain node)
@@ -711,7 +711,7 @@ private theorem forkchoiceUpdatedStep_settles {node : Node}
       -- Every block along the chain has its valid post-state recorded.
       (∀ i ≤ n, (node.forkchoiceUpdatedStep version params).2.validPostState (H i) =
         some (chain i).state) ∧
-      -- The head updates to `state` unless a later block was already finalized.
+      -- The node adopts `state`, unless it already knew a finalized block after the tip.
       ((node.forkchoiceUpdatedStep version params).2.forkchoice = state ∨
         ∃ known, node.finalized = some known ∧ known ≠ H n ∧
           onChainOf (node.forkchoiceUpdatedStep version params).2.payloadTree known (H n) =
@@ -794,6 +794,7 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
     {version : Nat → Nat} {params : Nat → Lean.Json}
     {checked : (i : Nat) → CheckedBlock (version i)} {hash : Nat → Hash32}
     {chain : Nat → BlockChain} {node : Nat → Node}
+    -- The final update: its version, parameters and state, and the safe and finalized heights.
     {updateVersion safeIndex finalizedIndex : Nat} {updateParams : Lean.Json}
     {state : ForkchoiceState}
     -- The node starts from the anchor block and its post-state.
@@ -809,27 +810,29 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
     -- Each checked block header hashes to the next hash in the chain.
     (blockHash : ∀ i < n, (checked i).block.header.hash = .ok (hash (i + 1)))
     -- Each checked block passes the state transition on the chain before it.
-    (run : ∀ i < n, stateTransition (chain i) (checked i).block false = .ok (chain (i + 1)).state)
+    (blockRuns :
+      ∀ i < n, stateTransition (chain i) (checked i).block false = .ok (chain (i + 1)).state)
     -- Each step appends the checked block and its post-state to the chain.
-    (next : ∀ i < n, chain (i + 1) = (chain i).addBlock (checked i).block (chain (i + 1)).state)
+    (chainExtends :
+      ∀ i < n, chain (i + 1) = (chain i).addBlock (checked i).block (chain (i + 1)).state)
     -- Any calls take the node from the anchor to the node that gets the first payload.
     (history : Reachable start (node 0))
     -- Between consecutive payloads of the chain, any sequence of Engine calls may occur.
     (step : ∀ i < n, Reachable ((node i).newPayloadStep (version i) (params i)).2 (node (i + 1)))
-    -- Assumed: the last node knows no block under the parent hash of the anchor, closing a cycle.
+    -- Assumed: the last node knows no block under the parent hash of the anchor (no hash cycle).
     (unknown : (node n).blocks[anchor.header.parentHash]? = none)
     -- The final update decodes to a forkchoice state with no payload attributes.
-    (named : forkchoiceUpdatedParams updateVersion updateParams = .ok (state, none))
+    (updateDecodes : forkchoiceUpdatedParams updateVersion updateParams = .ok (state, none))
     -- The update names the tip of the chain as head.
-    (head : state.headBlockHash = hash n)
+    (headIsTip : state.headBlockHash = hash n)
     -- The safe block index lies on the chain.
     (safeOnChain : safeIndex ≤ n)
     -- The finalized block index lies on the chain.
     (finalizedOnChain : finalizedIndex ≤ n)
     -- The update names the block at the safe index as safe.
-    (safe : state.safeBlockHash = hash safeIndex)
+    (safeOnChainBlock : state.safeBlockHash = hash safeIndex)
     -- The update names the block at the finalized index as finalized.
-    (final : state.finalizedBlockHash = hash finalizedIndex)
+    (finalizedOnChainBlock : state.finalizedBlockHash = hash finalizedIndex)
     -- The safe block hash is nonzero.
     (safeSet : state.safeBlockHash ≠ ZERO_HASH)
     -- The finalized block hash is nonzero.
@@ -845,12 +848,12 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
       (∀ i ≤ n,
         ((node n).forkchoiceUpdatedStep updateVersion updateParams).2.validPostState (hash i) =
           some (chain i).state) ∧
-      -- The tip is its head, unless it had already finalized a block after it, as step 2 allows.
+      -- The node adopts the update, unless it knew a finalized block after the tip (step 2 skip).
       (((node n).forkchoiceUpdatedStep updateVersion updateParams).2.forkchoice = state ∨
         ∃ known, (node n).finalized = some known ∧ known ≠ hash n ∧
           onChainOf ((node n).forkchoiceUpdatedStep updateVersion updateParams).2.payloadTree known
             (hash n) = true)) ∨
-    -- Or the node met another block under the hash of a block of the chain, and the two collide:
+    -- Or a node on the way holds a block that collides with a block of the chain under its hash.
     ∃ i < n, ∃ j ≤ n, ∃ c, (node j).blocks[hash (i + 1)]? = some c ∧
       BlockCollision
         { full := ⟨(checked i).fork, (checked i).block⟩, powTotalDifficulty := none
@@ -858,7 +861,7 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
   have anchorState : (chain 0).state = post := by rw [base]
   have f : ChainFeed config transition anchor start n version params checked hash chain :=
     ⟨paris, ⟨total, by rw [anchorState]; exact starts⟩, anchorHash,
-      by rw [anchorState]; exact base, check, blockHash, run, next⟩
+      by rw [anchorState]; exact base, check, blockHash, blockRuns, chainExtends⟩
   by_cases bad : ∃ j ≤ n, HoldsCollidingBlock n checked hash chain (node j)
   · obtain ⟨j, hj, i, hi, c, hc, clash⟩ := bad
     exact .inr ⟨i, hi, j, hj, c, hc, clash⟩
@@ -867,8 +870,8 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
     have way := reachedFacts_knows_chain f history step unknown good
     obtain ⟨w, known⟩ := way n (Nat.le_refl _)
     refine .inl ⟨fun i hi => ?_,
-      forkchoiceUpdatedStep_settles f w (good n (Nat.le_refl _)) known named head safeOnChain
-        finalizedOnChain safe final safeSet finalSet⟩
+      forkchoiceUpdatedStep_settles f w (good n (Nat.le_refl _)) known updateDecodes headIsTip
+        safeOnChain finalizedOnChain safeOnChainBlock finalizedOnChainBlock safeSet finalSet⟩
     obtain ⟨wi, knowni⟩ := way i (by omega)
     exact (newPayloadStep_answered_recorded f wi (good i (by omega)) hi knowni).1
 
