@@ -255,7 +255,7 @@ theorem processCreateMessage_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Me
 
 /-- From Glamsterdam, a creation fails when its init code succeeds but its deposit charge fails.
 
-It holds under any meter.
+It holds under any lawful meter.
 
 The frame that ends the creation is rolled back, with its meter exhausted and the charge's error. -/
 theorem processCreateMessage_of_chargeCodeDeposit_error {Meter : Type} [GasMeter Meter]
