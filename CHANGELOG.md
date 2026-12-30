@@ -15,11 +15,7 @@ Not yet released.
   `AttesterDuty.committeeLength_toNat_eq_of_chainSteps` (new, same file) proves that the committee length of the duty is then the size of the committee in the vote state.
   `attesterDuties_committeeLength_toNat` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) proves that the 64-bit committee length of a returned duty is its committee size, never wrapped.
   `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) also gives the aggregator test that gossip passed, as "Changes that break callers" says.
-- In Lean, Beacon API attester duty aggregation selection agrees with gossip aggregate validation across chains sharing epoch activity ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
-  `attesterDuties_committeeLength_toNat` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves that a returned attester duty records its committee size without 64-bit truncation.
-  `attesterDuties_committeeLength_eq_size_of_chainSteps` (new, same file) proves that across chains fixing the duty epoch's activity, this length equals the vote state committee size.
-  `mem_aggregatingDuties_iff_of_chainSteps` (new, same file) proves that `aggregatingDuties` selects the duty exactly when its first selection passes on that size.
-  `mem_aggregatingDuties_of_validateAggregateAndProof` (new, same file) proves that a gossip-accepted signed aggregate selects the matching attester duty when the first selection carries the same selection proof.
+
 - In Lean, from Gloas, EIP-7732 payment weight gains at conflicting block roots bound from below the stake of committee members that cast slashable vote pairs ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflict_slashable_stake` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) proves this for two runs in one fork from one state that record different roots at slots of its epoch.
   `paymentWeightConflictPrice` (new, same file) is the least stake on that state of committee members that the two gains force to vote on both sides.
