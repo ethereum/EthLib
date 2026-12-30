@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, e2store decoding can resume at the last complete record boundary of any byte stream ([#7638](https://github.com/ethereum/EthLib/pull/7638)).
-  `decode_resume` (new) finds the longest decodable prefix, shows any matching extension resumes from its accumulator, and classifies the trailing tail.
+  `E2store.decode_resume` (new, `Serialization/Proofs/E2store.lean`) gives the longest prefix that decodes, and every stream with the same first bytes as that prefix resumes from its records.
+  It also says what follows that prefix: the end of the stream, a cut header, nonzero reserved bytes, or cut data.
 
 - In Lean, before Gloas, two quiet up-to-date honest nodes choose one fork-choice head one delay past `GST`, or collide ([#7634](https://github.com/ethereum/EthLib/pull/7634)).
   `Execution.getHead_eq_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) assumes `BlocksAdmitted`, equal clock, checkpoints and proposer boost, agreement on which counted voters equivocate, and counted votes that match or were seen a delay earlier.

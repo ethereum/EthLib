@@ -888,11 +888,25 @@ theorem readIndex_encodeIndex {index : Index} (start : index.startingNumber < 2 
     readIndex (encodeIndex index) = .ok index :=
   readIndex_eq_ok_iff.mpr ⟨start, count, range, rfl⟩
 
-/-! ## Resuming decoding at the last complete record -/
+/-! ### Resuming decoding at the last complete record
+
+A header is 8 bytes: the [Version type][version] gives its empty record 8 bytes.
+
+Bytes 6 and 7 of a header are reserved and zero in EthLib's own layout of those 8 bytes.
+
+[version]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6532.md
+-/
 
 /-- Two byte arrays agree on their first `p` bytes. -/
 private def SamePrefix (b c : ByteArray) (p : Nat) : Prop :=
   p ≤ c.size ∧ b.extract 0 p = c.extract 0 p
+
+/-- If `b` has at least `p` bytes, so does every byte array with the same first `p` bytes. -/
+private theorem le_size_of_extract_eq {b c : ByteArray} {p : Nat} (hp : p ≤ b.size)
+    (h : b.extract 0 p = c.extract 0 p) : p ≤ c.size := by
+  have hs := congrArg ByteArray.size h
+  simp only [ByteArray.size_extract] at hs
+  omega
 
 /-- Equal prefixes imply equal sub-slices within the prefix. -/
 private theorem extract_eq_of_samePrefix {b c : ByteArray} {p : Nat} (h : SamePrefix b c p)
@@ -901,29 +915,17 @@ private theorem extract_eq_of_samePrefix {b c : ByteArray} {p : Nat} (h : SamePr
   have hh := congrArg (fun a : ByteArray => a.extract i j) h.2
   simpa only [ByteArray.extract_extract, Nat.zero_add, Nat.min_eq_left hj] using hh
 
-/-- Two byte arrays that agree through `p + 8` read the same header at `p`. -/
+/-- Two byte arrays with the same first `p + 8` bytes read the same header at `p`. -/
 private theorem readHeader_eq_of_samePrefix {b c : ByteArray} {p : Nat} (hb : p + 8 ≤ b.size)
     (h : SamePrefix b c (p + 8)) : readHeader b p = readHeader c p := by
-  have hc := h.1
-  have eq (n : Nat) (hn : n < p + 8) :
-      b[n]'(by omega) = c[n]'(by omega) := by
-    have lift {u v : ByteArray} (e : u = v) (x : n < u.size) (y : n < v.size) : u[n] = v[n] := by
-      cases e
-      rfl
-    have xb : n < (b.extract 0 (p + 8)).size := by rw [ByteArray.size_extract]; omega
-    have xc : n < (c.extract 0 (p + 8)).size := by rw [ByteArray.size_extract]; omega
-    simpa only [ByteArray.getElem_extract, Nat.zero_add] using lift h.2 xb xc
-  unfold readHeader
-  rw [dite_eq_right (by omega), dite_eq_right (by omega)]
-  simp only [eq (p + 0) (by omega), eq (p + 1) (by omega), eq (p + 2) (by omega),
-    eq (p + 3) (by omega), eq (p + 4) (by omega), eq (p + 5) (by omega),
-    eq (p + 6) (by omega), eq (p + 7) (by omega)]
+  rw [← readHeader_extract b p hb, ← readHeader_extract c p h.1,
+    extract_eq_of_samePrefix h p (p + 8) (Nat.le_refl _)]
 
-/-- Every byte array matching `b` on the first `p` bytes decodes by resuming from `(p, acc)`. -/
+/-- Each byte array with the first `p` bytes of `b` decodes from `p`, after the records `acc`. -/
 private def DecodeReady (b : ByteArray) (p : Nat) (acc : Array Record) : Prop :=
   ∀ c, SamePrefix b c p → decode c = decodeFrom c p acc
 
-/-- Advancing across one complete record preserves the resume invariant. -/
+/-- When the record at `p` fits in `b`, resuming after it, with that record added, also works. -/
 private theorem DecodeReady.advance {b : ByteArray} {p : Nat} {acc : Array Record}
     (h : DecodeReady b p acc) {u : Header} (hu : readHeader b p = .ok u)
     (hd : p + 8 + u.length ≤ b.size) :
@@ -945,7 +947,7 @@ private theorem samePrefix_extract (b : ByteArray) (p q : Nat) (hl : p ≤ q) (h
   · rw [ByteArray.size_extract]; omega
   · simp only [ByteArray.extract_extract, Nat.zero_add, Nat.min_eq_left hl]
 
-/-- Once no further complete record fits, `p` is the longest decodable prefix of `b`. -/
+/-- When no further record fits, the first `p` bytes decode to `acc`, and longer prefixes fail. -/
 private theorem decode_stop (b : ByteArray) (p : Nat) (acc : Array Record)
     (hp : p ≤ b.size) (h : DecodeReady b p acc)
     (halt : ∀ u, readHeader b p = .ok u → b.size < p + 8 + u.length) :
@@ -970,7 +972,7 @@ private theorem decode_stop (b : ByteArray) (p : Nat) (acc : Array Record)
       rw [ite_eq_left (by omega)] at eq
       cases eq
 
-/-- Scan forward through all complete records in `b`. -/
+/-- From a resume point, decoding reaches a later one within `b` where no complete record fits. -/
 private theorem scan_complete (b : ByteArray) (p : Nat) (acc : Array Record)
     (hp : p ≤ b.size) (h : DecodeReady b p acc) :
     ∃ q : Nat, ∃ out : Array Record, q ≤ b.size ∧ DecodeReady b q out ∧
@@ -997,37 +999,39 @@ theorem decode_resume (b : ByteArray) :
       decode (b.extract 0 p) = .ok acc.toList ∧
       -- No strictly longer prefix of `b` decodes.
       (∀ q, p < q → q ≤ b.size → ∀ rs, decode (b.extract 0 q) ≠ .ok rs) ∧
-      -- Any stream matching `b` on the first `p` bytes decodes by resuming from `(p, acc)`.
-      (∀ c : ByteArray, p ≤ c.size → b.extract 0 p = c.extract 0 p →
-        decode c = decodeFrom c p acc) ∧
-      -- Either `b` ends cleanly at `p`,
-      (p = b.size ∨
+      -- Each stream with the first `p` bytes of `b` decodes from `p`, after the records `acc`.
+      (∀ c : ByteArray, b.extract 0 p = c.extract 0 p → decode c = decodeFrom c p acc) ∧
+      -- Either `b` ends at `p` and decodes to `acc`,
+      ((p = b.size ∧ decode b = .ok acc.toList) ∨
         -- or fewer than 8 bytes remain so the header is truncated,
         (b.size < p + 8 ∧ decode b = .error (.truncatedHeader p b.size)) ∨
-        -- or the header has nonzero reserved bytes and rejects every matching extension,
-        (p + 8 ≤ b.size ∧ ∃ x y, ∀ c : ByteArray, p + 8 ≤ c.size →
-          b.extract 0 (p + 8) = c.extract 0 (p + 8) →
-          decode c = .error (.reservedNotZero x y)) ∨
-        -- or the header is valid with an incomplete payload giving the exact retry length.
+        -- or its reserved bytes are not zero, so each stream with these `p + 8` bytes fails,
+        (p + 8 ≤ b.size ∧ ∃ x y, readHeader b p = .error (.reservedNotZero x y) ∧
+          ∀ c : ByteArray, b.extract 0 (p + 8) = c.extract 0 (p + 8) →
+            decode c = .error (.reservedNotZero x y)) ∨
+        -- or its header is valid and its data cut: a stream fails until it ends with the record.
         (∃ u, readHeader b p = .ok u ∧ b.size < p + 8 + u.length ∧
-          ∀ c : ByteArray, p + 8 ≤ c.size → b.extract 0 (p + 8) = c.extract 0 (p + 8) →
+          ∀ c : ByteArray, b.extract 0 (p + 8) = c.extract 0 (p + 8) →
             (c.size < p + 8 + u.length → decode c = .error (.truncatedData p u.length c.size)) ∧
             (c.size = p + 8 + u.length → decode c =
               .ok (acc.toList ++ [{ type := u.type, data := c.extract (p + 8) c.size }])))) := by
   obtain ⟨p, acc, hp, h, halt⟩ := scan_complete b 0 #[] (Nat.zero_le _) (fun _ _ => rfl)
   obtain ⟨ok, top⟩ := decode_stop b p acc hp h halt
-  refine ⟨p, acc, hp, ok, top, fun c hc he => h c ⟨hc, he⟩, ?_⟩
+  refine ⟨p, acc, hp, ok, top, fun c he => h c ⟨le_size_of_extract_eq hp he, he⟩, ?_⟩
   by_cases done : p = b.size
-  · exact .inl done
+  · refine .inl ⟨done, ?_⟩
+    rw [← ByteArray.extract_zero_size (b := b), ← done]
+    exact ok
   right
   by_cases small : b.size < p + 8
   · refine .inl ⟨small, ?_⟩
     rw [h b ⟨hp, rfl⟩, decodeFrom.eq_1, ite_eq_left (by omega), readHeader, dite_eq_left small]
   right
-  have next (c : ByteArray) (hc : p + 8 ≤ c.size)
-      (he : b.extract 0 (p + 8) = c.extract 0 (p + 8)) :
-      decode c = decodeFrom c p acc ∧ readHeader c p = readHeader b p :=
-    ⟨h c ⟨by omega, extract_eq_of_samePrefix (p := p + 8) ⟨hc, he⟩ 0 _ (by omega)⟩,
+  -- A stream with the same first `p + 8` bytes resumes at `p` and reads the same header there.
+  have next (c : ByteArray) (he : b.extract 0 (p + 8) = c.extract 0 (p + 8)) :
+      p + 8 ≤ c.size ∧ decode c = decodeFrom c p acc ∧ readHeader c p = readHeader b p :=
+    have hc := le_size_of_extract_eq (by omega) he
+    ⟨hc, h c ⟨by omega, extract_eq_of_samePrefix (p := p + 8) ⟨hc, he⟩ 0 _ (by omega)⟩,
       (readHeader_eq_of_samePrefix (by omega) ⟨hc, he⟩).symm⟩
   cases hu : readHeader b p with
   | error e =>
@@ -1037,13 +1041,13 @@ theorem decode_resume (b : ByteArray) :
       split at hu <;> cases hu
       exact ⟨_, _, rfl⟩
     obtain ⟨x, y, rfl⟩ := bad
-    refine .inl ⟨by omega, x, y, ?_⟩
-    intro c hc he
-    rw [(next c hc he).1, decodeFrom.eq_1, ite_eq_left (by omega), (next c hc he).2, hu]
+    refine .inl ⟨by omega, x, y, rfl, fun c he => ?_⟩
+    obtain ⟨hc, resume, same⟩ := next c he
+    rw [resume, decodeFrom.eq_1, ite_eq_left (by omega), same, hu]
   | ok u =>
-    refine .inr ⟨u, rfl, halt u hu, ?_⟩
-    intro c hc he
-    rw [(next c hc he).1, decodeFrom.eq_1, ite_eq_left (by omega), (next c hc he).2, hu]
+    refine .inr ⟨u, rfl, halt u hu, fun c he => ?_⟩
+    obtain ⟨hc, resume, same⟩ := next c he
+    rw [resume, decodeFrom.eq_1, ite_eq_left (by omega), same, hu]
     dsimp only
     constructor
     · intro hx
