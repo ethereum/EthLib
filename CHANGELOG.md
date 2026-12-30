@@ -151,6 +151,11 @@ Not yet released.
   `error_eq_none_of_step_next` and `error_eq_none_of_step_resume` (new, `Execution/Proofs/Evm/Call/Halts.lean`) carry the absence of an error back through a step.
   No existing public statement changes.
 
+- In Lean, from Gloas, callers can tell when one order of payload attestations gives both positive majorities.
+  `PayloadVoteReceiver.both_majorities_in_some_order_iff` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) assumes `ReadyForFirstVotes`, the same conditions as the separate majority tests.
+  Choose one candidate per committee member with candidates and count all the positions of each member.
+  One delivery can give both majorities exactly when some such choice gives a strict majority for timeliness and another for data availability at the target block.
+
 - In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a minimum and a maximum count in every arrival order at a fixed validation time ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
   `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier kept ones.
   `PayloadVoteReceiver.support_bounds` (new, same file) bounds the positions won in every order, and `PayloadVoteReceiver.support_attained` (new, same file) gives, for each bound, an order that attains it when every candidate is for the store's current slot.
