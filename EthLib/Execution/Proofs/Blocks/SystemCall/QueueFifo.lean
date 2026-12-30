@@ -115,7 +115,7 @@ theorem afterAdd_counters (hlen : words.length = width)
       writeWords_before (by omega) (by change 1 < _; omega)]
     rfl
 
-/-- Room for the next record also bounds the tail after the insertion. -/
+/-- Room for the next record keeps the first free slot in storage after the insertion. -/
 theorem firstSlot_afterAdd_le (hfit : firstSlot width (read 3).toNat + width ≤ 2 ^ 256) :
     firstSlot width (afterAdd width words read 3).toNat ≤ 2 ^ 256 := by
   have tail : afterAdd width words read 3 = read 3 + 1 := by

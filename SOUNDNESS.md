@@ -3523,7 +3523,7 @@ The data must have 184 bytes for a deposit or 48 for an exit.
 The gas bound below applies to the allocated execution gas, and the fee loop bound to the storage before the transaction.
 
 `DirectEntry` (`Execution/Proofs/Transactions/DirectCall.lean`) links the frame to the gas purchase, the first message and the transfer of value, if any.
-`exists_runFrame_of_processTransaction` gives the storage of every contract present at the start in the transaction output, and the code it keeps.
+`exists_runFrame_of_processTransaction` gives the output storage of every account with code at the start, and keeps that code whenever the frame does.
 A successful frame leaves its writes in place.
 A failed frame rolls back before gas settlement, so the output has the original storage.
 The recipient already held code, so deletion cannot clear it.
@@ -3594,7 +3594,7 @@ Withdrawal credits preserve all four queues.
 Thus the live inputs after withdrawals are the initial inputs followed by the accepted submissions, including duplicates.
 
 `getExecutionRequests_of_directSubmissions` gives the rows, the decoded requests and the two remaining queues under the mainnet limits.
-The builder logs have no topics, and a transfer log has 32 bytes of data.
+The builder logs have no topics, and a [transfer log](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs) has 32 bytes of data, its amount.
 A [validator deposit event](https://eips.ethereum.org/EIPS/eip-6110#block-validity) needs a first topic and 576 bytes of data, so the validator deposit row is absent.
 The proof excludes nested calls and contract replacement.
 Acceptance by the execution contract says nothing about [consensus checks](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing) on credentials or signatures, registration or credit.

@@ -177,7 +177,7 @@ structure ReadyQueues (b : BlockState) (waiting : Kind → List (Address × Byte
   consolidation : CONSOLIDATION_REQUEST.Ready b
   /-- Both builder contracts hold their code and their counters fit. -/
   ready : ∀ k : Kind, k.contract.Ready b
-  /-- All live record slots fit in storage. -/
+  /-- The live record slots of both builder queues fit in storage. -/
   slots : ∀ k : Kind, firstSlot k.width (k.contract.store b 3).toNat ≤ 2 ^ 256
   /-- Each queue encodes its waiting inputs from head to tail. -/
   live : ∀ k : Kind, Live k (k.contract.store b) (waiting k)
@@ -195,7 +195,7 @@ def DirectInputs (b : BlockState) (txs : List Transaction) : Prop :=
 variable {before : BodyOutput .glamsterdam} {index : Nat} {tx : Transaction}
   {k : Kind} {steps : Nat} {waiting : Kind → List (Address × ByteArray)}
 
-/-- A direct call cannot disturb either of the two earlier request contracts. -/
+/-- A direct call keeps every other queue ready. -/
 private theorem ready_other
     -- The body includes this transaction.
     (run : ApplyTransactionRun env index before tx {})
@@ -254,7 +254,7 @@ private theorem submit_queue
   simp only [Kind.submit, sender, bind, Except.bind, pure, Except.pure]
   split
   · rename_i paid
-    -- The two contracts have different addresses.
+    -- The call's target is this queue's address, so it is the recipient's queue.
     have same : q = k := Kind.eq_of_address (Option.some.inj (paid.1.symm.trans call.target))
     subst q
     obtain ⟨space, count⟩ := input.room paid.2
@@ -285,7 +285,7 @@ private theorem submit_queue
     · exact slots
     · exact live
 
-/-- Apply the ordinary transaction fold, keeping both queues and all receipt logs together. -/
+/-- The transaction fold computes both builder queues, keeps all four ready and limits logs. -/
 private theorem queues_applyTransactions
     -- Start just after the system calls at the beginning of the block.
     {body : BodyState} {txs : List Transaction} {out : BodyOutput .glamsterdam}
@@ -388,7 +388,7 @@ private theorem no_validator_deposits (run : ApplyBodyRun config env block start
 
 end BuilderQueue
 
-/-- The signed transactions determine both live builder queues after withdrawals. -/
+/-- The signed transactions determine both builder queues and rule out validator deposits. -/
 theorem ApplyBodyRun.builderSubmissions
     -- The successful body uses ordinary inclusion and transaction processing.
     (run : ApplyBodyRun config env block start {})

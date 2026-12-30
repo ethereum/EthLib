@@ -557,7 +557,7 @@ theorem getExecutionRequests_of_applyBodyRun
   exact getExecutionRequests_rows (logsRead depositData parsed) withdrawalsRead consolidationsRead
     depositsRead exitsRead
 
-/-- Direct builder transactions determine the rows, the decoded requests and both suffixes. -/
+/-- Direct builder transactions determine the rows, decoded requests and remaining queues. -/
 theorem getExecutionRequests_of_directSubmissions
     -- The ordinary body runs at Glamsterdam.
     {config : ChainConfig} {env : Execution.Evm.BlockEnvironment .glamsterdam}
@@ -569,14 +569,14 @@ theorem getExecutionRequests_of_directSubmissions
     (initial : ReadyQueues run.started.blockState waiting)
     -- Each transaction submits a deposit or exit directly within the input and gas bounds.
     (inputs : DirectInputs run.started.blockState block.transactions) :
-    -- Compute the accepted inputs from the signed transactions and initial storage.
+    -- The signed transactions give the accepted inputs and the queue storage after withdrawals.
     ∃ added : Kind → List (Address × ByteArray),
       (∀ k : Kind, k.submissions (k.contract.store run.started.blockState) block.transactions =
         .ok { store := k.contract.store run.withdrawn.blockState, added := added k }) ∧
       -- Each queue contains its old inputs followed by the new ones.
       let pending := fun k => waiting k ++ added k
       (∀ k : Kind, Live k (k.contract.store run.withdrawn.blockState) (pending k)) ∧
-      -- Only nonempty rows occur, with the builder queues last.
+      -- The rows are the four queues' nonempty rows, with no validator deposit row.
       run.requests =
         requestList .withdrawal (WITHDRAWAL_REQUEST.payload run.withdrawn.blockState) ++
         requestList .consolidation (CONSOLIDATION_REQUEST.payload run.withdrawn.blockState) ++

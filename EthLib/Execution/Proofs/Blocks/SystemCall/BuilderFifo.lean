@@ -334,7 +334,7 @@ private theorem Direct.frame
       msg.value = tx.value ∧
       -- Its storage starts at the queue before the transaction.
       storageOf entry msg.currentTarget = storageOf (.ofBlock block) k.contract.entry.address ∧
-      -- Entry logs hold transfer amounts.
+      -- Each entry log has one word of data, a transfer amount.
       (∀ log ∈ sub.logs.toList, log.data.size = 32) ∧
       -- Only a successful frame passes on its logs.
       out.logs = (if stopped.error.isSome then #[] else stopped.substate.logs) ∧
@@ -587,13 +587,13 @@ structure Submissions where
 
 /-- Collect a [paid submission][write] to this contract, using the fee before the insertion.
 
-This projection applies to included direct calls with the input conditions below.
+It matches the block only for included direct calls that meet the conditions of a submission.
 
 [write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path -/
 def Kind.submit (k : Kind) (prior : Submissions) (tx : Transaction) :
     Except TransactionError Submissions := do
   let sender ← recoverSender .glamsterdam tx
-  -- A call to the other queue and a rejected call both leave the count unchanged.
+  -- Any other call, and a rejected one, leaves the storage and the accepted list unchanged.
   if tx.to = some k.contract.entry.address ∧ k.accepts prior.store tx.data tx.value then
     return { store := afterAdd k.width (k.words sender tx.data) prior.store
              added := prior.added ++ [(sender, tx.data)] }

@@ -210,7 +210,7 @@ def DirectEntry (env : BlockEnvironment fork) (block : BlockState) (included : I
     first.message = msg ∧ first.meter = StateGasMeter.start msg.gas msg.reservoir ∧
     Entered fork msg first.state first.substate entry sub
 
-/-- The code and storage of each nonempty contract at entry and after settlement. -/
+/-- The code and storage, at entry and after settlement, of each account with code at the start. -/
 def ContractStates (block : BlockState) (entry : TransactionState)
     (stopped : Evm fork StateGasMeter) (out : TransactionOutput) : Prop :=
   ∀ {a : Address} {bytes : ByteArray}, bytes.size ≠ 0 →
@@ -266,11 +266,11 @@ theorem exists_runFrame_of_processTransaction
         (Nat.le_refl _) = .ok stopped ∧
       -- Settlement reports the frame's error.
       out.error = stopped.error ∧
-      -- Each entry log holds a single transfer amount.
+      -- Each entry log has one word of data, a transfer amount.
       (∀ log ∈ sub.logs.toList, log.data.size = 32) ∧
       -- A failed frame loses its logs.
       out.logs = (if stopped.error.isSome then #[] else stopped.substate.logs) ∧
-      -- Every contract sees the initial storage and keeps its settled writes on success.
+      -- Each account with code keeps it at entry, and its settled storage follows the frame.
       ContractStates block entry stopped out := by
   rw [processTransaction_of_glamsterdam active] at run
   obtain ⟨recipient, bought, msg, output, settled, used, final, dest, buy, message, call,
