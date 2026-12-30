@@ -2608,6 +2608,55 @@ theorem validateOnAttestation_ok {attestation : Attestation preset fork} {isFrom
     exact validateOnAttestation_facts epoch votedOk notFuture checkpointOk same dueOk currentOk
       notLate
 
+/-- After the recent target, block, payload and checkpoint checks, a wire vote waits for its slot.
+
+It passes once its slot is past, and is deferred until then. -/
+theorem validateOnAttestation_eq_of_facts {attestation : Attestation preset fork}
+    {voted : BeaconBlock preset fork}
+    -- The current slot of the store is `current`.
+    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
+    -- The target epoch is the current epoch or the one before it.
+    (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
+      attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
+    -- The target epoch is the epoch of the vote's slot.
+    (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
+    -- The store holds the voted block `voted`.
+    (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
+    -- The voted block is at or before the vote's slot.
+    (notFuture : voted.slot ≤ attestation.data.slot)
+    -- From Gloas, the store accepts the payload status that the vote names.
+    (payload : ∀ gloas : .glamsterdam ≤ fork,
+      store.validatePayloadVote gloas attestation voted = .ok ())
+    -- The voted block's checkpoint at the target epoch is the target root.
+    (checkpoint : store.getCheckpointBlock attestation.data.beaconBlockRoot
+      attestation.data.target.epoch = .ok attestation.data.target.root)
+    -- The next slot fits in 64 bits.
+    (slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64) :
+    -- The store accepts a past vote and defers a vote whose slot has yet to end.
+    store.validateOnAttestation config attestation false =
+      if attestation.data.slot < current then .ok ()
+      else .error (.attestationNotYetDue attestation.data.slot current) := by
+  have dueOk := addChecked_of_lt (a := attestation.data.slot) (b := 1)
+    (by simpa using slotBound)
+  have dueBound : current < attestation.data.slot + 1 ↔ ¬ attestation.data.slot < current := by
+    rw [UInt64.lt_iff_toNat_lt, toNat_add_of_lt (by simpa using slotBound),
+      UInt64.lt_iff_toNat_lt, UInt64.toNat_one]
+    omega
+  have recentOk : store.validateTargetEpochAgainstCurrentTime config attestation = .ok () := by
+    simp [validateTargetEpochAgainstCurrentTime, getCurrentStoreEpoch, currentOk, recent,
+      bind, Except.bind, pure, Except.pure]
+  -- The checkpoint is an ancestor of the voted block, so the store holds the target block.
+  obtain ⟨_, _, -, targetKnown, -, -⟩ := isAncestor_of_getCheckpointBlock checkpoint
+  have targetOk := block_ok_iff.mpr targetKnown
+  have votedOk := block_ok_iff.mpr votedKnown
+  have notEarlier := UInt64.not_lt.mpr notFuture
+  unfold validateOnAttestation
+  by_cases gloas : .glamsterdam ≤ fork <;> by_cases past : attestation.data.slot < current <;>
+    simp [gloas, recentOk, targetOk, votedOk, notEarlier, payload,
+      ← epoch, checkpoint, dueOk, currentOk, dueBound, past, bind, Except.bind,
+      pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
+      Except.mapError, discard, Functor.mapConst, Except.map]
+
 /-- The check of the target epoch of an attestation against the clock, at a current epoch.
 
 It passes exactly when the target is that epoch, or the one just before it.

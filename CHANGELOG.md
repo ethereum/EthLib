@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, fork choice accepts a BLS-checked gossip aggregate once its slot has passed ([#7652](https://github.com/ethereum/EthLib/pull/7652)).
+  Its target epoch must still be current or previous.
+  `Store.ForwardReachableWith.onAttestation_of_gossip` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the same indexed signers as gossip and the exact latest message update.
+  It assumes one fork and one store built with a forward clock and BLS checks.
+  The anchor block and state must have the same slot.
+  The voted block must be no later than the vote, which gossip does not check.
+  The preset must satisfy `MIN_SEED_LOOKAHEAD + 1 < EPOCHS_PER_HISTORICAL_VECTOR`.
+  In the vote's own slot the handler returns `attestationNotYetDue` when the voted block is no later than the vote and the next slot fits in 64 bits (`onAttestation_notYetDue_of_gossip`, new, same file).
+  `Store.validateOnAttestation_eq_of_facts` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) gives the result of the wire checks of a vote before and after its slot.
+  `target_payload_of_voteOutcome` (new) and `voteOutcome_of_validateAggregateInCommittee` (now public, both in `Consensus/Proofs/Gossip/Attestation.lean`) read the target and payload checks that gossip passed.
+  `Store.ForwardReachableWith.target_run_of_vote` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) runs the target checkpoint state to the state that gossip reads for the vote.
+
 - In Lean, two reachable stores with a common proposer boost root choose the same Gloas head when both reads succeed ([#7660](https://github.com/ethereum/EthLib/pull/7660)).
   `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the premises of `Store.getHead_eq_of_shared_finalized_of_gloas` except zero boost.
   For a parent one slot before the boosted block, `Store.BoostAgreement` (new, same file) requires agreement on committee equivocators and, after a weak parent, on an early equivocation of its proposer.

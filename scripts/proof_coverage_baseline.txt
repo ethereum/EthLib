@@ -8021,6 +8021,13 @@ touched dencun EthLib.Consensus.attestationDataIndex
 touched pectra EthLib.Consensus.attestationDataIndex
 touched fusaka EthLib.Consensus.attestationDataIndex
 touched glamsterdam EthLib.Consensus.attestationDataIndex
+touched phase0 EthLib.Consensus.attestationPayloadOutcome
+touched altair EthLib.Consensus.attestationPayloadOutcome
+touched bellatrix EthLib.Consensus.attestationPayloadOutcome
+touched shapella EthLib.Consensus.attestationPayloadOutcome
+touched dencun EthLib.Consensus.attestationPayloadOutcome
+touched pectra EthLib.Consensus.attestationPayloadOutcome
+touched fusaka EthLib.Consensus.attestationPayloadOutcome
 touched glamsterdam EthLib.Consensus.attestationPayloadOutcome
 touched phase0 EthLib.Consensus.attestationPaymentPosition
 touched altair EthLib.Consensus.attestationPaymentPosition
