@@ -12,7 +12,7 @@ Not yet released.
 - In Lean on the PQ branch, prove a mainnet proposer on duty at Fulu before Gloas can propose on the head ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
   `Store.ForwardReachableWith.proposer_can_propose_mainnet` (new, `Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) takes a mainnet store built from an anchor on a genesis chain.
   The head state goes through the empty slots to the current slot and names a registered proposer.
-  If that proposer is unslashed and the active stake is more than 1.5 ETH, its honest block with no attestation passes `processBlock`, assuming its execution part passes.
+  If that proposer is unslashed and the active stake is more than 1.5 ETH, its honest block with no attestation passes `processBlock`, assuming its withdrawals and payload step pass.
   Signed by the proposer's key with its state root and with its data available, the block is added by the proposer's own store through `onBlock`.
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed) now asks the allowance bound only for a chain through the parent state that the block extends.
   `eth1DataVotesWithinSlots_of_genesis` and `eth1DataVotes_size_lt_of_chain` (new, `Consensus/Proofs/Transition/Eth1DataVotes.lean`) prove that along any chain from a genesis state, the votes on the deposit contract have room for the vote of the next block.

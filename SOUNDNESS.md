@@ -7457,12 +7457,14 @@ So it does not cover a store anchored at genesis before its first finalization.
 
 `Store.ForwardReachableWith.proposer_can_propose_mainnet` (`Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) proves, at Fulu before Gloas, that a mainnet proposer on duty can propose on the head after any empty slots.
 The head state goes through the empty slots and names a registered proposer.
-If that proposer is unslashed, its honest block with no attestation passes `processBlock`, assuming that the execution part of the block passes.
+If that proposer is unslashed, its honest block with no attestation and no execution request passes `processBlock`.
+It assumes that the withdrawals and the payload step of the block pass, so it does not prove the withdrawal step at Fulu.
 It also needs more than one and a half increments (1.5 ETH) of active stake in the head state at the current slot.
 Signed by the proposer's key with its state root and with its data available, the block is added to the store through `onBlock`.
 It takes the chain bounds, the window of 6500 epochs and the anchor of block admission, and a run from a genesis state to the anchor state.
 So the anchor block starts an epoch and is at slot 0 or two or more epochs before the current one, and its state records its header with a zero state root.
 It also assumes nonzero state roots for the held blocks, held blocks all before the current slot, a non-empty filtered node tree, and a finalized epoch other than the genesis epoch.
+So it proves only that the chain of the proposer's own store grows; a block with no attestation does not help finality.
 
 `getForkchoiceStore_replays_chain_mainnet` (`Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) chains block admission across a mainnet replay at Electra or Fulu.
 Starting from an anchor via `getForkchoiceStore` and `onTick`, it feeds a valid chain of `n` blocks to `onBlock`.

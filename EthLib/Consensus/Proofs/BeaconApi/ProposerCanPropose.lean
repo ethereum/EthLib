@@ -171,7 +171,7 @@ theorem Store.ForwardReachableWith.proposer_can_propose_mainnet
           HonestBlock Config.mainnet slotted key vrfSeed block →
           block.body.attestations.data = #[] →
           validator.pubkey = Signatures.skToPk key →
-          -- Assume its execution step passes on the state after its header.
+          -- Assume its withdrawals and payload step passes on the state after its header.
           (∀ headed, processBlockHeader slotted block = .ok headed →
             ∀ bellatrix : .bellatrix ≤ fork, ∃ executed, processBlockExecution Config.mainnet
               .bls sources.engine headed block.body bellatrix = .ok executed) →
