@@ -11,7 +11,9 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 
 Their views report pairwise distinct justified or finalized checkpoint roots at one epoch.
 
-For `n ≥ 2` and no drift, accountable keys hold `(2n - 3) / (3n - 3)` of the unslashed stake.
+The stake weighed is the unslashed active stake at `x`.
+
+For `n ≥ 2` and no drift, keys with evidence hold `(2n - 3) / (3n - 3)` of it or more.
 
 The bound charges each branch its own observed drift and needs no hash assumption.
 -/
@@ -85,11 +87,11 @@ private theorem two_mul_unslashed_le_accountable_add_rest
   change 2 * stake w R ≤ 3 * stake w bad + 3 * stake w (q ∩ (R \ bad)) + stateDrift x y
   omega
 
-/-- Pairwise distinct checkpoint roots at one epoch across branches bound the accountable stake. -/
+/-- Distinct checkpoint roots at one epoch across branches need stake of keys with evidence. -/
 theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState preset}
-    -- The common prefix ends at the state where we weigh the keys.
+    -- The common prefix ends at the state that weighs the keys.
     (shared : Run config checks g x) {tip : Fin n → ForkedBeaconState preset}
-    -- Each tail supplies a terminal view, either realized or pulled forward by one step.
+    -- Each tail supplies a terminal view: its last state, or one justification step on it.
     (tail : ∀ i, Run config checks x (tip i)) (view : ∀ i, TerminalView (tip i))
     -- The preset meets the direct safety conditions and genesis comes from deposits.
     (parameters : Parameters preset) (genesis : Genesis config checks g)
@@ -136,7 +138,7 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
       · exact .inl (final.trans init)
       · obtain ⟨_, _, _, ⟨q, hit⟩, _⟩ := new
         exact .inr ⟨q, hit.trans final.symm⟩
-  -- A quorum only runs after epoch one and targets the current or previous epoch.
+  -- A quorum never targets the genesis epoch, so the shared epoch is positive.
   have valid : 0 < epoch.toNat := by
     by_contra zero
     have initial (i) :

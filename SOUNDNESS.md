@@ -11581,10 +11581,10 @@ The horizon is the finalized epoch of `b` for `accountable_safety`, which `order
 It is `j.epoch` for `accountable_safety_at_calls`, `accountable_safety_justified`, `accountable_safety_justified_terminal` and `accountable_justified_unique`.
 A call in epoch `high + 1` can count votes targeting epoch `high`, so the floor covers that call too.
 The terminal form also needs that floor at the last state of each view that takes a step.
-`accountable_stake_many_branches` (`DirectSafety/ManyBranches.lean`) extends the bound to `n` runs from a common prefix `x` whose terminal views report pairwise distinct justified or finalized checkpoint roots at the same epoch.
+`accountable_stake_many_branches` (`DirectSafety/ManyBranches.lean`) extends the two-run stake bound above to `n` runs from a common prefix `x` whose terminal views report pairwise distinct justified or finalized checkpoint roots at the same epoch.
 It gives a single set of active keys unslashed at `x`, each with slashing evidence in a tail or a double vote across two runs, such that `(2n - 3)` times the unslashed active stake at `x` is at most `3(n - 1)` times the stake of that set plus the sum of the tails' observed drifts.
 For `n ≥ 2` and zero drift, that set holds at least `(2n - 3) / (3n - 3)` of the stake: one third for two roots, half for three, five ninths for four, and less than two thirds for any number.
-The bound is attained: the keys of the set vote for every root, and the rest of the stake splits evenly between the roots.
+The counting cannot give more: if the keys of the set vote for every root and the rest of the stake splits evenly between the roots, each root gets exactly two thirds.
 For fewer than two runs the statement is trivial.
 It needs no hash assumption and no premise on `x`: two distinct roots read at one slot already put `x` no later than the first slot of the epoch.
 It takes the same preset parameters and epoch-call stake floors through one epoch past the target epoch.
