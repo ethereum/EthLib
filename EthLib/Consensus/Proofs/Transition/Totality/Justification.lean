@@ -38,7 +38,7 @@ def PendingResolved (config : Config) (state : BeaconState preset fork) : Prop :
       attestation ∈ (state.currentEpochAttestations before).data →
     ∃ signers, getPendingAttestingIndices config state attestation = .ok signers
 
-/-- A step followed by a continuation succeeds when the step does and every continuation does. -/
+/-- A step and its continuation succeed when the step does and the continuation does after it. -/
 private theorem bind_exists_ok {ε α β : Type} {x : Except ε α} {g : α → Except ε β}
     (first : ∃ a, x = .ok a) (rest : ∀ a, x = .ok a → ∃ b, g a = .ok b) :
     ∃ b, x >>= g = .ok b := by
@@ -208,15 +208,13 @@ private theorem finalizes_exists_ok {source gap : Epoch}
   · exact ⟨source + gap == currentEpoch, by simp [addChecked_of_lt fits, liftArith, liftAccessor,
       Except.mapError, bind, Except.bind, pure, Except.pure]⟩
 
-/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit.
-
-The root of the current epoch is read only when its votes reach two thirds of the stake. -/
+/-- The votes are weighed when the products fit, the needed roots succeed and the epoch sums fit. -/
 theorem weighJustificationAndFinalization_exists_ok
     -- The active balance, and the target balances of the previous and the current epoch.
     {total previous current : Gwei}
     -- The root of the first block of the previous epoch is read.
     (previousRoot : ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root)
-    -- The root of the first block of the current epoch is read, once its votes reach two thirds.
+    -- The first block root of the current epoch is read, once its target balance reaches 2/3.
     (currentRoot : 2 * total.toNat ≤ 3 * current.toNat →
       ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
     -- The active balance times two is below `2^64`.

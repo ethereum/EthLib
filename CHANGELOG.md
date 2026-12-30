@@ -17,20 +17,14 @@ Not yet released.
   `Store.ReachableAt.recordPtcVotes_exists_ok` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) proves that, from Gloas, a reachable store records committee votes for a known block.
   `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` (changed) also bounds the registry of each state that the empty slots reach, in a fifth conjunct.
 
-- In Lean, on mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
-  `Store.ForwardReachableWith.onBlock_exists_mainnet` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves `onBlock` succeeds once `validateOnBlock` succeeds under the mainnet chain bounds, reusing `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`.
-  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves for any preset at Electra or Fulu that a proposer's block computed on the head passes `validateOnBlock`.
-
-- In Lean on the PQ branch, on mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
-
-- In Lean on the PQ branch, on mainnet at Electra or Fulu, a reachable store adds every new block that passes its checks ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
+- In Lean on the PQ branch, on mainnet at Electra or Fulu, the block handler of a reachable store finishes every block that passes its checks ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves that `onBlock` succeeds once `validateOnBlock` succeeds, under the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`.
   It also assumes that every target flag of the anchor state comes from a vote.
-  The state after the block must stay within the chain allowance and have more than one and a half increments of active stake.
+  The block must stay within the mainnet block limits, and the state after it within the chain allowance, with more than one and a half increments of active stake.
   It needs the anchor block at slot 0 or two or more epochs before the current one.
   The proposer boost walks back from the block and the head to the shuffling dependent slot.
-  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves, for any preset at Electra or Fulu, that a block its proposer computes on the head passes `validateOnBlock`.
-  `weighJustificationAndFinalization_exists_ok` (now public in `Consensus/Proofs/Transition/Totality/Justification.lean`) now needs the root of the current epoch only when its target votes reach two thirds of the active stake.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves, for any preset at Electra or Fulu, that a block its proposer computes on the head passes `validateOnBlock`, given its signature, its data availability and a finalized epoch past genesis.
+  `weighJustificationAndFinalization_exists_ok` (now public in `Consensus/Proofs/Transition/Totality/Justification.lean`) now needs the root of the current epoch only when its target balance reaches two thirds of the active stake.
   `Store.ForwardReachableWith.chain_of_held` and `ChainHolds.effectiveBalanceSum_le` (now public in `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) are shared with the mainnet slot-advance proof.
 
 - In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).

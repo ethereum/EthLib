@@ -7431,18 +7431,23 @@ The committee result covers only a message for the block of the current slot, re
 Both results take a store anchored at the fork of the vote, not one that crossed into Gloas.
 
 `Store.ForwardReachableWith.onBlock_exists_mainnet` (`Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves block admission on mainnet at Electra or Fulu.
-Every new block that passes `validateOnBlock` is added by `onBlock`, through the proposer boost and the pulled-up justification.
+For every block that passes `validateOnBlock`, `onBlock` succeeds, through the proposer boost and the pulled-up justification.
+The block must stay within the mainnet block limits of the chain bounds, which cap its deposits and its slashed validators.
 It takes the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`, and that every target flag of the anchor state comes from a vote.
 So the current epoch is at most 6500 epochs after the start of the chain, and the anchor and the current epoch share one fork.
 It also assumes that the state after the block stays within the chain allowance and has more than one and a half increments of active stake.
 Below that stake the pulled-up justification may read the block root of the current epoch at its first slot, which fails.
 The anchor block must start an epoch, have a parent that the store does not hold, and be at slot 0 or two or more epochs before the current one.
 The proposer boost walks back from the block and the head to the shuffling dependent slot, as `update_proposer_boost_root` of the phase 0 fork choice specification does.
-That walk fails below the anchor, whose parent the store never holds, so `onBlock` fails for every new block before that epoch.
+In the specification that walk raises at the anchor, whose parent the store does not hold, so `on_block` raises for every new block in the anchor's epoch and the next.
+No theorem here proves that failure.
+
 `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset at Electra or Fulu that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
-The block is at the current slot, which is after the anchor state and before the next consensus fork, and the anchor state has the properties that each valid block keeps.
-It assumes the proposer's signature, the data availability and the attester slashing pause, a filtered node tree that is not empty, and a finalized epoch other than the genesis epoch.
-At the genesis epoch the head filter skips the finalized block, so the proof does not reach a store anchored at genesis before its first finalization.
+The block is at the current slot, after the anchor state and before the next consensus fork.
+The anchor state has the properties that each valid block keeps, and the filtered node tree is not empty.
+It assumes the proposer's signature, the data availability and the attester slashing pause.
+It also assumes a finalized epoch other than the genesis epoch, where the head filter skips the finalized block.
+So it does not cover a store anchored at genesis before its first finalization.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.

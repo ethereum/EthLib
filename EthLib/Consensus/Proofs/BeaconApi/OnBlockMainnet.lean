@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
 /-!
 # Proofs: block admission on mainnet before Gloas
 
-On mainnet at Electra or Fulu, a reachable store adds every new block that passes its checks.
+On mainnet at Electra or Fulu, the block handler of a reachable store finishes each checked block.
 
 At Electra or Fulu, on any preset, a block its proposer computes on the head passes those checks.
 -/
@@ -365,7 +365,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     bind, Except.bind, pure, Except.pure, Except.mapError, ne_eq,
     not_true_eq_false, ↓reduceIte, ↓reduceDIte]
 
-/-- On mainnet at Electra or Fulu, a reachable store adds every new block that passes its checks. -/
+/-- On mainnet at Electra or Fulu, a reachable store's block handler finishes a checked block. -/
 theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     {fork : Fork} {store : Store Preset.mainnet}
     {anchorState : BeaconState Preset.mainnet fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
