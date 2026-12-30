@@ -14,6 +14,7 @@ Not yet released.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
   It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
   At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
+
 - In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
   `callTraceBlock_orderedLogs` (new, `Execution/Proofs/Rpc/CallTracer.lean`) proves that each transaction's logs match its receipt in contents and block indices.
