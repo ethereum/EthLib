@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when the parent base fee is at most eight times the gas target, and by at least 1 when it is at least that ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
+- In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when its base fee is at most eight times its gas target ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
+  For a positive target and a parent base fee at least that, it moves the fee by at least 1.
   `calculateBaseFeePerGas_le_add_sub` and `calculateBaseFeePerGas_add_sub_le` (new, `Execution/Proofs/Fees/BaseFee.lean`) add these steps up over a range of gas used.
   `calculateBaseFeePerGas_strictMono_iff` (new) shows that the next base fee determines the gas used of the parent exactly in the second case.
   `calculateBaseFeePerGas_interval_surjective_iff` and `calculateBaseFeePerGas_interval_strictMono_iff` (new) decide from the two end fees of a range of gas used whether the next base fee takes every integer value between them, and whether it strictly rises on the range.

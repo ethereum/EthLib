@@ -9,7 +9,9 @@ The theorems bound how far the base fee moves, in one block and over several.
 
 They also show which parents reach those bounds, and how the fee depends on each input.
 
-One more unit of gas moves the fee by at most 1 below a threshold on the fee, at least 1 above it.
+One more unit of gas moves the fee by at most 1 at or below a threshold on the fee.
+
+At or above it, for a positive gas target, one more unit moves the fee by at least 1.
 
 The scaled distance is `base_fee * |used - target| / target`, and the fee moves by one eighth of it.
 -/
@@ -566,21 +568,19 @@ Here 8 is the change denominator of [EIP-1559][eip-1559].
 
 At or below it, one more unit of gas raises the next base fee by at most 1.
 
-At or above it, one more unit of gas raises the next base fee by at least 1.
+At or above it, for a positive target, one more unit of gas raises the next base fee by at least 1.
 
 [eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 -/
 
-/-- Adding at most `d` to a numerator raises its quotient by `d` by at most 1; at least `d`, by at
-least 1. -/
+/-- Adding `b ≤ d` raises a quotient by `d` by at most 1; adding `b ≥ d`, by at least 1. -/
 private theorem add_div_bounds (a b d : Nat) (hd : 0 < d) :
     (b ≤ d → (a + b) / d ≤ a / d + 1) ∧ (d ≤ b → a / d + 1 ≤ (a + b) / d) := by
   rw [← Nat.add_div_right a hd]
   exact ⟨fun h => Nat.div_le_div_right (Nat.add_le_add_left h _),
     fun h => Nat.div_le_div_right (Nat.add_le_add_left h _)⟩
 
-/-- One more unit of gas moves the next base fee by at most 1 for `f ≤ 8t`, at least 1 for
-`8t ≤ f`. -/
+/-- For `t > 0`, one more gas unit moves the fee at most 1 if `f ≤ 8t`, at least 1 if `8t ≤ f`. -/
 private theorem calculateBaseFeePerGas_succ_bounds {limit : Nat} (fee used : Nat)
     (ht : 0 < limit / ELASTICITY_MULTIPLIER) :
     (fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR →
@@ -626,6 +626,19 @@ private theorem calculateBaseFeePerGas_succ_bounds {limit : Nat} (fee used : Nat
       rw [← heq, Nat.sub_self, Nat.mul_zero, Nat.zero_add]
       omega
 
+/-- One more unit of gas raises the next base fee by at most 1 for `f ≤ 8t` or a zero target. -/
+private theorem calculateBaseFeePerGas_succ_le {limit : Nat} (fee used : Nat)
+    (hf : fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR ∨
+      limit / ELASTICITY_MULTIPLIER = 0) :
+    calculateBaseFeePerGas limit (used + 1) fee ≤ calculateBaseFeePerGas limit used fee + 1 := by
+  rcases Nat.eq_zero_or_pos (limit / ELASTICITY_MULTIPLIER) with h0 | ht
+  · -- With a zero target, `x / 0 = 0` makes the fee `f + 1` at every positive gas used.
+    have hlow := calculateBaseFeePerGas_mono limit fee (Nat.zero_le used)
+    rw [calculateBaseFeePerGas_of_eq fee h0.symm] at hlow
+    rw [calculateBaseFeePerGas_of_gt fee (by omega), h0, Nat.div_zero, Nat.zero_div]
+    omega
+  · exact (calculateBaseFeePerGas_succ_bounds fee used ht).1 (by omega)
+
 /-- Steps of `a` bounded by steps of `b` on `[lo, hi)` add up across the interval. -/
 private theorem add_le_add_of_steps (a b : Nat → Nat) {lo hi : Nat} (hle : lo ≤ hi)
     (step : ∀ n, lo ≤ n → n < hi → a (n + 1) + b n ≤ a n + b (n + 1)) :
@@ -638,15 +651,15 @@ private theorem add_le_add_of_steps (a b : Nat → Nat) {lo hi : Nat} (hle : lo 
     have := step hi h (by omega)
     omega
 
-/-- For `f ≤ 8t`, more gas used raises the next base fee by at most the extra gas. -/
-theorem calculateBaseFeePerGas_le_add_sub {limit : Nat} (fee lo hi : Nat)
-    (ht : 0 < limit / ELASTICITY_MULTIPLIER)
-    (hf : fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR) :
+/-- For `f ≤ 8t` or a zero target, more gas raises the next base fee by at most the extra gas. -/
+private theorem calculateBaseFeePerGas_le_add_sub_of_or {limit : Nat} (fee lo hi : Nat)
+    (hf : fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR ∨
+      limit / ELASTICITY_MULTIPLIER = 0) :
     calculateBaseFeePerGas limit hi fee ≤ calculateBaseFeePerGas limit lo fee + (hi - lo) := by
   rcases Nat.le_total lo hi with hle | hle
   · have := add_le_add_of_steps (fun n => calculateBaseFeePerGas limit n fee) id hle
       (fun n _ _ => by
-        have := (calculateBaseFeePerGas_succ_bounds fee n ht).1 hf
+        have := calculateBaseFeePerGas_succ_le fee n hf
         simp only [id]
         omega)
     simp only [id] at this
@@ -654,11 +667,21 @@ theorem calculateBaseFeePerGas_le_add_sub {limit : Nat} (fee lo hi : Nat)
   · have := calculateBaseFeePerGas_mono limit fee hle
     omega
 
-/-- For `8t ≤ f`, more gas used raises the next base fee by at least the extra gas. -/
+/-- For `f ≤ 8t`, more gas used raises the next base fee by at most the extra gas. -/
+theorem calculateBaseFeePerGas_le_add_sub {limit : Nat} (fee lo hi : Nat)
+    (hf : fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR) :
+    calculateBaseFeePerGas limit hi fee ≤ calculateBaseFeePerGas limit lo fee + (hi - lo) :=
+  calculateBaseFeePerGas_le_add_sub_of_or fee lo hi (Or.inl hf)
+
+/-- For `t > 0` and `8t ≤ f`, more gas used raises the next base fee by at least the extra gas. -/
 theorem calculateBaseFeePerGas_add_sub_le {limit : Nat} (fee : Nat) {lo hi : Nat}
+    -- The parent gas target is positive.
     (ht : 0 < limit / ELASTICITY_MULTIPLIER)
+    -- The parent base fee is at least eight times that target.
     (hf : limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR ≤ fee)
+    -- The gas uses are ordered.
     (hle : lo ≤ hi) :
+    -- The fee at `hi` is at least the fee at `lo` plus the extra gas.
     calculateBaseFeePerGas limit lo fee + (hi - lo) ≤ calculateBaseFeePerGas limit hi fee := by
   have := add_le_add_of_steps id (fun n => calculateBaseFeePerGas limit n fee) hle
     (fun n _ _ => by
@@ -668,7 +691,7 @@ theorem calculateBaseFeePerGas_add_sub_le {limit : Nat} (fee : Nat) {lo hi : Nat
   simp only [id] at this
   omega
 
-/-- The next base fee strictly rises with the gas used, so determines it, exactly when `8t ≤ f`. -/
+/-- For `t > 0`, the next base fee strictly rises with the gas used exactly when `8t ≤ f`. -/
 theorem calculateBaseFeePerGas_strictMono_iff {limit : Nat} (fee : Nat)
     (ht : 0 < limit / ELASTICITY_MULTIPLIER) :
     (∀ u v, u < v → calculateBaseFeePerGas limit u fee < calculateBaseFeePerGas limit v fee) ↔
@@ -688,11 +711,8 @@ theorem calculateBaseFeePerGas_strictMono_iff {limit : Nat} (fee : Nat)
     have := calculateBaseFeePerGas_add_sub_le fee ht hf (Nat.le_of_lt huv)
     omega
 
-/-- Every integer fee between the endpoint fees is attained iff the fee span is at most the gas
-span. -/
+/-- Every fee between the end fees is hit in `[lo, hi]` iff the fee span is at most the gas span. -/
 theorem calculateBaseFeePerGas_interval_surjective_iff {limit : Nat} (fee : Nat) {lo hi : Nat}
-    -- The parent gas target is positive.
-    (ht : 0 < limit / ELASTICITY_MULTIPLIER)
     -- The gas-use interval endpoints are ordered.
     (hle : lo ≤ hi) :
     -- Every integer fee in the endpoint range is attained by some gas use in `[lo, hi]`,
@@ -718,12 +738,12 @@ theorem calculateBaseFeePerGas_interval_surjective_iff {limit : Nat} (fee : Nat)
     simp only [id] at this
     omega
   · intro span y ylo yhi
-    rcases Nat.le_total fee (limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR) with
-        hf | hf
-    · -- For `f ≤ 8t`, the fee climbs by at most 1 per unit of gas, so it meets `y` on the way.
+    by_cases hf : fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR ∨
+        limit / ELASTICITY_MULTIPLIER = 0
+    · -- The fee climbs by at most 1 per unit of gas, so it meets `y` on the way.
       suffices ∀ x, lo ≤ x → x ≤ hi → y ≤ calculateBaseFeePerGas limit x fee →
           ∃ u, lo ≤ u ∧ u ≤ x ∧ calculateBaseFeePerGas limit u fee = y from
-        (this hi hle (Nat.le_refl _) yhi).imp fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩
+        this hi hle (Nat.le_refl _) yhi
       intro x hxlo
       induction hxlo with
       | refl => exact fun _ h => ⟨lo, Nat.le_refl _, Nat.le_refl _, by omega⟩
@@ -733,9 +753,12 @@ theorem calculateBaseFeePerGas_interval_surjective_iff {limit : Nat} (fee : Nat)
         by_cases yes : y ≤ calculateBaseFeePerGas limit x fee
         · obtain ⟨u, hlo, hux, e⟩ := ih (by omega) yes
           exact ⟨u, hlo, by omega, e⟩
-        · have := (calculateBaseFeePerGas_succ_bounds fee x ht).1 hf
+        · have := calculateBaseFeePerGas_succ_le fee x hf
           exact ⟨x + 1, Nat.le.step h, Nat.le_refl _, by omega⟩
-    · -- For `8t ≤ f`, the fee climbs by exactly 1 per unit of gas on the interval.
+    · -- For a positive target and `8t ≤ f`, the fee climbs by exactly 1 per unit of gas here.
+      obtain ⟨hf, ht⟩ := not_or.mp hf
+      replace ht := Nat.pos_of_ne_zero ht
+      replace hf := Nat.le_of_lt (Nat.not_le.mp hf)
       let x := lo + (y - calculateBaseFeePerGas limit lo fee)
       have hlow := calculateBaseFeePerGas_add_sub_le fee ht hf hle
       have hxlo : lo ≤ x := Nat.le_add_right _ _
@@ -745,9 +768,7 @@ theorem calculateBaseFeePerGas_interval_surjective_iff {limit : Nat} (fee : Nat)
       exact ⟨x, hxlo, hxhi, by omega⟩
 
 /-- The base fee is strictly increasing on `[lo, hi]` iff the gas span is at most the fee span. -/
-theorem calculateBaseFeePerGas_interval_strictMono_iff {limit : Nat} (fee : Nat) {lo hi : Nat}
-    -- The parent gas target is positive.
-    (ht : 0 < limit / ELASTICITY_MULTIPLIER) :
+theorem calculateBaseFeePerGas_interval_strictMono_iff {limit : Nat} (fee lo hi : Nat) :
     -- Distinct gas uses in `[lo, hi]` produce strictly ordered next base fees,
     (∀ u v, lo ≤ u → u < v → v ≤ hi →
       calculateBaseFeePerGas limit u fee < calculateBaseFeePerGas limit v fee) ↔
@@ -765,15 +786,17 @@ theorem calculateBaseFeePerGas_interval_strictMono_iff {limit : Nat} (fee : Nat)
       omega
     · omega
   · intro span u v hlou huv hvhi
-    rcases Nat.le_total fee (limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR) with
-        hf | hf
-    · -- For `f ≤ 8t`, the span forces a step of exactly 1 at every unit of gas.
-      have := calculateBaseFeePerGas_le_add_sub fee lo u ht hf
-      have := calculateBaseFeePerGas_le_add_sub fee u v ht hf
-      have := calculateBaseFeePerGas_le_add_sub fee v hi ht hf
+    by_cases hf : fee ≤ limit / ELASTICITY_MULTIPLIER * BASE_FEE_MAX_CHANGE_DENOMINATOR ∨
+        limit / ELASTICITY_MULTIPLIER = 0
+    · -- The span forces a step of exactly 1 at every unit of gas.
+      have := calculateBaseFeePerGas_le_add_sub_of_or fee lo u hf
+      have := calculateBaseFeePerGas_le_add_sub_of_or fee u v hf
+      have := calculateBaseFeePerGas_le_add_sub_of_or fee v hi hf
       have := calculateBaseFeePerGas_mono limit fee (show lo ≤ hi by omega)
       omega
-    · have := calculateBaseFeePerGas_add_sub_le fee ht hf (Nat.le_of_lt huv)
+    · obtain ⟨hf, ht⟩ := not_or.mp hf
+      have := calculateBaseFeePerGas_add_sub_le fee (Nat.pos_of_ne_zero ht)
+        (Nat.le_of_lt (Nat.not_le.mp hf)) (Nat.le_of_lt huv)
       omega
 
 /-! ## The base fee that a supply of ether can pay -/
