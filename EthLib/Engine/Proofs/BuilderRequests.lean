@@ -381,7 +381,7 @@ theorem getExecutionRequests_builderRows
 open Execution.Blocks.WithdrawalRequests (WITHDRAWAL_REQUEST)
 open Execution.Blocks.ConsolidationRequests (CONSOLIDATION_REQUEST)
 
-/-- One Glamsterdam body gives both typed builder lists and leaves the two suffixes live. -/
+/-- One Glamsterdam body decodes to all five request lists and keeps both builder suffixes live. -/
 theorem getExecutionRequests_of_applyBodyRun
     -- The block runs through withdrawals, requests and rewards.
     {config : ChainConfig} {env : Execution.Evm.BlockEnvironment .glamsterdam}
@@ -401,7 +401,7 @@ theorem getExecutionRequests_of_applyBodyRun
       firstSlot k.width (k.contract.store run.withdrawn.blockState 3).toNat ≤ 2 ^ 256)
     -- The callers and inputs of the live records of each builder queue, oldest first.
     {waitingDeposits waitingExits : List (Address × ByteArray)}
-    -- The live deposit records encode the deposit inputs; their callers are not stored.
+    -- The live deposit records encode the deposit inputs; the callers may be any addresses.
     (depositsLive : Live .deposit (Kind.deposit.contract.store run.withdrawn.blockState)
       waitingDeposits)
     -- The live exit records encode the exit callers and inputs.

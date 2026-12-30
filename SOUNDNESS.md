@@ -3476,12 +3476,13 @@ An empty list gives no row.
 
 `ApplyBodyRun.builderQueues` (`Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) ties both returns to one successful Glamsterdam block body.
 After withdrawals, all four request contracts must hold their specified code and meet the counter bounds, and the builder record slots must fit in 256 bits.
-The withdrawal and consolidation calls preserve both builder queues.
-The deposit call preserves the exit queue, and the exit call preserves the remaining deposits.
+Both builder runs start from the state after withdrawals and end at the output state of the body.
+So the withdrawal and consolidation calls and the other builder call leave each builder queue unchanged.
 
 `getExecutionRequests_of_applyBodyRun` (`Engine/Proofs/BuilderRequests.lean`) assumes that the bytes for types `0x00` to `0x02` decode and that the live builder records encode the supplied inputs of the required sizes.
-EthLib does not prove these three decoding assumptions.
-They are expected to hold for every block, since the records of each type have one fixed width.
+For the logs of a deposit contract run, `exists_depositRequests_of_foldlM_deposit` shows that the validator deposit bytes decode exactly when they are under `2^32` bytes.
+The withdrawal and consolidation bytes hold no more fixed-width records than the mainnet list limits allow.
+So they always decode, but EthLib does not prove this yet.
 Under the mainnet limits the block's rows decode to those three lists, up to 64 builder deposits and up to 16 builder exits, each in queue order.
 An empty list contributes no row.
 The output state holds exactly the two suffixes.
