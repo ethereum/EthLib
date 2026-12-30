@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, bound the helper count of a uniform-depth SSZ multiproof from below by the binary digit sum ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
-  For `k` distinct claims below the root at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct nodes on their paths below the root, the claims included, where `s` is the binary digit sum.
+  For `k` distinct claims below the root at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct nodes on their paths below the root.
+  Those nodes include the claims, and `s` is the binary digit sum.
   `Ssz.getHelperIndices_length_ge_digitSum` (new, same file) turns this into at least `d - s(k - 1)` helpers.
   `Ssz.getHelperIndices_range'_length` (new, same file) proves that the first `k` nodes of a level below the root take exactly that many.
   `Ssz.rejectRelated_eq_ok_iff_of_uniform` (new, `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) proves that claims at one positive depth pass the index checks exactly when they are nonempty and distinct.
