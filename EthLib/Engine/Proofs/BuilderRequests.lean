@@ -1,15 +1,14 @@
 module
 
-public import EthLib.Base.Proofs.Address
 public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderFifo
-public import EthLib.Serialization.Proofs.Ssz.Codec.BindingPacking
-public import EthLib.Serialization.Proofs.Ssz.Codec.Table
 
 /-!
 # Proofs: the [builder queues][queue] return the [SSZ requests][requests] of the submissions
 
 Each nonempty return gives one [typed row][row].
+
+The queues start empty.
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
 [requests]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
@@ -57,7 +56,7 @@ private theorem deposit_record (caller : Address) (input : ByteArray)
     ∃ r, IsDeposit (caller, input) r ∧
       SszType.serialize r = .ok (Kind.deposit.encode caller input) := by
   let r : BuilderDepositRequest :=
-    { pubkey := ⟨readBytes input 0 48 (by omega)⟩
+    { pubkey := { bytes := readBytes input 0 48 (by omega) }
       withdrawalCredentials := readBytes input 48 32 (by omega)
       amount := UInt64.ofNat (BuilderDeposits.amount input)
       signature := readBytes input 88 96 (by omega) }
@@ -88,7 +87,7 @@ private theorem deposit_record (caller : Address) (input : ByteArray)
 private theorem exit_record (caller : Address) (input : ByteArray) (size : input.size = 48) :
     ∃ r, IsExit (caller, input) r ∧ SszType.serialize r = .ok (Kind.exit.encode caller input) := by
   let r : BuilderExitRequest :=
-    { sourceAddress := caller, pubkey := ⟨readBytes input 0 48 (by omega)⟩ }
+    { sourceAddress := caller, pubkey := { bytes := readBytes input 0 48 (by omega) } }
   have key : bytesOfVector r.pubkey.bytes = input := by
     rw [show r.pubkey.bytes = readBytes input 0 48 (by omega) from rfl, bytesOfVector_readBytes]
     simpa only [size] using ByteArray.extract_zero_size (b := input)
@@ -174,7 +173,7 @@ private theorem deserialize_batch
   exact ite_eq_right (Nat.not_le_of_lt small)
 
 private theorem Run.decode
-    -- All records of the contract have the same SSZ width.
+    -- Each record has a fixed SSZ width.
     {width : Nat} (fixed : (SszType.desc α).fixedSize = some width)
     -- Even a full batch fits the SSZ offset bound.
     (fits : k.contract.maxPerBlock * width < 2 ^ 32)
@@ -232,7 +231,7 @@ theorem Run.deposits
       -- Each typed deposit carries the fields of the corresponding input.
       ∃ rs : BuilderDepositRequests .mainnet, SszType.deserialize _ data = .ok rs ∧
         List.Forall₂ IsDeposit calls rs.data.toList)
-      (batches 64 [] events) returns :=
+      (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK [] events) returns :=
   run.decode (k := .deposit) (width := 184) rfl (by decide) IsDeposit deposit_record empty
 
 /-- Every exit return decodes in order with the caller and key of each submission. -/
@@ -246,7 +245,7 @@ theorem Run.exits
       -- Each typed exit carries the caller and key at the corresponding position.
       ∃ rs : BuilderExitRequests .mainnet, SszType.deserialize _ data = .ok rs ∧
         List.Forall₂ IsExit calls rs.data.toList)
-      (batches 16 [] events) returns :=
+      (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK [] events) returns :=
   run.decode (k := .exit) (width := 68) rfl (by decide) IsExit exit_record empty
 
 end EthLib.Execution.Blocks.BuilderQueue
@@ -255,57 +254,73 @@ namespace EthLib.Engine
 
 open Base Consensus Execution.Blocks BuilderQueue RequestQueue Serialization.Ssz
 
-private theorem read_rows {d e : ByteArray} {ds : BuilderDepositRequests .mainnet}
-    {es : BuilderExitRequests .mainnet}
-    (deposits : SszType.deserialize _ d = .ok ds)
-    (exits : SszType.deserialize _ e = .ok es) :
-    getExecutionRequests (requestList .builderDeposit d ++ requestList .builderExit e) =
+/-- A deposit list and an exit list that decode give rows `0x03` and `0x04`, each only if nonempty. -/
+theorem getExecutionRequests_builderRows
+    -- The bytes of both lists and the requests they decode to.
+    {depositData exitData : ByteArray} {deposits : BuilderDepositRequests .mainnet}
+    {exits : BuilderExitRequests .mainnet}
+    -- The deposit bytes decode.
+    (depositsRead : SszType.deserialize _ depositData = .ok deposits)
+    -- The exit bytes decode.
+    (exitsRead : SszType.deserialize _ exitData = .ok exits) :
+    -- The rows give exactly these two lists, with every other list empty.
+    getExecutionRequests
+        (requestList .builderDeposit depositData ++ requestList .builderExit exitData) =
       .ok { ExecutionRequests.empty .mainnet .glamsterdam with
-        builderDeposits := fun _ => ds, builderExits := fun _ => es } := by
+        builderDeposits := fun _ => deposits, builderExits := fun _ => exits } := by
   apply getExecutionRequests_eq_ok_iff.mpr
-  have hd := SszType.serialize_deserialize deposits
-  have he := SszType.serialize_deserialize exits
+  have depositBytes := SszType.serialize_deserialize depositsRead
+  have exitBytes := SszType.serialize_deserialize exitsRead
   -- The encoder filters by count, while the execution layer filters by byte length.
-  have zd := limitedProgressiveList_size_eq_zero_iff hd
-  have ze := limitedProgressiveList_size_eq_zero_iff he
-  by_cases d0 : d.size = 0 <;> by_cases e0 : e.size = 0 <;>
+  have depositsEmpty := limitedProgressiveList_size_eq_zero_iff depositBytes
+  have exitsEmpty := limitedProgressiveList_size_eq_zero_iff exitBytes
+  by_cases depositSize : depositData.size = 0 <;> by_cases exitSize : exitData.size = 0 <;>
     simp [getExecutionRequestsList, ExecutionRequests.typedLists, ExecutionRequests.empty,
-      requestList, hd, he, zd, ze, d0, e0, List.mapM_cons, bind, Except.bind, pure, Except.pure,
+      requestList, depositBytes, exitBytes, depositsEmpty, exitsEmpty, depositSize, exitSize,
+      List.mapM_cons, bind, Except.bind, pure, Except.pure,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE]
 
-/-- The two builder returns at one drain give the Gloas requests in submission order. -/
+/-- The builder rows of the returns at one index of each run decode to the drained submissions.
+
+The two runs are not tied to one block. -/
 theorem getExecutionRequests_of_builderRuns
     -- The storage, surviving submissions and actual returns of both queues.
-    {d0 d1 e0 e1 : U256 → U256} {deposits exits : List QueueEvent}
-    {ds es : List ByteArray}
+    {depositStart depositEnd exitStart exitEnd : U256 → U256}
+    {depositEvents exitEvents : List QueueEvent} {depositReturns exitReturns : List ByteArray}
     -- The deposit calls form a run.
-    (drun : Run .deposit d0 deposits ds d1)
+    (depositRun : Run .deposit depositStart depositEvents depositReturns depositEnd)
     -- The deposit queue starts empty.
-    (dempty : queuedRecords Kind.deposit.contract.record d0 = [])
+    (depositsEmpty : queuedRecords Kind.deposit.contract.record depositStart = [])
     -- The exit calls form a run.
-    (erun : Run .exit e0 exits es e1)
+    (exitRun : Run .exit exitStart exitEvents exitReturns exitEnd)
     -- The exit queue starts empty.
-    (eempty : queuedRecords Kind.exit.contract.record e0 = [])
-    -- Select the same drain in both sequences, counting empty returns.
-    (i : Nat) (hd : i < ds.length) (he : i < es.length) :
-    -- Take the submissions returned at that position in each queue.
-    ∃ dc ec requests, (batches 64 [] deposits)[i]? = some dc ∧
-      -- The exit queue has its own cap.
-      (batches 16 [] exits)[i]? = some ec ∧
+    (exitsEmpty : queuedRecords Kind.exit.contract.record exitStart = [])
+    -- Select the same drain index in both runs, counting empty returns.
+    (i : Nat) (depositIndex : i < depositReturns.length) (exitIndex : i < exitReturns.length) :
+    -- Take the submissions returned at that index in each queue.
+    ∃ depositCalls exitCalls requests,
+      (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK [] depositEvents)[i]? =
+        some depositCalls ∧
+      -- Take the exits returned at the same index, under the exit cap.
+      (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK [] exitEvents)[i]? = some exitCalls ∧
       -- Row 0x03 precedes row 0x04, with each empty return omitted.
-      getExecutionRequests (requestList .builderDeposit ds[i] ++ requestList .builderExit es[i]) =
+      getExecutionRequests (requestList .builderDeposit depositReturns[i] ++
+          requestList .builderExit exitReturns[i]) =
         .ok (requests : ExecutionRequests .mainnet .glamsterdam) ∧
       -- The deposit amounts and all other fields match the inputs in order.
-      List.Forall₂ IsDeposit dc (requests.builderDeposits (by decide)).data.toList ∧
+      List.Forall₂ IsDeposit depositCalls (requests.builderDeposits (by decide)).data.toList ∧
       -- The exits retain each caller and key in order.
-      List.Forall₂ IsExit ec (requests.builderExits (by decide)).data.toList := by
-  have d := drun.deposits dempty
-  have e := erun.exits eempty
-  have di : i < (batches 64 [] deposits).length := d.length_eq.symm ▸ hd
-  have ei : i < (batches 16 [] exits).length := e.length_eq.symm ▸ he
-  obtain ⟨_, readD, fieldsD⟩ := d.get di hd
-  obtain ⟨_, readE, fieldsE⟩ := e.get ei he
-  exact ⟨_, _, _, List.getElem?_eq_getElem di, List.getElem?_eq_getElem ei,
-    read_rows readD readE, fieldsD, fieldsE⟩
+      List.Forall₂ IsExit exitCalls (requests.builderExits (by decide)).data.toList := by
+  have deposits := depositRun.deposits depositsEmpty
+  have exits := exitRun.exits exitsEmpty
+  have depositBatch :
+      i < (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK [] depositEvents).length :=
+    deposits.length_eq.symm ▸ depositIndex
+  have exitBatch : i < (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK [] exitEvents).length :=
+    exits.length_eq.symm ▸ exitIndex
+  obtain ⟨_, depositsRead, depositFields⟩ := deposits.get depositBatch depositIndex
+  obtain ⟨_, exitsRead, exitFields⟩ := exits.get exitBatch exitIndex
+  exact ⟨_, _, _, List.getElem?_eq_getElem depositBatch, List.getElem?_eq_getElem exitBatch,
+    getExecutionRequests_builderRows depositsRead exitsRead, depositFields, exitFields⟩
 
 end EthLib.Engine

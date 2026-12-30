@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the returns of the two Glamsterdam builder contracts decode to the surviving submissions in order when the queues start empty ([#7643](https://github.com/ethereum/EthLib/pull/7643)).
+  `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (new, `Engine/Proofs/BuilderRequests.lean`) give one SSZ list per system call under the mainnet limits.
+  `getExecutionRequests_builderRows` (new, same file) reads a deposit list and an exit list that decode as the two builder rows, omitting each empty one.
+  `getExecutionRequests_of_builderRuns` (new, same file) applies it to the returns at one index of each run.
+  The proofs use the storage links and surviving submissions of `BuilderQueue.Run`.
 - In Lean, a Gloas run processes a due partial withdrawal once the places left by queued builder charges exceed its zero-based position ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `pendingPartialWithdrawal_processed_of_capacity` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis and a continuation from the state where the entry is due.
   `Run.partialWithdrawalCapacity` sums the places in the continuation.
@@ -331,11 +336,6 @@ Not yet released.
   `builderDepositAmount` and `builderBalanceSum_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDepositSum.lean`) bound the rise of the builder balances in a parent payload by its builder deposit requests.
   `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
   No existing public statement changes.
-
-- In Lean, the returns of the two Glamsterdam builder contracts decode to the submitted requests in order when the queues start empty.
-  `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (new, `Engine/Proofs/BuilderRequests.lean`) give one SSZ list per system call under the mainnet limits.
-  `getExecutionRequests_of_builderRuns` (new, same file) reads the two builder rows together, omitting each empty return.
-  The proofs use the storage links and surviving submissions of `BuilderQueue.Run`.
 
 - In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
   Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
