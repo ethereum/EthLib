@@ -59,6 +59,13 @@ def Kind.encode : Kind → Address → ByteArray → ByteArray
     input.extract 0 80 ++ ⟨(input.extract 80 88).data.reverse⟩ ++ input.extract 88 184
   | .exit => requestLog
 
+/-- The live records encode these inputs in order, each of the right size. -/
+structure Live (k : Kind) (store : U256 → U256) (waiting : List (Address × ByteArray)) : Prop where
+  /-- The records run from the head up to the tail, including duplicates. -/
+  records : queuedRecords k.contract.record store = waiting.map (Function.uncurry k.encode)
+  /-- Every input has the size the contract accepts. -/
+  sizes : ∀ c ∈ waiting, c.2.size = k.contract.inputSize
+
 /-- The execution gas that the proofs assume for an addition, before the storage scale. -/
 def Kind.addGas : Kind → Nat
   | .deposit => 300000
@@ -145,12 +152,22 @@ structure Submission (k : Kind) {fork : Fork} (msg : Message fork) (state : Tran
   ran : runFrame (step fork) (step_decreases fork) msg.gas (processRunner fork msg.gas)
     (startFrame msg state ss meter) held = .ok evm
 
-private theorem Submission.result (call : Submission k msg state ss meter steps evm) :
+/-- Both paths preserve the accounts, their code and all other storage. -/
+private theorem Submission.writes
+    -- The submission runs under the state gas meter.
+    (call : Submission k msg state ss meter steps evm) :
     if k.accepts (storageOf state msg.currentTarget) msg.calldata msg.value then
-      evm.error = none ∧ storageOf evm.state msg.currentTarget =
-        afterAdd k.width (k.words msg.caller msg.calldata) (storageOf state msg.currentTarget)
-    else evm.error = some .revert ∧
-      storageOf evm.state msg.currentTarget = storageOf state msg.currentTarget := by
+      -- Acceptance stops without error.
+      evm.error = none ∧
+      -- The contract adds one log without topics.
+      (∃ data, evm.substate.logs = ss.logs.push
+        { address := msg.currentTarget, topics := [], data }) ∧
+      -- The only writes are to this queue.
+      WritesStorage msg.currentTarget
+        (afterAdd k.width (k.words msg.caller msg.calldata) (storageOf state msg.currentTarget))
+        state evm.state
+    -- Rejection reverts without changing what any account reads.
+    else evm.error = some .revert ∧ evm.state.ReadsAs state := by
   have account := isSome_of_getCode (state := state) (address := msg.currentTarget)
     k.contract.size_ne_zero call.installed
   have active : .shapella ≤ fork := Nat.le_trans (by decide) call.active
@@ -179,9 +196,22 @@ private theorem Submission.result (call : Submission k msg state ss meter steps 
   rw [Except.ok.inj (call.ran.symm.trans ran), eq]
   split at result <;> rename_i h
   · rw [ite_eq_left h]
-    exact ⟨result.1, funext result.2.2.1.1⟩
+    exact ⟨result.1, ⟨_, result.2.2.2⟩, result.2.2.1⟩
   · rw [ite_eq_right h]
-    exact ⟨result.2.1, funext fun slot => (result.1.1 msg.currentTarget (by simp)).2.1 _⟩
+    exact ⟨result.2.1, result.1⟩
+
+private theorem Submission.result (call : Submission k msg state ss meter steps evm) :
+    if k.accepts (storageOf state msg.currentTarget) msg.calldata msg.value then
+      evm.error = none ∧ storageOf evm.state msg.currentTarget =
+        afterAdd k.width (k.words msg.caller msg.calldata) (storageOf state msg.currentTarget)
+    else evm.error = some .revert ∧
+      storageOf evm.state msg.currentTarget = storageOf state msg.currentTarget := by
+  have writes := call.writes
+  split at writes <;> rename_i paid
+  · rw [ite_eq_left paid]
+    exact ⟨writes.1, funext writes.2.2.1⟩
+  · rw [ite_eq_right paid]
+    exact ⟨writes.1, funext fun _ => (writes.2.1 msg.currentTarget List.not_mem_nil).2.1 _⟩
 
 /-- A rejected submission reverts and leaves every slot of the queue unchanged. -/
 theorem Submission.rejected (call : Submission k msg state ss meter steps evm)
@@ -288,6 +318,100 @@ structure Direct (k : Kind) {fork : Fork} (env : BlockEnvironment fork) (block :
 variable {env : BlockEnvironment fork} {block : BlockState} {included : Included}
   {tx : Transaction} {out : TransactionOutput}
 
+/-- The submission frame also links every other contract to the transaction output. -/
+private theorem Direct.frame
+    -- The transaction meets the input and gas bounds and returns an output.
+    (call : Direct k env block included tx steps out) :
+    -- The first frame starts after the gas purchase and any value transfer.
+    ∃ (msg : Message fork) (entry : TransactionState) (sub : Substate)
+        (stopped : Evm fork StateGasMeter),
+      DirectEntry env block included tx msg entry sub ∧
+      -- This frame runs the submission with the initial meter.
+      Submission k msg entry sub (StateGasMeter.start msg.gas msg.reservoir) steps stopped ∧
+      -- It receives the transaction sender, data and value.
+      msg.caller = included.sender ∧
+      msg.calldata = tx.data ∧
+      msg.value = tx.value ∧
+      -- Its storage starts at the queue before the transaction.
+      storageOf entry msg.currentTarget = storageOf (.ofBlock block) k.contract.entry.address ∧
+      -- Each entry log has one word of data, a transfer amount.
+      (∀ log ∈ sub.logs.toList, log.data.size = 32) ∧
+      -- Only a successful frame passes on its logs.
+      out.logs = (if stopped.error.isSome then #[] else stopped.substate.logs) ∧
+      -- Settlement reports the frame's error.
+      out.error = stopped.error ∧
+      -- The frame links each deployed contract to the transaction output.
+      ContractStates block entry stopped out := by
+  obtain ⟨msg, entry, sub, stopped, entered, _, target, code, writable, caller, data, value,
+    gas, _, ran, err, entryLogs, logs, contracts⟩ :=
+    exists_runFrame_of_processTransaction call.active call.target call.auths call.installed
+      k.contract.size_ne_zero k.contract.delegatedAddress_eq_none k.contract.addedAt call.ran
+  obtain ⟨installed, before, _⟩ := contracts k.contract.size_ne_zero call.installed
+  have start : storageOf entry msg.currentTarget =
+      storageOf (.ofBlock block) k.contract.entry.address := by
+    unfold storageOf
+    rw [target, before]
+  have frame : Submission k msg entry sub (StateGasMeter.start msg.gas msg.reservoir)
+      steps stopped := by
+    refine ⟨call.active, target, target.symm ▸ installed, code, caller.symm ▸ call.caller,
+      writable, data.symm ▸ call.size, ?_, ?_, ?_, Nat.le_refl _, ran⟩
+    · rw [start]
+      exact call.fits
+    · change _ ≤ msg.gas
+      rw [gas]
+      exact call.gas
+    · change msg.gas < 2 ^ 256
+      rw [gas]
+      exact Nat.lt_of_le_of_lt (allocateGas_execution_le call.active tx included.intrinsicGas)
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))
+  exact ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, entryLogs, logs,
+    err, contracts⟩
+
+/-- Every log of the transaction has no topics or one word of data. -/
+theorem Direct.logs (call : Direct k env block included tx steps out) :
+    ∀ log ∈ out.logs.toList, log.topics = [] ∨ log.data.size = 32 := by
+  obtain ⟨msg, entry, sub, stopped, _, frame, _, _, _, _, entryLogs, logs, _⟩ := call.frame
+  have writes := frame.writes
+  rw [logs]
+  split at writes
+  · obtain ⟨success, ⟨data, added⟩, _⟩ := writes
+    simp only [success, Option.isSome_none, Bool.false_eq_true, ite_false, added,
+      Array.toList_push, List.mem_append, List.mem_singleton]
+    rintro log (mem | rfl)
+    · exact .inr (entryLogs log mem)
+    · exact .inl rfl
+  · simp [writes.1]
+
+/-- A direct submission preserves all deployed code and the storage of every other contract. -/
+theorem Direct.keeps
+    -- The direct submission returns an output, possibly a revert.
+    (call : Direct k env block included tx steps out)
+    -- An account starts with nonempty code.
+    {a : Address} {code : ByteArray} (size : code.size ≠ 0)
+    -- This code is installed before gas purchase.
+    (installed : (TransactionState.ofBlock block).getAccountCode a = .ok code) :
+    -- The code survives at this address.
+    out.state.getAccountCode a = .ok code ∧
+    -- Only the recipient can gain storage writes.
+    (a ≠ k.contract.entry.address →
+      out.state.getStorage a = (TransactionState.ofBlock block).getStorage a) := by
+  obtain ⟨msg, entry, sub, stopped, _, frame, _, _, _, _, _, _, _, contracts⟩ := call.frame
+  obtain ⟨atEntry, before, after, kept⟩ := contracts size installed
+  have writes := frame.writes
+  -- Neither branch changes code, and the success branch writes only to the recipient.
+  have same : stopped.state.getAccountCode a = entry.getAccountCode a ∧
+      (a ≠ k.contract.entry.address → stopped.state.getStorage a = entry.getStorage a) := by
+    split at writes
+    · obtain ⟨_, _, written⟩ := writes
+      refine ⟨?_, fun ne => funext fun key => written.2.1 a key (frame.target ▸ ne)⟩
+      unfold TransactionState.getAccountCode TransactionState.getAccount
+      rw [written.2.2.1, written.2.2.2]
+    · refine ⟨?_, fun _ => funext (writes.2.1 a List.not_mem_nil).2.1⟩
+      rw [TransactionState.getAccountCode, writes.2.1.getAccount_eq List.not_mem_nil, writes.2.2]
+      rfl
+  refine ⟨kept (.inr (same.1.trans atEntry)), fun ne => ?_⟩
+  rw [after, same.2 ne, before, ite_self]
+
 /-- The transaction supplies the submission frame and both storage links of the queue. -/
 theorem Direct.submission
     -- The transaction meets the input and gas bounds and returns an output.
@@ -308,27 +432,10 @@ theorem Direct.submission
       out.error = stopped.error ∧
       -- The settled queue reads as the stopped frame, even on rejection.
       storageOf out.state k.contract.entry.address = storageOf stopped.state msg.currentTarget := by
-  obtain ⟨msg, entry, sub, stopped, entered, _, target, code, writable, caller, data, value,
-    gas, _, installed, before, ran, err, after⟩ :=
-    exists_runFrame_of_processTransaction call.active call.target call.auths call.installed
-      k.contract.size_ne_zero k.contract.delegatedAddress_eq_none k.contract.addedAt call.ran
-  have start : storageOf entry msg.currentTarget =
-      storageOf (.ofBlock block) k.contract.entry.address := by
-    unfold storageOf
-    rw [target, before]
-  have frame : Submission k msg entry sub (StateGasMeter.start msg.gas msg.reservoir)
-      steps stopped := by
-    refine ⟨call.active, target, target.symm ▸ installed, code, caller.symm ▸ call.caller,
-      writable, data.symm ▸ call.size, ?_, ?_, ?_, Nat.le_refl _, ran⟩
-    · rw [start]
-      exact call.fits
-    · change _ ≤ msg.gas
-      rw [gas]
-      exact call.gas
-    · change msg.gas < 2 ^ 256
-      rw [gas]
-      exact Nat.lt_of_le_of_lt (allocateGas_execution_le call.active tx included.intrinsicGas)
-        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))
+  obtain ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, _, _, err,
+    contracts⟩ := call.frame
+  obtain ⟨_, _, after, _⟩ := contracts k.contract.size_ne_zero call.installed
+  have target := frame.target
   refine ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, err, ?_⟩
   -- On rejection the bytecode already left the queue unchanged before rollback.
   split at after
@@ -417,6 +524,108 @@ theorem Direct.queued
   rw [← start] at order slots
   rw [finish, ← start, ← caller, ← data]
   exact frame.queued paid order slots
+
+/-- The settled queue gains one live record and still meets the bounds for the system call. -/
+theorem Direct.live
+    -- The transaction returns an output.
+    (call : Direct k env block included tx steps out)
+    -- The request pays the required fee and any stake.
+    (paid : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
+      tx.data tx.value = true)
+    -- The initial records encode the waiting inputs.
+    {waiting : List (Address × ByteArray)}
+    (live : Live k (storageOf (.ofBlock block) k.contract.entry.address) waiting)
+    -- The head has not passed the tail.
+    (order : let r := storageOf (.ofBlock block) k.contract.entry.address
+      (r 2).toNat ≤ (r 3).toNat)
+    -- The record fits at the tail.
+    (slots : let r := storageOf (.ofBlock block) k.contract.entry.address
+      firstSlot k.width (r 3).toNat + k.width ≤ 2 ^ 256)
+    -- The previous excess and the new count fit together.
+    (count : let r := storageOf (.ofBlock block) k.contract.entry.address
+      previousExcess (r 0) + (r 1).toNat + 1 < 2 ^ 256) :
+    -- Read the storage after settlement.
+    let r := storageOf out.state k.contract.entry.address
+    -- The counters still fit.
+    Bounded r ∧
+    -- The slots still fit.
+    firstSlot k.width (r 3).toNat ≤ 2 ^ 256 ∧
+    -- The new request follows all earlier ones.
+    Live k r (waiting ++ [(included.sender, tx.data)]) := by
+  dsimp only at slots count ⊢
+  have added := call.queued paid order slots
+  have written := (call.accepted paid).2
+  refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · -- A nonempty list of records puts the new tail strictly past the head.
+    have len := congrArg List.length added
+    simp only [queuedRecords, List.length_map, List.length_range, List.length_append,
+      List.length_singleton] at len
+    omega
+  · have len : (k.words included.sender tx.data).length = k.width := by cases k <;> rfl
+    obtain ⟨excess, counted⟩ := afterAdd_counters len slots
+    rw [written, excess, counted, BitVec.toNat_add, show (1 : U256).toNat = 1 from rfl,
+      Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [written]
+    exact firstSlot_afterAdd_le slots
+  · rw [added, live.records, List.map_append]
+    rfl
+  · intro c mem
+    rcases List.mem_append.mp mem with earlier | last
+    · exact live.sizes c earlier
+    · rw [List.mem_singleton.mp last]
+      exact call.size
+
+/-! ## Direct submissions in transaction order -/
+
+/-- The queue storage and the inputs accepted so far in this block. -/
+structure Submissions where
+  /-- The next fee uses the count in this storage. -/
+  store : U256 → U256
+  /-- The accepted senders and inputs, in order and with duplicates. -/
+  added : List (Address × ByteArray)
+
+/-- Collect a [paid submission][write] to this contract, using the fee before the insertion.
+
+It matches the block only for included direct calls that meet the conditions of a submission.
+
+[write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path -/
+def Kind.submit (k : Kind) (prior : Submissions) (tx : Transaction) :
+    Except TransactionError Submissions := do
+  let sender ← recoverSender .glamsterdam tx
+  -- Any other call, and a rejected one, leaves the storage and the accepted list unchanged.
+  if tx.to = some k.contract.entry.address ∧ k.accepts prior.store tx.data tx.value then
+    return { store := afterAdd k.width (k.words sender tx.data) prior.store
+             added := prior.added ++ [(sender, tx.data)] }
+  else
+    return prior
+
+/-- Compute the additions from the initial storage and the signed transactions alone. -/
+def Kind.submissions (k : Kind) (store : U256 → U256) (txs : List Transaction) :
+    Except TransactionError Submissions :=
+  txs.foldlM k.submit { store, added := [] }
+
+/-- The input conditions for one direct submission at the current count and tail. -/
+structure DirectInput (k : Kind) (store : U256 → U256) (sender : Address) (tx : Transaction)
+    (steps : Nat) : Prop where
+  /-- The transaction calls this contract directly. -/
+  target : tx.to = some k.contract.entry.address
+  /-- No authorization changes code before the call. -/
+  auths : tx.authorizations = []
+  /-- The sender takes the user branch. -/
+  caller : sender ≠ SYSTEM_ADDRESS
+  /-- The deposit or exit input has the expected size. -/
+  size : tx.data.size = k.contract.inputSize
+  /-- The fee loop fits unless the inhibitor bypasses it. -/
+  fits : store 0 ≠ EXCESS_INHIBITOR → FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
+    (effectiveExcess k.contract.targetPerBlock store) steps
+  /-- The execution gas alone suffices for the fee loop and writes. -/
+  gas : k.addGas * storageGasScale .glamsterdam + 100 * steps ≤
+    (allocateGas .glamsterdam tx (intrinsicGas .glamsterdam sender tx)).execution
+  /-- Only an accepted request needs space for a record and one more count. -/
+  room : k.accepts store tx.data tx.value = true →
+    firstSlot k.width (store 3).toNat + k.width ≤ 2 ^ 256 ∧
+    previousExcess (store 0) + (store 1).toNat + 1 < 2 ^ 256
 
 /-! ## The system call -/
 

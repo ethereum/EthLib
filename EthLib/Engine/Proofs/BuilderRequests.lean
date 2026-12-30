@@ -265,13 +265,6 @@ theorem Run.exits
       (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK waiting events) returns :=
   run.decode (k := .exit) (width := 68) rfl (by decide) IsExit exit_record waiting start sizes
 
-/-- The live records encode these inputs in order, each of the right size. -/
-structure Live (k : Kind) (store : U256 → U256) (waiting : List (Address × ByteArray)) : Prop where
-  /-- The records run from the head up to the tail, including duplicates. -/
-  records : queuedRecords k.contract.record store = waiting.map (Function.uncurry k.encode)
-  /-- Every input has the size the contract accepts. -/
-  sizes : ∀ c ∈ waiting, c.2.size = k.contract.inputSize
-
 /-- The records the block leaves are the inputs past the cap, in order. -/
 private theorem Run.live_drop {waiting : List (Address × ByteArray)} {data : ByteArray}
     (run : Run k initial [.endBlock] [data] final) (live : Live k initial waiting) :
@@ -563,5 +556,75 @@ theorem getExecutionRequests_of_applyBodyRun
   rw [rows]
   exact getExecutionRequests_rows (logsRead depositData parsed) withdrawalsRead consolidationsRead
     depositsRead exitsRead
+
+/-- Direct builder transactions determine the rows, decoded requests and remaining queues. -/
+theorem getExecutionRequests_of_directSubmissions
+    -- The ordinary body runs at Glamsterdam.
+    {config : ChainConfig} {env : Execution.Evm.BlockEnvironment .glamsterdam}
+    {block : Block .glamsterdam Execution.Transactions.Transaction}
+    {start : Execution.State.BlockState}
+    (run : ApplyBodyRun config env block start {})
+    -- Start before transactions with the deployed queues and both lists of waiting inputs.
+    {waiting : Kind → List (Address × ByteArray)}
+    (initial : ReadyQueues run.started.blockState waiting)
+    -- Each transaction submits a deposit or exit directly within the input and gas bounds.
+    (inputs : DirectInputs run.started.blockState block.transactions) :
+    -- The signed transactions give the accepted inputs and the queue storage after withdrawals.
+    ∃ added : Kind → List (Address × ByteArray),
+      (∀ k : Kind, k.submissions (k.contract.store run.started.blockState) block.transactions =
+        .ok { store := k.contract.store run.withdrawn.blockState, added := added k }) ∧
+      -- Each queue contains its old inputs followed by the new ones.
+      let pending := fun k => waiting k ++ added k
+      (∀ k : Kind, Live k (k.contract.store run.withdrawn.blockState) (pending k)) ∧
+      -- The rows are the four queues' nonempty rows, with no validator deposit row.
+      run.requests =
+        requestList .withdrawal (WITHDRAWAL_REQUEST.payload run.withdrawn.blockState) ++
+        requestList .consolidation (CONSOLIDATION_REQUEST.payload run.withdrawn.blockState) ++
+        Kind.deposit.row (pending .deposit) ++ Kind.exit.row (pending .exit) ∧
+      -- The decoder recovers all four lists and no validator deposits.
+      ∃ withdrawals consolidations builderDeposits builderExits,
+        -- The withdrawal row decodes to its contract's requests.
+        SszType.deserialize _ (WITHDRAWAL_REQUEST.payload run.withdrawn.blockState) =
+          .ok withdrawals ∧
+        -- So does the consolidation row.
+        SszType.deserialize _ (CONSOLIDATION_REQUEST.payload run.withdrawn.blockState) =
+          .ok consolidations ∧
+        -- The same lists occur in the decoded block.
+        getExecutionRequests run.requests = .ok {
+          ExecutionRequests.empty .mainnet .glamsterdam with
+            withdrawals, consolidations
+            builderDeposits := fun _ => builderDeposits
+            builderExits := fun _ => builderExits } ∧
+        -- The oldest deposits give the typed requests, including duplicates.
+        List.Forall₂ IsDeposit
+          ((pending .deposit).take BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK)
+          builderDeposits.data.toList ∧
+        -- Each exit records the original sender and key.
+        List.Forall₂ IsExit
+          ((pending .exit).take BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK)
+          builderExits.data.toList ∧
+        -- Both queues retain exactly the inputs beyond their caps.
+        ∀ k : Kind, Live k (k.contract.store run.result.body.blockState)
+          ((pending k).drop k.contract.maxPerBlock) := by
+  obtain ⟨added, computed, queues, empty⟩ := run.builderSubmissions initial inputs
+  refine ⟨added, computed, queues.live, ?_, ?_⟩
+  · obtain ⟨data, parsed, rows, _⟩ := run.builderQueues queues.withdrawal queues.consolidation
+      (queues.ready .deposit) (queues.ready .exit) queues.slots
+    have none := Except.ok.inj (parsed.symm.trans empty)
+    rw [none, show requestList .deposit .empty = [] from rfl, List.nil_append] at rows
+    rw [rows, ← (queues.live .deposit).row, ← (queues.live .exit).row]
+    rfl
+  · have read : ∀ data, depositRequests config.depositContractAddress run.txs.logs = .ok data →
+        SszType.deserialize _ data = .ok (ExecutionRequests.empty .mainnet .glamsterdam).deposits :=
+      by
+        intro data parsed
+        rw [Except.ok.inj (parsed.symm.trans empty)]
+        exact deserialize_forkList_empty
+    obtain ⟨w, c, ds, es, wr, cr, decoded, deposits, exits, retainedD, retainedE⟩ :=
+      getExecutionRequests_of_applyBodyRun run queues.withdrawal queues.consolidation
+        (queues.ready .deposit) (queues.ready .exit) queues.slots (queues.live .deposit)
+        (queues.live .exit) read
+    refine ⟨w, c, ds, es, wr, cr, decoded, deposits, exits, ?_⟩
+    exact fun | .deposit => retainedD | .exit => retainedE
 
 end EthLib.Engine

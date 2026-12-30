@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can derive the builder rows of a Glamsterdam block whose transactions all submit builder requests directly ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
+  `ApplyBodyRun.builderSubmissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) takes, before the transactions, the four deployed queues, their bounds and both live builder lists (`BuilderQueue.ReadyQueues`, new, same file).
+  Every transaction must call a builder contract directly under the ordinary rules and meet the bounds of `BuilderQueue.DirectInputs` (new, same file).
+  For such transactions, `BuilderQueue.Kind.submissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) computes the accepted inputs in order, including duplicates.
+  `getExecutionRequests_of_directSubmissions` (new, `Engine/Proofs/BuilderRequests.lean`) gives the rows, their decoded requests under the mainnet limits and both remaining queues.
+  Each exit names its sender, and an empty list gives no row.
+  For one direct submission, `BuilderQueue.Direct.keeps` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) keeps all deployed code and the storage of every other contract.
+  `BuilderQueue.Direct.logs` (new, same file) allows only logs without topics or with one word of data, and `BuilderQueue.Direct.live` (new, same file) appends the input to the live queue.
+  `BuilderQueue.DirectInput` (new, same file) states the conditions of one submission, and `BuilderQueue.Kind.submit` and `BuilderQueue.Submissions` (new, same file) are the step and state of that fold.
+  `BuilderQueue.Kind.row` and `BuilderQueue.Live.row` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) give the row of a queue from its live inputs.
+  `RequestQueue.firstSlot_afterAdd_le` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`) bounds the first free slot after an insertion that has room.
+  `contract_createEther` (new, `Execution/Proofs/Transactions/DirectCall.lean`) shows that a balance credit keeps the code and storage of a contract.
+
 - In Lean, bound the helper count of a uniform-depth SSZ multiproof from below by the binary digit sum ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   For `k` distinct claims below the root at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct nodes on their paths below the root.
   Those nodes include the claims, and `s` is the binary digit sum.
@@ -469,7 +482,7 @@ Not yet released.
   `ApplyBodyRun.builderQueues` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) links both calls to the same state after withdrawals.
   It takes the four contracts' code and counter bounds (`RequestQueue.QueueContract.Ready`, new, same file) and room in storage for the live builder records.
   `QueueContract.store` and `QueueContract.payload` (new, same file) name the storage of a queue and the bytes its call returns.
-  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs (`BuilderQueue.Live`, new, same file) and the decoding of the validator deposits.
+  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs (`BuilderQueue.Live`, new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) and the decoding of the validator deposits.
   It gives the typed lists in order under the mainnet limits and both remaining queues in the output state.
   `deserialize_withdrawalPayload` and `deserialize_consolidationPayload` (new, `Engine/Proofs/BuilderRequests.lean`) prove that the bytes of the withdrawal and consolidation calls always decode under the mainnet limits.
   `WithdrawalRequests.size_record` and `ConsolidationRequests.size_record` are now public.
@@ -9419,6 +9432,12 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `exists_runFrame_of_processTransaction` (`Execution/Proofs/Transactions/DirectCall.lean`) covers every contract present at the start of a direct transaction ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
+  Its conjuncts on the recipient's code and storage at entry and on its settled storage move into `ContractStates` (new, same file).
+  It gives them for every address with code before the transaction, and the settled code after a failed frame or one that keeps it.
+  It also gives the logs at entry, each with one word of data, and the output logs, empty for a failed frame.
+  Migration: apply the last conjunct to the recipient's code: `contracts size installed` gives the entry code, the entry storage and the settled storage.
 
 - In Lean, the helper-count bounds of uniform-depth SSZ multiproofs take stronger forms ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   `Ssz.getHelperIndices_length_le_shared` proves `helpers.length + 2 * k <= k * (d - c) + 2^(c + 1)`, where `c = floor(log2 k)`, instead of `helpers.length <= k * (d - c)`.

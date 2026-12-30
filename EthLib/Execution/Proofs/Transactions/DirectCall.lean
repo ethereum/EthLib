@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.Fresh
 public import EthLib.Execution.Proofs.Transactions.StorageAt
+import EthLib.Execution.Proofs.Transactions.StorageInvariant
 
 /-!
 # Proofs: the first frame and settled storage of a direct transaction
@@ -10,8 +11,11 @@ A direct call to nonempty code pays no [new account charge][setup].
 
 A [revert or an exceptional halt][gas] restores storage before gas settlement.
 
+Before its code runs, a direct call can emit only a [transfer log][transfer].
+
 [Deletion][deletion] cannot clear a contract that already held code.
 
+[transfer]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs
 [deletion]: https://eips.ethereum.org/EIPS/eip-6780#specification
 [setup]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
 [gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
@@ -66,6 +70,13 @@ private theorem contract_modifyState
   rw [← hash]
   simp [getAccount, absent, State.EMPTY_ACCOUNT]
 
+/-- A balance credit preserves the code and storage of every contract, even the recipient. -/
+theorem contract_createEther {next : TransactionState} {recipient : Address} {amount : U256}
+    (size : code.size ≠ 0) (installed : state.getAccountCode target = .ok code)
+    (credit : state.createEther fork recipient amount = .ok next) :
+    next.getAccountCode target = .ok code ∧ next.getStorage target = state.getStorage target :=
+  contract_modifyState size installed (fun _ _ h => by rw [Account.credit_frame h]) credit
+
 /-- A call that selects bytecode reaches its frame after the optional transfer of value. -/
 private theorem frame_of_message
     -- Take a message, a substate and a state gas meter.
@@ -115,8 +126,8 @@ private theorem prepare_direct_call
     ∃ read, prepareFirstFrame (Meter := StateGasMeter) chainId msg state ss [] paid =
         .ok (.ofMeter { msg with code } read ss 0 (StateGasMeter.start msg.gas msg.reservoir)) ∧
       -- Recording reads preserves the code, storage and set of created accounts.
-      read.getAccountCode target = .ok code ∧
-      read.getStorage target = state.getStorage target ∧
+      (∀ a, read.getAccountCode a = state.getAccountCode a) ∧
+      read.getStorage = state.getStorage ∧
       read.createdAccounts = state.createdAccounts := by
   let meter := StateGasMeter.start msg.gas msg.reservoir
   let read := if msg.value ≠ 0 then state.recordAccountRead target else state
@@ -128,7 +139,7 @@ private theorem prepare_direct_call
   have codeOk : read.getAccountCode target = .ok code := by
     unfold read
     split <;> exact installed
-  refine ⟨read.recordAccountRead target, ?_, codeOk, ?_⟩
+  refine ⟨read.recordAccountRead target, ?_, ?_⟩
   · exact prepareFirstFrame_call_eq_result (target := target)
       { targetOk := to
         done := { state, accessed := ss.accessedAddresses, refund := 0, meter,
@@ -144,7 +155,7 @@ private theorem prepare_direct_call
         delegateCode := code
         delegateCodeOk := nofun }
   · unfold read
-    split <;> exact ⟨rfl, rfl⟩
+    split <;> exact ⟨fun _ => rfl, rfl, rfl⟩
 
 /-- A transfer changes neither the installed code nor its storage, even for a self-transfer. -/
 private theorem contract_entered
@@ -170,8 +181,7 @@ private theorem contract_entered
   obtain ⟨mid, debit, credit⟩ := bind_ok_iff.mp move
   obtain ⟨code1, storage1⟩ := contract_modifyState size installed
     (fun _ _ h => by rw [Account.debit_frame h]) debit
-  obtain ⟨code2, storage2⟩ := contract_modifyState size code1
-    (fun _ _ h => by rw [Account.credit_frame h]) credit
+  obtain ⟨code2, storage2⟩ := contract_createEther size code1 credit
   exact ⟨code2, storage2.trans storage1⟩
 
 variable {env : BlockEnvironment fork} {block : BlockState} {included : Included}
@@ -200,7 +210,23 @@ def DirectEntry (env : BlockEnvironment fork) (block : BlockState) (included : I
     first.message = msg ∧ first.meter = StateGasMeter.start msg.gas msg.reservoir ∧
     Entered fork msg first.state first.substate entry sub
 
-/-- A direct transaction runs the recipient's code and settles from its result. -/
+/-- The code and storage, at entry and after settlement, of each account with code at the start. -/
+def ContractStates (block : BlockState) (entry : TransactionState)
+    (stopped : Evm fork StateGasMeter) (out : TransactionOutput) : Prop :=
+  ∀ {a : Address} {bytes : ByteArray}, bytes.size ≠ 0 →
+    (TransactionState.ofBlock block).getAccountCode a = .ok bytes →
+    -- Gas purchase and value transfer affect neither code nor storage.
+    entry.getAccountCode a = .ok bytes ∧
+    entry.getStorage a = (TransactionState.ofBlock block).getStorage a ∧
+    -- A failed frame loses its writes before settlement.
+    out.state.getStorage a =
+      (if stopped.error.isSome then (TransactionState.ofBlock block).getStorage a
+       else stopped.state.getStorage a) ∧
+    -- Code survives settlement and deletion after a failed frame or one that kept it.
+    (stopped.error.isSome ∨ stopped.state.getAccountCode a = .ok bytes →
+      out.state.getAccountCode a = .ok bytes)
+
+/-- A direct transaction links its first frame to every contract present at the start. -/
 theorem exists_runFrame_of_processTransaction
     -- The transaction uses the state gas meter.
     (active : .glamsterdam ≤ fork)
@@ -235,19 +261,18 @@ theorem exists_runFrame_of_processTransaction
       -- The allocation supplies both gas pools.
       msg.gas = (allocateGas fork tx included.intrinsicGas).execution ∧
       msg.reservoir = (allocateGas fork tx included.intrinsicGas).reservoir ∧
-      -- The code and storage survive the gas purchase and transfer.
-      entry.getAccountCode target = .ok code ∧
-      entry.getStorage target = (TransactionState.ofBlock block).getStorage target ∧
       -- Execution starts at that entry and ends at the frame before rollback.
       runFrame (step fork) (step_decreases fork) msg.gas (processRunner fork msg.gas)
         (startFrame msg entry sub (StateGasMeter.start msg.gas msg.reservoir))
         (Nat.le_refl _) = .ok stopped ∧
       -- Settlement reports the frame's error.
       out.error = stopped.error ∧
-      -- It keeps the writes on success and restores the original storage on failure.
-      out.state.getStorage target =
-        if stopped.error.isSome then (TransactionState.ofBlock block).getStorage target
-        else stopped.state.getStorage target := by
+      -- Each entry log has one word of data, a transfer amount.
+      (∀ log ∈ sub.logs.toList, log.data.size = 32) ∧
+      -- A failed frame loses its logs.
+      out.logs = (if stopped.error.isSome then #[] else stopped.substate.logs) ∧
+      -- Each account with code keeps it at entry, and its settled storage follows the frame.
+      ContractStates block entry stopped out := by
   rw [processTransaction_of_glamsterdam active] at run
   obtain ⟨recipient, bought, msg, output, settled, used, final, dest, buy, message, call,
     settle, delete, rfl⟩ := runTransaction_eq_ok_iff.mp run
@@ -262,17 +287,20 @@ theorem exists_runFrame_of_processTransaction
   rw [auths] at call
   -- Buying gas changes the sender's nonce and balance.
   obtain ⟨mid, nonce, fee⟩ := bind_ok_iff.mp buy
-  obtain ⟨code1, slots1⟩ := contract_modifyState size installed
-    (fun _ _ h => by cases h; rfl) nonce
-  obtain ⟨code2, slots2⟩ := contract_modifyState size code1
-    (fun _ _ h => by split at h <;> cases h; rfl) fee
-  have fresh : target ∉ bought.createdAccounts := by
+  have boughtAt {a : Address} {bytes : ByteArray} (nonempty : bytes.size ≠ 0)
+      (codeAt : (ofBlock block).getAccountCode a = .ok bytes) :
+      bought.getAccountCode a = .ok bytes ∧ bought.getStorage a = (ofBlock block).getStorage a := by
+    obtain ⟨midCode, slots⟩ := contract_modifyState nonempty codeAt
+      (fun _ _ h => by cases h; rfl) nonce
+    obtain ⟨loaded, same⟩ := contract_modifyState nonempty midCode
+      (fun _ _ h => by split at h <;> cases h; rfl) fee
+    exact ⟨loaded, same.trans slots⟩
+  have fresh (a : Address) : a ∉ bought.createdAccounts := by
     rw [createdAccounts_modifyState fee, createdAccounts_modifyState nonce]
     simp [ofBlock]
   -- Under EIP-6780, deletion can clear only accounts created by this transaction.
   have outside := sameOutside_deleteAccounts_of_dencun (Nat.le_trans (by decide) active)
     call settle delete
-  have keeps := keptOrWipedEmpty_settleGas (address := target) settle
   have created := createdAccounts_settleGas settle
   -- The transaction calls its recipient with the ordinary precompile addresses.
   have to' : sent.target = some target := by subst sent; rfl
@@ -280,48 +308,85 @@ theorem exists_runFrame_of_processTransaction
     subst sent
     simp [precompileAddress, Precompiles.isPrecompile, plain]
   rw [processMessageCall_unfold] at call
-  obtain ⟨read, prepared, loaded, slots3, same⟩ := prepare_direct_call
+  obtain ⟨read, prepared, codes, slots, same⟩ := prepare_direct_call
     (chainId := env.chainId.toNat)
     (ss := startSubstate fork env.coinbase included.sender target tx)
-    (paid := paidWrites included.sender target tx) to' size code2 direct
+    (paid := paidWrites included.sender target tx) to' size (boughtAt size installed).1 direct
   rw [to', prepared] at call
   obtain ⟨ended, executed, result⟩ := bind_ok_iff.mp call
   cases result
   have fr := createsFresh_processMessage executed
-  have hash := hash_ne_empty size loaded
-  -- A contract with code at entry cannot be newly created or become empty.
-  rw [state_ofFrame] at keeps created
-  have survives : target ∉ settled.createdAccounts.toList := by
-    rw [Std.ExtTreeSet.mem_toList, created]
-    intro mem
-    exact hash ((fr.fresh target mem (same ▸ fresh)).resolve_right id).2
-  -- Settlement can wipe only empty accounts, even if the contract receives the priority fee.
-  have storage := keeps.1.resolve_right (fun h => hash (fr.kept target id h.2.2.1))
+  rw [state_ofFrame] at created settle
   obtain ⟨entry, sub, stopped, enter, ran, rolled⟩ :=
     frame_of_message (msg := { sent with code }) pre executed
-  obtain ⟨atEntry, slots4⟩ := contract_entered (Nat.le_trans (by decide) active)
-    size loaded enter
   have entryOk : DirectEntry env block included tx { sent with code } entry sub := by
     subst sent
     rw [← auths] at prepared
     exact ⟨to, auths, bought, _, _, buy, initial, prepared, rfl, rfl, enter⟩
   refine ⟨{ sent with code }, entry, sub, stopped, entryOk, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_,
-    atEntry, slots4.trans (slots3.trans (slots2.trans slots1)), ran, ?_, ?_⟩
+    ran, ?_, ?_, ?_, ?_⟩
   all_goals try subst sent; rfl
   · dsimp only
     rw [error_ofFrame, rolled]
     unfold rollbackOnError
     split <;> rfl
-  · change final.getStorage target = _
-    rw [funext (outside target survives).2.1, storage]
-    split
-    · rename_i failed
-      have err : ended.val.error.isSome = true := by
-        rw [rolled, rollbackOnError, ite_eq_left failed]
-        exact failed
-      exact (funext (getStorage_processMessage_of_error executed err target)).trans
-        (slots3.trans (slots2.trans slots1))
-    · rename_i ok
-      rw [rolled, rollbackOnError, ite_eq_right ok]
+  · change Entered fork { sent with code } read
+      (startSubstate fork env.coinbase included.sender target tx) entry sub at enter
+    rcases enter with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+    · simp [startSubstate, Substate.empty]
+    · simp only [startSubstate, Substate.empty, pushTransferLog]
+      split
+      · simp only [Array.toList_push, List.nil_append, List.mem_singleton]
+        rintro log rfl
+        rfl
+      · simp
+  · dsimp only
+    rw [rolled]
+    unfold rollbackOnError
+    split <;> simp [CallOutput.ofFrame, *]
+  · intro a bytes nonempty codeAt
+    obtain ⟨boughtCode, boughtSlots⟩ := boughtAt nonempty codeAt
+    have loaded := (codes a).trans boughtCode
+    have original := (congrFun slots a).trans boughtSlots
+    obtain ⟨atEntry, entrySlots⟩ := contract_entered (Nat.le_trans (by decide) active)
+      nonempty loaded enter
+    -- The contract already had code, so deletion cannot reach it.
+    have hash := hash_ne_empty nonempty loaded
+    have survives : a ∉ settled.createdAccounts.toList := by
+      rw [Std.ExtTreeSet.mem_toList, created]
+      intro mem
+      exact hash ((fr.fresh a mem (same ▸ fresh a)).resolve_right id).2
+    have keeps := keptOrWipedEmpty_settleGas (address := a) settle
+    have storage := keeps.1.resolve_right (fun h => hash (fr.kept a id h.2.2.1))
+    refine ⟨atEntry, entrySlots.trans original, ?_, ?_⟩
+    · change final.getStorage a = _
+      rw [funext (outside a survives).2.1, storage]
+      split
+      · rename_i failed
+        have err : ended.val.error.isSome = true := by
+          rw [rolled, rollbackOnError, ite_eq_left failed]
+          exact failed
+        exact (funext (getStorage_processMessage_of_error executed err a)).trans original
+      · rename_i ok
+        rw [rolled, rollbackOnError, ite_eq_right ok]
+    · intro kept
+      -- Rollback restores the code even if the frame changed it.
+      have endedCode : ended.val.state.getAccountCode a = .ok bytes := by
+        by_cases failed : stopped.error.isSome
+        · have err : ended.val.error.isSome = true := by
+            rw [rolled, rollbackOnError, ite_eq_left failed]
+            exact failed
+          have reads := processMessage_reads_of_error executed err
+          rw [getAccountCode, reads.1.getAccount_eq List.not_mem_nil, reads.2]
+          exact loaded
+        rw [rolled, rollbackOnError, ite_eq_right failed]
+        exact kept.resolve_left failed
+      -- Both payments credit balances, even when the beneficiary is this contract.
+      obtain ⟨refunded, refund, tip, _⟩ := settleGas_eq_ok_iff.mp settle
+      rw [payBeneficiary_of_paris (Nat.le_trans (by decide) active)] at tip
+      have paid := (contract_createEther nonempty endedCode (creditEther_eq_ok refund).2).1
+      change final.getAccountCode a = _
+      rw [getAccountCode, outside.getAccount_eq survives, getCode_deleteAccounts delete]
+      exact (contract_createEther nonempty paid (creditEther_eq_ok tip).2).1
 
 end EthLib.Execution.Transactions
