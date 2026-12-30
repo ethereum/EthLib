@@ -478,6 +478,57 @@ private theorem owed_block {i : ValidatorIndex}
 
 /-! ## A whole run -/
 
+/-- Each withdrawal that a run charges to a validator goes to the address in its credentials.
+
+Those are the credentials that the validator has at the block that charges it. -/
+theorem Run.chargedWithdrawals_address {x y : ForkedBeaconState preset}
+    -- The run from `x` to `y`.
+    (run : Run config checks x y)
+    -- The index `i` names a validator, not a builder.
+    {i : ValidatorIndex} (notBuilder : isBuilderIndex i = false) :
+    -- Each withdrawal that the run charges to the index is charged by a block of the run.
+    ∀ withdrawal ∈ run.stepList Step.chargedWithdrawals, withdrawal.validatorIndex = i →
+      ∃ (fork : Base.Fork) (before after : BeaconState preset fork)
+        (engine : ExecutionEngine preset fork) (block : SignedBeaconBlock preset fork)
+        (due : upgradeDue config ⟨fork, before⟩ = false)
+        (ok : applySignedBlock config checks engine before block true = .ok after)
+        (input : StateBeforeOperationsRun config checks engine before block.message)
+        (u : Validator),
+        run.Contains (.block engine block due ok) ∧
+        withdrawal ∈ (Step.block engine block due ok).chargedWithdrawals ∧
+        -- It goes to the address in the credentials that the validator has at that block.
+        input.headed.validators.data[i.toNat]? = some u ∧
+        withdrawal.address = credentialAddress u.withdrawalCredentials := by
+  induction run with
+  | nil => exact fun _ member => by cases member
+  | @snoc m z pre step ih =>
+    intro withdrawal member named
+    simp only [Run.stepList, List.mem_append] at member
+    rcases member with member | member
+    · obtain ⟨fork, before, after, engine, block, due, ok, input, u, inRun, rest⟩ :=
+        ih withdrawal member named
+      exact ⟨fork, before, after, engine, block, due, ok, input, u, .earlier inRun _, rest⟩
+    cases step with
+    | slot ok => simp [Step.chargedWithdrawals] at member
+    | @block f a b engine block due ok =>
+      by_cases capella : .shapella ≤ f
+      · obtain ⟨blockRun, -⟩ := applySignedBlock_steps ok
+        obtain ⟨processRun, -⟩ := processBlock_ok blockRun.processedOk
+        rcases Step.chargedWithdrawals_block (due := due) (ok := ok) capella processRun.input with
+          ⟨-, empty⟩ | ⟨expected, found, listed⟩
+        · rw [empty] at member
+          cases member
+        have charged := member
+        rw [listed] at member
+        rcases getExpectedWithdrawals_address found withdrawal (Array.mem_toList_iff.mp member)
+          with ⟨-, builder⟩ | ⟨u, located, address, -⟩
+        · rw [named, notBuilder] at builder
+          cases builder
+        rw [named] at located
+        exact ⟨f, a, b, engine, block, due, ok, processRun.input, u, .last pre _, charged,
+          getValidator_eq_ok_iff.mp located, address⟩
+      · simp [Step.chargedWithdrawals, capella] at member
+
 /-- From Electra to Heze, a validator doing its duty loses balance only to its own withdrawals.
 
 Those are the withdrawals that the run charges to it. -/
@@ -526,87 +577,38 @@ theorem Run.actualBalanceAt_le_add_withdrawals_of_duty {x y : ForkedBeaconState 
           member.1 = v.pubkey → member.2 = true) :
     -- The balance falls by no more than the withdrawals that the run charges to the validator.
     actualBalanceAt x i.toNat ≤ actualBalanceAt y i.toNat +
-        (((run.stepList Step.chargedWithdrawals).filter (·.validatorIndex = i)).map
-          (·.amount.toNat)).sum ∧
-      -- Each of them is charged by a block of the run.
-      ∀ withdrawal ∈ run.stepList Step.chargedWithdrawals, withdrawal.validatorIndex = i →
-        ∃ (fork : Base.Fork) (before after : BeaconState preset fork)
-          (engine : ExecutionEngine preset fork) (block : SignedBeaconBlock preset fork)
-          (due : upgradeDue config ⟨fork, before⟩ = false)
-          (ok : applySignedBlock config checks engine before block true = .ok after)
-          (input : StateBeforeOperationsRun config checks engine before block.message)
-          (u : Validator),
-          run.Contains (.block engine block due ok) ∧
-          withdrawal ∈ (Step.block engine block due ok).chargedWithdrawals ∧
-          -- It pays the address in the credentials that the validator has at that block.
-          input.headed.validators.data[i.toNat]? = some u ∧
-          withdrawal.address = credentialAddress u.withdrawalCredentials := by
-  suffices whole : BalanceOwed i x y (run.stepList Step.chargedWithdrawals) ∧
-      ∀ withdrawal ∈ run.stepList Step.chargedWithdrawals, withdrawal.validatorIndex = i →
-        ∃ (fork : Base.Fork) (before after : BeaconState preset fork)
-          (engine : ExecutionEngine preset fork) (block : SignedBeaconBlock preset fork)
-          (due : upgradeDue config ⟨fork, before⟩ = false)
-          (ok : applySignedBlock config checks engine before block true = .ok after)
-          (input : StateBeforeOperationsRun config checks engine before block.message)
-          (u : Validator),
-          run.Contains (.block engine block due ok) ∧
-          withdrawal ∈ (Step.block engine block due ok).chargedWithdrawals ∧
-          input.headed.validators.data[i.toNat]? = some u ∧
-          withdrawal.address = credentialAddress u.withdrawalCredentials by
-    obtain ⟨owed, paid⟩ := whole
-    obtain ⟨-, held⟩ := owed matched
+      (((run.stepList Step.chargedWithdrawals).filter (·.validatorIndex = i)).map
+        (·.amount.toNat)).sum := by
+  suffices whole : BalanceOwed i x y (run.stepList Step.chargedWithdrawals) by
+    obtain ⟨-, held⟩ := whole matched
     obtain ⟨w', atW, -, -, -, balance⟩ := held v atStart
     cases Option.some.inj (atEnd.symm.trans atW)
-    exact ⟨balance unslashed unswitched, paid⟩
+    exact balance unslashed unswitched
   clear unswitched unslashed atEnd
   induction run with
-  | nil => exact ⟨.refl _ _, fun _ member => by cases member⟩
+  | nil => exact .refl _ _
   | @snoc m z pre step ih =>
     have forks : m.fork ≤ z.fork := step.chainStep.fork_le
     have size := (Run.snoc .nil step).validators_size_le
     have withinM : m.state.RegistryWithinLimit := Nat.le_trans size within
-    obtain ⟨owed, paid⟩ := ih (Nat.lt_of_le_of_lt forks early) withinM
+    have owed := ih (Nat.lt_of_le_of_lt forks early) withinM
       (fun ok member => duty ok (.earlier member step))
       (fun engine block due ok member => signed engine block due ok (.earlier member step))
     have electraM : .pectra ≤ m.fork :=
       Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
-    simp only [Run.stepList, List.mem_append]
+    simp only [Run.stepList]
     cases step with
     | slot ok =>
-      have more := owed_slot ok electraM early withinM (duty ok (.last pre _))
-      refine ⟨by simpa [Step.chargedWithdrawals] using owed.trans more,
-        fun withdrawal member named => ?_⟩
-      rcases member with member | member
-      · obtain ⟨fork, before, after, engine, block, due, ok, input, u, inRun, rest⟩ :=
-          paid withdrawal member named
-        exact ⟨fork, before, after, engine, block, due, ok, input, u, .earlier inRun _, rest⟩
-      · simp [Step.chargedWithdrawals] at member
+      simpa [Step.chargedWithdrawals] using
+        owed.trans (owed_slot ok electraM early withinM (duty ok (.last pre _)))
     | @block f a b engine block due ok =>
       obtain ⟨-, held⟩ := owed matched
       obtain ⟨u, atU, key, -⟩ := held v atStart
       have asks := signed engine block due ok (.last pre _)
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       have capella : .shapella ≤ f := Nat.le_trans (by decide) electraM
-      have more := owed_block notBuilder electraM early blockRun.processedOk
+      exact owed.trans (owed_block notBuilder electraM early blockRun.processedOk
         (fun input => Step.chargedWithdrawals_block (due := due) (ok := ok) capella input) atU
-        fun altair member inside same => asks altair member inside (same.trans key)
-      refine ⟨owed.trans more, fun withdrawal member named => ?_⟩
-      rcases member with member | member
-      · obtain ⟨fork, before, after, engine, block, due, ok, input, u, inRun, rest⟩ :=
-          paid withdrawal member named
-        exact ⟨fork, before, after, engine, block, due, ok, input, u, .earlier inRun _, rest⟩
-      · obtain ⟨processRun, -⟩ := processBlock_ok blockRun.processedOk
-        rcases Step.chargedWithdrawals_block (due := due) (ok := ok) capella processRun.input with
-          ⟨-, empty⟩ | ⟨expected, found, listed⟩
-        · rw [empty] at member
-          cases member
-        rw [listed] at member
-        rcases getExpectedWithdrawals_address found withdrawal (Array.mem_toList_iff.mp member)
-          with ⟨-, builder⟩ | ⟨z, located, address, -⟩
-        · rw [named, notBuilder] at builder
-          cases builder
-        rw [named] at located
-        exact ⟨f, a, _, engine, block, due, ok, processRun.input, z, .last pre _,
-          by rw [listed]; exact member, getValidator_eq_ok_iff.mp located, address⟩
+        fun altair member inside same => asks altair member inside (same.trans key))
 
 end EthLib.Consensus
