@@ -339,68 +339,22 @@ theorem validatePayloadAttestationMessage_after_run
     exact validatePayloadAttestationMessage_congr_seen
       (by simp [prependPayloadVoteKeys, List.mem_eraseDups, fresh])
 
-/-! ## Payload votes at one receiver -/
-
-/-- The fixed inputs to BLS gossip dispatch during delivery of a list of payload votes. -/
-structure PayloadVoteReceiver (preset : Preset) {fork : Fork} (gloas : .glamsterdam ≤ fork) where
-  config : Config
-  store : Store preset fork
-  time : UInt64
-  setup : TrustedSetup
-  blockHashOf : BlockHashOf preset fork
-  statuses : PayloadStatuses
-
-namespace PayloadVoteReceiver
-
-variable {gloas : .glamsterdam ≤ fork} (r : PayloadVoteReceiver preset gloas)
-
-/-- A candidate passes the topic checks on the given record of seen keys. -/
-def passes (seen : Seen) (m : PayloadAttestationMessage) : Bool :=
-  decide ((validatePayloadAttestationMessage r.config .bls seen r.store gloas m
-    r.time).toOption = some .accept)
-
-/-- Recording one vote removes exactly its key from the candidates. -/
-theorem passes_record (seen : Seen) (m other : PayloadAttestationMessage) :
-    r.passes (seen.recordPayloadAttestationMessage m) other =
+/-- Recording a vote turns away the votes with its key and leaves the other votes as they were. -/
+theorem validatePayloadAttestationMessage_accept_after_record
+    -- The fork is at least Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    -- Let `m` be the recorded vote, and `other` a vote checked on `store` at `time` in ms.
+    (seen : Seen) (m other : PayloadAttestationMessage) (store : Store preset fork)
+    (time : UInt64) :
+    -- After the record, `other` passes exactly when its key differs and it passed before.
+    decide ((validatePayloadAttestationMessage config checks
+        (seen.recordPayloadAttestationMessage m) store gloas other time).toOption = some .accept) =
       (decide ((other.data.slot, other.validatorIndex) ≠ (m.data.slot, m.validatorIndex)) &&
-        r.passes seen other) := by
-  apply Bool.eq_iff_iff.mpr
-  simpa only [Bool.and_eq_true, decide_eq_true_eq, List.mem_singleton] using!
-    Bool.eq_iff_iff.mp <|
-      payloadVotePasses_prepend (config := r.config) (checks := .bls) (gloas := gloas)
-        (seen := seen) [(m.data.slot, m.validatorIndex)] (r.store, r.time, other)
-
-/-- Dispatch every arrival and return the accepted subsequence and final record of seen keys.
-
-On a store error the record stays unchanged. -/
-def dispatch (seen : Seen) : List PayloadAttestationMessage → List PayloadAttestationMessage × Seen
-  | [] => ([], seen)
-  | m :: rest =>
-    match validateGossipMessage r.config .bls r.setup r.blockHashOf seen r.store r.statuses
-        r.time (.payloadAttestationMessage gloas m) with
-    | .error _ => dispatch seen rest
-    | .ok (outcome, next) =>
-      let tail := dispatch next rest
-      if outcome.isAccept then (m :: tail.1, tail.2) else tail
-
-/-- A passing message enters the list and records its key before the next dispatch. -/
-theorem dispatch_cons (seen : Seen) (m : PayloadAttestationMessage)
-    (rest : List PayloadAttestationMessage) :
-    r.dispatch seen (m :: rest) =
-      if r.passes seen m then
-        let tail := r.dispatch (seen.recordPayloadAttestationMessage m) rest
-        (m :: tail.1, tail.2)
-      else r.dispatch seen rest := by
-  rw [dispatch]
-  cases checked : validatePayloadAttestationMessage r.config .bls seen r.store gloas m r.time with
-  | error e =>
-    simp [passes, validateGossipMessage, GossipMessage.validate, checked, bind, Except.bind,
-      Except.toOption]
-  | ok outcome =>
-    cases outcome <;>
-      simp [passes, validateGossipMessage, GossipMessage.validate, GossipMessage.recordSeen,
-        checked, ValidationResult.isAccept, bind, Except.bind, pure, Except.pure, Except.toOption]
-
-end PayloadVoteReceiver
+        decide ((validatePayloadAttestationMessage config checks seen store gloas other
+          time).toOption = some .accept)) := by
+  have prepended := payloadVotePasses_prepend (config := config) (checks := checks)
+    (gloas := gloas) (seen := seen) [(m.data.slot, m.validatorIndex)] (store, time, other)
+  simp only [List.mem_singleton] at prepended
+  exact prepended
 
 end EthLib.Consensus

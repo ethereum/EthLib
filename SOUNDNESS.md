@@ -9297,21 +9297,25 @@ For a verified payload with both vote vectors initially empty, `AcceptedPayloadV
 A count equal to half the committee, rounded down, does not suffice, and one more does.
 A validator in two positions contributes twice to each count of the value it votes.
 
-`PayloadVoteReceiver.dispatch_accepted` starts from the raw arrivals at one receiver with a fixed validation time and an initial record of seen keys.
-An error, rejection or ignore leaves the record unchanged.
-A candidate is a message that passes BLS gossip on the initial record.
-All candidates must be for the store's current slot in the results below.
-For each member the first candidate wins, even when it names another block (`PayloadVoteReceiver.voteFor_dispatch`).
+`PayloadVoteReceiver.acceptedArrivals` keeps the raw arrivals at one receiver that pass BLS gossip, each on the record of seen keys left by the arrivals kept before it.
+The store, the validation time and the initial record are fixed.
+A rejected or ignored arrival, or one whose checks fail, leaves the record unchanged.
+A candidate is an arrival that passes on the initial record.
+When all candidates are for the store's current slot, the first candidate of each member wins, even when it names another block (`PayloadVoteReceiver.voteFor_acceptedArrivals`).
+Gossip accepts a vote up to the clock disparity away from that slot, so this condition can fail near a slot boundary.
 
 For a given block, bit and value, the minimum counts positions whose member has at least one candidate and whose candidates all support that value at that block.
 The maximum counts positions whose member has any such candidate.
-`PayloadVoteReceiver.support_bounds` covers every order of the raw arrivals.
-`PayloadVoteReceiver.support_attained` gives orders that attain each bound separately.
-The same order need not maximize both counts.
+`PayloadVoteReceiver.support_bounds` places the positions won in every order of the raw arrivals between the two, with no condition on slots.
+Under the current slot condition, `PayloadVoteReceiver.support_attained` gives orders that attain each bound separately.
+One order need not attain a bound for both bits at once.
 
-Under the reachability, anchor, verification and empty vote conditions above, `PayloadVoteReceiver.deliver_majorities` gives both decisions after the wire calls.
-The committee comes from the state of the target block.
-For each bit, every order gives a strict majority for a value exactly when its minimum count exceeds half the committee (`PayloadVoteReceiver.majorities_iff`).
+`PayloadVoteReceiver.deliverAccepted_majorities` gives both decisions after the wire calls.
+It needs the current slot condition and the reachability, anchor, verification and empty vote conditions above, with the committee from the state of the target block.
+For each bit, a value wins in every order exactly when its minimum exceeds half the committee size, rounded down (`PayloadVoteReceiver.majority_in_every_order_iff`).
+It wins in some order exactly when its maximum does (`PayloadVoteReceiver.majority_in_some_order_iff`).
+The gossip checks read the store before delivery, while a receiver checks each arrival after the earlier ones are delivered.
+The two agree because the checks read no vote and delivery changes only the votes.
 These results end before any later store change or choice of head.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.

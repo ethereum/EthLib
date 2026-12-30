@@ -16,6 +16,10 @@ A wire message sets both votes at every position of its validator in the named b
 
 The store clock must be at the slot of the message, and the anchor block at the slot of its state.
 
+At one receiver, the support for a value lies between a forced and a possible count.
+
+This holds in every arrival order, and some order attains each count.
+
 [EIP-7732, Fork-Choice changes][epbs] sets both thresholds at half the committee size.
 
 [epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
@@ -393,84 +397,120 @@ end AcceptedPayloadVotes
 
 /-! ## Which vote wins each key -/
 
+/-- One receiver checks every arrival on a fixed store at a fixed time in ms. -/
+structure PayloadVoteReceiver (preset : Preset) {fork : Fork} (gloas : .glamsterdam ≤ fork) where
+  config : Config
+  store : Store preset fork
+  currentTimeMs : UInt64
+
 namespace PayloadVoteReceiver
 
 open AcceptedPayloadVotes
 
 variable (r : PayloadVoteReceiver preset gloas) (initial : Seen)
-  (raw : List PayloadAttestationMessage)
+  (arrivals : List PayloadAttestationMessage)
 
-/-- Dispatch gives a batch for the wire, in order, drawn from the initial candidates. -/
-theorem dispatch_accepted :
-    let result := r.dispatch initial raw
-    AcceptedPayloadVotes r.config r.store gloas initial result.1 result.2 ∧
-      result.1.Sublist (raw.filter (r.passes initial)) := by
-  induction raw generalizing initial with
-  | nil => exact ⟨.nil, .slnil⟩
+/-- A message passes BLS gossip on the given record of seen keys. -/
+def passesGossip (seen : Seen) (m : PayloadAttestationMessage) : Bool :=
+  decide ((validatePayloadAttestationMessage r.config .bls seen r.store gloas m
+    r.currentTimeMs).toOption = some .accept)
+
+/-- Recording one vote removes exactly its key from the messages that pass. -/
+private theorem passesGossip_record (seen : Seen) (m other : PayloadAttestationMessage) :
+    r.passesGossip (seen.recordPayloadAttestationMessage m) other =
+      (decide ((other.data.slot, other.validatorIndex) ≠ (m.data.slot, m.validatorIndex)) &&
+        r.passesGossip seen other) :=
+  validatePayloadAttestationMessage_accept_after_record seen m other r.store r.currentTimeMs
+
+/-- Keep each arrival that passes gossip on the record left by the arrivals kept before it.
+
+Gossip records the key of an accepted vote and leaves the record unchanged otherwise. -/
+def acceptedArrivals (seen : Seen) :
+    List PayloadAttestationMessage → List PayloadAttestationMessage
+  | [] => []
+  | m :: rest =>
+    if r.passesGossip seen m then
+      m :: acceptedArrivals (seen.recordPayloadAttestationMessage m) rest
+    else acceptedArrivals seen rest
+
+/-- The kept arrivals form a batch for the wire, in order, drawn from the initial candidates. -/
+theorem acceptedPayloadVotes_acceptedArrivals :
+    -- The kept arrivals pass BLS gossip in turn.
+    (∃ finalSeen, AcceptedPayloadVotes r.config r.store gloas initial
+      (r.acceptedArrivals initial arrivals) finalSeen) ∧
+      -- Each kept arrival passes on the initial record.
+      (r.acceptedArrivals initial arrivals).Sublist
+        (arrivals.filter (r.passesGossip initial)) := by
+  induction arrivals generalizing initial with
+  | nil => exact ⟨⟨initial, .nil⟩, .slnil⟩
   | cons m rest ih =>
-    simp only [dispatch_cons, List.filter_cons]
+    simp only [acceptedArrivals, List.filter_cons]
     split
     · rename_i passed
       have ok : validatePayloadAttestationMessage r.config .bls initial r.store gloas m
-          r.time = .ok .accept :=
+          r.currentTimeMs = .ok .accept :=
         Base.toOption_eq_some (of_decide_eq_true passed)
-      obtain ⟨batch, sub⟩ := ih (initial.recordPayloadAttestationMessage m)
-      refine ⟨.cons ok batch, .cons_cons _ (sub.trans ?_)⟩
+      obtain ⟨⟨finalSeen, batch⟩, sub⟩ := ih (initial.recordPayloadAttestationMessage m)
+      refine ⟨⟨finalSeen, .cons ok batch⟩, .cons_cons _ (sub.trans ?_)⟩
       -- A new key can only remove candidates.
-      have eq : rest.filter (r.passes (initial.recordPayloadAttestationMessage m)) =
-          (rest.filter (r.passes initial)).filter fun other =>
+      have fewer : rest.filter (r.passesGossip (initial.recordPayloadAttestationMessage m)) =
+          (rest.filter (r.passesGossip initial)).filter fun other =>
             decide ((other.data.slot, other.validatorIndex) ≠ (m.data.slot, m.validatorIndex)) := by
         rw [List.filter_filter]
-        exact List.filter_congr fun other _ => by rw [passes_record, Bool.and_comm]
-      rw [eq]
+        exact List.filter_congr fun other _ => by rw [passesGossip_record, Bool.and_comm]
+      rw [fewer]
       exact List.filter_sublist
     · exact ih initial
 
-/-- Every initial candidate has the exact slot that the wire handler requires. -/
-def Current : Prop :=
-  ∀ m ∈ raw, r.passes initial m → r.store.getCurrentSlot r.config = .ok m.data.slot
+/-- Every arrival that passes on the initial record is for the store's current slot. -/
+def CandidatesAtCurrentSlot : Prop :=
+  ∀ m ∈ arrivals, r.passesGossip initial m → r.store.getCurrentSlot r.config = .ok m.data.slot
 
 /-- Candidates of one member, including those for other blocks. -/
 def candidates (index : ValidatorIndex) : List PayloadAttestationMessage :=
-  raw.filter fun m => r.passes initial m && m.validatorIndex == index
+  arrivals.filter fun m => r.passesGossip initial m && m.validatorIndex == index
 
 /-- The first candidate wins even if it votes for another root. -/
-theorem voteFor_dispatch (current : r.Current initial raw) (root : Root)
+theorem voteFor_acceptedArrivals
+    -- All candidates share the current slot.
+    (current : r.CandidatesAtCurrentSlot initial arrivals) (root : Root)
     (index : ValidatorIndex) :
-    voteFor (r.dispatch initial raw).1 root index =
-      (((r.candidates initial raw index).head?).filter fun m =>
+    -- The member's vote for the root comes from its first candidate, if that names the root.
+    voteFor (r.acceptedArrivals initial arrivals) root index =
+      (((r.candidates initial arrivals index).head?).filter fun m =>
         m.data.beaconBlockRoot == root).map (·.data) := by
-  induction raw generalizing initial with
+  induction arrivals generalizing initial with
   | nil => rfl
   | cons m rest ih =>
-    have later : r.Current initial rest := fun x mem => current x (.tail _ mem)
-    rw [dispatch_cons]
-    by_cases pass : r.passes initial m = true
+    have later : r.CandidatesAtCurrentSlot initial rest := fun x mem => current x (.tail _ mem)
+    rw [acceptedArrivals]
+    by_cases pass : r.passesGossip initial m = true
     · rw [ite_eq_left pass]
-      have tail : r.Current (initial.recordPayloadAttestationMessage m) rest := by
-        intro x mem hx
-        rw [passes_record] at hx
-        exact later x mem (Bool.and_eq_true_iff.mp hx).2
+      have tail : r.CandidatesAtCurrentSlot (initial.recordPayloadAttestationMessage m) rest := by
+        intro x mem passed
+        rw [passesGossip_record] at passed
+        exact later x mem (Bool.and_eq_true_iff.mp passed).2
       -- At a single slot the new key suppresses exactly the candidates of this member.
-      have left : r.candidates (initial.recordPayloadAttestationMessage m) rest index =
+      have remaining : r.candidates (initial.recordPayloadAttestationMessage m) rest index =
           if m.validatorIndex = index then [] else r.candidates initial rest index := by
         unfold candidates
         split
         · rename_i same
           apply List.filter_eq_nil_iff.mpr
-          intro x mem hx
-          simp only [passes_record, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hx
-          have slot := Except.ok.inj ((later x mem hx.1.2).symm.trans
+          intro x mem passed
+          simp only [passesGossip_record, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+            at passed
+          have slot := Except.ok.inj ((later x mem passed.1.2).symm.trans
             (current m (.head _) pass))
-          exact hx.1.1 (Prod.ext slot (hx.2.trans same.symm))
-        · rename_i ne
+          exact passed.1.1 (Prod.ext slot (passed.2.trans same.symm))
+        · rename_i other
           apply List.filter_congr
           intro x _
           by_cases same : x.validatorIndex = index
-          · simp [passes_record, same, Ne.symm ne]
+          · simp [passesGossip_record, same, Ne.symm other]
           · simp only [beq_eq_false_iff_ne.mpr same, Bool.and_false]
       have next := ih _ tail
-      rw [left] at next
+      rw [remaining] at next
       by_cases same : m.validatorIndex = index
       · rw [ite_eq_left same] at next
         by_cases target : m.data.beaconBlockRoot = root
@@ -478,7 +518,53 @@ theorem voteFor_dispatch (current : r.Current initial raw) (root : Root)
         · simpa [voteFor, candidates, pass, same, target, Option.filter] using next
       · rw [ite_eq_right same] at next
         simpa [voteFor, candidates, same] using next
-    · simpa [pass, candidates] using ih initial later
+    · rw [ite_eq_right pass]
+      simpa [pass, candidates] using ih initial later
+
+/-- A member whose candidates all name the root wins there with one of them, at any slots. -/
+private theorem voteFor_acceptedArrivals_of_all_root (index : ValidatorIndex) (root : Root)
+    (seen : Seen) (order : List PayloadAttestationMessage)
+    (some_candidate : ∃ x ∈ order, r.passesGossip seen x = true ∧ x.validatorIndex = index)
+    (all_root : ∀ x ∈ order, r.passesGossip seen x = true → x.validatorIndex = index →
+      x.data.beaconBlockRoot = root) :
+    ∃ c ∈ order, r.passesGossip seen c = true ∧ c.validatorIndex = index ∧
+      voteFor (r.acceptedArrivals seen order) root index = some c.data := by
+  induction order generalizing seen with
+  | nil => obtain ⟨x, mem, _⟩ := some_candidate; cases mem
+  | cons m rest ih =>
+    obtain ⟨x, mem, passed, sender⟩ := some_candidate
+    rw [acceptedArrivals]
+    by_cases pass : r.passesGossip seen m = true
+    · rw [ite_eq_left pass]
+      by_cases same : m.validatorIndex = index
+      · refine ⟨m, .head _, pass, same, ?_⟩
+        simp [voteFor, same, all_root m (.head _) pass same]
+      · have later : x ∈ rest := by
+          rcases List.mem_cons.mp mem with rfl | later
+          · exact absurd sender same
+          · exact later
+        -- Another member's key leaves this member's candidates in place.
+        have kept : r.passesGossip (seen.recordPayloadAttestationMessage m) x = true := by
+          rw [passesGossip_record]
+          simp only [Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨fun keys => same (sender ▸ (congrArg Prod.snd keys).symm), passed⟩
+        obtain ⟨c, member, passes, from_index, won⟩ :=
+          ih (seen.recordPayloadAttestationMessage m) ⟨x, later, kept, sender⟩
+            fun y mem passed sender => by
+              rw [passesGossip_record] at passed
+              exact all_root y (.tail _ mem) (Bool.and_eq_true_iff.mp passed).2 sender
+        rw [passesGossip_record] at passes
+        refine ⟨c, .tail _ member, (Bool.and_eq_true_iff.mp passes).2, from_index, ?_⟩
+        have other : (m.validatorIndex == index) = false := by simpa using same
+        simpa [voteFor, List.find?_cons, other] using won
+    · rw [ite_eq_right pass]
+      have later : x ∈ rest := by
+        rcases List.mem_cons.mp mem with rfl | later
+        · exact absurd passed pass
+        · exact later
+      obtain ⟨c, member, passes, from_index, won⟩ := ih seen ⟨x, later, passed, sender⟩
+        fun y mem passed sender => all_root y (.tail _ mem) passed sender
+      exact ⟨c, .tail _ member, passes, from_index, won⟩
 
 /-! ## Support across arrival orders -/
 
@@ -492,147 +578,167 @@ def supports (m : PayloadAttestationMessage) : Bool :=
 /-- Count positions with at least one candidate and no competing candidate. -/
 def minimumSupport : Nat :=
   ptc.toList.countP fun index =>
-    let votes := r.candidates initial raw index
+    let votes := r.candidates initial arrivals index
     !votes.isEmpty && votes.all (supports root bit value)
 
 /-- Count positions with at least one candidate for the queried root and value. -/
 def maximumSupport : Nat :=
   ptc.toList.countP fun index =>
-    (r.candidates initial raw index).any (supports root bit value)
+    (r.candidates initial arrivals index).any (supports root bit value)
 
 /-- Count the winners by position, so a repeated member contributes all its positions together. -/
-private theorem votedPositions_dispatch (current : r.Current initial raw) :
-    votedPositions (r.dispatch initial raw).1 root ptc bit value =
+private theorem votedPositions_acceptedArrivals
+    (current : r.CandidatesAtCurrentSlot initial arrivals) :
+    votedPositions (r.acceptedArrivals initial arrivals) root ptc bit value =
       ptc.toList.countP fun index =>
-        (r.candidates initial raw index).head?.any (supports root bit value) := by
+        (r.candidates initial arrivals index).head?.any (supports root bit value) := by
   apply List.countP_congr
   intro index _
-  rw [voteFor_dispatch r initial raw current]
-  cases (r.candidates initial raw index).head? with
+  rw [voteFor_acceptedArrivals r initial arrivals current]
+  cases (r.candidates initial arrivals index).head? with
   | none => simp
   | some m =>
     by_cases same : m.data.beaconBlockRoot = root <;> simp [Option.filter, supports, same]
 
-private theorem current_perm {order : List PayloadAttestationMessage}
-    (current : r.Current initial raw) (perm : order.Perm raw) : r.Current initial order :=
+private theorem candidatesAtCurrentSlot_perm {order : List PayloadAttestationMessage}
+    (current : r.CandidatesAtCurrentSlot initial arrivals) (perm : order.Perm arrivals) :
+    r.CandidatesAtCurrentSlot initial order :=
   fun m mem => current m (perm.mem_iff.mp mem)
 
 /-- Every order gives support between the forced and possible counts. -/
 theorem support_bounds
-    -- The wire clock agrees with all candidates.
-    (current : r.Current initial raw)
-    -- The order preserves all arrivals, including repetitions.
-    {order : List PayloadAttestationMessage} (perm : order.Perm raw) :
+    -- The order keeps all arrivals, including repetitions.
+    {order : List PayloadAttestationMessage} (perm : order.Perm arrivals) :
     -- Only the messages accepted in this order count.
-    let count := votedPositions (r.dispatch initial order).1 root ptc bit value
+    let count := votedPositions (r.acceptedArrivals initial order) root ptc bit value
     -- All positions without a competing candidate contribute if they have a candidate.
-    r.minimumSupport initial raw root ptc bit value ≤ count ∧
+    r.minimumSupport initial arrivals root ptc bit value ≤ count ∧
       -- Only positions with a supporting candidate can contribute.
-      count ≤ r.maximumSupport initial raw root ptc bit value := by
-  dsimp only
-  rw [votedPositions_dispatch r initial order root ptc bit value
-    (r.current_perm initial raw current perm)]
+      count ≤ r.maximumSupport initial arrivals root ptc bit value := by
+  intro count
   have same (i : ValidatorIndex) :
-      (r.candidates initial order i).Perm (r.candidates initial raw i) := perm.filter _
+      (r.candidates initial order i).Perm (r.candidates initial arrivals i) := perm.filter _
   constructor
   · apply List.countP_mono_left
     intro i _ forced
     obtain ⟨nonempty, all⟩ := Bool.and_eq_true_iff.mp forced
-    cases h : r.candidates initial order i with
-    | nil =>
-      have empty := (same i).symm
-      rw [h, List.perm_nil] at empty
-      simp [empty] at nonempty
-    | cons m rest =>
-      exact List.all_eq_true.mp all m ((same i).mem_iff.mp (by rw [h]; exact .head _))
+    obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil _ (by simpa using nonempty)
+    have arrived := (same i).mem_iff.mpr hy
+    simp only [candidates, List.mem_filter, Bool.and_eq_true, beq_iff_eq] at arrived
+    have supported (x : PayloadAttestationMessage) (mem : x ∈ order)
+        (passed : r.passesGossip initial x = true) (sender : x.validatorIndex = i) :
+        supports root bit value x = true :=
+      List.all_eq_true.mp all x ((same i).mem_iff.mp (by simp [candidates, mem, passed, sender]))
+    obtain ⟨c, mem, passed, sender, won⟩ := r.voteFor_acceptedArrivals_of_all_root i root initial
+      order ⟨y, arrived.1, arrived.2.1, arrived.2.2⟩ fun x mem passed sender => by
+        have := supported x mem passed sender
+        simp only [supports, Bool.and_eq_true, beq_iff_eq] at this
+        exact this.1
+    have := supported c mem passed sender
+    simp only [supports, Bool.and_eq_true, beq_iff_eq] at this
+    simp [won, this.2]
   · apply List.countP_mono_left
     intro i _ won
-    cases h : r.candidates initial order i with
-    | nil => simp [h] at won
-    | cons m rest =>
-      rw [h] at won
-      exact List.any_eq_true.mpr ⟨m, (same i).mem_iff.mp (by rw [h]; exact .head _), won⟩
+    obtain ⟨-, sub⟩ := r.acceptedPayloadVotes_acceptedArrivals initial order
+    cases vote : voteFor (r.acceptedArrivals initial order) root i with
+    | none => simp [vote] at won
+    | some data =>
+      simp only [vote, Option.map_some, beq_iff_eq, Option.some.injEq] at won
+      unfold voteFor at vote
+      obtain ⟨m, found, rfl⟩ := Option.map_eq_some_iff.mp vote
+      have matched := List.find?_some found
+      simp only [Bool.and_eq_true, beq_iff_eq] at matched
+      obtain ⟨arrived, passed⟩ := List.mem_filter.mp (sub.subset (List.mem_of_find?_eq_some found))
+      apply List.any_eq_true.mpr
+      refine ⟨m, (same i).mem_iff.mp (by simp [candidates, arrived, passed, matched.2]), ?_⟩
+      simp [supports, matched.1, won]
 
-/-- Bring one class of arrivals to the front without dropping any message. -/
-private def prefer {α : Type} (p : α → Bool) (xs : List α) : List α :=
+/-- Bring the matching elements to the front without dropping any. -/
+private def matchingFirst {α : Type} (p : α → Bool) (xs : List α) : List α :=
   xs.filter p ++ xs.filter (fun x => !p x)
 
-/-- Putting a member's preferred reports first selects one exactly when there is one. -/
-private theorem prefer_any {α : Type} (p : α → Bool) (xs : List α) :
-    (prefer p xs).head?.any p = xs.any p := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    by_cases yes : p x
-    · simp [prefer, yes]
-    · unfold prefer at *
-      cases h : xs.filter p <;> simp [h, yes] at ih ⊢
-      · simpa using h
-      · exact ih
-
-/-- Putting competing reports first leaves just the members forced to support the value. -/
-private theorem prefer_against {α : Type} (p : α → Bool) (xs : List α) :
-    (prefer (fun x => !p x) xs).head?.any p = (!xs.isEmpty && xs.all p) := by
-  have other := prefer_any (fun x => !p x) xs
-  have same := List.filter_append_perm (fun x => !p x) xs
-  change (prefer (fun x => !p x) xs).Perm xs at same
-  cases h : prefer (fun x => !p x) xs with
+/-- Putting the matching elements first makes the head match exactly when some element matched. -/
+private theorem matchingFirst_head_any {α : Type} (p : α → Bool) (xs : List α) :
+    (matchingFirst p xs).head?.any p = xs.any p := by
+  unfold matchingFirst
+  cases found : xs.filter p with
   | nil =>
-    rw [h] at same
+    have none : ∀ x ∈ xs, p x = false := by simpa [List.filter_eq_nil_iff] using found
+    rw [List.nil_append, (List.any_eq_false.mpr fun x mem => by simp [none x mem])]
+    cases rest : xs.filter (fun x => !p x) with
+    | nil => rfl
+    | cons y _ =>
+      have mem := (List.mem_filter.mp (rest ▸ List.mem_cons_self : y ∈ _)).1
+      simp [none y mem]
+  | cons y _ =>
+    have mem := List.mem_filter.mp (found ▸ List.mem_cons_self : y ∈ _)
+    simp [mem.2, List.any_eq_true.mpr ⟨y, mem.1, mem.2⟩]
+
+/-- Putting the other elements first leaves the head matching exactly when all elements match. -/
+private theorem matchingFirst_not_head_any {α : Type} (p : α → Bool) (xs : List α) :
+    (matchingFirst (fun x => !p x) xs).head?.any p = (!xs.isEmpty && xs.all p) := by
+  have other := matchingFirst_head_any (fun x => !p x) xs
+  have same := List.filter_append_perm (fun x => !p x) xs
+  change (matchingFirst (fun x => !p x) xs).Perm xs at same
+  cases ordered : matchingFirst (fun x => !p x) xs with
+  | nil =>
+    rw [ordered] at same
     rw [List.perm_nil.mp same.symm]
     rfl
   | cons x rest =>
     have nonempty : xs ≠ [] := by
       intro empty
-      rw [empty] at h
+      rw [empty] at ordered
       contradiction
-    rw [h] at other
+    rw [ordered] at other
     simpa [List.isEmpty_eq_false_iff.mpr nonempty, List.not_any_eq_all_not] using
       congrArg Bool.not other
 
-/-- Putting a class first in the raw list does the same in every member's candidate list. -/
-private theorem candidates_prefer (p : PayloadAttestationMessage → Bool) (i : ValidatorIndex) :
-    r.candidates initial (prefer p raw) i = prefer p (r.candidates initial raw i) := by
-  simp only [prefer, candidates, List.filter_append, List.filter_filter, Bool.and_comm]
+/-- Putting a class first in the arrivals does the same in every member's candidate list. -/
+private theorem candidates_matchingFirst (p : PayloadAttestationMessage → Bool)
+    (i : ValidatorIndex) :
+    r.candidates initial (matchingFirst p arrivals) i =
+      matchingFirst p (r.candidates initial arrivals i) := by
+  simp only [matchingFirst, candidates, List.filter_append, List.filter_filter, Bool.and_comm]
 
-/-- Each bound is attained by an order of the full raw list, separately for each bit and value. -/
+/-- Each bound is attained by an order of all arrivals, separately for each bit and value. -/
 theorem support_attained
-    -- The wire clock agrees with all candidates.
-    (current : r.Current initial raw) :
+    -- All candidates share the current slot.
+    (current : r.CandidatesAtCurrentSlot initial arrivals) :
     -- Some arrival order gives exactly the minimum support.
-    (∃ order, List.Perm order raw ∧
-      votedPositions (r.dispatch initial order).1 root ptc bit value =
-        r.minimumSupport initial raw root ptc bit value) ∧
+    (∃ order, List.Perm order arrivals ∧
+      votedPositions (r.acceptedArrivals initial order) root ptc bit value =
+        r.minimumSupport initial arrivals root ptc bit value) ∧
     -- Some arrival order gives exactly the maximum support.
-    (∃ order, List.Perm order raw ∧
-      votedPositions (r.dispatch initial order).1 root ptc bit value =
-        r.maximumSupport initial raw root ptc bit value) := by
+    (∃ order, List.Perm order arrivals ∧
+      votedPositions (r.acceptedArrivals initial order) root ptc bit value =
+        r.maximumSupport initial arrivals root ptc bit value) := by
   let p := supports root bit value
-  have perm (q : PayloadAttestationMessage → Bool) : (prefer q raw).Perm raw :=
-    List.filter_append_perm q raw
+  have perm (q : PayloadAttestationMessage → Bool) : (matchingFirst q arrivals).Perm arrivals :=
+    List.filter_append_perm q arrivals
   constructor
   · refine ⟨_, perm (fun x => !p x), ?_⟩
-    rw [votedPositions_dispatch r initial _ root ptc bit value
-      (r.current_perm initial raw current (perm _))]
-    simp only [minimumSupport, candidates_prefer, p, prefer_against]
+    rw [votedPositions_acceptedArrivals r initial _ root ptc bit value
+      (r.candidatesAtCurrentSlot_perm initial arrivals current (perm _))]
+    simp only [minimumSupport, candidates_matchingFirst, p, matchingFirst_not_head_any]
   · refine ⟨_, perm p, ?_⟩
-    rw [votedPositions_dispatch r initial _ root ptc bit value
-      (r.current_perm initial raw current (perm _))]
-    simp only [maximumSupport, candidates_prefer, p, prefer_any]
+    rw [votedPositions_acceptedArrivals r initial _ root ptc bit value
+      (r.candidatesAtCurrentSlot_perm initial arrivals current (perm _))]
+    simp only [maximumSupport, candidates_matchingFirst, p, matchingFirst_head_any]
 
 /-! ## Decisions after delivery -/
 
-/-- Deliver exactly the accepted messages through the wire handler, in dispatch order. -/
-def deliver : Except ForkChoiceError (Store preset fork) :=
-  (r.dispatch initial raw).1.foldlM
+/-- Deliver exactly the accepted messages through the wire handler, in arrival order. -/
+def deliverAccepted : Except ForkChoiceError (Store preset fork) :=
+  (r.acceptedArrivals initial arrivals).foldlM
     (fun s m => s.onPayloadAttestationMessage r.config .bls gloas m false) r.store
 
-/-- A reachable receiver with a verified payload and no votes yet for its block. -/
-structure Ready : Prop where
-  /-- The anchor block and its state share a slot. -/
+/-- A reachable receiver with a verified payload and no votes yet for the target block. -/
+structure ReadyForFirstVotes : Prop where
+  /-- The fork choice handlers built the store from an anchor block at its state's slot. -/
   reachable : ∃ s b, Store.Reachable r.config s b r.store ∧ b.slot = s.slot
-  /-- Each vote that passes on the starting record is for the current slot. -/
-  current : r.Current initial raw
+  /-- Each arrival that passes on the initial record is for the current slot. -/
+  current : r.CandidatesAtCurrentSlot initial arrivals
   /-- The target block's state supplies the committee. -/
   committee : ∃ s, r.store.blockStates[root]? = some s ∧
     getPtc r.config s gloas s.slot = .ok ptc
@@ -643,17 +749,21 @@ structure Ready : Prop where
   /-- No position has reported data availability. -/
   available : (r.store.payloadDataAvailabilityVote gloas)[root]? = some (Vector.replicate _ none)
 
-/-- Every arrival order gives a successful wire run and the two strict majority tests. -/
-theorem deliver_majorities
+/-- A receiver stays ready when the same arrivals come in another order. -/
+private theorem ReadyForFirstVotes.perm {order : List PayloadAttestationMessage}
+    (ready : r.ReadyForFirstVotes initial arrivals root ptc) (perm : order.Perm arrivals) :
+    r.ReadyForFirstVotes initial order root ptc :=
+  { ready with current := r.candidatesAtCurrentSlot_perm initial arrivals ready.current perm }
+
+/-- Delivery succeeds, and each decision tests a strict majority of the positions won. -/
+theorem deliverAccepted_majorities
     -- The receiver starts with empty votes for a verified payload.
-    (ready : r.Ready initial raw root ptc)
-    -- Deliver the same raw messages in any order.
-    {order : List PayloadAttestationMessage} (perm : order.Perm raw) :
+    (ready : r.ReadyForFirstVotes initial arrivals root ptc) :
     -- Both counts use the same accepted subsequence.
-    let accepted := (r.dispatch initial order).1
+    let accepted := r.acceptedArrivals initial arrivals
     -- Delivery succeeds.
-    ∃ after, r.deliver initial order = .ok after ∧
-      -- Each position has its sender's votes for this block, if any.
+    ∃ after, r.deliverAccepted initial arrivals = .ok after ∧
+      -- Only the vote maps change, as the accepted messages set them.
       Recorded r.config gloas accepted r.store after ∧
       -- The timeliness decision counts the payload presence bit.
       after.payloadTimeliness gloas root value =
@@ -665,66 +775,129 @@ theorem deliver_majorities
           votedPositions accepted root ptc (·.blobDataAvailable) value)) := by
   obtain ⟨s, b, reachable, anchor⟩ := ready.reachable
   obtain ⟨state, held, read⟩ := ready.committee
-  obtain ⟨batch, sub⟩ := r.dispatch_accepted initial order
-  have current := r.current_perm initial raw ready.current perm
+  obtain ⟨⟨finalSeen, batch⟩, sub⟩ := r.acceptedPayloadVotes_acceptedArrivals initial arrivals
   obtain ⟨after, run, result⟩ :=
     batch.foldlM_onPayloadAttestationMessage reachable anchor fun m mem => by
       obtain ⟨arrived, pass⟩ := List.mem_filter.mp (sub.subset mem)
-      exact current m arrived pass
+      exact ready.current m arrived pass
   exact ⟨after, run, result,
     result.majorities held read ready.timely ready.available ready.verified value⟩
 
-/-- A strict majority in every order is equivalent to a strict majority at the minimum. -/
-private theorem all_orders_iff
-    -- The wire clock agrees with all candidates.
-    (current : r.Current initial raw)
+/-- A decision that tests a strict majority wins in every order exactly at a forced majority. -/
+private theorem every_order_iff
+    -- All candidates share the current slot.
+    (current : r.CandidatesAtCurrentSlot initial arrivals)
     -- The decision reads the store after delivery.
     (answer : Store preset fork → Except ForkChoiceError Bool)
     -- It tests the strict majority for this bit.
-    (read : ∀ order, List.Perm order raw →
-      (r.deliver initial order >>= answer) =
+    (read : ∀ order, List.Perm order arrivals →
+      (r.deliverAccepted initial order >>= answer) =
         .ok (decide (ptcThreshold preset <
-          votedPositions (r.dispatch initial order).1 root ptc bit value))) :
-    -- The decision succeeds in every order exactly when forced positions form a majority.
-    (∀ order, List.Perm order raw → (r.deliver initial order >>= answer) = .ok true) ↔
-      ptcThreshold preset < r.minimumSupport initial raw root ptc bit value := by
+          votedPositions (r.acceptedArrivals initial order) root ptc bit value))) :
+    -- The decision returns true in every order exactly when the forced positions form a majority.
+    (∀ order, List.Perm order arrivals → (r.deliverAccepted initial order >>= answer) = .ok true) ↔
+      ptcThreshold preset < r.minimumSupport initial arrivals root ptc bit value := by
   constructor
   · intro every
-    obtain ⟨order, perm, least⟩ := (r.support_attained initial raw root ptc bit value current).1
+    obtain ⟨order, perm, least⟩ :=
+      (r.support_attained initial arrivals root ptc bit value current).1
     have won := every order perm
     rw [read order perm, least] at won
     exact of_decide_eq_true (Except.ok.inj won)
   · intro majority order perm
     rw [read order perm, decide_eq_true (Nat.lt_of_lt_of_le majority
-      (r.support_bounds initial raw root ptc bit value current perm).1)]
+      (r.support_bounds initial arrivals root ptc bit value perm).1)]
+
+/-- A decision that tests a strict majority wins in some order exactly at a possible majority. -/
+private theorem some_order_iff
+    -- All candidates share the current slot.
+    (current : r.CandidatesAtCurrentSlot initial arrivals)
+    -- The decision reads the store after delivery.
+    (answer : Store preset fork → Except ForkChoiceError Bool)
+    -- It tests the strict majority for this bit.
+    (read : ∀ order, List.Perm order arrivals →
+      (r.deliverAccepted initial order >>= answer) =
+        .ok (decide (ptcThreshold preset <
+          votedPositions (r.acceptedArrivals initial order) root ptc bit value))) :
+    -- The decision returns true in some order exactly when the possible positions form a majority.
+    (∃ order, List.Perm order arrivals ∧ (r.deliverAccepted initial order >>= answer) = .ok true) ↔
+      ptcThreshold preset < r.maximumSupport initial arrivals root ptc bit value := by
+  constructor
+  · rintro ⟨order, perm, won⟩
+    rw [read order perm] at won
+    exact Nat.lt_of_lt_of_le (of_decide_eq_true (Except.ok.inj won))
+      (r.support_bounds initial arrivals root ptc bit value perm).2
+  · intro majority
+    obtain ⟨order, perm, most⟩ :=
+      (r.support_attained initial arrivals root ptc bit value current).2
+    exact ⟨order, perm, by rw [read order perm, most, decide_eq_true majority]⟩
+
+/-- Both decisions test a strict majority of the positions won, in every order. -/
+private theorem reads
+    -- The receiver starts with empty votes for a verified payload.
+    (ready : r.ReadyForFirstVotes initial arrivals root ptc) :
+    -- The timeliness decision counts the payload presence bit.
+    (∀ order, List.Perm order arrivals →
+      (r.deliverAccepted initial order >>= fun s => s.payloadTimeliness gloas root value) =
+        .ok (decide (ptcThreshold preset <
+          votedPositions (r.acceptedArrivals initial order) root ptc (·.payloadPresent) value))) ∧
+    -- The availability decision counts the blob data bit.
+    (∀ order, List.Perm order arrivals →
+      (r.deliverAccepted initial order >>= fun s =>
+        s.payloadDataAvailability gloas root value) =
+        .ok (decide (ptcThreshold preset <
+          votedPositions (r.acceptedArrivals initial order) root ptc (·.blobDataAvailable)
+            value))) := by
+  constructor <;> intro order perm <;>
+    obtain ⟨after, run, -, timely, available⟩ := r.deliverAccepted_majorities initial order root
+      ptc value (ReadyForFirstVotes.perm r initial arrivals root ptc ready perm) <;>
+    rw [run]
+  · exact timely
+  · exact available
 
 /-- Each bit has a strict majority in every order exactly when its forced positions suffice. -/
-theorem majorities_iff
+theorem majority_in_every_order_iff
     -- The receiver starts with empty votes for a verified payload.
-    (ready : r.Ready initial raw root ptc) :
+    (ready : r.ReadyForFirstVotes initial arrivals root ptc) :
     -- Test the queried payload presence in every order.
-    ((∀ order, List.Perm order raw →
-      (r.deliver initial order >>= fun s => s.payloadTimeliness gloas root value) = .ok true) ↔
-      -- The minimum count must exceed half the committee.
-      ptcThreshold preset < r.minimumSupport initial raw root ptc (·.payloadPresent) value) ∧
+    ((∀ order, List.Perm order arrivals →
+      (r.deliverAccepted initial order >>= fun s =>
+        s.payloadTimeliness gloas root value) = .ok true) ↔
+      -- The minimum count exceeds half the committee size, rounded down.
+      ptcThreshold preset < r.minimumSupport initial arrivals root ptc (·.payloadPresent) value) ∧
     -- Test the queried data availability in every order.
-    ((∀ order, List.Perm order raw →
-      (r.deliver initial order >>= fun s =>
+    ((∀ order, List.Perm order arrivals →
+      (r.deliverAccepted initial order >>= fun s =>
         s.payloadDataAvailability gloas root value) = .ok true) ↔
-      -- The minimum count must exceed half the committee.
-      ptcThreshold preset < r.minimumSupport initial raw root ptc (·.blobDataAvailable) value) := by
-  constructor
-  · apply r.all_orders_iff initial raw root ptc _ value ready.current
-    intro order perm
-    obtain ⟨after, run, _, timely, _⟩ := r.deliver_majorities initial raw root ptc value ready perm
-    rw [run]
-    exact timely
-  · apply r.all_orders_iff initial raw root ptc _ value ready.current
-    intro order perm
-    obtain ⟨after, run, _, _, available⟩ :=
-      r.deliver_majorities initial raw root ptc value ready perm
-    rw [run]
-    exact available
+      -- The minimum count exceeds half the committee size, rounded down.
+      ptcThreshold preset <
+        r.minimumSupport initial arrivals root ptc (·.blobDataAvailable) value) :=
+  ⟨r.every_order_iff initial arrivals root ptc _ value ready.current _
+      (r.reads initial arrivals root ptc value ready).1,
+    r.every_order_iff initial arrivals root ptc _ value ready.current _
+      (r.reads initial arrivals root ptc value ready).2⟩
+
+/-- Each bit has a strict majority in some order exactly when its possible positions suffice. -/
+theorem majority_in_some_order_iff
+    -- The receiver starts with empty votes for a verified payload.
+    (ready : r.ReadyForFirstVotes initial arrivals root ptc) :
+    -- Test the queried payload presence in some order.
+    ((∃ order, List.Perm order arrivals ∧
+      (r.deliverAccepted initial order >>= fun s =>
+        s.payloadTimeliness gloas root value) = .ok true) ↔
+      -- The maximum count exceeds half the committee size, rounded down.
+      ptcThreshold preset < r.maximumSupport initial arrivals root ptc (·.payloadPresent) value) ∧
+    -- Test the queried data availability in some order.
+    ((∃ order, List.Perm order arrivals ∧
+      (r.deliverAccepted initial order >>= fun s =>
+        s.payloadDataAvailability gloas root value) = .ok true) ↔
+      -- The maximum count exceeds half the committee size, rounded down.
+      ptcThreshold preset <
+        r.maximumSupport initial arrivals root ptc (·.blobDataAvailable) value) :=
+  ⟨r.some_order_iff initial arrivals root ptc _ value ready.current _
+      (r.reads initial arrivals root ptc value ready).1,
+    r.some_order_iff initial arrivals root ptc _ value ready.current _
+      (r.reads initial arrivals root ptc value ready).2⟩
 
 end PayloadVoteReceiver
 

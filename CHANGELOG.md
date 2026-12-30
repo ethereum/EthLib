@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a least and a greatest count in every arrival order ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
+  `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier ones.
+  `PayloadVoteReceiver.support_bounds` (new, same file) bounds the positions won in every order, and `PayloadVoteReceiver.support_attained` (new, same file) gives an order that attains each bound when every candidate is for the store's current slot.
+  `PayloadVoteReceiver.deliverAccepted_majorities` (new, same file) gives both decisions after wire delivery to a reachable store with the anchor block at its state's slot, a verified payload and empty initial votes.
+  The committee comes from the target block's state.
+  `PayloadVoteReceiver.majority_in_every_order_iff` (new, same file) shows that a value wins in every order exactly when its minimum count exceeds half the committee size, rounded down.
+  `PayloadVoteReceiver.majority_in_some_order_iff` (new, same file) shows that it wins in some order exactly when its maximum count does.
+  `validatePayloadAttestationMessage_accept_after_record` (new, `Consensus/Proofs/Gossip/Message.lean`) shows that recording a vote turns away exactly the votes with its key.
 - In Lean, the opcode trace of `debug_traceTransaction` relates the cost of a call to the gas its child receives ([#7679](https://github.com/ethereum/EthLib/pull/7679)).
   `traceRun_call_gas` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes a CALL, CALLCODE, DELEGATECALL or STATICCALL entry followed by an entry one level deeper.
   The child starts with the gas granted plus any stipend.
@@ -160,13 +168,6 @@ Not yet released.
   The block must follow the anchor, and honest stores must agree on shared blocks through the vote and the observation of the block state.
   `Store.ForwardReachableWith.relation_of_checkpointLookahead` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) carries a relation from the checkpoint state at the epoch start to the state used for voting.
   No existing statement changes.
-
-- In Lean, a Gloas receiver can compute the least and greatest support for either payload vote bit before the messages arrive.
-  `PayloadVoteReceiver.dispatch` (new, `Consensus/Proofs/Gossip/Message.lean`) passes the record of seen keys from one BLS gossip check to the next.
-  `PayloadVoteReceiver.support_bounds` and `PayloadVoteReceiver.support_attained` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) count committee positions and prove that some order attains each bound.
-  The validation time is fixed and every message that passes on the initial record must be for the store's current slot.
-  In a reachable store with the anchor block at its state's slot, `PayloadVoteReceiver.deliver_majorities` (new, same file) gives both decisions after wire delivery for a verified payload with empty initial votes.
-  `PayloadVoteReceiver.majorities_iff` (new, same file) tests each value in every order by its minimum count.
 
 - In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender ([#7654](https://github.com/ethereum/EthLib/pull/7654)).
   `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
