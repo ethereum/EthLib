@@ -1,10 +1,10 @@
 module
 
-public import EthLib.Consensus.ForkChoice.FastConfirmation
+public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.Transition.RunKept
-public import EthLib.Consensus.Proofs.Transition.SlashedNames
+public import EthLib.Consensus.Proofs.Transition.NewlySlashed
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
@@ -21,6 +21,8 @@ In a reachable store, each block state is at or after the anchor state.
 The walk back from a block to an earlier slot passes through blocks whose states form a run.
 
 With one setting of the signature checks, the state of a checkpoint also runs on.
+
+During the EIP-8560 pause, the proposer slashings of such a walk name each new slashed flag once.
 -/
 
 @[expose] public section
@@ -849,11 +851,12 @@ theorem Run.registryWithinLimit_of_room {checks : SignatureChecks}
 
 /-! ## Proposer slashings during the attester slashing pause
 
-EIP-8560, §Activation and End, §Blocks and §Other Operations.
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, §Blocks and
+§Other Operations.
 -/
 
 /-- A held block other than the anchor passed the slashing check when it entered the store. -/
-private theorem Store.Reachable.attesterSlashingsAllowed_of_ne_anchor
+theorem Store.Reachable.attesterSlashingsAllowed_of_ne_anchor
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some block) (other : block ≠ anchorBlock) :
@@ -877,16 +880,6 @@ private theorem Store.Reachable.attesterSlashingsAllowed_of_ne_anchor
       exact Store.validateOnBlock_attesterSlashingsAllowed run.validOk
     · exact ih found other
   · exact fun ih blocks _ _ _ found => ih (blocks ▸ found)
-
-/-- At the terminal root the walk returns no roots, even with a nonempty accumulator. -/
-private theorem Store.getAncestorRoots_self {root : Root} {block : BeaconBlock preset fork}
-    (found : store.blocks[root]? = some block) (acc : List Root) :
-    store.getAncestorRoots root root acc = .ok [] := by
-  rw [Store.getAncestorRoots]
-  generalize eq : store.blocks[root]? = o
-  rw [found] at eq
-  subst eq
-  simp [Store.block_ok_iff.mpr found, bind, Except.bind, pure, Except.pure]
 
 /-- The root walk lists the traversed blocks in forward order and omits the ancestor. -/
 private theorem Store.Reachable.newlySlashed_walk
@@ -996,14 +989,9 @@ theorem Store.Reachable.newlySlashed_of_getAncestor
       -- None carries an attester slashing.
       (∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true) ∧
       -- Their proposer slashings list exactly the new flags without repetition.
-      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) ∧
-      -- Each entry contributes one distinct index.
-      (blocks.flatMap BeaconBlock.proposerSlashingIndices).toFinset.card =
-        (blocks.map (·.body.proposerSlashings.data.size)).sum := by
+      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) := by
   obtain ⟨roots, blocks, listed, reads, empty, flags⟩ :=
     reachable.newlySlashed_walk anchorSlot fulu paused walk tip start
-  refine ⟨roots, blocks, by simpa using listed [], reads, empty, flags, ?_⟩
-  rw [List.toFinset_card_of_nodup flags.nodup, List.length_flatMap]
-  simp [BeaconBlock.proposerSlashingIndices]
+  exact ⟨roots, blocks, by simpa using listed [], reads, empty, flags⟩
 
 end EthLib.Consensus

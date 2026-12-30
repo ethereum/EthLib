@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment name exactly the newly slashed validators, each once ([#7682](https://github.com/ethereum/EthLib/pull/7682)).
+  `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks from the child of the ancestor that a walk returns to the starting node of the walk.
+  It takes a reachable store at one fork from Fulu, both stored states and a walk to a slot after which the pause applies.
+  The anchor block must be no later than its state.
+  `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (new, same file) proves that each held block other than the anchor passed the attester slashing check of the pause.
+  `NewlySlashed` (new, `Consensus/Proofs/Transition/NewlySlashed.lean`) states that a list names each new slashed flag once and that no flag is cleared.
+  `NewlySlashed.of_stateTransition` (new, same file) proves it for the proposer slashings of one block without attester slashings.
+  `proposerSlashingIndices_nodup_of_processBlock` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`) proves that the proposer slashings of a valid block name distinct proposers not yet slashed.
+  `NewlySlashed.slashedIn_sdiff` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) restricts the result to any set of validators.
+  `NewlySlashed.card_slashedIn_sdiff` (new, same file) numbers the new flags in the set by the block slashing counts, when the blocks carry no attester slashings and the set contains every proposer they name.
+  `Store.getAncestorRoots_self` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) proves that a walk from a known block to itself lists no roots.
+  No existing statement changes.
 - In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile ([#7683](https://github.com/ethereum/EthLib/pull/7683)).
   The call must succeed at the capped upper limit.
   `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
@@ -128,13 +140,6 @@ Not yet released.
   `AttesterDuty.committeeLength_toNat_eq_of_chainSteps` (new, same file) proves that the committee length of the duty is then the size of the committee in the vote state.
   `attesterDuties_committeeLength_toNat` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) proves that the 64-bit committee length of a returned duty is its committee size, never wrapped.
   `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) also gives the aggregator test that gossip passed, as "Changes that break callers" says.
-
-- In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment name each newly slashed validator exactly once.
-  `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) counts the entries after the returned ancestor through the starting node of the walk.
-  It takes a reachable store at one fork from Fulu, both stored states and a successful walk to a slot after which the pause applies.
-  The anchor block must be no later than its state.
-  `NewlySlashed.slashedIn_sdiff` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) restricts the result to any set of validators.
-  `NewlySlashed.card_slashedIn_sdiff` (new, same file) gives the sum of the block slashing counts when the set contains all the named proposers.
 
 - In Lean, from Gloas, EIP-7732 payment weight gains at conflicting block roots bound from below the stake of committee members that cast slashable vote pairs ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflict_slashable_stake` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) proves this for two runs in one fork from one state that record different roots at slots of its epoch.

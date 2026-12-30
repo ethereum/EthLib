@@ -11,6 +11,8 @@ A slashing in a block is spent at every later state of a run, in any fork.
 
 The proposer of a proposer slashing stays slashed.
 
+The proposer slashings of a valid block name distinct proposers that are not yet slashed.
+
 Each activated validator named in both attestations of an attester slashing is not slashable.
 
 The gossip checks of the p2p interface specification read the head, so such evidence fails there.
@@ -197,7 +199,7 @@ private theorem spentDone_after_block
 def BeaconBlock.proposerSlashingIndices (block : BeaconBlock preset fork) : List ValidatorIndex :=
   block.body.proposerSlashings.data.toList.map (·.signedHeader1.message.proposerIndex)
 
-/-- A successful fold of proposer slashings takes distinct, previously unslashed proposers. -/
+/-- A successful fold of proposer slashings takes distinct proposers not yet slashed. -/
 private theorem proposerSlashingFold_nodup {s t : BeaconState preset fork}
     {items : List ProposerSlashing}
     (ok : items.foldlM (processProposerSlashing config checks) s = .ok t) :
