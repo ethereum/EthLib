@@ -9,7 +9,7 @@ import EthLib.Execution.Proofs.Transactions.Inclusion
 
 From Paris, a batch of ordinary and EIP-8141 frame transactions is replayed after a new prefix.
 
-It fails at the first gas reservation that does not fit, or gives the prefix totals then its own.
+It fails at the first reservation that does not fit, or gives the prefix totals, then the batch's.
 
 Sources:
 
@@ -53,7 +53,7 @@ def BodyOutput.totals {fork : Fork} (output : BodyOutput fork) : BodyTotals :=
 
 A frame transaction first passes its static rules, which give the intrinsic gas of its reservations.
 
-It checks no fork, since the batch passed that check when run on its own. -/
+It skips the fork check of the type, so it predicts only transactions already accepted at `fork`. -/
 def checkBodyGasReservation {fork : Fork} (env : BlockEnvironment fork)
     (used : BlockGas) (tx : Transaction) : Except InclusionError Unit :=
   match tx with
@@ -273,7 +273,7 @@ theorem applyTransactions_append_totals
         transactionResults := [] } = .ok (trace ++ [batchOutput]))
     -- The prefix runs from `prefixStart` and gives `prefixOutput`.
     (hPrefix : applyTransactions env prefixStart prefixTxs = .ok prefixOutput)
-    -- The state after the prefix agrees with the start of the batch on the list the batch builds.
+    -- The state after the prefix agrees with the start of the batch on the final standalone list.
     (hAgree : BlockState.AgreesOnList batchOutput.body.accessListBuilder.build
       batchStart.blockState prefixOutput.block) :
     -- It fails at the first reservation that does not fit after the prefix gas, indexed after it.
