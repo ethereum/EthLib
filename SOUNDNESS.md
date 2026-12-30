@@ -16354,14 +16354,13 @@ If the run from that state on has `n` blocks and `i < c * n`, a block between th
 The payload of that block pays it, up to the balance above `MIN_ACTIVATION_BALANCE`, if its validator is still eligible for a partial withdrawal; otherwise the entry is dropped with no withdrawal.
 The proof uses that the queue stays sorted by withdrawable epoch along such a run (`Run.pendingPartialWithdrawals_sorted`, same file), since a request joins its end at an epoch that never moves back.
 `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (same file) bounds the withdrawable epoch of each entry by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
-Both statements take a final state before Gloas.
+Both hold from Electra on, Gloas included.
 
 From Gloas, [queued builder withdrawals come first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L425-L426).
 They can fill every place open to partial withdrawals, and a block on an empty parent processes no withdrawals.
 So counting blocks alone gives no deadline.
-`Run.pendingPartialWithdrawals_sorted_of_gloas` (same file) proves that the queue remains sorted on reaching Gloas from genesis.
 
-Take a due entry at zero-based position `i` in that state.
+Take a run from genesis to a Gloas state, and a due entry at zero-based position `i` there.
 `Run.partialWithdrawalCapacity` adds the places open to partial withdrawals in the continuation.
 Only blocks on full parents contribute.
 On mainnet a block on a full parent contributes `min(8, 15 - b)` (`Step.partialWithdrawalCapacity_block_mainnet`, same file).
