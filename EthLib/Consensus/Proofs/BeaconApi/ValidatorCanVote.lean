@@ -17,6 +17,8 @@ On mainnet from Electra before Gloas, a validator on duty gets its data and buil
 Its node accepts the vote after one tick to a later slot of the same or the next epoch.
 
 This holds within 6500 epochs of the first epoch of the chain, and before the next fork.
+
+At any fork, the held states of such a store go through the empty slots to the current slot.
 -/
 
 @[expose] public section
@@ -685,7 +687,7 @@ private theorem phase0_of_lt_altair : ∀ fork : Fork, fork.consensus = fork →
 variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
   {anchorBlock : BeaconBlock Preset.mainnet fork} {store : Store Preset.mainnet}
 
-/-- On mainnet, held states keep their bounds and go through the empty slots to the current slot.
+/-- On mainnet, held states go through the empty slots to the current slot.
 
 Each held state has its registry within the limit.
 
