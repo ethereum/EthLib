@@ -15,6 +15,7 @@ Not yet released.
   The caller's `gasCost` is the grant plus the base price of the call, any delegate access, memory growth, value and the execution gas of any new account, with no separate stipend or state gas.
   `accessDelegation_accessCost` (new, `Execution/Proofs/Evm/Call/Charges.lean`) gives the price that a resolved callee pays for its delegate.
   `callStepWithCharges_ok` (same file) now also gives the caller of a call that sends a message, as "Changes that break callers" says.
+
 - In Lean, from Gloas, a due pending partial withdrawal is read once the blocks on full parents outweigh the opening builder queue, the epoch boundaries and its position ([#7676](https://github.com/ethereum/EthLib/pull/7676)).
   `pendingPartialWithdrawal_processed_of_fullParentCount` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds on any preset whose sweep reads at least one pending partial.
   Let `L = MAX_WITHDRAWALS_PER_PAYLOAD - 1`, `P = MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `S = SLOTS_PER_EPOCH`.
