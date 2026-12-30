@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, SSZ boolean vectors and lists decode exactly the inputs whose bytes are all 0 or 1, one boolean a byte ([#7671](https://github.com/ethereum/EthLib/pull/7671)).
+  The input must be under `2^32` bytes and of the vector's length, or at most the list's limit.
+  `deserialize_vector_bool`, `deserialize_list_bool` and `deserialize_progressiveList_none_bool` (new, `Serialization/Proofs/Ssz/Codec/BoolSequence.lean`) give the result for every input, refusals included.
+  The last one covers the unbounded progressive list of [EIP-7916](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#serialization).
+
 - In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits the proposer preferences the node holds for the bid's slot and dependent root ([#7669](https://github.com/ethereum/EthLib/pull/7669)).
   This holds for any bid terms.
   `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) gives the dependent root, those preferences, the verified parent payload's gas limit, and the checks of the fee recipient and of the gas limit step.

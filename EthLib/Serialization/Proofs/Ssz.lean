@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Serialization.Ssz
+public import EthLib.Serialization.Proofs.Ssz.Codec.BoolSequence
 public import EthLib.Serialization.Proofs.Ssz.Codec.Bounds
 public import EthLib.Serialization.Proofs.Ssz.Type.Compatibility
 public import EthLib.Serialization.Proofs.Ssz.Type.CompatibilityIndices
