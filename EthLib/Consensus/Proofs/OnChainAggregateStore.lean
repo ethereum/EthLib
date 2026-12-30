@@ -323,6 +323,82 @@ theorem Store.Reachable.onChainAggregate_checks_or_collision_of_gossip
       Store.blockStateAtEpoch_eq_ok_iff.mpr ⟨left, start, rightFound, startOk, advancedOk⟩⟩
   · exact absurd ⟨signed, member, collision⟩ collides
 
+/-- The state that gossip reads for a vote follows the state of its target checkpoint. -/
+theorem Store.ForwardReachableWith.target_run_of_vote
+    -- The handlers build the store with BLS checks and a forward clock.
+    (reached : Store.ForwardReachableWith config .bls anchorState anchorBlock store)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The vote, the first slot of its target epoch and the state of the target block.
+    {data : AttestationData} {start : Slot} {targetBase : BeaconState preset fork}
+    -- The target epoch is the epoch of the vote.
+    (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot)
+    -- The vote names the checkpoint of the voted block at the target epoch.
+    (voteTarget : store.getCheckpointBlock data.beaconBlockRoot data.target.epoch =
+      .ok data.target.root)
+    -- Gossip reads the state of the voted block, advanced to the target epoch if needed.
+    (voteState : store.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch =
+      .ok state)
+    -- The target epoch starts at the slot `start`.
+    (startOk : computeStartSlotAtEpoch preset data.target.epoch = .ok start)
+    -- The store holds the state of the target block.
+    (targetHeld : store.blockStates[data.target.root]? = some targetBase) :
+    -- Advancing the target block's state to the start if needed gives the checkpoint state.
+    ∃ boundary, lookaheadState config .bls targetBase start = .ok boundary ∧
+      -- Its epoch is at least the target epoch.
+      data.target.epoch.toNat ≤ (getCurrentEpoch boundary).toNat ∧
+      -- The run to the vote state keeps the committee inputs
+      RunKept boundary state ∧
+      -- and the keys, fork versions and genesis validators root.
+      SigningContextKept boundary state := by
+  obtain ⟨base, start', baseHeld, startOk', advancedOk⟩ :=
+    Store.blockStateAtEpoch_eq_ok_iff.mp voteState
+  rw [startOk, Except.ok.injEq] at startOk'
+  subst startOk'
+  obtain ⟨voted, votedFound⟩ := reached.reachable.known_of_blockState baseHeld
+  obtain ⟨boundary, boundaryOk, kept⟩ : ∃ boundary,
+      lookaheadState config .bls targetBase start = .ok boundary ∧ Kept boundary state := by
+    by_cases atOrAfter : start ≤ voted.slot
+    · obtain ⟨boundary, boundaryOk, toBase⟩ := reached.relation_of_checkpointPrefix
+        (checkpoint := data.target) Kept Kept.refl Kept.trans
+        (fun ok => ⟨runKept_stateTransition ok, signingContextKept_stateTransition ok⟩)
+        (fun midOk atOrAfter ok => relation_of_processSlots_of_stateTransition Kept Kept.trans
+          (fun ok => ⟨runKept_processSlots ok, signingContextKept_processSlots ok⟩)
+          (fun ok => ⟨runKept_processBlock ok, signingContextKept_processBlock ok⟩)
+          midOk atOrAfter ok)
+        anchorSlot voteTarget votedFound startOk atOrAfter targetHeld baseHeld
+      exact ⟨boundary, boundaryOk, toBase.trans (kept_lookaheadState advancedOk)⟩
+    · -- A voted block before the start is its own target, and the vote state is the boundary.
+      have early : voted.slot ≤ start := UInt64.le_of_lt (UInt64.not_le.mp atOrAfter)
+      have own : data.target.root = data.beaconBlockRoot := by
+        have own : store.getAncestor { root := data.beaconBlockRoot } start =
+            .ok { root := data.beaconBlockRoot } :=
+          Store.getAncestor_of_le (node := { root := data.beaconBlockRoot }) votedFound early
+        simp only [Store.getCheckpointBlock, startOk, Except.mapError, bind, Except.bind, own,
+          pure, Except.pure, Except.ok.injEq] at voteTarget
+        exact voteTarget.symm
+      rw [own, baseHeld, Option.some.injEq] at targetHeld
+      subst targetHeld
+      exact ⟨state, advancedOk, Kept.refl _⟩
+  -- The state of the target checkpoint is at the target epoch start or later.
+  have late : start ≤ boundary.slot := by
+    rcases lookaheadState_eq_ok_iff.mp boundaryOk with ⟨-, slotsOk⟩ | ⟨late, rfl⟩
+    · exact UInt64.le_of_eq (processSlots_slot slotsOk).2.symm
+    · exact late
+  -- So it is at the target epoch or later, and the epoch bound holds.
+  have final : data.target.epoch.toNat ≤ (getCurrentEpoch boundary).toNat := by
+    by_cases positive : 0 < preset.SLOTS_PER_EPOCH
+    · rw [← computeEpochAtSlot_computeStartSlotAtEpoch positive startOk]
+      exact epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp late)
+    · -- With no slot in an epoch, every epoch is zero.
+      have zero : preset.SLOTS_PER_EPOCH.toNat = 0 := by
+        have := UInt64.lt_iff_toNat_lt.not.mp positive
+        simp only [UInt64.toNat_zero] at this
+        omega
+      rw [slotEpoch, computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero]
+      exact Nat.zero_le _
+  exact ⟨boundary, boundaryOk, final, kept⟩
+
 /-- **From Electra, if two blocks share a target checkpoint, the aggregate passes two checks.** -/
 theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
     -- The fork is Electra or later.
@@ -414,58 +490,13 @@ theorem Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target
   have toBlock : Kept boundary block :=
     Kept.trans ⟨toAdvancedRun, toAdvancedKeys⟩
       (runKept_attestationsPrefix started proposers slashings attested)
-  -- The vote side runs from the same state to the vote state.
-  obtain ⟨base, start', baseHeld, startOk', advancedOk⟩ :=
-    Store.blockStateAtEpoch_eq_ok_iff.mp voteState
-  rw [startOk, Except.ok.injEq] at startOk'
-  subst startOk'
-  obtain ⟨voted, votedFound⟩ := reachable.known_of_blockState baseHeld
-  have toVote : Kept boundary state := by
-    by_cases atOrAfter : start ≤ voted.slot
-    · obtain ⟨boundary', boundaryOk', toBase⟩ := reached.relation_of_checkpointPrefix
-        (checkpoint := ⟨data.target.epoch, data.target.root⟩) Kept Kept.refl Kept.trans
-        (fun ok => ⟨runKept_stateTransition ok, signingContextKept_stateTransition ok⟩)
-        (fun midOk atOrAfter ok => relation_of_processSlots_of_stateTransition Kept Kept.trans
-          (fun ok => ⟨runKept_processSlots ok, signingContextKept_processSlots ok⟩)
-          (fun ok => ⟨runKept_processBlock ok, signingContextKept_processBlock ok⟩)
-          midOk atOrAfter ok)
-        anchorSlot voteTarget votedFound startOk atOrAfter targetHeld baseHeld
-      rw [boundaryOk, Except.ok.injEq] at boundaryOk'
-      subst boundaryOk'
-      exact toBase.trans (kept_lookaheadState advancedOk)
-    · -- A voted block before the start is its own target, and the vote state is the boundary.
-      have early : voted.slot ≤ start := UInt64.le_of_lt (UInt64.not_le.mp atOrAfter)
-      have own : data.target.root = data.beaconBlockRoot := by
-        have own : store.getAncestor ⟨data.beaconBlockRoot, .pending⟩ start =
-            .ok ⟨data.beaconBlockRoot, .pending⟩ :=
-          Store.getAncestor_of_le (node := ⟨data.beaconBlockRoot, .pending⟩) votedFound early
-        simp only [Store.getCheckpointBlock, startOk, Except.mapError, bind, Except.bind, own,
-          pure, Except.pure, Except.ok.injEq] at voteTarget
-        exact voteTarget.symm
-      rw [own, baseHeld, Option.some.injEq] at targetHeld
-      subst targetHeld
-      rw [boundaryOk, Except.ok.injEq] at advancedOk
-      subst advancedOk
-      exact Kept.refl _
   -- Gossip checked that the target epoch is the epoch of the slot.
   have slotEpoch := slotEpoch_of_joined electra sameData accepted joined
-  -- The state of the target checkpoint is at the target epoch start or later.
-  have late : start ≤ boundary.slot := by
-    rcases lookaheadState_eq_ok_iff.mp boundaryOk with ⟨-, slotsOk⟩ | ⟨late, rfl⟩
-    · exact UInt64.le_of_eq (processSlots_slot slotsOk).2.symm
-    · exact late
-  -- So it is at the target epoch or later, and the epoch bound holds.
-  have final : data.target.epoch.toNat ≤ (getCurrentEpoch boundary).toNat := by
-    by_cases positive : 0 < preset.SLOTS_PER_EPOCH
-    · rw [← computeEpochAtSlot_computeStartSlotAtEpoch positive startOk]
-      exact epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp late)
-    · -- With no slot in an epoch, every epoch is zero.
-      have zero : preset.SLOTS_PER_EPOCH.toNat = 0 := by
-        have := UInt64.lt_iff_toNat_lt.not.mp positive
-        simp only [UInt64.toNat_zero] at this
-        omega
-      rw [slotEpoch, computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero]
-      exact Nat.zero_le _
+  -- The vote and the including block both follow the same checkpoint state.
+  obtain ⟨other, otherOk, final, toVote⟩ :=
+    reached.target_run_of_vote anchorSlot slotEpoch voteTarget voteState startOk targetHeld
+  rw [boundaryOk, Except.ok.injEq] at otherOk
+  subst otherOk
   rw [slotEpoch] at final voteInRing blockInRing
   exact onChainAggregate_checks_of_gossip_of_runKept electra sameData accepted small shuffles
     distinct joined toVote.1 toBlock.1 toVote.2 toBlock.2 (by omega) lookahead voteInRing

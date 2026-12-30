@@ -30,7 +30,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 /-! ## What gossip read at its own store -/
 
 /-- An aggregate that gossip accepts passed the checks of its vote. -/
-private theorem voteOutcome_of_validateAggregateInCommittee {checks : SignatureChecks}
+theorem voteOutcome_of_validateAggregateInCommittee {checks : SignatureChecks}
     {seen : Seen} {gossip : Store preset fork} {statuses : PayloadStatuses}
     {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex} {time : UInt64}
     -- Gossip accepts the aggregate in the committee `index`.
@@ -42,6 +42,21 @@ private theorem voteOutcome_of_validateAggregateInCommittee {checks : SignatureC
   simp only [bind_ok_iff, andThenM_eq_ok_accept] at accepted
   repeat obtain ⟨_, accepted⟩ := accepted
   exact accepted
+
+/-- A vote that gossip accepts names its checkpoint and passes the payload checks. -/
+theorem target_payload_of_voteOutcome {data : AttestationData} {statuses : PayloadStatuses}
+    (outcome : voteOutcome store statuses data = .ok .accept) :
+    store.getCheckpointBlock data.beaconBlockRoot data.target.epoch = .ok data.target.root ∧
+      attestationPayloadOutcome store statuses data = .ok .accept := by
+  unfold voteOutcome at outcome
+  obtain ⟨ancestry, ancestryOk, outcome⟩ := bind_ok_iff.mp outcome
+  obtain ⟨rfl, payloadOk⟩ := andThenM_eq_ok_accept.mp outcome
+  unfold voteAncestryOutcome at ancestryOk
+  obtain ⟨targetRoot, gossipTarget, ancestryOk⟩ := bind_ok_iff.mp ancestryOk
+  obtain ⟨sameTarget, -⟩ := andThenM_eq_ok_accept.mp ancestryOk
+  rw [rejectUnless_eq_accept, beq_iff_eq] at sameTarget
+  subst sameTarget
+  exact ⟨gossipTarget, payloadOk⟩
 
 /-! ## The block and the slot that the step reads -/
 
@@ -407,14 +422,7 @@ theorem Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip
   have blockSlot : block.slot = inclusion.slot :=
     (inclusion_keeps_roots started proposers slashings attested).1.trans advancedSlot
   -- Gossip checked, at its own store, the target of the voted block.
-  unfold voteOutcome at outcome
-  obtain ⟨ancestry, ancestryOk, outcome⟩ := bind_ok_iff.mp outcome
-  obtain ⟨rfl, payloadOk⟩ := andThenM_eq_ok_accept.mp outcome
-  unfold voteAncestryOutcome at ancestryOk
-  obtain ⟨targetRoot, gossipTarget, ancestryOk⟩ := bind_ok_iff.mp ancestryOk
-  obtain ⟨sameTarget, -⟩ := andThenM_eq_ok_accept.mp ancestryOk
-  rw [rejectUnless_eq_accept, beq_iff_eq] at sameTarget
-  subst sameTarget
+  obtain ⟨gossipTarget, payloadOk⟩ := target_payload_of_voteOutcome outcome
   have built := (accepted one member).1
   -- From Gloas a same-slot vote has index 0, since gossip saw the same voted block.
   have payloadIndex : .glamsterdam ≤ fork →

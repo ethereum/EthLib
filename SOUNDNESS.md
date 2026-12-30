@@ -9389,6 +9389,23 @@ Both theorems assume that the target epoch starts at or after the anchor block.
 From Gloas, for a vote of index 1, they also assume that the receiver has not invalidated the voted payload.
 The statuses of payloads are inputs of each node, outside the network model.
 
+From Electra, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) takes a signed aggregate that gossip accepts with BLS checks.
+The wire handler `Store.onAttestation` accepts its attestation once the store clock is past the vote's slot, while the target epoch is current or previous.
+Gossip does not check that the voted block is no later than the vote, so the theorem assumes it; the handler rejects such a vote.
+In the vote's own slot the handler returns `attestationNotYetDue` (`onAttestation_notYetDue_of_gossip`, same file).
+That case needs only gossip acceptance under any signature checks, the same bound on the voted block, and a next slot that fits in 64 bits.
+From Gloas, gossip already requires index 0 for a vote in the slot of its block, and for index 1 a verified payload that is neither optimistic nor invalid.
+
+`Store.ForwardReachableWith.onAttestation_of_gossip` uses one store for gossip and fork choice, built by the handlers on one fork with BLS checks and a forward clock.
+The anchor block and its state have the same slot, and the preset satisfies `MIN_SEED_LOOKAHEAD + 1 < EPOCHS_PER_HISTORICAL_VECTOR`.
+Gossip checks the target on the branch of the voted block, even when the head is on another branch.
+If the first slot of the epoch is empty, the target state comes from advancing the last block state before that slot.
+The target state, cached or newly computed, gives the same indexed attestation as gossip and passes the committee and signature checks.
+The handler applies `Store.updateLatestMessages` to those indices.
+It skips equivocators and replaces a vote only for a later target epoch before Gloas or a later slot from Gloas.
+The theorem covers neither a change of fork nor inclusion in a block.
+It also does not cover an aggregate that gossip accepts at one store and the handler reads at a later store.
+
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
 A valid envelope on its own topic does not count, and the seen keys keep no payload.
@@ -9441,7 +9458,7 @@ It fixes the BLS checks for the run of the including block, where the first theo
 There the common state is the state of the target checkpoint: the target block's state, advanced to the start of the target epoch when it is earlier (`lookaheadState`).
 That state is at or after the target epoch, which gives the epoch bound, but neither mix-ring bound.
 It assumes that the including block is after the start of the target epoch, and it does not need the including block in the store.
-It reads the including block's side from `Store.ForwardReachableWith.target_run_of_parent` (`Consensus/Proofs/ForkChoice/JustifiedVotes.lean`), and the vote side from `Store.ForwardReachableWith.relation_of_checkpointPrefix` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
+It reads the including block's side from `Store.ForwardReachableWith.target_run_of_parent` (`Consensus/Proofs/ForkChoice/JustifiedVotes.lean`), and the vote side from `Store.ForwardReachableWith.target_run_of_vote` (`Consensus/Proofs/OnChainAggregateStore.lean`).
 The two store theorems keep the gossip, preset and mix-ring premises of `onChainAggregate_checks_of_gossip_of_runKept`, and assume that the anchor block is not after the anchor state.
 `onChainAggregate_checks_of_gossip_of_runKept` and its two store forms take the states at one fork, so they say nothing of an aggregate whose vote and inclusion fall on two sides of an upgrade: an upgrade changes the fork versions that the domain reads.
 `Store.ForwardReachableWith.processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregateAcrossStores.lean`) takes each aggregate's gossip store by name.

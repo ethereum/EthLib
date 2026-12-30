@@ -360,6 +360,15 @@ Not yet released.
   `processEpoch_atCapElectra` (new, same file) keeps that validator through an epoch from Electra before Gloas, and `run_readyStages_atCapElectra` (new, same file) through the stages before the sync committee update.
   `Preset.capPenalty_le_of_funded` (`Consensus/Proofs/Transition/Totality/RunFromAltair.lean`) is now public.
 
+- In Lean, from Electra, fork choice accepts a BLS-checked gossip aggregate once its slot has passed.
+  Its target epoch must still be current or previous.
+  `Store.ForwardReachableWith.onAttestation_of_gossip` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the same indexed signers as gossip and the exact latest message update.
+  It assumes one fork and one store built with a forward clock and BLS checks.
+  The anchor block and state must have the same slot, and the voted block must be no later than the vote.
+  The preset must satisfy `MIN_SEED_LOOKAHEAD + 1 < EPOCHS_PER_HISTORICAL_VECTOR`.
+  In the vote's own slot the handler returns `attestationNotYetDue` when the next slot fits in 64 bits (`onAttestation_notYetDue_of_gossip`, new, same file).
+  No existing public statement changes.
+
 - In Lean, from Electra, the on-chain aggregate of aggregates that gossip accepted at stores built from any anchors passes the committee and indexed checks, or SHA-256 collides ([#7587](https://github.com/ethereum/EthLib/pull/7587)).
   `Store.Reachable.blockStates_eq_or_collision` (new, `Consensus/Proofs/ForkChoice/StoreAgreement.lean`) shows that two stores built by the handlers, from any anchors, hold one block and one state at a root where both hold a state, or give a SHA-256 collision there (`Store.TreeCollisionAt`, new, same file).
   `Store.Reachable.onChainAggregate_checks_or_collision_of_gossip` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) replaces the premise of `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` on the vote state that gossip read.
