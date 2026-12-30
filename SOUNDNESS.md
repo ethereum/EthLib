@@ -11608,8 +11608,12 @@ From Fulu, a failed epoch read prevents the send.
 A lagging store can still permit it after the network reaches activation.
 Any sender, honest or not, may carry a vote of another honest validator only after that vote was sent.
 A Byzantine sender can still send a slashing whose honest votes were already sent, and the network can deliver it during the pause.
-The send rule still lets an honest validator send a block of the disabled epoch or later that carries an attester slashing, which EIP-8560 forbids (§Blocks).
-From Fulu, `Store.validateOnBlock` fails on that block when the store does not already hold it.
+
+For a block, both protocols check the epoch of its slot (EIP-8560, §Blocks).
+From Fulu, an honest validator may send a block of the disabled epoch or later only if its attester slashing list is empty (`HonestSends.attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/HonestDuties.lean`).
+This holds even if the sender's clock lags or neither vote names the sender.
+The proof needs neither a proposal duty nor successful block validation.
+A block from before activation can still carry a slashing when sent later.
 
 `Handles.equivocatingIndices_eq_or_carried` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) covers a move during the pause.
 The list of equivocators stays unchanged unless the move processes a slashing from a block whose root the store holds.
