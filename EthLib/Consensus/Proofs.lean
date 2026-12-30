@@ -243,6 +243,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 public import EthLib.Consensus.Proofs.ForkChoice.StoreReads
 public import EthLib.Consensus.Proofs.ForkChoice.UnrealizedCheckpoints
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
+public import EthLib.Consensus.Proofs.VoteEntersBlock
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 public import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 public import EthLib.Consensus.Proofs.ForkChoice.VoteRecords

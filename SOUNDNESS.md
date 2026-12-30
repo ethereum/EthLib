@@ -7547,6 +7547,10 @@ The skip is a second assumption: no theorem derives it, and a block at the first
 The confirmation and inclusion results below still require a block at the first slot.
 So an epoch whose first proposer misses its slot is never anchored.
 
+`Execution.foldlM_processAttestation_of_honest_votes` (`Consensus/Proofs/VoteEntersBlock.lean`) shows that from Electra, honest duty votes whose target lies on a proposer's chain are accepted by the block step until the next epoch ends.
+The proposer builds on a non-anchor block of its store, and each voter ends with its target participation flag set, unless two honest stores hold different blocks at one root.
+The theorem assumes mainnet-style preset bounds, balance and pending-payment room, and that each vote passes its committee check at the voter store's target state.
+
 A call of the fast confirmation rule can supply the later part of the cover.
 Take a call by an honest validator in epoch `e` that confirms `C`, or a block of `e` that descends from `C`.
 `ConfirmedCalls.CallInvariant.covers_boundary` (`Consensus/Proofs/ForkChoice/AnchoredCall.lean`) shows that every up-to-date honest head descends from `C` through the limit of the call invariant.
