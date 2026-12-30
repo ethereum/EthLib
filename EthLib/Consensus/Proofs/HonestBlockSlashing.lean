@@ -24,12 +24,12 @@ open EthLib.Serialization.Ssz EthLib.Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 
-/-- From Electra to Fulu, slashing a validator has room for each of its sums.
+/-- From Electra to Fulu, slashing a validator passes when the budget and the exit queue leave room.
 
 The state must be within a budget with room in 64 bits, and its exit queue at most a bound. -/
 private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
+    (electra : .pectra ≤ fork) (beforeGloas : fork < .glamsterdam)
     -- The divisors of a slashing are positive.
     (divisors : preset.SlashingDivisorsPositive fork)
     {state : BeaconState preset fork} {offender proposerIndex : ValidatorIndex}
@@ -68,7 +68,7 @@ private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHI
       2 ^ 64 - 1) :
     -- Slashing the offender passes.
     ∃ slashed, slashValidator config state offender = .ok slashed := by
-  have noGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt gloas
+  have noGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt beforeGloas
   have read := getValidator_eq_ok_iff.mp offenderFound
   have inside : offender.toNat < state.validators.data.size :=
     (Array.getElem?_eq_some_iff.mp read).1
@@ -129,7 +129,7 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
     -- The fork is before Gloas.
-    (gloas : fork < .glamsterdam)
+    (beforeGloas : fork < .glamsterdam)
     -- The divisors of a slashing are positive, as in the mainnet preset.
     (divisors : preset.SlashingDivisorsPositive fork)
     -- The state at the slot of the block, and the block of an honest proposer with key `key`.
@@ -246,8 +246,8 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
   obtain ⟨input, computed, proposerI, kept, -, -, -, -, earliestI⟩ :=
     stateBeforeOperations_honestBlock_deposits apart honest rfl
       ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits
-      (fun later => absurd later (Nat.not_le_of_lt gloas)) (fun _ => executes)
-      (fun later => absurd later (Nat.not_le_of_lt gloas))
+      (fun later => absurd later (Nat.not_le_of_lt beforeGloas)) (fun _ => executes)
+      (fun later => absurd later (Nat.not_le_of_lt beforeGloas))
   have holdsI := kept.budget _ _ holds
   have validatorsI := kept.validators
   have epochI : getCurrentEpoch input = getCurrentEpoch state := by
@@ -266,7 +266,7 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
     rw [kept.forkVersions, kept.genesisValidatorsRoot]
     exact domained
   -- The offender can be slashed, and the slashing does exactly that.
-  obtain ⟨slashed, slashedOk⟩ := slashValidator_exists_of_budget electra gloas divisors
+  obtain ⟨slashed, slashedOk⟩ := slashValidator_exists_of_budget electra beforeGloas divisors
     ((read offender).trans offenderFound) proposerI ((read _).trans found) increment
     quotient minimum maximum holdsI room (by rw [epochI]; exact window)
     (by rw [epochI]; exact firstExit)
@@ -285,7 +285,7 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
   have operated : processOperations config .bls input carrying.body
       state.latestBlockHeader.slot = .ok slashed := by
     refine processOperations_honest (slashed := slashed) (attested := slashed) honest rfl ?_ ?_ ?_
-      ?_ (fun later => absurd later (Nat.not_le_of_lt gloas))
+      ?_ (fun later => absurd later (Nat.not_le_of_lt beforeGloas))
     · rw [counted, noDeposits]
       rfl
     · rw [evidence]
@@ -354,7 +354,7 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
   obtain ⟨flag, others⟩ := slashValidator_slashedFlag slashedOk
   obtain ⟨root, signature, rooted, signatureOk, applied⟩ :=
     applySignedBlock_of_processBlock (block := carrying) honest.slot ⟨proposer, found, pubkey⟩
-      processed (fun later => absurd later (Nat.not_le_of_lt gloas))
+      processed (fun later => absurd later (Nat.not_le_of_lt beforeGloas))
   refine ⟨_, root, signature, rooted, signatureOk, applied, flag, fun position distinct => ?_⟩
   refine (others position distinct).trans ?_
   unfold slashedFlagAt

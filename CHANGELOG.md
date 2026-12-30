@@ -10,10 +10,12 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove an honest proposer at Electra or Fulu can put an attester slashing in a valid block that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
-  `HonestBlock.applySignedBlock_withAttesterSlashing` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes of one slashable validator, each signed by its key.
+  `HonestBlock.applySignedBlock_withAttesterSlashing` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes that each name only one slashable validator, each signed by its key.
   That block with the one attester slashing, signed and with its state root, passes `applySignedBlock` with the BLS checks.
   It sets the offender's slashed flag and no other.
-  The state must be within a budget with room in 64 bits, and the execution part of the block passes by assumption.
+  The state must be within a budget with room in 64 bits.
+  Its exit queue and exit epochs must be at most a bound with room for every remaining exit.
+  The execution part of the block passes, and each key of the current sync committee is in the registry, both by assumption.
   `stateBeforeOperations_honestBlock_deposits` (changed, `Consensus/Proofs/HonestBlockInput.lean`) takes the running block as the honest block with a given list of attester slashings, and also keeps the earliest exit epoch.
   `processOperations_honest` (now public and changed, `Consensus/Proofs/HonestBlock.lean`) takes the same running block and runs its attester slashings first.
   Migration: callers that run the honest block itself pass `rfl`, and the fold of its empty list of attester slashings.

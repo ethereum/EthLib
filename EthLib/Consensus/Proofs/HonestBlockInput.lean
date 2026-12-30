@@ -823,7 +823,7 @@ theorem stateBeforeOperations_honestBlock
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- From Gloas, the body of the running block is sized.
+    -- From Gloas, the body is sized.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
     -- Before Gloas, the execution part passes after the header, with the execution layer's payload.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
