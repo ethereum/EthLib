@@ -67,8 +67,8 @@ private theorem filteredTotal_exists {state : BeaconState preset fork}
         (isActiveAt_eq_true_iff.mpr ⟨validator, validatorAt_ok_iff.mp found, isActive⟩))
   exact ⟨active, result, filtered, resultOk⟩
 
-/-- An uncached checkpoint prefix comes from the first actual descendant's slot processing. -/
-private theorem relation_of_checkpoint_lookahead {config : Config} {checks : SignatureChecks}
+/-- A relation that slots and blocks preserve holds from the checkpoint state to the lookahead. -/
+public theorem relation_of_checkpoint_lookahead {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- A relation `R` between two beacon states.
@@ -113,6 +113,7 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
       -- The relation `R` holds from `boundary` to `after`.
       R boundary after := by
+  -- Either the first later block or the lookahead itself supplies the slots up to the boundary.
   by_cases atBlock : start ≤ block.slot
   · obtain ⟨boundary, boundaryOk, related⟩ := reached.relation_of_checkpointPrefix R refl trans
       edge fromPrefix anchorSlot walk found startOk atBlock baseFound sourceFound

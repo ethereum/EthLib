@@ -3505,6 +3505,14 @@ Not yet released.
   `isGenAdmissible_cofactorOnto` (new, same file) makes it a 0-generalized admissible encoding, by the form of Lemma 13 of Brier et al. for any surjective group homomorphism; its sampler need not be efficient.
   The file also gives the instances that draw a uniform point of the twist and a uniform element of `G2Sub`.
 
+- In Lean, an honest vote can target a block before the first slot of its epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  Every up-to-date honest head in the covered interval must descend from that block.
+  `HonestHeadsSkip` excludes a later block on any of those chains through the first slot.
+  `HonestVoteData.link_of_checkpoint` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) gives the target and the source after processing any empty slots up to the first slot.
+  `VoteAt.link_of_checkpoint` (new, `Consensus/Proofs/ForkChoice/AnchoredVote.lean`) also identifies the sole signer in that state for a vote sent at its deadline.
+  The block must follow the anchor, and honest stores must agree on shared blocks through the vote and the observation of the block state.
+  `relation_of_checkpoint_lookahead` (now public, `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalTransport.lean`) carries a relation from the checkpoint state to the state used for voting.
+
 - In Lean, an honest vote of an anchored epoch has the anchored block as its target and keeps its justified source (Part 1 of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `link_of_anchored_duty` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root at the first slot of the epoch, after the anchor block, that covers every up-to-date honest head over a stretch, and no premise on the target of the vote.
   `HonestVoteData.target_read_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) and `Store.Reachable.lookahead_history_ancestor_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) read the target from a head that is not the anchor block, with no held-root premise.
