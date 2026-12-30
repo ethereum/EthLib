@@ -18,6 +18,7 @@ Not yet released.
   `Node.stateTransition_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/Accepted.lean`) recovers the transition of each block that becomes valid during the update.
   `Node.full_of_forkchoiceUpdatedCustodyStep` and `Node.validPostState_of_forkchoiceUpdatedCustodyStep` (new, same file) give the full blocks after any update and a state at the head after a `VALID` one.
   `Node.chainAt_congr` (new, `Engine/Proofs/Node.lean`) gives equal chains for nodes with one configuration and the same recent blocks.
+
 - In Lean, conflicting finalized checkpoints now bound the stake of the keys whose conflicting attestations the two runs accepted ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
   `accountable_safety_attestations` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) needs no signature assumption, and unlike `accountable_safety` a double proposal alone adds no weight.
   It gives one quorum call per run with its target epoch, the stake bound `AttesterBound` (new, same file), and each common voter's two votes, or hash evidence.
