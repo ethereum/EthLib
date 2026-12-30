@@ -574,42 +574,6 @@ theorem chainEvents_ptc_root_at_fork {config : Config}
   rw [ite_eq_left rfl, ← atFork] at read
   rw [carried, Except.ok.inj (read.symm.trans next)]
 
-/-- With one epoch of lookahead, the API reads the slot where the store stops its walk. -/
-theorem dependentRoot_atDependentSlot {state : BeaconState preset fork} {epoch : Epoch}
-    {genesisRoot root : Root} {anchor : Slot} (lag : preset.MIN_SEED_LOOKAHEAD = 1)
-    (history : anchor.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
-    (read : dependentRoot state 1 epoch genesisRoot = .ok root) :
-    ∃ slot, computeShufflingDependentSlot preset epoch = .ok slot ∧ anchor ≤ slot ∧
-      getBlockRootAtSlot state slot = .ok root := by
-  -- The anchor bound excludes both cases where the API uses the supplied genesis root.
-  have late : 1 < epoch.toNat := by
-    by_contra h
-    rw [Nat.sub_eq_zero_of_le (by omega), Nat.zero_mul] at history
-    omega
-  have earlier : (1 : UInt64) < epoch := UInt64.lt_iff_toNat_lt.mpr late
-  have back : (epoch - 1).toNat = epoch.toNat - 1 :=
-    UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt earlier)
-  unfold dependentRoot at read
-  rw [ite_eq_right (by omega)] at read
-  obtain ⟨start, computed, read⟩ := bind_ok_iff.mp read
-  have started : computeStartSlotAtEpoch preset (epoch - 1) = .ok start :=
-    mapError_ok_iff.mp computed
-  have atStart := (computeStartSlotAtEpoch_ok_iff.mp started).2
-  rw [back] at atStart
-  have one : (1 : UInt64) ≤ start := UInt64.le_iff_toNat_le.mpr (by simp; omega)
-  have positive : start ≠ 0 := by intro h; simp [h] at one
-  rw [ite_eq_right positive] at read
-  refine ⟨start - 1, ?_, ?_, mapError_ok_iff.mp read⟩
-  · -- The store saturates both subtractions at zero.
-    have previous : Base.Uint64.saturatingSub start 1 = start - 1 := by
-      apply UInt64.toNat_inj.mp
-      rw [Base.Uint64.toNat_saturatingSub, UInt64.toNat_sub_of_le _ _ one]
-    simp only [computeShufflingDependentSlot, computeShufflingLookaheadStartSlot, lag,
-      show Base.Uint64.saturatingSub epoch 1 = epoch - 1 from ite_eq_left earlier, started,
-      bind, Except.bind, pure, Except.pure, previous]
-  · rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ one, UInt64.toNat_one]
-    omega
-
 /-- Within one fork, let a head event match the root of PTC duties for its epoch or the next.
 
 The store then finds that root from the duty block and from the head block.

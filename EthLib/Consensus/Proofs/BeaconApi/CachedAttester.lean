@@ -2,21 +2,18 @@ module
 
 public import EthLib.Consensus.Proofs.BeaconApi.Preparation
 public import EthLib.Consensus.Proofs.BeaconApi.Submit
-public import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
-import EthLib.Base.Proofs.Json.Object
-import EthLib.Consensus.Proofs.BeaconApi.ChainEvents
+public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
+import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
 import EthLib.Consensus.Proofs.Preset
 import EthLib.Serialization.Proofs.Ssz.Codec.HexBytes
 import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
 
 /-!
-# Cached attester duties on the voted branch
+# Proofs: cached attester duties on the voted branch
 
 The [attester duties answer][duties] gives the root that fixes the committees of the epoch.
 
-Gossip checks [membership][membership] in the voted block's state at the target epoch.
-
-[membership]: https://eips.ethereum.org/EIPS/eip-7549#mutation-over-gossip
+When the voted block has that root, the duty gives the committee and subnet that gossip checks.
 
 [duties]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/attester.yaml#L10-L21
 -/
@@ -29,14 +26,16 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-private theorem uintJson_injective {a b : UInt64} (same : uintJson a = uintJson b) : a = b := by
+/-- Distinct numbers have distinct decimal JSON strings. -/
+theorem uintJson_injective : Function.Injective uintJson := by
+  intro a b same
   have read := congrArg readNat same
   rw [uintJson, uintJson, readNat_str, readNat_str] at read
   exact UInt64.toNat_inj.mp (Except.ok.inj read)
 
 /-- A row of the answer determines the duty that the node wrote there. -/
-private theorem duty_of_json_eq {a b : AttesterDuty} (same : a.toJson = b.toJson) :
-    a = b := by
+theorem AttesterDuty.toJson_injective : Function.Injective AttesterDuty.toJson := by
+  intro a b same
   -- Read the same field of both objects.
   have field (name : String) (value : AttesterDuty → Lean.Json)
       (read : ∀ d : AttesterDuty, d.toJson.getObjVal? name = .ok (value d)) :
@@ -102,7 +101,7 @@ private theorem attester_answer {config : Config} {state : BeaconState preset fo
   cases indices with
   | nil => rw [attesterDuties_nil] at made; cases made
   | cons i rest =>
-    refine ⟨read, ?_, ?_, duties, made, duty_of_json_eq same ▸ member⟩
+    refine ⟨read, ?_, ?_, duties, made, AttesterDuty.toJson_injective same ▸ member⟩
     · by_contra! far
       rw [attesterDuties_epoch_bound far] at made
       cases made
@@ -136,11 +135,12 @@ private theorem duty_position {state : BeaconState preset fork} {epoch : Epoch}
   exact ⟨rfl, seat⟩
 
 /-- A matching dependent root preserves the cached attester's position and subscription subnet. -/
-theorem AttesterDuty.committee_and_voteSubnet_of_matching_root
+theorem AttesterDuty.committee_and_voteSubnet_of_dependentRoot
     {context : SubmitContext preset fork}
-    {anchorState dutyState voted : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot dutyRoot dependent : Root}
-    {envelope : ApiEnvelope} {rows : Array Lean.Json} {duty : AttesterDuty} {data : AttestationData}
+    {anchorState dutyHeld dutyState voted : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} {epoch : Epoch} {indices : List ValidatorIndex}
+    {genesisRoot dutyRoot dependent : Root} {dutySlot : Slot} {envelope : ApiEnvelope}
+    {rows : Array Lean.Json} {duty : AttesterDuty} {data : AttestationData}
     -- The handlers built one store with a forward clock and one setting of the checks.
     (reached : Store.ForwardReachableWith context.config context.checks anchorState anchorBlock
       context.store)
@@ -156,9 +156,11 @@ theorem AttesterDuty.committee_and_voteSubnet_of_matching_root
     (lag : preset.MIN_SEED_LOOKAHEAD = 1)
     -- Activity is fixed at least one epoch ahead.
     (fixed : 1 ≤ preset.MAX_SEED_LOOKAHEAD)
-    -- The store still holds the state used to answer the request.
-    (held : context.store.blockStates[dutyRoot]? = some dutyState)
-    -- The node returned an attester duties answer.
+    -- The store still holds the state of the block used to answer the request.
+    (held : context.store.blockStates[dutyRoot]? = some dutyHeld)
+    -- The node may advance that state through empty slots before answering.
+    (advanced : lookaheadState context.config context.checks dutyHeld dutySlot = .ok dutyState)
+    -- The node returned an attester duties answer from that state.
     (answer : dutiesResponse context.config dutyState .attester epoch indices genesisRoot =
       .ok envelope)
     -- The answer carries an array of duties.
@@ -166,19 +168,19 @@ theorem AttesterDuty.committee_and_voteSubnet_of_matching_root
     -- The cached duty appears in that array.
     (listed : duty.toJson ∈ rows)
     -- The answer carries a dependent root.
-    (root : envelope.dependentRoot = some dependent)
+    (answerRoot : envelope.dependentRoot = some dependent)
     -- The voted branch has the same dependent root for the requested epoch.
     (branch : context.store.getShufflingDependentRoot data.beaconBlockRoot epoch = .ok dependent)
     -- The voted state is available, advanced to the target epoch if needed.
-    (state : context.store.blockStateAtEpoch context.config context.checks data.beaconBlockRoot
-      epoch = .ok voted)
+    (votedRead : context.store.blockStateAtEpoch context.config context.checks
+      data.beaconBlockRoot epoch = .ok voted)
     -- The voted state still holds the mix for the attester seed.
     (mix : (getCurrentEpoch voted).toNat + 2 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The vote is for the duty slot.
-    (slot : data.slot = duty.slot)
+    (voteSlot : data.slot = duty.slot)
     -- The vote targets the requested epoch.
-    (target : data.target.epoch = epoch)
+    (voteTarget : data.target.epoch = epoch)
     -- The clock permits the vote.
     (clock : voteTimeOutcome context.config context.store data.slot context.currentTimeMs
       "attestation slot is from a future slot"
@@ -196,9 +198,7 @@ theorem AttesterDuty.committee_and_voteSubnet_of_matching_root
       -- The committee at that index has the reported length.
       (∃ committee, getBeaconCommittee voted data.slot duty.committeeIndex = .ok committee ∧
         duty.committeeLength.toNat = committee.size ∧
-        -- The validator belongs to that committee.
-        duty.validatorIndex ∈ committee ∧
-        -- The returned position indexes the validator directly.
+        -- The returned position indexes the validator.
         committee[duty.validatorCommitteeIndex.toNat]? = some duty.validatorIndex) ∧
       -- The subscription succeeds on the subnet that the node picks for the vote.
       ({ validatorIndex := duty.validatorIndex
@@ -207,45 +207,49 @@ theorem AttesterDuty.committee_and_voteSubnet_of_matching_root
          slot := duty.slot
          isAggregator } : BeaconCommitteeSubscription).subnet preset context.config =
         .ok (voteSubnet context data duty.committeeIndex) := by
-  obtain ⟨read, near, retained, duties, made, member⟩ := attester_answer answer root items listed
+  obtain ⟨read, near, retained, duties, made, member⟩ :=
+    attester_answer answer answerRoot items listed
+  -- The walk on the voted branch ends at a known block with the dependent root.
+  obtain ⟨_, -, branchWalk⟩ := bind_ok_iff.mp branch
+  obtain ⟨node, walk, rooted⟩ := map_ok_iff.mp branchWalk
+  obtain ⟨_, known, -⟩ := Store.getAncestor_le walk
   -- Turn the API history read into an ancestor walk from the duty block.
   obtain ⟨query, computed, later, cached⟩ := dependentRoot_atDependentSlot lag history read
-  have walked := reached.reachable.blockState_history_ancestor anchorSlot nonzero held cached
-    later .pending
+  have walked := reached.reachable.lookahead_history_ancestor anchorSlot nonzero held
+    (rooted ▸ known) advanced cached later .pending
   have dutyBranch : context.store.getShufflingDependentRoot dutyRoot epoch = .ok dependent :=
     bind_ok_iff.mpr ⟨query, mapError_ok_iff.mpr computed, walked⟩
   -- The voted state has reached the target epoch even if its first slot was skipped.
-  obtain ⟨base, start, found, started, advanced⟩ := Store.blockStateAtEpoch_eq_ok_iff.mp state
-  have late := blockStateAtEpoch_start_le_slot started state
+  obtain ⟨base, start, found, started, votedRun⟩ :=
+    Store.blockStateAtEpoch_eq_ok_iff.mp votedRead
+  have late := blockStateAtEpoch_start_le_slot started votedRead
   have covers := epoch_le_of_slot_le (preset := preset) _ _ (UInt64.le_iff_toNat_le.mp late)
   rw [computeEpochAtSlot_computeStartSlotAtEpoch
     (UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos) started] at covers
-  have stay : lookaheadState context.config context.checks dutyState dutyState.slot =
-      .ok dutyState := lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.le_refl _, rfl⟩)
   obtain ⟨kept, counts⟩ := reached.committees_of_dependentRoot anchorSlot (by rwa [lag])
-    dutyBranch branch held found stay advanced (by simpa [lag] using near)
+    dutyBranch branch held found advanced votedRun (by simpa [lag] using near)
     (Nat.le_trans covers (Nat.le_add_right _ _)) retained (by simpa [lag, Nat.add_assoc] using mix)
   obtain ⟨inside, count, below⟩ := attesterDuties_epoch made member
   obtain ⟨committee, assigned, length, seat⟩ := duty_position made member
   have same : duty.committeesAtSlot = getCommitteeCountPerSlot voted data.target.epoch := by
-    rw [target, counts, count]
+    rw [voteTarget, counts, count]
   have bound : duty.committeeIndex < getCommitteeCountPerSlot voted data.target.epoch :=
     same ▸ below
-  refine ⟨dutyBranch, same, bound, ⟨committee, ?_, length, Array.mem_of_getElem? seat, seat⟩, ?_⟩
-  · rw [slot, kept _ _ inside, assigned]
+  refine ⟨dutyBranch, same, bound, ⟨committee, ?_, length, seat⟩, ?_⟩
+  · rw [voteSlot, kept _ _ inside, assigned]
   -- A successful voted-state read in a reachable store gives both block checks.
-  obtain ⟨block, known⟩ := reached.reachable.known_of_blockState found
+  obtain ⟨block, votedKnown⟩ := reached.reachable.known_of_blockState found
   have valid : votedBlockOutcome context.store data.beaconBlockRoot = .accept :=
     votedBlockOutcome_eq_accept.mpr
-      ⟨Std.TreeMap.mem_iff_isSome_getElem?.mpr (by rw [known]; rfl),
+      ⟨Std.TreeMap.mem_iff_isSome_getElem?.mpr (by rw [votedKnown]; rfl),
        Std.TreeMap.mem_iff_isSome_getElem?.mpr (by rw [found]; rfl)⟩
   -- The committee bound rules out arithmetic failure in the subnet calculation.
   have subnet := computeSubnetForAttestation_of_lt_committeeCountOf (slot := data.slot)
     subnets bound
   have picked := voteSubnet_eq (context := context) (state := voted) valid clock
-    (by rw [slot, target, inside]) (by rwa [target]) subnet
+    (by rw [voteSlot, voteTarget, inside]) (by rwa [voteTarget]) subnet
   rw [picked, BeaconCommitteeSubscription.subnet]
-  simp only [same, ← slot]
+  simp only [same, ← voteSlot]
   exact subnet
 
 end EthLib.Consensus.BeaconApi

@@ -394,7 +394,7 @@ theorem aggregationSubnets_of_attesterDuties
       { validatorIndex := d.validatorIndex, committeeIndex := d.committeeIndex,
         committeesAtSlot := d.committeesAtSlot, slot := d.slot,
         isAggregator := decide (d ∈ selected) : BeaconCommitteeSubscription }
-    -- For gossip, take the count in the voted state at the target epoch.
+    -- The count per slot of the state used for gossip, at the epoch of the duty slot.
     let committeesPerSlot := fun d : AttesterDuty =>
       getCommitteeCountPerSlot headState (computeEpochAtSlot preset d.slot)
     -- One subscription per duty: no subnet fails, and each selected duty gives its gossip subnet.

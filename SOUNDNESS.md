@@ -13766,6 +13766,7 @@ Take a duty state and another state, both reached by chain steps from one state 
 `AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
 The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
 For gossip, the other state is the voted block's state, advanced to the target epoch if needed.
+No theorem derives such chain steps to that state from a store; the next paragraphs cover it through a matching dependent root instead.
 
 A validator client can check a cached duty against the voted branch even when the receiver has another head.
 For epoch `e`, the [attester duties answer](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/attester.yaml#L10-L21) carries the block root at `start(e - 1) - 1` when that slot exists.
@@ -13775,12 +13776,12 @@ If it was skipped, the root is that of the last block before it.
 The committees and their count agree once both states reach that start and while both retain the seed mix.
 This requires `MIN_SEED_LOOKAHEAD` to be at most `MAX_SEED_LOOKAHEAD`, so that validator activity is fixed at the start.
 
-`AttesterDuty.committee_and_voteSubnet_of_matching_root` (`Consensus/Proofs/BeaconApi/CachedAttester.lean`) takes a duty in that answer and a matching shuffling dependent root on the voted branch.
+`AttesterDuty.committee_and_voteSubnet_of_dependentRoot` (`Consensus/Proofs/BeaconApi/CachedAttester.lean`) takes a duty in that answer and a matching shuffling dependent root on the voted branch.
 The handlers must build one store within one fork with a forward clock and one setting of the signature checks.
 The anchor block must be no later than its state, and that state no later than the dependent slot.
 This excludes the genesis fallback.
-Every held block must have a nonzero state root.
-The store must still hold the state that answered the request.
+Every held block must have a nonzero state root, which fails only if some state hashes to the zero root.
+The store must still hold the state of the block that answered the request, which the node may advance through empty slots first.
 Answering succeeds only while that state retains the block root and the seed mix.
 The voted state read must succeed, with its current epoch plus 2 below `e + EPOCHS_PER_HISTORICAL_VECTOR` so that it too retains the mix.
 

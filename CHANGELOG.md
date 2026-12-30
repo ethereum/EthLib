@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a cached Beacon API attester duty gives the validator's committee position and vote subnet when the dependent roots match ([#7655](https://github.com/ethereum/EthLib/pull/7655)).
+  `AttesterDuty.committee_and_voteSubnet_of_dependentRoot` (new, `Consensus/Proofs/BeaconApi/CachedAttester.lean`) matches the answer's dependent root to the voted branch in one forward-reachable store.
+  The anchor state must precede the one-epoch lookahead, and held blocks must have nonzero state roots.
+  The voted state must be available and retain the seed mix.
+  The clock must allow the vote and the network must have at least one attestation subnet.
+  `Store.ForwardReachableWith.committees_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives committee agreement across skipped slots.
+  `dependentRoot_atDependentSlot` (now public, moved to `Consensus/Proofs/BeaconApi/Duties.lean`) identifies the slot that the API and the store use.
+  `uintJson_injective` and `AttesterDuty.toJson_injective` (new, same file as the first) show that a row of the answer determines its duty.
 - In Lean, an honest vote can target a block before the first slot of its epoch ([#7653](https://github.com/ethereum/EthLib/pull/7653), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   Every up-to-date honest head in the covered interval must descend from that block.
   `HonestHeadsSkip` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) excludes a later block on any of those chains through the first slot.
@@ -2056,14 +2064,6 @@ Not yet released.
   `ethConfig_eq_of_viewOf` (new, `Execution/Proofs/Exports/Rpc.lean`) proves it.
   `ChainView.configReport_congr` (new, `Execution/Proofs/Rpc/Config.lean`) is the general fact: the report reads only the view's genesis context, fork rules and Merge block, and the head's number and timestamp.
   The given context itself stays trusted.
-
-- In Lean, a cached Beacon API attester duty gives the validator's committee position and vote subnet when the dependent roots match.
-  `AttesterDuty.committee_and_voteSubnet_of_matching_root` (new, `Consensus/Proofs/BeaconApi/CachedAttester.lean`) matches the answer's dependent root to the voted branch in one forward-reachable store.
-  The anchor state must precede the one-epoch lookahead, and held blocks must have nonzero state roots.
-  The voted state must be available and retain the seed mix.
-  The clock must allow the vote and the network must have at least one attestation subnet.
-  `Store.ForwardReachableWith.committees_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives committee agreement across skipped slots.
-  `dependentRoot_atDependentSlot` (now public, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) identifies the slot that the API and the store use.
 
 - In Lean, a committee subscription built from a Beacon API attester duty meets the committee count check of attestation gossip and gets the subnet that gossip computes ([#7145](https://github.com/ethereum/EthLib/pull/7145)).
   This holds on any state that chain steps reach from an ancestor of the duty state, when activity of the duty epoch is fixed at that ancestor.
