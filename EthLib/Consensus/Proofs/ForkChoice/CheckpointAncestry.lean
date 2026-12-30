@@ -13,8 +13,6 @@ Its finalized checkpoint is at or before the anchor epoch, or on its justified c
 
 Otherwise runs to two held states bound the accountable stake, or show hash evidence.
 
-Two stores can also measure that bound from a common block after the anchor.
-
 Each viable leaf of the store descends from the finalized block, at every finalized epoch.
 
 [Gasper] §4.1 pairs a block with an epoch and §8.6 measures stake from a reference block.
@@ -245,7 +243,7 @@ private def Store.HasChainRun {config : Config} {checks : SignatureChecks}
           ∃ header, (extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? =
               some header ∧ SszType.hashTreeRoot header = .ok reached)
 
-/-- The empty run from the state of a held block adds no header to its chain. -/
+/-- The empty run adds no header to the chain of a held block. -/
 private theorem Store.HasChainRun.nil {config : Config} {checks : SignatureChecks}
     {g : ForkedBeaconState preset} {start anchorState : BeaconState preset fork}
     {base anchorBlock : BeaconBlock preset fork} {store : Store preset fork} {root : Root}
@@ -703,7 +701,7 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
     | pulled pulled ok => exact ⟨root, state, tail, .pulled pulled ok, held, eq, .inr ok,
         (fun horizon later => heldEnough held horizon later), headers⟩
 
-/-- A terminal view reads justification and finality from the state or its pull-up. -/
+/-- A justified or finalized field of a state or of its justification step is a checkpoint there. -/
 private theorem mem_checkpoints_of_view {state view : BeaconState preset fork}
     {checkpoint : Checkpoint}
     -- The view is the state or the result of the justification step.
@@ -1308,7 +1306,7 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
   · exact .inl read
   · exact .inr evidence
 
-/-- An ordered earlier finality is on the justified chain, or a common block gives evidence. -/
+/-- An earlier finality is on the justified chain, or runs bound stake at a common block. -/
 theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}

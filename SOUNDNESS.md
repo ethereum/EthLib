@@ -11525,7 +11525,7 @@ It also assumes a run from a genesis built from deposits to the anchor state, an
 `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) compares two stores reachable from one anchor.
 The first store's finalized epoch must be at or before the epoch of the second store's justified or unrealized justified checkpoint.
 The finalized block and the justified block must descend from one block after the anchor, and both stores must hold the same block and state at its root.
-`Store.Reachable.blockStates_eq_or_collision` gives these agreements when both stores hold a state at the root, and otherwise names a SHA-256 collision.
+When both stores hold a state at the root, `Store.Reachable.blockStates_eq_or_collision` gives equal blocks and equal states there, or a SHA-256 collision at that root.
 The anchor block must have a nonzero state root and be at or before the slot of the anchor state.
 Neither store may hold the parent of the anchor block.
 The theorem requires the parameters of direct safety, a run from deposited genesis, the same signature checks on imports and no fork upgrade due at a held slot.
