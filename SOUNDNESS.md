@@ -7405,16 +7405,18 @@ It also assumes a held justified state, a committee that fits an attestation, an
 It covers only the voter's own store after one tick, not other receivers or later events.
 
 `Store.ForwardReachableWith.gloas_vote_data_mainnet` (`Consensus/Proofs/BeaconApi/GloasVoteData.lean`) covers the vote-data endpoints on mainnet at Gloas.
-It reads one store built by the handlers from the anchor with BLS checks.
-Each held state advances through empty slots up to the current slot, and the store has a head.
-Neither attestation data nor payload attestation data fails with code 500.
-It assumes a current slot within 6500 epochs of the first epoch, which is at most 2^40.
-It assumes `ChainHolds` at the anchor state with the mainnet start, step, and a budget of `2^57` Gwei.
-The anchor block starts an epoch, is at its state's slot, has a nonzero state root, and has an unknown parent.
-It assumes mainnet block limits on held blocks and the mainnet allowance on chains to held states.
-It also assumes bounded signers, ending draws, and sized states on empty slots.
-It also assumes a held justified state whose chain keeps earlier finalized checkpoints.
-The theorem excludes code 500 only; later slots or missing parameters can still return client error codes.
+It reads one store that the handlers build from the anchor with the BLS checks.
+Each held state goes through the empty slots up to the current slot, and the store has a head.
+Neither attestation data nor payload attestation data then fails with code 500.
+It assumes a current slot within 6500 epochs of the first epoch of the chain, which is at most 2^40.
+It assumes the facts of a chain at the anchor state with the mainnet start, step and a budget of `2^57` Gwei.
+The anchor block starts an epoch, is not after its state, and has a parent that the store does not hold.
+It assumes block limits on held blocks after the anchor and the mainnet allowance on the chains to held states.
+On the empty slots after each held state, it assumes signer balances, ending random draws and sized states.
+It also assumes a held justified state in whose registry each active equivocator of a held block has a place.
+The store can check that last fact, as it reads only held blocks, held states and known equivocators.
+Only mainnet is covered, as the chain bounds that `Store.ForwardReachableWith.heldStates_advance_mainnet` reuses are proved for the mainnet preset and configuration.
+The theorem excludes code 500 only: a later slot or an optimistic head still gets a client or sync code.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
