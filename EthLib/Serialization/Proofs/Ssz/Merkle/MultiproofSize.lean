@@ -264,9 +264,9 @@ A proof of `k` nodes at depth `d` carries at most `k(d - c) - 2(k - 2^c)` helper
 
 Here `c = ⌊log₂ k⌋`.
 
-The claims cover the top `c` levels of the tree between them, so those levels cost nothing.
+The top `c` levels hold at most `2^(c+1) - 2` nodes in all, whichever claims are made.
 
-Below them each claim costs at most one helper per level, less two for each claim past `2^c`.
+Below them each claim adds at most one node per level.
 -/
 theorem getHelperIndices_length_le_shared {indices helpers : List Nat} {depth : Nat}
     -- The helper indices are accepted for the request.
@@ -489,9 +489,9 @@ private theorem sum_div_two_pow_add_digits : ∀ (levels value : Nat), value < 2
       omega
 
 /--
-Claims at one depth have at least one shared ancestor per level, and more where they are many.
+Claims at one depth have at least one path node per level, and more where they are many.
 
-At `shift` levels above them, `k` distinct claims have at least `⌈k / 2^shift⌉` ancestors.
+At `shift` levels above them, `k` distinct claims have at least `⌈k / 2^shift⌉` path nodes.
 
 Those counts add up to the depth plus `2(k - 1)`, less the binary digit sum of `k - 1`.
 -/
@@ -531,9 +531,9 @@ A proof of `k` nodes at depth `d` carries at least `d - s(k - 1)` helpers.
 
 Here `s` is the binary digit sum.
 
-An ancestor `shift` levels up covers at most `2^shift` claims, so the claims keep many ancestors.
+An ancestor `shift` levels up covers at most `2^shift` claims, so the claims keep many path nodes.
 
-The siblings of those ancestors are the helpers.
+The helper count plus twice the claim count equals that node count plus two.
 -/
 theorem getHelperIndices_length_ge_digitSum {indices helpers : List Nat} {depth : Nat}
     -- The helper indices are accepted for the request.

@@ -142,7 +142,7 @@ theorem rejectRelated_eq_ok_iff (indices : List Nat) :
   repeat' split
   all_goals simp_all
 
-/-- A request of nodes at one positive depth passes exactly when nonempty and without repeats. -/
+/-- Nodes at one positive depth pass the index checks exactly when nonempty and without repeats. -/
 theorem rejectRelated_eq_ok_iff_of_uniform {indices : List Nat} {depth : Nat}
     -- The claims sit below the root.
     (positive : 1 ≤ depth)

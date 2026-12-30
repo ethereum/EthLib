@@ -10,9 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, bound the helper count of a uniform-depth SSZ multiproof from below by the binary digit sum ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
-  For `k` distinct claims at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct ancestors, where `s` is the binary digit sum.
+  For `k` distinct claims below the root at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct nodes on their paths below the root, the claims included, where `s` is the binary digit sum.
   `Ssz.getHelperIndices_length_ge_digitSum` (new, same file) turns this into at least `d - s(k - 1)` helpers.
-  `Ssz.getHelperIndices_range'_length` (new, same file) proves that the first `k` nodes of a level take exactly that many.
+  `Ssz.getHelperIndices_range'_length` (new, same file) proves that the first `k` nodes of a level below the root take exactly that many.
   `Ssz.rejectRelated_eq_ok_iff_of_uniform` (new, `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) proves that claims at one positive depth pass the index checks exactly when they are nonempty and distinct.
 - In Lean, prove the exact helper-count spectrum of uniform-depth SSZ multiproofs ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   `Ssz.getHelperIndices_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSpectrum.lean`) proves `k` claims at depth `d` need at least `d - s(k - 1)` helpers.
@@ -9423,9 +9423,9 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the helper-count bounds of uniform-depth SSZ multiproofs take stronger forms ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
-  `Ssz.getHelperIndices_length_le_shared` now proves `helpers.length + 2 * k <= k * (d - c) + 2^(c + 1)`, where `c = floor(log2 k)`, instead of `helpers.length <= k * (d - c)`.
+  `Ssz.getHelperIndices_length_le_shared` proves `helpers.length + 2 * k <= k * (d - c) + 2^(c + 1)`, where `c = floor(log2 k)`, instead of `helpers.length <= k * (d - c)`.
   `Ssz.sharedPaths_length_ge_run` and `Ssz.getHelperIndices_length_ge_run` are removed: `Ssz.sharedPaths_length_ge_digitSum` and `Ssz.getHelperIndices_length_ge_digitSum` (new) prove stronger bounds for every uniform-depth request, consecutive or not.
-  For a run inside one level, prove that every claim sits at depth `d` with `Nat.log2_eq_iff`, then use `s(k - 1) <= floor(log2 k)` to recover the old bound.
+  For a run inside one level, prove that every claim sits at depth `d` with `Nat.log2_eq_iff`, then prove `s(k - 1) <= floor(log2 k)` (with `c = floor(log2 k)`, `k - 1 <= 2^(c+1) - 2` has at most `c` ones) to recover the old bound.
 
 - In Lean, the EIP-8560 slashing proofs of a store take a history that may remove invalid payloads ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
   `Store.Reachable.newlySlashed_of_getAncestor` becomes `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor`, and `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` becomes `Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
