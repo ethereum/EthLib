@@ -12,7 +12,7 @@ The beacon chain's model of the execution layer is built from the chain of the n
 
 From Bellatrix to Gloas, the node then answers valid to the JSON of the request.
 
-Conversely, a fresh valid answer records the block run on the state of its parent.
+A fresh valid answer also records the block, with the state that running it on its parent gives.
 -/
 
 public section
@@ -192,7 +192,7 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
 
 /-- A fresh valid answer records the checked block and the result of running it on its parent. -/
 theorem stateTransition_of_fresh_valid
-    -- A request and the nodes on either side of its call.
+    -- A request, its parameters, its answer and the nodes on either side of the call.
     {earlier later : Node} {request : Consensus.NewPayloadRequest preset fork}
     {params : Lean.Json} {answer : NewPayloadAnswer}
     -- The fork has execution payloads.

@@ -16563,8 +16563,8 @@ These separate transitions alone do not show that one block starts from the stat
 `VerifiedParents.parent_hashes` (`Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads from the opening execution hash to the closing one.
 A slot or a block on an empty parent keeps the hash.
 A block on a full parent advances it to the hash of the selected payload.
-For example, if B selects A, C skips B and D selects C, the ledger takes A then C.
-C names A as its execution parent.
+For example, if B selects A, C skips B and D selects C, the ledger takes the payloads of A then C.
+C's payload names A's payload as its execution parent.
 
 `VerifiedParents.consecutive` (same file) runs those same ledger blocks in order on the chains of one execution node.
 The node must start at an execution anchor.
@@ -16576,7 +16576,7 @@ So the history must move the head to the parent of each selected payload before 
 A payload that the node first ran during a forkchoice update has no fresh answer, and the theorem does not cover it.
 The final node must know no block under the parent hash of its anchor, so the recent blocks used by each transition stay the same.
 
-`Node.Consecutive` (same file) gives each block a successful transition on its parent's chain in the final node.
+A `Node.Consecutive` chain (same file) records, for each block, a successful transition on its parent's chain in the final node.
 The node stores the result under the block's hash, and the next block starts from it.
 In the example, C runs on the state returned by A.
 These chains are the node's own; the theorem does not relate them to the chains supplied for the envelopes.

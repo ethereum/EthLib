@@ -11,7 +11,11 @@ import EthLib.Engine.Proofs.Node.ConsensusStep
 /-!
 # Proofs: consecutive execution of the payloads a Gloas branch selects
 
-The [parent rule][epbs] orders the blocks and fresh [valid answers][api] supply the states.
+The payloads that a Gloas branch selects run in order on the chains of one execution node.
+
+Each block names the selected payload before it as its parent, by the [state transition][epbs].
+
+A fresh [valid answer][api] from the node gives the state after each payload.
 
 [epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 [api]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
@@ -30,7 +34,8 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
   {parents : List (VerifiedParent preset config checks)}
 
 /-- Slots since the last block keep its execution hash and bid. -/
-private theorem VerifiedParents.latestBlockHash_and_bid_eq (selected : VerifiedParents run post parents) :
+private theorem VerifiedParents.latestBlockHash_and_bid_eq
+    (selected : VerifiedParents run post parents) :
     last.latestBlockHash = post.latestBlockHash ∧
     last.latestExecutionPayloadBid = post.latestExecutionPayloadBid := by
   induction selected with
@@ -52,7 +57,8 @@ theorem VerifiedParents.parent_hashes (selected : VerifiedParents run post paren
   induction selected with
   | nil => rfl
   | @slot _ _ _ _ _ ok prior ih =>
-    rw [(VerifiedParents.slot (ok := ok) prior).latestBlockHash_and_bid_eq.1, ← prior.latestBlockHash_and_bid_eq.1]
+    rw [(VerifiedParents.slot (ok := ok) prior).latestBlockHash_and_bid_eq.1,
+      ← prior.latestBlockHash_and_bid_eq.1]
     exact ih
   | @empty _ _ _ _ _ _ _ _ ok _ empty ih =>
     simp only [Step.onFullParent, g, ↓reduceDIte, decide_eq_false_iff_not] at empty
@@ -70,10 +76,11 @@ theorem VerifiedParents.parent_hashes (selected : VerifiedParents run post paren
     -- The child advances the hash to the bid verified at the parent's post-state.
     rw [show block.result = block.processed from rfl,
       latestBlockHash_processBlock g block.processedOk,
-      latestExecutionPayloadBid_processBlock g block.processedOk, full, prior.latestBlockHash_and_bid_eq.2, ← hash,
+      latestExecutionPayloadBid_processBlock g block.processedOk,
+      full, prior.latestBlockHash_and_bid_eq.2, ← hash,
       List.map_append, List.map_append, List.append_assoc]
-    simp only [List.map_singleton, parentHash, ← prior.latestBlockHash_and_bid_eq.1, ← List.append_assoc,
-      ← List.cons_append, ← ih]
+    simp only [List.map_singleton, parentHash,
+      ← prior.latestBlockHash_and_bid_eq.1, ← List.append_assoc, ← List.cons_append, ← ih]
 
 variable {start node : Node} {chainConfig : ChainConfig} {transition : TransitionConfiguration}
   {anchor : RecentBlock} {initial : Execution.State.State} {total : Nat}
@@ -100,7 +107,7 @@ def VerifiedParent.AnsweredFreshValid (parent : VerifiedParent preset config che
     -- The given node is reached from the node after the call.
     Node.Reachable after node
 
-/-- The answered call ran the same block that the withdrawal proof uses. -/
+/-- The answered call ran the same block that the envelope's request builds. -/
 private theorem VerifiedParent.transition_of_answered
     -- The execution node starts from one anchor.
     (made : Node.ofAnchor chainConfig transition anchor initial total = some start)
@@ -138,13 +145,14 @@ private theorem VerifiedParent.transition_of_answered
       (fun _ => parent.signed.message.parentBeaconBlockRoot) lists = some ⟨.glamsterdam, block⟩ :=
     payloadBlock_eq_some_iff.mpr ⟨any, payload, active', rest⟩
   obtain ⟨parentHash, hash⟩ := header_of_payloadBlock same
-  -- The node keeps the state and the recent blocks used for the transition.
+  -- The call itself is a step between the two nodes.
   have called : Node.Reachable before after := by
     have reached := Node.Reachable.newPayload (newPayloadVersion .glamsterdam) params
       (Node.Reachable.refl (start := before))
     rwa [step] at reached
   have suffix := called.trans later
   change before.validPostState parent.signed.message.payload.parentHash = some pre at known
+  -- The node keeps the state and the recent blocks used for the transition.
   refine ⟨parentHash, hash, pre, post, suffix.validPostState known, ?_,
     later.validPostState (Node.validPostState_eq_some_iff.mpr ⟨_, recorded, rfl⟩)⟩
   rw [Node.Reachable.chainAt_eq made prior suffix root known pre]
@@ -158,7 +166,7 @@ private theorem VerifiedParent.transition_of_answered
 Each block runs on the state that the node stores at its parent, and the node stores the result. -/
 inductive Node.Consecutive (node : Node) :
     Hash32 → List (Block .glamsterdam Execution.Transactions.Transaction) → Hash32 → Prop where
-  /-- No block leaves the hash unchanged. -/
+  /-- An empty list of blocks starts and ends at the same hash. -/
   | nil {hash} : Consecutive node hash [] hash
   /-- A block runs on the state of its parent and becomes the parent of the remaining blocks. -/
   | cons {parent pre block hash post rest last}
@@ -174,7 +182,7 @@ inductive Node.Consecutive (node : Node) :
 theorem VerifiedParents.consecutive
     -- These are the parents selected by the signed run.
     (selected : VerifiedParents run post parents)
-    -- These are the execution blocks of the same parents, in order; only their identity is used.
+    -- The execution blocks of the same parents, in order; only their construction is used.
     {blocks : List (Block .glamsterdam Execution.Transactions.Transaction)}
     (paid : List.Forall₂ VerifiedParent.Executed parents blocks)
     -- The execution node starts from one anchor.
