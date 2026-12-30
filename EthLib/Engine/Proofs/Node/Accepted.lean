@@ -225,7 +225,7 @@ theorem stateTransition_of_forkchoiceUpdatedCustodyStep
     {initial : Execution.State.State} {total : Nat} {start : Node}
     -- The starting node holds the anchor.
     (made : Node.ofAnchor config transition anchor initial total = some start)
-    -- The steps reach the node that receives the update.
+    -- The steps reach the node of the update, so each accepted request decodes.
     (prior : Reachable start node)
     -- The node holds this full block.
     (held : node.blocks[hash]? = some b)

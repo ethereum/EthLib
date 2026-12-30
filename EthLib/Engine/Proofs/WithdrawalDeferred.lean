@@ -167,7 +167,7 @@ theorem VerifiedParents.consecutive_of_accepted
     {initial : Execution.State.State} {total : Nat} {start : Node}
     -- The starting node holds the anchor.
     (made : Node.ofAnchor chainConfig transition anchor initial total = some start)
-    -- The steps reach the node that receives the first submission.
+    -- The steps reach the node of the first submission, so each accepted request decodes.
     (prior : Node.Reachable start before)
     -- Each request gives an accepted answer, with no other calls in between.
     (calls : AcceptedSubmissions before parents pending)

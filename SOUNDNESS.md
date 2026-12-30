@@ -16974,7 +16974,7 @@ The next call must request the closing execution hash as head.
 The theorem assumes that the submitted hashes are distinct, because another submission at an accepted hash can replace the block there.
 It does not derive this from the run.
 The theorem needs every answer to be `ACCEPTED`.
-In this model a payload can be `VALID` only when its parent is the valid head, and a child sent before the next update is `ACCEPTED`.
+In this model a payload that the node has not validated can be `VALID` only when its parent is the valid head, and a child sent before the next update is `ACCEPTED`.
 Neither execution theorem covers such a mixed sequence.
 `AcceptedSubmissions.full_of_update` (same file) shows that the node keeps each submitted block even if the update fails.
 

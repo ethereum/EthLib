@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4`, or an update of any version, for the last selected payload ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
+- In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4`, or an update of any version, for the closing execution hash ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
   `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
   Start at a node reachable from an execution anchor.
   Send the payload requests of the selected envelopes to `engine_newPayloadV5`, one at a time in ledger order, then send the update.
