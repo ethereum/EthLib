@@ -7734,7 +7734,7 @@ The two assumptions:
   For an earlier-epoch non-anchor head, its unrealized justification is the pull-up of its state (`Store.Reachable.unrealizedJustification_origin`, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`), reached at the next epoch start and never lowered after it (`processSlots_currentJustified_mono_of_justification`, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`).
   At an anchor head after genesis whose block lies in an earlier epoch than the store, the voting source is the anchor epoch.
   The justified epoch of the advanced anchor state can be earlier, so the bound can fail there.
-- The source epoch of each vote of `v` in its view is at most the justified epoch of the store of `v`.
+- The source epoch of each vote of `v` in its view for another slot is at most the justified epoch of the store of `v`.
   It can fail, for example, with a genesis anchor, blocks of epoch 1 that carry target votes of at least two thirds of the stake, and no block in epoch 2.
   The pulled-up justification of those blocks stays at epoch 0, since justification and finalization change nothing up to epoch 1.
   A vote of `v` in epoch 3 from such a head crosses the end of epoch 2, which justifies epoch 1, so its source is 1.
@@ -7753,6 +7753,16 @@ Then `isSlashableAttestationData_eq_false_of_justified` (`Consensus/Proofs/ForkC
 No theorem decides the case where no leaf is viable, where the head is a node of the justified block and its state gives the source.
 No theorem proves the converse: that the clause allows the vote does not give `Votes`.
 `Votes` also asks that `v` sends the vote at each deadline and that the other clauses of `MaySign` hold.
+
+`HonestVoteData.source_epoch_le_justified` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) bounds the source of an honest vote by the justified epoch of the store.
+It assumes that the voted block is from the vote's target epoch or the epoch before, so the advance of its state crosses at most one epoch end.
+That advance gives the pulled-up justification of the block (`processSlots_checkpoints_eq_of_justification`, `Consensus/Proofs/ForkChoice/UnrealizedCheckpoints.lean`), which the store reaches in the next epoch (`Store.ForwardReachable.justified_le_of_pulledUp`, `Consensus/Proofs/ForkChoice/Checkpoints.lean`).
+`Execution.maySign_of_recent_votes` replaces the second assumption of `Execution.notSlashable_of_viableHead` with this one: each vote of `v` in its view for another slot is for such a block, or has a source epoch at most the justified epoch of the store.
+It keeps the first assumption and the viable head, takes the clock from `UpToDate`, and assumes that the anchor block is not after the anchor state.
+Under them, at its attestation deadline, an up-to-date honest validator either already cast another vote in the slot or satisfies `MaySign`.
+That conclusion takes the place of the condition that the view holds no other vote of `v` for the slot.
+The vote `(1, 3)` of the counterexample above comes from a head of epoch 1, two epochs before its target, so the new assumption excludes it.
+The assumption fails after a head of an epoch more than one before the target, for example after a full epoch with no block in the view of `v`, unless the store has since justified that source.
 
 `Store.parentVotersOf` in `Consensus/Proofs/ForkChoice/FastConfirmation/Sets.lean` names the committee members whose recorded votes the discount for empty slots counts.
 They are active and not slashed in the source of balances, are not known equivocators, and vote for the pending parent node or the parent payload node that the child builds on.

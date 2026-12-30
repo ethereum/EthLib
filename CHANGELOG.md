@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the slashable clause of the honest signing rule does not stop an honest validator whose earlier votes were recent ([#7649](https://github.com/ethereum/EthLib/pull/7649)).
+  `HonestVoteData.source_epoch_le_justified` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) bounds the source of an honest vote by the justified epoch of the store when the voted block is from the target epoch or the epoch before.
+  `Execution.maySign_of_recent_votes` (new, same file) uses it in place of the source assumption of `Execution.notSlashable_of_viableHead`, and keeps its viable head and anchor assumption.
+  It also takes the whole up-to-date store and an anchor block not after the anchor state.
+  An up-to-date honest validator then either already cast another vote in the slot or satisfies `MaySign`.
+  `Execution.notSlashable_of_viableHead` now asks its source assumption only of votes for other slots, so a proof of it takes one more argument.
+
 - In Lean, the JSON-RPC exact-fields check passes exactly when the field names of the object are the expected names in some order ([#7648](https://github.com/ethereum/EthLib/pull/7648)).
   This holds when the expected names are distinct.
   `hasExactly_iff_perm` (new, `Serialization/Proofs/JsonRpc.lean`) proves it without assuming that the field names of the object are distinct.
