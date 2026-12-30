@@ -7,7 +7,6 @@ public import EthLib.Cryptography.Proofs.X25519.Agreement
 public import EthLib.Cryptography.Proofs.Secp256r1.Encoding
 public import EthLib.Cryptography.Proofs.Secp256r1.Sign
 public import EthLib.Serialization.Proofs.Der
-import EthLib.Base.Proofs.ByteOrder
 
 /-!
 # Proofs: handshake cryptographic checks
@@ -185,54 +184,11 @@ theorem sharedSecret_p256_agree {a b : Vector UInt8 32} {shareA shareB : ByteArr
     (sharedSecret_p256_eq_ok_iff b _ _).mpr ⟨e, _, x, y, he, decodedA, sideB, rfl⟩⟩
 
 /-- The 32-octet coordinate encoding is injective on P-256 field elements. -/
-private theorem coordinate_inj {u v : Secp256r1.Fp}
-    (eq : coordinate u = coordinate v) : u = v := by
-  have modLt : Secp256r1.Fp.modulus < 256 ^ 32 := by
-    decide
-  have bound : ∀ w : Secp256r1.Fp, w.val < 256 ^ 32 := fun w => Nat.lt_trans w.isLt modLt
-  have listEq : (EthLib.Base.ByteOrder.toBE 32 u.val).toList =
-      (EthLib.Base.ByteOrder.toBE 32 v.val).toList := congrArg Vector.toList eq
-  have valEq := congrArg EthLib.Base.ByteOrder.ofBE listEq
-  rw [EthLib.Base.ByteOrder.ofBE_toBE_of_lt (bound u),
-    EthLib.Base.ByteOrder.ofBE_toBE_of_lt (bound v)] at valEq
-  exact Fin.ext valEq
-
-/-- Multiplying an on-curve P-256 point by one keeps it unchanged. -/
-private theorem p256_mul_one {p : Secp256r1.Point}
-    (onCurve : p.isOnCurve = true) : Secp256r1.Point.mul 1 p = p := by
-  apply (Secp256r1.Point.toPoint_inj (Secp256r1.Point.isOnCurve_mul 1 onCurve) onCurve).mp
-  rw [Secp256r1.Point.toPoint_mul' 1 onCurve, Secp256r1.Fn.toZMod_one, one_smul]
-
-/-- The modular inverse cancels a nonzero scalar on the left. -/
-private theorem p256_inv_mul_cancel {d : Secp256r1.Fn}
-    (nonzero : d ≠ 0) : Secp256r1.Fn.inv d * d = 1 := by
-  have nonzeroZ : Secp256r1.Fn.toZMod d ≠ 0 :=
-    (map_ne_zero_iff _ Secp256r1.Fn.toZMod.injective).mpr nonzero
-  apply Secp256r1.Fn.toZMod.injective
-  rw [map_mul, Secp256r1.Fn.toZMod_inv, inv_mul_cancel₀ nonzeroZ, Secp256r1.Fn.toZMod_one]
-
-/-- A nonzero scalar acts injectively on on-curve P-256 points. -/
-private theorem p256_mul_inj {d : Secp256r1.Fn} (nonzero : d ≠ 0) {p q : Secp256r1.Point}
-    (onP : p.isOnCurve = true) (onQ : q.isOnCurve = true)
-    (eq : Secp256r1.Point.mul d p = Secp256r1.Point.mul d q) : p = q := by
-  have scaled : Secp256r1.Point.mul (Secp256r1.Fn.inv d) (Secp256r1.Point.mul d p) =
-      Secp256r1.Point.mul (Secp256r1.Fn.inv d) (Secp256r1.Point.mul d q) :=
-    congrArg (Secp256r1.Point.mul (Secp256r1.Fn.inv d)) eq
-  rw [Secp256r1.Point.mul_mul _ _ onP, Secp256r1.Point.mul_mul _ _ onQ,
-    p256_inv_mul_cancel nonzero, p256_mul_one onP, p256_mul_one onQ] at scaled
-  exact scaled
-
-/-- Scalar multiplication commutes with point negation on P-256. -/
-private theorem p256_mul_neg (d : Secp256r1.Fn) {p : Secp256r1.Point}
-    (onCurve : p.isOnCurve = true) :
-    Secp256r1.Point.mul d (-p) = -(Secp256r1.Point.mul d p) := by
-  apply (Secp256r1.Point.toPoint_inj
-    (Secp256r1.Point.isOnCurve_mul d (Secp256r1.laws.isOnCurve_neg onCurve))
-    (Secp256r1.laws.isOnCurve_neg (Secp256r1.Point.isOnCurve_mul d onCurve))).mp
-  rw [Secp256r1.Point.toPoint_mul' d (Secp256r1.laws.isOnCurve_neg onCurve),
-    Secp256r1.laws.toPoint_neg onCurve,
-    Secp256r1.laws.toPoint_neg (Secp256r1.Point.isOnCurve_mul d onCurve),
-    Secp256r1.Point.toPoint_mul' d onCurve, smul_neg]
+private theorem coordinate_inj {u v : Secp256r1.Fp} (same : coordinate u = coordinate v) :
+    u = v :=
+  -- Every field element is below `p < 256 ^ 32`, so its 32 big-endian octets determine it.
+  Fin.ext (ByteOrder.toBE_inj (Nat.lt_trans u.isLt (by decide))
+    (Nat.lt_trans v.isLt (by decide)) same)
 
 /-- A peer share gives the same P-256 secret as a point exactly for that point or its negation. -/
 theorem sharedSecret_p256_eq_iff {a : Vector UInt8 32} {d : Secp256r1.Fn}
@@ -253,45 +209,35 @@ theorem sharedSecret_p256_eq_iff {a : Vector UInt8 32} {d : Secp256r1.Fn}
     Secp256r1.laws.isOnCurve_neg onCurve
   obtain ⟨X, Y, mulRef, honest⟩ := sharedSecret_p256_eq_ok_of_valid key
     (Secp256r1.Point.decodeUncompressed_encodeUncompressed onCurve)
+  -- The negated point gives the negated product: `d (-P) = -(d P)`.
+  have mulNeg : Secp256r1.Point.mul d (.affine x (-y)) = .affine X (-Y) := by
+    have step : Secp256r1.Point.mul d (.affine x (-y)) = -Secp256r1.Point.mul d (.affine x y) :=
+      Secp256r1.Point.mul_neg_eq_neg_mul d onCurve
+    rw [mulRef] at step
+    exact step
+  rw [honest]
   constructor
-  · intro eq
-    rw [honest] at eq
+  · intro same
     obtain ⟨d', q, x', y', key', decoded, mulPeer, coordEq⟩ :=
-      (sharedSecret_p256_eq_ok_iff a peer (coordinate X)).mp eq
+      (sharedSecret_p256_eq_ok_iff a peer (coordinate X)).mp same
     rw [key] at key'
     cases key'
-    have hx : X = x' := coordinate_inj coordEq
-    subst hx
+    -- Both products have the x-coordinate `X`, so their `y` agree up to sign.
+    obtain rfl : X = x' := coordinate_inj coordEq
     obtain ⟨qx, qy, rfl, onQ, peerEq⟩ := Secp256r1.Point.decodeUncompressed_eq_some_iff.mp decoded
     have mulRefOn : (Secp256r1.Point.affine X Y).isOnCurve = true :=
       mulRef ▸ Secp256r1.Point.isOnCurve_mul d onCurve
     have mulPeerOn : (Secp256r1.Point.affine X y').isOnCurve = true :=
       mulPeer ▸ Secp256r1.Point.isOnCurve_mul d onQ
-    rcases Secp256r1.laws.y_eq_or_eq_neg mulRefOn mulPeerOn with hy | hy
-    · subst hy
-      have pointEq : Secp256r1.Point.affine qx qy = Secp256r1.Point.affine x y :=
-        p256_mul_inj nonzero onQ onCurve (mulPeer.trans mulRef.symm)
-      exact Or.inl (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed pointEq))
-    · subst hy
-      have mulNeg : Secp256r1.Point.mul d (Secp256r1.Point.affine x (-y)) =
-          Secp256r1.Point.affine X (-Y) := by
-        have step : Secp256r1.Point.mul d (Secp256r1.Point.affine x (-y)) =
-            -(Secp256r1.Point.mul d (Secp256r1.Point.affine x y)) := p256_mul_neg d onCurve
-        rw [mulRef] at step
-        exact step
-      have pointEq : Secp256r1.Point.affine qx qy = Secp256r1.Point.affine x (-y) :=
-        p256_mul_inj nonzero onQ onNeg (mulPeer.trans mulNeg.symm)
-      exact Or.inr (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed pointEq))
+    -- A nonzero scalar is injective on the curve, so the peer point is `P` or `-P`.
+    rcases Secp256r1.laws.y_eq_or_eq_neg mulRefOn mulPeerOn with rfl | rfl
+    · exact Or.inl (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed
+        ((Secp256r1.Point.mul_inj nonzero onQ onCurve).mp (mulPeer.trans mulRef.symm))))
+    · exact Or.inr (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed
+        ((Secp256r1.Point.mul_inj nonzero onQ onNeg).mp (mulPeer.trans mulNeg.symm))))
   · rintro (rfl | rfl)
-    · rfl
-    · rw [honest]
-      have mulNeg : Secp256r1.Point.mul d (Secp256r1.Point.affine x (-y)) =
-          Secp256r1.Point.affine X (-Y) := by
-        have step : Secp256r1.Point.mul d (Secp256r1.Point.affine x (-y)) =
-            -(Secp256r1.Point.mul d (Secp256r1.Point.affine x y)) := p256_mul_neg d onCurve
-        rw [mulRef] at step
-        exact step
-      exact (sharedSecret_p256_eq_ok_iff a _ (coordinate X)).mpr
+    · exact honest
+    · exact (sharedSecret_p256_eq_ok_iff a _ (coordinate X)).mpr
         ⟨d, Secp256r1.Point.affine x (-y), X, -Y, key,
           Secp256r1.Point.decodeUncompressed_encodeUncompressed onNeg, mulNeg, rfl⟩
 

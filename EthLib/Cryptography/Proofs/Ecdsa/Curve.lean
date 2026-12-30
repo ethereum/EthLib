@@ -192,6 +192,23 @@ theorem mul_ne_infinity [Fact n.Prime] {k : Fin n} (hk : k ≠ 0) {P : Point (Fi
   · exact hinf ((hC.toPoint_eq_zero hP).mp h0)
 
 omit [NeZero n] in
+/-- `k (-P) = -(k P)`, for a point `P` on the curve. -/
+theorem mul_neg_eq_neg_mul (k : Fin n) {P : Point (Fin p)} (hP : P.isOnCurve = true) :
+    C.mul k (-P) = -C.mul k P := by
+  refine (hC.toPoint_inj (hC.isOnCurve_mul k (hC.isOnCurve_neg hP))
+    (hC.isOnCurve_neg (hC.isOnCurve_mul k hP))).mp ?_
+  rw [hC.toPoint_mul k (hC.isOnCurve_neg hP), hC.toPoint_neg hP,
+    hC.toPoint_neg (hC.isOnCurve_mul k hP), hC.toPoint_mul k hP, smul_neg]
+
+/-- `k P = k Q` only for `P = Q`, for a nonzero `k` and points on the curve. -/
+theorem mul_inj [Fact n.Prime] {k : Fin n} (hk : k ≠ 0) {P Q : Point (Fin p)}
+    (hP : P.isOnCurve = true) (hQ : Q.isOnCurve = true) : C.mul k P = C.mul k Q ↔ P = Q := by
+  refine ⟨fun h => (hC.toPoint_inj hP hQ).mp ?_, congrArg (C.mul k)⟩
+  have h0 := congrArg toPoint h
+  rw [hC.toPoint_mul k hP, hC.toPoint_mul k hQ] at h0
+  exact smul_right_injective E ((map_ne_zero_iff _ toZMod.injective).mpr hk) h0
+
+omit [NeZero n] in
 /-- The point the verifier rebuilds, in the group: `u1 G + u2 Q`. -/
 theorem toPoint_rebuilt (u1 u2 : Fin n) {q : Point (Fin p)} (hq : q.isOnCurve = true) :
     toPoint (C.mul u1 C.generator + C.mul u2 q)

@@ -1582,10 +1582,11 @@ The third condition always holds once the first two do, since `n` is prime and t
 `keyShare_p256_eq_ok_iff` gives the key share as the uncompressed encoding of `d G`, for such a scalar.
 `keyShare_p256_eq_ok_of_valid` shows that the key share succeeds for every key in range.
 `sharedSecret_p256_agree` derives agreement: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`.
-It takes each peer's share as the other made it.
-For a share changed in transit, `sharedSecret_p256_eq_iff` characterizes the P-256 share fiber.
-A peer share gives the same secret as an on-curve point iff it encodes that point or its negation.
+It takes each peer's share as the other made it, so it does not cover a share changed in transit.
 `Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Ecdsa.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
+`sharedSecret_p256_eq_iff` states which peer shares give the same secret as the encoding of a point `P` on the curve: exactly the encodings of `P` and `-P`.
+So a changed share gives the same secret only when it flips the sign of `Y`.
+Binding the share bytes needs the transcript hash, and no theorem here proves it.
 By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, or of `n` or more, makes the key share fail, so the agreement theorem does not cover it.
 No theorem proves handshake unforgeability.
 The step theorems do not establish a complete invariant over every state reachable from initialization.
