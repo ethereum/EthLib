@@ -7963,6 +7963,13 @@ Each of these reaches the receiver by synchrony, since the voter held it at its 
 The receiver's block handler then validates the delivered block as the voter's did.
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
+`BeaconApi.checkpointSync_same_head_and_finality` (`Consensus/Proofs/BeaconApi/CheckpointSync.lean`) proves checkpoint sync equivalence before Gloas.
+Suppose a new store starts from an epoch-boundary block on the old store's finalized chain.
+Suppose it holds the old store's blocks and latest votes on that chain.
+Suppose both stores also share the current slot, proposer boost, and equivocator set.
+Assume the anchor invariant, a nonzero anchor root, a two-epoch historical window, and unique named checkpoints per epoch after the start.
+Then both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output.
+
 `Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (`Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) proves persistence of a block before Gloas.
 If every up-to-date honest head descends from a root at one attestation deadline, the heads from the next slot to a bound still do.
 So do the parents of honest proposals in that window.
