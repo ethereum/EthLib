@@ -11472,6 +11472,13 @@ If the read fails, the move is unavailable.
 During the pause, adding the message to any view leaves the possible moves unchanged (`handles_insert_attesterSlashing_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
 It also preserves whether the store is up to date (`upToDate_insert_attesterSlashing_iff`, `Consensus/Proofs/ForkChoice/HonestDuties.lean`).
 
+The same pause applies to broadcasts in both `honestForkChoice` and `honestConfirming`.
+For a standalone attester slashing, `HonestSends` checks the sender's store before the send, even when neither vote names the sender (`honestSends_attesterSlashing_iff_of_not_mem`, `Consensus/Proofs/ForkChoice/HonestDuties.lean`).
+From Fulu, a failed epoch read prevents the send.
+A lagging store can still permit it after the network reaches activation.
+The network still checks the origin of other honest validators' votes.
+A Byzantine sender can still send evidence under that condition, and the network can deliver a sent slashing during the pause.
+
 `Handles.equivocatingIndices_eq_or_carried` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) covers a move during the pause.
 The list of equivocators stays unchanged unless the move processes a slashing from a block whose root the store holds.
 An admitted block from before activation can still supply that slashing during the pause.

@@ -8936,6 +8936,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Fulu, honest validators running fork choice or fast confirmation stop broadcasting standalone attester slashings when their store reaches the EIP-8560 pause.
+  `HonestSends` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) is now a conjunction.
+  Pair a proof of `StandaloneSlashingsOpen` for a standalone slashing, or `trivial` for any other message, with the existing proof about the sender's votes.
+  Read that proof with `.2`.
+  `honestSends_attesterSlashing_iff_of_not_mem` (new, same file) reduces the send rule to the pause check when neither vote names the sender.
+
 - In Lean, the origin of an unrealized justification also tells whether its root is that of the anchor block ([#7634](https://github.com/ethereum/EthLib/pull/7634)).
   `Store.Reachable.unrealizedJustification_origin` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) states that fact first in each case, so its patterns take one more component.
 

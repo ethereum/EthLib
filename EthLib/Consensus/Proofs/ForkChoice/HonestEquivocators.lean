@@ -326,7 +326,7 @@ private theorem Execution.sent_or_maySign (n : ℕ) {v : ValidatorIndex} (honest
     rcases sent with rfl | before
     · by_cases same : sender = v
       · subst same
-        rcases allowed.2 honest (sender, d) signs rfl with ⟨m', member, has⟩ | may
+        rcases (allowed.2 honest).2 (sender, d) signs rfl with ⟨m', member, has⟩ | may
         · exact .inl ⟨m', e.view_subset_sent n sender member, has⟩
         · exact .inr may
       · exact .inl (allowed.1 (v, d) signs honest (Ne.symm same))

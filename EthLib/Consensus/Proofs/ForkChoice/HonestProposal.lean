@@ -1419,7 +1419,7 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
           exact .tick (by omega) fits onTicked
         | 2 =>
           -- The block carries no statement, so the proposer may send it.
-          refine ⟨fun x mem => ?_, fun _ x mem => ?_⟩ <;>
+          refine ⟨fun x mem => ?_, fun _ => ⟨trivial, fun x mem => ?_⟩⟩ <;>
           · change x ∈ statements config .acceptAll anchorState anchorBlock (.block signed) at mem
             rw [silent] at mem
             exact absurd mem (Set.notMem_empty x)
