@@ -436,6 +436,73 @@ theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : Signat
     · have h := bounds move
       exact ⟨h.1.trans ih.1, UInt64.le_trans ih.2.1 h.2.1, by omega⟩
 
+/-- A move of the store keeps its time of genesis, and never sets its clock back. -/
+theorem Handles.clock {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {time : ℕ} {view : Set (Message preset fork)} {store after : Store preset fork}
+    -- The store takes one move.
+    (handles : Handles config checks sources time view store after) :
+    -- The store keeps the same genesis time.
+    after.genesisTimeMs = store.genesisTimeMs ∧
+      -- Its clock never goes back.
+      store.timeMs ≤ after.timeMs ∧
+      -- If the store reads a slot before the move, it reads that slot or a later one after it.
+      ∀ slot, store.getCurrentSlot config = .ok slot →
+        ∃ later, after.getCurrentSlot config = .ok later ∧ slot ≤ later := by
+  have same (clock : Store.SameClock store after) :
+      after.genesisTimeMs = store.genesisTimeMs ∧ store.timeMs ≤ after.timeMs ∧
+        ∀ slot, store.getCurrentSlot config = .ok slot →
+          ∃ later, after.getCurrentSlot config = .ok later ∧ slot ≤ later := by
+    refine ⟨clock.2, clock.1 ▸ UInt64.le_refl _, fun slot slotOk => ⟨slot, ?_, UInt64.le_refl _⟩⟩
+    rw [clock.getCurrentSlot, slotOk]
+  cases handles with
+  | tick le fits step =>
+    have forward : store.timeMs ≤ time.toUInt64 := by
+      rw [UInt64.le_iff_toNat_le, UInt64.toNat_ofNat_of_lt' fits]
+      exact le
+    refine ⟨?_, (Store.onTick_frame step).1 ▸ forward, fun slot slotOk =>
+      Store.exists_getCurrentSlot_onTick_ge forward step slotOk⟩
+    unfold Store.onTick at step
+    simp only [bind_ok_iff] at step
+    obtain ⟨_, _, _, caught, ticked⟩ := step
+    exact (Store.onTickPerSlot_frame ticked).2.1.trans (Store.tickToSlot_frame caught).1
+  | block _ step => exact same (Store.onBlock_sameClock step)
+  | blockAttestation _ _ _ _ step => exact same (Store.onAttestation_sameClock step)
+  | blockAttesterSlashing _ _ _ _ step => exact same (Store.onAttesterSlashing_sameClock step)
+  | attestation _ step => exact same (Store.onAttestation_sameClock step)
+  | attesterSlashing _ step => exact same (Store.onAttesterSlashing_sameClock step)
+  | payloadAttestation _ step => exact same (Store.onPayloadAttestationMessage_sameClock step)
+  | envelope _ step => exact same (Store.onExecutionPayloadEnvelope_sameClock step)
+
+/-- Along an execution, a store keeps its time of genesis, and never sets its clock back. -/
+theorem Execution.clock_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
+    {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    -- A fork choice execution, with the set `J` of honest nodes.
+    {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- A node and two events.
+    (u : ν) {j k : ℕ}
+    -- Event k is at or after event j.
+    (le : j ≤ k) :
+    -- The store keeps the same genesis time.
+    ((e.world k).state u).genesisTimeMs = ((e.world j).state u).genesisTimeMs ∧
+      -- Its clock never goes back.
+      ((e.world j).state u).timeMs ≤ ((e.world k).state u).timeMs ∧
+      -- If the store reads a slot at j, it reads that slot or a later one at k.
+      ∀ slot, ((e.world j).state u).getCurrentSlot config = .ok slot →
+        ∃ later, ((e.world k).state u).getCurrentSlot config = .ok later ∧ slot ≤ later := by
+  induction k, le using Nat.le_induction with
+  | base => exact ⟨rfl, UInt64.le_refl _, fun slot ok => ⟨slot, ok, UInt64.le_refl _⟩⟩
+  | succ k _ ih =>
+    obtain ⟨genesis, forward, slots⟩ := ih
+    rcases e.state_succ k u with same | ⟨-, moved⟩
+    · rw [same]
+      exact ⟨genesis, forward, slots⟩
+    obtain ⟨genesis', forward', slots'⟩ := Handles.clock moved
+    refine ⟨genesis'.trans genesis, UInt64.le_trans forward forward', fun slot ok => ?_⟩
+    obtain ⟨mid, midOk, low⟩ := slots slot ok
+    obtain ⟨later, laterOk, high⟩ := slots' mid midOk
+    exact ⟨later, laterOk, UInt64.le_trans low high⟩
+
 /-- A newly held block was added by a run of the block handler at an earlier event. -/
 theorem Execution.exists_addBlockRun_of_blocks {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}

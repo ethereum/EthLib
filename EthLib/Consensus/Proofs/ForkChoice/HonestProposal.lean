@@ -316,36 +316,6 @@ theorem Handles.blockTimeliness_of_contains
 
 variable {config}
 
-/-- A move of the store keeps its time of genesis, and never sets its clock back. -/
-private theorem Handles.clock (handles : Handles config checks sources time view store after) :
-    after.genesisTimeMs = store.genesisTimeMs ∧ store.timeMs ≤ after.timeMs ∧
-      ∀ slot, store.getCurrentSlot config = .ok slot →
-        ∃ later, after.getCurrentSlot config = .ok later ∧ slot ≤ later := by
-  have same (clock : Store.SameClock store after) :
-      after.genesisTimeMs = store.genesisTimeMs ∧ store.timeMs ≤ after.timeMs ∧
-        ∀ slot, store.getCurrentSlot config = .ok slot →
-          ∃ later, after.getCurrentSlot config = .ok later ∧ slot ≤ later := by
-    refine ⟨clock.2, clock.1 ▸ UInt64.le_refl _, fun slot slotOk => ⟨slot, ?_, UInt64.le_refl _⟩⟩
-    rw [clock.getCurrentSlot, slotOk]
-  cases handles with
-  | tick le fits step =>
-    have forward : store.timeMs ≤ time.toUInt64 := by
-      rw [UInt64.le_iff_toNat_le, UInt64.toNat_ofNat_of_lt' fits]
-      exact le
-    refine ⟨?_, (Store.onTick_frame step).1 ▸ forward, fun slot slotOk =>
-      Store.exists_getCurrentSlot_onTick_ge forward step slotOk⟩
-    unfold Store.onTick at step
-    simp only [bind_ok_iff] at step
-    obtain ⟨_, _, _, caught, ticked⟩ := step
-    exact (Store.onTickPerSlot_frame ticked).2.1.trans (Store.tickToSlot_frame caught).1
-  | block _ step => exact same (Store.onBlock_sameClock step)
-  | blockAttestation _ _ _ _ step => exact same (Store.onAttestation_sameClock step)
-  | blockAttesterSlashing _ _ _ _ step => exact same (Store.onAttesterSlashing_sameClock step)
-  | attestation _ step => exact same (Store.onAttestation_sameClock step)
-  | attesterSlashing _ step => exact same (Store.onAttesterSlashing_sameClock step)
-  | payloadAttestation _ step => exact same (Store.onPayloadAttestationMessage_sameClock step)
-  | envelope _ step => exact same (Store.onExecutionPayloadEnvelope_sameClock step)
-
 /-- A move of the store that keeps it in one slot keeps a boost that a block holds. -/
 theorem Handles.proposerBoostRoot_of_ne_zero
     (handles : Handles config checks sources time view store after) {slot : Slot}
@@ -581,7 +551,7 @@ theorem Execution.proposerBoostRoot_of_le
     rcases e.state_succ j u with same | ⟨-, moved⟩
     · rw [same]
       exact ⟨⟨now, nowOk, after⟩, keep⟩
-    obtain ⟨-, -, slots⟩ := Handles.clock moved
+    obtain ⟨-, -, slots⟩ := e.clock_of_le u (Nat.le_succ j)
     obtain ⟨next, nextOk, grows⟩ := slots now nowOk
     refine ⟨⟨next, nextOk, UInt64.le_trans after grows⟩, fun inSlot => ?_⟩
     rw [nextOk, Except.ok.injEq] at inSlot
@@ -591,27 +561,6 @@ theorem Execution.proposerBoostRoot_of_le
     subst same
     rw [Handles.proposerBoostRoot_of_ne_zero moved (keep nowOk ▸ boosted) nowOk nextOk,
       keep nowOk]
-
-/-- Along an execution, a store keeps its time of genesis, and never sets its clock back. -/
-private theorem Execution.clock_of_le
-    (e : Execution (forkChoice config checks sources signed sends) J) (u : ν) {j k : ℕ}
-    (le : j ≤ k) :
-    ((e.world k).state u).genesisTimeMs = ((e.world j).state u).genesisTimeMs ∧
-      ((e.world j).state u).timeMs ≤ ((e.world k).state u).timeMs ∧
-      ∀ slot, ((e.world j).state u).getCurrentSlot config = .ok slot →
-        ∃ later, ((e.world k).state u).getCurrentSlot config = .ok later ∧ slot ≤ later := by
-  induction k, le using Nat.le_induction with
-  | base => exact ⟨rfl, UInt64.le_refl _, fun slot ok => ⟨slot, ok, UInt64.le_refl _⟩⟩
-  | succ k _ ih =>
-    obtain ⟨genesis, forward, slots⟩ := ih
-    rcases e.state_succ k u with same | ⟨-, moved⟩
-    · rw [same]
-      exact ⟨genesis, forward, slots⟩
-    obtain ⟨genesis', forward', slots'⟩ := Handles.clock moved
-    refine ⟨genesis'.trans genesis, UInt64.le_trans forward forward', fun slot ok => ?_⟩
-    obtain ⟨mid, midOk, low⟩ := slots slot ok
-    obtain ⟨later, laterOk, high⟩ := slots' mid midOk
-    exact ⟨later, laterOk, UInt64.le_trans low high⟩
 
 /-- A store boosts a block that it took before the deadline, for the rest of the slot. -/
 theorem Execution.proposerBoostRoot_of_held

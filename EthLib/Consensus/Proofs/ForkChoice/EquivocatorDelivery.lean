@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
+import EthLib.Consensus.Proofs.Preset
 import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
@@ -17,6 +18,8 @@ If a held block carried it, the receiver holds one such block.
 Some state on both justified chains registers its signers.
 
 If it came alone, standalone slashings are still open at the receiver.
+
+From Fulu, a snapshot taken once the clock and finality reach activation bounds new equivocators.
 -/
 
 @[expose] public section
@@ -122,29 +125,32 @@ private theorem Handles.new_equivocator {time : ℕ} {view : Set (Message preset
       member).resolve_left fresh
     exact ⟨_, slashed, both.1, both.2, .inl allowed⟩
 
-/-- Every known equivocator entered the store by a slashing at some earlier event. -/
-private theorem Execution.first_seen_equivocator {v i : ValidatorIndex}
-    (empty : (e.start v).equivocatingIndices = []) :
-    ∀ n, i ∈ ((e.world n).state v).equivocatingIndices →
-      ∃ m, m < n ∧ i ∉ ((e.world m).state v).equivocatingIndices ∧
-        i ∈ ((e.world (m + 1)).state v).equivocatingIndices ∧
-        Handles config checks sources (e.world m).time ((e.world m).view v)
-          ((e.world m).state v) ((e.world (m + 1)).state v) := by
-  intro n
-  induction n with
-  | zero =>
-    intro member
-    have : i ∈ (e.start v).equivocatingIndices := member
-    rw [empty] at this
-    cases this
-  | succ n ih =>
-    intro member
-    by_cases old : i ∈ ((e.world n).state v).equivocatingIndices
-    · obtain ⟨m, lt, rest⟩ := ih old
-      exact ⟨m, Nat.lt_succ_of_lt lt, rest⟩
-    · rcases e.state_succ n v with same | ⟨-, moved⟩
+/-- Some move between two events lists a validator that was absent at the first event. -/
+private theorem Execution.first_seen_equivocator {v i : ValidatorIndex} {n k : ℕ}
+    -- The events are in order.
+    (later : n ≤ k)
+    -- The validator is absent at the first event.
+    (absent : i ∉ ((e.world n).state v).equivocatingIndices)
+    -- The validator is present at the second event.
+    (member : i ∈ ((e.world k).state v).equivocatingIndices) :
+    -- Some event between them starts the move.
+    ∃ m, n ≤ m ∧ m < k ∧
+      -- The validator is absent before the move.
+      i ∉ ((e.world m).state v).equivocatingIndices ∧
+      -- It is present after the move.
+      i ∈ ((e.world (m + 1)).state v).equivocatingIndices ∧
+      -- The store takes the move with its view at that event.
+      Handles config checks sources (e.world m).time ((e.world m).view v)
+        ((e.world m).state v) ((e.world (m + 1)).state v) := by
+  induction k, later using Nat.le_induction with
+  | base => exact absurd member absent
+  | succ k le ih =>
+    by_cases old : i ∈ ((e.world k).state v).equivocatingIndices
+    · obtain ⟨m, lower, lt, rest⟩ := ih old
+      exact ⟨m, lower, Nat.lt_succ_of_lt lt, rest⟩
+    · rcases e.state_succ k v with same | ⟨-, moved⟩
       · exact absurd (same ▸ member) old
-      · exact ⟨n, Nat.lt_succ_self n, old, member, moved⟩
+      · exact ⟨k, le, Nat.lt_succ_self k, old, member, moved⟩
 
 /-- Once a validator is on a store's equivocator list, it stays there at later events. -/
 theorem Execution.mem_equivocatingIndices_of_le
@@ -174,6 +180,109 @@ theorem Execution.mem_equivocatingIndices_of_le
         exact (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mpr (.inl ih)
       | attesterSlashing _ slashed =>
         exact (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mpr (.inl ih)
+
+/-! ## Equivocators during the pause
+
+A block is in the pause by its slot, and a standalone slashing by the store clock.
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End.
+-/
+
+/-- From Fulu, once finality reaches activation, a held block with a slashing was held already. -/
+private theorem Execution.blocks_of_carried_slashing
+    {v : ValidatorIndex} {n k : ℕ} {root : Root} {block : BeaconBlock preset fork}
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The finalized epoch at the snapshot has reached activation.
+    (finalized : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤
+      ((e.world n).state v).finalizedCheckpoint.epoch)
+    -- The store holds this block at event k.
+    (held : ((e.world k).state v).blocks[root]? = some block)
+    {slashing : AttesterSlashing preset fork}
+    -- Its body contains this attester slashing.
+    (carried : slashing ∈ block.body.attesterSlashings.data) :
+    -- The snapshot already contains the same block at that root.
+    ((e.world n).state v).blocks[root]? = some block := by
+  rcases e.exists_addBlockRun_of_blocks held with initial | ⟨j, -, signed, -, rfl, -, ⟨run⟩⟩
+  · -- The trusted anchor need not have passed block validation.
+    exact e.blocks_of_le (Nat.zero_le n) initial
+  rcases Nat.lt_or_ge j n with before | since
+  · -- The block entered before the snapshot and remains there.
+    apply e.blocks_of_le (Nat.succ_le_of_lt before)
+    simp [run.blocks]
+  -- A newly imported block must have a slot after the start of the finalized epoch.
+  obtain ⟨start, startOk, lt⟩ := (Store.validateOnBlock_checks run.validOk).2.1
+  have reached := UInt64.le_trans finalized (e.checkpointsAdvance_of_le v since).2.epoch_le
+  rw [← computeEpochAtSlot_computeStartSlotAtEpoch
+    (UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos) startOk] at reached
+  have paused := UInt64.le_trans reached (UInt64.le_iff_toNat_le.mpr
+    (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp (UInt64.le_of_lt lt))))
+  -- Such a block is subject to the pause, so it cannot carry the slashing.
+  have empty := Store.validateOnBlock_attesterSlashings_empty run.validOk fulu paused
+  simp [Array.isEmpty_iff.mp empty] at carried
+
+/-- Once the clock and finality reach activation, new equivocators come from blocks held then.
+
+The other outcome is a block of the view whose body differs from the block stored at its root. -/
+theorem Execution.exists_slashing_of_new_equivocator
+    {v i : ValidatorIndex} {n k : ℕ} {epoch : Epoch}
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- Event k is at or after the snapshot at n.
+    (later : n ≤ k)
+    -- The store reads this epoch at the snapshot.
+    (read : ((e.world n).state v).getCurrentStoreEpoch config = .ok epoch)
+    -- The store clock has reached activation.
+    (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch)
+    -- So has its finalized epoch.
+    (finalized : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤
+      ((e.world n).state v).finalizedCheckpoint.epoch)
+    -- The snapshot does not list the validator as an equivocator.
+    (absent : i ∉ ((e.world n).state v).equivocatingIndices)
+    -- The later store lists it.
+    (member : i ∈ ((e.world k).state v).equivocatingIndices) :
+    -- The snapshot holds a block.
+    (∃ (root : Root) (block : BeaconBlock preset fork),
+      ((e.world n).state v).blocks[root]? = some block ∧
+      -- The block carries an attester slashing.
+      ∃ slashing ∈ block.body.attesterSlashings.data,
+        -- The first vote of the slashing names the validator.
+        i ∈ slashing.attestation1.attestingIndices.data ∧
+        -- The second vote names it too.
+        i ∈ slashing.attestation2.attestingIndices.data) ∨
+      -- Or, at k, a block of the view and the block stored at its root differ in body.
+      ∃ (signed : SignedBeaconBlock preset fork) (root : Root) (block : BeaconBlock preset fork),
+        .block signed ∈ (e.world k).view v ∧ SszType.hashTreeRoot signed.message = .ok root ∧
+        ((e.world k).state v).blocks[root]? = some block ∧ signed.message.body ≠ block.body ∧
+        -- The block of the view carries an attester slashing.
+        ∃ slashing ∈ signed.message.body.attesterSlashings.data,
+          -- Both votes of the slashing name the validator.
+          i ∈ slashing.attestation1.attestingIndices.data ∧
+            i ∈ slashing.attestation2.attestingIndices.data := by
+  obtain ⟨m, since, lt, fresh, listed, moved⟩ := e.first_seen_equivocator later absent member
+  obtain ⟨slashing, -, one, two, source⟩ := moved.new_equivocator listed fresh
+  rcases source with ⟨-, opened⟩ | ⟨signed, root, seen, hashed, held, carried⟩
+  · -- The store clock cannot return to an epoch that permits a standalone slashing.
+    simp only [Store.getCurrentStoreEpoch, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
+    obtain ⟨slot, slotOk, rfl⟩ := read
+    obtain ⟨now, nowOk, le⟩ := (e.clock_of_le v since).2.2 slot slotOk
+    have reached := UInt64.le_trans paused (UInt64.le_iff_toNat_le.mpr
+      (epoch_le_of_slot_le _ _ (UInt64.le_iff_toNat_le.mp le)))
+    refine (not_standaloneSlashingsOpen_of_le fulu ?_ reached opened).elim
+    rw [Store.getCurrentStoreEpoch, nowOk]
+    rfl
+  · -- The view and the stored entry persist to k, where their bodies agree or differ.
+    obtain ⟨block, found⟩ := Option.isSome_iff_exists.mp
+      (Std.TreeMap.contains_eq_isSome_getElem?.symm.trans held)
+    have atK := e.blocks_of_le (Nat.le_of_lt lt) found
+    by_cases same : signed.message.body = block.body
+    · rw [same] at carried
+      exact .inl ⟨root, block, e.blocks_of_carried_slashing fulu finalized found carried,
+        slashing, carried, one, two⟩
+    · exact .inr ⟨signed, root, block, e.monotone_view v (Nat.le_of_lt lt) seen, hashed, atK, same,
+        slashing, carried, one, two⟩
+
+/-! ## Delivery between honest stores -/
 
 /-- An equivocator known to one honest node reaches an up-to-date honest node and stays there.
 
@@ -261,12 +370,13 @@ theorem Execution.mem_equivocatingIndices_of_partiallySynchronous
     (later : k ≤ l) :
     -- The validator is on the receiver's equivocator list at event l.
     i ∈ ((e.world l).state u).equivocatingIndices := by
-  have emptyV : (e.start v).equivocatingIndices = [] := by
-    rw [startV]
-    exact Store.getForkchoiceStore_equivocatingIndices anchored
+  have absent : i ∉ ((e.world 0).state v).equivocatingIndices := by
+    change i ∉ (e.start v).equivocatingIndices
+    simp [startV, Store.getForkchoiceStore_equivocatingIndices anchored]
   have reachV := fun j => e.reachable_of_start (startV ▸ Store.Reachable.anchor anchored) j
   have reachU := e.reachable_of_start (startU ▸ Store.Reachable.anchor anchored) k
-  obtain ⟨m, lt, fresh, member, moved⟩ := e.first_seen_equivocator emptyV n known
+  obtain ⟨m, -, lt, fresh, member, moved⟩ :=
+    e.first_seen_equivocator (Nat.zero_le n) absent known
   obtain ⟨slashing, accepted, one, two, source⟩ := moved.new_equivocator member fresh
   obtain ⟨x, y, s, t, common, walkA, walkB, atA, atB, inside⟩ :=
     shared m lt slashing one two fresh accepted
