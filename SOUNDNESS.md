@@ -16399,6 +16399,11 @@ The voters are read on the state before each block, not as the committees of the
 The theorem does not state that each voter is a member of a committee of the slot; the withhold theorem below adds it.
 A voter whose vote several blocks carry may count with its balance before any of them.
 
+`paymentWeightConflict_slashable_stake` (`Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) bounds slashable stake from below when two runs from one state record different block roots for slots in the initial epoch.
+Each slot's minimum overlap `paymentWeightConflictPrice` counts initial balances of committee members forced to vote for both roots.
+`sum_paymentWeightConflictPrice_le_iff` (same file) shows that a budget covers the sum of these minima exactly when it covers the overlap of some feasible per-slot committee supports.
+Both theorems assume the mix history exceeds the seed lookahead by more than two epochs, and stay within one fork.
+
 `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) states the half of builder withhold safety of EIP-7732 about the votes, in the network model.
 A block that no up-to-date honest store of a committee member of its slot holds at the attestation deadline of that slot gets no honest same-slot vote in a run that holds it at that slot.
 So the weight of its payment grows along the run only by the stake of validators outside the honest set, each a member of a committee of the slot on the state before the block that carries its vote.

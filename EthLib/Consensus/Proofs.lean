@@ -95,6 +95,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.LossBudgetFork
 public import EthLib.Consensus.Proofs.DirectSafety.LeakFloor
 public import EthLib.Consensus.Proofs.DirectSafety.MassSlashing
 public import EthLib.Consensus.Proofs.DirectSafety.PayloadAttestationCalls
+public import EthLib.Consensus.Proofs.DirectSafety.PaymentWeightConflict
 public import EthLib.Consensus.Proofs.DirectSafety.IntervalFunding
 public import EthLib.Consensus.Proofs.DirectSafety.DepositProofOfPossession
 public import EthLib.Consensus.Proofs.DirectSafety.RecordedOrder
