@@ -462,6 +462,7 @@ public import EthLib.Consensus.Proofs.Transition.EpochPending
 public import EthLib.Consensus.Proofs.Transition.EpochReads
 public import EthLib.Consensus.Proofs.Transition.EpochRewards
 public import EthLib.Consensus.Proofs.Transition.EpochUpdates
+public import EthLib.Consensus.Proofs.Transition.Eth1DataVotes
 public import EthLib.Consensus.Proofs.Transition.HelperReads
 public import EthLib.Consensus.Proofs.Transition.PayloadCounts
 public import EthLib.Consensus.Proofs.Transition.Execution

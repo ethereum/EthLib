@@ -7438,7 +7438,7 @@ Like every fork it covers, Gloas needs a store anchored at Gloas, not one that c
 The block must stay within the mainnet block limits of the chain bounds, which cap its deposits and its slashed validators.
 It takes the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`, and that every target flag of the anchor state comes from a vote.
 So the current epoch is at most 6500 epochs after the start of the chain, and the anchor and the current epoch share one fork.
-It also assumes that the state after the block stays within the chain allowance and has more than one and a half increments of active stake.
+It also assumes that every chain to the parent state, extended by the block, stays within the chain allowance, and that the state after the block has more than one and a half increments of active stake.
 Below that stake the pulled-up justification may read the block root of the current epoch at its first slot, which fails.
 The anchor block must start an epoch, have a parent that the store does not hold, and be at slot 0 or two or more epochs before the current one.
 The proposer boost walks back from the block and the head to the shuffling dependent slot, as `update_proposer_boost_root` of the phase 0 fork choice specification does.
@@ -7455,9 +7455,13 @@ It also assumes a finalized epoch other than the genesis epoch, where the head f
 So it does not cover a store anchored at genesis before its first finalization.
 
 `Store.ForwardReachableWith.proposer_can_propose_mainnet` (`Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) proves, at Fulu before Gloas, that a mainnet proposer on duty can propose on the head after any empty slots.
-It covers only an honest block with no attestation, assumes that its execution part passes, and takes an active balance of more than 1.5 ETH.
-That block passes `processBlock` and, once signed with its data available, its own store adds it via `onBlock`.
-Like block admission, it takes a finalized epoch other than the genesis epoch.
+The head state goes through the empty slots and names a registered proposer.
+If that proposer is unslashed, its honest block with no attestation passes `processBlock`, assuming that the execution part of the block passes.
+It also needs more than one and a half increments (1.5 ETH) of active stake.
+Signed by the proposer's key with its state root and with its data available, the block is added by its own store via `onBlock`.
+It takes the chain bounds, the window of 6500 epochs and the anchor of block admission, and a run from a genesis state to the anchor state.
+So the anchor block starts an epoch at least two epochs before the current one, and its state records its header with a zero state root.
+It also assumes nonzero state roots for the held blocks and a finalized epoch other than the genesis epoch.
 
 `getForkchoiceStore_replays_chain_mainnet` (`Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) chains block admission across a mainnet replay at Electra or Fulu.
 Starting from an anchor via `getForkchoiceStore` and `onTick`, it feeds a valid chain of `n` blocks to `onBlock`.
