@@ -12,7 +12,7 @@ import EthLib.Consensus.Proofs.ForkChoice.SiblingCap
 
 Before Gloas, a block under every up-to-date honest head at one attestation deadline stays there.
 
-That holds up to a time bound, while the block stays viable and outweighs its opposition.
+That holds up to a time bound, while the block stays viable and recent honest votes weigh more.
 
 The exceptions are a collision of honest stores and direct-safety evidence from a store.
 -/
@@ -56,7 +56,7 @@ end Weights
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 
-/-- Counted votes that outweigh the opposing votes and the boost keep the head on a block. -/
+/-- Counted votes that outweigh other conflicting votes and the boost keep the head on a block. -/
 private theorem isAncestor_getHead_of_support {store : Store preset fork}
     (lower : store.ParentsBelow)
     -- The justified state, the viable nodes and the head.
@@ -71,8 +71,11 @@ private theorem isAncestor_getHead_of_support {store : Store preset fork}
     (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) (S : Finset ValidatorIndex)
     -- The store counts each validator of `S` among the supporters of `root`.
     (counted : ∀ v ∈ S, v ∈ store.supportersOf state ⟨root, .pending⟩)
-    -- They outweigh all conflicting votes plus the boost.
-    (heavier : store.stakeAgainst lower state root + store.boostScore config <
+    -- They outweigh the conflicting votes of validators outside `S`, plus the boost.
+    (heavier : Models.stake (balanceAt state)
+        ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
+          (fun i => store.latestVote i.toUInt64) (some root)).filter (· ∉ S.image UInt64.toNat)) +
+        store.boostScore config <
       Models.stake (fun v => balanceAt state v.toNat) S)
     -- The head walk succeeds.
     (found : store.getHead config = .ok head) :
@@ -85,15 +88,11 @@ private theorem isAncestor_getHead_of_support {store : Store preset fork}
   have inView : some root ∈ (Store.view lower nodes).blocks := by
     simp only [Store.view, Models.ForkChoice.View.mem_ofBlocks, List.mem_toFinset, List.mem_map]
     exact ⟨_, ⟨_, viable, rfl⟩, .refl _⟩
-  have support : Models.stake (fun v => balanceAt state v.toNat) S ≤
-      Models.ForkChoice.weight (Store.voters state) (balanceAt state) (Store.view lower nodes)
+  -- Each counted vote is in the subtree of `root` in the model view.
+  have members : ∀ i ∈ S.image UInt64.toNat,
+      i ∈ Models.ForkChoice.supporters (Store.voters state) (Store.view lower nodes)
         (some root) := by
-    have image : Models.stake (fun v => balanceAt state v.toNat) S =
-        Models.stake (balanceAt state) (S.image UInt64.toNat) := by
-      unfold Models.stake
-      rw [Finset.sum_image fun a _ b _ eq => UInt64.toNat_inj.mp eq]
-    rw [image]
-    refine Models.stake_mono fun i member => ?_
+    intro i member
     obtain ⟨v, inS, rfl⟩ := Finset.mem_image.mp member
     have supports := counted v inS
     have counts := Store.voteCountsFor_of_mem_supportersOf supports
@@ -125,9 +124,35 @@ private theorem isAncestor_getHead_of_support {store : Store preset fork}
             | ok b =>
               simp only [check] at counts
               exact (Store.isAncestor_iff (lower := lower) held rfl check).mp counts
+  have support : Models.stake (fun v => balanceAt state v.toNat) S ≤
+      Models.ForkChoice.weight (Store.voters state) (balanceAt state) (Store.view lower nodes)
+        (some root) := by
+    have image : Models.stake (fun v => balanceAt state v.toNat) S =
+        Models.stake (balanceAt state) (S.image UInt64.toNat) := by
+      unfold Models.stake
+      rw [Finset.sum_image fun a _ b _ eq => UInt64.toNat_inj.mp eq]
+    rw [image]
+    exact Models.stake_mono members
+  -- So no counted vote conflicts with `root`, and the conflicting votes all come from outside.
+  have outside : store.stakeAgainst lower state root = Models.stake (balanceAt state)
+      ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
+        (fun i => store.latestVote i.toUInt64) (some root)).filter (· ∉ S.image UInt64.toNat)) := by
+    have apart : ∀ i ∈ Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
+        (fun i => store.latestVote i.toUInt64) (some root), i ∉ S.image UInt64.toNat := by
+      intro i conflict inImage
+      obtain ⟨-, m, latest, -, notBelow⟩ := Finset.mem_filter.mp conflict
+      obtain ⟨-, m', latest', below⟩ := Finset.mem_filter.mp (members i inImage)
+      have same : m' = m := Option.some.inj (latest'.symm.trans latest)
+      exact notBelow (same ▸ below)
+    unfold Store.stakeAgainst
+    rw [Finset.filter_true_of_mem apart]
+  have light : store.stakeAgainst lower state root + store.boostScore config <
+      Models.stake (fun v => balanceAt state v.toNat) S := by
+    rw [outside]
+    exact heavier
   have model := ancestor_ghost_of_support (V := Store.voters state) (w := balanceAt state)
     (root := Store.rootValue) store.boostedRoot (score := store.boostScore config) inView
-    belowJustified (Nat.lt_of_lt_of_le heavier support)
+    belowJustified (Nat.lt_of_lt_of_le light support)
   rw [Store.getHead_eq_ghost_withBoost lower before stateOk tree found] at model
   have pending := Store.getHead_pending before found
   obtain ⟨headRoot, status⟩ := head
@@ -149,7 +174,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- Before Gloas, a block under every up-to-date honest head at one deadline stays under them.
 
-So do the parents of honest proposals, while the block stays viable and outweighs its opposition.
+So do the parents of honest proposals, while the block stays viable and honest votes weigh more.
 
 Otherwise honest stores collide, or a store gives direct-safety evidence. -/
 theorem honestHeadsCover_of_agreed_or_evidence {Δ last : ℕ}
@@ -202,22 +227,25 @@ theorem honestHeadsCover_of_agreed_or_evidence {Δ last : ℕ}
     (viable : RootViable (e := e) root nextStart.toNat last)
     -- From the next slot to `last`, each up-to-date honest store has a set of honest voters.
     --
-    -- Each is active in the justified state and has a duty from `slot` on, whose slot has ended.
+    -- Each is unslashed and active in the justified state, with an ended duty from `slot` on.
     --
-    -- Their stake exceeds the store's conflicting latest votes plus its boost.
+    -- Their stake exceeds the conflicting latest votes of the other validators, plus the boost.
     (honestHeavier : ∀ w ∈ J, ∀ k, nextStart.toNat ≤ (e.world k).time → (e.world k).time ≤ last →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
       ∀ state : BeaconState preset fork,
         ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
           .ok state →
-        ∀ lower, ∃ voters : Finset ValidatorIndex,
+        ∀ lower : ((e.world k).state w).ParentsBelow, ∃ voters : Finset ValidatorIndex,
           (∀ v ∈ voters, v ∈ J ∧ v ∈ (unslashedActiveBalances state).map (·.1) ∧
             ∃ duty after committee afterStart, slot ≤ duty ∧
               assignment.committee v duty = some committee ∧ addChecked duty 1 = .ok after ∧
               computeTimeAtSlotMs config genesisTimeMs after = .ok afterStart ∧
               afterStart.toNat ≤ (e.world k).time) ∧
-          ((e.world k).state w).stakeAgainst lower state root +
+          Models.stake (balanceAt state)
+              ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
+                (fun i => ((e.world k).state w).latestVote i.toUInt64) (some root)).filter
+                  (· ∉ voters.image UInt64.toNat)) +
               ((e.world k).state w).boostScore config <
             Models.stake (fun v => balanceAt state v.toNat) voters) :
     -- From the next slot to `last`, each up-to-date honest head descends from `root`.
@@ -375,7 +403,6 @@ theorem honestHeadsCover_of_agreed_or_evidence {Δ last : ℕ}
   have onIt := main _ v honest n rfl (by omega) (by omega) (atTime.symm ▸ proposal.upToDate) head
     headOk
   rwa [Store.isAncestor_getHead_root headOk, same] at onIt
-
 
 end Persistence
 

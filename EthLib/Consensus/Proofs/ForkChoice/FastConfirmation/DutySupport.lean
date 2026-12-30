@@ -34,7 +34,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- A latest honest vote supports a block that the voter's heads at its deadlines descend from.
+/-- A latest honest vote supports a block that the voter's up-to-date heads descend from.
 
 It assumes that honest stores agree on the blocks they both hold. -/
 theorem Execution.mem_supportersOf_of_latest_of_agree {anchor : Store preset fork}

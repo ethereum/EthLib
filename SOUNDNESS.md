@@ -7909,9 +7909,11 @@ If every up-to-date honest head descends from a root at one attestation deadline
 So do the parents of honest proposals in that window.
 The conclusion keeps two alternatives: an honest-store collision or `HistoricalDirectSafetyEvidence`.
 Its main premise is a tally inside each up-to-date honest store.
-Honest voters active in its justified state, with duties from that slot on whose slots have ended, outweigh its conflicting latest votes plus its proposer boost.
-The tally counts stale honest votes that conflict with the root, and it charges the boost even when the boost supports the root.
-No premise bounds adversarial stake; a caller must derive the tally from such bounds.
+It names honest voters, unslashed and active in the store's justified state, with ended duties from that slot on.
+Their stake exceeds the conflicting latest votes of all other validators plus the proposer boost.
+The theorem proves that the votes of that set do not conflict, so the opposing side holds only adversarial and older votes.
+That side still counts older honest votes that conflict with the root, and the boost is charged even when it supports the root.
+No premise bounds adversarial stake directly; a caller derives the tally from such a bound and a bound on older conflicting votes.
 The agreement at the first deadline and the root's viability (the justified block is on the root, or the root is a viable node) are premises, not results.
 It assumes synchrony within `Δ` with votes inside their slot, prompt honest stores, validated duty votes, and an epoch-starting anchor reached from genesis.
 It assumes held states before the next fork, honestly signed justified checkpoints, nonzero state roots, and an absent anchor parent.
