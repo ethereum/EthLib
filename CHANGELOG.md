@@ -202,6 +202,9 @@ Not yet released.
   Here 8 is `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` (Electra presets) and 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1` (Capella presets).
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
+  On the mainnet preset, `pendingPartialWithdrawal_processed_of_fullParentCount_mainnet` (new, same file) gives the same result for a continuation within Gloas from three counts.
+  Let `Q` be the initial builder queue length, `E` the number of epoch boundaries and `F` the number of blocks on full parents.
+  For position `i`, it suffices that `14 * F > Q + 32 * E + 15 * (i / 8) + i % 8`.
 
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.

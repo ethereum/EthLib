@@ -16736,6 +16736,19 @@ If the validator is eligible, the block records a withdrawal up to the balance a
 Otherwise it removes the entry without using a place, so the block can read more entries than its capacity.
 The result concerns the consensus record and gives no deadline for execution layer credit.
 
+On the mainnet preset, `pendingPartialWithdrawal_processed_of_fullParentCount_mainnet` (same file) gives the same result from counts when the continuation stays in Gloas.
+Let `Q` be the initial number of queued builder withdrawals.
+Count the epoch boundaries `E` and the blocks on full parents `F` in the continuation.
+It suffices that `14 * F > Q + 32 * E + 15 * (i / 8) + i % 8`, with integer division.
+
+Of the 15 places per full parent, allow one for its payment, leaving 14.
+Each epoch boundary can add at most 32 builder withdrawals.
+Only a block that offers eight places to partials can lose places to the cap, at most seven.
+So if the total capacity were at most `i`, the cap could account for at most `7 * (i / 8)` more places.
+This explains the position term, `i + 7 * (i / 8) = 15 * (i / 8) + i % 8`.
+For example, start with an empty builder queue and cross one epoch boundary.
+Three blocks on full parents suffice for the due entry at position 7 because `42 > 32 + 7`.
+
 For a run within one fork from Gloas on, the theorems below bound how many entries precede a newly released payment.
 Here `c = MAX_WITHDRAWALS_PER_PAYLOAD - 1` counts the places for queued builder withdrawals on a full parent.
 Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).
