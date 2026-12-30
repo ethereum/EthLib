@@ -21,6 +21,7 @@ Not yet released.
   `BuilderQueue.Kind.row` and `BuilderQueue.Live.row` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) give the row of a queue from its live inputs.
   `RequestQueue.firstSlot_afterAdd_le` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`) bounds the first free slot after an insertion that has room.
   `contract_createEther` (new, `Execution/Proofs/Transactions/DirectCall.lean`) shows that a balance credit keeps the code and storage of a contract.
+
 - In Lean, bound the helper count of a uniform-depth SSZ multiproof from below by the binary digit sum ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   For `k` distinct claims below the root at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct nodes on their paths below the root.
   Those nodes include the claims, and `s` is the binary digit sum.
@@ -9437,6 +9438,7 @@ Not yet released.
   It gives them for every address with code before the transaction, and the settled code after a failed frame or one that keeps it.
   It also gives the logs at entry, each with one word of data, and the output logs, empty for a failed frame.
   Migration: apply the last conjunct to the recipient's code: `contracts size installed` gives the entry code, the entry storage and the settled storage.
+
 - In Lean, the helper-count bounds of uniform-depth SSZ multiproofs take stronger forms ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   `Ssz.getHelperIndices_length_le_shared` proves `helpers.length + 2 * k <= k * (d - c) + 2^(c + 1)`, where `c = floor(log2 k)`, instead of `helpers.length <= k * (d - c)`.
   `Ssz.sharedPaths_length_ge_run` and `Ssz.getHelperIndices_length_ge_run` are removed: `Ssz.sharedPaths_length_ge_digitSum` and `Ssz.getHelperIndices_length_ge_digitSum` (new) prove stronger bounds for every uniform-depth request, consecutive or not.
