@@ -21,7 +21,6 @@ Not yet released.
   `Run.valuedBidCount` and `Step.hasValuedBid` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) count the blocks whose bid has a value.
   `BuilderPaymentWeight`, `BuilderPaymentWeight.debt` and `builderPaymentAccount` (new, `Consensus/Proofs/Transition/BuilderDebtGrowth.lean`) weigh the open payments of the builders under any weight.
   `builderPaymentAccount_debt`, `builderPaymentAccount_advanceSlot_le` and `builderPaymentAccount_add_paid_processBlock_le` (new, same file) bound it across a slot and a block, and the block debt theorems of that file now follow from the block bound.
-  `getExpectedWithdrawals_parts` (changed, `Consensus/Proofs/Transition/WithdrawalAmounts.lean`) also gives the count of builders that the sweep of builders visits.
   `paidUnder`, `paidUnder_eq_owedBy`, `BuilderDebtSettled.alias`, `getBuilderWithdrawals_loop_paid` and `getBuilderBalanceAfterWithdrawals_ok` (`Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) become public; the loop theorem also gives the number of withdrawals.
   `getPendingPartialWithdrawals_ne_builder` and `getValidatorsSweepWithdrawals_ne_builder` (new, same file) show that those parts never name a builder.
   `settlesAtPq_spec` (`Consensus/Proofs/Transition/PaymentFactsPq.lean`) becomes public.
@@ -8720,6 +8719,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the parts of the expected withdrawals also give the count of builders that the sweep visits ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
+  `getExpectedWithdrawals_parts` (changed, `Consensus/Proofs/Transition/WithdrawalAmounts.lean`) has one more conjunct, so callers that destructure it gain one pattern.
 
 - In Lean on the PQ branch, the proposer's block check takes any signature checks and drops its PQ bound ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
   `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) no longer takes the hypothesis that the fork is before PQ.
