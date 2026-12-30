@@ -3190,10 +3190,10 @@ Otherwise the caller keeps both account reads, leaves the target warm, pushes 0 
 The charge record gives the capped grant and the reservoir left after payment, before the refill.
 The caller recovers the grant, the stipend and the account charge.
 With zero initial spill or an empty initial reservoir, the reservoir returns to its starting value.
-Execution gas then equals the amount left after the execution price plus 2300.
+Execution gas then equals the amount left after the execution price plus the stipend.
 
 For an arbitrary starting meter, the refill can also repay earlier spill.
-The repayment is the least of the initial spill, the initial reservoir and 183600.
+The repayment is the least of the initial spill, the initial reservoir and the new account charge.
 It moves that amount from the reservoir to execution gas and reduces the initial spill by the same amount.
 
 From Glamsterdam, `Logic.createStep_of_deployable` (`Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the step of CREATE and CREATE2 under the state gas meter of EIP-8037.

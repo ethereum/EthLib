@@ -19,6 +19,8 @@ After GAS, the call under the state gas meter asks for more gas, by exactly its 
 
 A CALL with value to an absent account pays the new account before the cap, reservoir first.
 
+If a low balance or the depth limit then skips the child, the caller gets that charge back.
+
 Sources: the cap of [EIP-150][eip150] and the reservoir of [EIP-8037][eip8037].
 
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -925,6 +927,8 @@ To a dead account under [EIP-161][dead], the value also costs state gas.
 
 A [halt][halt] restores the child's reservoir before the caller refills that charge.
 
+If a low balance or the depth limit stops the call before the child, [EIP-8037][new] refills it.
+
 [price]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#callcallcode
 [dead]: https://eips.ethereum.org/EIPS/eip-161#specification
 [read]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#gas-validation-before-state-access
@@ -1253,7 +1257,7 @@ private theorem cancel_value_call (meter : StateGasMeter) (left amount grant : N
     StateGasMeter.mk.injEq, true_and, and_true]
   omega
 
-/-- A CALL that lacks the balance or exceeds the depth limit must still pay for a new account. -/
+/-- A CALL that a low balance or the depth limit stops pays for the account, then gets it back. -/
 theorem callStep_value_skip_of_absent
     -- From Glamsterdam, CALL charges state gas before it caps the grant.
     (hf : .glamsterdam ≤ fork)
