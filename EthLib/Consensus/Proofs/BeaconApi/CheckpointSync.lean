@@ -896,8 +896,6 @@ theorem checkpointSync_same_checkpoints_head_and_attestationData
     (notZero : SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
     -- The old anchor block is at or before the slot of the old anchor state.
     (oldSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The new anchor block is at or before the slot of the new anchor state.
-    (newSlot : firstBlock.slot ≤ firstState.slot)
     -- The old node does not hold the parent of its anchor block.
     (absentOld : a.blocks[anchorBlock.parentRoot]? = none)
     -- A slot lasts a positive time.
@@ -910,8 +908,6 @@ theorem checkpointSync_same_checkpoints_head_and_attestationData
     {first : Root}
     -- The new anchor block has root `first`.
     (hashed : SszType.hashTreeRoot firstBlock = .ok first)
-    -- The old node holds the new anchor block at `first`.
-    (known : a.blocks[first]? = some firstBlock)
     -- The old node holds the new anchor state at `first`.
     (stored : a.blockStates[first]? = some firstState)
     -- The new anchor block is at the first slot of epoch `start`.
@@ -949,7 +945,7 @@ theorem checkpointSync_same_checkpoints_head_and_attestationData
     -- Both nodes have the same proposer boost root.
     (boost : a.proposerBoostRoot = b.proposerBoostRoot)
     -- Both nodes record the same equivocating validators.
-    (slashed : ∀ i : ValidatorIndex,
+    (equivocators : ∀ i : ValidatorIndex,
       a.equivocatingIndices.contains i = b.equivocatingIndices.contains i)
     -- Each validator that has not equivocated has the same latest vote in both nodes.
     (votes : ∀ i : ValidatorIndex, a.equivocatingIndices.contains i = false →
@@ -971,6 +967,14 @@ theorem checkpointSync_same_checkpoints_head_and_attestationData
   subst atStart atJustified atFinalized
   have within := fun root block held => ((synced root block).mp held).1
   have got := fun root block held read => (synced root block).mpr ⟨held, read⟩
+  -- The new anchor block is at the first slot of the epoch of the new anchor state.
+  have newSlot : firstBlock.slot ≤ firstState.slot :=
+    computeStartSlotAtEpoch_le_of_epoch_le startOk (Nat.le_refl _)
+  -- The new node holds its anchor block, so the old node holds it too.
+  have known : a.blocks[first]? = some firstBlock := by
+    obtain ⟨root, rooted, held⟩ := new.reachable.anchor_known
+    obtain rfl : root = first := Except.ok.inj (rooted.symm.trans hashed)
+    exact within _ _ held
   -- The parent of the new anchor block is before `start`, so the new node does not hold it.
   have absentNew : b.blocks[firstBlock.parentRoot]? = none := by
     cases held : b.blocks[firstBlock.parentRoot]? with
@@ -1000,7 +1004,7 @@ theorem checkpointSync_same_checkpoints_head_and_attestationData
     (fun _ _ _ _ c d hx hy cx dy => single c d (mem _ _ _ hx cx) (mem _ _ _ hy dy))
   have oneHead : headA = headB := head_eq before old new oldSlot newSlot absentOld absentNew
     hashed known stored startOk final finalRead within got clock justified finalized boost chain
-    room slashed votes chosenA chosenB
+    room equivocators votes chosenA chosenB
   refine ⟨justified.symm, finalized.symm, oneHead,
     fun here there slot index one two left right => ?_⟩
   subst oneHead
