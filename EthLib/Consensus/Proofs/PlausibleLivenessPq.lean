@@ -52,15 +52,15 @@ Those are the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots. -/
 private theorem exists_epochStagePq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    (valid : config.CommitteeCountsValid preset)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {x s : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -99,8 +99,8 @@ private theorem exists_epochStagePq
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧
       VotesGatheredWith config honest preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat z.state := by
-  refine exists_epochContinuationPq (gap := gap) valid apart periodFits roots gloasRoots increment
-    scaled incrementLe committeesPositive (Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps))
+  refine exists_epochContinuationPq (gap := gap) valid apart roots gloasRoots increment
+    scaled compounding committeesPositive (Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps))
     first fresh notDue ?_ ?_ signersRoom
   · intro slot epoch fits
     have epochNat := congrArg UInt64.toNat epoch
@@ -218,16 +218,16 @@ The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq_of_quorum
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    (valid : config.CommitteeCountsValid preset)
     -- The preset meets the bounds of the honest block.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     -- A seed lookahead of two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -335,7 +335,7 @@ theorem plausible_liveness_beacon_pq_of_quorum
   -- The first epoch of the continuation gathers its votes.
   obtain ⟨z1, q1, honestQ1, blocksQ1, forkZ1, epochZ1, lastZ1, behindZ1, justifiedZ1, bitsZ1,
       gatheredZ1⟩ :=
-    exists_epochStagePq valid apart periodFits roots gloasRoots increment scaled incrementLe
+    exists_epochStagePq valid apart roots gloasRoots increment scaled compounding
       committeesPositive pq covered continuation signersRoom r1 honest1 blocks1 (by omega)
       (by omega) first1 fresh1 notDue1
   have epochZ1Nat : (getCurrentEpoch z1.state).toNat = (getCurrentEpoch x.state).toNat + 1 := by
@@ -363,7 +363,7 @@ theorem plausible_liveness_beacon_pq_of_quorum
   -- The second epoch of the continuation gathers its votes.
   obtain ⟨z2, q2, honestQ2, blocksQ2, forkZ2, epochZ2, lastZ2, behindZ2, justifiedZ2, bitsZ2,
       gatheredZ2⟩ :=
-    exists_epochStagePq valid apart periodFits roots gloasRoots increment scaled incrementLe
+    exists_epochStagePq valid apart roots gloasRoots increment scaled compounding
       committeesPositive pq covered continuation signersRoom (r1.append (q1.snoc (.slot ok1)))
       honest2 blocks2 (by omega) (by omega) first2 fresh2 ((Step.slot ok1).notDue_of_fresh fresh2)
   have epochZ2Nat : (getCurrentEpoch z2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
@@ -478,17 +478,14 @@ The committee counts of the configuration must be valid. -/
 theorem plausible_liveness_beacon_pq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    (valid : config.CommitteeCountsValid preset)
     -- The preset meets the parameters of accountable safety and the bounds of the honest block.
     --
     -- It orders its caps, and its largest effective balances are whole numbers of increments.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     -- A seed lookahead of two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -573,8 +570,8 @@ theorem plausible_liveness_beacon_pq
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i := by
   have twoSlots := roots.twoSlots
   have fourRoots := parameters.roots
-  refine plausible_liveness_beacon_pq_of_quorum valid parameters.lookahead periodFits roots
-    (by omega) increment scaled incrementLe committeesPositive lookahead shared genesis pq late
+  refine plausible_liveness_beacon_pq_of_quorum valid parameters.lookahead roots
+    (by omega) increment scaled caps.compounding committeesPositive lookahead shared genesis pq late
     active unslashed margin safe fresh covered continuation signersRoom ?_
   -- The a priori drift of the run carries two thirds from `x` to each state of the continuation.
   intro w run honestRun blocksRun within _ part inside enough
@@ -604,17 +601,14 @@ It is `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`). -
 theorem plausible_liveness_beacon_pq_of_share
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    (valid : config.CommitteeCountsValid preset)
     -- The preset meets the parameters of accountable safety and the bounds of the honest block.
     --
     -- It orders its caps, and its largest effective balances are whole numbers of increments.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
     (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     -- A seed lookahead of two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -702,8 +696,8 @@ theorem plausible_liveness_beacon_pq_of_share
       y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch x.state).toNat + 1 ∧
       x.state.currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
       ∀ i ∈ honest, ¬SlashableIn (old ∪ run.votes) i :=
-  plausible_liveness_beacon_pq valid parameters caps aligned roots periodFits increment scaled
-    incrementLe committeesPositive lookahead shared genesis pq late keys delays backlog guard active
+  plausible_liveness_beacon_pq valid parameters caps aligned roots increment scaled
+    committeesPositive lookahead shared genesis pq late keys delays backlog guard active
     unslashed (fun epoch low high => margin_without_of_honestStake (capped epoch low high)
       (share epoch low high))
     safe fresh covered continuation signersRoom

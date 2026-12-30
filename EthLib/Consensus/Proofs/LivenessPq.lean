@@ -223,27 +223,35 @@ The signers of the honest validators have room for their duties.
 The facts that the window would need in the previous epoch then follow from the conditions. -/
 theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
     [LawfulSszType (BeaconBlockBody preset fork)]
-    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset fork)]
+    -- The committee counts are valid.
     (valid : config.CommitteeCountsValid preset) {budget scoreBound gap : Nat}
+    -- The preset meets the bounds of the honest block.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    -- The signers of the honest validators have room for their duties.
     (signersRoom : signing.Room honest) {proposer : ValidatorIndex}
+    -- The proposer of the slot is honest.
     (proposed : getBeaconProposerIndex state = .ok proposer) (honestProposer : proposer ∈ honest)
+    -- The slot is after the latest block header, and no upgrade is due.
     (fresh : state.latestBlockHeader.slot < state.slot)
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
+    -- The state meets the conditions of the proposal.
     (conditions : ProposalConditions config checks honest payloadVote key vrfSeed budget
       scoreBound gap state proposer)
+    -- It meets the PQ conditions, for a window in the current epoch.
     (pqConditions : PqProposalConditions config checks honest key vrfSeed signing noLateSlot
       gap state proposer) :
+    -- An honest block passes and gathers the window.
     ProposesIncluded config checks honest payloadVote key vrfSeed signing noLateSlot gap state := by
   obtain ⟨voters, ⟨proposalListed, -⟩, proves, merges, aggregated, merged⟩ :=
     pqConditions.provers
@@ -254,8 +262,8 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
       computeEpochAtSlot preset slot = getPreviousEpoch state →
         getPreviousEpoch state = getCurrentEpoch state :=
     fun slot includable before => before.symm.trans includable.current
-  exact exists_honestBlock_gathersIncludedVotes valid pqConditions.pq apart periodFits roots
-    gloasRoots increment scaled incrementLe committeesPositive proposed honestProposer fresh notDue
+  exact exists_honestBlock_gathersIncludedVotes valid pqConditions.pq apart roots gloasRoots
+    increment scaled compounding committeesPositive proposed honestProposer fresh notDue
     conditions pqConditions.committed pqConditions.inTree (pqConditions.voters_verify signersRoom)
     (pqConditions.proposer_verify signersRoom honestProposer) proposalListed
     (fun slot includable committeeIndex committee below read index member honestMember =>
@@ -349,22 +357,27 @@ It keeps the current justified checkpoint and the bits of justification. -/
 theorem exists_epochContinuationPq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    -- The committee counts are valid.
+    (valid : config.CommitteeCountsValid preset)
+    -- The preset meets the bounds of the honest block.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
+    -- The run starts at PQ, at the first slot of an epoch, after its latest block header.
     {proposals : Set Slot} {gap : Nat} (pq : .pq ≤ s.fork)
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
+    -- No upgrade is due.
     (notDue : upgradeDue config s = false)
+    -- Each early slot of the epoch has a proposal at least the delay after it, within the gap.
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch s.state →
       slot.toNat % preset.SLOTS_PER_EPOCH.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat <
         preset.SLOTS_PER_EPOCH.toNat →
@@ -372,17 +385,21 @@ theorem exists_epochContinuationPq
         slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
+    -- Each state that an honest run reaches in the epoch meets the conditions.
     (continuation : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         PqContinuationConditions config checks honest payloadVote key vrfSeed signing
           proposals gap w)
+    -- The signers of the honest validators have room for their duties.
     (signersRoom : signing.Room honest) :
+    -- An honest run reaches the last slot of the epoch, at the same fork.
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
       run.Honest config honest payloadVote key vrfSeed signing ∧ run.BlocksAt proposals ∧
       z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+      -- Its header is at most its slot, it keeps the justification, and it gathers the early votes.
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧
@@ -399,8 +416,8 @@ theorem exists_epochContinuationPq
   obtain ⟨budget, scoreBound, proposer, proposerOk, honestProposer, proposal, pqProposal⟩ :=
     conditions.propose proposed fresh'
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
-    exists_honestBlock_gathersCurrentVotes valid apart periodFits roots gloasRoots increment
-      scaled incrementLe committeesPositive signersRoom proposerOk honestProposer fresh'
+    exists_honestBlock_gathersCurrentVotes valid apart roots gloasRoots increment
+      scaled compounding committeesPositive signersRoom proposerOk honestProposer fresh'
       (run.notDue_of_fresh notDue fresh') proposal pqProposal
   -- The block carries votes of the current epoch only, so it is an honest step.
   refine ⟨after, engine, signed, due, ok, recentStep.toHonest, ?_⟩

@@ -99,6 +99,41 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
   honestAttestation_eq_of_committees kept.slot kept.forkVersions kept.genesisValidatorsRoot
     fun index => kept.committees _ low high data.slot index rfl
 
+/-- From Electra, the honest aggregate of a slot is the same on two states.
+
+The two states must agree on the slot, the fork versions and the genesis validators root.
+
+They must also agree on the committees of the slot of the data, and on their count per slot. -/
+theorem honestSlotAggregate_eq_of_committees
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    {state input : BeaconState preset fork}
+    -- The two states agree on the slot and the fork versions.
+    (slot : input.slot = state.slot) (forkVersions : input.forkVersions = state.forkVersions)
+    -- They agree on the genesis validators root.
+    (genesis : input.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The honest set, the keys and the data.
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {prover : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
+    {data : AttestationData}
+    -- They agree on the count of committees of the epoch of the slot of the data.
+    (count : getCommitteeCountPerSlot config input (computeEpochAtSlot preset data.slot) =
+      getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot))
+    -- They agree on the committees of that slot.
+    (committees : ∀ index, getBeaconCommittee config input data.slot index =
+      getBeaconCommittee config state data.slot index) :
+    -- The honest aggregate of the slot on the data is the same on both states.
+    honestSlotAggregate electra config input honest key prover xmssKey xmssLeaf data =
+      honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data := by
+  -- The honest attestation of each committee is the same on both states.
+  have attestations : honestAttestation config input honest key prover xmssKey xmssLeaf data =
+      honestAttestation config state honest key prover xmssKey xmssLeaf data :=
+    funext fun _ => honestAttestation_eq_of_committees slot forkVersions genesis committees
+  unfold honestSlotAggregate honestCommittees
+  simp only [count, committees, attestations]
+
 /-- From Electra, the honest aggregate of a recent slot is the same on two states. -/
 theorem honestSlotAggregate_eq_of_kept
     -- The fork is Electra or later.
@@ -120,20 +155,10 @@ theorem honestSlotAggregate_eq_of_kept
     honestSlotAggregate electra config input honest key prover xmssKey xmssLeaf data =
       honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data := by
   -- The count of committees reads only the registry.
-  have count : ∀ epoch, getCommitteeCountPerSlot config input epoch =
-      getCommitteeCountPerSlot config state epoch := by
-    intro epoch
-    unfold getCommitteeCountPerSlot getActiveValidatorIndices
-    rw [kept.validators]
-  have committees : ∀ index, getBeaconCommittee config input data.slot index =
-      getBeaconCommittee config state data.slot index :=
-    fun index => kept.committees _ low high data.slot index rfl
-  -- The honest attestation of each committee is the same on both states.
-  have attestations : honestAttestation config input honest key prover xmssKey xmssLeaf data =
-      honestAttestation config state honest key prover xmssKey xmssLeaf data :=
-    funext fun _ => honestAttestation_eq_of_kept kept low high
-  unfold honestSlotAggregate honestCommittees
-  simp only [count, committees, attestations]
+  refine honestSlotAggregate_eq_of_committees electra kept.slot kept.forkVersions
+    kept.genesisValidatorsRoot ?_ fun index => kept.committees _ low high data.slot index rfl
+  unfold getCommitteeCountPerSlot getActiveValidatorIndices
+  rw [kept.validators]
 
 /-! ## The sync aggregate of an honest block -/
 
@@ -1840,6 +1865,183 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (marked data member rooted committeeIndex committee below committeeOk index inside
         honestIndex)⟩
 
+/-- From Heze the steps of a self-built block before its operations pass after a parent payload.
+
+Their state reads the recent committees and the proof statements of the state before the block.
+
+The budget rises by the deposits of the block, and no pending payment gains weight. -/
+private theorem operationsInput_of_parentRequests [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The fork is Heze or later.
+    {budget scoreBound : Nat} (heze : .hegota ≤ fork)
+    -- The reveal leaves the seed mixes of the current and previous epochs unchanged.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The checks, the states before and after the parent step, and the block inputs.
+    {checks : SignatureChecks} {state parented : BeaconState preset fork}
+    {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork}
+    -- The fork has the parent payload step.
+    {gloas : .glamsterdam ≤ fork}
+    -- The proposer builds its own payload and carries the requests of the chosen parent.
+    (honestBlock : HonestBlockWithRequests config state key vrfSeed block)
+    -- Before PQ the reveal check uses BLS.
+    (blsChecked : fork < .pq → checks.verify = Signatures.verify)
+    -- The proposer is unslashed and owns the signing key or the committed VRF tree.
+    (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
+      validator.slashed = false ∧
+      (fork < .pq → validator.pubkey = Signatures.skToPk key) ∧
+      (.pq ≤ fork → validator.vrfRoot = computeVrfRoot vrfSeed))
+    -- From PQ the slot lies in the VRF tree.
+    (inTree : .pq ≤ fork → state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
+    -- The state holds no block at its slot yet, and the body has a root.
+    (fresh : state.latestBlockHeader.slot < state.slot) (sized : SszType.Sized block.body)
+    -- The parent payload passes on the state before the block, an assumption.
+    (paid : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The withdrawals pass after it and after the header, an assumption too.
+    (withdraws : ∀ headed, processBlockHeader parented block = .ok headed → ∃ withdrawn,
+      processWithdrawals headed (Nat.le_trans (by decide) gloas)
+        (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The budget raised by the deposits of the block fits in 64 bits.
+    (fits : budget + blockDepositAmount block.body < 2 ^ 64)
+    -- The budget covers the least exit churn.
+    (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
+    -- The budget covers one increment.
+    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
+    -- The state meets the budget and score bounds, and its flags match the registry.
+    (holds : WithinBudget budget scoreBound state) (participation : ParticipationMatches state)
+    -- Each pending weight plus the raised budget fits in 64 bits.
+    (paymentRoom : ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
+      payment.weight.toNat + (budget + blockDepositAmount block.body) < 2 ^ 64) :
+    -- The steps before the operations pass, with a state `input` that names the proposer.
+    ∃ input, stateBeforeOperations config checks engine state block = .ok input ∧
+      getBeaconProposerIndex input = .ok block.proposerIndex ∧
+      -- It reads what the attestations read as the state after the parent payload does.
+      AttestationReadsKept config parented input ∧
+      -- It has the slot, the roots, the fork data and the checkpoints of the state.
+      input.slot = state.slot ∧ input.blockRoots = state.blockRoots ∧
+      input.forkVersions = state.forkVersions ∧
+      input.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
+      input.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+      input.previousJustifiedCheckpoint = state.previousJustifiedCheckpoint ∧
+      -- Its registry has the size of the registry of the state, and keeps the signing records.
+      input.validators.data.size = state.validators.data.size ∧ SigningRecordsKept state input ∧
+      -- It meets the raised budget, its flags match, and its payments have room.
+      WithinBudget (budget + blockDepositAmount block.body) scoreBound input ∧
+      ParticipationMatches input ∧
+      (∀ gloas' : .glamsterdam ≤ fork,
+        ∀ payment ∈ (input.builderPendingPayments gloas').elements.toList,
+          payment.weight.toNat + (budget + blockDepositAmount block.body) < 2 ^ 64) ∧
+      -- It has the active validators and the committees of the recent epochs of the state.
+      (∀ epoch, getPreviousEpoch state ≤ epoch → epoch ≤ getCurrentEpoch state →
+        getActiveValidatorIndices input epoch = getActiveValidatorIndices state epoch ∧
+          getActiveValidatorIndicesChecked input epoch =
+            getActiveValidatorIndicesChecked state epoch ∧
+          CommitteesKept config epoch state input) ∧
+      -- From PQ, a state that agrees with it gives the statements of the state before the block.
+      (∀ (pq : .pq ≤ fork) (other : BeaconState preset fork), other.slot = input.slot →
+        other.forkVersions = input.forkVersions →
+        other.genesisValidatorsRoot = input.genesisValidatorsRoot →
+        other.randaoMixes = input.randaoMixes → other.validators = input.validators →
+        (∀ attestation ∈ block.body.attestations.data.toList,
+          getPreviousEpoch state ≤ computeEpochAtSlot preset attestation.data.slot ∧
+            computeEpochAtSlot preset attestation.data.slot ≤ getCurrentEpoch state) →
+        getBlockStatements config other block.body pq =
+          getBlockStatements config state block.body pq) := by
+  obtain ⟨input, computed, proposerI, kept, mixesI⟩ :=
+    stateBeforeOperations_honestBlockWithRequests (engine := engine) heze apart honestBlock
+      blsChecked owned inTree fresh sized paid withdraws
+  -- The parent payload keeps the budget, raised by the deposits, and the activity.
+  obtain ⟨holdsP, participationP, sizeP, paymentsP⟩ :=
+    processParentExecutionPayload_withinBudget caps fits minChurn incrementLe holds participation
+      paid
+  have activeP := (stepKeeps_processParentExecutionPayload paid).2.2
+  have inputsP := payloadInputs_processParentExecutionPayload paid
+  have frameP := frame_processParentExecutionPayload paid
+  have recordsP := signingRecordsKept_processParentExecutionPayload paid
+  have slotP : parented.slot = state.slot := inputsP.slot
+  have currentP : getCurrentEpoch parented = getCurrentEpoch state := by
+    unfold getCurrentEpoch
+    rw [slotP]
+  have previousP : getPreviousEpoch parented = getPreviousEpoch state := by
+    unfold getPreviousEpoch
+    rw [currentP]
+  have sizeI : input.validators.data.size = state.validators.data.size := by
+    rw [kept.validators]
+    exact sizeP
+  -- The payload keeps the activity up to the fixed epoch, and the later steps keep the registry.
+  --
+  -- So the active indices of the recent epochs are kept.
+  have activeI : ∀ epoch, getPreviousEpoch state ≤ epoch → epoch ≤ getCurrentEpoch state →
+      getActiveValidatorIndices input epoch = getActiveValidatorIndices state epoch ∧
+        getActiveValidatorIndicesChecked input epoch =
+          getActiveValidatorIndicesChecked state epoch := by
+    intro epoch _ high
+    have le : epoch ≤ activityFixedEpoch state :=
+      UInt64.le_trans high (getCurrentEpoch_le_activityFixedEpoch state)
+    refine ⟨?_, ?_⟩
+    · rw [← activeP.getActiveValidatorIndices_eq le]
+      unfold getActiveValidatorIndices
+      rw [kept.validators]
+    · rw [← activeP.getActiveValidatorIndicesChecked_eq le]
+      unfold getActiveValidatorIndicesChecked
+      rw [kept.validators]
+  -- The requests keep each signing record, and the later steps keep the registry.
+  have recordsI : SigningRecordsKept state input := fun position old atState => by
+    rw [kept.validators]
+    exact recordsP position old atState
+  refine ⟨input, computed, proposerI, kept, kept.slot.trans slotP,
+    kept.blockRoots.trans frameP.blockRoots, kept.forkVersions.trans frameP.forkVersions,
+    kept.genesisValidatorsRoot.trans frameP.genesisValidatorsRoot,
+    kept.currentJustified.trans frameP.currentJustified,
+    kept.previousJustified.trans frameP.previousJustified, sizeI, recordsI,
+    kept.budget _ _ holdsP, ?_, ?_, fun epoch low high => ⟨(activeI epoch low high).1,
+      (activeI epoch low high).2, ?_⟩, ?_⟩
+  · intro altair
+    rw [kept.previousParticipation, kept.currentParticipation, kept.validators]
+    exact participationP altair
+  -- No pending payment gains weight from the state before the block.
+  · exact paymentRoom_of_le
+      (fun gloas' position inside => Nat.le_trans (kept.payments gloas' position inside)
+        (paymentsP position inside))
+      (fun _ => paymentRoom)
+  -- The committees of the recent epochs are kept too, with the seeds that the payload keeps.
+  · have le : epoch ≤ activityFixedEpoch state :=
+      UInt64.le_trans high (getCurrentEpoch_le_activityFixedEpoch state)
+    have paidCommittees : CommitteesKept config epoch state parented :=
+      CommitteesKept.of_seed Iff.rfl (activeP.getActiveValidatorIndicesChecked_eq le)
+        (by unfold getSeed getRandaoMix; rw [inputsP.randaoMixes])
+    exact paidCommittees.trans
+      (kept.committees epoch (by rw [previousP]; exact low) (by rw [currentP]; exact high))
+  -- From PQ the proof reads the same shuffles and leanXMSS keys.
+  · intro pq other slotO versionsO genesisO mixesO validatorsO recent
+    refine getBlockStatements_eq_of_xmssPubkeys apart pq
+      (slotO.trans (kept.slot.trans slotP))
+      (versionsO.trans (kept.forkVersions.trans frameP.forkVersions))
+      (genesisO.trans (kept.genesisValidatorsRoot.trans frameP.genesisValidatorsRoot))
+      (fun mix far => ?_) (fun epoch low high => ?_) (fun position => ?_) recent
+    · show readCircular other.randaoMixes.elements mix = _
+      rw [mixesO, mixesI mix (by rw [currentP]; exact far), inputsP.randaoMixes]
+    · have unchecked : getActiveValidatorIndices other epoch =
+          getActiveValidatorIndices input epoch := by
+        unfold getActiveValidatorIndices
+        rw [validatorsO]
+      have checked : getActiveValidatorIndicesChecked other epoch =
+          getActiveValidatorIndicesChecked input epoch := by
+        unfold getActiveValidatorIndicesChecked
+        rw [validatorsO]
+      rw [unchecked, checked]
+      exact activeI epoch low high
+    · rw [validatorsO]
+      cases atState : state.validators.data[position]? with
+      | none =>
+        rw [Array.getElem?_eq_none_iff.mpr
+          (by rw [sizeI]; exact Array.getElem?_eq_none_iff.mp atState)]
+      | some old =>
+        obtain ⟨new, newOk, -, -, keyEq⟩ := recordsI position old atState
+        rw [newOk]
+        exact congrArg some keyEq
+
 /-- From Heze the block passes after the parent step under the signature rules of its fork. -/
 private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlockBody preset fork)]
     -- The fork is Heze or later, so it also has participation flags.
@@ -1894,7 +2096,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -1963,71 +2165,22 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
           ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after altair
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat := by
   obtain ⟨proposer, found, pubkey⟩ := registered block.proposerIndex (Finset.mem_insert_self _ _)
+  have fits : budget + blockDepositAmount block.body < 2 ^ 64 := by omega
   -- The registry used by the operations is the one after the requests.
-  obtain ⟨input, computed, proposerI, kept, mixesI⟩ :=
-    stateBeforeOperations_honestBlockWithRequests (engine := engine) heze apart honestBlock
+  obtain ⟨input, computed, proposerI, kept, slotI, rootsI, versionsI, genesisI, currentJ,
+    previousJ, sizeI, -, holdsI, participationI, paymentRoomI, recentI, statements⟩ :=
+    operationsInput_of_parentRequests (engine := engine) heze apart honestBlock
       (fun before => (blsChecked before).1)
       ⟨proposer, found, unslashed _ found, pubkey, fun pq => committed pq _ found⟩
-      inTree fresh sized paid withdraws
-  -- The parent payload keeps the budget, raised by the deposits, and the activity.
-  have fits : budget + blockDepositAmount block.body < 2 ^ 64 := by omega
-  obtain ⟨holdsP, participationP, sizeP, paymentsP⟩ :=
-    processParentExecutionPayload_withinBudget caps fits minChurn incrementLe holds participation
-      paid
-  have activeP := (stepKeeps_processParentExecutionPayload paid).2.2
-  have inputsP := payloadInputs_processParentExecutionPayload paid
+      inTree fresh sized paid withdraws caps fits minChurn incrementLe holds participation
+      paymentRoom
   have frameP := frame_processParentExecutionPayload paid
-  have recordsP := signingRecordsKept_processParentExecutionPayload paid
-  have slotP : parented.slot = state.slot := inputsP.slot
-  have slotI : input.slot = state.slot := kept.slot.trans slotP
-  have currentP : getCurrentEpoch parented = getCurrentEpoch state := by
-    unfold getCurrentEpoch
-    rw [slotP]
   have currentI : getCurrentEpoch input = getCurrentEpoch state := by
     unfold getCurrentEpoch
     rw [slotI]
-  have previousP : getPreviousEpoch parented = getPreviousEpoch state := by
-    unfold getPreviousEpoch
-    rw [currentP]
   have previousI : getPreviousEpoch input = getPreviousEpoch state := by
     unfold getPreviousEpoch
     rw [currentI]
-  have rootsI : input.blockRoots = state.blockRoots := kept.blockRoots.trans frameP.blockRoots
-  have versionsI : input.forkVersions = state.forkVersions :=
-    kept.forkVersions.trans frameP.forkVersions
-  have genesisI : input.genesisValidatorsRoot = state.genesisValidatorsRoot :=
-    kept.genesisValidatorsRoot.trans frameP.genesisValidatorsRoot
-  have sizeI : input.validators.data.size = state.validators.data.size := by
-    rw [kept.validators]
-    exact sizeP
-  -- The payload keeps the activity up to the fixed epoch, and the later steps keep the registry.
-  --
-  -- So the active indices of the recent epochs are kept.
-  have activeI : ∀ epoch, getPreviousEpoch state ≤ epoch → epoch ≤ getCurrentEpoch state →
-      getActiveValidatorIndices input epoch = getActiveValidatorIndices state epoch ∧
-        getActiveValidatorIndicesChecked input epoch =
-          getActiveValidatorIndicesChecked state epoch := by
-    intro epoch _ high
-    have le : epoch ≤ activityFixedEpoch state :=
-      UInt64.le_trans high (getCurrentEpoch_le_activityFixedEpoch state)
-    refine ⟨?_, ?_⟩
-    · rw [← activeP.getActiveValidatorIndices_eq le]
-      unfold getActiveValidatorIndices
-      rw [kept.validators]
-    · rw [← activeP.getActiveValidatorIndicesChecked_eq le]
-      unfold getActiveValidatorIndicesChecked
-      rw [kept.validators]
-  -- The committees of the recent epochs are kept too, with the seeds that the payload keeps.
-  have committeesI : ∀ epoch, getPreviousEpoch state ≤ epoch → epoch ≤ getCurrentEpoch state →
-      CommitteesKept config epoch state input := by
-    intro epoch low high
-    have le : epoch ≤ activityFixedEpoch state :=
-      UInt64.le_trans high (getCurrentEpoch_le_activityFixedEpoch state)
-    have paidCommittees : CommitteesKept config epoch state parented :=
-      CommitteesKept.of_seed Iff.rfl (activeP.getActiveValidatorIndicesChecked_eq le)
-        (by unfold getSeed getRandaoMix; rw [inputsP.randaoMixes])
-    exact paidCommittees.trans
-      (kept.committees epoch (by rw [previousP]; exact low) (by rw [currentP]; exact high))
   -- Each vote is for a slot of the previous or the current epoch.
   have bounds : ∀ vote ∈ votes,
       getPreviousEpoch state ≤ computeEpochAtSlot preset vote.1.slot ∧
@@ -2042,7 +2195,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
       getBeaconCommittee config input vote.1.slot index =
         getBeaconCommittee config state vote.1.slot index :=
     fun vote member index =>
-      committeesI _ (bounds vote member).1 (bounds vote member).2 _ index rfl
+      (recentI _ (bounds vote member).1 (bounds vote member).2).2.2 _ index rfl
   have countI : ∀ vote ∈ votes, getCommitteeCountPerSlot config input vote.1.target.epoch =
       getCommitteeCountPerSlot config state vote.1.target.epoch := by
     intro vote member
@@ -2053,7 +2206,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
       rw [slotEpoch vote member]
       exact (bounds vote member).2
     unfold getCommitteeCountPerSlot
-    rw [(activeI _ low high).1]
+    rw [(recentI _ low high).1]
   -- The honest attestations built on the state are those built on the state before the operations.
   have builtI : List.Forall₂ (fun vote attestation =>
       honestAttestation config input honest key prover xmssKey xmssLeaf vote.1 vote.2
@@ -2061,18 +2214,10 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
     forall₂_imp_of_mem built fun vote _ member made => by
       rw [honestAttestation_eq_of_committees slotI versionsI genesisI (committeesV vote member)]
       exact made
-  -- No pending payment gains weight from the state before the block.
-  have paymentRoomI := paymentRoom_of_le
-    (fun gloas' position inside => Nat.le_trans (kept.payments gloas' position inside)
-      (paymentsP position inside))
-    (fun _ => paymentRoom)
   -- The attestation steps accept them on the state before the operations.
   obtain ⟨attested, attestedOk, flagged⟩ := foldlM_processAttestation_honestAttestation
     (state := input) altair (honest := honest) (key := key) state.latestBlockHeader.slot roots
-    (fun _ => gloasRoots) (by rw [slotI]; exact slotRoom) increment scaled (kept.budget _ _ holdsP)
-    (fun altair => by
-      rw [kept.previousParticipation, kept.currentParticipation, kept.validators]
-      exact participationP altair)
+    (fun _ => gloasRoots) (by rw [slotI]; exact slotRoom) increment scaled holdsI participationI
     paymentRoomI (by rw [sizeI]; exact room)
     (fun vote member => by rw [previousI, currentI]; exact recent vote member) slotEpoch
     (fun vote member => by rw [slotI]; exact past vote member)
@@ -2084,8 +2229,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
       exact indexed vote member)
     (fun vote member => by rw [countI vote member]; exact below vote member)
     (fun vote member => by
-      rw [currentI, kept.currentJustified, kept.previousJustified, frameP.currentJustified,
-        frameP.previousJustified]
+      rw [currentI, currentJ, previousJ]
       exact source vote member)
     (fun index member => by
       -- The validator at this position keeps its BLS key even if its exit epoch changes.
@@ -2112,29 +2256,10 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
     obtain ⟨-, -, -, sameData, -⟩ := honestAttestation_spec (Nat.le_trans (by decide) heze) made
     rw [sameData]
     exact bounds vote voteMember
-  -- From PQ the proof reads the same shuffles and leanXMSS keys after the attestations.
-  have stark : ∀ pq : .pq ≤ fork, processStark config checks attested block.body pq = .ok () := by
-    intro pq
-    apply proofOk pq
-    refine getBlockStatements_eq_of_xmssPubkeys apart pq (by rw [attestedEq]; exact slotI)
-      (by rw [attestedEq]; exact versionsI) (by rw [attestedEq]; exact genesisI)
-      (fun other far => ?_) (fun epoch low high => ?_) (fun position => ?_) recentB
-    · rw [attestedEq]
-      show readCircular input.randaoMixes.elements other = _
-      rw [mixesI other (by rw [currentP]; exact far), inputsP.randaoMixes]
-    · rw [attestedEq]
-      exact activeI epoch low high
-    · rw [attestedEq]
-      show (input.validators.data[position]?).map (·.xmssPubkey) = _
-      rw [kept.validators]
-      cases atState : state.validators.data[position]? with
-      | none =>
-        rw [Array.getElem?_eq_none_iff.mpr
-          (by rw [sizeP]; exact Array.getElem?_eq_none_iff.mp atState)]
-      | some old =>
-        obtain ⟨new, newOk, -, -, keyEq⟩ := recordsP position old atState
-        rw [newOk]
-        exact congrArg some keyEq
+  -- From PQ the proof reads the same statements after the attestations.
+  have stark : ∀ pq : .pq ≤ fork, processStark config checks attested block.body pq = .ok () :=
+    fun pq => proofOk pq attested (statements pq attested (by rw [attestedEq])
+      (by rw [attestedEq]) (by rw [attestedEq]) (by rw [attestedEq]) (by rw [attestedEq]) recentB)
   -- The BLS aggregate check before PQ agrees with the one used in the attestation fold.
   have operated := processOperationsGloas_honest gloas honestBlock
     (foldlM_processAttestation_checks (other := checks) altair
@@ -2156,6 +2281,10 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
     simp only [processBlock, during, ↓reduceDIte, computed, operated, bind, Except.bind]
   -- At Heze the empty sync aggregate still reads the previous root and the validator keys.
   obtain ⟨members, cap, keys⟩ := sync during
+  obtain ⟨holdsP, -, sizeP, -⟩ :=
+    processParentExecutionPayload_withinBudget caps fits minChurn incrementLe holds participation
+      paid
+  have slotP : parented.slot = state.slot := (payloadInputs_processParentExecutionPayload paid).slot
   have slotA : attested.slot = state.slot := by rw [attestedEq]; exact slotI
   have rootsA : attested.blockRoots = state.blockRoots := by rw [attestedEq]; exact rootsI
   have validatorsA : attested.validators = parented.validators := by
@@ -2263,7 +2392,7 @@ theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset 
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -2390,7 +2519,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -2477,6 +2606,245 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
       groups_of_honestAttestations pq proves keyPairs built aggregated
     exact processStark_of_groups pq merges stated proved filled same
       (by rw [proofsOf]; exact merged)
+
+/-- From PQ, a block of honest slot aggregates passes after any parent payload that passes.
+
+Each honest committee member then holds the timely target flag, if the state holds the target root.
+
+The parent payload and the withdrawals must pass, two assumptions. -/
+theorem processBlock_honestBlock_honestSlotAggregate_of_pq_le
+    [LawfulSszType (BeaconBlockBody preset fork)] {budget scoreBound : Nat} (pq : .pq ≤ fork)
+    -- The reveal leaves the seed mixes of the current and previous epochs unchanged.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The checks, the states before and after the parent step, and the block inputs.
+    {checks : SignatureChecks} {state parented : BeaconState preset fork}
+    {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    {prover : XMSSProver}
+    {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
+    {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
+    {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork} {vrfSeed : Bytes32}
+    -- The fork has the parent payload step.
+    {gloas : .glamsterdam ≤ fork}
+    -- The proposer builds its own payload and carries the requests of the chosen parent.
+    (honestBlock : HonestBlockWithRequests config state (key block.proposerIndex) vrfSeed block)
+    -- The registry holds the proposer and every honest signer.
+    (registered : ∀ index ∈ insert block.proposerIndex honest, ∃ validator,
+      getValidator state index = .ok validator)
+    -- The proposer is not slashed.
+    (unslashed : ∀ validator, getValidator state block.proposerIndex = .ok validator →
+      validator.slashed = false)
+    -- The proposer holds the root of the VRF tree for the seed.
+    (committed : ∀ validator, getValidator state block.proposerIndex = .ok validator →
+      validator.vrfRoot = computeVrfRoot vrfSeed)
+    -- The slot lies inside the VRF tree.
+    (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
+    -- The slot comes after that of the latest header.
+    (fresh : state.latestBlockHeader.slot < state.slot)
+    -- The block body has a root.
+    (sized : SszType.Sized block.body)
+    -- The parent payload passes on the state before the block, an assumption.
+    (paid : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The withdrawals pass after it and after the header, an assumption too.
+    (withdraws : ∀ headed, processBlockHeader parented block = .ok headed → ∃ withdrawn,
+      processWithdrawals headed (Nat.le_trans (by decide) gloas)
+        (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
+    -- The buffer of block roots reaches the previous epoch.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The buffer holds at least two epochs of roots.
+    (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot plus the buffer length fits in 64 bits.
+    (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- An effective balance increment is positive.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
+    (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The budget covers the least exit churn.
+    (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
+    -- The budget covers one increment.
+    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
+    -- The initial state meets the budget and score bounds.
+    (holds : WithinBudget budget scoreBound state)
+    -- Each list of participation flags has one entry per validator.
+    (participation : ParticipationMatches state)
+    -- Each pending weight plus the budget raised by parent deposits fits in 64 bits.
+    (paymentRoom : ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
+      payment.weight.toNat + (budget + blockDepositAmount block.body) < 2 ^ 64)
+    -- The data of the aggregates.
+    {datas : List AttestationData}
+    -- The raised budget, a share per aggregate and 64 reward bounds per validator fit in 64 bits.
+    (room : budget + blockDepositAmount block.body + datas.length *
+      (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
+        state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The target epoch of each data is the previous or the current epoch.
+    (recent : ∀ data ∈ datas, data.target.epoch = getPreviousEpoch state ∨
+      data.target.epoch = getCurrentEpoch state)
+    -- The target epoch of each data is the epoch of its slot.
+    (slotEpoch : ∀ data ∈ datas, data.target.epoch = computeEpochAtSlot preset data.slot)
+    -- Each data is of a slot before the slot of the state.
+    (past : ∀ data ∈ datas, data.slot.toNat < state.slot.toNat)
+    -- Each data meets the PQ inclusion delay.
+    (earlyPq : ∀ data ∈ datas,
+      data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ state.slot.toNat)
+    -- Each index is zero or one, and zero for a vote at its own slot.
+    (indexed : ∀ data ∈ datas,
+      data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0))
+    -- The active validators times the committees of each target epoch fit in 64 bits.
+    (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
+      ((getCommitteeCountPerSlot config state data.target.epoch).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The source of each data is the justified checkpoint of the epoch of its target.
+    (source : ∀ data ∈ datas, data.source =
+      if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
+      else state.previousJustifiedCheckpoint)
+    -- The attestations of the block are, in order, the honest aggregates of the data.
+    (built : List.Forall₂ (fun data attestation =>
+      honestSlotAggregate (Nat.le_trans (by decide) pq) config state honest key prover xmssKey
+        xmssLeaf data = .ok attestation)
+      datas block.body.attestations.data.toList)
+    -- The provers for the parts and for the whole block.
+    {aggregator merger : XMSSProver}
+    -- Each honest signer uses a key and leaf that verify for every signing root.
+    (keyPairs : ∀ data ∈ datas, ∀ committeeIndex committee,
+      committeeIndex < getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot) →
+      getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+      ∀ index ∈ committee, index ∈ honest → ∃ validator,
+        getValidator state index = .ok validator ∧ ∀ root,
+          checks.xmss.verify validator.xmssPubkey root
+            (prover.sign (xmssKey index pq) (xmssLeaf index data.target.epoch pq) root) = true)
+    -- The aggregator proves valid signatures.
+    (proves : aggregator.ProveCompleteOn checks.xmss)
+    -- The merger preserves verification.
+    (merges : merger.MergeSoundOn checks.xmss)
+    -- The proofs of the parts of each aggregate.
+    {proofs : List (List (AttestationProof preset))}
+    -- The aggregator builds them for the data, in order.
+    (aggregated : List.Forall₂ (fun data slotProofs =>
+      honestSlotProofs pq config state honest key prover xmssKey xmssLeaf aggregator data =
+        .ok slotProofs) datas proofs)
+    -- The block holds the merge of those proofs.
+    (merged : getBlockProof merger proofs.flatten.toArray = .ok (block.body.proof pq)) :
+    -- The block succeeds.
+    ∃ after, processBlock config checks engine state block = .ok after ∧
+      -- If the state holds the target root of a data for its first slot, the flags below hold.
+      ∀ data ∈ datas, getBlockRoot state data.target.epoch = .ok data.target.root →
+        -- Take a committee of the slot of the data, at an index below the count per slot.
+        ∀ committeeIndex committee,
+          committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+          getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+            -- Each honest member of that committee then holds the timely target flag.
+            ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
+              (Nat.le_trans (by decide) pq) (data.target.epoch == getCurrentEpoch state))
+                index.toNat := by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) pq
+  have electra : .pectra ≤ fork := Nat.le_trans (by decide) pq
+  have notBefore : ¬ fork < .pq := Nat.not_lt.mpr pq
+  obtain ⟨proposer, found⟩ := registered block.proposerIndex (Finset.mem_insert_self _ _)
+  have fits : budget + blockDepositAmount block.body < 2 ^ 64 := by omega
+  -- The registry used by the operations is the one after the requests.
+  obtain ⟨input, computed, proposerI, -, slotI, rootsI, versionsI, genesisI, currentJ, previousJ,
+    sizeI, recordsI, holdsI, participationI, paymentRoomI, recentI, statements⟩ :=
+    operationsInput_of_parentRequests (engine := engine) (Nat.le_trans (by decide) pq) apart
+      honestBlock (fun before => absurd before notBefore)
+      ⟨proposer, found, unslashed _ found, fun before => absurd before notBefore,
+        fun _ => committed _ found⟩
+      (fun _ => inTree) fresh sized paid withdraws caps fits minChurn incrementLe holds
+      participation paymentRoom
+  have currentI : getCurrentEpoch input = getCurrentEpoch state := by
+    unfold getCurrentEpoch
+    rw [slotI]
+  have previousI : getPreviousEpoch input = getPreviousEpoch state := by
+    unfold getPreviousEpoch
+    rw [currentI]
+  -- Each aggregate is for a slot of the previous or the current epoch.
+  have bounds : ∀ data ∈ datas,
+      getPreviousEpoch state ≤ computeEpochAtSlot preset data.slot ∧
+        computeEpochAtSlot preset data.slot ≤ getCurrentEpoch state := by
+    intro data member
+    rw [← slotEpoch data member]
+    have := getPreviousEpoch_le state
+    rcases recent data member with same | same <;> rw [same]
+    · exact ⟨UInt64.le_refl _, this⟩
+    · exact ⟨this, UInt64.le_refl _⟩
+  -- The committees of each slot, and their count, are kept.
+  have committeesI : ∀ data ∈ datas, ∀ index,
+      getBeaconCommittee config input data.slot index =
+        getBeaconCommittee config state data.slot index :=
+    fun data member index =>
+      (recentI _ (bounds data member).1 (bounds data member).2).2.2 _ index rfl
+  have activeI : ∀ data ∈ datas,
+      getActiveValidatorIndices input data.target.epoch =
+        getActiveValidatorIndices state data.target.epoch := by
+    intro data member
+    rw [slotEpoch data member]
+    exact (recentI _ (bounds data member).1 (bounds data member).2).1
+  have countI : ∀ data ∈ datas, getCommitteeCountPerSlot config input data.target.epoch =
+      getCommitteeCountPerSlot config state data.target.epoch := by
+    intro data member
+    unfold getCommitteeCountPerSlot
+    rw [activeI data member]
+  -- The honest aggregates built on the state are those built on the state before the operations.
+  have builtI : List.Forall₂ (fun data attestation =>
+      honestSlotAggregate electra config input honest key prover xmssKey xmssLeaf data
+        = .ok attestation) datas block.body.attestations.data.toList :=
+    forall₂_imp_of_mem built fun data _ member made => by
+      rw [honestSlotAggregate_eq_of_committees electra slotI versionsI genesisI
+        (by rw [← slotEpoch data member]; exact countI data member) (committeesI data member)]
+      exact made
+  -- The attestation steps accept them on the state before the operations.
+  obtain ⟨attested, attestedOk, flagged⟩ := foldlM_processAttestation_honestSlotAggregate
+    (state := input) electra (honest := honest) (key := key) state.latestBlockHeader.slot roots
+    (fun _ => gloasRoots) (by rw [slotI]; exact slotRoom) increment scaled holdsI participationI
+    paymentRoomI (by rw [sizeI]; exact room)
+    (fun data member => by rw [previousI, currentI]; exact recent data member) slotEpoch
+    (fun data member => by rw [slotI]; exact past data member)
+    (fun _ _ before => absurd before notBefore)
+    (fun data member _ => by rw [slotI]; exact earlyPq data member)
+    (fun data member => by
+      rw [ite_eq_left gloas, isAttestationSameSlot_congr slotI rootsI]
+      exact indexed data member)
+    (fun data member => by
+      rw [countI data member, activeI data member]
+      exact shuffleRoom data member)
+    (fun data member => by
+      rw [currentI, currentJ, previousJ]
+      exact source data member)
+    (fun index member => by
+      -- The validator at this position keeps a record after the requests.
+      obtain ⟨validator, validatorOk⟩ := registered index (Finset.mem_insert_of_mem member)
+      obtain ⟨new, newOk, -⟩ := recordsI _ validator (getValidator_eq_ok_iff.mp validatorOk)
+      exact ⟨new, getValidator_eq_ok_iff.mpr newOk, fun before => absurd before notBefore⟩)
+    (fun _ _ _ _ before => absurd before notBefore)
+    ⟨block.proposerIndex, proposerI, by
+      rw [sizeI]
+      exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)).1⟩ builtI
+  -- The attestations write only balances, flags and pending payments.
+  obtain ⟨balances, previous, current, payments, attestedEq⟩ :=
+    foldlM_processAttestation_shape altair attestedOk
+  -- The proof reads the same statements after the attestations.
+  have stark : ∀ pq : .pq ≤ fork, processStark config checks attested block.body pq = .ok () := by
+    intro pq
+    refine processStark_of_honestSlotAggregates electra pq proves merges keyPairs built aggregated
+      (statements pq attested (by rw [attestedEq]) (by rw [attestedEq]) (by rw [attestedEq])
+        (by rw [attestedEq]) (by rw [attestedEq]) fun attestation member => ?_) merged
+    obtain ⟨data, dataMember, made⟩ := exists_mem_of_forall₂ built.flip member
+    rw [(honestSlotAggregate_signers electra made).1]
+    exact bounds data dataMember
+  have operated := processOperationsGloas_honest gloas honestBlock
+    (foldlM_processAttestation_checks (other := checks) altair
+      (fun before => absurd before notBefore) attestedOk) stark
+  -- From PQ the block runs no sync aggregate, so it ends after the operations.
+  have during : ¬ (.altair ≤ fork ∧ fork < .pq) := fun early => notBefore early.2
+  refine ⟨attested, ?_, fun data member rooted committeeIndex committee below committeeOk index
+    inside honestIndex => ?_⟩
+  · simp only [processBlock, during, ↓reduceDIte, computed, operated, bind, Except.bind]
+  · have flag := flagged data member
+      (by simp only [getBlockRoot, getBlockRootAtSlot_congr slotI rootsI]; exact rooted)
+      committeeIndex committee (by rw [countI data member]; exact below)
+      (by rw [committeesI data member]; exact committeeOk) index inside honestIndex
+    rw [currentI] at flag
+    exact flag
 
 /-- A block that passes its steps has a signing root once its state root is that of the state after.
 

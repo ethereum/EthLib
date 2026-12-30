@@ -10203,6 +10203,7 @@ The committees of the recent epochs are kept, since the payload keeps the activi
 `getBlockStatements_eq_of_xmssPubkeys` shows that the statements of the proof of the block read the same values after the attestations.
 They read the shuffles of the recent epochs and the leanXMSS key at each position.
 The rest is as for `processBlock_honestBlock`: the attestations and the proof of the block pass, and each honest member of each committee holds the timely target flag.
+`processBlock_honestBlock_honestSlotAggregate_of_pq_le` (same file) runs in the same way a block of honest aggregates of slots, whose proof merges the proofs of their parts.
 
 At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`) covers a self-built block with honest attestations after a full or empty parent, and a full parent may carry execution requests.
 `HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) requires the request root committed by a full parent under its fork rules.
@@ -10222,7 +10223,12 @@ The empty sync aggregate then passes.
 For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.
 
 At Gloas a full parent with requests remains outside these block theorems.
-The liveness proofs still require empty parent requests through `HonestBlock` before PQ and `ProposalConditions.complete` from PQ.
+The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
+From PQ `ProposalConditions` lets the block carry the requests of the parent payload.
+That payload must pass, with requests or not, and the budget raised by its deposits must have room, two assumptions.
+With no request, `processParentExecutionPayload_exists_of_honest` (`Consensus/Proofs/HonestBlockInput.lean`) proves that the payload passes.
+The budget must also hold the least exit churn and one increment, and the theorems from PQ take the activation balance within the largest effective balance.
+From PQ the room of the budget and of the payments without those deposits is not asked for.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
@@ -10293,7 +10299,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block.
-  It needs a parent payload with no request, which the honest block gives before PQ and the conditions of the proposal give from PQ.
+  It needs a parent payload with no request, which the honest block gives before PQ.
+  From PQ the withdrawals stay an assumption.
   It also needs a registry that is not empty, which holds since the registry holds the proposer.
   Without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
@@ -10326,9 +10333,10 @@ In the proof, the block carries one honest aggregate for each slot of the window
 It takes `ProposalConditions` at the state, with the run's signature checks.
 The proposer of the slot of the state is honest, the slot is after the latest block header, and no upgrade is due at the state.
 The committee counts of the configuration must be valid.
-The ring of mixes must span more than the seed lookahead plus two epochs, and the voting period on the deposit contract must fit in 64 bits.
+The ring of mixes must span more than the seed lookahead plus two epochs.
 An epoch must have two slots at least, and the buffer of roots must reach the previous epoch and hold two epochs.
-The balance increment must be nonzero and at most the largest effective balance, the increment times the base reward factor must fit in 64 bits, and the sync committee must not be empty.
+The balance increment must be nonzero, and the increment times the base reward factor must fit in 64 bits.
+The activation balance must be at most the largest effective balance, for the consolidations of the parent payload.
 The encoding of a block body must be lawful, and that of a state a lawful projection.
 It also takes these assumptions, which the conditions do not give.
 - The proposer commits to its VRF seed in the registry, and the slot of the state is below the size of the VRF tree.
@@ -10461,6 +10469,8 @@ From PQ a block carries a vote at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slo
 The theorem leaves out every member of the committees of those slots (`lastSlotsMembers`, `Consensus/Proofs/LivenessPqQuorum.lean`).
 `card_lastSlotsMembers_le` bounds that set by the missed slots' share of the active validators, plus one each.
 Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
+- From PQ a block runs no sync aggregate and no vote on the deposit contract.
+  So the eth1 voting period, the bound of the increment by the largest cap and a nonempty sync committee are not premises.
 - Each state of the continuation meets `PqContinuationConditions`: the state is at PQ, the registry has at most 2^40 keys, and at a proposal the state meets both the conditions of the proposal and `PqProposalConditions` (VRF commitment, leanXMSS key pairs, prover).
   `PqProposalConditions` takes a key pair (`KeyPairOn`) for each honest voter of the window and for the proposer, not a valid signature at one leaf.
   The keys and leaves are those of one `XmssSigning`, a parameter of the theorem, the same at every state of the run: the prover that signs, proves the signatures of a committee and merges proofs, and for each validator one key, a counter and a list of duties.

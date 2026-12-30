@@ -222,17 +222,17 @@ The window reaches the previous epoch at the slots that `late` takes.
 
 So the facts that the conditions state for the current epoch are also asked for the previous one. -/
 theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody preset fork)]
-    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset fork)]
     (valid : config.CommitteeCountsValid preset)
     {budget scoreBound gap : Nat} (pq : .pq ≤ fork)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- A switch to compounding credentials needs the activation balance within the largest one.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {checks : SignatureChecks}
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -496,46 +496,31 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     exact aggregated data attestation (datasIncludable data listed) built
   have proven := List.mapM_eq_ok_iff_forall₂.mp proofsOk
   obtain ⟨proof, proofOk⟩ := merged datas proofs datasIncludable datasOrdered countedPq proven
-  obtain ⟨engine, block, honestBlock, noParentRequests, carried, proofEq, executes, deposited,
-    registryRoom, pendingRoom, -, bodySized, withdraws, afterSized⟩ :=
+  obtain ⟨engine, block, honestBlock, requested, carried, proofEq, -, -, -, -, -, bodySized,
+    withdraws, afterSized⟩ :=
       conditions.complete attestations
       (by rw [attestationsLength]; exact lengthFits) (fun _ => proof)
+  -- The parent payload passes, and the budget raised by its deposits has room.
+  obtain ⟨⟨parented, paid⟩, paymentRoom, room⟩ := requested gloas pq
+  obtain ⟨minChurn, incrementBudget⟩ := conditions.requestsRoom pq
   have proposerIs : block.proposerIndex = proposer :=
     Except.ok.inj (honestBlock.proposer.symm.trans proposed)
   have honestBlock' : HonestBlock config state (key block.proposerIndex)
       (vrfSeed block.proposerIndex) block := by
     rw [proposerIs]
     exact honestBlock
-  have room := conditions.room
   have scaledLe := Nat.mul_le_mul_right
     (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
-  obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
-    (datas := datas) (sized := bodySized) (withdraws := withdraws)
-    (noParentRequests := noParentRequests) (gloasRoots := fun _ => gloasRoots)
-    (paymentRoom := conditions.paymentRoom)
-    (checks := checks) (blsChecked := fun before => absurd before notBefore)
-    (committed := fun _ => by rw [proposerIs]; exact committed) (inTree := fun _ => inTree)
-    (earlyPq := fun data listed _ => by
-      have delayed := (datasIncludable data listed).2.2.1
-      rw [minAttestationInclusionDelay_of_pq_le pq] at delayed
-      exact delayed)
-    (aggregator := signing.prover) (merger := signing.prover) (proofs := proofs)
-    (keyPairs := fun _ data listed committeeIndex committee below committeeOk index seated
-      honestIndex => by
-      obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
-      rw [voteDataEq] at below committeeOk ⊢
-      exact keyPairs slot includable committeeIndex committee below committeeOk index seated
-        honestIndex)
-    (proves := fun _ => proves) (merges := fun _ => merges) (aggregated := fun _ => proven)
-    (merged := fun _ => by rw [proofEq]; exact proofOk)
-    electra apart honestBlock'
+  obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate_of_pq_le
+    (datas := datas) (engine := engine) (aggregator := signing.prover) (merger := signing.prover)
+    pq apart honestBlock'.toHonestBlockWithRequests
     (by
       rw [proposerIs, Finset.insert_eq_of_mem honestProposer]
-      exact conditions.registered)
-    (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits
-    deposited registryRoom (fun before => pendingRoom electra before) conditions.scores executes
-    conditions.syncKeys roots slotRoom increment scaled incrementLe conditions.holds
-    conditions.participation (by omega)
+      exact fun index member => (conditions.registered index member).imp fun _ found => found.1)
+    (by rw [proposerIs]; exact conditions.unslashed) (by rw [proposerIs]; exact committed) inTree
+    fresh (bodySized gloas) paid (fun headed => withdraws gloas parented headed paid) roots
+    gloasRoots slotRoom increment scaled compounding minChurn incrementBudget conditions.holds
+    conditions.participation paymentRoom (by omega)
     (fun data listed => by
       obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
       rw [voteDataEq]
@@ -544,11 +529,14 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
       rw [voteDataEq])
     (fun data listed => UInt64.lt_iff_toNat_lt.mp (datasIncludable data listed).2.1)
-    (fun _ _ before => absurd before notBefore)
+    (fun data listed => by
+      have delayed := (datasIncludable data listed).2.2.1
+      rw [minAttestationInclusionDelay_of_pq_le pq] at delayed
+      exact delayed)
     (fun data listed => by
       -- The index of each aggregate is the payload vote of its slot.
       obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
-      rw [ite_eq_left gloas, voteDataEq]
+      rw [voteDataEq]
       have before := includable.2.1
       have within := includable.2.2.2
       rcases includable.1 with same | ⟨same, -⟩
@@ -563,8 +551,13 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     (fun data listed => by
       obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
       rw [voteDataEq])
-    (fun _ _ _ _ before => absurd before notBefore)
     (by rw [carried]; exact made)
+    (fun data listed committeeIndex committee below committeeOk index seated honestIndex => by
+      obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq] at below committeeOk ⊢
+      exact keyPairs slot includable committeeIndex committee below committeeOk index seated
+        honestIndex)
+    proves merges proven (by rw [proofEq]; exact proofOk)
   -- The proposer signs the block with leanXMSS, and the step of the run passes.
   obtain ⟨root, signature, -, signatureOk, applied⟩ := applySignedBlock_of_processBlock_of_pq_le
     (prover := signing.prover) (key := signing.key proposer)

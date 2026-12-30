@@ -8649,6 +8649,21 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the block of the honest proposer in the liveness theorems may carry the requests of a full parent payload from PQ ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
+  `ProposalConditions.complete` (changed, `Consensus/Proofs/LivenessBlock.lean`) no longer asks, from PQ, for a block with no parent request.
+  It asks instead that the parent payload pass, and that the budget raised by its deposits leave room for the payments and the rewards.
+  `ProposalConditions.requestsRoom` (new, same file) asks, from PQ, that the budget hold the least exit churn and one increment.
+  `ProposalConditions.room` and `ProposalConditions.paymentRoom` (changed, same file) now hold only before PQ.
+  `processBlock_honestBlock_honestSlotAggregate_of_pq_le` (new, `Consensus/Proofs/HonestBlock.lean`) runs a block of honest slot aggregates after a parent payload with requests.
+  `honestSlotAggregate_eq_of_committees` (new, same file) states that an honest slot aggregate reads only the slot, the fork data, and the committees of its slot and their count.
+  The PQ liveness theorems no longer take the eth1 voting period, the bound of the increment by the largest cap or a nonempty sync committee, and take the activation balance within the largest effective balance.
+  They are `exists_honestBlock_gathersIncludedVotes`, `exists_honestBlock_gathersCurrentVotes`, `exists_epochContinuationPq`, `exists_epochContinuationPqLate` and `plausible_liveness_beacon_pq_of_quorum` (changed).
+  `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share`, `plausible_liveness_beacon_pq_late` and `plausible_liveness_beacon_pq_late_of_steps` (changed) read that bound from their caps.
+  `processParentExecutionPayload_exists_of_honest` (new, `Consensus/Proofs/HonestBlockInput.lean`) states that the parent payload of an honest block with no request passes.
+  Migration: give the parent payload result and the room in place of the empty requests, and prove the new field; with no request, the new lemma gives the result.
+  Drop the `periodFits` and `incrementLe` arguments and the sync committee instance.
+  The first five theorems take the activation balance bound where `incrementLe` was; the four with caps take nothing new.
+
 - In Lean on the PQ branch, the withdrawal address lemma also says which validators a withdrawal may pay ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
   `getExpectedWithdrawals_address` (changed, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) also states that the validator of each such withdrawal has not begun to exit, or has credentials that name an address.
   Migration: add a fourth pattern to the validator branch, for example `⟨v, located, pays, -⟩`.

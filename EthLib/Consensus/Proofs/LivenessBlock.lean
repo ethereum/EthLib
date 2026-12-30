@@ -82,8 +82,10 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey
   /-- The slot plus the length of the buffer of roots fits in 64 bits. -/
   slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64
-  /-- The budget leaves room for the rewards of a full block of attestations. -/
-  room : budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
+  /-- Before PQ, the budget leaves room for the rewards of a full block of attestations.
+
+  From PQ the completion condition asks for it with the deposits of the block added. -/
+  room : fork < .pq → budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
     state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64
   /-- From Gloas, the payload vote of each slot of the gap is 0 or 1.
@@ -99,12 +101,17 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
       payloadVote slot < 2 ∧ ∀ data : AttestationData, data.slot = slot →
         getBlockRootAtSlot state slot = .ok data.beaconBlockRoot →
         isAttestationSameSlot state data = .ok true → payloadVote slot = 0
-  /-- From Gloas, the weight of each pending payment of a builder has room for the budget.
+  /-- From Gloas to Heze, the weight of each pending payment of a builder has room for the budget.
 
-  The votes of the block add their stake to the payment that they name. -/
-  paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
+  The votes of the block add their stake to the payment that they name.
+
+  From PQ the completion condition asks for it with the deposits of the block added. -/
+  paymentRoom : ∀ gloas : .glamsterdam ≤ fork, fork < .pq →
     ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
       payment.weight.toNat + budget < 2 ^ 64
+  /-- From PQ, the budget covers the least exit churn and one increment, as parent exits need. -/
+  requestsRoom : .pq ≤ fork → config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget ∧
+    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget
   /-- The active validators times the committees of the current epoch fit in 64 bits. -/
   shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
     ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
@@ -169,14 +176,22 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
   - The withdrawals pass after its parent payload and its header; only a full parent can fail them.
   - Every count of the state after it fits in 256 bits, an assumption, so that it has a root.
 
-  From PQ the block also carries no request of the parent payload, as before PQ. -/
+  From PQ the block may carry the requests of the parent payload.
+
+  That payload must pass, with requests or not, and the budget raised by its deposits has room. -/
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
     ∀ proof : Since .pq fork (AttestationProof preset),
     ∃ (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork),
       HonestBlock config state (key proposer) (vrfSeed proposer) block ∧
       (∀ gloas : .glamsterdam ≤ fork, .pq ≤ fork →
-        (block.body.parentExecutionRequests gloas).isEmpty gloas = true) ∧
+        (∃ parented, processParentExecutionPayload config checks state gloas block.body =
+          .ok parented) ∧
+        (∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
+          payment.weight.toNat + (budget + blockDepositAmount block.body) < 2 ^ 64) ∧
+        budget + blockDepositAmount block.body + (parameters preset fork).MAX_ATTESTATIONS.toNat *
+            (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
+          state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) ∧
       block.body.attestations.data.toList = attestations ∧
       (∀ pq : .pq ≤ fork, block.body.proof pq = proof pq) ∧
       (fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
@@ -612,7 +627,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       have capacity := conditions.capacity
       rw [ite_eq_left electra, Nat.mul_one] at capacity
       exact datasLength.trans capacity
-    obtain ⟨engine, block, honestBlock, noParentRequests, carried, -, executes, proven,
+    obtain ⟨engine, block, honestBlock, -, carried, -, executes, proven,
       registryRoom, pendingRoom, -, bodySized, withdraws, afterSized⟩ :=
         conditions.complete attestations
         (by rw [attestationsLength]; exact lengthFits) (Since.absent beforePq)
@@ -621,13 +636,13 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         (vrfSeed block.proposerIndex) block := by
       rw [proposerIs]
       exact honestBlock
-    have room := conditions.room
+    have room := conditions.room beforePq
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
       (datas := datas) (sized := bodySized) (withdraws := withdraws)
-      (noParentRequests := noParentRequests) (gloasRoots := gloasRoots)
-      (paymentRoom := conditions.paymentRoom)
+      (noParentRequests := fun _ pq => absurd pq notPq) (gloasRoots := gloasRoots)
+      (paymentRoom := fun gloas => conditions.paymentRoom gloas beforePq)
       (checks := checks) (blsChecked := blsChecked)
       (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
       (earlyPq := fun _ _ pq => absurd pq notPq)
@@ -791,7 +806,7 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       exact conditions.committeeSizes slot committeeIndex members sameEpoch below committeeOk
     have made := List.mapM_eq_ok_iff_forall₂.mp attestationsOk
     have attestationsLength : attestations.length = votes.length := mapM_ok_length attestationsOk
-    obtain ⟨engine, block, honestBlock, noParentRequests, carried, -, executes, proven,
+    obtain ⟨engine, block, honestBlock, -, carried, -, executes, proven,
       registryRoom, pendingRoom, depositRoom, -⟩ := conditions.complete attestations
         (by rw [attestationsLength]; exact lengthFits) (Since.absent beforePq)
     have proposerIs := proposerEq block honestBlock
@@ -799,11 +814,11 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
         (vrfSeed block.proposerIndex) block := by
       rw [proposerIs]
       exact honestBlock
-    have room := conditions.room
+    have room := conditions.room beforePq
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
     obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock (votes := votes)
-      (noParentRequests := noParentRequests)
+      (noParentRequests := fun _ pq => absurd pq notPq)
       (sized := fun gloas => absurd gloas beforeGloas)
       (withdraws := fun gloas => absurd gloas beforeGloas)
       (gloasRoots := fun gloas => absurd gloas beforeGloas)
