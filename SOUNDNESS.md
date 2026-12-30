@@ -8954,6 +8954,31 @@ With no boosted block, it prefers the full node exactly when the payload is veri
 So the store that verified the payload chooses the full node, and the heads differ even though the roots match.
 The theorem does not show that the network brings the stores into agreement.
 
+`Store.getHead_eq_of_shared_finalized_of_gloas_boost` (same file) gives the same equality for any common boost root.
+It keeps every premise of `Store.getHead_eq_of_shared_finalized_of_gloas` except zero proposer boost.
+For a nonzero root it requires `Store.BoostAgreement` (same file) for the boosted block and its parent.
+That is an assumption: no theorem derives it for honest nodes, and it can fail.
+Two honest nodes can mark different equivocators, receive a block of the parent's proposer at different times, or hold different payload committee votes.
+The boost can then apply in one store only, or the payload tie can go differently, and the heads can differ.
+
+When the parent is one slot before the boosted block, the stores must agree on which members of the parent's beacon committees equivocated.
+The parent is weak if its votes plus the effective balances of those equivocators fall below `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee.
+The committees come from the state after the parent and the balances from the justified state.
+An early equivocation is another block by the parent's proposer, from the parent's slot, that arrived in its slot before the payload committee deadline (`Store.NoEarlyEquivocation`, `Consensus/Proofs/ForkChoice/Head.lean`).
+A weak parent with an early equivocation stops the proposer boost.
+So after a weak parent of the previous slot, both stores must hold an early equivocation or neither may hold one.
+The search covers every block of each store, not only the shared blocks above finality.
+
+The boosted block also matters for the payload tie, whether or not the boost applies.
+Suppose the parent is a block of the previous slot on the first store's finalized chain, from the start of the finalized epoch, and that store verified its payload.
+If the boosted block builds on the empty node of the parent, the stores must agree on whether both payload committee votes have a strict majority in favor.
+The full node then wins the tie exactly when more than half the payload committee seats report a timely payload and more than half report available data.
+The vote vectors may differ: one store may lack the timeliness majority and the other the data majority.
+
+The [EIP-7732 summary](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes) prefers the full node when both votes have a majority or the boosted block builds on the full node.
+The [fork choice rule](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/fork-choice.md#new-should_extend_payload) adds two cases, and EthLib follows that rule.
+For a verified payload of the previous slot, with a zero boost root or a boosted block that has a different parent, the full node wins the tie regardless of the votes.
+
 ### Balance-weighted draws
 
 `Consensus/Proofs/Accessors/DrawProbability.lean` samples one digest uniformly from the 32-byte values.

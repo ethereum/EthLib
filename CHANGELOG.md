@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two reachable stores with a common proposer boost root choose the same Gloas head when both reads succeed ([#7660](https://github.com/ethereum/EthLib/pull/7660)).
+  `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the premises of `Store.getHead_eq_of_shared_finalized_of_gloas` except zero boost.
+  For a parent one slot before the boosted block, `Store.BoostAgreement` (new, same file) requires agreement on committee equivocators and, after a weak parent, on an early equivocation of its proposer.
+  `Store.NoEarlyEquivocation` (new, `Consensus/Proofs/ForkChoice/Head.lean`) names that test, and `Store.shouldApplyProposerBoost_eq_ok_iff` now states its last case with it.
+  When payload votes decide a tie, only the joint result of the two majorities must match.
+  The vote vectors may differ.
+
 - In Lean, from Gloas, the blocks of the withdrawal ledger run in order on one execution node that answered their requests ([#7657](https://github.com/ethereum/EthLib/pull/7657)).
   `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
   `VerifiedParents.consecutive` (new, same file) runs each block on the state that the node stores at its parent, as `Node.Consecutive` (new, same file) records.

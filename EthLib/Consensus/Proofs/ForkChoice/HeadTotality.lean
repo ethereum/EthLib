@@ -1255,10 +1255,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
       (by omega) fits weakOk⟩
   -- After a weak parent, every held block has its timeliness for the payload committee.
   classical
-  refine ⟨decide (∀ (root : Root) (other : BeaconBlock preset fork),
-      store.blocks[root]? = some other → (store.ptcTimeliness gloas)[root]? = some true →
-      other.proposerIndex = parent.proposerIndex →
-      other.slot.toNat + 1 = block.slot.toNat → root = block.parentRoot),
+  refine ⟨decide (store.NoEarlyEquivocation gloas block parent),
     (shouldApplyProposerBoost_eq_ok_iff gloas).mpr (.inr ⟨zero, block, parent, found,
       parentFound, fits, .inr ⟨by omega, .inr ⟨weakOk, fun root other otherFound => ?_,
         decide_eq_true_iff⟩⟩⟩)⟩
