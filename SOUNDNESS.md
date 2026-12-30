@@ -7754,6 +7754,11 @@ No theorem decides the case where no leaf is viable, where the head is a node of
 No theorem proves the converse: that the clause allows the vote does not give `Votes`.
 `Votes` also asks that `v` sends the vote at each deadline and that the other clauses of `MaySign` hold.
 
+`HonestVoteData.source_epoch_le_justified` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) discharges the second assumption of `Execution.notSlashable_of_viableHead`.
+It assumes each earlier vote of `v` was for a block of the vote's target epoch or the epoch before.
+`Execution.maySign_of_recent_votes` combines this with `Execution.notSlashable_of_viableHead`.
+At its attestation deadline, an up-to-date honest validator with a viable head either already voted in the slot or satisfies `MaySign`.
+
 `Store.parentVotersOf` in `Consensus/Proofs/ForkChoice/FastConfirmation/Sets.lean` names the committee members whose recorded votes the discount for empty slots counts.
 They are active and not slashed in the source of balances, are not known equivocators, and vote for the pending parent node or the parent payload node that the child builds on.
 `exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount` shows that the discount is their stake less the adversarial weight of the empty slots, with subtraction truncated at zero.
