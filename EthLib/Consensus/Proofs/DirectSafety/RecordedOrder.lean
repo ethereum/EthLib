@@ -639,7 +639,7 @@ include genesis twoSlots maxLookahead parameters caps aligned split leftFinal ri
   largeLeft largeRight guard to_high leftBounds rightBounds
 
 open scoped Classical in
-/-- Branches split at `x` give the bound with the largest slashed change, or hash evidence. -/
+/-- Branches split at the slot of `x` bound its stake with the largest slashed change. -/
 theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
     -- The left full run from genesis.
     let L := shared.append toLeft
@@ -650,11 +650,11 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
     -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
     HashEvidence (L.hashObjects ++ R.hashObjects) ∨
     -- or the largest correction is at most the charge from slashing counts,
-    forkSlashedChange toLeft toRight ≤
+    forkedRunsSlashedChange toLeft toRight ≤
       (3 * max toLeft.slashingCount toRight.slashingCount +
         (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
           preset.largestEffectiveBalance ∧
-    -- and the maps give each checkpoint that a branch weighs the active sets of that branch,
+    -- and maps `V` and `U` give each checkpoint weighed by a branch the active sets of that branch,
     ∃ V U : Models.Ffg.Checkpoint (RecordedRoot S) → Finset ValidatorIndex,
       (∀ c, (L.checkpointWeights (toRecordedRoot S) c).Nonempty →
         V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
@@ -694,8 +694,9 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
             ({v ∈ V l ∩ V r | Models.Ffg.Slashable
               (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes)
                 v} ∩ unslashedSetAt x.state) +
-          -- The error keeps the drift and twice the queue terms around the larger correction.
-          2 * (Apriori.forkDrift (config := config) x high + forkSlashedChange toLeft toRight +
+          -- The error is the drift, the larger correction and twice the queue terms.
+          2 * (Apriori.forkDrift (config := config) x high +
+            forkedRunsSlashedChange toLeft toRight +
             2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
               max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
               inherited + rise)) := by
@@ -753,7 +754,8 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
       have zero := congrArg Models.Ffg.Checkpoint.epoch eq
       dsimp only at zero
       omega
-  have le := forkSlashedChange_le_slashingCount shared toLeft toRight genesis caps delay from_x
+  have le :=
+    forkedRunsSlashedChange_le_slashingCount shared toLeft toRight genesis caps delay from_x
   exact .inr ⟨le, V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
     weighed lowL weighL, weighed lowR weighR, bound⟩
 
@@ -826,9 +828,11 @@ theorem accountable_safety_slack_of_forked_runs_recorded :
   rcases accountable_safety_slack_of_forked_runs_recorded_slashedChange shared toLeft toRight
       genesis electra twoSlots maxLookahead parameters caps aligned split leftFinal rightFinal
       largeLeft largeRight guard to_high leftBounds rightBounds with
-    evidence | ⟨le, V, U, leftSets, rightSets, l, r, ll, hl, lr, hr, jl, jr, wl, wr, bound⟩
+    evidence | ⟨le, V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
+      weighL, weighR, bound⟩
   · exact .inl evidence
-  · refine .inr ⟨V, U, leftSets, rightSets, l, r, ll, hl, lr, hr, jl, jr, wl, wr, ?_⟩
+  · refine .inr ⟨V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
+      weighL, weighR, ?_⟩
     dsimp only [S, L, R]
     omega
 

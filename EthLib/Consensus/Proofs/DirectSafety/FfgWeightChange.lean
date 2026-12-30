@@ -38,18 +38,18 @@ def slashedIn {fork : Fork} (state : BeaconState preset fork)
     (S : Finset ValidatorIndex) : Finset ValidatorIndex :=
   S.filter fun i => (state.validators.data[i.toNat]?).map (·.slashed) = some true
 
-/-- The change on validators slashed at the state of the weight, for checkpoint set `V`. -/
+/-- The change from reference `x` to set `V` weighed at `y`, on the indices slashed at `y`. -/
 def slashedChange (x y : ForkedBeaconState preset) (V : Finset ValidatorIndex) : Nat :=
-  -- Outside the checkpoint set a reference validator loses its whole weight.
+  -- Twice the loss of each slashed reference validator; outside `V` it loses its whole weight.
   2 * stake (fun i => balanceAt x.state i.toNat -
       supported V (fun j => balanceAt y.state j.toNat) i)
     (slashedIn y.state (unslashedSetAt x.state)) +
-  -- New indices and validators already slashed at the reference start at zero.
+  -- The gain of each slashed validator of `V`; new or already slashed indices start at zero.
   stake (fun i => balanceAt y.state i.toNat -
       supported (unslashedSetAt x.state) (fun j => balanceAt x.state j.toNat) i)
     (slashedIn y.state V)
 
-/-- Charging whole balances adds three times the common weight of slashed validators. -/
+/-- Whole balances add three times the smaller weight of each slashed index in both sets. -/
 theorem slashedChange_add_three_mul_stake_eq (x y : ForkedBeaconState preset)
     (V : Finset ValidatorIndex) :
     -- Each index in both sets keeps the smaller of its two weights.
@@ -382,7 +382,7 @@ theorem change_le_stateDrift {epoch : Epoch}
 
 end Bridge
 
-/-- At every fork, the window drift and slashed change bound the change at a chain step. -/
+/-- At every fork, the window drift and the slashed change bound the change of a set at a step. -/
 theorem change_le_forkDrift_add_slashedChange_of_chainSteps
     {forked after last : ForkedBeaconState preset}
     -- A step of the chain leads from the state to `after`.

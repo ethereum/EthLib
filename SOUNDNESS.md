@@ -10803,7 +10803,7 @@ The bound of `accountable_safety_of_change_slack` then charges its stake as chan
 `change_le_stateDrift_add_slashedChange` (same file) tightens this bound under the same hypotheses.
 For each validator slashed at the state of the weight, `slashedChange` compares the reference and checkpoint weights, each zero outside its own set.
 It charges twice each loss and once each gain.
-Take a reference validator with 32 ETH that the state of the weight records as slashed.
+Take a reference validator with an effective balance of 32 ETH that the state of the weight records as slashed.
 If it stays active at 32 ETH, it adds zero.
 A fall to 31 ETH adds 2 ETH, and leaving the checkpoint set adds 64 ETH.
 An index already slashed at `x` or new since `x` has zero reference weight.
@@ -10966,14 +10966,15 @@ At each step after `x` that ends an epoch, `windowSlashedChange` reads the balan
 It considers the current and previous epochs separately and keeps each one that lies in `[lo, hi]`.
 It takes the largest correction over these choices, or zero if there are none.
 The active set for each epoch comes from the last state of that branch.
-`forkSlashedChange` takes the larger of the two branch maxima.
-This replaces `slashed` in `b`, with the same a priori drift and twice the same queue terms.
+`forkedRunsSlashedChange` takes the larger of the two branch maxima.
+This replaces `slashed` in the bound `b` of `accountable_safety_slack_of_runs`, with the same a priori drift and twice the same queue terms.
 The caller supplies the queue bounds and the order and maps of the forked form.
 The correction needs neither a caller bound on slashed weight nor a count of slashings.
 
 `accountable_safety_slack_of_forked_runs_recorded_slashedChange` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) uses this bound under the same hypotheses as the recorded form above.
 Unless the runs hold hash evidence, it also proves that the correction is at most the charge from slashing counts.
-A strict saving at one step need not lower the maximum.
+A saving at one step lowers this error only when that step gives the maximum.
+The correction reads the runs: no theorem bounds it from `x` alone below the charge from slashing counts, and a slashed validator that leaves the set of the checkpoint still costs twice its reference weight.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.

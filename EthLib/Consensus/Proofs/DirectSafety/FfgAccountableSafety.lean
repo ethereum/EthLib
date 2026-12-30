@@ -95,7 +95,7 @@ private theorem change_add_slack_le {g x u v last : ForkedBeaconState preset}
                 old.exitEpoch.toNat = (epoch + 1).toNat) ≤ inherited)
     -- The rise that the run from `x` charges is at most `rise`.
     (rose : pre.departureRise (· = (epoch + 1).toNat) ≤ rise)
-    -- The correction counts the losses and gains of validators slashed at the weight state.
+    -- The correction counts the losses and gains of validators slashed at the state of the weight.
     (charged : slashedChange x u (activeSetAt last.state epoch.toNat) ≤ slashed) :
     -- The change since `x`, plus twice the slack, is at most the drift, `slashed` and the queues.
     stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
@@ -364,7 +364,7 @@ theorem windowSlashedChange_le_iff {x last : ForkedBeaconState preset}
     · exact absurd here List.not_mem_nil
 
 /-- The larger correction of the two branches between the finalized epochs. -/
-def forkSlashedChange {x left right : ForkedBeaconState preset}
+def forkedRunsSlashedChange {x left right : ForkedBeaconState preset}
     (toLeft : Run config checks x left) (toRight : Run config checks x right) : Nat :=
   let l := left.state.finalizedCheckpoint.epoch.toNat
   let r := right.state.finalizedCheckpoint.epoch.toNat
@@ -373,7 +373,7 @@ def forkSlashedChange {x left right : ForkedBeaconState preset}
   max (windowSlashedChange toLeft lo hi) (windowSlashedChange toRight lo hi)
 
 /-- The bound on whole slashed balances also bounds the largest correction of the branch. -/
-theorem RunWindowBounds.windowSlashedChange_le {x last : ForkedBeaconState preset}
+private theorem RunWindowBounds.windowSlashedChange_le {x last : ForkedBeaconState preset}
     {tail : Run config checks x last} {lo hi exitCap cap big inherited rise slashed : Nat}
     (bounds : RunWindowBounds config checks tail lo hi exitCap cap big inherited rise slashed) :
     windowSlashedChange tail lo hi ≤ slashed :=
@@ -409,8 +409,8 @@ private theorem change_add_slack_le_of_run {β : Type*} {block : Root → β}
     {exitCap cap big inherited rise slashed : Nat}
     -- The run after `x` meets the queue bounds of that window.
     (bounds : RunWindowQueueBounds config checks tail lo hi exitCap cap big inherited rise)
-    -- The common correction covers this branch.
-    (charge : windowSlashedChange tail lo hi ≤ slashed)
+    -- Assume `slashed` bounds the largest correction of this branch in the window.
+    (slashedCovered : windowSlashedChange tail lo hi ≤ slashed)
     -- The epoch of the checkpoint `c` is at least `lo`.
     {c : Models.Ffg.Checkpoint β} (low : lo ≤ c.epoch)
     -- The epoch of `c` is at most `hi`.
@@ -468,7 +468,7 @@ private theorem change_add_slack_le_of_run {β : Type*} {block : Root → β}
     (fun charge member => bounds.bounded charge (prefixCharges charge member))
     (bounds.inheritedExits step inTail moves epoch recent low up)
     (bounds.rises step pre post split moves epoch recent low up)
-    ((windowSlashedChange_le_iff tail).mp charge step inTail moves epoch recent low up)
+    ((windowSlashedChange_le_iff tail).mp slashedCovered step inTail moves epoch recent low up)
 
 section ForkedRuns
 
@@ -532,7 +532,7 @@ theorem accountable_safety_slack_of_forked_runs_slashedChange
       (min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
       (max left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
       exitCap cap big inherited rise)
-    -- Assume the right branch meets the same caller bounds, with the same constants.
+    -- Assume the right branch meets the same queue bounds, with the same constants.
     (rightBounds : RunWindowQueueBounds config checks toRight
       (min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
       (max left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
@@ -576,7 +576,7 @@ theorem accountable_safety_slack_of_forked_runs_slashedChange
             (ffgVotes block (shared.append toLeft).stepVotes ∪
               ffgVotes block (shared.append toRight).stepVotes) v} ∩ unslashedSetAt x.state) +
         -- The error is the drift, the larger correction and twice the queue terms.
-        2 * (Apriori.forkDrift (config := config) x high + forkSlashedChange toLeft toRight +
+        2 * (Apriori.forkDrift (config := config) x high + forkedRunsSlashedChange toLeft toRight +
           2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
             max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
             inherited + rise)) := by
@@ -592,7 +592,7 @@ theorem accountable_safety_slack_of_forked_runs_slashedChange
   let w₀ := supported V₀ (fun i => balanceAt x.state i.toNat)
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, bound⟩ :=
     Models.Ffg.accountable_safety_of_change_slack h₁ h₂ hc V₀ w₀
-      (Apriori.forkDrift (config := config) x high + forkSlashedChange toLeft toRight +
+      (Apriori.forkDrift (config := config) x high + forkedRunsSlashedChange toLeft toRight +
         2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
           max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
             inherited + rise))
@@ -671,14 +671,14 @@ theorem accountable_safety_slack_of_forked_runs
           2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
             max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
             inherited + rise)) := by
-  obtain ⟨l, r, ll, hl, lr, hr, jl, jr, wl, wr, bound⟩ :=
+  obtain ⟨l, r, lowL, highL, lowR, highR, justL, justR, weighL, weighR, bound⟩ :=
     accountable_safety_slack_of_forked_runs_slashedChange shared toLeft toRight genesis electra
       twoSlots maxLookahead window apart parameters caps aligned meetsLeft meetsRight hc leftSets
       rightSets guard from_x to_high leftBounds.toRunWindowQueueBounds
       rightBounds.toRunWindowQueueBounds
-  have le : forkSlashedChange toLeft toRight ≤ slashed :=
+  have le : forkedRunsSlashedChange toLeft toRight ≤ slashed :=
     max_le leftBounds.windowSlashedChange_le rightBounds.windowSlashedChange_le
-  exact ⟨l, r, ll, hl, lr, hr, jl, jr, wl, wr, by omega⟩
+  exact ⟨l, r, lowL, highL, lowR, highR, justL, justR, weighL, weighR, by omega⟩
 
 end ForkedRuns
 
@@ -746,8 +746,8 @@ theorem RunWindowQueueBounds.toRunWindowBounds {g x last : ForkedBeaconState pre
       (shared.slashedTerms_le_of_contains tail genesis caps delay step inTail
         (UInt64.le_iff_toNat_le.mpr (by omega))).trans enough }
 
-/-- The largest correction between the finalized epochs fits the charge from slashing counts. -/
-theorem forkSlashedChange_le_slashingCount {g x left right : ForkedBeaconState preset}
+/-- The largest correction between the finalized epochs is at most the slashing-count charge. -/
+theorem forkedRunsSlashedChange_le_slashingCount {g x left right : ForkedBeaconState preset}
     -- A shared run reaches `x`, and two branches continue it.
     (shared : Run config checks g x) (toLeft : Run config checks x left)
     (toRight : Run config checks x right)
@@ -760,30 +760,26 @@ theorem forkSlashedChange_le_slashingCount {g x left right : ForkedBeaconState p
     -- The window starts at or after the current epoch of `x`.
     (from_x : (getCurrentEpoch x.state).toNat ≤
       min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat) :
-    -- Count the larger number of slashings three times and the slashed active keys at `x` once.
-    forkSlashedChange toLeft toRight ≤
+    -- Count the larger number of slashings three times and the slashed active keys at `x` once,
+    -- each at the largest effective balance.
+    forkedRunsSlashedChange toLeft toRight ≤
       (3 * max toLeft.slashingCount toRight.slashingCount +
         (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
           preset.largestEffectiveBalance := by
-  -- The charge of each branch is at most the charge of the branch with more slashings.
-  have charge : ∀ count, count ≤ max toLeft.slashingCount toRight.slashingCount →
-      (3 * count + (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
-        preset.largestEffectiveBalance ≤
-      (3 * max toLeft.slashingCount toRight.slashingCount +
-        (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
-          preset.largestEffectiveBalance := fun _ le =>
-    Nat.mul_le_mul_right _ (by omega)
-  apply max_le
-  · apply (windowSlashedChange_le_iff toLeft).mpr
-    intro u v step member _ epoch _ low _
-    exact (slashedChange_le _ _ _).trans
-      ((shared.slashedTerms_le_of_contains toLeft genesis caps delay step member
-        (UInt64.le_iff_toNat_le.mpr (from_x.trans low))).trans (charge _ (le_max_left _ _)))
-  · apply (windowSlashedChange_le_iff toRight).mpr
-    intro u v step member _ epoch _ low _
-    exact (slashedChange_le _ _ _).trans
-      ((shared.slashedTerms_le_of_contains toRight genesis caps delay step member
-        (UInt64.le_iff_toNat_le.mpr (from_x.trans low))).trans (charge _ (le_max_right _ _)))
+  -- Each branch charges at most its own slashings, so at most those of the branch with more.
+  have branch : ∀ {last : ForkedBeaconState preset} (tail : Run config checks x last) {lo hi : Nat},
+      (getCurrentEpoch x.state).toNat ≤ lo →
+      tail.slashingCount ≤ max toLeft.slashingCount toRight.slashingCount →
+      windowSlashedChange tail lo hi ≤
+        (3 * max toLeft.slashingCount toRight.slashingCount +
+          (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
+            preset.largestEffectiveBalance := fun {_} tail {_ _} start fewer =>
+    (windowSlashedChange_le_iff tail).mpr fun step member _ _ _ low _ =>
+      (slashedChange_le _ _ _).trans
+        ((shared.slashedTerms_le_of_contains tail genesis caps delay step member
+          (UInt64.le_iff_toNat_le.mpr (start.trans low))).trans
+          (Nat.mul_le_mul_right _ (Nat.add_le_add_right (Nat.mul_le_mul_left 3 fewer) _)))
+  exact max_le (branch toLeft from_x (le_max_left _ _)) (branch toRight from_x (le_max_right _ _))
 
 open scoped Classical in
 /-- **Conflicting branches bound the stake of `x` with no slashed bound from the caller.**
@@ -898,13 +894,14 @@ theorem accountable_safety_slack_of_forked_runs_slashingCount {β : Type*} [Preo
             inherited + rise))
     := by
   -- The buffers of the base form follow from the conditions on the preset.
-  obtain ⟨l, r, ll, hl, lr, hr, jl, jr, wl, wr, bound⟩ :=
+  obtain ⟨l, r, lowL, highL, lowR, highR, justL, justR, weighL, weighR, bound⟩ :=
     accountable_safety_slack_of_forked_runs_slashedChange shared toLeft toRight genesis electra
       twoSlots maxLookahead (by have := parameters.roots; omega) parameters.lookahead parameters
       caps aligned meetsLeft meetsRight hc leftSets rightSets guard from_x to_high leftBounds
       rightBounds
-  have le := forkSlashedChange_le_slashingCount shared toLeft toRight genesis caps delay from_x
-  exact ⟨l, r, ll, hl, lr, hr, jl, jr, wl, wr, by omega⟩
+  have le :=
+    forkedRunsSlashedChange_le_slashingCount shared toLeft toRight genesis caps delay from_x
+  exact ⟨l, r, lowL, highL, lowR, highR, justL, justR, weighL, weighR, by omega⟩
 
 open scoped Classical in
 /-- Two branches from `x` share one map of active sets when they agree on what both weigh late. -/

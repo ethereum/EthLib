@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Casper FFG accountable safety on two branches from `x` can charge slashed validators only for the weight they lose or gain ([#7687](https://github.com/ethereum/EthLib/pull/7687), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) counts twice each loss and once each gain of the validators slashed at the state of the weight, and `change_le_stateDrift_add_slashedChange` (new, same file) adds it to the drift.
+  A slashed reference validator that stays active at the same effective balance adds zero; `slashedChange_add_three_mul_stake_eq` (new, same file) gives the exact saving over the whole-balance charge.
+  `accountable_safety_slack_of_forked_runs_slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) takes `forkedRunsSlashedChange`, the largest such correction across both branches between the finalized epochs.
+  `accountable_safety_slack_of_forked_runs_recorded_slashedChange` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives hash evidence or this bound, and proves that the correction is at most the charge from slashing counts.
+  The drift and the queue bounds stay the same, and no existing public statement changes.
 - In Lean, `n` beacon-chain runs from a common prefix whose terminal views report pairwise distinct justified or finalized checkpoint roots at one epoch need a lower bound of stake held by keys with slashing evidence or accepted double votes ([#7689](https://github.com/ethereum/EthLib/pull/7689)).
   `DirectSafety.accountable_stake_many_branches` (new, `Consensus/Proofs/DirectSafety/ManyBranches.lean`) gives a single set of unslashed active keys at the split, each with tail slashing evidence or a double vote across two runs.
   `(2n - 3)` times the unslashed active stake at the split is at most `3(n - 1)` times the stake of that set plus the sum of the tails' observed drifts, so with no drift and `n ≥ 2` the set holds at least `(2n - 3) / (3n - 3)` of it.
@@ -1283,13 +1289,6 @@ Not yet released.
   `AnchoredEpoch.of_callInvariant` (new, same file) builds `AnchoredEpoch`, which the inclusion and finality theorems of `VoteCoverage` read, when that limit reaches the end of the epoch.
   Neither theorem shows that a run has such a call.
   No existing statement changes.
-
-- In Lean, Casper FFG accountable safety on a recorded fork can charge slashed validators for the weight they lose or gain.
-  `change_le_stateDrift_add_slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) adds twice each loss and once each gain to the drift.
-  A slashed reference validator that stays active at the same effective balance adds zero.
-  `accountable_safety_slack_of_forked_runs_slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) takes the largest such correction across both branches between the finalized epochs.
-  `accountable_safety_slack_of_forked_runs_recorded_slashedChange` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives hash evidence or the tighter bound and proves that the correction is at most the charge from slashing counts.
-  The drift, queue bounds and existing theorem statements stay the same.
 
 - In Lean, from Electra, FFG accountable safety applies to two branches of one run from genesis without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`, and that each finalize past that split.
