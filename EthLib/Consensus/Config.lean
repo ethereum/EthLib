@@ -600,7 +600,8 @@ The file sets no lower gas bound of a transaction and no confirmation threshold.
 
 Those keep their mainnet values.
 
-EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954 sets its epoch, §Activation and End.
+The file sets the epoch of the EIP-8560 pause, as EIP-8560 at
+ac34b0a5761332f33805f910d6aab52ccc495954 does, §Activation and End.
 
 [sepolia]: https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/metadata/config.yaml
 -/
@@ -655,7 +656,8 @@ Every value that differs from mainnet is set below.
 
 The file sets no confirmation threshold, which keeps its mainnet value.
 
-EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954 sets its epoch, §Activation and End.
+The file sets the epoch of the EIP-8560 pause, as EIP-8560 at
+ac34b0a5761332f33805f910d6aab52ccc495954 does, §Activation and End.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/config.yaml
 -/
