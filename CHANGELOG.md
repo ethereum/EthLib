@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Hall's matching criterion characterizes when one ordering of validator PQ registration requests covers a validator cohort at Hegota migration ([#7666](https://github.com/ethereum/EthLib/pull/7666)).
+  `exists_perm_processParentPqRegistrations_covered_iff` (new, `Consensus/Proofs/Transition/PqMigrationHall.lean`) proves that a permutation of the request list puts every cohort member into the migration filter exactly when every subset has at least as many distinct initial or authorized keys as members.
+
 - In Lean on the PQ branch, invalid payload removals after the handlers keep the head computable before Gloas while the justified block stays ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) takes a store that the handlers build, with conditions on the configuration.
   Any list of removals on that store, of blocks at its fork that each have a root, succeeds and leaves the justified checkpoint unchanged.

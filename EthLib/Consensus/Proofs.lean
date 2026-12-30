@@ -518,6 +518,7 @@ public import EthLib.Consensus.Proofs.Transition.PqDepositLifecycle
 public import EthLib.Consensus.Proofs.Transition.PqPtcSelection
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationContracts
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationRemovals
+public import EthLib.Consensus.Proofs.Transition.PqMigrationHall
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationInterchange
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationRefresh
