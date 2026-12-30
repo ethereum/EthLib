@@ -7982,6 +7982,21 @@ It assumes held states before the next fork, honestly signed justified checkpoin
 It also assumes bounded store epochs, direct-safety parameters, and stake floors.
 It assumes a `2 * 10^17` Gwei checkpoint stake ceiling and 64-bit fits of the proposer score and of epochs.
 
+`Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` and `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (`Consensus/Proofs/ForkChoice/HonestFinalization.lean`) prove vote alignment in one epoch and finalization over two epochs, before Gloas.
+They take the premises of `honestHeadsCover_of_agreed_or_evidence` up to a time bound.
+The block must sit at the first slot of its epoch: an empty first slot is not covered.
+Suppose every up-to-date honest head descends from it at that slot's deadline.
+Suppose also that, through the epoch, it stays viable and the votes of honest voters outweigh the other conflicting votes plus the boost.
+Then every honest vote of that epoch targets it, with the justified checkpoint of its state as source.
+No up-to-date honest store then justifies another checkpoint of that epoch.
+That part also uses the inherited premise that honest validators signed each justified checkpoint.
+For finalization, a chain from Altair is assumed to include, in two consecutive epochs, unslashed honest votes with at least two thirds of the active stake.
+Each run ends at the last slot of its epoch, and the first epoch is past the first two.
+The inclusion is assumed, not derived from the execution.
+The finalized checkpoint is that of the chain's state after the second epoch, not of any honest store.
+Other results assume honest heads stay on the block for the whole epoch; these derive it from one deadline.
+Both conclusions keep the two alternatives of `honestHeadsCover_of_agreed_or_evidence`: an honest-store collision or `HistoricalDirectSafetyEvidence`.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.
