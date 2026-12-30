@@ -31,6 +31,10 @@ It takes two assumptions that can fail in reachable executions:
 
 The second assumption holds for each vote for a block of its target epoch or the one before.
 
+A second theorem drops the no-other-vote condition and the second assumption.
+
+It takes the whole up-to-date store and an anchor block not after the anchor state.
+
 Then the validator may sign the vote, unless it already cast another vote in the slot.
 -/
 
@@ -424,9 +428,10 @@ theorem HonestVoteData.source_epoch_le_justified {config : Config} {checks : Sig
 
 /-- The slashable clause does not stop an honest validator whose earlier votes were recent.
 
-Each vote for another slot is for a block of its target epoch or the one before.
+It assumes that each vote for another slot is for a block of its target epoch or the one before.
 
-Otherwise its source epoch is at most the justified epoch of the store. -/
+Otherwise it assumes that the source epoch of the vote is at most the justified epoch of the store.
+-/
 theorem Execution.maySign_of_recent_votes {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {sources : BlockSources preset fork} {assignment : Assignment preset}
