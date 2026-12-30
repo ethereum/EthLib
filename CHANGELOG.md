@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two execution nodes from one anchor block never disagree on block validity, or exhibit a Keccak-256 collision ([#7637](https://github.com/ethereum/EthLib/pull/7637)).
+  `Reachable.valid_eq_or_collision`, `Reachable.newPayloadStep_not_invalid_or_collision`, and `Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision` (new) prove agreement on judged blocks, payload answers, and updated post-states.
+  Each assumes neither node knows a block under the anchor parent hash.
+  `BlockCollision` (new) records a Keccak-256 collision between stored header encodings, transaction tries, or withdrawal tries.
 - In Lean, gas bounds the Keccak-256 blocks that KECCAK256 instructions absorb ([#7640](https://github.com/ethereum/EthLib/pull/7640)).
   Each instruction pays at least 25.5 gas per block, plus 4.5 gas.
   `Transactions.processMessageWith_keccak_gas_bound` and `Transactions.processCreateMessageWith_keccak_gas_bound` (new, `Execution/Proofs/Transactions/KeccakGasBound.lean`) hold at every fork, under an observer that counts with `Transactions.keccakWorkStep` (new).
