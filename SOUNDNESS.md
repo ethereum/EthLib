@@ -14481,12 +14481,10 @@ The constructor does not check that value against the payload, so `selectPayload
 For a fetched bid, `bidEligible_ofBid_of_validateBid` assumes that the proposer's checks and candidate construction succeed with the same parent gas limit.
 Given the dependent root and preferences read by those checks, the candidate fits those preferences.
 EthLib does not tie that parent gas limit to the payload with the bid's parent hash.
-
 For a bid accepted on gossip, `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/Bid.lean`) recovers the preferences for the bid's slot and dependent root.
 It also gives the gas limit from `Store.verifiedPayloadGasLimit` for the parent hash, and `builderMayExit_of_validateExecutionPayloadBid_eq_accept` gives the builder in the parent state advanced to that slot.
 `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that construction with that state and limit succeeds for any bid terms.
 The candidate fits those preferences even if its terms exclude it.
-
 The selection checks nothing else of a bid but its terms: the caller passes bids that already pass the other checks, such as those of gossip or of a fetched bid.
 `selectPayload` then drops the bids that their terms refuse, keeps the first one of largest weight, and commits to it only when its weight beats 100 times the local value.
 `selectPayload_accepted`, `selectPayload_max` and `selectPayload_beats_local` show that a chosen bid fits the proposer and is accepted, weighs the most among such bids, and beats the local payload.

@@ -5,7 +5,6 @@ public import EthLib.Base.Proofs.GasLimit
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Networking.Proofs.Gossip.Validation
-import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: the topic of bids
@@ -330,12 +329,12 @@ theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     | some envelope => simp [latest, pure, Except.pure]
   · simp [latest, pure, Except.pure]
 
-/-- A valid bid finds its builder, its bid limit, its preferences and its parent gas limit. -/
+/-- A valid bid finds its states, builder, bid limit, preferences and parent gas limit. -/
 private theorem steps_of_validateExecutionPayloadBid
     -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    -- There are two states, a builder, a bid limit, then the reads that bind the preferences.
+    -- There are two states, a builder and a bid limit, then the preferences and parent gas limit.
     ∃ state advanced builder limit,
       -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
@@ -397,7 +396,7 @@ private theorem steps_of_validateExecutionPayloadBid
   obtain ⟨compatible, gas, valid⟩ := bind_ok_iff.mp valid
   obtain ⟨fits, valid⟩ := andThenM_eq_ok_accept.mp valid
   rw [ignoreUnless_eq_accept] at fits
-  subst compatible
+  subst fits
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
@@ -444,7 +443,7 @@ theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
     steps_of_validateExecutionPayloadBid valid
   exact ⟨state, advanced, builder, held, slots, found, exit⟩
 
-/-- A valid bid names the fee recipient of its preferences and steps from its parent gas limit. -/
+/-- A valid bid pays the fee recipient of its preferences and steps toward their target gas. -/
 theorem exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept
     -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =

@@ -4,7 +4,6 @@ public import EthLib.Consensus.BeaconApi.Produce
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
 public import EthLib.Consensus.Proofs.BuilderApi
 public import EthLib.Consensus.Proofs.BuilderApi.GloasBid
-import EthLib.Consensus.Proofs.Builders
 import EthLib.Consensus.Proofs.Gossip.Bid
 
 /-!
@@ -495,7 +494,7 @@ theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureCh
   cases made
   exact bidEligible_eq_true_iff.mpr ⟨fee, gas⟩
 
-/-- For any terms, a bid that gossip accepts gives a candidate fitting the preferences it read. -/
+/-- Under any terms, a gossip-accepted bid gives a candidate fitting the preferences gossip read. -/
 theorem exists_bidEligible_of_validateExecutionPayloadBid_eq_accept
     -- The node's configuration, signature checks, seen messages and fork choice store.
     {config : Config} {checks : SignatureChecks} {seen : Seen} {store : Store preset fork}
