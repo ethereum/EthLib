@@ -16971,8 +16971,9 @@ Start at a node reachable from an execution anchor.
 Send the payload requests of the selected envelopes to `engine_newPayloadV5`, one at a time in ledger order.
 The next call must request the closing execution hash as head.
 `AcceptedSubmissions` (same file) links each call to the node returned by the preceding call.
-The theorem assumes that the submitted hashes are distinct, because another submission at an accepted hash can replace the block there.
-It does not derive this from the run.
+A later submission at an accepted hash would replace the block there, but the theorem needs no hypothesis against it.
+Execution checks that each block is numbered one above its parent, so the blocks after a selected payload have larger numbers than it.
+So no later selected payload has its hash, since the node would then hold a block above itself at that hash.
 The theorem needs every answer to be `ACCEPTED`.
 In this model a payload that the node has not validated can be `VALID` only when its parent is the valid head, and a child sent before the next update is `ACCEPTED`.
 Neither execution theorem covers such a mixed sequence.

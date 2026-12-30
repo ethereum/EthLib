@@ -14,8 +14,7 @@ Not yet released.
   Start at a node reachable from an execution anchor.
   Send the payload requests of the selected envelopes to `engine_newPayloadV5`, one at a time in ledger order, then send the update.
   `AcceptedSubmissions` (new, same file) requires consecutive calls that each return `ACCEPTED`.
-  A separate hypothesis requires distinct submitted hashes.
-  `AcceptedSubmissions.full_of_update` (new, same file) shows that the node keeps those exact blocks even if validation fails.
+  `AcceptedSubmissions.full_of_update` (new, same file) shows that the node keeps the exact block of a hash that no later call reuses, even if validation fails.
   `Node.stateTransition_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/Accepted.lean`) recovers the transition of each block that becomes valid during the update.
   `Node.full_of_forkchoiceUpdatedCustodyStep` and `Node.validPostState_of_forkchoiceUpdatedCustodyStep` (new, same file) give the full blocks after any update and a state at the head after a `VALID` one.
   `Node.chainAt_congr` (new, `Engine/Proofs/Node.lean`) gives equal chains for nodes with one configuration and the same recent blocks.
