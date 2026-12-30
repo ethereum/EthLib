@@ -3479,11 +3479,10 @@ After withdrawals, all four request contracts must hold their specified code and
 Both builder runs start from the state after withdrawals and end at the output state of the body.
 So the withdrawal and consolidation calls and the other builder call leave each builder queue unchanged.
 
-`getExecutionRequests_of_applyBodyRun` (`Engine/Proofs/BuilderRequests.lean`) assumes that the bytes for types `0x00` to `0x02` decode and that the live builder records encode the supplied inputs of the required sizes.
-For the logs of a deposit contract run, `exists_depositRequests_of_foldlM_deposit` shows that the validator deposit bytes decode exactly when they are under `2^32` bytes.
-The withdrawal and consolidation bytes hold no more fixed-width records than the mainnet list limits allow.
-So they always decode, but EthLib does not prove this yet.
-Under the mainnet limits the block's rows decode to those three lists, up to 64 builder deposits and up to 16 builder exits, each in queue order.
+`getExecutionRequests_of_applyBodyRun` (`Engine/Proofs/BuilderRequests.lean`) assumes that the validator deposit bytes parsed from the logs decode and that the live builder records encode the supplied inputs of the required sizes.
+For the logs of a deposit contract run, `exists_depositRequests_of_foldlM_deposit` shows that those bytes decode exactly when they are under `2^32` bytes.
+`deserialize_withdrawalPayload` and `deserialize_consolidationPayload` prove that the bytes of the withdrawal and consolidation calls always decode under the mainnet limits.
+Under the mainnet limits the block's rows decode to the three earlier lists, up to 64 builder deposits and up to 16 builder exits, each in queue order.
 An empty list contributes no row.
 The output state holds exactly the two suffixes.
 For a paid submission from a storage whose live records are that suffix, `BuilderQueue.Submission.queued` puts the new record after it.
