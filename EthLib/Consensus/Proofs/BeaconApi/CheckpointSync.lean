@@ -10,7 +10,11 @@ public import EthLib.Consensus.Proofs.BeaconApi.ValidatorData
 
 Before Gloas, a node started from a finalized epoch-boundary checkpoint matches an older node.
 
-Once it holds the blocks and votes on that chain, both share checkpoints, head, and vote data.
+Once it holds the blocks and votes that descend from it, both agree on checkpoints and head.
+
+They also return the same attestation data when both answer.
+
+The proof assumes that no two conflicting checkpoints share an epoch after the start.
 -/
 
 @[expose] public section
@@ -880,15 +884,19 @@ private theorem produceAttestationData_eq {head : ForkChoiceNode} {block : Beaco
       simp only [second] at right
       exact Except.ok.inj (left.symm.trans right)
 
-/-- A node started at an epoch-boundary block on the finalized chain of an older node matches it.
+/-- Before Gloas, a node started at a finalized epoch-boundary block of an older node matches it.
 
-Once it holds the blocks and votes on that chain, checkpoints, head, and vote data agree. -/
+Once it holds the blocks and votes that descend from it, both agree on checkpoints and head.
+
+They also return the same attestation data when both answer.
+
+This assumes that no two conflicting checkpoints share an epoch after the start. -/
 theorem checkpointSync_same_checkpoints_head_and_attestationData
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
     -- The old node is reached from its anchor state and block.
     (old : Store.ForwardReachableWith config checks anchorState anchorBlock a)
-    -- The new node is reached from the checkpoint-sync state and block.
+    -- The new node is reached from the checkpoint-sync state and block, with the same checks.
     (new : Store.ForwardReachableWith config checks firstState firstBlock b)
     -- The old anchor state satisfies the consensus invariant.
     (sound : Invariant anchorState)

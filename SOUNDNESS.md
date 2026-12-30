@@ -9142,11 +9142,12 @@ The justified block must be on the finalized chain and not before the first slot
 It takes the same two premises on the justified block.
 It also assumes that the anchor block is no later than the anchor state, and that neither store holds the parent of the anchor block.
 
-`BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (`Consensus/Proofs/BeaconApi/CheckpointSync.lean`) extends this result to checkpoint sync before Gloas.
+`BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (`Consensus/Proofs/BeaconApi/CheckpointSync.lean`) extends this result to checkpoint sync before Gloas, with the same signature checks in both stores.
 Suppose a new store starts from an epoch-boundary block on the old store's finalized chain, after the old anchor epoch.
 The old store holds that block and, at its root, the state that the new store starts from.
-Suppose the new store holds exactly the old store's blocks on that chain.
-For each validator that has not equivocated, it holds the same latest vote, or lacks a vote that the old store holds off that chain.
+Suppose the new store holds exactly the old store's blocks that descend from that block.
+For each validator that has not equivocated, it holds the same latest vote as the old store or none.
+It may lack only a vote for a block that does not descend from that block.
 Suppose both stores also share the current slot, proposer boost, and equivocator set.
 Assume the anchor invariant, a nonzero anchor state root, a positive slot duration, and a historical root window of at least two epochs.
 As above, the old anchor block is no later than its state, and the old store does not hold its parent.
@@ -9154,7 +9155,7 @@ It takes the same two premises on the justified block as `Store.getHead_eq_of_sh
 When the justified and finalized checkpoints are equal, these premises exclude a missed first slot of the finalized epoch.
 Assume also that no two distinct checkpoints share an epoch after the start, among those that the old store's states, or their pulled-up states, justify or finalize.
 This is an assumption: two such checkpoints are conflicting Casper FFG justifications, evidence of a safety fault, and no theorem here bounds the slashable stake.
-Then both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output.
+Then both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output, when both answer.
 
 A reachable store holds the block named by each latest vote (`Store.Reachable.votes_held`, `Consensus/Proofs/ForkChoice/VoteOrigins.lean`).
 A tick that sets the clock back keeps every latest vote and every block.
