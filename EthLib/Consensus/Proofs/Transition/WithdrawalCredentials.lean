@@ -726,7 +726,7 @@ theorem getExpectedWithdrawals_address
         x.address = credentialAddress v.withdrawalCredentials ∧
         -- The validator has not begun to exit, or its credentials name an address.
         (v.exitEpoch = FAR_FUTURE_EPOCH ∨ hasWithdrawalAddress fork v = true) := by
-  obtain ⟨builders, partials, buildersSweep, sweep, _, _, _, _, _, _, _, _, parts, -,
+  obtain ⟨builders, partials, buildersSweep, sweep, _, _, _, _, _, _, _, _, parts, -, -,
     buildersOk, buildersEmpty, partialsOk, partialsEmpty, buildersSweepOk, buildersSweepEmpty,
     sweepOk⟩ := getExpectedWithdrawals_parts ok
   have fromBuilders : ∀ x ∈ builders, PaysCredentialAddress s x := by

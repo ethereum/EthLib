@@ -792,6 +792,20 @@ def Run.fullParentCount {first last : ForkedBeaconState preset} :
   | .nil => 0
   | .snoc pre step => pre.fullParentCount + step.onFullParent.toNat
 
+/-- Whether a step is a block whose bid has a value, from Gloas on. -/
+def Step.hasValuedBid {x y : ForkedBeaconState preset} : Step config checks x y → Bool
+  | .slot _ => false
+  | .block (fork := fork) _ signed _ _ =>
+    if gloas : .glamsterdam ≤ fork then
+      decide ((signed.message.body.signedExecutionPayloadBid gloas).message.value ≠ 0)
+    else false
+
+/-- The number of blocks of a run whose bid has a value, from Gloas on. -/
+def Run.valuedBidCount {first last : ForkedBeaconState preset} :
+    Run config checks first last → Nat
+  | .nil => 0
+  | .snoc pre step => pre.valuedBidCount + step.hasValuedBid.toNat
+
 /-- A withdrawal names the builder, the recipient and the amount of a queued builder withdrawal. -/
 def PaysBuilderPendingWithdrawal (withdrawal : Withdrawal) (pending : BuilderPendingWithdrawal) :
     Prop :=
@@ -944,7 +958,7 @@ private theorem queueMoves_block {gloas : .glamsterdam ≤ fork}
     obtain ⟨expected, found, applied, -⟩ := processWithdrawals_recorded gloas known withdrawnOk
     obtain ⟨_, found', -, charged⟩ := processWithdrawals_recorded gloas known withdrawnOk'
     cases found'.symm.trans found
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, whole, counted, buildersOk, -⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, whole, counted, -, buildersOk, -⟩ :=
       getExpectedWithdrawals_parts found
     have readOk := buildersOk gloas
     unfold getBuilderWithdrawals at readOk

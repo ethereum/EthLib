@@ -36,7 +36,7 @@ private theorem builderQueueSize_applyExpectedWithdrawals_le {cap : .shapella �
     (ok : applyExpectedWithdrawals x cap e = .ok y) :
     builderQueueSize y g ≤
       builderQueueSize x g - (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, -, count, first, -⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, -, count, -, first, -⟩ :=
     getExpectedWithdrawals_parts found
   have h := first g
   simp only [getBuilderWithdrawals, bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftArith,

@@ -916,6 +916,8 @@ theorem getExpectedWithdrawals_parts
       expected.withdrawals = builders ++ partials ++ buildersSweep ++ sweep ∧
       -- The count of queued builder withdrawals read is the count of the first part.
       expected.processedBuilderWithdrawalsCount.toNat = count1 ∧
+      -- The count of builders that the sweep of builders visits is the count of the third part.
+      expected.processedBuildersSweepCount.toNat = count3 ∧
       -- From Gloas, the queued builder withdrawals come first.
       (∀ gloas : .glamsterdam ≤ fork, getBuilderWithdrawals state gloas
         (state.nextWithdrawalIndex capella) #[] =
@@ -941,9 +943,9 @@ theorem getExpectedWithdrawals_parts
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, liftCount_ok_iff] at computed
   obtain ⟨⟨builders, index1, count1⟩, buildersOk, ⟨partials, index2, count2⟩, partialsOk,
     ⟨buildersSweep, index3, count3⟩, buildersSweepOk, ⟨sweep, index4, count4⟩, sweepOk, _,
-    ⟨-, rfl⟩, _, -, _, -, _, -, rfl⟩ := computed
+    ⟨-, rfl⟩, _, -, _, ⟨-, rfl⟩, _, -, rfl⟩ := computed
   refine ⟨builders, partials, buildersSweep, sweep, index1, index2, index3, index4, _,
-    count2, count3, count4, rfl, rfl, fun gloas => ?_, fun before => ?_, fun electra => ?_,
+    count2, _, count4, rfl, rfl, rfl, fun gloas => ?_, fun before => ?_, fun electra => ?_,
     fun before => ?_, fun gloas => ?_, fun before => ?_, sweepOk⟩
   · simpa only [gloas, ↓reduceDIte] using buildersOk
   · have outside : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before

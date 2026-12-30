@@ -25,7 +25,34 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
   {gloas : .glamsterdam ≤ fork}
 
-/-! ## The account of a builder -/
+/-! ## The account of the builders -/
+
+/-- A weight on what builders owe: a number for each builder and amount, zero on a zero amount. -/
+structure BuilderPaymentWeight where
+  -- The weight of an amount that a builder owes.
+  weigh : BuilderIndex → Gwei → Nat
+  -- An amount of zero weighs nothing.
+  weigh_zero : ∀ builder, weigh builder 0 = 0
+
+/-- The weight of what one builder owes: the amounts it owes, and zero for the other builders. -/
+def BuilderPaymentWeight.debt (index : BuilderIndex) : BuilderPaymentWeight where
+  weigh builder amount := if builder = index then amount.toNat else 0
+  weigh_zero _ := by simp
+
+/-- The weight of what builders owe, with the latest bid in place of the payment of the parent.
+
+It sums the queued withdrawals, the pending payments but that of the parent, and the latest bid.
+-/
+def builderPaymentAccount (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
+    (weight : BuilderPaymentWeight) : Nat :=
+  ((state.builderPendingWithdrawals gloas).data.toList.map fun withdrawal =>
+      weight.weigh withdrawal.builderIndex withdrawal.amount).sum +
+    ((List.range (2 * preset.SLOTS_PER_EPOCH.toNat)).map fun position =>
+      if (parentPaymentPosition state).map UInt64.toNat = some position then 0 else
+        weight.weigh (paymentAt state gloas position).withdrawal.builderIndex
+          (paymentAt state gloas position).withdrawal.amount).sum +
+    weight.weigh (state.latestExecutionPayloadBid gloas).builderIndex
+      (state.latestExecutionPayloadBid gloas).value
 
 private abbrev epochSize (preset : Preset) := preset.SLOTS_PER_EPOCH.toNat
 
@@ -35,35 +62,37 @@ private abbrev parentPosition (state : BeaconState preset fork) :=
 private abbrev paymentQueue (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :=
   (state.builderPendingWithdrawals gloas).data.toList
 
-private abbrev withdrawalValue (index : BuilderIndex) (withdrawal : BuilderPendingWithdrawal) :=
-  if withdrawal.builderIndex = index then withdrawal.amount.toNat else 0
+private abbrev withdrawalValue (weight : BuilderPaymentWeight)
+    (withdrawal : BuilderPendingWithdrawal) :=
+  weight.weigh withdrawal.builderIndex withdrawal.amount
+
+private abbrev queueWeight (weight : BuilderPaymentWeight)
+    (queue : List BuilderPendingWithdrawal) :=
+  (queue.map (withdrawalValue weight)).sum
+
+private theorem queueWeight_append {weight : BuilderPaymentWeight}
+    (first second : List BuilderPendingWithdrawal) :
+    queueWeight weight (first ++ second) =
+      queueWeight weight first + queueWeight weight second := by
+  simp [queueWeight]
+
+private abbrev bidWeight (weight : BuilderPaymentWeight) (bid : ExecutionPayloadBid preset fork) :=
+  weight.weigh bid.builderIndex bid.value
 
 private abbrev paymentValue (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (index : BuilderIndex) (position : Nat) :=
-  withdrawalValue index (paymentAt state gloas position).withdrawal
+    (weight : BuilderPaymentWeight) (position : Nat) :=
+  withdrawalValue weight (paymentAt state gloas position).withdrawal
 
 private abbrev sumPositions (count : Nat) (value : Nat → Nat) :=
   ((List.range count).map value).sum
 
 private abbrev pendingAccount (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (index : BuilderIndex) (position : Nat) :=
-  if parentPosition state = some position then 0 else paymentValue state gloas index position
+    (weight : BuilderPaymentWeight) (position : Nat) :=
+  if parentPosition state = some position then 0 else paymentValue state gloas weight position
 
 /-- The value of a bid if the builder made it, and zero otherwise. -/
 def builderPaymentBidValue (index : BuilderIndex) (bid : ExecutionPayloadBid preset fork) : Nat :=
   if bid.builderIndex = index then bid.value.toNat else 0
-
-/-- What a builder owes, with the latest bid in place of the payment of the parent.
-
-It sums the queued withdrawals, the pending payments but that of the parent, and the latest bid.
-
-The bid counts only when the builder made it.
--/
-private def builderPaymentAccount (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
-    (index : BuilderIndex) : Nat :=
-  owedBy index (paymentQueue state gloas) +
-    sumPositions (2 * epochSize preset) (pendingAccount state gloas index) +
-      builderPaymentBidValue index (state.latestExecutionPayloadBid gloas)
 
 /-- The payment of the parent has no weight, and pays the latest bid or has no amount.
 
@@ -97,11 +126,11 @@ private structure AccountFacts (state : BeaconState preset fork)
       (paymentAt state gloas (preset.SLOTS_PER_EPOCH.toNat + offset)).withdrawal.amount = 0
 
 private theorem builderPaymentAccount_eq (state : BeaconState preset fork)
-    (gloas : .glamsterdam ≤ fork) (index : BuilderIndex) :
-    builderPaymentAccount state gloas index =
-      owedBy index (paymentQueue state gloas) +
-        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) +
-          builderPaymentBidValue index (state.latestExecutionPayloadBid gloas) := rfl
+    (gloas : .glamsterdam ≤ fork) (weight : BuilderPaymentWeight) :
+    builderPaymentAccount state gloas weight =
+      queueWeight weight (paymentQueue state gloas) +
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas weight) +
+          bidWeight weight (state.latestExecutionPayloadBid gloas) := rfl
 
 private theorem sumPositions_le {count : Nat} {f g : Nat → Nat}
     (each : ∀ i < count, f i ≤ g i) : sumPositions count f ≤ sumPositions count g :=
@@ -118,19 +147,19 @@ private theorem sumPositions_halves (count : Nat) (f : Nat → Nat) :
   simp only [sumPositions, Nat.two_mul, List.range_add, List.map_append, List.sum_append,
     List.map_map, Function.comp_def]
 
-private theorem owedBy_filter_positions (index : BuilderIndex)
+private theorem queueWeight_filter_positions (weight : BuilderPaymentWeight)
     (withdrawal : Nat → BuilderPendingWithdrawal) (keep : Nat → Prop) [DecidablePred keep]
     (positions : List Nat) :
-    owedBy index ((positions.filter fun i => decide (keep i)).map withdrawal) =
-      (positions.map fun i => if keep i then withdrawalValue index (withdrawal i) else 0).sum := by
+    queueWeight weight ((positions.filter fun i => decide (keep i)).map withdrawal) =
+      (positions.map fun i => if keep i then withdrawalValue weight (withdrawal i) else 0).sum := by
   induction positions with
   | nil => rfl
   | cons i rest ih =>
-    by_cases kept : keep i <;> simp [owedBy, kept] at ih ⊢ <;> rw [ih]
+    by_cases kept : keep i <;> simp [queueWeight, kept] at ih ⊢ <;> rw [ih]
 
-private theorem withdrawalValue_empty (index : BuilderIndex) :
-    withdrawalValue index BuilderPendingPayment.empty.withdrawal = 0 := by
-  simp [BuilderPendingPayment.empty]
+private theorem withdrawalValue_empty (weight : BuilderPaymentWeight) :
+    withdrawalValue weight BuilderPendingPayment.empty.withdrawal = 0 :=
+  weight.weigh_zero _
 
 private theorem parentPosition_eq
     -- The preset has a positive payment quorum.
@@ -182,8 +211,8 @@ private theorem account_same_epoch
     -- The same holds at `after`.
     ParentFacts after gloas ∧
       -- What each builder owes, with the latest bid for the parent payment, stays.
-      ∀ index, builderPaymentAccount after gloas index =
-        builderPaymentAccount state gloas index := by
+      ∀ weight, builderPaymentAccount after gloas weight =
+        builderPaymentAccount state gloas weight := by
   have position : parentPosition after = parentPosition state := by
     rw [parentPosition_eq positive after, parentPosition_eq positive state, header, epoch]
   refine ⟨?_, ?_⟩
@@ -191,9 +220,9 @@ private theorem account_same_epoch
     change parentPosition after = some i at found
     rw [payments, bid]
     exact holds i (position.symm.trans found)
-  · intro index
-    have sums : sumPositions (2 * epochSize preset) (pendingAccount after gloas index) =
-        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) :=
+  · intro weight
+    have sums : sumPositions (2 * epochSize preset) (pendingAccount after gloas weight) =
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas weight) :=
       sumPositions_congr fun i _ => by simp only [pendingAccount, paymentValue, position, payments]
     simp only [builderPaymentAccount_eq, queue, bid, sums]
 
@@ -220,8 +249,8 @@ private theorem account_next_epoch
     -- The same holds at `after`.
     ParentFacts after gloas ∧
       -- What each builder owes, with the latest bid for the parent payment, does not grow.
-      ∀ index, builderPaymentAccount after gloas index ≤
-        builderPaymentAccount state gloas index := by
+      ∀ weight, builderPaymentAccount after gloas weight ≤
+        builderPaymentAccount state gloas weight := by
   let size := epochSize preset
   let offset := state.latestBlockHeader.slot.toNat % size
   let oldEpoch := state.slot.toNat / size
@@ -254,15 +283,15 @@ private theorem account_next_epoch
         rw [← eq, paymentAt_shiftPayments_early payments offsetLt, Nat.add_comm offset size, bid]
         exact holds (size + offset) (by simp [oldPosition, same])
       · nomatch found
-  · intro index
+  · intro weight
     let release := fun i =>
-      if quorum ≤ (paymentAt state gloas i).weight then paymentValue state gloas index i else 0
-    have released : owedBy index
+      if quorum ≤ (paymentAt state gloas i).weight then paymentValue state gloas weight i else 0
+    have released : queueWeight weight
         (releasedPayments (state.builderPendingPayments gloas).elements.toList size quorum) =
         sumPositions size release := by
       rw [releasedPayments_eq_map]
-      exact owedBy_filter_positions index _ _ _
-    have emptySecond : sumPositions size (fun i => pendingAccount after gloas index (size + i)) =
+      exact queueWeight_filter_positions weight _ _ _
+    have emptySecond : sumPositions size (fun i => pendingAccount after gloas weight (size + i)) =
         0 := by
       rw [List.sum_eq_zero_iff_forall_eq_nat]
       intro value member
@@ -270,7 +299,7 @@ private theorem account_next_epoch
       simp only [pendingAccount, paymentValue, late _ (by omega : size ≤ size + i),
         withdrawalValue_empty, ite_self]
     have firstBound : sumPositions size release ≤
-        sumPositions size (pendingAccount state gloas index) := by
+        sumPositions size (pendingAccount state gloas weight) := by
       apply sumPositions_le
       intro i _
       by_cases parent : parentPosition state = some i
@@ -281,8 +310,8 @@ private theorem account_next_epoch
         split
         · exact Nat.le_refl _
         · exact Nat.zero_le _
-    have secondBound : sumPositions size (pendingAccount after gloas index) ≤
-        sumPositions size (fun i => pendingAccount state gloas index (size + i)) := by
+    have secondBound : sumPositions size (pendingAccount after gloas weight) ≤
+        sumPositions size (fun i => pendingAccount state gloas weight (size + i)) := by
       apply sumPositions_le
       intro i inside
       have moved := paymentAt_shiftPayments_early payments inside
@@ -307,17 +336,17 @@ private theorem account_next_epoch
         · exact Nat.zero_le _
         · exact Nat.le_refl _
     simp only [builderPaymentAccount_eq]
-    rw [queue, owedBy_append, released, bid,
-      sumPositions_halves size (pendingAccount after gloas index),
-      sumPositions_halves size (pendingAccount state gloas index), emptySecond]
+    rw [queue, queueWeight_append, released, bid,
+      sumPositions_halves size (pendingAccount after gloas weight),
+      sumPositions_halves size (pendingAccount state gloas weight), emptySecond]
     omega
 
 private theorem account_advanceSlot (positive : preset.PaymentQuorumPositive)
     (holds : ParentFacts state gloas)
     (computed : advanceSlot config checks state = .ok after) :
     ParentFacts after gloas ∧
-      ∀ index, builderPaymentAccount after gloas index ≤
-        builderPaymentAccount state gloas index := by
+      ∀ weight, builderPaymentAccount after gloas weight ≤
+        builderPaymentAccount state gloas weight := by
   obtain ⟨next, cached, nextNat, -, cache, branch⟩ := advanceSlot_builderSplit (gloas := gloas)
     computed
   rcases branch with ⟨inside, rfl⟩ | ⟨boundary, pending, paid, -, before, paidOk, tail⟩
@@ -326,7 +355,7 @@ private theorem account_advanceSlot (positive : preset.PaymentQuorumPositive)
       cache.headerSlot (congrFun cache.bid gloas)
       (congrArg (fun f => (f gloas).data.toList) cache.withdrawals)
       (cache.paymentAt gloas) epoch holds
-    exact ⟨result.1, fun index => Nat.le_of_eq (result.2 index)⟩
+    exact ⟨result.1, fun weight => Nat.le_of_eq (result.2 weight)⟩
   · have frame := cache.trans before
     obtain ⟨quorum, found, queued, shifted⟩ := processBuilderPendingPayments_spec paidOk
     have fields := processBuilderPendingPayments_eq paidOk
@@ -347,39 +376,40 @@ private theorem account_processSlots (positive : preset.PaymentQuorumPositive)
     {slot : Slot} (holds : ParentFacts state gloas)
     (computed : processSlots config checks state slot = .ok after) :
     ParentFacts after gloas ∧
-      ∀ index, builderPaymentAccount after gloas index ≤
-        builderPaymentAccount state gloas index :=
+      ∀ weight, builderPaymentAccount after gloas weight ≤
+        builderPaymentAccount state gloas weight :=
   relation_of_processSlots (fun s t => ParentFacts s gloas → ParentFacts t gloas ∧
-      ∀ index, builderPaymentAccount t gloas index ≤ builderPaymentAccount s gloas index)
+      ∀ weight, builderPaymentAccount t gloas weight ≤ builderPaymentAccount s gloas weight)
     (fun _ holds => ⟨holds, fun _ => Nat.le_refl _⟩)
     (fun one two holds =>
       let ⟨middleHolds, first⟩ := one holds
       let ⟨lastHolds, second⟩ := two middleHolds
-      ⟨lastHolds, fun index => Nat.le_trans (second index) (first index)⟩)
+      ⟨lastHolds, fun weight => Nat.le_trans (second weight) (first weight)⟩)
     (fun ok holds => account_advanceSlot positive holds ok) computed holds
 
 private theorem parentPayment_value_le (holds : AccountFacts state gloas)
-    {position : Nat} (found : parentPosition state = some position) (index : BuilderIndex) :
-    paymentValue state gloas index position ≤
-      builderPaymentBidValue index (state.latestExecutionPayloadBid gloas) := by
+    {position : Nat} (found : parentPosition state = some position)
+    (weight : BuilderPaymentWeight) :
+    paymentValue state gloas weight position ≤
+      bidWeight weight (state.latestExecutionPayloadBid gloas) := by
   rcases (holds.parent position found).2 with zero | ⟨amount, builder⟩
-  · simp [paymentValue, withdrawalValue, zero]
-  · simp only [paymentValue, withdrawalValue, builderPaymentBidValue, builder, amount, Nat.le_refl]
+  · simp [paymentValue, withdrawalValue, zero, weight.weigh_zero]
+  · simp only [paymentValue, withdrawalValue, bidWeight, builder, amount, Nat.le_refl]
 
-private theorem owedBy_optionalWithdrawal_le (index : BuilderIndex)
+private theorem queueWeight_optionalWithdrawal_le (weight : BuilderPaymentWeight)
     (withdrawal : BuilderPendingWithdrawal) :
-    owedBy index (if 0 < withdrawal.amount then [withdrawal] else []) ≤
-      withdrawalValue index withdrawal := by
+    queueWeight weight (if 0 < withdrawal.amount then [withdrawal] else []) ≤
+      withdrawalValue weight withdrawal := by
   split
-  · simp [owedBy, withdrawalValue]
+  · simp [queueWeight, withdrawalValue]
   · exact Nat.zero_le _
 
 private theorem account_settleParentPayment
     (holds : AccountFacts state gloas)
-    (computed : settleParentPayment state gloas = .ok after) (index : BuilderIndex) :
-    owedBy index (paymentQueue after gloas) +
-      sumPositions (2 * epochSize preset) (paymentValue after gloas index) ≤
-      builderPaymentAccount state gloas index := by
+    (computed : settleParentPayment state gloas = .ok after) (weight : BuilderPaymentWeight) :
+    queueWeight weight (paymentQueue after gloas) +
+      sumPositions (2 * epochSize preset) (paymentValue after gloas weight) ≤
+      builderPaymentAccount state gloas weight := by
   cases located : parentPaymentPosition state with
   | none =>
     have absent : parentPosition state = none := by simp [parentPosition, located]
@@ -399,16 +429,16 @@ private theorem account_settleParentPayment
         simp [paymentQueue, paid, latestBidWithdrawal, bidPayment]
       · cases computed
         simp [paid]
-    have pending : sumPositions (2 * epochSize preset) (paymentValue after gloas index) =
-        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) :=
+    have pending : sumPositions (2 * epochSize preset) (paymentValue after gloas weight) =
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas weight) :=
       sumPositions_congr fun i _ => by
         simp [pendingAccount, absent, paymentValue, paymentAt, unchanged]
-    have appended := owedBy_optionalWithdrawal_le index (latestBidWithdrawal state gloas)
-    change owedBy index (if 0 < (state.latestExecutionPayloadBid gloas).value then
+    have appended := queueWeight_optionalWithdrawal_le weight (latestBidWithdrawal state gloas)
+    change queueWeight weight (if 0 < (state.latestExecutionPayloadBid gloas).value then
       [latestBidWithdrawal state gloas] else []) ≤
-        builderPaymentBidValue index (state.latestExecutionPayloadBid gloas) at appended
+        bidWeight weight (state.latestExecutionPayloadBid gloas) at appended
     simp only [builderPaymentAccount_eq]
-    rw [computesQueue, owedBy_append, pending]
+    rw [computesQueue, queueWeight_append, pending]
     omega
   | some position =>
     have found : parentPosition state = some position.toNat := by simp [parentPosition, located]
@@ -417,19 +447,19 @@ private theorem account_settleParentPayment
     obtain ⟨inside, filled, queued⟩ := settleBuilderPayment_spec settled
     have entry := paymentAt_of_lt (state := state) (gloas := gloas) inside
     have appended := Nat.le_trans
-      (owedBy_optionalWithdrawal_le index (paymentAt state gloas position.toNat).withdrawal)
-      (parentPayment_value_le holds found index)
+      (queueWeight_optionalWithdrawal_le weight (paymentAt state gloas position.toNat).withdrawal)
+      (parentPayment_value_le holds found weight)
     rw [entry] at appended
     have here : paymentAt after gloas position.toNat = .empty := by
       rw [paymentAt_set filled, ite_eq_left rfl]
     have ledger := add_sum_map_range_le (count := 2 * epochSize preset)
-      (f := paymentValue after gloas index) (g := pendingAccount state gloas index)
-      (a := owedBy index (paymentQueue after gloas))
-      (c := owedBy index (paymentQueue state gloas) +
-        builderPaymentBidValue index (state.latestExecutionPayloadBid gloas))
+      (f := paymentValue after gloas weight) (g := pendingAccount state gloas weight)
+      (a := queueWeight weight (paymentQueue after gloas))
+      (c := queueWeight weight (paymentQueue state gloas) +
+        bidWeight weight (state.latestExecutionPayloadBid gloas))
       inside (by
         dsimp only [paymentQueue]
-        rw [queued, owedBy_append]
+        rw [queued, queueWeight_append]
         dsimp only
         simp only [paymentValue, here, withdrawalValue_empty, pendingAccount, found, Nat.add_zero]
         omega) (fun i _ apart => by
@@ -450,32 +480,32 @@ private theorem account_parentPayload
     (∀ i, paymentAt after gloas i = paymentAt state gloas i ∨
       paymentAt after gloas i = .empty) ∧
       -- What each builder owes at `after`, queued and pending, is at most its account at `state`.
-      ∀ index, owedBy index (paymentQueue after gloas) +
-        sumPositions (2 * epochSize preset) (paymentValue after gloas index) ≤
+      ∀ weight, queueWeight weight (paymentQueue after gloas) +
+        sumPositions (2 * epochSize preset) (paymentValue after gloas weight) ≤
           -- The account is what it owes at `state`, with the latest bid for the parent payment.
-          builderPaymentAccount state gloas index := by
+          builderPaymentAccount state gloas weight := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, same⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, requested, _, settledOk, depositsOk, withdrawalsOk,
       consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · subst after
-    refine ⟨fun _ => .inl rfl, fun index => ?_⟩
+    refine ⟨fun _ => .inl rfl, fun weight => ?_⟩
     cases located : parentPosition state with
     | none =>
-      have kept : sumPositions (2 * epochSize preset) (pendingAccount state gloas index) =
-          sumPositions (2 * epochSize preset) (paymentValue state gloas index) :=
+      have kept : sumPositions (2 * epochSize preset) (pendingAccount state gloas weight) =
+          sumPositions (2 * epochSize preset) (paymentValue state gloas weight) :=
         sumPositions_congr fun i _ => by simp [pendingAccount, located]
       rw [builderPaymentAccount_eq, kept]
       exact Nat.le_add_right _ _
     | some position =>
       have inside : position < 2 * epochSize preset := parentPosition_lt positive located
       have ledger := add_sum_map_range_le (count := 2 * epochSize preset)
-        (f := paymentValue state gloas index) (g := pendingAccount state gloas index)
-        (a := owedBy index (paymentQueue state gloas))
-        (c := owedBy index (paymentQueue state gloas) +
-          builderPaymentBidValue index (state.latestExecutionPayloadBid gloas))
+        (f := paymentValue state gloas weight) (g := pendingAccount state gloas weight)
+        (a := queueWeight weight (paymentQueue state gloas))
+        (c := queueWeight weight (paymentQueue state gloas) +
+          bidWeight weight (state.latestExecutionPayloadBid gloas))
         inside (by
           simp only [pendingAccount, located, ↓reduceIte, Nat.add_zero]
-          exact Nat.add_le_add_left (parentPayment_value_le holds located index) _)
+          exact Nat.add_le_add_left (parentPayment_value_le holds located weight) _)
         (fun i _ apart => by simp [pendingAccount, located, Ne.symm apart])
       simp only [builderPaymentAccount_eq, sumPositions] at ledger ⊢
       omega
@@ -486,19 +516,19 @@ private theorem account_parentPayload
       (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest requestedOk
     have read : ∀ i, paymentAt requested gloas i = paymentAt settled gloas i :=
       fun i => by simp only [paymentAt, voluntary.payments, payments, validators.payments]
-    refine ⟨fun i => ?_, fun index => ?_⟩
+    refine ⟨fun i => ?_, fun weight => ?_⟩
     · change paymentAt requested gloas i = _ ∨ paymentAt requested gloas i = _
       rw [read]
       exact paymentAt_settleParentPayment settledOk i
-    · change owedBy index (paymentQueue requested gloas) +
-        sumPositions _ (paymentValue requested gloas index) ≤ _
+    · change queueWeight weight (paymentQueue requested gloas) +
+        sumPositions _ (paymentValue requested gloas weight) ≤ _
       rw [show paymentQueue requested gloas = paymentQueue settled gloas by
         simp only [paymentQueue, voluntary.withdrawals, withdrawals, validators.withdrawals]]
-      have kept : sumPositions (2 * epochSize preset) (paymentValue requested gloas index) =
-          sumPositions (2 * epochSize preset) (paymentValue settled gloas index) :=
+      have kept : sumPositions (2 * epochSize preset) (paymentValue requested gloas weight) =
+          sumPositions (2 * epochSize preset) (paymentValue settled gloas weight) :=
         sumPositions_congr fun i _ => by simp only [paymentValue, read]
       rw [kept]
-      exact account_settleParentPayment holds settledOk index
+      exact account_settleParentPayment holds settledOk weight
 
 private abbrev currentPaymentPosition (preset : Preset) (slot : Slot) : Nat :=
   epochSize preset + slot.toNat % epochSize preset
@@ -631,10 +661,10 @@ private theorem account_processBlock
         -- When the withdrawals drop the first `read` queued withdrawals,
         ∀ read, paymentQueue withdrawn gloas = (paymentQueue headed gloas).drop read →
         -- the account after, plus what each builder owes in those, grows by at most the bid.
-        ∀ index, builderPaymentAccount after gloas index +
-            owedBy index ((paymentQueue headed gloas).take read) ≤
-          builderPaymentAccount state gloas index +
-            builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
+        ∀ weight, builderPaymentAccount after gloas weight +
+            queueWeight weight ((paymentQueue headed gloas).take read) ≤
+          builderPaymentAccount state gloas weight +
+            bidWeight weight (block.body.signedExecutionPayloadBid gloas).message := by
   obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
     withdrawnOk, bidOk, votedFrame, operatedOk, syncedFrame, -, -⟩ :=
     processBlock_gloas_steps gloas computed
@@ -747,10 +777,10 @@ private theorem account_processBlock
     · dsimp only [position, currentPaymentPosition, epochSize] at earlier ⊢
       omega
   · refine ⟨parented, _, withdrawn, _, parentOk, headedOk, withdrawnOk,
-      fun read dropEq index => ?_⟩
+      fun read dropEq weight => ?_⟩
     -- The new entry is already counted by the latest bid.
-    have pending : sumPositions (2 * epochSize preset) (pendingAccount after gloas index) ≤
-        sumPositions (2 * epochSize preset) (paymentValue parented gloas index) := by
+    have pending : sumPositions (2 * epochSize preset) (pendingAccount after gloas weight) ≤
+        sumPositions (2 * epochSize preset) (paymentValue parented gloas weight) := by
       apply sumPositions_le
       intro i _
       by_cases same : i = position
@@ -763,11 +793,11 @@ private theorem account_processBlock
         · simp only [paymentValue, withdrawal, votedOther i same, Nat.le_refl]
         · simp only [paymentValue, emptyW, withdrawalValue_empty, Nat.zero_le]
     -- The withdrawals pay the queued withdrawals that they read.
-    have queue := owedBy_append (index := index) ((paymentQueue parented gloas).take read)
+    have queue := queueWeight_append (weight := weight) ((paymentQueue parented gloas).take read)
       ((paymentQueue parented gloas).drop read)
     rw [List.take_append_drop] at queue
-    change _ + owedBy index ((paymentQueue parented gloas).take read) ≤ _
-    have parent := parentBound index
+    change _ + queueWeight weight ((paymentQueue parented gloas).take read) ≤ _
+    have parent := parentBound weight
     simp only [builderPaymentAccount_eq] at parent ⊢
     rw [finalQueue read dropEq, finalBid]
     dsimp only [bid]
@@ -775,58 +805,67 @@ private theorem account_processBlock
 
 /-! ## What a builder owes -/
 
+private theorem queueWeight_debt {index : BuilderIndex} (queue : List BuilderPendingWithdrawal) :
+    queueWeight (.debt index) queue = owedBy index queue := rfl
+
 /-- A sum over the payments of the window adds up what they owe a builder. -/
 private theorem owedBy_payments (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (index : BuilderIndex) :
     owedBy index ((state.builderPendingPayments gloas).elements.toList.map (·.withdrawal)) =
-      sumPositions (2 * epochSize preset) (paymentValue state gloas index) := by
+      sumPositions (2 * epochSize preset) (paymentValue state gloas (.debt index)) := by
   have each := sum_map_range_getElem? (fun payment : BuilderPendingPayment =>
-    withdrawalValue index payment.withdrawal) (state.builderPendingPayments gloas).elements.toList
+    withdrawalValue (.debt index) payment.withdrawal)
+    (state.builderPendingPayments gloas).elements.toList
   rw [Vector.length_toList] at each
   have direct : owedBy index
       ((state.builderPendingPayments gloas).elements.toList.map (·.withdrawal)) =
       ((state.builderPendingPayments gloas).elements.toList.map
-        fun payment : BuilderPendingPayment => withdrawalValue index payment.withdrawal).sum := by
+        fun payment : BuilderPendingPayment =>
+          withdrawalValue (.debt index) payment.withdrawal).sum := by
     simp only [owedBy, List.map_map, Function.comp_def]
+    rfl
   rw [direct, ← each]
   apply congrArg List.sum
   apply List.map_congr_left
   intro position _
   simp only [paymentValue, paymentAt, Vector.getElem?_toList]
   cases (state.builderPendingPayments gloas).elements[position]? with
-  | none => exact (withdrawalValue_empty index).symm
+  | none => exact (withdrawalValue_empty (.debt index)).symm
   | some payment => rfl
 
 /-- With the facts on the payments, the account is what the builder owes plus its reserve. -/
 private theorem builderPaymentAccount_eq_debt (positive : preset.PaymentQuorumPositive)
     (holds : ParentFacts state gloas) (index : BuilderIndex) :
-    builderPaymentAccount state gloas index =
+    builderPaymentAccount state gloas (.debt index) =
       pendingBuilderTotal state gloas index + lateBidValue state gloas index := by
-  simp only [builderPaymentAccount_eq, pendingBuilderTotal, owedBy_payments, paymentQueue]
+  simp only [builderPaymentAccount_eq, pendingBuilderTotal, owedBy_payments, paymentQueue,
+    queueWeight_debt]
   cases located : parentPaymentPosition state with
   | none =>
     -- The parent payment has left the window, so the reserve holds the latest bid.
     have absent : parentPosition state = none := by simp [parentPosition, located]
-    have pending : sumPositions (2 * epochSize preset) (pendingAccount state gloas index) =
-        sumPositions (2 * epochSize preset) (paymentValue state gloas index) :=
+    have pending : sumPositions (2 * epochSize preset) (pendingAccount state gloas (.debt index)) =
+        sumPositions (2 * epochSize preset) (paymentValue state gloas (.debt index)) :=
       sumPositions_congr fun i _ => by simp [pendingAccount, absent]
     rw [pending]
-    simp [lateBidValue, latePaymentOpen, located, builderPaymentBidValue]
+    simp [lateBidValue, latePaymentOpen, located, bidWeight, BuilderPaymentWeight.debt]
   | some position =>
     have found : parentPosition state = some position.toNat := by simp [parentPosition, located]
     have inside : position.toNat < 2 * epochSize preset := parentPosition_lt positive found
     -- The window sums to its other positions plus the parent payment.
-    have split : sumPositions (2 * epochSize preset) (paymentValue state gloas index) =
-        sumPositions (2 * epochSize preset) (pendingAccount state gloas index) +
-          paymentValue state gloas index position.toNat := by
+    have split : sumPositions (2 * epochSize preset) (paymentValue state gloas (.debt index)) =
+        sumPositions (2 * epochSize preset) (pendingAccount state gloas (.debt index)) +
+          paymentValue state gloas (.debt index) position.toNat := by
       have up := add_sum_map_range_le (count := 2 * epochSize preset)
-        (f := paymentValue state gloas index) (g := pendingAccount state gloas index)
-        (a := 0) (c := paymentValue state gloas index position.toNat) inside
+        (f := paymentValue state gloas (.debt index))
+        (g := pendingAccount state gloas (.debt index))
+        (a := 0) (c := paymentValue state gloas (.debt index) position.toNat) inside
         (by simp [pendingAccount, found])
         (fun j _ apart => by simp [pendingAccount, found, Ne.symm apart])
       have down := add_sum_map_range_le (count := 2 * epochSize preset)
-        (f := pendingAccount state gloas index) (g := paymentValue state gloas index)
-        (a := paymentValue state gloas index position.toNat) (c := 0) inside
+        (f := pendingAccount state gloas (.debt index))
+        (g := paymentValue state gloas (.debt index))
+        (a := paymentValue state gloas (.debt index) position.toNat) (c := 0) inside
         (by simp [pendingAccount, found])
         (fun j _ apart => by simp [pendingAccount, found, Ne.symm apart])
       simp only [sumPositions] at up down ⊢
@@ -836,14 +875,15 @@ private theorem builderPaymentAccount_eq_debt (positive : preset.PaymentQuorumPo
     rcases (holds position.toNat found).2 with zero | ⟨amount, builder⟩
     · have open_ : latePaymentOpen state gloas = true := by
         simp [latePaymentOpen, located, zero]
-      simp [paymentValue, withdrawalValue, zero, lateBidValue, open_, builderPaymentBidValue]
+      simp [paymentValue, withdrawalValue, zero, lateBidValue, open_, bidWeight,
+        BuilderPaymentWeight.debt]
     · by_cases free : (state.latestExecutionPayloadBid gloas).value = 0
-      · simp [paymentValue, withdrawalValue, amount, builder, free, lateBidValue,
-          builderPaymentBidValue]
+      · simp [paymentValue, withdrawalValue, amount, builder, free, lateBidValue, bidWeight,
+          BuilderPaymentWeight.debt]
       · have closed : latePaymentOpen state gloas = false := by
           simp [latePaymentOpen, located, amount, free]
-        simp [paymentValue, withdrawalValue, amount, builder, lateBidValue, closed,
-          builderPaymentBidValue]
+        simp [paymentValue, withdrawalValue, amount, builder, lateBidValue, closed, bidWeight,
+          BuilderPaymentWeight.debt]
         omega
 
 /-- A fresh parent payment gives the fact on it that the slots need. -/
@@ -877,6 +917,22 @@ private theorem AccountFacts.of_fresh (positive : preset.PaymentQuorumPositive)
     rw [empty]
     exact ⟨rfl, rfl⟩
 
+/-- From Gloas, with a fresh parent payment, the account of a builder is its debt plus reserve. -/
+theorem builderPaymentAccount_debt (positive : preset.PaymentQuorumPositive)
+    (fresh : ParentPaymentFresh state gloas) (index : BuilderIndex) :
+    builderPaymentAccount state gloas (.debt index) =
+      pendingBuilderTotal state gloas index + lateBidValue state gloas index :=
+  builderPaymentAccount_eq_debt positive (parentFacts_of_fresh fresh) index
+
+/-- From Gloas, a slot never raises the account of the builders, under any weight.
+
+The payment of the parent must be fresh. -/
+theorem builderPaymentAccount_advanceSlot_le (positive : preset.PaymentQuorumPositive)
+    (fresh : ParentPaymentFresh state gloas)
+    (computed : advanceSlot config checks state = .ok after) (weight : BuilderPaymentWeight) :
+    builderPaymentAccount after gloas weight ≤ builderPaymentAccount state gloas weight :=
+  (account_advanceSlot positive (parentFacts_of_fresh fresh) computed).2 weight
+
 /-- From Gloas, slots never raise what a builder owes plus the value reserved for it.
 
 The payment of the parent must be fresh, as the invariant on the debt of the builders gives.
@@ -891,7 +947,56 @@ theorem pendingBuilderTotal_add_lateBidValue_processSlots_le
   obtain ⟨afterHolds, bound⟩ := account_processSlots positive holds computed
   rw [← builderPaymentAccount_eq_debt positive holds,
     ← builderPaymentAccount_eq_debt positive afterHolds]
-  exact bound index
+  exact bound (.debt index)
+
+/-- From Gloas, a block raises the account of the builders by at most the weight of its bid.
+
+What its withdrawals pay from the queued withdrawals counts against the bid. -/
+theorem builderPaymentAccount_add_paid_processBlock_le
+    -- The payment quorum is positive.
+    (positive : preset.PaymentQuorumPositive) {block : BeaconBlock preset fork}
+    -- The payment of the parent is fresh.
+    (fresh : ParentPaymentFresh state gloas)
+    -- The payments after the latest block are empty.
+    (later : LaterPaymentsEmpty state gloas)
+    -- The block takes `state` to `after`.
+    (computed : processBlock config checks engine state block = .ok after)
+    {parented headed withdrawn : BeaconState preset fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    -- The withdrawals read the payload `payload`, which they ignore from Gloas.
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The parent payload of the block takes `state` to `parented`.
+    (parentOk : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header of the block takes `parented` to `headed`.
+    (headedOk : processBlockHeader parented block = .ok headed)
+    -- The withdrawals of the block take `headed` to `withdrawn`.
+    (withdrawnOk : processWithdrawals headed capella payload = .ok withdrawn) {read : Nat}
+    -- The withdrawals drop the first `read` queued withdrawals.
+    (dropped : (withdrawn.builderPendingWithdrawals gloas).data.toList =
+      (headed.builderPendingWithdrawals gloas).data.toList.drop read)
+    -- The weight of each amount.
+    (weight : BuilderPaymentWeight) :
+    -- The account after, plus the weight of the first `read` queued withdrawals,
+    builderPaymentAccount after gloas weight +
+        (((headed.builderPendingWithdrawals gloas).data.toList.take read).map
+          fun withdrawal => weight.weigh withdrawal.builderIndex withdrawal.amount).sum ≤
+      -- is at most the account before, plus the weight of the bid of the block.
+      builderPaymentAccount state gloas weight +
+        weight.weigh (block.body.signedExecutionPayloadBid gloas).message.builderIndex
+          (block.body.signedExecutionPayloadBid gloas).message.value := by
+  have holds := AccountFacts.of_fresh positive fresh later
+  obtain ⟨-, parented', headed', withdrawn', payload', parentOk', headedOk',
+    withdrawnOk', bound⟩ := account_processBlock positive holds computed
+  cases parentOk.symm.trans parentOk'
+  cases headedOk.symm.trans headedOk'
+  -- From Gloas, the withdrawals do not read the payload.
+  have same : withdrawn' = withdrawn := by
+    unfold processWithdrawals at withdrawnOk withdrawnOk'
+    rw [dite_eq_left gloas] at withdrawnOk withdrawnOk'
+    exact Except.ok.inj (withdrawnOk'.symm.trans withdrawnOk)
+  subst same
+  exact bound read dropped weight
 
 /-- From Gloas, a block raises what a builder owes plus its reserve by at most its bid.
 
@@ -929,20 +1034,13 @@ theorem pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le
       -- withdrawals, are at most what it owes and its reserve before, plus the bid of the block.
       pendingBuilderTotal state gloas index + lateBidValue state gloas index +
         builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
-  have holds := AccountFacts.of_fresh positive fresh later
-  obtain ⟨afterHolds, parented', headed', withdrawn', payload', parentOk', headedOk',
-    withdrawnOk', bound⟩ := account_processBlock positive holds computed
-  cases parentOk.symm.trans parentOk'
-  cases headedOk.symm.trans headedOk'
-  -- From Gloas, the withdrawals do not read the payload.
-  have same : withdrawn' = withdrawn := by
-    unfold processWithdrawals at withdrawnOk withdrawnOk'
-    rw [dite_eq_left gloas] at withdrawnOk withdrawnOk'
-    exact Except.ok.inj (withdrawnOk'.symm.trans withdrawnOk)
-  subst same
-  rw [← builderPaymentAccount_eq_debt positive holds.parent,
-    ← builderPaymentAccount_eq_debt positive afterHolds.parent]
-  exact bound read dropped index
+  have bound := builderPaymentAccount_add_paid_processBlock_le positive fresh later computed
+    parentOk headedOk withdrawnOk dropped (.debt index)
+  obtain ⟨afterHolds, -⟩ := account_processBlock positive
+    (AccountFacts.of_fresh positive fresh later) computed
+  rw [builderPaymentAccount_eq_debt positive (parentFacts_of_fresh fresh),
+    builderPaymentAccount_eq_debt positive afterHolds.parent] at bound
+  exact bound
 
 /-- From Gloas, a block raises what a builder owes plus its reserve by at most the block's bid.
 
