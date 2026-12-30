@@ -3180,6 +3180,22 @@ This can happen only at a precompile address, since a message with empty code an
 The caller's meter on return then differs from its starting meter only in execution gas.
 It loses the access, the value charge, the growth of memory and the grant.
 
+`Logic.callStep_value_skip_of_absent` (same file) covers a nonstatic CALL with nonzero value to an absent account from Glamsterdam.
+The balance is too low or the depth limit prevents a child.
+A shortage of execution gas for the access, value and memory fails the step before the target read.
+If the reservoir and remaining execution gas together cannot pay for the account, the caller halts out of gas.
+It keeps the target read and the warm address, and the step gives no charge record.
+
+Otherwise the caller keeps both account reads and the grown memory, leaves the target warm, pushes 0 and clears the return data.
+The charge record gives the capped grant and the reservoir left after payment, before the refill.
+The caller recovers the grant, the stipend and the account charge, which EIP-8037 refills when a call fails before its child (§Gas accounting for new accounts).
+With zero initial spill or an empty initial reservoir, the reservoir and the spill return to their starting values.
+Execution gas then equals the gas left after the execution price, plus the stipend.
+
+For an arbitrary starting meter, the refill can also repay earlier spill.
+The repayment is the least of the initial spill, the initial reservoir and the new account charge.
+It moves that amount from the reservoir to execution gas and reduces the initial spill by the same amount.
+
 From Glamsterdam, `Logic.createStep_of_deployable` (`Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the step of CREATE and CREATE2 under the state gas meter of EIP-8037.
 The stack must hold the operands, and the address they give must pass the collision check of EIP-684.
 The caller must be nonstatic, have enough balance and room for another frame, and have a nonce below `2^64 - 1`.
