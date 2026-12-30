@@ -7,7 +7,7 @@ import EthLib.Execution.Proofs.Evm.Call.Instructions
 /-!
 # Proofs: charge evidence of calls and creations
 
-The evidence of a paid call describes its operands, charges, and grant.
+The evidence of a paid call describes its operands, charges, grant and caller.
 
 Dropping the evidence of a call or a creation gives the ordinary step.
 -/
@@ -19,6 +19,21 @@ namespace EthLib.Execution.Evm
 open EthLib.Base (Address Fork U256)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
+
+/-- The resolved callee pays the access to its delegate, or nothing with no delegation. -/
+theorem accessDelegation_accessCost {evm after : Evm fork Meter} {address : Address}
+    {known : Nat} {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
+    callee.accessCost = if callee.delegated then
+      accountAccessCost fork (accessAddress evm callee.codeAddress).1 else 0 := by
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    rfl
+  · cases h
+    rfl
 
 private theorem bindDelegation_ok {α : Type}
     -- The step that takes the callee, the frame and the kind of the delegate access.
@@ -127,11 +142,13 @@ private theorem finishCallUsing_ok {α : Type}
       -- The rest depends on whether the step sends a message.
       match step with
       -- The step sends a message.
-      | .child _ message _ =>
+      | .child caller message _ =>
         -- The message gets the gas granted.
         message.gas = gas ∧
         -- The message also gets the whole reservoir of the frame.
-        message.reservoir = GasMeter.reservoir paid.gas
+        message.reservoir = GasMeter.reservoir paid.gas ∧
+        -- The caller is the frame that paid, with its memory grown.
+        caller = callerFrame paid expandBy
       -- The step sends no message.
       | .next after =>
         -- The frame `frame` is that of the caller, with its memory grown.
@@ -147,9 +164,9 @@ private theorem finishCallUsing_ok {α : Type}
   rcases finishCall_eq_ok finished with
     ⟨-, ⟨after, rfl, reason, returned⟩ | ⟨-, -, rfl⟩⟩
   · exact ⟨_, rfl, reason, returned⟩
-  · exact ⟨_, rfl, rfl, rfl⟩
+  · exact ⟨_, rfl, rfl, rfl, rfl⟩
 
-/-- A successful charged call step either halts or gives the charges and grant of the step. -/
+/-- A successful charged call step either halts or gives its charges, grant and caller frame. -/
 theorem callStepWithCharges_ok
     -- The kind of call and the frame.
     {kind : CallKind} {evm : Evm fork Meter}
@@ -204,13 +221,15 @@ theorem callStepWithCharges_ok
         -- The rest depends on whether the step sends a message.
         match result with
         -- The step sends a message.
-        | .child _ message _ =>
+        | .child caller message _ =>
           -- The message gets the gas granted plus the stipend.
           message.gas = charge.grantedGas + charge.stipend ∧
           -- The message gets the whole reservoir of the paid frame.
           message.reservoir = GasMeter.reservoir paid.gas ∧
           -- No reservoir is returned.
-          charge.returnedReservoir = none
+          charge.returnedReservoir = none ∧
+          -- The caller is the paid frame, with its memory grown.
+          caller = callerFrame paid growth.expandBy
         -- The step sends no message.
         | .next after =>
           -- The frame `frame` is that of the caller, with its memory grown.
@@ -245,7 +264,7 @@ theorem callStepWithCharges_ok
           simp only [costMatches, kindMatches]
         · rfl
       · cases step with
-        | child caller message resume => exact ⟨finish.1, finish.2, rfl⟩
+        | child caller message resume => exact ⟨finish.1, finish.2.1, rfl, finish.2.2⟩
         | next after => exact ⟨finish.1, rfl, finish.2⟩
     · cases halted
       exact ⟨_, error, rfl⟩

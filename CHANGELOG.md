@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the opcode trace of `debug_traceTransaction` relates the cost of a call to the gas its child receives ([#7679](https://github.com/ethereum/EthLib/pull/7679)).
+  `traceRun_call_gas` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes a CALL, CALLCODE, DELEGATECALL or STATICCALL entry followed by an entry one level deeper.
+  The child starts with the gas granted plus any stipend.
+  The caller's `gasCost` is the grant plus the base price of the call, any delegate access, memory growth, value and the execution gas of any new account, with no separate stipend or state gas.
+  `accessDelegation_accessCost` (new, `Execution/Proofs/Evm/Call/Charges.lean`) gives the price that a resolved callee pays for its delegate.
+  `callStepWithCharges_ok` (same file) now also gives the caller of a call that sends a message, as "Changes that break callers" says.
+
 - In Lean, from Gloas, a due pending partial withdrawal is read once the blocks on full parents outweigh the opening builder queue, the epoch boundaries and its position ([#7676](https://github.com/ethereum/EthLib/pull/7676)).
   `pendingPartialWithdrawal_processed_of_fullParentCount` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds on any preset whose sweep reads at least one pending partial.
   Let `L = MAX_WITHDRAWALS_PER_PAYLOAD - 1`, `P = MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `S = SLOTS_PER_EPOCH`.
@@ -9146,6 +9153,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the charged step of a call that sends a message names its caller ([#7679](https://github.com/ethereum/EthLib/pull/7679)).
+  `callStepWithCharges_ok` (`Execution/Proofs/Evm/Call/Charges.lean`) adds, at the end of its message branch, that the caller is the frame that paid, with its memory grown.
+  A pattern that names each conjunct of that branch needs one more name.
 
 - In Lean, `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) has one more conjunct: the selection proof passes the aggregator test for the size of each committee that the state of the vote gives ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
   A caller that destructures its result takes one more component.
