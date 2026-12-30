@@ -26,7 +26,7 @@ The head of a store that the handlers build can be computed, before and from Glo
 
 Before Gloas, it also states exactly when the head of any store is computed.
 
-From Gloas, it also states exactly when the head exists after repeated payload removals.
+From Gloas, it also states exactly when the head is computed after invalid payload removals.
 
 Those removals start from a store that the handlers build, with no other handler between them.
 
@@ -85,13 +85,13 @@ variable {config : Config} {store : Store preset fork}
 
 /-- The block and vote facts needed to weigh a node. -/
 private structure VoteReads (store : Store preset fork) : Prop where
-  -- Each held block's parent, if held, is at a lower slot.
+  /-- Each held block's parent, if held, is at a lower slot. -/
   lower : store.ParentsBelow
-  -- A held block without a held parent is at or below every held block.
-  low : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+  /-- A held block without a held parent is at or below every held block. -/
+  orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
     store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
     store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
-  -- Each latest vote names a held block.
+  /-- Each latest vote names a held block. -/
   votes : ∀ {v : ValidatorIndex} {message : LatestMessage fork},
     store.latestMessages[v]? = some message → ∃ block, store.blocks[message.root]? = some block
 
@@ -135,7 +135,7 @@ private theorem getAttestationScore_exists (reads : VoteReads store)
     obtain ⟨supported, supportedOk⟩ := getSupportedNode_exists (store := store)
       (message := message) votedFound
     obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le reads.lower found
-      (fun _ _ f orphan => reads.low _ _ _ _ f orphan found)
+      (fun _ _ f orphan => reads.orphansLe _ _ _ _ f orphan found)
       (start := supported) (by rw [getSupportedNode_root supportedOk]; exact votedFound)
     exact ⟨d, by rw [supportedOk]; exact dOk⟩
   -- The counted balances are the stake of the supporters, all of them active.
@@ -553,12 +553,16 @@ private theorem getVotingSource_le
 
 /-- The clock, finalized boundary and voting sources needed to test every possible leaf. -/
 private def TreeBounds (config : Config) (store : Store preset fork) : Prop :=
+  -- The store reads its current epoch, at least two below the 64-bit limit.
   ∃ epoch boundary, store.getCurrentStoreEpoch config = .ok epoch ∧
     epoch.toNat + 2 < 2 ^ 64 ∧
+    -- The finalized epoch has a start slot.
     computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok boundary ∧
+    -- Each held block without a held parent is at or before that slot.
     (∀ (root : Root) (block : BeaconBlock preset fork),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
       block.slot ≤ boundary) ∧
+    -- Each held block's voting source reads and is no later than the current epoch.
     ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch
 
@@ -1146,15 +1150,15 @@ theorem getHead_eq_error_of_missing_payload_votes
 /-- The records needed to compute the Gloas weight and tiebreaker of a held node. -/
 private structure HeadReads (config : Config) (store : Store preset fork)
     (gloas : .glamsterdam ≤ fork) : Prop extends VoteReads store where
-  -- The current slot reads, and every held block is at or before it.
+  /-- The current slot reads, and every held block is at or before it. -/
   clock : ∃ current, store.getCurrentSlot config = .ok current ∧
     ∀ (root : Root) (block : BeaconBlock preset fork),
       store.blocks[root]? = some block → block.slot ≤ current
-  -- The boost is zero, or names a held block whose parent is held.
+  /-- The boost is zero, or names a held block whose parent is held. -/
   boost : store.proposerBoostRoot = Vector.replicate 32 0 ∨
     ∃ block parent, store.blocks[store.proposerBoostRoot]? = some block ∧
       store.blocks[block.parentRoot]? = some parent
-  -- Each held block has a state and payload committee records.
+  /-- Each held block has a state and payload committee records. -/
   entries : ∀ {root : Root} {block : BeaconBlock preset fork},
     store.blocks[root]? = some block →
       (store.blockStates[root]?).isSome ∧ ((store.ptcTimeliness gloas)[root]?).isSome ∧
@@ -1573,7 +1577,7 @@ private theorem HeadReads.getWeight_exists (gloas : .glamsterdam ≤ fork)
     simp_all
   obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le
     reads.lower found
-    (fun _ _ f orphan => reads.low _ _ _ _ f orphan found)
+    (fun _ _ f orphan => reads.orphansLe _ _ _ _ f orphan found)
     (start := ⟨_, .pending⟩) boostFound
   cases d
   · exact ⟨votes + 0, by simp [dOk, pure, Except.pure, Except.mapError,
@@ -1691,20 +1695,20 @@ theorem getHead_exists_of_gloas
 private structure RemovalBounds (config : Config) (store : Store preset fork)
     (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork) : Prop
     extends HeadReads config store gloas where
-  -- Every held block can be tested as a leaf.
+  /-- Every held block can be tested as a leaf. -/
   tree : TreeBounds config store
-  -- The store holds the justified state `state`.
+  /-- The store holds the justified state `state`. -/
   checkpoint : store.checkpointState store.justifiedCheckpoint = .ok state
-  -- Each held block state has a registry within the limit.
+  /-- Each held block state has a registry within the limit. -/
   held : HeldRegistriesWithinLimit store
-  -- Each set of active or known equivocating validators weighs at most the cap in `state`.
+  /-- Each set of active or known equivocating validators weighs at most the cap in `state`. -/
   heads : store.HeadWeightAtMost (2 * 10 ^ 17) state
-  -- `state` registers each equivocator active in a held state at its block epoch.
+  /-- `state` registers each equivocator active in a held state at its block epoch. -/
   registered : ActiveEquivocatorsRegistered store state
 
 variable {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
 
-/-- A removal keeps the parent chain and the records of each surviving block. -/
+/-- A removal keeps the justified checkpoint and the records of each surviving block. -/
 private theorem RemovalBounds.remove {first : Root} {after : Store preset fork}
     (bounds : RemovalBounds config store gloas state)
     (removed : store.removeFullDescendants gloas first = .ok after) :
@@ -1723,7 +1727,7 @@ private theorem RemovalBounds.remove {first : Root} {after : Store preset fork}
     blocks_of_removeFullDescendants removed h
   rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
   · exact ⟨rfl, bounds⟩
-  -- The root that loses its payload keeps its block, state and committee records.
+  -- A surviving block is not among the removed roots, so it keeps its state and records.
   have stays : ∀ {r : Root} {b : BeaconBlock preset fork},
       (store.removeBlocks roots).blocks[r]? = some b → roots.contains r = false := by
     intro r b found
@@ -1741,7 +1745,7 @@ private theorem RemovalBounds.remove {first : Root} {after : Store preset fork}
   -- The checkpoint states and the list of equivocators stay unchanged.
   refine ⟨rfl, {
     lower := bounds.lower.removeBlocks
-    low := ?_
+    orphansLe := ?_
     votes := ?_
     clock := ?_
     boost := ?_
@@ -1752,7 +1756,7 @@ private theorem RemovalBounds.remove {first : Root} {after : Store preset fork}
     heads := bounds.heads
     registered := fun _ _ _ f h => bounds.registered _ _ _ (kept f) (oldState h) }⟩
   · intro r o b other found missing known
-    exact bounds.low r o b other (kept found) (orphan found missing) (kept known)
+    exact bounds.orphansLe r o b other (kept found) (orphan found missing) (kept known)
   · -- Both filters only drop votes, and the first drops every vote for a removed block.
     intro v message latest
     simp only [Std.TreeMap.getElem?_filter', removeBlocks_latestMessages,
@@ -1794,21 +1798,6 @@ private theorem RemovalBounds.remove {first : Root} {after : Store preset fork}
       removeBlocks_unrealizedJustifications, stays found, Bool.false_eq_true, ↓reduceIte,
       getCurrentStoreEpoch, getCurrentSlot, removeBlocks_timeMs, removeBlocks_genesisTimeMs]
       using ok
-
-/-- Each removal succeeds and leaves the bounds for the next one. -/
-private theorem RemovalBounds.foldlM (bounds : RemovalBounds config store gloas state)
-    (firsts : List Root) :
-    ∃ after, firsts.foldlM (fun s first => s.removeFullDescendants gloas first) store = .ok after ∧
-      after.justifiedCheckpoint = store.justifiedCheckpoint ∧
-      RemovalBounds config after gloas state := by
-  induction firsts generalizing store with
-  | nil => exact ⟨store, rfl, rfl, bounds⟩
-  | cons first rest ih =>
-    obtain ⟨next, removed⟩ := removeFullDescendants_ok gloas bounds.lower bounds.low first
-    obtain ⟨same, nextBounds⟩ := bounds.remove removed
-    obtain ⟨after, run, kept, finalBounds⟩ := ih nextBounds
-    exact ⟨after, by rw [List.foldlM_cons, bind_ok_iff]; exact ⟨next, removed, run⟩,
-      kept.trans same, finalBounds⟩
 
 /-- From Gloas, payload removals succeed and leave a head exactly when the justified block stays. -/
 theorem ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants
@@ -1859,7 +1848,19 @@ theorem ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants
   have initial : RemovalBounds config store gloas state :=
     ⟨forward.headReads gloas anchorSlot unknown weights.slots, tree, stateOk, held, heads,
       registered⟩
-  obtain ⟨after, run, same, bounds⟩ := initial.foldlM firsts
+  -- Each removal succeeds and keeps the justified checkpoint and the bounds for the next one.
+  let Kept : Store preset fork → Prop := fun s =>
+    s.justifiedCheckpoint = store.justifiedCheckpoint ∧ RemovalBounds config s gloas state
+  have keeps : ∀ (s : Store preset fork) (first : Root) (next : Store preset fork), Kept s →
+      s.removeFullDescendants gloas first = .ok next → Kept next := by
+    intro s first next ⟨same, bounds⟩ removed
+    obtain ⟨stays, nextBounds⟩ := bounds.remove removed
+    exact ⟨stays.trans same, nextBounds⟩
+  obtain ⟨after, run⟩ := foldlM_exists_ok_of_invariant Kept (xs := firsts)
+    (fun s first _ kept => by
+      obtain ⟨next, removed⟩ := removeFullDescendants_ok gloas kept.2.lower kept.2.orphansLe first
+      exact ⟨next, removed, keeps s first next kept removed⟩) store ⟨rfl, initial⟩
+  obtain ⟨same, bounds⟩ := foldlM_ok_invariant Kept keeps ⟨rfl, initial⟩ run
   refine ⟨after, run, same, ?_⟩
   rw [← same, Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
   constructor

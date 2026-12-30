@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, after invalid payload removals on a store that the handlers build, with no handler between them, fork choice computes a head exactly when the justified block survives ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
+- In Lean, from Gloas, take a store that the handlers build and apply invalid payload removals with no handler between them ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
+  Fork choice then computes a head exactly when the justified block survives.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
   It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
   At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
