@@ -14,8 +14,7 @@ Not yet released.
   `Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor` (same file) proves the attester slashing check for each surviving block other than the anchor.
   `Store.ReachableWithInvalidPayloads.blockStatesFromParents` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) gives each surviving block the state after it: the anchor state for the anchor block, otherwise a transition from the stored state of its parent.
   The walk and the state theorems need an anchor block no later than its state.
-  Both need an anchor block no later than its state.
-  It needs an anchor block no later than its state.
+
 - In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps ([#7722](https://github.com/ethereum/EthLib/pull/7722), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless two honest stores, or a gossip store and the proposer's store, hold different blocks at one root.
   Each distinct data value needs one timely honest duty vote with checked committees, a held head and a target on the proposer's chain.
@@ -9386,6 +9385,7 @@ Not yet released.
 - In Lean, the EIP-8560 slashing proofs of a store take a history that may remove invalid payloads ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
   `Store.Reachable.newlySlashed_of_getAncestor` becomes `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor`, and `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` becomes `Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
   Given `reachable : Store.Reachable …`, pass `reachable.reachableWithInvalidPayloads`; the other arguments and the conclusions are unchanged.
+
 - In Lean, the minimum cover theorem of the attestation list now also gives the voters of each input ([#7722](https://github.com/ethereum/EthLib/pull/7722)).
   For each input `a`, `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` concludes `∃ indices, getAttestingIndices first a = .ok indices ∧ (rooted → ∀ index ∈ indices, …)` instead of `rooted → ∀ indices, getAttestingIndices first a = .ok indices → ∀ index ∈ indices, …`, where `rooted` says that the target root matches.
   Its hypotheses are unchanged; a caller with its own read of the voters gets the same list, since both reads are one call.
