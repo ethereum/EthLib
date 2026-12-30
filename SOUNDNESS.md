@@ -12971,8 +12971,8 @@ The theorem assumes that the anchor block sits at or before the slot of the anch
 It assumes that the anchor state holds the hash of the anchor payload, so a genesis anchor whose body has the default payload does not qualify.
 It also assumes that the answering node, after the answer, knows the payload of every held block.
 The node holds each such payload as a block from Paris on, with a nonzero hash and the parent hash that the beacon payload names.
-The parent hash assumes that the node agrees with the execution layers that accepted the held payloads; it is not a collision condition.
-The steps take any execution layer at import, and the beacon node never recomputes a payload hash.
+The parent hash is an assumption that the block of the node under each held payload hash has the parent that the payload names.
+It is not a collision condition: the steps take any execution layer at import, and the beacon node never recomputes a payload hash.
 So a held payload may name the hash of a known block and another parent, with no second header to collide.
 A node answers `SYNCING` without recording the payload, and EthLib models no other sync, so a node still behind the beacon node is not covered.
 A new block whose payload is answered `INVALID`, and an `INVALID` answer to an update, are not covered either.

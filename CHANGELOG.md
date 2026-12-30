@@ -18,7 +18,7 @@ Not yet released.
   Otherwise the two execution nodes hold two blocks under one hash that give a `BlockCollision`.
   It assumes an anchor block at or before the slot of the anchor state, which holds the hash of the anchor payload, so a genesis anchor of default body does not qualify.
   It assumes that the answering node knows the payload of every held block, from Paris on, with a nonzero hash and the parent hash of the beacon payload, so a node still syncing is not covered.
-  That parent hash assumes that the node agrees with the execution layers that accepted the held payloads, not a collision condition: the steps take any execution layer at import, and the beacon node never recomputes a payload hash.
+  That parent hash is an assumption that the block of the node under each held payload hash has the parent that the payload names, not a collision condition: the steps take any execution layer at import, and the beacon node never recomputes a payload hash.
   A new block whose payload is answered `INVALID`, and an `INVALID` answer to an update, are not covered.
   It assumes that neither execution node knows a block under the parent hash of the starting block.
   `Reachable.full_eq_or_collision` and `Reachable.validPostState_eq_none_or_collision` (new, `Engine/Proofs/Node/Agreement.lean`) give one block per hash, and no valid state for a block invalid in the other node.

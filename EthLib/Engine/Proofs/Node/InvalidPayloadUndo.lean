@@ -147,7 +147,7 @@ private theorem validPostState_eq_none_of_parent {node : Node} {root hash : Hash
 
 A block valid at this execution node, or another from the same start, stays, or Keccak-256 collides.
 
-The answer is to a request whose block has the hash of a held payload; a new block is not covered.
+The answer is to a request under a held payload hash; a new block and an update are not covered.
 
 The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
 
@@ -166,7 +166,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     {checked : CheckedBlock version} {status : PayloadStatus} {reason : Option PayloadError}
     -- The fork is from Capella to Fulu.
     (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
-    -- The beacon node took any blocks, valid payloads and removals from its anchor.
+    -- The beacon node took any interleaved steps of its two stores from its anchor.
     (steps : Consensus.OptimisticStore.Interleaved config anchorState anchorBlock optimistic store)
     -- Assume that the anchor block sits at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
