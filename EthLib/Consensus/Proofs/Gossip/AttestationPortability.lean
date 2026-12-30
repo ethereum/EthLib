@@ -8,13 +8,13 @@ import EthLib.Consensus.Proofs.Gossip.Attestation
 /-!
 # Proofs: cross-node portability of accepted single attestations
 
-A single attestation that one honest node accepts on a subnet is never rejected by another.
+A single attestation that one node accepts on a subnet is never rejected there by another node.
 
-The other node may still ignore it, for example when it lacks the voted block.
+The other node may still ignore the vote, or fail with an error.
 
-Both nodes read the voted block's state at the target epoch, so differing heads cannot split them.
+Both nodes read committees in the voted block's state at the target epoch, not in the head state.
 
-The exception is two stores that hold different blocks at one root.
+So differing heads cannot split them, unless their stores hold different blocks at one root.
 -/
 
 @[expose] public section
@@ -25,9 +25,9 @@ open Base Uint64 Networking.Gossip Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- A single attestation accepted by one store is not rejected by another agreeing on its block.
+/-- An accepted single attestation is not rejected by a reachable store agreeing on its blocks.
 
-The other store may still ignore it. -/
+The second store may still ignore it, or fail with an error. -/
 theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ fork)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {first second : Store preset fork}
@@ -45,7 +45,7 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
     (aboveAnchor : ∀ start, computeStartSlotAtEpoch preset vote.data.target.epoch = .ok start →
       anchorBlock.slot ≤ start)
     {firstSeen secondSeen : Seen} {firstStatuses secondStatuses : PayloadStatuses}
-    -- From Gloas, for a vote of index 1, the receiver has not invalidated the voted payload.
+    -- From Gloas, for a vote of index 1, the second store has not invalidated the voted payload.
     (payload : .glamsterdam ≤ fork → vote.data.index = 1 →
       secondStatuses.get vote.data.beaconBlockRoot ≠ PAYLOAD_STATUS_INVALIDATED)
     {firstTime secondTime subnetId : UInt64}
@@ -182,7 +182,7 @@ namespace Models.Network
 
 /-- An accepted single attestation is never rejected by another node, or their stores collide.
 
-The other node may still ignore it. -/
+The other node may still ignore it, or fail with an error. -/
 theorem Execution.validateSingleAttestation_ne_reject_or_collision
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {anchor : Store preset fork} {sources : BlockSources preset fork}
@@ -211,7 +211,7 @@ theorem Execution.validateSingleAttestation_ne_reject_or_collision
     (accepted : validateSingleAttestation config checks senderSeen
       ((e.world n).state sender) senderStatuses electra vote senderClock subnetId =
         .ok .accept) :
-    -- The receiver's store after `k` events never rejects it on `subnetId`,
+    -- Either the receiver's store after `k` events never rejects it on `subnetId`,
     (∀ reason : String, validateSingleAttestation config checks receiverSeen
       ((e.world k).state receiver) receiverStatuses electra vote receiverClock subnetId ≠
         .ok (.reject reason)) ∨
