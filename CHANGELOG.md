@@ -12,7 +12,7 @@ Not yet released.
 - In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).
   `Store.ForwardReachableWith.gloas_vote_data_mainnet` (new, `Consensus/Proofs/BeaconApi/GloasVoteData.lean`) proves that each held state advances through empty slots up to the current slot.
   It also proves the store has a head, and neither `produceAttestationData` nor `producePayloadAttestationData` fails with code 500.
-  `Store.ForwardReachableWith.heldStates_advance_mainnet` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the slot advances and registry bounds at any fork, and the Electra proof now uses it.
+  `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the slot advances and registry bounds at any fork, and the Electra proof now uses it.
 - In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
   `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it.
   At each epoch transition, the chain has its timely source and target flags whenever it is eligible.

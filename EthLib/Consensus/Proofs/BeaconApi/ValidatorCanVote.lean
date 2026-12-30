@@ -672,10 +672,7 @@ private theorem registered_within {start : RunStart} {step : BlockStep}
     (within : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
     state.RegistryWithinLimit := by
   rw [← getCurrentEpoch_toNat] at within
-  have run := holds.run conditions within
-  have load := (Nat.le_mul_of_pos_left (registryLoad state)
-    (one_le_registryLoadFactor fork)).trans holds.bounded.load
-  exact (Nat.le_add_right _ _).trans (load.trans run.load.1)
+  exact holds.bounded.size_le.trans (holds.run conditions within).load.1
 
 /-- The one consensus fork before Altair is Phase 0. -/
 private theorem phase0_of_lt_altair : ∀ fork : Fork, fork.consensus = fork → fork < .altair →
@@ -693,7 +690,7 @@ variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
 Each held state has its registry within the limit.
 
 So does the justified state, whose effective balances are within `2^57` Gwei. -/
-theorem Store.ForwardReachableWith.heldStates_advance_mainnet
+theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
     -- The fork is a consensus fork.
     (consensus : fork.consensus = fork)
     -- The handlers build the store from the anchor with the BLS checks.
@@ -901,8 +898,8 @@ private theorem slots_and_head
     fun _ _ _ steps below _ nextOk gloas => absurd gloas (by
       rw [advanceSlotsAcross_fork_of_before early steps (by omega) nextOk]
       exact Nat.not_le_of_lt before)
-  obtain ⟨-, light, -, advance⟩ := reached.heldStates_advance_mainnet consensus anchorSlot started
-    holds currentOk early within bounded allowance signers draws sized justifiedHeld
+  obtain ⟨-, light, -, advance⟩ := reached.heldStates_fit_and_advance_mainnet consensus anchorSlot
+    started holds currentOk early within bounded allowance signers draws sized justifiedHeld
   -- The viable nodes are computed and the justified stake is small, so the head exists.
   obtain ⟨base, start, baseHeld, -, -⟩ :=
     reached.checkpointStatesFromBlocks (Store.checkpointState_ok_iff.mp justifiedHeld)
