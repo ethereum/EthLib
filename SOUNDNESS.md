@@ -10226,7 +10226,8 @@ At Gloas a full parent with requests remains outside these block theorems.
 The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
 From PQ `ProposalConditions` lets the block carry the requests of the parent payload.
 That payload must then pass, and the budget raised by its deposits must have room, two assumptions.
-The budget must also hold the least exit churn and one increment, and the activation balance must be within the largest effective balance.
+The budget must also hold the least exit churn and one increment, and the theorems from PQ take the activation balance within the largest effective balance.
+From PQ the plain room of the budget and of the payments is then not asked for.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
@@ -10297,7 +10298,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block.
-  It needs a parent payload with no request, which the honest block gives before PQ and the conditions of the proposal give from PQ.
+  It needs a parent payload with no request, which the honest block gives before PQ.
+  From PQ a parent payload with requests leaves the withdrawals an assumption.
   It also needs a registry that is not empty, which holds since the registry holds the proposer.
   Without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.
@@ -10333,6 +10335,7 @@ The committee counts of the configuration must be valid.
 The ring of mixes must span more than the seed lookahead plus two epochs.
 An epoch must have two slots at least, and the buffer of roots must reach the previous epoch and hold two epochs.
 The balance increment must be nonzero, and the increment times the base reward factor must fit in 64 bits.
+The activation balance must be at most the largest effective balance, for the consolidations of the parent payload.
 The encoding of a block body must be lawful, and that of a state a lawful projection.
 It also takes these assumptions, which the conditions do not give.
 - The proposer commits to its VRF seed in the registry, and the slot of the state is below the size of the VRF tree.

@@ -337,6 +337,8 @@ theorem exists_epochContinuationPqLate
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The activation balance is at most the largest effective balance, for the consolidations.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -444,7 +446,7 @@ theorem exists_epochContinuationPqLate
     pqProposal.provers
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
     exists_honestBlock_gathersIncludedVotes valid pqProposal.pq apart roots gloasRoots
-      increment scaled committeesPositive proposerOk honestProposer fresh'
+      increment scaled compounding committeesPositive proposerOk honestProposer fresh'
       (run.notDue_of_fresh (upgradeDue_of_pq pq) fresh') proposal pqProposal.committed
       pqProposal.inTree (pqProposal.voters_verify signersRoom)
       (pqProposal.proposer_verify signersRoom honestProposer) proposalListed

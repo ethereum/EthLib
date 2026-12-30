@@ -159,6 +159,8 @@ private theorem exists_epochStagePqLate
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The activation balance is at most the largest effective balance, for the consolidations.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {fork : Fork} {x : ForkedBeaconState preset} {z n : BeaconState preset fork}
     (pq : .pq ≤ fork)
@@ -237,7 +239,7 @@ private theorem exists_epochStagePqLate
   obtain ⟨v, run, honestRun, blocksRun, same, lastV, behindV, justified, bits, gatheredV, kept,
       lateGathered⟩ :=
     exists_epochContinuationPqLate (s := ⟨fork, n⟩) valid apart roots gloasRoots
-      increment scaled committeesPositive pq first fresh
+      increment scaled compounding committeesPositive pq first fresh
       (fun slot epoch early => by
         have epochNat := congrArg UInt64.toNat epoch
         dsimp only at epochNat
@@ -498,7 +500,7 @@ theorem plausible_liveness_beacon_pq_late
   -- The first epoch gathers its early votes; no slot of `e` is late.
   obtain ⟨z1, q1, honestQ1, blocksQ1, same1, lastZ1, behindZ1, -, -, gatheredZ1, -, -⟩ :=
     exists_epochContinuationPqLate (s := ⟨x.fork, s1⟩) valid apart roots gloasRoots
-      increment scaled committeesPositive pq first1 fresh1
+      increment scaled caps.compounding committeesPositive pq first1 fresh1
       (fun slot epoch early => by
         have epochNat := congrArg UInt64.toNat epoch
         dsimp only at epochNat
@@ -528,7 +530,7 @@ theorem plausible_liveness_beacon_pq_late
   -- Three more epochs each gather all their votes and those of the epoch before.
   obtain ⟨z2, q2, honestQ2, blocksQ2, epochZ2, lastZ2, behindZ2, justifiedZ2, previousZ2, bitsZ2,
       gatheredZ2, previousGatheredZ2⟩ :=
-    exists_epochStagePqLate valid apart roots gloasRoots increment scaled
+    exists_epochStagePqLate valid apart roots gloasRoots increment scaled caps.compounding
       committeesPositive pq covered coveredLate continuation signersRoom (r1.append q1) honestP1
       blocksP1
       (by rw [same1]; omega) (by rw [same1]; omega) lastZ1 behindZ1 ok1 gatheredZ1
@@ -543,7 +545,7 @@ theorem plausible_liveness_beacon_pq_late
     (by omega)
   obtain ⟨z3, q3, honestQ3, blocksQ3, epochZ3, lastZ3, behindZ3, justifiedZ3, previousZ3, bitsZ3,
       gatheredZ3, previousGatheredZ3⟩ :=
-    exists_epochStagePqLate valid apart roots gloasRoots increment scaled
+    exists_epochStagePqLate valid apart roots gloasRoots increment scaled caps.compounding
       committeesPositive pq covered coveredLate continuation signersRoom (r1.append t2)
       (honestR1.append honestT2) (blocks1.append blocksT2) (by omega) (by omega) lastZ2 behindZ2
       ok2 gatheredZ2
@@ -558,7 +560,7 @@ theorem plausible_liveness_beacon_pq_late
     (by omega)
   obtain ⟨z4, q4, honestQ4, blocksQ4, epochZ4, lastZ4, -, justifiedZ4, previousZ4, bitsZ4, -,
       previousGatheredZ4⟩ :=
-    exists_epochStagePqLate valid apart roots gloasRoots increment scaled
+    exists_epochStagePqLate valid apart roots gloasRoots increment scaled caps.compounding
       committeesPositive pq covered coveredLate continuation signersRoom (r1.append t3)
       (honestR1.append honestT3) (blocks1.append blocksT3) (by omega) (by omega) lastZ3 behindZ3
       ok3 gatheredZ3
@@ -760,12 +762,10 @@ theorem plausible_liveness_beacon_pq_late_of_steps
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The slots of an eth1 voting period fit in 64 bits.
     -- The increment of an effective balance is not zero.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- The increment is at most the largest cap on an effective balance.
     -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     -- A seed lookahead of four epochs fixes the activity of `e + 1` to `e + 4` at `x`.

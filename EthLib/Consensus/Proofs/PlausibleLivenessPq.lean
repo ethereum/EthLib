@@ -58,6 +58,8 @@ private theorem exists_epochStagePq
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The activation balance is at most the largest effective balance, for the consolidations.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {x s : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -97,7 +99,7 @@ private theorem exists_epochStagePq
       z.state.justificationBits = s.state.justificationBits ∧
       VotesGatheredWith config honest preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat z.state := by
   refine exists_epochContinuationPq (gap := gap) valid apart roots gloasRoots increment
-    scaled committeesPositive (Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps))
+    scaled compounding committeesPositive (Nat.le_trans pq (fork_le_of_chainSteps pre.chainSteps))
     first fresh notDue ?_ ?_ signersRoom
   · intro slot epoch fits
     have epochNat := congrArg UInt64.toNat epoch
@@ -222,6 +224,8 @@ theorem plausible_liveness_beacon_pq_of_quorum
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The activation balance is at most the largest effective balance, for the consolidations.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     -- A seed lookahead of two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -329,7 +333,7 @@ theorem plausible_liveness_beacon_pq_of_quorum
   -- The first epoch of the continuation gathers its votes.
   obtain ⟨z1, q1, honestQ1, blocksQ1, forkZ1, epochZ1, lastZ1, behindZ1, justifiedZ1, bitsZ1,
       gatheredZ1⟩ :=
-    exists_epochStagePq valid apart roots gloasRoots increment scaled
+    exists_epochStagePq valid apart roots gloasRoots increment scaled compounding
       committeesPositive pq covered continuation signersRoom r1 honest1 blocks1 (by omega)
       (by omega) first1 fresh1 notDue1
   have epochZ1Nat : (getCurrentEpoch z1.state).toNat = (getCurrentEpoch x.state).toNat + 1 := by
@@ -357,7 +361,7 @@ theorem plausible_liveness_beacon_pq_of_quorum
   -- The second epoch of the continuation gathers its votes.
   obtain ⟨z2, q2, honestQ2, blocksQ2, forkZ2, epochZ2, lastZ2, behindZ2, justifiedZ2, bitsZ2,
       gatheredZ2⟩ :=
-    exists_epochStagePq valid apart roots gloasRoots increment scaled
+    exists_epochStagePq valid apart roots gloasRoots increment scaled compounding
       committeesPositive pq covered continuation signersRoom (r1.append (q1.snoc (.slot ok1)))
       honest2 blocks2 (by omega) (by omega) first2 fresh2 ((Step.slot ok1).notDue_of_fresh fresh2)
   have epochZ2Nat : (getCurrentEpoch z2.state).toNat = (getCurrentEpoch x.state).toNat + 2 := by
@@ -565,7 +569,7 @@ theorem plausible_liveness_beacon_pq
   have twoSlots := roots.twoSlots
   have fourRoots := parameters.roots
   refine plausible_liveness_beacon_pq_of_quorum valid parameters.lookahead roots
-    (by omega) increment scaled committeesPositive lookahead shared genesis pq late
+    (by omega) increment scaled caps.compounding committeesPositive lookahead shared genesis pq late
     active unslashed margin safe fresh covered continuation signersRoom ?_
   -- The a priori drift of the run carries two thirds from `x` to each state of the continuation.
   intro w run honestRun blocksRun within _ part inside enough

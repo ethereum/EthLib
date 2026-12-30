@@ -230,6 +230,8 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The activation balance is at most the largest effective balance, for the consolidations.
+    (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {checks : SignatureChecks}
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
@@ -499,7 +501,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       (by rw [attestationsLength]; exact lengthFits) (fun _ => proof)
   -- The parent payload passes, and the budget raised by its deposits has room.
   obtain ⟨⟨parented, paid⟩, paymentRoom, room⟩ := requested gloas pq
-  obtain ⟨minChurn, incrementBudget, caps⟩ := conditions.requestsRoom pq
+  obtain ⟨minChurn, incrementBudget⟩ := conditions.requestsRoom pq
   have proposerIs : block.proposerIndex = proposer :=
     Except.ok.inj (honestBlock.proposer.symm.trans proposed)
   have honestBlock' : HonestBlock config state (key block.proposerIndex)
@@ -516,7 +518,7 @@ theorem exists_honestBlock_gathersIncludedVotes [LawfulSszType (BeaconBlockBody 
       exact fun index member => (conditions.registered index member).imp fun _ found => found.1)
     (by rw [proposerIs]; exact conditions.unslashed) (by rw [proposerIs]; exact committed) inTree
     fresh (bodySized gloas) paid (fun headed => withdraws gloas parented headed paid) roots
-    gloasRoots slotRoom increment scaled caps minChurn incrementBudget conditions.holds
+    gloasRoots slotRoom increment scaled compounding minChurn incrementBudget conditions.holds
     conditions.participation paymentRoom (by omega)
     (fun data listed => by
       obtain ⟨slot, includable, -, rfl⟩ := (datasMem data).mp listed
