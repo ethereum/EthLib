@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Blocks.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.Replay
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCall.ConsolidationRequests
+public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryWindow
 import EthLib.Execution.Proofs.Evm.Logic.NatCode
 
 /-!
@@ -31,6 +32,7 @@ open EthLib.Execution.Transactions
 open EthLib.Execution.Evm.Logic (NatCode.natByte NatCode.ofNat NatCode.size_ofNat
   NatCode.byteAtOrZero_ofNat)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage)
+open EthLib.Execution.Blocks.HistoryStorage (blockStart)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -538,42 +540,42 @@ private def after (a : Abs) (l : List Abs) : List Abs :=
 private def next (D : Nat) (op : Op) (arg : Nat) (s : Spot) : Option (List Spot) :=
   match op with
   | .stop | .«return» | .revert => some []
-  | .push n => some [⟨s.pc + (n.val + 1), .num arg :: s.stack⟩]
+  | .push n => some [{ pc := s.pc + (n.val + 1), stack := .num arg :: s.stack }]
   | .dup n => match s.stack[n.val]? with
-    | some a => some [⟨s.pc + 1, a :: s.stack⟩]
+    | some a => some [{ pc := s.pc + 1, stack := a :: s.stack }]
     | none => none
   | .swap n => match s.stack with
     | top :: rest => match rest[n.val]? with
-      | some a => some [⟨s.pc + 1, a :: rest.set n.val top⟩]
+      | some a => some [{ pc := s.pc + 1, stack := a :: rest.set n.val top }]
       | none => none
     | [] => none
   | .add => match s.stack with
-    | a :: b :: rest => some [⟨s.pc + 1, addAbs a b :: rest⟩]
+    | a :: b :: rest => some [{ pc := s.pc + 1, stack := addAbs a b :: rest }]
     | _ => none
   | .mul => match s.stack with
-    | a :: b :: rest => some [⟨s.pc + 1, mulAbs D a b :: rest⟩]
+    | a :: b :: rest => some [{ pc := s.pc + 1, stack := mulAbs D a b :: rest }]
     | _ => none
   | .eq => match s.stack with
-    | a :: b :: rest => some [⟨s.pc + 1, eqAbs a b :: rest⟩]
+    | a :: b :: rest => some [{ pc := s.pc + 1, stack := eqAbs a b :: rest }]
     | _ => none
-  | .caller => some [⟨s.pc + 1, .who :: s.stack⟩]
+  | .caller => some [{ pc := s.pc + 1, stack := .who :: s.stack }]
   | .sload => match s.stack with
-    | a :: rest => some [⟨s.pc + 1, loadAbs a :: rest⟩]
+    | a :: rest => some [{ pc := s.pc + 1, stack := loadAbs a :: rest }]
     | _ => none
   | .sstore => match s.stack with
-    | a :: b :: rest => cond (writes D a b) (some [⟨s.pc + 1, after a rest⟩]) none
+    | a :: b :: rest => cond (writes D a b) (some [{ pc := s.pc + 1, stack := after a rest }]) none
     | _ => none
   | .jump => match s.stack with
-    | .num d :: rest => some [⟨d, rest⟩]
+    | .num d :: rest => some [{ pc := d, stack := rest }]
     | _ => none
   | .jumpi => match s.stack with
-    | .num _ :: .num 0 :: rest => some [⟨s.pc + 1, rest⟩]
-    | .num d :: _ :: rest => some [⟨s.pc + 1, rest⟩, ⟨d, rest⟩]
+    | .num _ :: .num 0 :: rest => some [{ pc := s.pc + 1, stack := rest }]
+    | .num d :: _ :: rest => some [{ pc := s.pc + 1, stack := rest }, { pc := d, stack := rest }]
     | _ => none
   | op => match arity op with
     | some (k, n) =>
       cond (Nat.ble k s.stack.length)
-        (some [⟨s.pc + 1, List.replicate n .any ++ s.stack.drop k⟩]) none
+        (some [{ pc := s.pc + 1, stack := List.replicate n .any ++ s.stack.drop k }]) none
     | none => none
 
 end
@@ -702,7 +704,7 @@ private theorem holds_set {tx tx' : TransactionState} {other : Address}
 
 private theorem next_of_arity {op : Op} {arg k n : Nat} {s : Spot} (ar : arity op = some (k, n)) :
     next D op arg s = cond (Nat.ble k s.stack.length)
-      (some [⟨s.pc + 1, List.replicate n .any ++ s.stack.drop k⟩]) none := by
+      (some [{ pc := s.pc + 1, stack := List.replicate n .any ++ s.stack.drop k }]) none := by
   cases op with
   | log i =>
     show (match arity (.log i) with | some (k, n) => _ | none => _) = _
@@ -1188,7 +1190,7 @@ private def walk (D n size : Nat) (marks : Marks) : Nat → Spot → Bool
         | none => true
         | some op =>
           fitsOf size pc op &&
-          match next D op (argOf n size pc op) ⟨pc, s.stack⟩ with
+          match next D op (argOf n size pc op) { pc := pc, stack := s.stack } with
           | none => false
           | some l => l.all fun t =>
             (Nat.beq (NatCode.natByte n size t.pc).toNat 0x5b && covered marks t) ||
@@ -1496,7 +1498,7 @@ public structure QueueBlock (c : QueueContract) (chain : BlockChain) (fork : For
   /-- Assumed: the frames at `c` are ordinary, and the request call to `c` meets its two bounds. -/
   checks : ∀ hashes, recentHashes chain.recent = .ok hashes →
     let env := blockEnvironment chain.config hashes block.header
-    BodyChecks chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ (QueueCallChecks c env)
+    BodyChecks chain.config env block (blockStart chain.state) (QueueCallChecks c env)
       (SystemCallAll (fun _ => OrdinaryQueueFrame c.entry.address) env)
       (TransactionAllAtFork (fun _ => OrdinaryQueueFrame c.entry.address) env)
 
@@ -1691,12 +1693,12 @@ private theorem body_serves (facts : QueueFacts c D size n long marks)
     (hh : recentHashes chain.recent = .ok hashes) {output : BlockOutput fork}
     -- The body of the block runs to `output`.
     (h : applyBody chain.config (blockEnvironment chain.config hashes block.header) block
-      ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
+      (blockStart chain.state) = .ok output)
     {L : List ByteArray}
     -- Some records wait.
     (nonempty : L ≠ [])
     -- The records `L` are at the front before the block.
-    (good : GoodAt c.entry.address c.code (Front c.record L) (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+    (good : GoodAt c.entry.address c.code (Front c.record L) (.ofBlock (blockStart chain.state))) :
     -- Some storage at the call to `c` has them at the front,
     ∃ read : U256 → U256, L <+: queuedRecords c.record read ∧
       -- the requests of the block list the records that the call returns,
@@ -1723,8 +1725,8 @@ private theorem body_serves (facts : QueueFacts c D size n long marks)
       (fun _ => framesKeep facts.walked facts.reads _) dencun htx ha only good
   -- From Paris the DAO transfer changes nothing.
   have dao := daoTransfer_of_paris_le (config := chain.config) (number := block.header.number)
-    (start := ⟨chain.state, ∅, ∅, ∅, ∅⟩) paris
-  have same : run.transferred = ⟨chain.state, ∅, ∅, ∅, ∅⟩ :=
+    (start := blockStart chain.state) paris
+  have same : run.transferred = blockStart chain.state :=
     Except.ok.inj (run.transferredOk.symm.trans dao)
   -- The opening calls go to other contracts.
   have h₁ : GoodAt c.entry.address c.code (Front c.record L)
@@ -1811,7 +1813,7 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
       ChainRunTo chain blocks last → ChainRunTo.Admissible (QueueBlock c) chain blocks →
       ∀ {L : List ByteArray} {p : Nat} {R : ByteArray},
         -- The records `L` are at the front before the run.
-        GoodAt c.entry.address c.code (Front c.record L) (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) →
+        GoodAt c.entry.address c.code (Front c.record L) (.ofBlock (blockStart chain.state)) →
         -- Record `R` is at place `p`, and the run reaches the block of its turn.
         L[p]? = some R → p / c.maxPerBlock < blocks.length →
         -- The run splits at the block of the turn, whose index is the place over the cap.
@@ -1821,7 +1823,7 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
           ChainRunTo chain earlier mid ∧ recentHashes mid.recent = .ok hashes ∧
           -- The body of that block runs from the state of `mid` to `output`.
           applyBody mid.config (blockEnvironment mid.config hashes block.header) block
-            ⟨mid.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+            (blockStart mid.state) = .ok output ∧
           -- Its requests hold a request list of `c` with `R` after `front`.
           ∃ front back, ByteArray.mk #[c.type.toByte] ++ (front ++ R ++ back) ∈ output.requests ∧
             -- `front` joins the records of `L` ahead of `R` in that block.
@@ -1895,28 +1897,30 @@ end
 /-! ## The two request contracts -/
 
 private def withdrawals : Marks := .leaf [
-  ⟨77, [.any, .any, .any, .any, .num 0x11]⟩,
-  ⟨104, [.any, .any, .any, .any, .num 0x11]⟩,
-  ⟨136, [.any]⟩,
-  ⟨500, []⟩,
-  ⟨500, [.any]⟩,
-  ⟨500, [.any, .num 0x11]⟩]
+  { pc := 77, stack := [.any, .any, .any, .any, .num 0x11] },
+  { pc := 104, stack := [.any, .any, .any, .any, .num 0x11] },
+  { pc := 136, stack := [.any] },
+  { pc := 500, stack := [] },
+  { pc := 500, stack := [.any] },
+  { pc := 500, stack := [.any, .num 0x11] }]
 
 private def consolidations : Marks := .leaf [
-  ⟨77, [.any, .any, .any, .any, .num 0x11]⟩,
-  ⟨104, [.any, .any, .any, .any, .num 0x11]⟩,
-  ⟨136, [.any]⟩,
-  ⟨410, []⟩,
-  ⟨410, [.any]⟩,
-  ⟨410, [.any, .num 0x11]⟩]
+  { pc := 77, stack := [.any, .any, .any, .any, .num 0x11] },
+  { pc := 104, stack := [.any, .any, .any, .any, .num 0x11] },
+  { pc := 136, stack := [.any] },
+  { pc := 410, stack := [] },
+  { pc := 410, stack := [.any] },
+  { pc := 410, stack := [.any, .num 0x11] }]
 
 private theorem walk_withdrawals : once (fun n =>
-    ((⟨0, []⟩ : Spot) :: withdrawals.toList).all fun m => walk 3 n 504 withdrawals 400 m)
+    (({ pc := 0, stack := [] } : Spot) :: withdrawals.toList).all fun m =>
+      walk 3 n 504 withdrawals 400 m)
     WithdrawalRequests.CODE_NUMBER = true := by
   decide +kernel
 
 private theorem walk_consolidations : once (fun n =>
-    ((⟨0, []⟩ : Spot) :: consolidations.toList).all fun m => walk 4 n 414 consolidations 400 m)
+    (({ pc := 0, stack := [] } : Spot) :: consolidations.toList).all fun m =>
+      walk 4 n 414 consolidations 400 m)
     ConsolidationRequests.CODE_NUMBER = true := by
   decide +kernel
 
@@ -2002,10 +2006,10 @@ public theorem request_served_at_block
     -- Each block of the run meets the conditions for this queue.
     (allowed : ChainRunTo.Admissible (QueueBlock queue) chain blocks)
     -- Before the run, the account at the address of the queue holds its code.
-    (installed : HoldsCode queue.entry.address queue.code (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
+    (installed : HoldsCode queue.entry.address queue.code (.ofBlock (blockStart chain.state)))
     -- The request `record` waits with `position` requests ahead of it.
     (queued : (queuedRecords queue.record
-      (storageOf (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) queue.entry.address))[position]? =
+      (storageOf (.ofBlock (blockStart chain.state)) queue.entry.address))[position]? =
         some record)
     -- The run reaches the block of its turn.
     (enough : position / queue.maxPerBlock < blocks.length) :
@@ -2016,13 +2020,13 @@ public theorem request_served_at_block
       ChainRunTo chain earlier mid ∧ recentHashes mid.recent = .ok hashes ∧
       -- The body of that block runs from the state of `mid` to `output`.
       applyBody mid.config (blockEnvironment mid.config hashes block.header) block
-        ⟨mid.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        (blockStart mid.state) = .ok output ∧
       -- Its requests hold a request list of the queue with the record after `front`.
       ∃ front back, ByteArray.mk #[queue.type.toByte] ++ (front ++ record ++ back) ∈
           output.requests ∧
         -- `front` joins the requests ahead of the record in that block.
         front = (((queuedRecords queue.record
-          (storageOf (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) queue.entry.address)).drop
+          (storageOf (.ofBlock (blockStart chain.state)) queue.entry.address)).drop
             (position / queue.maxPerBlock * queue.maxPerBlock)).take
               (position % queue.maxPerBlock)).foldl (· ++ ·) .empty ∧
         -- They are the position modulo the cap, each of the size of the record.

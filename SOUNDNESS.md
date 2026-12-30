@@ -3689,7 +3689,7 @@ Each block must pass its transition and meet `QueueBlock` for that contract.
 It includes `BlockApart` for that code, so it assumes that no frame or authorization outputs other code with its hash, a Keccak-256 collision.
 `OrdinaryQueueFrame` asks that each frame at the queue address, in the transactions and the other system calls, has a caller other than the system address and a tail counter below `2^250`.
 The caller assumption holds unless code or a key exists at the system address.
-The tail bound keeps every record slot below `2^256`, since a record has at most four words, and each added request raises the tail by one.
+The tail bound keeps every record slot below `2^256`, since a record has at most four words ([EIP-7002](https://eips.ethereum.org/EIPS/eip-7002#withdrawal-request-contract), [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#consolidation-request-contract)), and each added request raises the tail by one.
 `QueueCallChecks` covers the request calls of the block.
 A call to another request contract reaches only frames at the queue that `OrdinaryQueueFrame` allows.
 At the call to the queue, the previous excess plus the count must be below `2^256`, and the tail must be below `2^250`.
