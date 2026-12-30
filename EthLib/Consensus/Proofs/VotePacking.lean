@@ -273,6 +273,26 @@ theorem CoversPool.join_of_mem {body : Attestations preset fork}
   rw [List.length_map, ← minimum, ← Array.length_toList] at bound
   exact Nat.not_le_of_lt shorter bound
 
+/-- From Electra the state of a cover reads the signers of each input aggregate. -/
+theorem CoversPool.exists_getAttestingIndices
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork) {body : Attestations preset fork}
+    -- The list covers the pool.
+    (covers : CoversPool state view pool body)
+    -- Take any aggregate of the pool.
+    {a : Attestation preset fork} (member : a ∈ pool) :
+    -- Its committee and its bits give a list of signers.
+    ∃ indices, getAttestingIndices state a = .ok indices := by
+  obtain ⟨_, _, _, received, joins, _⟩ := covers a member
+  -- Each received input names one committee and has one bit per seat.
+  simp only [JoinsVotes, dite_eq_left electra] at joins
+  obtain ⟨-, single, -⟩ := joins
+  obtain ⟨index, committee, named, found, sized⟩ := single a received
+  obtain ⟨here, read⟩ := committeeAttesters_ok sized
+  refine ⟨sortedSet here, ?_⟩
+  simp only [getAttestingIndices_of_electra electra, named, committeesAttesters, found,
+    bind, Except.bind, read, pure, Except.pure, List.append_nil]
+
 /-- From Electra a joinable pool with room uses one entry per distinct vote. -/
 theorem JoinablePool.exists_coversPool
     -- Every aggregate in the pool reached the proposer.

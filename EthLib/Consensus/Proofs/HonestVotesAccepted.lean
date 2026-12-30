@@ -137,7 +137,7 @@ private theorem follows_transition {engine : ExecutionEngine preset fork}
     Follows state after :=
   relation_of_stateTransition Follows Follows.refl Follows.trans follows_slot follows_block computed
 
-/-- The source of a recent vote follows the justified checkpoint across the epoch boundary. -/
+/-- A vote stays recent through the next epoch, and its source is the matching checkpoint. -/
 private theorem Follows.recent_source {target other : BeaconState preset fork}
     -- The state of the target runs on to the state that checks the vote.
     (follows : Follows target other) {data : AttestationData}
@@ -765,7 +765,7 @@ theorem Execution.foldlM_processAttestation_of_honest_cover
       data.beaconBlockRoot ∈ ((e.world k).state inclusion.proposerIndex).blocks ∧
       ((e.world k).state inclusion.proposerIndex).getCheckpointBlock inclusion.parentRoot
         data.target.epoch = .ok data.target.root)
-    -- From Gloas a nonzero payload index needs the transition invariant at the anchor.
+    -- From Gloas, if a vote has a nonzero payload index, the anchor keeps the transition invariant.
     (invariant : ∀ data ∈ (signedAggregates.map (·.message.aggregate)).map (·.data),
       .glamsterdam ≤ fork → data.index ≠ 0 → Invariant anchorState)
     -- Justification runs at the target, and inclusion is within the allowed window.
@@ -912,10 +912,8 @@ theorem Execution.foldlM_processAttestation_of_honest_cover
     (fun data member => (each data member).1) roots wide (by rwa [frame.slot, slot])
     increment scaled holds participation paid registered room
   rcases result with ⟨after, folded, flags⟩ | collision
-  · refine .inl ⟨after, folded, fun a member => ?_⟩
-    obtain ⟨indices, read⟩ := covers.getAttestingIndices_ok electra member
-    have rooted := (each a.data (List.mem_map_of_mem member)).2
-    exact ⟨indices, read, flags a member rooted indices read⟩
+  · exact .inl ⟨after, folded, fun a member =>
+      flags a member (each a.data (List.mem_map_of_mem member)).2⟩
   · exact .inr (.inr collision)
 
 end EthLib.Consensus.Models.Network

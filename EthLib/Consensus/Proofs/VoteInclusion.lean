@@ -534,28 +534,6 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## A minimum list of aggregates accepted at different stores -/
 
-/-- The state of a cover can read the signers of each input aggregate from Electra. -/
-theorem Models.Network.CoversPool.getAttestingIndices_ok
-    -- The fork is Electra or later.
-    (electra : .pectra ≤ fork)
-    {state : BeaconState preset fork} {view : Set (Message preset fork)}
-    {pool : List (Attestation preset fork)} {body : Attestations preset fork}
-    -- The list covers the delivered aggregates.
-    (covers : CoversPool state view pool body)
-    -- The aggregate belongs to the pool.
-    {a : Attestation preset fork} (member : a ∈ pool) :
-    -- Its committee and its bits give a list of signers.
-    ∃ indices, getAttestingIndices state a = .ok indices := by
-  obtain ⟨_, _, _, received, joins, _⟩ := covers a member
-  -- Each delivered input names one committee and has one bit per seat.
-  unfold JoinsVotes at joins
-  simp only [dite_eq_left electra] at joins
-  obtain ⟨index, committee, named, found, sized⟩ := joins.2.1 a received
-  obtain ⟨here, read⟩ := committeeAttesters_ok sized
-  refine ⟨sortedSet here, ?_⟩
-  simp only [getAttestingIndices_of_electra electra, named, committeesAttesters, found,
-    bind, Except.bind, read, pure, Except.pure, List.append_nil]
-
 /-- Conditions on one vote at the start of a block's attestation list. -/
 structure Store.VoteInclusionConditions (config : Config) (store : Store preset fork)
     (anchorState first : BeaconState preset fork) (parentRoot : Root) (data : AttestationData) :
@@ -668,8 +646,9 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
       -- Take any input aggregate whose target root matches the state after slashings.
       ∀ a ∈ signedAggregates.map (·.message.aggregate),
         getBlockRoot first a.data.target.epoch = .ok a.data.target.root →
-        -- Every one of its attesters has the target flag of that epoch after the list.
-        ∀ indices, getAttestingIndices first a = .ok indices →
+        -- Its attesters have a value at the state after slashings.
+        ∃ indices, getAttestingIndices first a = .ok indices ∧
+          -- Every one of them has the target flag of that epoch after the list.
           ∀ index ∈ indices, TargetFlagAt (recentParticipation after
             (Nat.le_trans (by decide) electra) (a.data.target.epoch == getCurrentEpoch first))
             index.toNat) ∨
@@ -728,8 +707,9 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     first 0 (DiffersByAttestationWrites.refl first) [] rfl
     (by rwa [Nat.zero_mul, Nat.add_zero]) participation
     paid (by simpa only [Nat.zero_add, entries, Array.length_toList] using room)
-  refine ⟨after, folded, ?_⟩
-  intro a member rooted indices read index inside
+  refine ⟨after, folded, fun a member rooted => ?_⟩
+  obtain ⟨indices, read⟩ := covers.exists_getAttestingIndices electra member
+  refine ⟨indices, read, fun index inside => ?_⟩
   -- Coverage transfers the final flag of the joined entry to each input voter.
   obtain ⟨entry, listed, same, _, _, _, voters, computed, members⟩ := covers a member
   have included := (members index).mpr

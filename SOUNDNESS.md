@@ -9828,7 +9828,7 @@ The budget must leave room for a proposer reward per entry and the reward bound 
 
 Under these conditions the attestation steps succeed in the order of the body, or a gossip store for an input and the proposer's store hold different blocks at one root.
 Take an input whose target root matches the state after slashings.
-After the last step, each of its voters has the timely target flag in the participation list of its target epoch.
+The state after slashings gives its list of voters, and after the last step each of them has the timely target flag in the participation list of its target epoch.
 The theorem says nothing of the source and head flags, and leaves the proposer's choice, the rest of block validation and finality open.
 
 `Execution.foldlM_processAttestation_of_honest_votes` (`Consensus/Proofs/HonestVotesAccepted.lean`) derives the vote conditions of the attestation step from the network model, from Electra.
@@ -9859,10 +9859,10 @@ Such a vote names an earlier head, so its slot is after the anchor.
 
 The BLS checks, common anchor, successful prefix, minimum cover and bounds on rewards and payments of the cover theorem still apply.
 The proposer must have received the selected aggregates, and each must have passed gossip.
-`CoversPool.getAttestingIndices_ok` (`Consensus/Proofs/VoteInclusion.lean`) gives the signers of each input at the state after slashings.
+`CoversPool.exists_getAttestingIndices` (`Consensus/Proofs/VotePacking.lean`) gives the signers of each input at the state after slashings.
 After the list, every such signer has the target flag for its vote's epoch, unless two honest stores or a gossip store and the proposer's store hold different blocks at one root.
 The honest voter who supplied the data gets this guarantee only if a selected aggregate includes that voter.
-The result leaves delivery, selection of the proposer and the aggregates, the rest of the block and finality open.
+The result assumes delivery, and leaves selection of the proposer and the aggregates, the rest of the block and finality open.
 
 The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
 That function reads the parent of the head block before any test, at every fork, and so does `Store.getProposerHead`.
