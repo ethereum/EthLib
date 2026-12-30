@@ -8,7 +8,7 @@ import EthLib.Consensus.Proofs.Gossip.Attestation
 /-!
 # Proofs: cross-node portability of accepted single attestations
 
-A single attestation that one node accepts on a subnet is never rejected there by another node.
+An accepted single attestation is never rejected on its subnet by a node from the same anchor.
 
 The other node may still ignore the vote, or fail with an error.
 
@@ -25,7 +25,7 @@ open Base Uint64 Networking.Gossip Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- An accepted single attestation is not rejected by a reachable store agreeing on its blocks.
+/-- An accepted single attestation is not rejected by a reachable store agreeing on shared blocks.
 
 The second store may still ignore it, or fail with an error. -/
 theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ fork)
@@ -180,7 +180,7 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
 
 namespace Models.Network
 
-/-- An accepted single attestation is never rejected by another node, or their stores collide.
+/-- Another node from the anchor never rejects an accepted single attestation, or stores collide.
 
 The other node may still ignore it, or fail with an error. -/
 theorem Execution.validateSingleAttestation_ne_reject_or_collision
