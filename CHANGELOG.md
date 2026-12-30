@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the slashable clause of the honest signing rule does not stop an honest validator whose earlier votes were recent ([#7649](https://github.com/ethereum/EthLib/pull/7649)).
+  `HonestVoteData.source_epoch_le_justified` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) bounds the source of an honest vote by the justified epoch of the store when the voted block is from the target epoch or the epoch before.
+  `Execution.maySign_of_recent_votes` (new, same file) uses it in place of the source assumption of `Execution.notSlashable_of_viableHead`, and keeps its viable head and anchor assumption.
+  An up-to-date honest validator then either already cast another vote in the slot or satisfies `MaySign`.
 - In Lean, slashing protection does not stop an honest validator whose earlier votes did not lag past one epoch ([#7649](https://github.com/ethereum/EthLib/pull/7649)).
   `HonestVoteData.source_epoch_le_justified` and `Execution.maySign_of_recent_votes` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) discharge the source-epoch assumption of `Execution.notSlashable_of_viableHead`.
   They conclude that an up-to-date honest validator either already voted in the slot or satisfies `MaySign`.
