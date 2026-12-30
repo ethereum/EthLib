@@ -12,8 +12,9 @@ Not yet released.
 - In Lean, from Gloas, EIP-7732 payment weight gains at conflicting block roots bound from below the stake of committee members that cast slashable vote pairs ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflict_slashable_stake` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) proves this for two runs in one fork from one state that record different roots at slots of its epoch.
   `paymentWeightConflictPrice` (new, same file) is the least stake on that state of committee members that the two gains force to vote on both sides.
-  `paymentWeightGains_le_add_paymentWeightConflictPrice` (new, same file) bounds the two gains together by the committee stake, the balance rises of its members and that price.
-  `index_eq_of_mem_computeCommittee` (new, `Consensus/Proofs/ShufflePermutation.lean`) shows that a member of two committees cut from one list fixes the committee index, with no bound on the product of the list size and the count; `eq_of_mem_computeCommittee` now follows from it.
+  `paymentWeightGains_le_add_paymentWeightConflictPrice` (new, same file) bounds the two gains together by the committee stake at each member's highest balance, the balance rises of its members and that price.
+  `index_eq_of_mem_computeCommittee` (new, `Consensus/Proofs/ShufflePermutation.lean`) shows that a member of two committees cut from one list fixes the committee index.
+  It needs no bound on the product of the list size and the count, and `eq_of_mem_computeCommittee` now follows from it.
   `getBlockRootAtSlot_of_chainSteps` (new, `Consensus/Proofs/Transition/RootLinks.lean`) keeps the roots before the starting slot along chain steps, and `RunKept.of_chainSteps` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) makes chain steps within one fork a run.
 - In Lean, EIP-7732 payment weight gains at conflicting block roots bound slashable committee stake from below ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflictPrice` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) defines the minimum initial-balance overlap forced by two payment weight gains on a committee.

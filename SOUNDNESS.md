@@ -16399,15 +16399,6 @@ The voters are read on the state before each block, not as the committees of the
 The theorem does not state that each voter is a member of a committee of the slot; the withhold theorem below adds it.
 A voter whose vote several blocks carry may count with its balance before any of them.
 
-`paymentWeightConflict_slashable_stake` (`Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) bounds from below the stake of committee members that cast slashable vote pairs, when two runs from one state record different block roots at slots of its epoch.
-Each slot's price `paymentWeightConflictPrice` is the least effective balance on that state of committee members that the two payment weight gains force to vote for both roots.
-`paymentWeightGains_le_add_paymentWeightConflictPrice` (same file) bounds the two gains of a slot by the committee stake, the balance rises of its members and the price.
-Both theorems assume that the ring of RANDAO mixes holds more than the seed lookahead plus two epochs, which the mainnet and minimal presets satisfy, and both runs stay in one fork.
-They cover only the slots from the common state to the end of its epoch: earlier roots are shared, and later committees may differ between the runs.
-Before Gloas, and for runs that end two epochs or more after the common state, the payment weights are zero and so is every price.
-The votes are those that blocks of the runs accepted, under the run's signature checks.
-A member that the common state already slashed still counts, though the specification cannot slash it again.
-
 `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) states the half of builder withhold safety of EIP-7732 about the votes, in the network model.
 A block that no up-to-date honest store of a committee member of its slot holds at the attestation deadline of that slot gets no honest same-slot vote in a run that holds it at that slot.
 So the weight of its payment grows along the run only by the stake of validators outside the honest set, each a member of a committee of the slot on the state before the block that carries its vote.
@@ -16480,6 +16471,22 @@ Two steps can empty the payment: a block that delivers the payload of the block 
 The first moves the payment to the builder pending withdrawals, so the withdrawal to the proposer is already queued.
 After either step the amount stays zero, since each later bid writes the payment of a later slot.
 The run must start after the slot, because the bid of the block of the slot writes its payment with no weight.
+
+`paymentWeightConflict_slashable_stake` (`Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) bounds from below the stake of committee members that cast slashable vote pairs.
+It applies when two runs from one state record different block roots at slots of its epoch.
+The stake is read on that state, and the bound is the sum of the slot prices.
+Each slot's price `paymentWeightConflictPrice` is the least total effective balance on that state of committee members that the two payment weight gains force to vote for both roots.
+`paymentWeightGains_le_add_paymentWeightConflictPrice` (same file) bounds the two gains of a slot by the committee stake at each member's highest balance, the balance rises of its members and the price.
+Both theorems assume that the ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+The mainnet and minimal presets satisfy it.
+Both runs stay in one fork.
+They cover only the slots from the common state to the end of its epoch.
+Earlier roots are shared, and later committees may differ between the runs.
+Before Gloas the payment weights are zero.
+A run that ends two epochs or more after the common state has zero weight at those slots at its end, so its gain is zero.
+In both cases every price is zero.
+The votes are those that blocks of the runs accepted, under the run's signature checks.
+A member that the common state already slashed still counts, though the specification cannot slash it again.
 
 `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) states the state half of proposer unconditional payment of EIP-7732.
 It takes the lower bound on a run that ends at the last slot of the epoch after the slot.

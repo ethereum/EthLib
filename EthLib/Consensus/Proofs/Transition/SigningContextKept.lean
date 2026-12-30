@@ -97,11 +97,14 @@ theorem SigningContextKept.of_chainSteps {first last : BeaconState preset fork}
   exact ⟨(validatorKeys_prefix_and_distinct_of_chainSteps steps).1, versions.2 rfl,
     genesisValidatorsRoot_chainSteps steps⟩
 
-/-- Steps of a chain that start and end at one fork are a run of slots and blocks of that fork. -/
+/-- Chain steps that start and end at one fork are a run of slots and blocks of that fork. -/
 theorem RunKept.of_chainSteps {first last : BeaconState preset fork}
+    -- A chain of steps leads from `first` to `last` within one fork.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩) :
+    -- The steps form a run of that fork.
     RunKept first last := by
-  suffices along : ∀ reached, Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ reached →
+  suffices along : ∀ reached,
+      Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ reached →
       ∀ last, reached = ⟨fork, last⟩ → RunKept first last from along _ steps _ rfl
   intro reached steps
   induction steps with

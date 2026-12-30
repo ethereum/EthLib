@@ -10,9 +10,9 @@ import EthLib.Consensus.Proofs.Transition.SigningContextKept
 /-!
 # Proofs: slashable stake from EIP-7732 payment weight gains at conflicting roots
 
-Two runs from one state that record different roots for slots of its epoch force votes on both sides.
+Two runs from one state can record different roots at slots of its epoch.
 
-The committee stake of those double voters is bounded from below by the payment weight gains.
+The payment weight gains of both roots then force some committee members to vote for both.
 -/
 
 @[expose] public section
@@ -24,13 +24,9 @@ open EthLib.Base EthLib.Consensus EthLib.Consensus.Models
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {common reached : BeaconState preset fork} {slot : Slot} {root : Root}
 
-/-- The least stake on the common state of committee members that two payment gains force to
-vote on both sides.
+/-- The least stake on the common state of members that two payment gains force onto both sides.
 
-Each side covers its gain with members weighed by their larger balance on the common state and
-at the end of that side.
-
-The value is zero when no members cover the gains; the theorems below rule that out. -/
+Each side covers its gain with members weighed by their larger balance at either end. -/
 noncomputable def paymentWeightConflictPrice (common leftEnd rightEnd : BeaconState preset fork)
     (committee : Finset ValidatorIndex) (slot : Slot) : Nat :=
   let initial := fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat
@@ -39,12 +35,13 @@ noncomputable def paymentWeightConflictPrice (common leftEnd rightEnd : BeaconSt
   let before := (ForkedBeaconState.mk fork common).slotPaymentWeight slot
   let leftGain := (ForkedBeaconState.mk fork leftEnd).slotPaymentWeight slot - before
   let rightGain := (ForkedBeaconState.mk fork rightEnd).slotPaymentWeight slot - before
+  -- The value is zero when no members cover the gains; the theorems below rule that out.
   sInf {price : Nat | ∃ leftVoters rightVoters : Finset ValidatorIndex,
     leftVoters ⊆ committee ∧ rightVoters ⊆ committee ∧
     leftGain ≤ stake leftWeight leftVoters ∧ rightGain ≤ stake rightWeight rightVoters ∧
     price = stake initial (leftVoters ∩ rightVoters)}
 
-/-- A first slot of the common state at slot zero is the same on every run that records a root. -/
+/-- From slot zero, the first slot advance already records any root a later state has at slot 0. -/
 private theorem advanceSlotAcross_getBlockRootAtSlot_zero {last : ForkedBeaconState preset}
     -- The common state is at slot zero.
     (start : ¬ 0 < common.slot)
@@ -69,8 +66,9 @@ private theorem advanceSlotAcross_getBlockRootAtSlot_zero {last : ForkedBeaconSt
     exact (start (UInt64.lt_of_le_of_lt UInt64.zero_le newer)).elim
 
 /-- Distinct slots of the current epoch have disjoint committee member sets. -/
-private theorem pairwiseDisjoint_slotCommitteeMembers (slots : Finset Slot)
-    (members : Slot → Array ValidatorIndex)
+private theorem pairwiseDisjoint_slotCommitteeMembers
+    -- Slots and their committee members on the common state.
+    (slots : Finset Slot) (members : Slot → Array ValidatorIndex)
     -- Every slot lies in the current epoch of the common state.
     (epochs : ∀ slot ∈ slots, computeEpochAtSlot preset slot = getCurrentEpoch common)
     -- Each slot has committee members `members slot` on the common state.
@@ -120,7 +118,7 @@ private theorem exists_voters_cover_slotPaymentWeight {members : Array Validator
     (nonzero : slot ≠ 0)
     -- The slot lies in the current epoch of the common state.
     (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
-    -- The committee members of the slot on the common state.
+    -- The slot has committee members `members` on the common state.
     (lookup : slotCommitteeMembers common slot = .ok members)
     -- The state reached records `root` at the slot.
     (recorded : getBlockRootAtSlot reached slot = .ok root) :
@@ -227,7 +225,7 @@ private theorem exists_slashable_voters {leftEnd rightEnd : BeaconState preset f
     (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
     -- The slot lies in the current epoch of the common state.
     (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
-    -- The committee members of the slot on the common state.
+    -- The slot has committee members `members` on the common state.
     {members : Array ValidatorIndex} (lookup : slotCommitteeMembers common slot = .ok members)
     -- The two ends record different roots at the slot.
     (conflict : ∃ leftRoot rightRoot, getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
@@ -275,8 +273,7 @@ private theorem exists_slashable_voters {leftEnd rightEnd : BeaconState preset f
   exact ⟨leftData, rightData, Set.mem_union_left _ leftVoted, Set.mem_union_right _ rightVoted,
     isSlashableAttestationData_of_double distinct (leftEpoch.trans rightEpoch.symm)⟩
 
-/-- Two payment weight gains at conflicting roots exceed the committee stake by at most the
-price, up to the balance rises of the committee. -/
+/-- Two payment gains at conflicting roots are bounded by the committee stake, rises and price. -/
 theorem paymentWeightGains_le_add_paymentWeightConflictPrice
     {leftEnd rightEnd : BeaconState preset fork}
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
@@ -287,18 +284,21 @@ theorem paymentWeightGains_le_add_paymentWeightConflictPrice
     (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
     -- The slot lies in the current epoch of the common state.
     (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
-    -- The committee members of the slot on the common state.
+    -- The slot has committee members `members` on the common state.
     {members : Array ValidatorIndex} (lookup : slotCommitteeMembers common slot = .ok members)
     -- The two ends record different roots at the slot.
     (conflict : ∃ leftRoot rightRoot, getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
       getBlockRootAtSlot rightEnd slot = .ok rightRoot ∧ leftRoot ≠ rightRoot) :
+    -- The committee of the slot as a set.
     let committee := members.toList.toFinset
+    -- Each member's effective balance on the common state.
     let initial := fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat
     -- Each member's largest balance on the common state and at the two ends.
     let highest := fun member : ValidatorIndex => max (initial member)
       (max (effectiveAt ⟨fork, leftEnd⟩ member.toNat) (effectiveAt ⟨fork, rightEnd⟩ member.toNat))
+    -- The payment weight of the slot on the common state.
     let before := (ForkedBeaconState.mk fork common).slotPaymentWeight slot
-    -- The two gains together are at most the committee stake, the balance rises and the price.
+    -- The two gains are at most the stake at the highest balances, the rises and the price.
     (ForkedBeaconState.mk fork leftEnd).slotPaymentWeight slot - before +
         ((ForkedBeaconState.mk fork rightEnd).slotPaymentWeight slot - before) ≤
       stake highest committee + stake (fun member => highest member - initial member) committee +
@@ -341,14 +341,13 @@ theorem paymentWeightGains_le_add_paymentWeightConflictPrice
   omega
 
 open Classical in
-/-- EIP-7732 payment weight gains at conflicting roots bound slashable committee stake from
-below. -/
+/-- The slashable committee stake on the common state is at least the sum of the slot prices. -/
 theorem paymentWeightConflict_slashable_stake {leftEnd rightEnd : BeaconState preset fork}
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The left run goes from the common state to `leftEnd` and stays in one fork.
+    -- The left run goes from the common state to `leftEnd`.
     (left : Run config checks ⟨fork, common⟩ ⟨fork, leftEnd⟩)
-    -- The right run goes from the common state to `rightEnd` and stays in one fork.
+    -- The right run goes from the common state to `rightEnd`.
     (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
     -- Slots and their committee members on the common state.
     (slots : Finset Slot) (members : Slot → Array ValidatorIndex)
@@ -360,7 +359,7 @@ theorem paymentWeightConflict_slashable_stake {leftEnd rightEnd : BeaconState pr
     (conflicts : ∀ slot ∈ slots, ∃ leftRoot rightRoot,
       getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
       getBlockRootAtSlot rightEnd slot = .ok rightRoot ∧ leftRoot ≠ rightRoot) :
-    -- The committee members that cast a slashable pair of votes hold at least the prices.
+    -- The members that cast a slashable pair hold on the common state at least the prices.
     ∑ slot ∈ slots, paymentWeightConflictPrice common leftEnd rightEnd
         (members slot).toList.toFinset slot ≤
       stake (fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat)
