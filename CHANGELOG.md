@@ -17,8 +17,9 @@ Not yet released.
 
 - In Lean on the PQ branch, from Gloas, one slot of honest head agreement fixes the chain of its epoch ([#7705](https://github.com/ethereum/EthLib/pull/7705)).
   `Models.Network.Execution.gloas_epoch_agreement` (new, `Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) starts from honest heads that descend from a block at the attestation deadline of the first slot of an epoch.
-  The block must stay viable, and the boost plus the votes against it from outside a set of honest voters with recent duties must weigh less than those voters, in each store at each time.
-  Then honest heads descend from the block from the next slot through the last attestation deadline of the epoch.
+  The block must stay viable or below the justified block.
+  In each store at each time, the boost plus the votes against the block from outside a set of honest voters with recent duties must weigh less than those voters.
+  Then honest heads descend from the block from the next slot through a time after every attestation deadline of the epoch.
   Each honest finality vote of the epoch targets the block, with the justified checkpoint of the block's state as its source.
   No up-to-date honest store has another justified checkpoint of the epoch.
   Each claim holds unless honest stores collide on a root or direct-safety evidence appears.

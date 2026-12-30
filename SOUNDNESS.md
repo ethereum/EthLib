@@ -7422,17 +7422,19 @@ A slot before the head or after the current slot gets code 400.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.
-Then honest heads descend from the block from the next slot through the last attestation deadline of the epoch.
+Then honest heads descend from the block from the next slot through `final`, a time after every attestation deadline of the epoch.
+Only stores whose head read succeeds are covered.
 A missed first slot is out of scope.
-Every honest finality vote for the epoch targets that block, with the justified checkpoint of its state as source.
-No up-to-date honest store has a different justified checkpoint of that epoch; unrealized checkpoints are not covered.
+By `last`, every honest finality vote for the epoch targets that block, with the justified checkpoint of its state as source.
+By `last`, no up-to-date honest store has a different justified checkpoint of that epoch; unrealized checkpoints are not covered.
 The conclusion keeps two alternatives: an honest-store collision or `HistoricalDirectSafetyEvidence`.
 It assumes synchrony within `Δ`, prompt honest stores, admitted delayed blocks, and validated duty votes.
 It assumes an epoch-starting anchor reached from genesis with no PQ legacy key collision.
 It assumes honestly signed justified checkpoints, nonzero state roots, an absent anchor parent, bounded store epochs, and direct-safety parameters.
 It assumes stake floors, fitting committee windows, anchor registry room, and held states before the next fork boundary.
-It assumes that the block stays viable in every up-to-date honest store of the epoch.
-It also assumes that the boost plus the votes against the block from outside a set of honest voters with ended duties since that slot weigh less than those voters.
+It assumes that, from the next slot through `final`, the block is viable or below the justified block in every up-to-date honest store.
+It also assumes a set of honest voters with ended duties since that slot in each such store.
+The boost plus the votes against the block from outside that set must weigh less than those voters.
 This is a condition on each store at each time, not a bound on Byzantine stake.
 Early in the epoch only the first slot's committee counts, so the condition then allows little conflicting stake.
 

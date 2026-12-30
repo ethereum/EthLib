@@ -240,11 +240,9 @@ private theorem counted_of_latest {anchor : Store preset}
 
 /-- From Gloas, one agreed deadline fixes the chain and the honest votes of an epoch.
 
-It assumes that the block stays viable and that the boost and opposing votes stay lighter.
+The weight bound on votes against the block holds per store and time, not per Byzantine stake.
 
-The second is a condition on each store at each time, not a bound on Byzantine stake.
-
-Otherwise two honest stores collide on a root, or direct-safety evidence appears. -/
+Or else, by `last`, two honest stores collide on a root, or direct-safety evidence appears. -/
 theorem gloas_epoch_agreement {Δ last : ℕ}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -304,7 +302,7 @@ theorem gloas_epoch_agreement {Δ last : ℕ}
       ((e.world j).state u).blocks[root]? = some ⟨fork, block⟩ ∧ block.slot = slot)
     -- From the next slot to `final`, the block is viable or below the justified block.
     (viable : RootViable (e := e) root nextStart.toNat final)
-    -- In each up-to-date honest store of the period, some honest voters outweigh all others.
+    -- In each up-to-date honest store of the period, honest voters outweigh the boost and others.
     (light : ∀ w ∈ J, ∀ k, nextStart.toNat ≤ (e.world k).time → (e.world k).time ≤ final →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
