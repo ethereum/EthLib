@@ -6,13 +6,17 @@ import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.DutyWindows
 import EthLib.Consensus.Proofs.HonestAggregation
 
 /-!
-# Proofs: two consecutive agreed epoch-start slots finalize the first epoch
+# Proofs: two consecutive agreed epoch-start slots finalize the first checkpoint
 
 Before Gloas, take honest heads that agree on a block at the deadline of an epoch's first slot.
 
-While the block stays viable and the honest votes outweigh the others, it fixes the epoch's votes.
+While the block stays viable and honest votes outweigh the others, it fixes the epoch's votes.
 
-When two consecutive epochs agree and a chain includes honest quorums, the first finalizes.
+When two consecutive epochs agree and a chain includes honest quorums, it finalizes the first.
+
+That is the two-epoch case of [Gasper, §8.5][finality], on the chain only, not in honest stores.
+
+[finality]: https://arxiv.org/pdf/2003.03052v3#page=28
 -/
 
 @[expose] public section
@@ -31,11 +35,9 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- Before Gloas, one agreed block at an epoch's first slot fixes the honest votes of that epoch.
 
-The block must stay viable, and the honest votes must outweigh the others, through the epoch.
+While it stays viable and honest votes outweigh the others, each vote targets it.
 
-Then no up-to-date honest store justifies another checkpoint of that epoch by the time bound.
-
-That part rests on the premise that honest validators signed each such justified checkpoint.
+No up-to-date honest store then justifies another checkpoint of that epoch.
 
 Otherwise honest stores collide, or a store gives direct-safety evidence. -/
 theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : ℕ}
@@ -77,10 +79,13 @@ theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : �
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The slot `slot` is the first slot of `epoch`.
     {epoch : Epoch} {slot : Slot} (firstSlot : computeStartSlotAtEpoch preset epoch = .ok slot)
-    -- That slot is after the anchor block, and the epoch is after the anchor's justified epoch.
-    (afterAnchor : anchorBlock.slot < slot) (newer : anchor.justifiedCheckpoint.epoch < epoch)
-    -- The execution has started by `voteTime`, the attestation deadline of `slot`.
+    -- That slot is after the anchor block.
+    (afterAnchor : anchorBlock.slot < slot)
+    -- The epoch is after the anchor's justified epoch.
+    (newer : anchor.justifiedCheckpoint.epoch < epoch)
+    -- The execution has started by `voteTime`.
     {voteTime : ℕ} (started : e.startTime ≤ voteTime)
+    -- The time `voteTime` is the attestation deadline of `slot`.
     (deadline : IsAttestationDeadline fork config genesisTimeMs slot voteTime)
     -- The slot `next` follows `slot`.
     {next : Slot} {nextStart : UInt64} (nextOk : addChecked slot 1 = .ok next)
@@ -221,9 +226,9 @@ theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : �
 
 /-- Before Gloas, two consecutive agreed epoch starts with included honest quorums finalize.
 
-A chain from Altair includes, for each epoch, honest votes with two thirds of its active stake.
+A chain from Altair includes, for each epoch, unslashed honest votes with two thirds of its stake.
 
-Then the step out of the second epoch finalizes the first checkpoint.
+Then the chain's step out of the second epoch finalizes the first checkpoint.
 
 Otherwise honest stores collide, or a store gives direct-safety evidence. -/
 theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
@@ -263,17 +268,20 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- The epoch of the latest 64-bit time plus the history of mixes fits in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    -- The slot `slot` is the first slot of the first checkpoint's epoch.
     {checkpoint : Checkpoint} {slot : Slot}
+    -- The slot `slot` is the first slot of the first checkpoint's epoch.
     (firstSlot : computeStartSlotAtEpoch preset checkpoint.epoch = .ok slot)
-    -- That slot is after the anchor block, and the epoch is after the anchor's justified epoch.
+    -- That slot is after the anchor block.
     (afterAnchor : anchorBlock.slot < slot)
+    -- The checkpoint's epoch is after the anchor's justified epoch.
     (newer : anchor.justifiedCheckpoint.epoch < checkpoint.epoch)
-    -- The execution has started by `voteTime`, the attestation deadline of `slot`.
+    -- The execution has started by `voteTime`.
     {voteTime : ℕ} (started : e.startTime ≤ voteTime)
+    -- The time `voteTime` is the attestation deadline of `slot`.
     (deadline : IsAttestationDeadline fork config genesisTimeMs slot voteTime)
-    -- The slot `slotAfter` follows `slot` and starts at `slotAfterStart`.
+    -- The slot `slotAfter` follows `slot`.
     {slotAfter : Slot} {slotAfterStart : UInt64} (slotAfterOk : addChecked slot 1 = .ok slotAfter)
+    -- The slot `slotAfter` starts at `slotAfterStart`.
     (slotAfterStartOk : computeTimeAtSlotMs config genesisTimeMs slotAfter = .ok slotAfterStart)
     -- The window of the first epoch ends at `final`, by `last`.
     {final : ℕ} (inside : final ≤ last)
@@ -285,20 +293,22 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- By `last`, an honest store holds the block at the first root, and it is of `slot`.
     (atFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
       ((e.world j).state u).blocks[checkpoint.root]? = some block ∧ block.slot = slot)
-    -- From `slotAfter` to `final`, the first root is viable.
+    -- From `slotAfter` to `final`, the justified block is on the first root, or it is viable.
     (viable : RootViable (e := e) checkpoint.root slotAfterStart.toNat final)
     -- Up to `final`, honest voters with ended duties since `slot` outweigh others' conflicts.
     (honestHeavier :
       HonestVotersOutweigh (e := e) checkpoint.root slot slotAfterStart.toNat final)
-    -- The slot `nextSlot` is the first slot of the second checkpoint's epoch.
     {nextCheckpoint : Checkpoint} {nextSlot : Slot}
+    -- The slot `nextSlot` is the first slot of the second checkpoint's epoch.
     (nextFirstSlot : computeStartSlotAtEpoch preset nextCheckpoint.epoch = .ok nextSlot)
-    -- The execution has started by `nextVoteTime`, the attestation deadline of `nextSlot`.
+    -- The execution has started by `nextVoteTime`.
     {nextVoteTime : ℕ} (nextStarted : e.startTime ≤ nextVoteTime)
+    -- The time `nextVoteTime` is the attestation deadline of `nextSlot`.
     (nextDeadline : IsAttestationDeadline fork config genesisTimeMs nextSlot nextVoteTime)
-    -- The slot `nextSlotAfter` follows `nextSlot` and starts at `nextSlotAfterStart`.
     {nextSlotAfter : Slot} {nextSlotAfterStart : UInt64}
+    -- The slot `nextSlotAfter` follows `nextSlot`.
     (nextSlotAfterOk : addChecked nextSlot 1 = .ok nextSlotAfter)
+    -- The slot `nextSlotAfter` starts at `nextSlotAfterStart`.
     (nextSlotAfterStartOk :
       computeTimeAtSlotMs config genesisTimeMs nextSlotAfter = .ok nextSlotAfterStart)
     -- The window of the second epoch ends at `nextFinal`, by `last`.
@@ -311,20 +321,24 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- By `last`, an honest store holds the block at the second root, and it is of `nextSlot`.
     (nextAtFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
       ((e.world j).state u).blocks[nextCheckpoint.root]? = some block ∧ block.slot = nextSlot)
-    -- From `nextSlotAfter` to `nextFinal`, the second root is viable.
+    -- After `nextSlot`, to `nextFinal`, the justified block is on the second root, or it is viable.
     (nextViable : RootViable (e := e) nextCheckpoint.root nextSlotAfterStart.toNat nextFinal)
-    -- Up to `nextFinal`, honest voters with ended duties since `nextSlot` outweigh the others.
+    -- Up to `nextFinal`, honest voters with duties since `nextSlot` outweigh others' conflicts.
     (nextHonestHeavier : HonestVotersOutweigh (e := e) nextCheckpoint.root nextSlot
       nextSlotAfterStart.toNat nextFinal)
-    -- A run from `opening` to `closing` ends at Altair or later.
+    -- A run of the chain goes from `opening` to `closing`.
     {opening closing : ForkedBeaconState preset} (run : Run config checks opening closing)
+    -- It ends at Altair or later.
     (altair : .altair ≤ closing.fork)
-    -- It starts and ends in the first checkpoint's epoch, which is past the first two.
+    -- It starts in the first checkpoint's epoch.
     (openingEpoch : getCurrentEpoch opening.state = checkpoint.epoch)
+    -- It ends in that epoch.
     (closingEpoch : getCurrentEpoch closing.state = checkpoint.epoch)
+    -- That epoch is past the first two.
     (late : GENESIS_EPOCH + 1 < checkpoint.epoch)
-    -- It ends at the last slot of that epoch, whose block root it reads as the first root.
+    -- It ends at the last slot of that epoch.
     (closingSlot : (closing.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- It reads the first root as the block root of that epoch.
     (rootOk : getBlockRoot closing.state checkpoint.epoch = .ok checkpoint.root)
     {voters : Finset ValidatorIndex}
     -- Each voter is honest, signed a vote in the epoch by `last`, and the run includes it.
@@ -336,19 +350,22 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- No voter is slashed at the end of the run.
     (unslashed : ∀ v ∈ voters,
       (closing.state.validators.data[v.toNat]?).map (·.slashed) = some false)
-    -- The voters hold two thirds of the active stake of the epoch.
+    -- The voters hold at least two thirds of the active stake of the epoch.
     (quorum : 2 * Models.stake (fun v => balanceAt closing.state v.toNat)
         (getActiveValidatorIndices closing.state checkpoint.epoch).toFinset ≤
       3 * Models.stake (fun v => balanceAt closing.state v.toNat) voters)
-    -- The slot step at the end of the run starts the next epoch at `nextOpening`.
     {nextOpening nextClosing after : ForkedBeaconState preset}
+    -- The slot step at the end of the run starts the next epoch at `nextOpening`.
     (advanced : advanceSlotAcross config checks closing = .ok nextOpening)
-    -- A run from `nextOpening` to `nextClosing` starts and ends in the second checkpoint's epoch.
+    -- A second run goes from `nextOpening` to `nextClosing`.
     (nextRun : Run config checks nextOpening nextClosing)
+    -- It starts in the second checkpoint's epoch.
     (nextOpeningEpoch : getCurrentEpoch nextOpening.state = nextCheckpoint.epoch)
+    -- It ends in that epoch.
     (nextClosingEpoch : getCurrentEpoch nextClosing.state = nextCheckpoint.epoch)
-    -- It ends at the last slot of that epoch, whose block root it reads as the second root.
+    -- It ends at the last slot of that epoch.
     (nextClosingSlot : (nextClosing.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- It reads the second root as the block root of that epoch.
     (nextRootOk : getBlockRoot nextClosing.state nextCheckpoint.epoch = .ok nextCheckpoint.root)
     {nextVoters : Finset ValidatorIndex}
     -- Each next voter is honest, signed a vote in that epoch by `last`, and the run includes it.
@@ -360,7 +377,7 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- No next voter is slashed at the end of the second run.
     (nextUnslashed : ∀ v ∈ nextVoters,
       (nextClosing.state.validators.data[v.toNat]?).map (·.slashed) = some false)
-    -- The next voters hold two thirds of the active stake of the second epoch.
+    -- The next voters hold at least two thirds of the active stake of the second epoch.
     (nextQuorum : 2 * Models.stake (fun v => balanceAt nextClosing.state v.toNat)
         (getActiveValidatorIndices nextClosing.state nextCheckpoint.epoch).toFinset ≤
       3 * Models.stake (fun v => balanceAt nextClosing.state v.toNat) nextVoters)
@@ -401,7 +418,8 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     nextAtFirst nextViable nextHonestHeavier).resolve_right rest
   -- So the included honest votes are votes for the two checkpoints.
   have targets : ∀ v ∈ voters,
-      run.IncludesTargetVote { epoch := getCurrentEpoch closing.state, root := checkpoint.root } v := by
+      run.IncludesTargetVote
+        { epoch := getCurrentEpoch closing.state, root := checkpoint.root } v := by
     intro v member
     obtain ⟨honest, data, inEpoch, ⟨k, inTime, message, sent, signs⟩, inRun⟩ := included v member
     rw [(agreed.1 v honest k inTime message sent data signs inEpoch).1] at inRun

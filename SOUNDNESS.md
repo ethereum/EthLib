@@ -7989,9 +7989,12 @@ Suppose every up-to-date honest head descends from it at that slot's deadline.
 Suppose also that, through the epoch, it stays viable and the votes of honest voters outweigh the other conflicting votes plus the boost.
 Then every honest vote of that epoch targets it, with the justified checkpoint of its state as source.
 No up-to-date honest store then justifies another checkpoint of that epoch.
-That part rests on the assumed premise that honest validators signed each justified checkpoint.
-For finalization, a chain from Altair is assumed to include, in two consecutive epochs, honest votes with two thirds of the active stake.
+That part also uses the inherited premise that honest validators signed each justified checkpoint.
+For finalization, a chain from Altair is assumed to include, in two consecutive epochs, unslashed honest votes with at least two thirds of the active stake.
+Each run ends at the last slot of its epoch, and the first epoch is past the first two.
 The inclusion is assumed, not derived from the execution.
+The finalized checkpoint is that of the chain's state after the second epoch, not of any honest store.
+Other results assume honest heads stay on the block for the whole epoch; these derive it from one deadline.
 Both conclusions keep the two alternatives of `honestHeadsCover_of_agreed_or_evidence`: an honest-store collision or `HistoricalDirectSafetyEvidence`.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.

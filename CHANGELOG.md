@@ -12,9 +12,9 @@ Not yet released.
 - In Lean, before Gloas, two consecutive agreed epoch starts with included honest quorums finalize the first checkpoint ([#7723](https://github.com/ethereum/EthLib/pull/7723)).
   `Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` (new, `Consensus/Proofs/ForkChoice/HonestFinalization.lean`) takes a block at the first slot of an epoch under every up-to-date honest head at that slot's deadline.
   While the block stays viable and the honest votes outweigh the others, every honest vote of the epoch targets it, with the justified checkpoint of the block's state as its source.
-  If honest validators signed each justified checkpoint, no up-to-date honest store justifies another checkpoint of that epoch by the time bound.
-  `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (new, same file) takes two consecutive such epochs and a chain from Altair that includes, for each, unslashed honest votes with two thirds of the active stake.
-  The slot step out of the second epoch then finalizes the first checkpoint.
+  No up-to-date honest store then justifies another checkpoint of that epoch by the time bound.
+  `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (new, same file) takes two consecutive such epochs and a chain from Altair that includes, for each, unslashed honest votes with at least two thirds of the active stake.
+  The chain's slot step out of the second epoch then finalizes the first checkpoint; nothing is concluded about the finalized checkpoints of honest stores.
   Both keep an honest-store collision or direct-safety evidence as alternatives.
   `Models.Network.Execution.HonestVotersOutweigh` (new, `Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) names the weight premise of `honestHeadsCover_of_agreed_or_evidence`, which is unchanged up to unfolding.
 

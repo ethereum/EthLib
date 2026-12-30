@@ -176,9 +176,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- Over a time window, honest voters with duties since a slot outweigh the votes against a root.
 
-In each up-to-date honest store, their stake beats the other conflicting votes plus the boost.
-
-Each voter is active and unslashed in the justified checkpoint state, and its duty has ended. -/
+In each up-to-date honest store, their stake beats the other conflicting votes plus the boost. -/
 def HonestVotersOutweigh (root : Root) (slot : Slot) (first last : ℕ) : Prop :=
   ∀ w ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time ≤ last →
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
