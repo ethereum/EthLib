@@ -10312,6 +10312,29 @@ Its result, a store or an error, depends only on the set of first invalid blocks
 Two fork choice runs that succeed with the same first invalid blocks keep the same blocks (`Store.foldlM_removeDescendants_blocks_eq_of_mem_iff`, `Store.foldlM_removeFullDescendants_blocks_eq_of_mem_iff`).
 They say nothing of the other records of the store, such as its votes or its states.
 
+From Gloas, take a store that the handlers build and apply any list of invalid payload removals, with no other handler step between them.
+Fork choice can then compute a head exactly when the store still holds the justified block.
+`Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that each removal succeeds and the justified checkpoint stays the same.
+The roots may be any roots, and an unknown root removes nothing.
+A Gloas `onInvalidPayload` that succeeds removes nothing or runs one such removal, from the block that it takes as the first invalid one (`Store.onInvalidPayload_eq`).
+Histories that import blocks after a removal, as `OptimisticStore.Interleaved` allows, are not covered.
+
+Removing the justified block's own payload keeps its empty node, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
+Removing an ancestor's payload can drop the justified block itself, in which case even the tree cannot be built.
+The Bellatrix optimistic sync guide requires that a node can remove blocks from fork choice ("Fork Choice"), and lets it exit when the justified checkpoint becomes invalid ("Re-Orgs").
+If the tree builds but has no viable nodes, the head is the empty node of the justified block.
+
+The handlers must have built the initial store without setting the clock back.
+The anchor state must satisfy the state invariant.
+The anchor block must be at the first slot of an epoch and no later than the anchor state.
+The store must lack the anchor's parent and hold the state of its justified checkpoint.
+The configuration must meet the bounds of `Store.getHead_exists_of_gloas`.
+The validator registries of the justified state and each held block state must be within the preset's registry limit.
+The justified registry must include every known equivocator active in a held block's state at the epoch of that block.
+Each set of validators active in the justified state or known to equivocate must weigh at most `2 * 10^17` Gwei in that state.
+When the justified block stays, the proof builds the viable tree even if a removal exposes a new leaf, and computes the weights even if a removal clears the boost of a removed block.
+The resulting store need not be forward reachable.
+
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 `Reachable.linkedBids` takes a condition on the anchor state and one on the final store, which are the caller's.
 In place of the condition on the final store, `OptimisticStore.Interleaved` asks that its first store not know the parent root of the anchor, and that each import's root differ from it.
