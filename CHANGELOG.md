@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after a libp2p QUIC TLS handshake from fresh starts without a retry, both sides complete with the same key schedule ([#7656](https://github.com/ethereum/EthLib/pull/7656)).
+  `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
+  That completion reports the peer ID that the client expected and the server's chain.
+  It holds the same negotiated values as the server's completion: suite, group, ECDHE secret, transcripts and secrets.
+  The hello transcript is ClientHello then ServerHello, and the other transcript runs through the server's Finished.
+  `serverFinished_emitted` (same file) also states that the server's completion holds its saved values with the final secrets.
+  The hypotheses of both theorems are unchanged, and each new part comes last in its conclusion.
+
 - In Lean, an aggregate that gossip accepts selects the matching attester duty of the Beacon API, when the first selection for the duty carries its selection proof ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
   `mem_aggregatingDuties_of_validateAggregateAndProof` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves this at every fork.
   It assumes that the duty state and the voted block's state that gossip reads descend by chain steps from one state that fixes validator activity for the duty epoch.
