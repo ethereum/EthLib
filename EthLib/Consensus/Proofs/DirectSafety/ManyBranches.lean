@@ -2,15 +2,16 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
 import EthLib.Consensus.Proofs.Transition.RootLinks
-import EthLib.Consensus.Proofs.Transition.Slot
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Accountable stake for many distinct checkpoint roots at one epoch
 
-`n` runs from one genesis share a prefix up to `x` and report pairwise distinct roots at one epoch.
+`n` runs from one genesis share a prefix up to `x`.
 
-With no drift, accountable keys hold at least `(2n - 3) / (3n - 3)` of the unslashed active stake.
+Their views report pairwise distinct justified or finalized checkpoint roots at one epoch.
+
+For `n ≥ 2` and no drift, accountable keys hold `(2n - 3) / (3n - 3)` of the unslashed stake.
 
 The bound charges each branch its own observed drift and needs no hash assumption.
 -/
@@ -22,40 +23,6 @@ namespace EthLib.Consensus.DirectSafety
 open Base Models Cryptography.Bls
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
-
-/-- Every reference key already slashed at the quorum call has slashing evidence in the tail. -/
-private theorem slashingEvidence_at_viewQuorum {g x y : ForkedBeaconState preset} {e : Nat}
-    -- The shared prefix reaches `x` and the tail continues to `y`.
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    -- The preset meets the direct safety conditions.
-    (parameters : Parameters preset)
-    -- The common state is no later than the first slot of the target epoch.
-    (starts : x.state.slot.toNat ≤ e * preset.SLOTS_PER_EPOCH.toNat)
-    -- The quorum comes from the run or the extra step of its terminal view.
-    {view : TerminalView y} (q : ViewQuorum (shared.append tail) view)
-    -- Its votes target epoch `e`.
-    (target : q.target.epoch.toNat = e) :
-    -- Each unslashed key at `x` already slashed at the call has evidence in the tail.
-    ∀ k ∈ unslashedKeys x.state, SlashedAt q.state.state k → tail.SlashingEvidence k := by
-  classical
-  cases q with
-  | inr c =>
-    rintro k mem ⟨v, found, rfl, flag⟩
-    exact (tail.slashed_evidence v found flag).resolve_left (Finset.mem_filter.mp mem).2
-  | inl c =>
-    change c.target.epoch.toNat = e at target
-    have step := call_after_reference shared tail parameters e starts c target.ge
-    obtain ⟨pre, post, split⟩ := tail.contains_split _ step
-    have cache := c.cached_frame x
-    intro k mem slashed
-    change SlashedAt c.cached k at slashed
-    rw [cache.2.1] at slashed
-    obtain ⟨v, found, rfl, flag⟩ := slashed
-    obtain ⟨a, b, op, inside, evidence⟩ :=
-      (pre.slashed_evidence v found flag).resolve_left (Finset.mem_filter.mp mem).2
-    refine ⟨a, b, op, ?_, evidence⟩
-    rw [split]
-    exact (Run.contains_append _ post op).mpr (.inl (.earlier inside _))
 
 /-- Transfer a two-thirds quorum at `y` back to `x`, separating accountable keys and drift. -/
 private theorem two_mul_unslashed_le_accountable_add_rest
@@ -118,29 +85,6 @@ private theorem two_mul_unslashed_le_accountable_add_rest
   change 2 * stake w R ≤ 3 * stake w bad + 3 * stake w (q ∩ (R \ bad)) + stateDrift x y
   omega
 
-/-- A block root readable after a run starting past the slot was already readable at the start. -/
-private theorem getBlockRootAtSlot_of_run {x y : ForkedBeaconState preset}
-    {slot : Slot} {root : Root}
-    -- The run starts after the slot and ends with a successful read of its root.
-    (run : Run config checks x y) (past : slot < x.state.slot)
-    (read : getBlockRootAtSlot y.state slot = .ok root) :
-    -- The same root was readable at the start of the run.
-    getBlockRootAtSlot x.state slot = .ok root := by
-  induction run with
-  | nil => exact read
-  | snoc pre step ih =>
-    apply ih
-    cases step with
-    | slot ok =>
-      rcases (advanceSlotAcross_cases ok).2.2.1 read with old | ⟨same, _⟩
-      · exact old.2
-      · exact (UInt64.ne_of_lt (UInt64.lt_of_lt_of_le past
-          (UInt64.le_iff_toNat_le.mpr pre.slot_le)) same).elim
-    | block _ _ _ ok =>
-      obtain ⟨block, rfl⟩ := applySignedBlock_steps ok
-      have h := block.processedOk
-      rwa [getBlockRootAtSlot_congr (processBlock_slot h) (processBlock_blockRoots h)] at read
-
 /-- Pairwise distinct checkpoint roots at one epoch across branches bound the accountable stake. -/
 theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState preset}
     -- The common prefix ends at the state where we weigh the keys.
@@ -154,36 +98,38 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
     -- A pulled view also meets the floor when its extra step needs it.
     (floor : ∀ i, (view i).enough epoch.toNat)
     -- Select one justified or finalized checkpoint from each view.
-    (c : Fin n → Checkpoint)
+    (checkpoint : Fin n → Checkpoint)
     -- Each selected checkpoint is a justified or finalized field of its view.
-    (field : ∀ i, c i = (view i).state.previousJustifiedCheckpoint ∨
-      c i = (view i).state.currentJustifiedCheckpoint ∨
-      c i = (view i).state.finalizedCheckpoint)
+    (field : ∀ i, checkpoint i = (view i).state.previousJustifiedCheckpoint ∨
+      checkpoint i = (view i).state.currentJustifiedCheckpoint ∨
+      checkpoint i = (view i).state.finalizedCheckpoint)
     -- All selected checkpoints have the same epoch.
-    (same : ∀ i, (c i).epoch = epoch)
+    (same : ∀ i, (checkpoint i).epoch = epoch)
     -- All selected checkpoints have pairwise distinct roots.
-    (distinct : Function.Injective fun i => (c i).root) :
+    (distinct : Function.Injective fun i => (checkpoint i).root) :
     -- Count a single set of active keys that were unslashed at the split.
     ∃ bad : Finset BLSPubkey, bad ⊆ unslashedKeys x.state ∧
       -- A tail slashing names the key, or two runs accepted a double vote for it.
       (∀ k ∈ bad, (∃ i, (tail i).SlashingEvidence k) ∨
         ∃ i j, i ≠ j ∧ ∃ a b, (shared.append (tail i)).Accepted k a ∧
-          (shared.append (tail j)).Accepted k b ∧ a.target = c i ∧ b.target = c j ∧
-          isSlashableAttestationData a b = true) ∧
+          (shared.append (tail j)).Accepted k b ∧ a.target = checkpoint i ∧
+          b.target = checkpoint j ∧ isSlashableAttestationData a b = true) ∧
       -- Weigh each key once and charge each tail its own observed drift.
       (2 * n - 3) * stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * (n - 1) * stake (effectiveWeight x.state) bad +
         ∑ i, derivedDrift epoch.toNat (tail i) := by
   classical
-  by_cases h2 : n < 2
+  by_cases few : n < 2
   · refine ⟨∅, Finset.empty_subset _, fun k hk => (Finset.notMem_empty k hk).elim, ?_⟩
     simp [show 2 * n - 3 = 0 by omega]
-  have h2 : 2 ≤ n := by omega
+  have many : 2 ≤ n := by omega
   let i₀ : Fin n := ⟨0, by omega⟩
   let i₁ : Fin n := ⟨1, by omega⟩
-  have different : (c i₀).root ≠ (c i₁).root := distinct.ne (by simp [i₀, i₁])
-  have incoming (i : Fin n) : c i = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
-      ∃ q : ViewQuorum (shared.append (tail i)) (view i), q.target = c i := by
+  have different : (checkpoint i₀).root ≠ (checkpoint i₁).root :=
+    distinct.ne (by simp [i₀, i₁])
+  have incoming (i : Fin n) :
+      checkpoint i = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
+      ∃ q : ViewQuorum (shared.append (tail i)) (view i), q.target = checkpoint i := by
     rcases or_assoc.mpr (field i) with justified | final
     · exact view_justified_fields _ genesis _ _ justified
     · rcases view_finalized_quorums (shared.append (tail i)) genesis (view i) with init | new
@@ -193,15 +139,13 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
   -- A quorum only runs after epoch one and targets the current or previous epoch.
   have valid : 0 < epoch.toNat := by
     by_contra zero
-    have initial (i) : c i = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
+    have initial (i) :
+        checkpoint i = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } := by
       rcases incoming i with init | ⟨call, hit⟩
       · exact init
-      rw [← same i, ← hit] at zero
-      cases call with
-      | inl q | inr q =>
-        have later := UInt64.lt_iff_toNat_lt.mp q.later
-        rw [toNat_genesisEpoch_add_one] at later
-        exact (zero (Nat.lt_of_succ_lt_succ (later.trans_le q.currentEpoch_le))).elim
+      have positive := view_quorum_target_epoch_pos call
+      rw [hit, same i] at positive
+      exact (zero positive).elim
     exact different (congrArg Checkpoint.root ((initial i₀).trans (initial i₁).symm))
   have chooseCall (i) := (incoming i).resolve_left fun eq => by
     rw [← same i, eq] at valid
@@ -211,17 +155,10 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
   -- Each target root was read at the end of some prefix, possibly the whole run.
   have reads (i) : ∃ (y : ForkedBeaconState preset) (pre : Run config checks g y)
       (post : Run config checks y (tip i)), shared.append (tail i) = pre.append post ∧
-      getBlockRoot y.state epoch = .ok (c i).root := by
+      getBlockRoot y.state epoch = .ok (checkpoint i).root := by
     rw [← same i, ← target i]
-    cases q i with
-    | inr call => exact ⟨_, _, .nil, rfl, call.targetRoot⟩
-    | inl call =>
-      obtain ⟨pre, post, split, frame, _⟩ := call.toEpochCall.selected_prefix
-      have recent := slot_lt_epoch_add_historical_of_le parameters.slots 1
-        (by have := parameters.roots; omega) call.currentEpoch_le
-      rw [frame.slot] at recent
-      exact ⟨_, pre, post, split,
-        (getBlockRoot_processSlot call.cachedOk recent).symm.trans call.targetRoot⟩
+    obtain ⟨y, pre, post, split, read, -⟩ := view_target_prefix _ parameters (q i)
+    exact ⟨y, pre, post, split, read⟩
   obtain ⟨_, boundary, starts⟩ : ∃ first, computeStartSlotAtEpoch preset epoch = .ok first ∧
       x.state.slot ≤ first := by
     obtain ⟨_, _, _, _, read⟩ := reads i₀
@@ -237,7 +174,7 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
     have mem : shared.Contains step := by
       rw [split, Run.contains_append]
       exact .inl (.last pre step)
-    have fixed (i) : getBlockRootAtSlot b.state first = .ok (c i).root := by
+    have fixed (i) : getBlockRootAtSlot b.state first = .ok (checkpoint i).root := by
       obtain ⟨_, p, r, eq, got⟩ := reads i
       obtain ⟨_, computed, atSlot⟩ := getBlockRoot_ok_iff.mp got
       cases Except.ok.inj (ok.symm.trans computed)
@@ -245,7 +182,7 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
       rw [eq, Run.contains_append] at both
       rcases both with inside | outside
       · obtain ⟨_, rest, _⟩ := p.contains_split step inside
-        exact getBlockRootAtSlot_of_run rest after atSlot
+        exact getBlockRootAtSlot_of_chainSteps rest.chainSteps after atSlot
       · obtain ⟨rest, _, _⟩ := r.contains_split step outside
         exact (before (UInt64.lt_of_lt_of_le (getBlockRootAtSlot_read atSlot).1
           (UInt64.le_iff_toNat_le.mpr rest.slot_le))).elim
@@ -277,11 +214,14 @@ theorem accountable_stake_many_branches {n : Nat} {g x : ForkedBeaconState prese
       have count := view_quorum_count _ genesis (enough i) (floor i) (q i) (atEpoch i).le
       have drift := view_drift shared (tail i) parameters epoch.toNat epoch.toNat start (q i)
         (atEpoch i).ge (atEpoch i).le
-      have evidence := slashingEvidence_at_viewQuorum shared (tail i) parameters start (q i)
-        (atEpoch i)
+      have slashed := view_quorum_slashed_evidence shared (tail i) parameters start (q i)
+        (atEpoch i).ge
       refine (two_mul_unslashed_le_accountable_add_rest (x := x) (y := (q i).state) (bad := B)
         inside count ?_).trans (Nat.add_le_add_left drift _)
-      exact fun k hk sl => Finset.mem_filter.mpr ⟨hk, .inl ⟨i, evidence k hk sl⟩⟩
+      -- A key unslashed at `x` and slashed at the quorum has evidence in the tail.
+      rintro k hk ⟨v, found, rfl, flag⟩
+      exact Finset.mem_filter.mpr
+        ⟨hk, .inl ⟨i, (slashed v found flag).resolve_left (Finset.mem_filter.mp hk).2⟩⟩
     -- A key left in two quorums would already belong to the accountable set.
     have dis : (↑(Finset.univ : Finset (Fin n)) : Set (Fin n)).PairwiseDisjoint onlyHere := by
       intro i _ j _ ne
