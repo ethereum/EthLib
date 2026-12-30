@@ -284,11 +284,6 @@ It needs `verifyMerkleMultiproof` to accept both for one request and one root, w
 The converse fails: a win may carry more helper nodes than the check accepts.
 The bound covers two openings of one request; two requests that share an index are bound only by `verifyMerkleMultiproof_overlap_binding`, with no probability bound.
 
-For `k` claims at one depth `d`, `Proofs/Ssz/Merkle/MultiproofSpectrum.lean` gives the sharp helper-count range.
-`getHelperIndices_length_ge_digitSum` proves at least `d - s(k - 1)` helpers, where `s` is the binary digit sum.
-`getHelperIndices_length_add_le_exact` proves at most `k * (d - c) - 2 * (k - 2^c)` helpers, where `c = floor(log2 k)`.
-For every `d >= 1` and `1 <= k <= 2^d`, `exists_getHelperIndices_length_eq_min` and `exists_getHelperIndices_length_eq_max` show both bounds are attained.
-
 `Consensus/Proofs/DataAvailability/BlobRandomOracle.lean` composes this bound with `verifyBlobSidecarInclusionProof`, the inclusion check of blob sidecars.
 The preset and the fork are fixed before the run, and an adversary outputs two blob sidecars.
 The extraction roots both commitments, reads the subtree index of the first blob index as the check does, and climbs both proofs.
