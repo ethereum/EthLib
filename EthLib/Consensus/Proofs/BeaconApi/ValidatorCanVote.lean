@@ -641,7 +641,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## The chain of a held state -/
 
-/-- The chain of blocks from the anchor state to a held state. -/
+/-- A held state is reached from the anchor state by a chain of blocks. -/
 theorem Store.ForwardReachableWith.chain_of_held {limits : BlockLimits}
     -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
@@ -699,7 +699,7 @@ theorem ChainHolds.effectiveBalanceSum_le {start : RunStart} {step : BlockStep}
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The state keeps the facts of a chain from `startEpoch`.
     (holds : ChainHolds config start step budget startEpoch blocks state)
-    -- The epoch of the state is within `epochs` epochs of the start.
+    -- The epoch of the state is at most `epochs` epochs after `startEpoch`.
     (within : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
     -- The sum of the effective balances is at most the budget.
     effectiveBalanceSum state ≤ budget := by

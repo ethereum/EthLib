@@ -6,9 +6,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
 /-!
 # Proofs: block admission on mainnet before Gloas
 
-On mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass.
+On mainnet at Electra or Fulu, a reachable store adds every new block that passes its checks.
 
-At Electra or Fulu, on any preset, a block that its proposer computes on the head passes them.
+At Electra or Fulu, on any preset, a block its proposer computes on the head passes those checks.
 -/
 
 @[expose] public section
@@ -33,9 +33,9 @@ private theorem pulled_exists_ok
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The registry is within its limit, and the checkpoint epochs are in order.
     (within : state.RegistryWithinLimit) (ordered : CheckpointsOrdered state)
-    -- Justified checkpoints are settled relative to the current epoch.
+    -- The current justified epoch is at most the previous epoch.
     (settled : JustifiedSettled state)
-    -- Three times the increment plus total effective balance fits in 64 bits.
+    -- Three times the sum of the increment and the effective balances is below `2^64`.
     (summed : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) < 2 ^ 64)
     -- Participation arrays match the validator registry length.
     (sized : ParticipationMatches state)
@@ -252,7 +252,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     (electra : .pectra ≤ fork) (before : fork < .glamsterdam) (consensus : fork.consensus = fork)
     -- The store is forward-reachable from the anchor with BLS signature checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
-    -- The anchor state satisfies the checkpoint invariant.
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- Slots have positive duration.
     (slots : 0 < config.SLOT_DURATION_MS)
@@ -269,9 +269,9 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     {head : ForkChoiceNode}
     -- The store has head `head`.
     (headOk : store.getHead config fork = .ok head)
-    -- The filtered node tree is nonempty.
+    -- The filtered node tree is not empty.
     (viable : store.getFilteredNodeTree config fork ≠ .ok [])
-    -- The finalized epoch is not the genesis epoch, where the head need not hold its block.
+    -- The finalized epoch is not genesis, where the head filter skips the finalized block.
     (past : store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
     {pre : BeaconState preset fork}
     -- The store holds state `pre` at `head.root`.
@@ -365,7 +365,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     bind, Except.bind, pure, Except.pure, Except.mapError, ne_eq,
     not_true_eq_false, ↓reduceIte, ↓reduceDIte]
 
-/-- On mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass. -/
+/-- On mainnet at Electra or Fulu, a reachable store adds every new block that passes its checks. -/
 theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     {fork : Fork} {store : Store Preset.mainnet}
     {anchorState : BeaconState Preset.mainnet fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
@@ -435,10 +435,10 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     (spends : ∀ count spent,
       ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
         ⟨fork, state⟩ → spent ≤ BlockStep.mainnet.allowance)
-    -- Active stake in `state` exceeds 1.5 increments.
+    -- The active stake of `state` is more than one and a half increments.
     (large : ∀ total, getTotalActiveBalance state = .ok total →
       3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat) :
-    -- The store's `onBlock` handler accepts and adds the block.
+    -- The block handler of the store succeeds.
     ∃ after, store.onBlock Config.mainnet .bls sources signed = .ok after := by
   have consensus : fork.consensus = fork := atFork ▸ Config.consensusForkAtEpoch_consensus _
   -- The current slot is before the next fork, which has not started at the current epoch.

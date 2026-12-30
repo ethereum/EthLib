@@ -22,11 +22,15 @@ Not yet released.
   `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves for any preset at Electra or Fulu that a proposer's block computed on the head passes `validateOnBlock`.
 
 - In Lean on the PQ branch, on mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
+
+- In Lean on the PQ branch, on mainnet at Electra or Fulu, a reachable store adds every new block that passes its checks ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves that `onBlock` succeeds once `validateOnBlock` succeeds, under the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`.
-  It also assumes that the state after the block stays within the chain allowance and has more than one and a half increments of active stake.
-  It needs the anchor block at slot 0 or two or more epochs before the current one, as the proposer boost walks back from every block to the shuffling dependent slot.
+  It also assumes that every target flag of the anchor state comes from a vote.
+  The state after the block must stay within the chain allowance and have more than one and a half increments of active stake.
+  It needs the anchor block at slot 0 or two or more epochs before the current one.
+  The proposer boost walks back from the block and the head to the shuffling dependent slot.
   `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves, for any preset at Electra or Fulu, that a block its proposer computes on the head passes `validateOnBlock`.
-  `weighJustificationAndFinalization_exists_ok` (now public in `Consensus/Proofs/Transition/Totality/Justification.lean`) reads the root of the current epoch only when its votes reach two thirds.
+  `weighJustificationAndFinalization_exists_ok` (now public in `Consensus/Proofs/Transition/Totality/Justification.lean`) now needs the root of the current epoch only when its target votes reach two thirds of the active stake.
   `Store.ForwardReachableWith.chain_of_held` and `ChainHolds.effectiveBalanceSum_le` (now public in `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) are shared with the mainnet slot-advance proof.
 
 - In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).
