@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove a mainnet proposer on duty at Fulu before Gloas can always propose a valid block on the head ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
+  `Store.proposer_can_propose_at_fulu` (new, `Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) takes a mainnet store built from an anchor on a genesis chain with no block at the current slot.
+  After any empty slots, the head state advances to the current slot and names a registered proposer.
+  The honest block built for that proposer passes `processBlock`.
+  Once signed, the block passes `stateTransition` and the proposer's own store adds it through `onBlock`.
+
 - In Lean on the PQ branch, prove a block debits all the stake of an exited builder once enough blocks build on full parents, from Gloas through PQ ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
   `Run.exitedBuilder_paid_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderExitDeadline.lean`) covers any run from genesis that starts at Gloas or later.
   The preset needs a positive payment quorum and at least two slots per epoch, and both registries must fit in `2 ^ 40`.

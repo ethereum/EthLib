@@ -7431,6 +7431,8 @@ The committee result covers only a message for the block of the current slot, re
 Both results take a store anchored at the fork of the vote, not one that crossed into Gloas.
 
 `Store.ForwardReachableWith.onBlock_exists_mainnet` (`Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves block admission on mainnet at Electra, Fulu or Gloas.
+At Fulu before Gloas, `Store.proposer_can_propose_at_fulu` (`Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) proves that a mainnet proposer on duty can always propose on the head after any empty slots.
+The honest block passes `processBlock` and, once signed, its own store adds it via `onBlock`.
 For every block that passes `validateOnBlock`, `onBlock` succeeds, through the proposer boost and the pulled-up justification.
 At Gloas this includes the step that replays the votes of the payload timeliness committee that the block carries.
 At Gloas it gets the head from `Store.ForwardReachableWith.gloas_vote_data_mainnet`, so it also takes that theorem's sized empty-slot states and registered active equivocators.
