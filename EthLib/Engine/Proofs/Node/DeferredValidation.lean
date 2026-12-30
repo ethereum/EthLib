@@ -1,0 +1,426 @@
+module
+
+public import EthLib.Engine.Node
+import EthLib.Engine.Proofs.Node.Custody
+
+/-!
+# Proofs: deferred validation across forkchoice updates
+
+Validating each proposed head separately on the initial snapshot gives the exact cache changes.
+-/
+
+@[expose] public section
+
+namespace EthLib.Engine.Node
+
+open EthLib EthLib.Base EthLib.Engine
+
+/-- One forkchoice update call with its payload builder, Engine API version and JSON parameters. -/
+structure ForkchoiceUpdateCall where
+  /-- Payload builder used when the update starts a build. -/
+  builder : Builder
+  /-- Engine API version of the forkchoice update call. -/
+  version : Nat
+  /-- Raw JSON parameters supplied to the forkchoice update call. -/
+  params : Lean.Json
+
+private abbrev FullBlock :=
+  (f : Fork) × Execution.Blocks.Block f Execution.Transactions.Transaction
+
+private abbrev parentOf (b : FullBlock) : Hash32 :=
+  b.2.header.parentHash
+
+private abbrev acceptedEntry (b : FullBlock) (t : Option (Nat × Nat))
+    (v : Nat) (j : Lean.Json) : KnownBlock :=
+  { full := b, powTotalDifficulty := t, validity := .accepted v j }
+
+/-- A set of accepted blocks whose parents stay inside the set. -/
+private def ParentClosed (n : Node) (s : List Hash32) : Prop :=
+  ∀ x ∈ s, ∃ b t v j, n.blocks[x]? = some (acceptedEntry b t v j) ∧ parentOf b ∈ s
+
+/-- Replaying one accepted block against a settled parent yields its new record, if any. -/
+private def replayAccepted (n : Node) (b : FullBlock) (v : Nat) (j : Lean.Json) :
+    Option KnownBlock → Option KnownBlock
+  | some { powTotalDifficulty := t, validity := .valid post, .. } =>
+    match newPayloadOnChain n.transition (t.elim 0 (·.1)) (n.chainAt (parentOf b) post) v j with
+    | .error _ => none
+    | .ok a => match a.imported with
+      | some p => some { full := b, powTotalDifficulty := none, validity := .valid p.postState }
+      | none =>
+        if a.payloadStatus.status = .invalid then
+          some { full := b, powTotalDifficulty := none, validity := .invalid }
+        else none
+  | some { validity := .invalid, .. } =>
+    some { full := b, powTotalDifficulty := none, validity := .invalid }
+  | _ => none
+
+/-- Every changed entry replays an accepted record of the initial node against a settled parent. -/
+private def Coherent (n m : Node) : Prop :=
+  m.config = n.config ∧ m.transition = n.transition ∧ m.blocks.size = n.blocks.size ∧
+    ∀ x : Hash32, m.blocks[x]? = n.blocks[x]? ∨
+      ∃ b t v j c, n.blocks[x]? = some (acceptedEntry b t v j) ∧ m.blocks[x]? = some c ∧
+        c.full = b ∧ c.validity.isAccepted = false ∧
+        replayAccepted n b v j m.blocks[parentOf b]? = some c ∧
+        ∀ s, ParentClosed n s → x ∉ s
+
+variable {n m : Node} {x : Hash32}
+  {b : (f : Fork) × Execution.Blocks.Block f Execution.Transactions.Transaction}
+  {v : Nat} {j : Lean.Json}
+  {t : Option (Nat × Nat)} {c : KnownBlock}
+
+/-- Replaying succeeds only when the parent record is already settled. -/
+private theorem replayAccepted_parent_settled {q : Option KnownBlock}
+    (replayed : replayAccepted n b v j q = some c) :
+    ∃ p, q = some p ∧ p.validity.isAccepted = false := by
+  unfold replayAccepted at replayed
+  split at replayed <;> first | exact ⟨_, rfl, rfl⟩ | contradiction
+
+/-- Coherent updates preserve the execution chain context of every block. -/
+private theorem chainAt_eq_of_coherent (coh : Coherent n m)
+    (h : Hash32) (post : Execution.State.State) :
+    m.chainAt h post = n.chainAt h post := by
+  have recent (z : Hash32) :
+      (m.blocks[z]?).map KnownBlock.toRecentBlock =
+        (n.blocks[z]?).map KnownBlock.toRecentBlock := by
+    rcases coh.2.2.2 z with same | ⟨d, _, _, _, _, before, after, full, _⟩
+    · rw [same]
+    · subst d
+      rw [after, before]
+      rfl
+  have anc (k : Nat) (z : Hash32) :
+      ancestors m.payloadTree k z = ancestors n.payloadTree k z := by
+    induction k generalizing z with
+    | zero => rfl
+    | succ k ih =>
+      simp only [ancestors, payloadTree_lookup]
+      rcases coh.2.2.2 z with same | ⟨d, _, _, _, _, before, after, full, _⟩
+      · rw [same]
+        cases n.blocks[z]? <;> first | rfl | exact congrArg (z :: ·) (ih _)
+      · subst d
+        rw [after, before]
+        exact congrArg (z :: ·) (ih _)
+  simp only [chainAt, coh.1, recentTo, anc, recent]
+
+/-- Entries in a parent-closed cycle of accepted blocks never change under coherent updates. -/
+private theorem lookup_eq_of_parentClosed (coh : Coherent n m) {s : List Hash32}
+    (closed : ParentClosed n s) (mem : x ∈ s) :
+    m.blocks[x]? = n.blocks[x]? := by
+  rcases coh.2.2.2 x with same | ⟨_, _, _, _, _, _, _, _, _, _, out⟩
+  · exact same
+  · exact (out s closed mem).elim
+
+/-- Recording a replayed settled outcome preserves coherence. -/
+private theorem coherent_recordBlock (coh : Coherent n m)
+    (acc : n.blocks[x]? = some (acceptedEntry b t v j))
+    (replayed : replayAccepted n b v j m.blocks[parentOf b]? = some c)
+    (full : c.full = b) (settled : c.validity.isAccepted = false) :
+    Coherent n (m.recordBlock x c) := by
+  obtain ⟨p, hp, hsettled⟩ := replayAccepted_parent_settled replayed
+  have notInCycle : ∀ s, ParentClosed n s → x ∉ s := by
+    intro s closed mem
+    obtain ⟨_, _, _, _, ha, hpar⟩ := closed x mem
+    rw [acc] at ha
+    cases ha
+    obtain ⟨_, _, _, _, hl, _⟩ := closed _ hpar
+    rw [lookup_eq_of_parentClosed coh closed hpar, hl] at hp
+    cases hp
+    cases hsettled
+  have neParent : x ≠ parentOf b := fun eq => notInCycle [x] (by
+    simp only [ParentClosed, List.mem_singleton, forall_eq]
+    exact ⟨_, _, _, _, acc, eq.symm⟩) (by simp)
+  have inBlocks : x ∈ m.blocks := by
+    rw [Std.TreeMap.mem_iff_isSome_getElem?]
+    rcases coh.2.2.2 x with same | ⟨_, _, _, _, _, _, after, _⟩
+    · rw [same, acc]
+      rfl
+    · rw [after]
+      rfl
+  refine ⟨coh.1, coh.2.1, ?_, fun y => ?_⟩
+  · simp [recordBlock, Std.TreeMap.size_insert, inBlocks, coh.2.2.1]
+  by_cases hy : y = x
+  · subst y
+    refine .inr ⟨b, t, v, j, c, acc, by simp [recordBlock], full, settled, ?_, notInCycle⟩
+    rw [recordBlock_lookup_of_ne _ _ neParent.symm]
+    exact replayed
+  rw [recordBlock_lookup_of_ne _ _ hy]
+  rcases coh.2.2.2 y with same | ⟨d, z, w, l, k, hd, hk, hf, hu, ho, hn⟩
+  · exact .inl same
+  refine .inr ⟨d, z, w, l, k, hd, hk, hf, hu, ?_, hn⟩
+  by_cases hh : parentOf d = x
+  · rw [hh] at ho ⊢
+    obtain ⟨q, hq, hna⟩ := replayAccepted_parent_settled ho
+    rcases coh.2.2.2 x with same | ⟨_, _, _, _, _, h, hw, _, _, hrep, _⟩
+    · rw [same, acc] at hq
+      cases hq
+      cases hna
+    · rw [acc] at h
+      cases h
+      rw [replayed] at hrep
+      cases hrep
+      simp only [recordBlock, Std.TreeMap.getElem?_insert_self, hw] at ho ⊢
+      exact ho
+  rw [recordBlock_lookup_of_ne _ _ hh]
+  exact ho
+
+/-- Validating a block whose record is already settled leaves the node unchanged. -/
+private theorem validateChain_of_settled (lookup : m.blocks[x]? = some c)
+    (settled : c.validity.isAccepted = false) (k : Nat) :
+    m.validateChain k x = m := by
+  obtain ⟨d, z, w⟩ := c
+  cases k <;> cases w <;> first | rfl | solve | cases settled | simp only [validateChain, lookup]
+
+/-- One step of chain validation updates at most the target hash according to its parent. -/
+private theorem validateChain_succ_coherent
+    -- The initial node holds an accepted record at the target hash.
+    (acc : n.blocks[x]? = some (acceptedEntry b t v j))
+    (k : Nat) (coh : Coherent n m) (parentCoh : Coherent n (m.validateChain k (parentOf b))) :
+    -- The post-step node stays coherent and updates only the target hash.
+    let afterParent := m.validateChain k (parentOf b)
+    let afterTarget := m.validateChain (k + 1) x
+    Coherent n afterTarget ∧
+      afterTarget.blocks[x]? = (replayAccepted n b v j afterParent.blocks[parentOf b]?).or
+        n.blocks[x]? ∧
+      ∀ y : Hash32, y ≠ x → afterTarget.blocks[y]? = afterParent.blocks[y]? := by
+  rcases coh.2.2.2 x with same | ⟨_, _, _, _, w, before, after, _, settled, rep, _⟩
+  · let afterParent := m.validateChain k (parentOf b)
+    have stepEq : m.validateChain (k + 1) x =
+        (replayAccepted n b v j afterParent.blocks[parentOf b]?).elim
+          afterParent (afterParent.recordBlock x) := by
+      rw [acc] at same
+      rw [validateChain, same]
+      simp only [afterParent, parentOf, executeOn, totalDifficulty, parentCoh.2.1,
+        chainAt_eq_of_coherent parentCoh]
+      rcases afterParent.blocks[parentOf b]? with _ | ⟨_, td, u⟩
+      · rfl
+      cases u <;> try rfl
+      rename_i post
+      simp only [replayAccepted, parentOf, Option.bind_some, recordExecution]
+      cases newPayloadOnChain n.transition (td.elim 0 (·.1)) (n.chainAt (parentOf b) post) v j with
+      | error => rfl
+      | ok ans =>
+        dsimp only
+        cases ans.imported <;> first | rfl | (dsimp only; split <;> rfl)
+    dsimp only
+    rw [stepEq]
+    change Coherent n _ ∧ _ = (replayAccepted n b v j afterParent.blocks[parentOf b]?).or _ ∧
+      ∀ y : Hash32, y ≠ x → _ = afterParent.blocks[y]?
+    cases outcome : replayAccepted n b v j afterParent.blocks[parentOf b]? with
+    | none =>
+      refine ⟨parentCoh, ?_, fun _ _ => rfl⟩
+      rcases parentCoh.2.2.2 x with he | ⟨_, _, _, _, _, ha, _, _, _, ho, _⟩
+      · exact he
+      · rw [acc] at ha
+        cases ha
+        rw [outcome] at ho
+        contradiction
+    | some w =>
+      have prop : w.full = b ∧ w.validity.isAccepted = false := by
+        unfold replayAccepted at outcome
+        repeat' split at outcome
+        all_goals cases outcome <;> exact ⟨rfl, rfl⟩
+      exact ⟨coherent_recordBlock parentCoh acc outcome prop.1 prop.2,
+        by simp [Option.elim, recordBlock],
+        fun _ hy => recordBlock_lookup_of_ne _ _ hy⟩
+  · rw [acc] at before
+    cases before
+    obtain ⟨p, hp, hu⟩ := replayAccepted_parent_settled rep
+    dsimp only
+    rw [validateChain_of_settled after settled, validateChain_of_settled hp hu, rep, after]
+    exact ⟨coh, rfl, fun _ _ => rfl⟩
+
+/-- Validating any member of a parent-closed accepted cycle leaves a coherent node unchanged. -/
+private theorem validateChain_of_parentClosed (coh : Coherent n m) {s : List Hash32}
+    (closed : ParentClosed n s) (mem : x ∈ s) (k : Nat) :
+    m.validateChain k x = m := by
+  induction k generalizing x with
+  | zero => rfl
+  | succ k ih =>
+    obtain ⟨b, _, _, _, acc, hpar⟩ := closed x mem
+    obtain ⟨_, _, _, _, e, _⟩ := closed _ hpar
+    simp only [validateChain, lookup_eq_of_parentClosed coh closed mem, acc, acceptedEntry,
+      ih hpar, lookup_eq_of_parentClosed coh closed hpar, e]
+
+/-- Changes in the combined node are the exact union of changes from the two branches. -/
+private def ChangesUnion (n m l z : Node) : Prop :=
+  ∀ (y : Hash32) (w : Option KnownBlock),
+    w ≠ n.blocks[y]? → (z.blocks[y]? = w ↔ m.blocks[y]? = w ∨ l.blocks[y]? = w)
+
+/-- Coherence is reflexive on any node. -/
+private theorem coherent_refl (n : Node) : Coherent n n :=
+  ⟨rfl, rfl, rfl, fun _ => .inl rfl⟩
+
+/-- Validating a head on a coherent node merges the exact changes of validating it on the start. -/
+private theorem validateChain_coherent_union
+    -- The current node is coherent with the initial snapshot.
+    (coh : Coherent n m) (k : Nat) (visited : List Hash32)
+    -- The visited hashes are distinct and fit within the remaining fuel.
+    (nodup : visited.Nodup) (fuel : n.blocks.size ≤ visited.length + k)
+    -- Every visited hash is an accepted block whose parent lies in the frontier.
+    (chain : ∀ y ∈ visited, ∃ b t v j,
+      n.blocks[y]? = some (acceptedEntry b t v j) ∧ parentOf b ∈ x :: visited) :
+    -- Both walks remain coherent, agree at the target hash, and merge their cache changes.
+    let isolated := n.validateChain k x
+    let combined := m.validateChain k x
+    Coherent n isolated ∧ Coherent n combined ∧
+      combined.blocks[x]? = isolated.blocks[x]? ∧ ChangesUnion n m isolated combined := by
+  induction k using Nat.strongRecOn generalizing visited x with
+  | ind k ih =>
+    have unchanged (e : m.blocks[x]? = n.blocks[x]?) (a : n.validateChain k x = n)
+        (b : m.validateChain k x = m) :
+        Coherent n (n.validateChain k x) ∧ Coherent n (m.validateChain k x) ∧
+          (m.validateChain k x).blocks[x]? = (n.validateChain k x).blocks[x]? ∧
+          ChangesUnion n m (n.validateChain k x) (m.validateChain k x) := by
+      rw [a, b]
+      exact ⟨coherent_refl n, coh, e, fun _ _ ne => by simp [Ne.symm ne]⟩
+    -- A repeated hash closes the visited set into a parent-closed cycle.
+    by_cases hx : x ∈ visited
+    · have closed : ParentClosed n visited := by
+        intro y hy
+        obtain ⟨_, _, _, _, acc, hpar⟩ := chain y hy
+        exact ⟨_, _, _, _, acc, (List.mem_cons.mp hpar).elim (fun h => h.symm ▸ hx) id⟩
+      exact unchanged (lookup_eq_of_parentClosed coh closed hx)
+        (validateChain_of_parentClosed (coherent_refl n) closed hx k)
+        (validateChain_of_parentClosed coh closed hx k)
+    by_cases ac : ∃ b t v j, n.blocks[x]? = some (acceptedEntry b t v j)
+    · obtain ⟨b, t, v, j, acc⟩ := ac
+      have nd := List.nodup_cons.mpr ⟨hx, nodup⟩
+      have nextChain : ∀ y ∈ x :: visited, ∃ z t v j,
+          n.blocks[y]? = some (acceptedEntry z t v j) ∧
+            parentOf z ∈ parentOf b :: x :: visited := by
+        intro y hy
+        rcases List.mem_cons.mp hy with rfl | h
+        · exact ⟨_, _, _, _, acc, by simp⟩
+        obtain ⟨_, _, _, _, e, hpar⟩ := chain y h
+        exact ⟨_, _, _, _, e, List.mem_cons_of_mem _ hpar⟩
+      have bound := ByHash.length_le_size (m := n.blocks) nd fun y hy => by
+        obtain ⟨_, _, _, _, e, _⟩ := nextChain y hy
+        rw [Std.TreeMap.mem_iff_isSome_getElem?, e]
+        rfl
+      cases k with
+      | zero =>
+        simp only [List.length_cons] at bound
+        omega
+      | succ k =>
+        obtain ⟨hl, hz, he, hm⟩ := ih k (by omega) (x := parentOf b) (x :: visited) nd
+          (by simp only [List.length_cons]; omega) nextChain
+        obtain ⟨gl, el, ol⟩ := validateChain_succ_coherent acc k (coherent_refl n) hl
+        obtain ⟨gz, ez, oz⟩ := validateChain_succ_coherent acc k coh hz
+        have eq := ez.trans
+          ((congrArg (fun q => (replayAccepted n b v j q).or n.blocks[x]?) he).trans el.symm)
+        refine ⟨gl, gz, eq, fun y w ne => ?_⟩
+        by_cases hy : y = x
+        · subst y
+          refine ⟨fun e => .inr (eq.symm.trans e), ?_⟩
+          rintro (e | e)
+          · rcases coh.2.2.2 x with h | ⟨_, _, _, _, _, _, h, _, hu, _⟩
+            · exact (ne (e.symm.trans h)).elim
+            · rw [validateChain_of_settled h hu, e]
+          · exact eq.trans e
+        rw [oz y hy, ol y hy]
+        exact hm y w ne
+    have e : m.blocks[x]? = n.blocks[x]? := by
+      rcases coh.2.2.2 x with e | ⟨_, _, _, _, _, acc, _⟩
+      · exact e
+      · exact (ac ⟨_, _, _, _, acc⟩).elim
+    apply unchanged e
+    all_goals
+      cases k with
+      | zero => rfl
+      | succ k =>
+        simp only [validateChain, e]
+        rcases he : n.blocks[x]? with _ | ⟨_, _, val⟩
+        · rfl
+        cases val <;> first | rfl | exact (ac ⟨_, _, _, _, he⟩).elim
+
+/-- Advance a node by one forkchoice update call with custody. -/
+private abbrev applyCall (m : Node) (call : ForkchoiceUpdateCall) : Node :=
+  (m.forkchoiceUpdatedCustodyStep call.builder call.version call.params).2
+
+/-- Only head validation alters the block map, chain config or transition config of an update. -/
+private theorem applyCall_blocks_eq_validateHead (n : Node) (call : ForkchoiceUpdateCall) :
+    let validated := n.validateHead call.version call.params
+    (applyCall n call).blocks = validated.blocks ∧
+      (applyCall n call).config = validated.config ∧
+      (applyCall n call).transition = validated.transition := by
+  unfold applyCall
+  rw [forkchoiceUpdatedCustodyStep_eq]
+  have core :
+      let afterStep := (n.forkchoiceUpdatedStep call.version call.params).2
+      let validated := n.validateHead call.version call.params
+      afterStep.blocks = validated.blocks ∧ afterStep.config = validated.config ∧
+        afterStep.transition = validated.transition := by
+    simp only [forkchoiceUpdatedStep, forkchoiceUpdatedOnValidatedHead]
+    split <;> try exact ⟨rfl, rfl, rfl⟩
+    cases (n.validateHead call.version call.params).appliedForkchoiceState
+        call.version call.params <;>
+      exact ⟨rfl, rfl, rfl⟩
+  dsimp only [forkchoiceUpdatedBuildStep]
+  rcases hstep : n.forkchoiceUpdatedStep call.version call.params with ⟨(_ | ⟨_, _ | i⟩), m⟩ <;>
+    rw [hstep] at core
+  · exact core
+  · exact core
+  have htrans :
+      (m.storeBuild call.builder call.version call.params i).transition = m.transition := by
+    unfold storeBuild
+    split <;> try rfl
+    rcases forkchoiceUpdatedParams call.version call.params with _ | ⟨s, _ | j⟩ <;> try rfl
+    dsimp only
+    rcases payloadAttributesOfVersion call.version j with _ | a <;> try rfl
+    rcases m.validPostState s.headBlockHash with _ | post <;> try rfl
+    dsimp only
+    rcases buildPayloadOnChain (m.chainAt s.headBlockHash post) call.version a
+        (call.builder a).1 (call.builder a).2 with _ | ⟨_, _⟩
+    · rcases buildPayloadOnChain (m.chainAt s.headBlockHash post) call.version a
+          (call.builder.empty a).1 (call.builder.empty a).2 with _ | ⟨_, _⟩ <;> rfl
+    · rfl
+  have kept := storeBuild_keeps m call.builder call.version call.params i
+  dsimp only
+  rw [kept.1, kept.2.1, htrans]
+  exact core
+
+/-- One forkchoice update call preserves coherence and merges its isolated cache changes. -/
+private theorem coherent_applyCall (coh : Coherent n m) (call : ForkchoiceUpdateCall) :
+    Coherent n (applyCall m call) ∧ ChangesUnion n m (applyCall n call) (applyCall m call) := by
+  obtain ⟨a, _, _⟩ := applyCall_blocks_eq_validateHead n call
+  obtain ⟨b, c, d⟩ := applyCall_blocks_eq_validateHead m call
+  unfold Coherent ChangesUnion
+  rw [a, b, c, d]
+  simp only [validateHead, coh.2.2.1]
+  rcases forkchoiceUpdatedParams call.version call.params with _ | ⟨st, _⟩
+  · exact ⟨coh, fun _ _ ne => by simp [Ne.symm ne]⟩
+  have h := validateChain_coherent_union (x := st.headBlockHash) coh n.blocks.size []
+    (by simp) (by simp) (by simp)
+  exact ⟨h.2.1, h.2.2.2⟩
+
+/-- A sequence of forkchoice updates changes a block entry exactly when one decoded head does. -/
+theorem forkchoiceUpdatedCustodyStep_foldl_blocks_iff
+    -- The starting node, list of forkchoice updates, target hash and new cache entry.
+    (node : Node) (calls : List ForkchoiceUpdateCall) (hash : Hash32) (entry : Option KnownBlock)
+    -- Only entries that differ from the initial snapshot are tracked.
+    (changed : entry ≠ node.blocks[hash]?) :
+    -- The batch produces the entry exactly when one decoded call produces it in isolation.
+    (calls.foldl
+      (fun m call => (m.forkchoiceUpdatedCustodyStep call.builder call.version call.params).2)
+      node).blocks[hash]? = entry ↔
+      ∃ call ∈ calls, ∃ state attrs,
+        forkchoiceUpdatedParams call.version call.params = .ok (state, attrs) ∧
+        (node.validateChain node.blocks.size state.headBlockHash).blocks[hash]? = entry := by
+  suffices ∀ m, Coherent node m →
+      ((calls.foldl applyCall m).blocks[hash]? = entry ↔
+        m.blocks[hash]? = entry ∨ ∃ call ∈ calls, (applyCall node call).blocks[hash]? = entry) by
+    have h := this node (coherent_refl node)
+    simp only [Ne.symm changed, false_or] at h
+    refine h.trans (exists_congr fun call => and_congr_right fun _ => ?_)
+    rw [(applyCall_blocks_eq_validateHead node call).1]
+    unfold validateHead
+    rcases forkchoiceUpdatedParams call.version call.params with _ | ⟨_, _⟩ <;>
+      simp [Ne.symm changed]
+  induction calls with
+  | nil => simp
+  | cons call calls ih =>
+    intro m coh
+    obtain ⟨nextCoh, merged⟩ := coherent_applyCall coh call
+    rw [List.foldl_cons, ih _ nextCoh, merged hash entry changed]
+    simp [or_assoc]
+
+end EthLib.Engine.Node
