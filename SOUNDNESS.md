@@ -12393,10 +12393,10 @@ From Paris, the transition and the body give the same results on the full prefix
 This also covers a payload that the node first accepts and later validates when a forkchoice update changes the head.
 The RPC theorem `Valid.stateRoot_eq` therefore applies to every canonical record, including the starting block.
 
-A node runs a payload that it keeps as accepted only when an update names its chain, so the order of the updates could matter.
-`Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` (`Engine/Proofs/Node/DeferredValidation.lean`) shows that it does not.
+A node runs a payload that it keeps as accepted when an update names its chain, or when the payload is sent again once its parent is the valid head.
+So the order of the updates could matter; `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` (`Engine/Proofs/Node/DeferredValidation.lean`) shows that it does not.
 After updates with custody in a row, a block entry differs from the initial node's exactly when one of those updates, run alone on the initial node, gives that entry.
-So two updates never give one block two new entries, and every order of the updates leaves the same entry under each hash.
+So two updates never give one block two new entries, and every order of the updates leaves the same entry under each hash (`Node.forkchoiceUpdatedCustodyStep_foldl_blocks_of_perm`).
 The theorem covers only updates in a row: a `newPayload` between two updates can add or settle a block, and the theorem says nothing of such a sequence.
 No source states this property.
 Step 4 of [`engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) asks the node to ensure the validity of the head, and step 1 of [payload validation](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation) lets it run each ancestor, which must pass validation too.

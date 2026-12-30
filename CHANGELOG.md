@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, after a sequence of `forkchoiceUpdated` calls, a block entry of an execution node changes to a value exactly when some call alone gives that value on the initial node ([#7672](https://github.com/ethereum/EthLib/pull/7672)).
   So the order of the calls never changes what the node knows of its blocks; a `newPayload` between the calls is not covered.
-  `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` and `Node.ForkchoiceUpdateCall` (new, `Engine/Proofs/Node/DeferredValidation.lean`) state it.
+  `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff`, `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_of_perm` and `Node.ForkchoiceUpdateCall` (new, `Engine/Proofs/Node/DeferredValidation.lean`) state it.
   `Node.forkchoiceUpdatedCustodyStep_blocks`, `Node.forkchoiceUpdatedCustodyStep_config` and `Node.forkchoiceUpdatedCustodyStep_transition` (new, `Engine/Proofs/Node/Custody.lean`) give what one call changes.
 - In Lean, block cache changes from a batch of `forkchoiceUpdated` calls match validating each decoded head alone ([#7672](https://github.com/ethereum/EthLib/pull/7672)).
 - In Lean, SSZ boolean vectors and lists decode exactly the inputs whose bytes are all 0 or 1, one boolean a byte ([#7671](https://github.com/ethereum/EthLib/pull/7671)).

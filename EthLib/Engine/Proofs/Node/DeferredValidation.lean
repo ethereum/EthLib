@@ -421,4 +421,30 @@ theorem forkchoiceUpdatedCustodyStep_foldl_blocks_iff
     rw [List.foldl_cons, ih _ nextCoh, merged hash entry changed]
     simp [or_assoc]
 
+/-- Forkchoice updates in a row give the same known blocks in any order. -/
+theorem forkchoiceUpdatedCustodyStep_foldl_blocks_of_perm
+    -- The initial node, the updates in two orders and a block hash.
+    (node : Node) {calls reordered : List ForkchoiceUpdateCall} (perm : calls.Perm reordered)
+    (hash : Hash32) :
+    -- Both orders end with the same entry for that hash.
+    (calls.foldl
+      (fun m call => (m.forkchoiceUpdatedCustodyStep call.builder call.version call.params).2)
+      node).blocks[hash]? =
+    (reordered.foldl
+      (fun m call => (m.forkchoiceUpdatedCustodyStep call.builder call.version call.params).2)
+      node).blocks[hash]? := by
+  -- Each entry that differs from the initial one is reached in one order exactly when in the other.
+  have sameChanges : ∀ entry, entry ≠ node.blocks[hash]? →
+      ((calls.foldl applyCall node).blocks[hash]? = entry ↔
+        (reordered.foldl applyCall node).blocks[hash]? = entry) := fun entry changed => by
+    rw [forkchoiceUpdatedCustodyStep_foldl_blocks_iff _ _ _ _ changed,
+      forkchoiceUpdatedCustodyStep_foldl_blocks_iff _ _ _ _ changed]
+    exact exists_congr fun call => and_congr_left fun _ => perm.mem_iff
+  by_cases kept : (calls.foldl applyCall node).blocks[hash]? = node.blocks[hash]?
+  · by_cases keptReordered : (reordered.foldl applyCall node).blocks[hash]? = node.blocks[hash]?
+    · exact kept.trans keptReordered.symm
+    · exact absurd ((sameChanges _ keptReordered).mpr rfl) fun same =>
+        keptReordered (same.symm.trans kept)
+  · exact ((sameChanges _ kept).mp rfl).symm
+
 end EthLib.Engine.Node
