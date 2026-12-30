@@ -494,13 +494,7 @@ theorem Store.Reachable.blockState_latestBlockHash
 
 /-- From Gloas, the state holds both hashes of the bid of the block.
 
-Its latest bid names the same block and parent hashes.
-
-Its latest block hash is that parent hash.
-
-The block transition gives this, so the anchor of a checkpoint sync satisfies it.
-
-The store checks only the state root of the anchor, so a theorem about it assumes this. -/
+The block transition gives this; the store checks only the state root of the anchor. -/
 structure BidHashesMatch (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Prop where
   -- The latest bid of the state names the block hash of the bid of the block.

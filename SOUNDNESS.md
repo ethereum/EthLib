@@ -9920,7 +9920,8 @@ So a child that includes the anchor payload links it to the parent hash of the a
 `forkchoiceUpdated_ne_error_of_getHead` (same file) derives the ancestry of the finalized block for the head that the fork choice selects, with some viable leaf, and assumes only that of the safe block.
 It reads `Store.isAncestor_finalized_of_getHead` (`Consensus/Proofs/ForkChoice/Ghost.lean`).
 That theorem needs a finalized epoch after genesis.
-So the caller shows that the finalized block is not the anchor block, or that the finalized epoch is after genesis.
+The caller shows that the finalized block is not the anchor block, or that the finalized epoch is after genesis.
+In a reachable store, the first implies the second.
 So the theorem does not cover a store whose finalized checkpoint is still the anchor at the genesis epoch.
 
 The checks can still answer `SYNCING`, when the execution layer does not hold the head, or `INVALID`.
