@@ -1674,6 +1674,35 @@ theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
     simp only [upgradeNext] at computed
     cases computed
 
+/-- From Electra and before PQ, an upgrade keeps the balances as the same sequence. -/
+theorem upgradeNext_balances_of_electra {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (electra : .pectra ≤ pre.fork) (computed : upgradeNext config checks pre = .ok post)
+    (early : post.val.fork < .pq) :
+    post.val.state.balances.data = pre.state.balances.data := by
+  obtain ⟨fork, state⟩ := pre
+  change .pectra ≤ fork at electra
+  cases fork
+  case pectra =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact (upgradeToFulu_spec upgraded).2.1
+  case fusaka =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact (upgradeToGloas_spec upgraded).2.1
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    cases upgraded
+    rfl
+  case hegota =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, -, rfl⟩ := computed
+    exact absurd early (Nat.lt_irrefl _)
+  case pq => exact absurd (Nat.lt_trans post.2 early) (Nat.lt_irrefl _)
+  all_goals first | exact absurd electra (by decide) | cases computed
+
 /-- Keeping every exit across two steps keeps every exit across both. -/
 private theorem ExitsSame.trans {f g h : Fork} {a : BeaconState preset f}
     {b : BeaconState preset g} {c : BeaconState preset h} (one : ExitsSame a b)

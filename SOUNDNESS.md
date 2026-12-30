@@ -7121,11 +7121,6 @@ The run ends on a chain that has not justified epoch 98, so the assumption fails
 With two slots or more in an epoch, the proposer premise asks an honest proposer at the last slot of each of the next two epochs, whatever the gap.
 The continuation conditions constrain the states of the honest run after the leak, which the leak run does not supply.
 `InactivityLeakVoterRun.lean` bounds the effective balance of a voter at the end from below by values read at the start of the run, from Altair (`effectiveBalance_ge_of_voterRun`).
-
-`Run.actualBalance_le_add_withdrawals_of_duty` (`Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds a validator's actual balance across any run from Electra before PQ.
-Assume the validator stays unslashed, avoids compounding switches and outbound consolidations, votes on time, and signs sync seats.
-Then its balance falls by at most a distinct list of withdrawals.
-Each listed withdrawal is expected by a block of the run and pays the validator's own credential address.
 It assumes that every epoch of the run leaks, that the finalized epoch does not rise, and that the registry stays within its limit.
 The voter stays unslashed and is the source of no pending consolidation.
 Whenever it is eligible, it has the timely source and target flags of the previous epoch.
@@ -7133,6 +7128,17 @@ Between epoch transitions it takes only steps that cannot lower its capped balan
 Its effective balance at the end is then at least the lesser of two values at the start.
 They are its effective balance, and its balance capped at its largest effective balance and rounded down to a whole increment.
 `twoThirds_of_leakRun_start` uses that bound to state the two-thirds result with the stake of each voter read at the start of the run.
+
+`Run.actualBalanceAt_le_add_withdrawals_of_duty` (`Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds a validator's actual balance across any run from Electra before PQ, Gloas and Heze included.
+It holds with or without an inactivity leak: from Altair a validator with the timely target flag pays no inactivity penalty, whatever its score.
+It assumes that the start state has a balance for each validator and that the registry at the end is within its limit.
+The index is not a builder index.
+The validator is unslashed at the end and gains compounding credentials only if it had them at the start.
+At each epoch transition it is the source of no pending consolidation.
+Whenever it is eligible there, it has the timely source and target flags of the previous epoch.
+In each block, each seat of the current sync committee that holds its key has its bit set.
+Then its balance falls by at most the withdrawals that the run charges to it (`Step.chargedWithdrawals`).
+Each of them pays the address in the validator's credentials at the block that charges it.
 
 Finality under synchrony starts from the votes of an anchored epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
 `link_of_anchored_duty` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root `C` that covers a stretch (`HonestHeadsCover`): it is an ancestor of every up-to-date honest head there.

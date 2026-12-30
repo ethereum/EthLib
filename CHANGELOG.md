@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
+  `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it, each paid to the address in its credentials.
+  The validator votes in time, signs its sync committee seats, stays unslashed, does not switch to compounding and is the source of no consolidation.
+  `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers no balance whose seats all signed.
+  `upgradeNext_balances_of_electra` (`Consensus/Proofs/Transition/ActiveKept.lean`) and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) become public.
 - In Lean on the PQ branch, from Electra before PQ, an unslashed validator doing its duties loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
   `Run.actualBalance_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds the validator's balance drop by a distinct list of expected withdrawals.
   Each withdrawal comes from a block of the run and pays the address in the validator's credentials.
