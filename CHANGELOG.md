@@ -14,6 +14,7 @@ Not yet released.
   With zero spill or an empty reservoir on entry, a creation that halts other than by REVERT costs the caller only the execution price and the grant.
   The caller then pushes 0 with empty return data, keeps the warm address and takes the state that the creation leaves.
   `depositCode_of_chargeCodeDeposit_error` and `processCreateMessage_of_chargeCodeDeposit_error` (new, `Execution/Proofs/Evm/Logic/Deposit.lean`) show that a failed deposit charge fails the creation, under any lawful meter.
+
 - In Lean, from Electra, fork choice accepts a BLS-checked gossip aggregate once its slot has passed ([#7652](https://github.com/ethereum/EthLib/pull/7652)).
   Its target epoch must still be current or previous.
   `Store.ForwardReachableWith.onAttestation_of_gossip` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the same indexed signers as gossip and the exact latest message update.
