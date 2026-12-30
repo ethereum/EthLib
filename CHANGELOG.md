@@ -17,7 +17,8 @@ Not yet released.
   Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
   Otherwise a root of the chain is the parent root of the anchor, or a block, the anchor included, has a zero state root.
   `findBlockRootCollision` (new) comes with `findBlockRootCollision_valid` and `findBlockRootCollision_of_nodup`.
-  `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts an Electra or Fulu block from the facts that the checks read.
+  `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts a block from Electra on from the facts that the checks read.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) no longer takes an upper fork bound.
   `Config.lt_nextConsensusFork_of_consensusForkAtEpoch` (new, same file) puts a slot of a fork before the next scheduled fork.
   `Store.ForwardReachableWith.runAndSigningKept_target_to_duty` and `Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) become public.
 

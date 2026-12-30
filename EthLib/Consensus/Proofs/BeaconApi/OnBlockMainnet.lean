@@ -13,7 +13,7 @@ On mainnet at Electra, Fulu or Gloas, a reachable store's block handler finishes
 
 At Gloas, the handler's step that records the block's payload committee votes also succeeds.
 
-From Electra to Heze, on any preset, a proposer's block computed on the head passes those checks.
+From Electra on, on any preset, a proposer's block computed on the head passes those checks.
 -/
 
 @[expose] public section
@@ -486,9 +486,9 @@ theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config 
 theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     {preset : Preset} {fork : Fork} {config : Config} {store : Store preset}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    -- The fork is a consensus fork from Electra, before PQ, whose blocks carry BLS signatures.
-    (electra : .pectra ≤ fork) (before : fork < .pq) (consensus : fork.consensus = fork)
-    -- The store is forward-reachable from the anchor with BLS signature checks.
+    -- The fork is a consensus fork from Electra.
+    (electra : .pectra ≤ fork) (consensus : fork.consensus = fork)
+    -- The store is forward-reachable from the anchor with signature checks on.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
     -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)

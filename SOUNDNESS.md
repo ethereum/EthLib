@@ -7445,7 +7445,7 @@ The proposer boost walks back from the block and the head to the shuffling depen
 In the specification that walk raises at the anchor, whose parent the store does not hold, so `on_block` raises for every new block in the anchor's epoch and the next.
 No theorem here proves that failure.
 
-`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset at Electra, Fulu, Gloas or Heze that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
+`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset at Electra or a later consensus fork that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
 The block is at the current slot, after the anchor state and before the next consensus fork.
 The anchor state has the properties that each valid block keeps, and the filtered node tree is not empty.
 It assumes the proposer's signature, the data availability and the attester slashing pause.

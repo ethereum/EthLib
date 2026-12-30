@@ -966,12 +966,15 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
   have runsHeld := inv.runs setup split
   have chainNext := chain.snoc accepted
   have splitNext : blocks = (before ++ [entry]) ++ rest := by rw [split]; simp
-  obtain ⟨added, addedOk⟩ := inv.reached.onBlock_exists_mainnet setup.electra setup.gloas
+  -- Before Gloas, the premises of the handler at Gloas do not apply.
+  have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt setup.gloas
+  obtain ⟨added, addedOk⟩ := inv.reached.onBlock_exists_mainnet setup.electra
     (UInt64.le_of_eq setup.anchorSlot) setup.boundary (inv.unknown setup split) setup.started
     setup.holds setup.flags inv.clock setup.atFork setup.within dependentOk anchorLe
     (inv.bounded setup split)
     (fun r s h => (runsHeld r s h).2.2) (fun r s h => (runsHeld r s h).1)
-    (fun r s h => (runsHeld r s h).2.1) justifiedHeld hashed valid (setup.bounded _ member)
+    (fun r s h => (runsHeld r s h).2.1) (fun gloas => absurd gloas notGloas) justifiedHeld
+    (fun gloas => absurd gloas notGloas) hashed valid (setup.bounded _ member)
     (setup.runs _ _ _ splitNext chainNext).2.2
     (fun total totalOk => (setup.stakes _ _ _ splitNext chainNext next total (.inl rfl)
       totalOk).2.1)
