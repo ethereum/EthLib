@@ -23,7 +23,7 @@ open Base Consensus Evm RequestQueue Serialization.Ssz
 
 /-- The fields of a [deposit][deposit] in the original input, with the amount in gwei.
 
-The input has the 184 bytes of a deposit.
+It reads the 184 bytes of a deposit.
 
 [deposit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests -/
 def IsDeposit (call : Address × ByteArray) (r : BuilderDepositRequest) : Prop :=
