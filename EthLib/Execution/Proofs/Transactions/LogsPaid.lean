@@ -32,7 +32,7 @@ open EthLib.Serialization.Rlp (Codec)
 variable {fork : Fork} {tx : Transaction}
 
 /-- The first frame of a message holds at most its gas, when a commit raises no gas held. -/
-private theorem gasHeld_prepareFirstFrame {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+theorem gasHeld_prepareFirstFrame {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (hcommit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}

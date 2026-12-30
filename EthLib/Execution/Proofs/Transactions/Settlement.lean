@@ -344,8 +344,10 @@ theorem payBeneficiary_zero_empty {fork : Fork} (h₁ : fork ≥ .spuriousDragon
 /-! ## The gas of the run -/
 
 /-- The execution gas and the reservoir split the gas past the intrinsic gas. -/
-theorem allocateGas_add (fork : Fork) (tx : Transaction) (intrinsic : Nat) :
-    (allocateGas fork tx intrinsic).execution + (allocateGas fork tx intrinsic).reservoir =
+theorem allocateGas_add (fork : Fork) (tx : Transaction) (intrinsic : Nat)
+    (lifted : LiftedRules := {}) :
+    (allocateGas fork tx intrinsic lifted).execution +
+        (allocateGas fork tx intrinsic lifted).reservoir =
       tx.gas.toNat - intrinsic := by
   unfold allocateGas
   split

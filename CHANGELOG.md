@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, gas bounds the Keccak-256 blocks that KECCAK256 instructions absorb ([#7640](https://github.com/ethereum/EthLib/pull/7640)).
+  Each instruction pays at least 25.5 gas per block, plus 4.5 gas.
+  `Transactions.processMessageWith_keccak_gas_bound` and `Transactions.processCreateMessageWith_keccak_gas_bound` (new, `Execution/Proofs/Transactions/KeccakGasBound.lean`) hold at every fork, under an observer that counts with `Transactions.keccakWorkStep` (new).
+  `Transactions.processTransactionWith_keccak_gas_bound` (new) lifts the bound to a transaction before Glamsterdam, against its gas used before its refund, past its intrinsic gas.
+  From Pectra that gas includes the call data floor of EIP-7623.
+  `Transactions.step_keccak256_gas_eq_iff` (new) shows that, under one counter of gas, a KECCAK256 with no growth of memory meets the bound exactly at multiples of 544 bytes.
+  `Transactions.gasHeld_prepareFirstFrame` becomes public, and `Transactions.allocateGas_add` takes any lifted rules.
 - In Lean, every EVM message call, creation, and pre-Glamsterdam transaction pays at least 25.5 gas per absorbed Keccak-256 block ([#7640](https://github.com/ethereum/EthLib/pull/7640)).
   `keccakWorkStep`, `processMessageWith_keccak_gas_bound`, `processCreateMessageWith_keccak_gas_bound`, `processTransactionWith_keccak_gas_bound`, and `step_keccak256_gas_exact_iff` (new) prove the linear gas bound and its exact saturation at multiples of 544 bytes.
 - In Lean, e2store decoding can resume at the last complete record boundary of any byte stream ([#7638](https://github.com/ethereum/EthLib/pull/7638)).
