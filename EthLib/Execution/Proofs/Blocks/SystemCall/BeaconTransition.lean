@@ -38,8 +38,7 @@ variable {post : State} {checkSeal : Bool} {hashes : List Hash32} {body : BodySt
 /-- No reached frame of this system call can write the beacon rings. -/
 def NoSystemWriteCall (env : BlockEnvironment fork) (b : BlockState) (target : Address)
     (data : ByteArray) : Prop :=
-  CallAll NoSystemWrite env.chainId.toNat (systemMessage env target data) (.ofBlock b)
-    (systemSubstate env target) [] ∅
+  SystemCallAll (fun _ => NoSystemWrite) env b target data
 
 /-- Only the opening beacon call may take the nonstatic system write path, even in nested frames.
 
@@ -51,15 +50,13 @@ def NoOtherSystemWrite (chain : BlockChain) (block : Block fork Transaction) : P
     BodyChecks chain.config env block (blockStart chain.state)
       -- Only the request calls have empty input among these calls.
       (fun b target data => data = .empty → NoSystemWriteCall env b target data)
-      (NoSystemWriteCall env) (TransactionAll Nat NoSystemWrite env)
+      (NoSystemWriteCall env) (TransactionAllAtFork (fun _ => NoSystemWrite) env)
 
-/-- The fork range and the two assumptions on the execution of each block. -/
+/-- The activation fork and the two assumptions on the execution of each block. -/
 structure BeaconBlock (chain : BlockChain) (fork : Fork) (block : Block fork Transaction) :
     Prop where
   /-- The opening beacon call runs. -/
   active : .dencun ≤ fork
-  /-- Each call uses one gas counter. -/
-  counter : fork < .glamsterdam
   /-- Assumed: no frame or authorization outputs other code with the hash of the contract code. -/
   apart : BlockApart CODE chain block
   /-- Assumed: no other frame takes the write path. -/
@@ -74,8 +71,9 @@ def beaconWords (s : State) : U256 → U256 :=
   storageOf (.ofBlock (blockStart s)) BEACON_ROOTS_ADDRESS
 
 /-- From Dencun, frames that store no colliding code and skip the write path keep the invariant. -/
-private theorem frames (active : .dencun ≤ fork) :
-    FramesKeepCodeOn BEACON_ROOTS_ADDRESS CODE fork Nat Inv
+private theorem frames (active : .dencun ≤ fork)
+    {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] :
+    FramesKeepCodeOn BEACON_ROOTS_ADDRESS CODE fork Meter Inv
       (fun e => ¬Collides CODE e.output ∧ NoSystemWrite e) :=
   framesKeepCode_of_noSystemWrite (Nat.le_trans (by decide) active) (fun _ he => he.2)
 
@@ -121,8 +119,6 @@ structure BlockReads (chain : BlockChain) (block : Block fork Transaction) (hash
     (body : BodyState) (read : U256 → U256) : Prop where
   /-- The contract is active. -/
   active : .dencun ≤ fork
-  /-- Direct calls use one gas counter. -/
-  counter : fork < .glamsterdam
   /-- The block environment uses the hashes of this chain. -/
   recent : recentHashes chain.recent = .ok hashes
   /-- Both opening calls, when active, have run. -/
@@ -172,8 +168,8 @@ private theorem transition
   have opened : Good (.ofBlock run.started.blockState) := by
     by_cases hp : .pectra ≤ fork
     · obtain ⟨result, ran, joined⟩ := history hp
-      exact goodAt_joinCall (goodAt_systemCall_of_all adm.counter codeHyp_CODE (frames adm.active)
-        ran ((adm.apart hashes hh _ dao).2.1 mid beacon early hp)
+      exact goodAt_joinCall (goodAt_systemCall_of_all codeHyp_CODE (fun _ => frames adm.active)
+        (fun _ => frames adm.active) ran ((adm.apart hashes hh _ dao).2.1 mid beacon early hp)
         ((adm.only hashes hh _ dao).2.1 mid beacon early hp) first) joined
     · rw [before hp]
       exact first
@@ -183,20 +179,22 @@ private theorem transition
   have checks : BodyChecks chain.config env block (blockStart chain.state)
       (fun b target data => ∀ result, systemCall env b target data = .ok result →
         SystemCallApart CODE env b target data → Good (.ofBlock b) → Good result.postState)
-      (NoSystemWriteCall env) (TransactionAll Nat NoSystemWrite env) := by
+      (NoSystemWriteCall env) (TransactionAllAtFork (fun _ => NoSystemWrite) env) := by
     intro b transfer
     obtain rfl := Except.ok.inj (transfer.symm.trans dao)
     obtain ⟨-, hist, rest⟩ := adm.only hashes hh _ dao
     refine ⟨fun _ result ran _ _ => ?_, hist, fun body start => ⟨(rest body start).1, ?_⟩⟩
     · exact (Except.ok.inj (call.symm.trans ran)) ▸ wrote
     · intro txs withdrawn txRun withdraw skip hp b contract visit result ran apart good
-      exact goodAt_systemCall_of_all adm.counter codeHyp_CODE (frames adm.active) ran apart
+      exact goodAt_systemCall_of_all codeHyp_CODE (fun _ => frames adm.active)
+        (fun _ => frames adm.active) ran apart
         ((rest body start).2 txs withdrawn txRun withdraw skip hp b contract visit rfl) good
   have kept := goodAt_applyChanges (run.goodAt_of_started codeHyp_CODE (adm.apart hashes hh)
     checks (fun good ran apart h => h _ ran apart good)
-    (goodAt_processTransaction_of_all adm.active adm.counter codeHyp_CODE (frames adm.active))
+    (goodAt_processTransaction_of_all codeHyp_CODE (fun _ => frames adm.active)
+      (fun _ => frames adm.active) adm.active)
     opened)
-  refine ⟨⟨kept.1, funext kept.2⟩, hashes, run.started, adm.active, adm.counter, hh, started,
+  refine ⟨⟨kept.1, funext kept.2⟩, hashes, run.started, adm.active, hh, started,
     readState_of_goodAt opened, fun item mem => ?_⟩
   -- A successful transaction fold reaches each indexed transaction.
   have txs := run.txsOk
@@ -204,24 +202,17 @@ private theorem transition
   obtain ⟨pre, rest, b, _, split, reached, -⟩ := foldlM_ok_of_mem mem txs
   refine ⟨b, ⟨pre, rest, split, reached⟩, readState_of_goodAt ?_⟩
   exact run.goodAt_before_transaction (adm.apart hashes hh) checks
-    (goodAt_processTransaction_of_all adm.active adm.counter codeHyp_CODE (frames adm.active))
+    (goodAt_processTransaction_of_all codeHyp_CODE (fun _ => frames adm.active)
+      (fun _ => frames adm.active) adm.active)
     opened ⟨pre, rest, split, reached⟩
 
 /-! ## The writes on a run of accepted blocks -/
-
-/-- A block with its fork, as in a run of blocks. -/
-abbrev ForkBlock := (f : Fork) × Block f Transaction
 
 /-- The timestamp and parent beacon root supplied by a header from Dencun onward. -/
 def headerWrite (entry : ForkBlock) : Option (U256 × ByteArray) :=
   if h : .dencun ≤ entry.1 then
     some (entry.2.header.timestamp, ⟨(entry.2.header.parentBeaconBlockRoot h).toArray⟩)
   else none
-
-/-- Each block meets the restrictions on the chain reached by the preceding blocks. -/
-def Admissible (start : BlockChain) (blocks : List ForkBlock) : Prop :=
-  ∀ {pre rest : List ForkBlock} {f} {b : Block f Transaction} {c},
-    blocks = pre ++ ⟨f, b⟩ :: rest → ChainRunTo start pre c → BeaconBlock c f b
 
 /-- A block that passes its transition has a parent and a strictly later timestamp. -/
 private theorem later_of_transition (tr : stateTransition chain block checkSeal = .ok post) :
@@ -258,7 +249,7 @@ theorem opening_of_chainRunTo
     -- These blocks pass their transitions in order.
     (run : ChainRunTo start prior chain)
     -- Each meets the fork and execution restrictions where it runs.
-    (allowed : Admissible start prior)
+    (allowed : ChainRunTo.Admissible BeaconBlock start prior)
     -- The current block meets the same restrictions.
     (adm : BeaconBlock chain fork block)
     -- Its transition succeeds.
@@ -278,14 +269,10 @@ theorem opening_of_chainRunTo
     · simpa only [List.nil_append, List.filterMap_cons, headerWrite, adm.active, ↓reduceDIte,
         List.filterMap_nil, writeTrace, List.foldl_cons, List.foldl_nil] using reads
   | @cons c last f b s rest verify accepted tail ih =>
-    have first : BeaconBlock c f b := allowed (pre := []) (rest := rest) rfl (.nil _)
+    have first : BeaconBlock c f b := allowed.head
     obtain ⟨⟨installed, words⟩, -⟩ := transition first code accepted
     -- The tail runs on the state produced by this same transition.
-    have admissible : Admissible (c.addBlock b s) rest := by
-      intro pre suffix _ _ _ split preRun
-      exact allowed (pre := ⟨f, b⟩ :: pre) (rest := suffix)
-        (by rw [split]; rfl) (.cons verify accepted preRun)
-    obtain ⟨hashes, body, opened⟩ := ih installed admissible adm tr
+    obtain ⟨hashes, body, opened⟩ := ih installed (allowed.tail accepted) adm tr
     obtain ⟨p, parent, lt⟩ := later_of_transition accepted
     have pos : b.header.timestamp ≠ 0 := fun eq => by rw [eq] at lt; exact Nat.not_lt_zero _ lt
     have later := opened.later _ BlockChain.addBlock_getLast?
@@ -318,12 +305,15 @@ structure DirectRead (m : Message fork) : Prop where
   value : m.value = 0
   /-- The gas covers every read path. -/
   gas : 5100 ≤ m.gas
+  /-- From Glamsterdam, the execution gas fits in a word. -/
+  gasFits : .glamsterdam ≤ fork → m.gas < 2 ^ 256
 
 /-- The error and output of a call with the timestamp as input and no authorizations. -/
 abbrev queryResponse (state : TransactionState) (m : Message fork) (sub : Substate)
     (paid : Std.ExtTreeSet Address) (t : U256) :=
-  (processMessageCall (Meter := Nat) m.blockEnv.chainId.toNat
-    { m with calldata := wordBytes t } state sub [] paid).map (fun out => (out.error, out.output))
+  withForkMeter fork fun Meter =>
+    (processMessageCall (Meter := Meter) m.blockEnv.chainId.toNat
+      { m with calldata := wordBytes t } state sub [] paid).map (fun out => (out.error, out.output))
 
 variable {m : Message fork} {state : TransactionState}
   (opening : Opening start prior chain block hashes body)
@@ -363,12 +353,22 @@ theorem Opening.response_of_written
     obtain ⟨_, h⟩ := writes e he
     obtain rfl := Option.some.inj (eq.symm.trans h)
     exact fun equal => (Nat.ne_of_gt (after e he)) (congrArg BitVec.toNat equal)
-  unfold queryResponse
-  rw [processMessageCall_query_of_lt_glamsterdam
-    (message := { m with calldata := wordBytes writer.header.timestamp }) paid
-    (Nat.le_trans (by decide) opening.reads.active) opening.reads.counter call.caller call.current
-    call.target call.address call.precompiles same.code call.value
-    (by simp [size_wordBytes]) call.gas, same.storage, split, List.filterMap_append]
+  -- The fork selects the meter of the direct call, on the revert path too.
+  have answer : queryResponse state m sub paid writer.header.timestamp = .ok
+      (readResult (getRoot (storageOf state BEACON_ROOTS_ADDRESS)
+        (wordBytes writer.header.timestamp))) := by
+    let msg := { m with calldata := wordBytes writer.header.timestamp }
+    have size : msg.calldata.size < 2 ^ 256 := by simp [msg, size_wordBytes]
+    unfold queryResponse withForkMeter
+    split
+    · rename_i late
+      exact processMessageCall_query (message := msg) paid late call.caller call.current
+        call.target call.address call.precompiles same.code call.value size call.gas
+        (call.gasFits late)
+    · exact processMessageCall_query_of_lt_glamsterdam (message := msg) paid
+        (Nat.le_trans (by decide) opening.reads.active) (Nat.lt_of_not_le ‹_›) call.caller
+        call.current call.target call.address call.precompiles same.code call.value size call.gas
+  rw [answer, same.storage, split, List.filterMap_append]
   have hw : headerWrite ⟨f, writer⟩ =
       some (writer.header.timestamp, ⟨(writer.header.parentBeaconBlockRoot active).toArray⟩) := by
     simp [headerWrite, active]

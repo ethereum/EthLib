@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, direct EIP-4788 and EIP-2935 reads on accepted blocks also cover Glamsterdam and later forks, with the state gas meter of EIP-8037 ([#7720](https://github.com/ethereum/EthLib/pull/7720)).
+  `BeaconRoots.opening_of_chainRunTo` applies from Dencun and `HistoryStorage.opening_of_reaches` from Pectra, with no later fork bound.
+  From Glamsterdam, a direct query needs execution gas below `2^256`, and it may start with any reservoir.
+  `HistoryStorage.processMessageCall_query` (new, `Execution/Proofs/Blocks/SystemCall/HistoryReads.lean`) gives the error and output of a direct EIP-2935 call from Glamsterdam.
+  `HistoryStorage.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) finds the writer of each written number `q` still in range.
+  It is the block at height `q + 1` in the supplied list, or the current block.
+  The slot holds the parent hash of that header, and BLOCKHASH gives the same hash for 256 blocks and zero beyond them.
+  `HistoryStorage.Opening.before_transaction` (new, same file) gives the state before each indexed transaction, with the code and storage of the opening.
+  `HistoryStorage.Opening.response_of_mem` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) is now public: it gives the word of an in-range query.
+  `ChainRunTo.Admissible` (new, `Execution/Proofs/Blocks/Replay.lean`) says that each block of a list meets a condition on the chain that the blocks before it reach.
+
 - In Lean, callers can prove that cached payload timeliness committee (PTC) duties for the Gloas fork epoch still hold against a head event in that epoch ([#7718](https://github.com/ethereum/EthLib/pull/7718)).
   The check compares the successful answer's root with the event's `next_epoch_dependent_root`.
   On a match, `chainEvents_ptc_duties_at_fork` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) gives the same committee in both states for each slot of that epoch.
@@ -9358,6 +9369,19 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the EIP-4788 and EIP-2935 read proofs no longer stop before Glamsterdam ([#7720](https://github.com/ethereum/EthLib/pull/7720)).
+  `BeaconRoots.BeaconBlock`, `BeaconRoots.BlockReads`, `HistoryStorage.HistoryBlock` and `HistoryStorage.Opening` drop the field `counter : fork < .glamsterdam`.
+  Both `DirectRead` structures take `gasFits`: from Glamsterdam, the execution gas is below `2^256`.
+  Before Glamsterdam, given `counter : fork < .glamsterdam`, supply `fun late => False.elim (Nat.not_le_of_lt counter late)` for that field.
+  `HistoryStorage.Opening` takes `executed`: the transactions of the block run from the opening.
+  Both `NoOtherSystemWrite` predicates, `BeaconRoots.queryResponse` and `HistoryStorage.directResponse` use `withForkMeter`, which selects the gas meter of each fork.
+  `NoSystemWrite` of both contracts takes any meter type, and `framesKeepCode_of_noSystemWrite` any lawful meter; specify `(Meter := Nat)` if Lean cannot infer it.
+  `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (`Execution/Proofs/Blocks/StorageInvariant.lean`) no longer take `counter`.
+  Their condition takes the meter as an argument and must hold under the meter of the fork (`SystemCallAll` and `TransactionAllAtFork`, new, same file).
+  `frames` now takes the premise `fork < .glamsterdam`, and the new `framesState` gives the same under `StateGasMeter` when `.glamsterdam ≤ fork`; both are always arguments.
+  `active` now follows `hyp`, `frames` and `framesState`.
+  `BeaconRoots.ForkBlock` and `BeaconRoots.Admissible` become `ForkBlock` and `ChainRunTo.Admissible BeaconBlock` (`Execution/Proofs/Blocks/Replay.lean`).
 
 - In Lean, the end of a dequeue also records its reads of the excess and the count ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
   `DequeueTailCode.spec_head` and `DequeueTailCode.spec_excess` (`Execution/Proofs/Blocks/SystemCall/DequeueTail.lean`) now first conclude that the stopped frame holds the reads of slots 0 and 1.

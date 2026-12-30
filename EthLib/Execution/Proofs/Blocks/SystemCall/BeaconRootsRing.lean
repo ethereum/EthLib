@@ -155,17 +155,18 @@ theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
   frames_of_writes hfork fun _ _ _ good _ _ => goodAt_of_writesStorage good
 
 /-- The frame cannot take the nonstatic write path at the beacon roots address. -/
-def NoSystemWrite (e : Evm fork Nat) : Prop :=
+def NoSystemWrite {Meter : Type} (e : Evm fork Meter) : Prop :=
   e.message.currentTarget = BEACON_ROOTS_ADDRESS →
     e.message.caller = SYSTEM_ADDRESS → e.message.isStatic ≠ false
 
 /-- From Shapella, calls whose frames skip the system write path keep every storage invariant. -/
-theorem framesKeepCode_of_noSystemWrite {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Nat → Prop}
+theorem framesKeepCode_of_noSystemWrite {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Meter → Prop}
     -- The code can use PUSH0.
     (hfork : .shapella ≤ fork)
     -- No frame that meets the condition takes the write path.
     (noSystemWrite : ∀ e, P e → NoSystemWrite e) :
-    FramesKeepCodeOn BEACON_ROOTS_ADDRESS CODE fork Nat Inv P :=
+    FramesKeepCodeOn BEACON_ROOTS_ADDRESS CODE fork Meter Inv P :=
   frames_of_writes hfork fun e he hat _ caller static =>
     (noSystemWrite e he hat caller static).elim
 
