@@ -65,6 +65,12 @@ Not yet released.
   `beaconBlockRoot_eq_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/HonestProposerVotes.lean`) proves that the voter heads the block at the attestation deadline, and that its vote names it.
   It holds unless roots collide or direct-safety evidence appears.
   It assumes that the votes against the block weigh less than the boost, that the voter holds no other block of the slot, and that its checkpoints are those of the block's state, after the anchor's.
+- In Lean, a Glamsterdam body now gives the exact block access list entries for slots 0 to 3 of the withdrawal and consolidation queues.
+  `ApplyBodyRun.queueMetadata` (new, `Execution/Proofs/Blocks/AccessListQueues.lean`) requires the deployed code and bounded counters of all four request queues after withdrawals.
+  The post-execution index must fit in 32 bits.
+  Each changed word keeps its earlier changes and gains its new value at that index.
+  A slot with no changes anywhere in the block appears once among the reads.
+
 - In Lean, an execution node fed a valid chain after Paris answers each payload `VALID` or `ACCEPTED`, and one update then gives the state after each block ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
   `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris whose header commits to an empty body, after any Engine calls.
   It gets the payloads of a valid chain from the anchor, in order, with any calls in between, and answers each of them `VALID` or `ACCEPTED`.

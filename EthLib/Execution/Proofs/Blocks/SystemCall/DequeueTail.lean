@@ -373,8 +373,9 @@ set_option hygiene false in
 local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
 
-/-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count. -/
-theorem spec_count
+section
+
+variable
     -- The state, the substate, the memory, the gas, the previous excess `p` and the count `x`.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g p : Nat}
     {x : U256}
@@ -389,16 +390,23 @@ theorem spec_count
     -- The memory has room for `size` bytes for each of the `x` requests taken.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
     -- The gas is at least 60,000, five times that from Glamsterdam.
-    (hg : 60000 * storageGasScale fork ≤ g) :
+    (hg : 60000 * storageGasScale fork ≤ g)
+
+include hfork hstatic hacc hp hM hg
+
+/-- The frame reads the count even when it resets an empty queue. -/
+private theorem spec_count_reads :
     -- From `o + 74`, with `p` and `x` on the stack, the code stops.
-    Spec fork (At code message (o + 74) [BitVec.ofNat 256 p, x] M g S ss returnData)
+    Spec fork (At code message (o + 74) [BitVec.ofNat 256 p, x] M g S ss returnData) fun evm =>
+      -- The stopped frame holds the read of the count.
+      U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
       -- It has no error and returns `size * x` bytes of memory, the product modulo `2^256`.
-      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+      Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
         -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
         (setSlot (setSlot (storageOf S message.currentTarget) 0
           -- The new excess is `p` plus the count less the target, or 0 when that is not positive.
           (BitVec.ofNat 256 (if p + (storageOf S message.currentTarget 1#256).toNat > target then
-            p + (storageOf S message.currentTarget 1#256).toNat - target else 0))) 1 0) S) := by
+            p + (storageOf S message.currentTarget 1#256).toNat - target else 0))) 1 0) S evm := by
   have hl : ∀ i, i < 113 → o + i < code.size := fun _ h => hc.lt_size h
   have hscale := one_le_storageGasScale fork
   have ht := hc.target_lt
@@ -411,8 +419,8 @@ theorem spec_count
     rw [Nat.mod_eq_of_lt hp', Nat.add_comm, Nat.mod_eq_of_lt hp]
   tail_step
   tail_step
-  refine sload_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) (by omega)
-    fun g₁ ss₁ hg₁ _ => ?_
+  refine sload_then_read (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+    (by omega) fun g₁ ss₁ hg₁ _ => ?_
   have hacc₁ : ((S.recordStorageRead message.currentTarget (U256.toBeBytes 1#256)
       ).getAccountOptional message.currentTarget).isSome = true := hacc
   iterate 4 tail_step
@@ -460,8 +468,25 @@ theorem spec_count
     exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
 
-/-- From `o + 29`, the code updates the excess for the target per block, and resets the count. -/
-theorem spec_excess
+/-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count. -/
+theorem spec_count :
+    -- From `o + 74`, with `p` and `x` on the stack, the code stops.
+    Spec fork (At code message (o + 74) [BitVec.ofNat 256 p, x] M g S ss returnData)
+      -- It has no error and returns `size * x` bytes of memory, the product modulo `2^256`.
+      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
+        (setSlot (setSlot (storageOf S message.currentTarget) 0
+          -- The new excess is `p` plus the count less the target, or 0 when that is not positive.
+          (BitVec.ofNat 256 (if p + (storageOf S message.currentTarget 1#256).toNat > target then
+            p + (storageOf S message.currentTarget 1#256).toNat - target else 0))) 1 0) S) :=
+  (hc.spec_count_reads hfork hstatic hacc hp hM hg).consequence
+    (fun _ h => h) (fun _ h => h.2)
+
+end
+
+section
+
+variable
     -- The state, the substate, the memory, the gas and the count `x` of requests taken.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
     {x : U256}
@@ -477,21 +502,30 @@ theorem spec_excess
     -- The memory has room for `size` bytes for each of the `x` requests taken.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
     -- The gas is at least 70,000, five times that from Glamsterdam.
-    (hg : 70000 * storageGasScale fork ≤ g) :
+    (hg : 70000 * storageGasScale fork ≤ g)
+
+include hfork hstatic hacc hb hM hg
+
+/-- The update reads both the previous excess and the count, including at activation. -/
+private theorem spec_excess_reads :
     -- From `o + 29`, with `x` alone on the stack, the code stops.
-    Spec fork (At code message (o + 29) [x] M g S ss returnData)
+    Spec fork (At code message (o + 29) [x] M g S ss returnData) fun evm =>
+      -- The stopped frame holds the read of the excess.
+      U256.toBeBytes 0 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+      -- The stopped frame holds the read of the count.
+      U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
       -- It has no error, and returns `size` bytes of memory for each request taken.
-      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+      Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
         -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
         (setSlot (setSlot (storageOf S message.currentTarget) 0
           (BitVec.ofNat 256 (newExcess target (storageOf S message.currentTarget 0)
-            (storageOf S message.currentTarget 1)))) 1 0) S) := by
+            (storageOf S message.currentTarget 1)))) 1 0) S evm := by
   have hl : ∀ i, i < 113 → o + i < code.size := fun _ h => hc.lt_size h
   have hscale := one_le_storageGasScale fork
   tail_step
   tail_step
-  refine sload_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) (by omega)
-    fun g₁ ss₁ hg₁ _ => ?_
+  refine sload_then_read (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code)
+    (by omega) fun g₁ ss₁ hg₁ _ => ?_
   have hacc₁ : ((S.recordStorageRead message.currentTarget (U256.toBeBytes 0)).getAccountOptional
       message.currentTarget).isSome = true := hacc
   have post : ∀ evm : Evm fork Nat, Returned message.currentTarget M
@@ -517,8 +551,8 @@ theorem spec_excess
       unfold previousExcess
       rw [ite_eq_left hinh]
     rw [hp] at hb
-    refine Spec.consequence (hc.spec_count (p := 0) hfork hstatic hacc₁ hb hM (by omega))
-      (fun _ h => h) fun evm h => post evm ?_
+    refine Spec.consequence (hc.spec_count_reads (p := 0) hfork hstatic hacc₁ hb hM (by omega))
+      (fun _ h => h) fun evm ⟨read, h⟩ => ⟨read, post evm ?_⟩
     unfold newExcess
     rw [hp]
     exact h
@@ -539,14 +573,30 @@ theorem spec_excess
     rw [hp] at hb
     refine Spec.reshape (s' := [BitVec.ofNat 256 (storageOf S message.currentTarget 0).toNat, x])
       (by simp) rfl rfl ?_
-    refine Spec.consequence (hc.spec_count hfork hstatic hacc₁ hb hM (by omega))
-      (fun _ h => h) fun evm h => post evm ?_
+    refine Spec.consequence (hc.spec_count_reads hfork hstatic hacc₁ hb hM (by omega))
+      (fun _ h => h) fun evm ⟨read, h⟩ => ⟨read, post evm ?_⟩
     unfold newExcess
     rw [hp]
     exact h
 
-/-- From `o`, the code moves the head of the queue, or empties it, then updates the excess. -/
-theorem spec_head
+/-- From `o + 29`, the code updates the excess for the target per block, and resets the count. -/
+theorem spec_excess :
+    -- From `o + 29`, with `x` alone on the stack, the code stops.
+    Spec fork (At code message (o + 29) [x] M g S ss returnData)
+      -- It has no error, and returns `size` bytes of memory for each request taken.
+      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
+        (setSlot (setSlot (storageOf S message.currentTarget) 0
+          (BitVec.ofNat 256 (newExcess target (storageOf S message.currentTarget 0)
+            (storageOf S message.currentTarget 1)))) 1 0) S) :=
+  (hc.spec_excess_reads hfork hstatic hacc hb hM hg).consequence
+    (fun _ h => h) (fun _ h => h.2.2)
+
+end
+
+section
+
+variable
     -- The state, the substate, the memory, the gas, the most requests `max` and the storage `r`.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}
     {r : U256 → U256}
@@ -565,13 +615,22 @@ theorem spec_head
     -- The memory has room for the records of the requests that the block takes.
     (hMs : size * numDequeued max r ≤ M.size)
     -- The gas is at least 120,000, five times that from Glamsterdam.
-    (hg : 120000 * storageGasScale fork ≤ g) :
+    (hg : 120000 * storageGasScale fork ≤ g)
+
+include hfork hstatic hacc hr hb hmax hMs hg
+
+/-- The frame records the reads of slots 0 and 1 after it moves the head. -/
+theorem spec_head_reads :
     -- From `o`, with the count taken twice, the head and the tail on the stack, the code stops.
     Spec fork (At code message o [BitVec.ofNat 256 (numDequeued max r),
-        BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
+        BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData) fun evm =>
+      -- The stopped frame holds the read of the excess.
+      U256.toBeBytes 0 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+      -- The stopped frame holds the read of the count.
+      U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
       -- It returns `size` bytes of memory per request taken, and holds the storage after the call.
-      (Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)
-        S) := by
+      Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)
+        S evm := by
   have hscale := one_le_storageGasScale fork
   obtain ⟨hht, hex⟩ := hb
   have hc2 : numDequeued max r ≤ max := Nat.min_le_right _ _
@@ -595,13 +654,26 @@ theorem spec_head
   have eF : storageOf S' message.currentTarget = afterHead r c := funext hw.1
   have h0 : afterHead r c 0 = r 0 := by unfold afterHead; split <;> simp [setSlot]
   have h1 : afterHead r c 1#256 = r 1 := by unfold afterHead; split <;> simp [setSlot]
-  refine Spec.consequence (hc.spec_excess hfork hstatic hacc'
+  refine Spec.consequence (hc.spec_excess_reads hfork hstatic hacc'
     (by rw [eF, h0, h1]; exact hex) hM (by omega)) (fun _ h => h) fun evm h => ?_
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨h1, by rw [h2, hmul], ?_⟩
+  obtain ⟨excess, count, h1, h2, h3⟩ := h
+  refine ⟨excess, count, h1, by rw [h2, hmul], ?_⟩
   have hw' := WritesStorage.trans hw h3
   rw [eF, deq_store max target r (afterHead r c) (by rw [hc']; rfl)] at hw'
   exact hw'
+
+/-- From `o`, the code moves the head of the queue, or empties it, then updates the excess. -/
+theorem spec_head :
+    -- From `o`, with the count taken twice, the head and the tail on the stack, the code stops.
+    Spec fork (At code message o [BitVec.ofNat 256 (numDequeued max r),
+        BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
+      -- It returns `size` bytes of memory per request taken, and holds the storage after the call.
+      (Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)
+        S) :=
+  (hc.spec_head_reads hfork hstatic hacc hr hb hmax hMs hg).consequence
+    (fun _ h => h) (fun _ h => h.2.2)
+
+end
 
 end DequeueTailCode
 

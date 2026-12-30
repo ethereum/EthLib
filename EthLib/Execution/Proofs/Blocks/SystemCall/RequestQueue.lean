@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Fees.BlobBaseFee
 public import EthLib.Execution.Proofs.Evm.Instructions.Arithmetic
 public import EthLib.Execution.Proofs.Evm.Instructions.Bitwise
 public import EthLib.Execution.Proofs.Evm.Logic.Log
+import EthLib.Execution.Proofs.Evm.Call.ReadsGrow
 
 /-!
 # Proofs: what the request contracts share
@@ -766,6 +767,35 @@ theorem sload_then (hfork : .berlin ≤ fork) {pc : Nat} {key : U256} {rest : Li
     (substate.accessedStorageKeys.getD message.currentTarget ∅))
   exact Triple.seq (sload hfork hlt hbyte rfl (Nat.le_trans hp hgas))
     (next _ _ (by omega) rfl)
+
+/-- The stopped frame still holds the read that SLOAD records. -/
+theorem sload_then_read (hfork : .berlin ≤ fork) {pc : Nat} {key : U256} {rest : List U256}
+    -- The starting gas, the state and the postcondition of the remaining code.
+    {gas : Nat} {S : State.TransactionState} {Q : Evm fork Nat → Prop}
+    -- The next opcode is SLOAD and the frame can pay even for a cold read.
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x54) (hgas : 2100 ≤ gas)
+    -- The remaining code meets the postcondition after the load.
+    (next : ∀ g ss, gas ≤ g + 2100 → ss.logs = substate.logs →
+      Spec fork (At code message (pc + 1) (storageOf S message.currentTarget key :: rest) memory g
+        (S.recordStorageRead message.currentTarget (U256.toBeBytes key)) ss returnData) Q) :
+    -- The read survives every step to the stopped frame.
+    Spec fork (At code message pc (key :: rest) memory gas S substate returnData) fun evm =>
+      U256.toBeBytes key ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+      -- That frame also meets the postcondition.
+      Q evm := by
+  refine sload_then hfork hlt hbyte hgas fun g ss hg hl start atStart => ?_
+  obtain ⟨last, reached, stopped, done⟩ := next g ss hg hl start atStart
+  refine ⟨last, reached, stopped, ?_, done⟩
+  -- Each step of the interpreter keeps all earlier reads, even on an exceptional halt.
+  refine reached.invariant
+    (R := fun e => U256.toBeBytes key ∈ e.state.storageReads.getD message.currentTarget ∅) ?_ ?_
+  · intro a b step read
+    cases step with
+    | next _ run => exact (stepRules_readsLe.step run).storageReads _ _ read
+    | halt => exact read
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, eq, _⟩ := atStart
+    rw [eq, State.TransactionState.mem_storageReads_recordStorageRead]
+    exact .inl ⟨rfl, rfl⟩
 
 /-- MSTORE of a word at the offset `t`, where memory of `s` bytes grows by `e` for 3 gas.
 

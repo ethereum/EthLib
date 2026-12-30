@@ -5,9 +5,11 @@ public import EthLib.Execution.Proofs.Blocks.AccessListBuilder
 public import EthLib.Execution.Proofs.Blocks.AccessListChain
 public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 public import EthLib.Execution.Proofs.Blocks.AccessListCoverage
+public import EthLib.Execution.Proofs.Blocks.AccessListEntries
 public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 public import EthLib.Execution.Proofs.Blocks.AccessListIndexBounds
 public import EthLib.Execution.Proofs.Blocks.AccessListNonces
+public import EthLib.Execution.Proofs.Blocks.AccessListQueues
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
 public import EthLib.Execution.Proofs.Blocks.AccessListRepair
 public import EthLib.Execution.Proofs.Blocks.AccessListSupport

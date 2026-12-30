@@ -55,34 +55,49 @@ private theorem store_join {body next : BodyState} {tx : TransactionState}
   obtain ⟨_, _, rfl⟩ := BodyState.joinCall_eq_ok join
   exact funext fun slot => TransactionState.getStorage_incorporateTxIntoBlock tx _ _
 
-/-- A call that writes only its own storage preserves every other queue through the join. -/
-private theorem keeps_queue
-    -- The call writes at one address.
-    {body next : BodyState} {tx : TransactionState} {a : Address} {f : U256 → U256}
-    (writes : WritesStorage a f (.ofBlock body.blockState) tx)
-    -- The body incorporates its writes.
-    (join : body.joinCall tx = .ok next)
+variable {env : BlockEnvironment .glamsterdam}
+
+/-- A queue returns its oldest records and the block incorporates the writes of that same call. -/
+def RequestQueue.QueueContract.Joined (c : QueueContract) (env : BlockEnvironment .glamsterdam)
+    (body next : BodyState) : Prop :=
+  ∃ out, systemCall env body.blockState c.entry.address .empty = .ok out ∧
+    out.returnData = c.payload body.blockState ∧
+    WritesStorage c.entry.address (c.after .empty (c.store body.blockState))
+      (.ofBlock body.blockState) out.postState ∧
+    body.joinCall out.postState = .ok next
+
+/-- The joined queue has the storage that its system call computes. -/
+theorem RequestQueue.QueueContract.Joined.store {c : QueueContract} {body next : BodyState}
+    (h : c.Joined env body next) :
+    c.store next.blockState = c.after .empty (c.store body.blockState) := by
+  obtain ⟨_, _, _, writes, join⟩ := h
+  exact (store_join join c).trans (funext writes.1)
+
+/-- A queue call preserves every other queue through the join. -/
+theorem RequestQueue.QueueContract.Joined.keeps {c : QueueContract} {body next : BodyState}
+    -- The body incorporates the call's writes.
+    (h : c.Joined env body next)
     -- The other queue has a distinct address.
-    (q : QueueContract) (ne : q.entry.address ≠ a) :
+    (q : QueueContract) (ne : q.entry.address ≠ c.entry.address) :
     -- The queue has the same storage.
     q.store next.blockState = q.store body.blockState ∧
     -- Its code and bounds still hold.
     (q.Ready body.blockState → q.Ready next.blockState) := by
+  obtain ⟨out, _, _, writes, join⟩ := h
   have same := (store_join join q).trans (funext fun _ => writes.2.1 _ _ ne)
   refine ⟨same, fun ready => ⟨?_, same.symm ▸ ready.bounded⟩⟩
   obtain ⟨_, _, rfl⟩ := BodyState.joinCall_eq_ok join
   -- The lookup uses both the account's code hash and the code at that hash.
-  have account : tx.getAccount q.entry.address =
+  have account : out.postState.getAccount q.entry.address =
       (TransactionState.ofBlock body.blockState).getAccount q.entry.address := by
     unfold TransactionState.getAccount
     rw [writes.2.2.1]
   unfold TransactionState.getAccountCode
   rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-  change tx.incorporateTxIntoBlock.getCode (tx.getAccount q.entry.address).codeHash = _
+  change out.postState.incorporateTxIntoBlock.getCode
+    (out.postState.getAccount q.entry.address).codeHash = _
   rw [TransactionState.getCode_incorporateTxIntoBlock, account, writes.2.2.2]
   exact ready.installed
-
-variable {env : BlockEnvironment .glamsterdam}
 
 /-- Identify the checked call with the deployed contract's call on the same state. -/
 private theorem read_queue
@@ -98,19 +113,13 @@ private theorem read_queue
     -- The row follows all previous rows.
     next.requestLists = before.requestLists ++
       requestList c.type (c.payload before.body.blockState) ∧
-    -- Every other queue keeps its storage, installed code and bounds.
-    (∀ q : QueueContract, q.entry.address ≠ c.entry.address →
-      q.store next.body.blockState = q.store before.body.blockState ∧
-      (q.Ready before.body.blockState → q.Ready next.body.blockState)) ∧
     -- The same output supplies the return bytes and the state that joins the body.
-    ∃ out, systemCall env before.body.blockState c.entry.address .empty = .ok out ∧
-      out.returnData = c.payload before.body.blockState ∧
-      before.body.joinCall out.postState = .ok next.body := by
+    c.Joined env before.body next.body := by
   obtain ⟨out, checked, join, rows⟩ := readRequest_eq_ok read
   obtain ⟨result, ran, _, bytes, writes⟩ := spec
   cases Except.ok.inj ((checkedSystemCall_ok checked).2.1.symm.trans ran)
   rw [bytes] at rows
-  exact ⟨rows, keeps_queue writes join, out, ran, bytes, join⟩
+  exact ⟨rows, out, ran, bytes, writes, join⟩
 
 /-- The block's call gives a run from the storage before the call to the joined storage. -/
 private theorem builder_run
@@ -119,13 +128,11 @@ private theorem builder_run
     -- The record slots fit in a word.
     (slots : firstSlot k.width (k.contract.store before.blockState 3).toNat ≤ 2 ^ 256)
     -- One call gives the returned bytes and the writes that join the body.
-    (call : ∃ out, systemCall env before.blockState k.contract.entry.address .empty = .ok out ∧
-      out.returnData = k.contract.payload before.blockState ∧
-      before.joinCall out.postState = .ok next) :
+    (call : k.contract.Joined env before next) :
     -- The run consists of that one drain.
     Run k (k.contract.store before.blockState) [.endBlock]
       [k.contract.payload before.blockState] (k.contract.store next.blockState) := by
-  obtain ⟨out, ran, bytes, join⟩ := call
+  obtain ⟨out, ran, bytes, _, join⟩ := call
   rw [← bytes, store_join join]
   exact .system ⟨by decide, ready.installed, ready.bounded, slots, by decide, ran⟩ (.nil _)
 
@@ -142,6 +149,78 @@ private theorem store_result (run : ApplyBodyRun config env block start override
   change q.store run.rewarded = _
   rw [joined]
   exact funext fun slot => TransactionState.getStorage_incorporateTxIntoBlock _ _ _
+
+/-- The block joins the four queue calls in order and emits their nonempty rows. -/
+theorem ApplyBodyRun.queueCalls
+    -- The successful Glamsterdam body.
+    (run : ApplyBodyRun config env block start overrides)
+    -- After withdrawals, the withdrawal contract has its code and bounded counters.
+    (withdrawalReady : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
+    -- So does the consolidation contract.
+    (consolidationReady : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
+    -- So does the builder deposit contract.
+    (depositReady : Kind.deposit.contract.Ready run.withdrawn.blockState)
+    -- So does the builder exit contract.
+    (exitReady : Kind.exit.contract.Ready run.withdrawn.blockState) :
+    -- All four payloads come from the state after withdrawals.
+    let b := run.withdrawn.blockState
+    -- The logs give the bytes of the validator deposits.
+    ∃ depositData, depositRequests config.depositContractAddress run.txs.logs = .ok depositData ∧
+      -- The block emits just the nonempty rows in type order.
+      run.requests = requestList .deposit depositData ++
+        requestList .withdrawal (WITHDRAWAL_REQUEST.payload b) ++
+        requestList .consolidation (CONSOLIDATION_REQUEST.payload b) ++
+        requestList .builderDeposit (Kind.deposit.contract.payload b) ++
+        requestList .builderExit (Kind.exit.contract.payload b) ∧
+      -- Each queue runs on the body left by the preceding call.
+      ∃ one two three,
+        WITHDRAWAL_REQUEST.Joined env run.withdrawn one ∧
+        CONSOLIDATION_REQUEST.Joined env one two ∧
+        Kind.deposit.contract.Joined env two three ∧
+        Kind.exit.contract.Joined env three run.requested := by
+  obtain ⟨depositData, read, parsed, calls, result⟩ :=
+    (blockRequests_eq_ok run.requestedOk).2 (by decide)
+  -- Break the successful fold at the actual input to each call.
+  rw [requestContracts_of_pectra (by decide), ite_eq_left (by decide)] at calls
+  simp only [List.foldlM_cons] at calls
+  obtain ⟨one, hw, calls⟩ := bind_ok_iff.mp calls
+  obtain ⟨two, hc, calls⟩ := bind_ok_iff.mp calls
+  obtain ⟨three, hd, calls⟩ := bind_ok_iff.mp calls
+  obtain ⟨four, he, last⟩ := bind_ok_iff.mp calls
+  have endRead : four = read := Except.ok.inj last
+  subst four
+  obtain ⟨wr, w⟩ := read_queue WITHDRAWAL_REQUEST hw
+    (WithdrawalRequests.systemCall_dequeue (by decide) withdrawalReady.installed
+      withdrawalReady.bounded)
+  obtain ⟨cs, cr⟩ := w.keeps CONSOLIDATION_REQUEST (by decide)
+  obtain ⟨dr, dk⟩ := w.keeps Kind.deposit.contract (by decide)
+  obtain ⟨er, ek⟩ := w.keeps Kind.exit.contract (by decide)
+  -- The consolidation call sees the original queue and preserves both builder queues.
+  have c1 := cr consolidationReady
+  obtain ⟨crow, c⟩ := read_queue CONSOLIDATION_REQUEST hc
+    (ConsolidationRequests.systemCall_dequeue (by decide) c1.installed c1.bounded)
+  obtain ⟨ds, dc⟩ := c.keeps Kind.deposit.contract (by decide)
+  obtain ⟨es, ec⟩ := c.keeps Kind.exit.contract (by decide)
+  have d2 := dc (dk depositReady)
+  have dstore := ds.trans dr
+  obtain ⟨drow, d⟩ := read_queue Kind.deposit.contract hd
+    (BuilderDeposits.systemCall_dequeue (by decide) d2.installed d2.bounded (by decide))
+  -- The deposit call preserves the exit queue.
+  obtain ⟨et, ed⟩ := d.keeps Kind.exit.contract (by decide)
+  have e3 := ed (ec (ek exitReady))
+  have estore := et.trans (es.trans er)
+  obtain ⟨erow, e⟩ := read_queue Kind.exit.contract he
+    (BuilderExits.systemCall_dequeue (by decide) e3.installed e3.bounded (by decide))
+  unfold QueueContract.payload at crow drow erow
+  rw [cs] at crow
+  rw [dstore] at drow
+  rw [estore] at erow
+  obtain ⟨body, rows⟩ := RequestsOutput.mk.inj result
+  dsimp only at body rows ⊢
+  refine ⟨depositData, parsed, ?_, one.body, two.body, three.body, w, c, d, body.symm ▸ e⟩
+  rw [rows, erow, drow, crow, wr, List.nil_append]
+  simp only [List.append_assoc]
+  rfl
 
 /-- One body reads the four queues in order and retains both builder runs' final storage. -/
 theorem ApplyBodyRun.builderQueues
@@ -174,56 +253,27 @@ theorem ApplyBodyRun.builderQueues
       -- The exit queue runs between the same two states.
       Run .exit (Kind.exit.contract.store b) [.endBlock] [Kind.exit.contract.payload b]
         (Kind.exit.contract.store run.result.body.blockState) := by
-  obtain ⟨depositData, read, parsed, calls, result⟩ :=
-    (blockRequests_eq_ok run.requestedOk).2 (by decide)
-  -- Break the successful fold at the actual input to each call.
-  rw [requestContracts_of_pectra (by decide), ite_eq_left (by decide)] at calls
-  simp only [List.foldlM_cons] at calls
-  obtain ⟨one, hw, calls⟩ := bind_ok_iff.mp calls
-  obtain ⟨two, hc, calls⟩ := bind_ok_iff.mp calls
-  obtain ⟨three, hd, calls⟩ := bind_ok_iff.mp calls
-  obtain ⟨four, he, last⟩ := bind_ok_iff.mp calls
-  have endRead : four = read := Except.ok.inj last
-  subst four
-  obtain ⟨wr, keepW, _⟩ := read_queue WITHDRAWAL_REQUEST hw
-    (WithdrawalRequests.systemCall_dequeue (by decide) withdrawalReady.installed
-      withdrawalReady.bounded)
-  obtain ⟨cs, cr⟩ := keepW CONSOLIDATION_REQUEST (by decide)
-  obtain ⟨dr, dk⟩ := keepW Kind.deposit.contract (by decide)
-  obtain ⟨er, ek⟩ := keepW Kind.exit.contract (by decide)
-  -- The consolidation call sees the original queue and preserves both builder queues.
-  have c1 := cr consolidationReady
-  obtain ⟨crow, keepC, _⟩ := read_queue CONSOLIDATION_REQUEST hc
-    (ConsolidationRequests.systemCall_dequeue (by decide) c1.installed c1.bounded)
-  obtain ⟨ds, dc⟩ := keepC Kind.deposit.contract (by decide)
-  obtain ⟨es, ec⟩ := keepC Kind.exit.contract (by decide)
+  obtain ⟨data, parsed, rows, one, two, three, w, c, deposit, exitCall⟩ :=
+    run.queueCalls withdrawalReady consolidationReady depositReady exitReady
+  obtain ⟨dr, dk⟩ := w.keeps Kind.deposit.contract (by decide)
+  obtain ⟨er, ek⟩ := w.keeps Kind.exit.contract (by decide)
+  obtain ⟨ds, dc⟩ := c.keeps Kind.deposit.contract (by decide)
+  obtain ⟨es, ec⟩ := c.keeps Kind.exit.contract (by decide)
+  obtain ⟨et, ed⟩ := deposit.keeps Kind.exit.contract (by decide)
   have d2 := dc (dk depositReady)
   have dstore := ds.trans dr
-  obtain ⟨drow, keepD, deposit⟩ := read_queue Kind.deposit.contract hd
-    (BuilderDeposits.systemCall_dequeue (by decide) d2.installed d2.bounded (by decide))
-  -- The deposit call preserves the exit queue, and the exit call keeps the deposit suffix.
-  obtain ⟨et, ed⟩ := keepD Kind.exit.contract (by decide)
   have e3 := ed (ec (ek exitReady))
   have estore := et.trans (es.trans er)
-  obtain ⟨erow, keepE, exitCall⟩ := read_queue Kind.exit.contract he
-    (BuilderExits.systemCall_dequeue (by decide) e3.installed e3.bounded (by decide))
-  have saved := (keepE Kind.deposit.contract (by decide)).1
+  have saved := (exitCall.keeps Kind.deposit.contract (by decide)).1
   have dep := builder_run .deposit d2 (by rw [dstore]; exact slots .deposit) deposit
   have ex := builder_run .exit e3 (by rw [estore]; exact slots .exit) exitCall
-  -- Use the same storage equalities for the row bytes and the endpoints of both runs.
-  unfold QueueContract.payload at crow drow erow dep ex
-  rw [cs] at crow
-  rw [dstore] at drow dep
-  rw [estore] at erow ex
-  obtain ⟨body, rows⟩ := RequestsOutput.mk.inj result
-  dsimp only at body rows ⊢
-  refine ⟨depositData, parsed, ?_, ?_, ?_⟩
-  · rw [rows, erow, drow, crow, wr, List.nil_append]
-    simp only [List.append_assoc]
-    rfl
-  · rw [store_result, body, saved]
+  unfold QueueContract.payload at dep ex
+  rw [dstore] at dep
+  rw [estore] at ex
+  refine ⟨data, parsed, rows, ?_, ?_⟩
+  · rw [store_result, saved]
     exact dep
-  · rw [store_result, body]
+  · rw [store_result]
     exact ex
 
 end EthLib.Execution.Blocks
