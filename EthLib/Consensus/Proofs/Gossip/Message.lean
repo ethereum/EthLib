@@ -339,4 +339,22 @@ theorem validatePayloadAttestationMessage_after_run
     exact validatePayloadAttestationMessage_congr_seen
       (by simp [prependPayloadVoteKeys, List.mem_eraseDups, fresh])
 
+/-- Recording a vote turns away the votes with its key and keeps the other votes accepted or not. -/
+theorem validatePayloadAttestationMessage_accept_after_record
+    -- The fork is at least Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    -- Let `m` be the recorded vote, and `other` a vote checked on `store` at `time` in ms.
+    (seen : Seen) (m other : PayloadAttestationMessage) (store : Store preset fork)
+    (time : UInt64) :
+    -- After the record, `other` passes exactly when its key differs and it passed before.
+    decide ((validatePayloadAttestationMessage config checks
+        (seen.recordPayloadAttestationMessage m) store gloas other time).toOption = some .accept) =
+      (decide ((other.data.slot, other.validatorIndex) ≠ (m.data.slot, m.validatorIndex)) &&
+        decide ((validatePayloadAttestationMessage config checks seen store gloas other
+          time).toOption = some .accept)) := by
+  have prepended := payloadVotePasses_prepend (config := config) (checks := checks)
+    (gloas := gloas) (seen := seen) [(m.data.slot, m.validatorIndex)] (store, time, other)
+  simp only [List.mem_singleton] at prepended
+  exact prepended
+
 end EthLib.Consensus
