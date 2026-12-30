@@ -9163,6 +9163,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, remove `heldA` and `heldB` between `same` and `bases` in calls to the three store theorems for head agreement ([#7680](https://github.com/ethereum/EthLib/pull/7680)).
+  These are `Store.getHead_eq_of_shared_finalized`, `Store.getHead_eq_of_shared_finalized_of_gloas` and `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`).
+  `Store.Reachable.votes_held` (new, `Consensus/Proofs/ForkChoice/VoteOrigins.lean`) proves that each reachable store holds the block named by every latest vote, even after a tick that sets the clock back.
+
 - In Lean, the charged step of a call that sends a message names its caller ([#7679](https://github.com/ethereum/EthLib/pull/7679)).
   `callStepWithCharges_ok` (`Execution/Proofs/Evm/Call/Charges.lean`) adds, at the end of its message branch, that the caller is the frame that paid, with its memory grown.
   A pattern that names each conjunct of that branch needs one more name.

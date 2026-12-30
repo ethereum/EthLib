@@ -9,6 +9,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 Each latest vote of a store with a forward clock is the vote of an attestation.
 
 The facts behind that vote hold in the store, and they outlive the attestation.
+
+Whatever its clock, a reachable store holds the block of each latest vote.
 -/
 
 @[expose] public section
@@ -277,6 +279,43 @@ end Store
 
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+
+/-- A reachable store holds the block named by each latest vote, even if its clock went back. -/
+theorem Store.Reachable.votes_held
+    (reached : Store.Reachable config anchorState anchorBlock store)
+    {validator : ValidatorIndex} {message : LatestMessage fork}
+    (found : store.latestMessages[validator]? = some message) :
+    ∃ block, store.blocks[message.root]? = some block := by
+  induction reached with
+  | anchor made =>
+    obtain ⟨_, _, empty, _⟩ := getForkchoiceStore_fields made
+    simp [empty] at found
+  | tick _ ticked ih =>
+    -- A tick keeps both maps, even when it sets the time back.
+    rw [(Store.onTick_checkpointStates_latestMessages ticked).2] at found
+    rw [(Store.onTick_frame ticked).2.2.1]
+    exact ih found
+  | block _ added ih =>
+    rw [(Store.onBlock_checkpointStates_latestMessages added).2] at found
+    obtain ⟨block, held⟩ := ih found
+    exact ⟨block, Store.onBlock_blocks_of_found added held⟩
+  | attestation _ attested ih =>
+    -- An old vote keeps its block, and the handler checked the block of a new vote.
+    rcases Store.onAttestation_latestMessages_cases attested found with old | ⟨rfl, origin⟩
+    · rw [(Store.onAttestation_frame attested).2.1]
+      exact ih old
+    · obtain ⟨block, held, -⟩ := origin.voted
+      exact ⟨block, held⟩
+  | attesterSlashing _ slashed ih =>
+    rw [(Store.onAttesterSlashing_checkpointStates_latestMessages slashed).2] at found
+    rw [(Store.onAttesterSlashing_frame slashed).2.1]
+    exact ih found
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih found
+  | envelope _ accepted ih =>
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes accepted
+    exact ih found
 
 /-- Each latest vote of a store with a forward clock is the vote of some attestation.
 

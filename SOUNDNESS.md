@@ -9021,10 +9021,14 @@ Each other voter has one latest vote at both nodes, or each node took its vote f
 No dishonest voter that the first store does not count as an equivocator signs two votes for one target epoch across the two views.
 The justified block must be on the finalized chain and not before the first slot of the finalized epoch, which fails when both checkpoints name a block from before that slot.
 `Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
-It takes the same two premises on the justified block, and latest votes that name held blocks; no theorem yet derives the latter from reachability.
+It takes the same two premises on the justified block.
 It also assumes that the anchor block is no later than the anchor state, and that neither store holds the parent of the anchor block.
 
-From Gloas, `Store.getHead_eq_of_shared_finalized_of_gloas` (same file) gives equality of the root and the payload status when both head reads succeed.
+A reachable store holds the block named by each latest vote (`Store.Reachable.votes_held`, `Consensus/Proofs/ForkChoice/VoteOrigins.lean`).
+A tick that sets the clock back keeps every latest vote and every block.
+The slot of a vote can then be after the current slot, but its block stays held.
+
+From Gloas, `Store.getHead_eq_of_shared_finalized_of_gloas` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equality of the root and the payload status when both head reads succeed.
 It keeps the store premises above and requires zero proposer boost in both stores.
 The boost is zero from the start of each slot until the node boosts a timely block of that slot.
 When no leaf is viable, both stores return the empty node of the common justified block.
