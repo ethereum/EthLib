@@ -704,6 +704,63 @@ theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
     exact signedConflict_of_slashingEvidence shared genesis found rfl tail evidence votes headers
       Set.subset_union_left Set.subset_union_left
 
+private theorem signed_attestations_of_accepted {g a b : ForkedBeaconState preset}
+    -- Two runs from `g`, to `a` and to `b`.
+    {left : Run config checks g a} {right : Run config checks g b}
+    -- The runs start at one genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- The preset has enough epochs of mixes for the attestation checks.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
+      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of either run accepted a forgery.
+    (aggregate : checks.AggregateSoundOn (· ∈ aggregateCalls left ∪ aggregateCalls right) signed)
+    {key : BLSPubkey} {d1 d2 : AttestationData}
+    -- A run accepted the first vote.
+    (first : AcceptedEither left right key d1)
+    -- A run accepted the second vote.
+    (second : AcceptedEither left right key d2)
+    -- The two votes conflict.
+    (conflict : isSlashableAttestationData d1 d2 = true) :
+    -- The two signing roots differ.
+    (∃ (f1 f2 : Fork) (r1 r2 : Root), r1 ≠ r2 ∧
+      -- The key signed the first vote in an attester domain.
+      SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
+        (config.forkVersion f1) d1 r1 ∧
+      -- The key signed the second vote in an attester domain.
+      SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
+        (config.forkVersion f2) d2 r2) ∨
+      -- Otherwise the signings show a hash collision.
+      SigningEvidence left right := by
+  -- Each accepted vote comes with an accepted aggregate check.
+  have vote {data : AttestationData}
+      (accepted : AcceptedEither left right key data) :
+      ∃ (f : Fork) (domain : Domain) (root : Root),
+        (data, domain) ∈
+          attestationSignings left ∪ attestationSignings right ∧
+        computeSigningRoot data domain = .ok root ∧
+        SignedIn config g.state.genesisValidatorsRoot signed key
+          DOMAIN_BEACON_ATTESTER (config.forkVersion f) data root := by
+    rcases accepted with accepted | accepted
+    · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
+      -- The states of the runs hold only versions of the config, so their checks read no other.
+      obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
+      obtain ⟨domain, root, signing, rooted, signs⟩ :=
+        c.signedIn fun _ _ _ call => aggregate _ _ _ (.inl call)
+      exact ⟨f, domain, root, .inl signing, rooted, read ▸ signs⟩
+    · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
+      obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
+      obtain ⟨domain, root, signing, rooted, signs⟩ :=
+        c.signedIn fun _ _ _ call => aggregate _ _ _ (.inr call)
+      exact ⟨f, domain, root, .inr signing, rooted, read ▸ signs⟩
+  obtain ⟨f1, domain1, r1, signing1, rooted1, one⟩ := vote first
+  obtain ⟨f2, domain2, r2, signing2, rooted2, two⟩ := vote second
+  -- Equal roots of the two data would show evidence in the signings of the runs.
+  rcases attestationRoots_ne_or_evidence conflict signing1 signing2 rooted1 rooted2 with
+    differ | collides
+  · exact .inl ⟨f1, f2, r1, r2, differ, one, two⟩
+  · exact .inr collides
+
 /-- Every accountable key signed two different signing roots of two conflicting objects. -/
 theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
@@ -738,33 +795,9 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
     obtain ⟨⟨_, -, v, found, keyEq⟩, -⟩ := unslashed
     exact ⟨_, v, found, keyEq⟩
   rcases accountable with ⟨d₁, d₂, first, second, conflict⟩ | evidence | evidence
-  · -- Each accepted vote comes with an accepted aggregate check, so the key signed its data.
-    have vote {data : AttestationData}
-        (accepted : AcceptedEither (shared.append left) (shared.append right) key data) :
-        ∃ (f : Fork) (domain : Domain) (root : Root),
-          (data, domain) ∈
-            attestationSignings (shared.append left) ∪ attestationSignings (shared.append right) ∧
-          computeSigningRoot data domain = .ok root ∧
-          SignedIn config g.state.genesisValidatorsRoot signed key
-            DOMAIN_BEACON_ATTESTER (config.forkVersion f) data root := by
-      rcases accepted with accepted | accepted
-      · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
-        -- The states of the runs hold only versions of the config, so their checks read no other.
-        obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
-        obtain ⟨domain, root, signing, rooted, signs⟩ :=
-          c.signedIn fun _ _ _ call => aggregate _ _ _ (.inl call)
-        exact ⟨f, domain, root, .inl signing, rooted, read ▸ signs⟩
-      · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
-        obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
-        obtain ⟨domain, root, signing, rooted, signs⟩ :=
-          c.signedIn fun _ _ _ call => aggregate _ _ _ (.inr call)
-        exact ⟨f, domain, root, .inr signing, rooted, read ▸ signs⟩
-    obtain ⟨f₁, domain₁, r₁, signing₁, rooted₁, one⟩ := vote first
-    obtain ⟨f₂, domain₂, r₂, signing₂, rooted₂, two⟩ := vote second
-    -- Equal roots of the two data would show evidence in the signings of the runs.
-    rcases attestationRoots_ne_or_evidence conflict signing₁ signing₂ rooted₁ rooted₂ with
-      differ | collides
-    · exact .inl (.inl ⟨d₁, d₂, f₁, f₂, r₁, r₂, conflict, differ, one, two⟩)
+  · rcases signed_attestations_of_accepted genesis lookahead aggregate first second conflict with
+      ⟨f1, f2, r1, r2, differ, one, two⟩ | collides
+    · exact .inl (.inl ⟨d₁, d₂, f1, f2, r1, r2, conflict, differ, one, two⟩)
     · exact .inr collides
   · exact signedConflict_of_slashingEvidence shared genesis found keyEq left evidence
       (fun _ _ _ call => aggregate _ _ _ (.inl call))
@@ -811,6 +844,62 @@ theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState p
     refine .inl fun key member => Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp member).1, ?_⟩
     exact (signedConflict_of_accountable shared left right genesis lookahead aggregate single
       member).resolve_right evidence
+
+/-- Conflicting finalizations bound the stake of voters that signed a conflicting vote on each run.
+
+For each key, the signings of the runs may instead show a hash collision. -/
+theorem accountable_safety_signed_attestations {g x a b : ForkedBeaconState preset}
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The runs start at a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- The left run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
+    (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
+    (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The left finalized epoch is at most the right one.
+    (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The headers of the runs differ up to the first slot of the earlier finalized epoch.
+    (conflict : Conflict (shared.append left) (shared.append right)
+      a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of either run accepted a forgery under `signed`.
+    (aggregate : checks.AggregateSoundOn
+      (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed) :
+    -- Each run supplies a call.
+    (∃ (one : QuorumCall (shared.append left)) (two : QuorumCall (shared.append right)),
+      -- These calls give the target epochs and the stake bound at `x`.
+      AttesterBound x one two ∧
+      -- For each common voter, the two runs accepted conflicting votes for those calls.
+      ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,
+        ConflictingVotes (shared.append left) (shared.append right)
+          one.source one.target two.source two.target key d1 d2 ∧
+        -- The key signed both votes, and their signing roots differ.
+        ((∃ (f1 f2 : Fork) (r1 r2 : Root), r1 ≠ r2 ∧
+          -- The key signed the left vote in an attester domain.
+          SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
+            (config.forkVersion f1) d1 r1 ∧
+          -- The key signed the right vote in an attester domain.
+          SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
+            (config.forkVersion f2) d2 r2) ∨
+        -- Or the signing roots of the runs show a hash collision.
+        SigningEvidence (shared.append left) (shared.append right))) ∨
+      -- Otherwise a header or state root shows hash evidence.
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
+  rcases accountable_safety_attestations shared left right parameters genesis enoughA enoughB
+      ordered conflict with ⟨one, two, bound, votes⟩ | hashes
+  · refine .inl ⟨one, two, bound, fun key member => ?_⟩
+    obtain ⟨d1, d2, pair⟩ := votes key member
+    refine ⟨d1, d2, pair, ?_⟩
+    obtain ⟨first, _, _, second, _, _, clash⟩ := pair
+    -- The slashing test reads the right vote first, so restore branch order for the roots.
+    refine (signed_attestations_of_accepted genesis parameters.lookahead aggregate
+      (.inr second) (.inl first) clash).imp ?_ id
+    rintro ⟨f2, f1, r2, r1, differ, rightVote, leftVote⟩
+    exact ⟨f1, f2, r1, r2, differ.symm, leftVote, rightVote⟩
+  · exact .inr hashes
 
 /-- Direct accountable safety, for the keys that signed conflicting objects. -/
 theorem accountable_safety_signed {g x a b : ForkedBeaconState preset}
