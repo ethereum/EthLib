@@ -293,6 +293,7 @@ public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.OnChainAggregate
 public import EthLib.Consensus.Proofs.OnChainAggregateAcrossStores
 public import EthLib.Consensus.Proofs.OnChainAggregateStore
+public import EthLib.Consensus.Proofs.HonestVotesAccepted
 public import EthLib.Consensus.Proofs.VoteInclusion
 public import EthLib.Consensus.Proofs.HonestSyncCommittee
 public import EthLib.Consensus.Proofs.HonestValidator
