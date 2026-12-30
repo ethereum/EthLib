@@ -1308,7 +1308,7 @@ def consensus_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_bloc
     ...
 
 def consensus_fork_choice_with_sampling(node_id: int, custody_group_count: int, name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, /) -> list[list[StepRead | ForkChoiceError | None]]:
-    """The handler outcomes of a Fulu fork choice case with the sampling columns of a node."""
+    """Replay fork choice with the sampling columns of a node at Fulu or Gloas."""
     ...
 
 def consensus_gossip_validation(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, topic: str, messages: list[tuple[int, int, bytes] | tuple[int, int, bytes, str]] | tuple[tuple[int, int, bytes] | tuple[int, int, bytes, str], ...], config: dict[str, Any] | None, verify: bool, /) -> list[tuple[str, str | None]]:

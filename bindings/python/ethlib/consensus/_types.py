@@ -7,6 +7,7 @@ from typing import Literal, TypeAlias, TypedDict
 # A step of a fork choice case: its kind, then its data.
 # A block may come alone, or with the blobs and proofs that the node holds.
 # It may also come with the columns that the node holds.
+# A Gloas envelope may come alone or with the columns that the node holds.
 # A read is one bool, or the three parts that it asks for.
 # A payload verdict is the Engine API status and the latest valid hash, or None.
 ForkChoiceStep: TypeAlias = (
@@ -24,6 +25,7 @@ ForkChoiceStep: TypeAlias = (
         ],
         bytes,
     ]
+    | tuple[Literal["execution_payload_with_columns"], bytes, list[bytes]]
     | tuple[Literal["checks"], bool | tuple[bool, bool, bytes | None]]
     | tuple[Literal["payload"], tuple[str, bytes | None]]
     | tuple[Literal["fast_confirmation"], None]

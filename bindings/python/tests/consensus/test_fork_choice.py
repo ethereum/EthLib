@@ -10,7 +10,7 @@ from ruamel.yaml import YAML
 import archives
 import yaml_values
 from ethlib import JsonValue, consensus
-from ethlib.cryptography.kzg import BYTES_PER_BLOB
+from ethlib.cryptography.kzg import BYTES_PER_BLOB, blob_to_kzg_commitment
 from ethlib.networking import snappy
 from json_values import as_int, as_list, as_object, as_str
 from raising import raises
@@ -18,7 +18,7 @@ from records import conforms
 
 from . import rejections
 from .containers import FORKS
-from .test_data_column import replacements
+from .test_data_column import _kzg_case, replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice"
 
@@ -570,39 +570,182 @@ def test_sampling_empty_selection(count: int, changes: dict[str, int]) -> None:
     )
 
 
-def test_sampling_count_rejected_before_replay() -> None:
+@pytest.mark.parametrize("fork", ["fusaka", "glamsterdam"])
+def test_sampling_count_rejected_before_replay(fork: str) -> None:
+    # Even a malformed anchor cannot mask a failed selection.
     with raises(
         consensus.ForkChoiceError, "custody group count 129 exceeds the number of groups"
     ) as caught:
-        consensus.fork_choice_with_sampling(
-            0,
-            129,
-            "minimal",
-            "fusaka",
-            _read(_MISSING, "anchor_state"),
-            _read(_MISSING, "anchor_block"),
-            [],
-        )
+        consensus.fork_choice_with_sampling(0, 129, "minimal", fork, b"", b"", [])
     assert caught.value.code == 0
 
 
-@pytest.mark.parametrize(
-    ("fork", "case"),
-    [("electra", "genesis"), ("gloas", "chain_no_attestations")],
+def test_sampling_before_fulu() -> None:
+    with raises(consensus.ForkChoiceError, "sampling needs Fulu or later") as caught:
+        consensus.fork_choice_with_sampling(0, 4, "minimal", "pectra", b"", b"", [])
+    assert caught.value.code == 0
+
+
+_ENVELOPE = (
+    FILES
+    / "minimal/gloas/fork_choice/on_execution_payload_envelope/pyspec_tests"
+    / "on_execution_payload_envelope_valid"
 )
-def test_sampling_only_at_fulu(fork: str, case: str) -> None:
-    path = FILES / "minimal" / fork / "fork_choice" / "get_head" / "pyspec_tests" / case
-    with raises(consensus.ForkChoiceError, "sampling in block replay needs Fulu") as caught:
-        consensus.fork_choice_with_sampling(
-            0,
-            4,
-            "minimal",
-            FORKS[fork],
-            _read(path, "anchor_state"),
-            _read(path, "anchor_block"),
-            [],
-        )
-    assert caught.value.code == 0
+
+
+def test_gloas_sampling_without_blobs() -> None:
+    # The pinned bid has no commitments, so a bare envelope suffices.
+    steps = yaml_values.load(_ENVELOPE / "steps.yaml")
+    envelope = _read(_ENVELOPE, as_str(steps, 4, "execution_payload"))
+    inputs: list[consensus.ForkChoiceStep] = [
+        ("tick", as_int(steps, 0, "tick")),
+        ("block", _read(_ENVELOPE, as_str(steps, 2, "block"))),
+        # An explicit empty list reports an unavailable source, even for a bid without blobs.
+        ("execution_payload_with_columns", envelope, []),
+        ("execution_payload", envelope),
+    ]
+    tick, block, unavailable, accepted = consensus.fork_choice_with_sampling(
+        0,
+        4,
+        "minimal",
+        "glamsterdam",
+        _read(_ENVELOPE, "anchor_state"),
+        _read(_ENVELOPE, "anchor_block"),
+        inputs,
+        config=replacements(as_object(yaml_values.load(_ENVELOPE / "config.yaml")), "minimal"),
+    )
+    assert tick == block == accepted == [None]
+    (error,) = unavailable
+    assert isinstance(error, consensus.ForkChoiceError) and error.code == 32
+
+
+def test_gloas_envelope_sampling() -> None:
+    # Add one commitment to the bid in the pinned slot 1 case.
+    # The changed block and envelope need new roots, so skip their signature checks.
+    fork = "glamsterdam"
+    steps = yaml_values.load(_ENVELOPE / "steps.yaml")
+    state, anchor = _read(_ENVELOPE, "anchor_state"), _read(_ENVELOPE, "anchor_block")
+    config = replacements(as_object(yaml_values.load(_ENVELOPE / "config.yaml")), "minimal")
+    signed = consensus.api_json(
+        "minimal", fork, "SignedBeaconBlock", _read(_ENVELOPE, as_str(steps, 2, "block"))
+    )
+    blob, cells, proofs = _kzg_case(2)
+    message = as_object(signed, "message")
+    bid = as_object(message, "body", "signed_execution_payload_bid", "message")
+    bid["blob_kzg_commitments"] = ["0x" + blob_to_kzg_commitment(blob).hex()]
+    block = consensus.api_ssz("minimal", fork, "BeaconBlock", message)
+    state_root = consensus.compute_new_state_root(
+        "minimal", fork, state, block, verify=False, config=config
+    )
+    message["state_root"] = "0x" + state_root.hex()
+    block = consensus.api_ssz("minimal", fork, "SignedBeaconBlock", signed)
+    root = as_str(consensus.api_block_query("minimal", fork, block, "root"), "data", "root")
+    payload = consensus.api_json(
+        "minimal",
+        fork,
+        "SignedExecutionPayloadEnvelope",
+        _read(_ENVELOPE, as_str(steps, 4, "execution_payload")),
+    )
+    as_object(payload, "message")["beacon_block_root"] = root
+    envelope = consensus.api_ssz("minimal", fork, "SignedExecutionPayloadEnvelope", payload)
+
+    # Node 0 selects these groups, as test_sampling_minimum in test_custody.py computes.
+    # The minimal preset has one column per group, with the index of the group.
+    columns = consensus.get_data_column_sidecars_from_block(
+        "minimal", fork, block, [(cells, proofs)]
+    )
+    selected = [columns[i] for i in (1, 17, 19, 42, 75, 87, 102, 117)]
+    # Swap two proofs without changing the indices, cells or block root.
+    proofs[0], proofs[1] = proofs[1], proofs[0]
+    bad = consensus.get_data_column_sidecars_from_block("minimal", fork, block, [(cells, proofs)])
+    start: list[consensus.ForkChoiceStep] = [("tick", as_int(steps, 0, "tick")), ("block", block)]
+    bare: consensus.ForkChoiceStep = ("execution_payload", envelope)
+    # The default replay still accepts the original step without any sidecars.
+    assert consensus.fork_choice("minimal", fork, state, anchor, [*start, bare], False, config) == [
+        [None],
+        [None],
+        [None],
+    ]
+    # Without a node, the replay checks only the columns that the step supplies.
+    partial: consensus.ForkChoiceStep = ("execution_payload_with_columns", envelope, selected[1:])
+    assert consensus.fork_choice(
+        "minimal", fork, state, anchor, [*start, partial], False, config
+    ) == [
+        [None],
+        [None],
+        [None],
+    ]
+
+    # Two consecutive partial answers cover all indices together, but neither suffices alone.
+    read: consensus.ForkChoiceStep = ("checks", (False, True, None))
+    inputs: list[consensus.ForkChoiceStep] = [
+        *start,
+        ("execution_payload_with_columns", envelope, selected[1:]),
+        ("execution_payload_with_columns", envelope, selected[:1]),
+        read,
+        ("execution_payload_with_columns", envelope, [bad[1], *selected[1:]]),
+        # Column 0 is outside the selection, but replay also checks each supplied column.
+        ("execution_payload_with_columns", envelope, [bad[0], *selected]),
+        read,
+        ("execution_payload_with_columns", envelope, selected),
+        read,
+        bare,
+        read,
+    ]
+    (
+        tick,
+        block_step,
+        missing,
+        complement,
+        after_missing,
+        invalid,
+        extra,
+        after_invalid,
+        accepted,
+        after_success,
+        no_columns,
+        after_retry,
+    ) = consensus.fork_choice_with_sampling(
+        0, 4, "minimal", fork, state, anchor, inputs, verify=False, config=config
+    )
+    assert tick == block_step == accepted == [None]
+    for result in (missing, complement, no_columns):
+        (error,) = result
+        assert isinstance(error, consensus.ForkChoiceError) and error.code == 32
+    assert str(missing[0]) == f"the sampled columns of the block {root} are not available"
+    for result in (invalid, extra):
+        (error,) = result
+        assert isinstance(error, consensus.ForkChoiceError) and error.code == 33
+    # An invalid verdict judges the payload of the next envelope, so a complete step still fails.
+    verdict: consensus.ForkChoiceStep = ("payload", ("INVALID", None))
+    judged: list[consensus.ForkChoiceStep] = [
+        *start,
+        verdict,
+        ("execution_payload_with_columns", envelope, selected),
+        read,
+    ]
+    _, _, verdict_step, rejected, after_verdict = consensus.fork_choice_with_sampling(
+        0, 4, "minimal", fork, state, anchor, judged, verify=False, config=config
+    )
+    assert verdict_step == [None]
+    (error,) = rejected
+    assert isinstance(error, consensus.ForkChoiceError) and error.code == 10
+    assert "invalidExecutionPayload" in str(error)
+    # The full leaf appears only on success. A later failure keeps that verified payload.
+    for result, statuses in (
+        (after_missing, [0]),
+        (after_invalid, [0]),
+        (after_success, [0, 1]),
+        (after_retry, [0, 1]),
+        (after_verdict, [0]),
+    ):
+        (store,) = result
+        assert isinstance(store, dict) and consensus.is_store_read(store)
+        leaves = store["viable_for_head_roots_and_weights"]
+        assert leaves is not None
+        assert sorted((leaf["root"], leaf["payload_status"]) for leaf in leaves) == [
+            (_hex(root), status) for status in statuses
+        ]
 
 
 def test_anchor_state_mismatch():

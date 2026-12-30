@@ -144,6 +144,10 @@ inductive ForkChoiceStep where
   | fastConfirmation (nothing : Unit)
   /-- From Gloas, a signed envelope arrives, in SSZ. -/
   | executionPayload (data : ByteArray)
+  /-- From Gloas, a signed envelope and the columns that the node holds for it, all in SSZ.
+
+  As for a block, an empty list means that the node cannot get the columns. -/
+  | executionPayloadWithColumns (data : ByteArray) (columns : List ByteArray)
   /-- From Gloas, a vote of a member of the payload committee arrives from the wire, in SSZ. -/
   | payloadAttestationMessage (data : ByteArray)
 

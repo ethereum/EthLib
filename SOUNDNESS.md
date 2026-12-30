@@ -2374,12 +2374,22 @@ Their default replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the c
 This follows from the construction of the sources, which no theorem states.
 `sampledColumnsAvailable_of_indices`, `isDataAvailable_of_indices` and `validatePayloadData_of_indices` show that, when the list is the indices of the returned columns, the checks check every returned column, so the replay gives the outcomes of checking each column.
 
-The Python function `fork_choice_with_sampling` replays the same steps at Fulu with the sampling columns of a node added.
-It keeps one custody group count for the whole run.
-A Fulu block with blobs whose step lacks one of those columns then fails, where the default replay can accept it.
+The Python function `fork_choice_with_sampling` adds the sampling columns of one node at Fulu and Gloas.
+It selects them once before decoding the anchor and keeps one custody group count for the whole run.
+A fork before Fulu, or a failed selection, fails the call with code 0.
 An empty selection, possible only under configuration changes, gives the default replay.
-The replay accepts sidecars with a block only, so this entry point rejects the other forks.
-No vector reaches the error on a missing sampled column; the theorems and the test `test_missing_sampling_columns` cover it.
+At Fulu the block step supplies the columns.
+At Gloas the step `("execution_payload_with_columns", envelope, columns)` supplies them for that envelope alone.
+An empty list means that the source cannot answer.
+A bare envelope gives a successful answer with no columns, which suffices for a bid without blobs.
+From Gloas, the data check of a block passes without reading the columns supplied with it.
+
+For a Fulu block or a Gloas bid with blobs, the default replay can accept a step that lacks a sampling column of the node.
+With the selection added, the data check rejects that step with error 32 before checking the sidecars.
+When all selected columns are present, it checks every supplied sidecar and gives error 33 for an invalid one.
+Malformed SSZ fails the call with code 0 before the data check.
+No fork choice vector reaches the missing-column error.
+The theorems and the tests `test_missing_sampling_columns` and `test_gloas_envelope_sampling` cover it.
 
 For a block with blobs, a passing check gives a valid sidecar for each custody column (`custodyColumns_available_of_sampled`).
 This assumes that both searches succeed and the checked list includes the sampling columns of the node.

@@ -8949,6 +8949,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Python, `consensus.fork_choice_with_sampling` now accepts every fork from Fulu on, Gloas included ([#7645](https://github.com/ethereum/EthLib/pull/7645)).
+  Use `("execution_payload_with_columns", envelope, columns)` to supply a signed envelope and its column sidecars in SSZ.
+  For a bid with blobs, a missing sampling column gives error 32.
+  With all sampling columns present, an invalid sidecar gives error 33.
+  The existing `("execution_payload", envelope)` step still works for a bid without blobs.
+  `consensus.fork_choice` accepts the new step too, and checks only the columns that it supplies.
+  An empty list of columns gives error 32, even for a bid without blobs.
+  Python callers that unpack steps as pairs must check the tag first.
+  In Lean, an exhaustive match on `ForkChoiceStep` (`Consensus/Exports/ForkChoiceValues.lean`) needs the new case `executionPayloadWithColumns`.
+
 - In Lean, the queue of pending partial withdrawals stays sorted, with each entry due by the end of the exit queue plus the withdrawability delay, from Electra on, Gloas included ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) no longer require the final state to be before Gloas, so callers drop that argument.
 

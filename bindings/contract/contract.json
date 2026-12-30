@@ -30,11 +30,11 @@
    "doc":
    "A completed libp2p handshake: remote static key, identity, send and receive ciphers.\nLast comes the handshake hash."},
   {"type":
-   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | tuple[Literal['payload'], tuple[str, bytes | None]] | tuple[Literal['fast_confirmation'], None]",
+   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | tuple[Literal['execution_payload_with_columns'], bytes, list[bytes]] | tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | tuple[Literal['payload'], tuple[str, bytes | None]] | tuple[Literal['fast_confirmation'], None]",
    "name": "ForkChoiceStep",
    "module": "ethlib.consensus._types",
    "doc":
-   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
+   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA Gloas envelope may come alone or with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
   {"type":
    "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]",
    "name": "ApiQuery",
@@ -10778,7 +10778,7 @@
    "docstring":
    "The handler outcomes of each step of a fork choice case, from an anchor state and block.\n\nEach input gives a nonempty list of outcomes.\n\nAn admitted block gives its admission, then its attestations and slashings.\n\nA rejected block gives only its error.\n\nA rejected handler changes nothing itself, and later handlers still run.\n\nAn invalid verdict still applies its removal, even when the step is rejected.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration."},
   {"summary":
-   "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.",
+   "Replay fork choice with the sampling columns of a node at Fulu or Gloas.",
    "signature":
    "(node_id: int, custody_group_count: int, name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None) -> list[list[StepRead | ForkChoiceError | None]]",
    "sequence_reader": "list_or_tuple",
@@ -10833,7 +10833,7 @@
       {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork other than Fulu, or a failed selection, fails the call with code 0."},
+   "Replay fork choice with the sampling columns of a node at Fulu or Gloas.\n\nA Fulu block step, or a Gloas `execution_payload_with_columns` step, supplies the columns.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork before Fulu, or a failed selection, fails the call with code 0."},
   {"summary":
    "Validate the messages of a topic in turn, against the store of an anchor and later blocks.",
    "signature":
