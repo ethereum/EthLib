@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a least and a greatest count in every arrival order ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
-  `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier ones.
-  `PayloadVoteReceiver.support_bounds` (new, same file) bounds the positions won in every order, and `PayloadVoteReceiver.support_attained` (new, same file) gives an order that attains each bound when every candidate is for the store's current slot.
-  `PayloadVoteReceiver.deliverAccepted_majorities` (new, same file) gives both decisions after wire delivery to a reachable store with the anchor block at its state's slot, a verified payload and empty initial votes.
+- In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a minimum and a maximum count in every arrival order at a fixed validation time ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
+  `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier kept ones.
+  `PayloadVoteReceiver.support_bounds` (new, same file) bounds the positions won in every order, and `PayloadVoteReceiver.support_attained` (new, same file) gives, for each bound, an order that attains it when every candidate is for the store's current slot.
+  `PayloadVoteReceiver.deliverAccepted_majorities` (new, same file) gives both decisions after wire delivery when, in addition, the store is reachable with the anchor block at its state's slot, the payload is verified and the votes start empty.
   The committee comes from the target block's state.
   `PayloadVoteReceiver.majority_in_every_order_iff` (new, same file) shows that a value wins in every order exactly when its minimum count exceeds half the committee size, rounded down.
   `PayloadVoteReceiver.majority_in_some_order_iff` (new, same file) shows that it wins in some order exactly when its maximum count does.

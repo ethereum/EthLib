@@ -339,7 +339,7 @@ theorem validatePayloadAttestationMessage_after_run
     exact validatePayloadAttestationMessage_congr_seen
       (by simp [prependPayloadVoteKeys, List.mem_eraseDups, fresh])
 
-/-- Recording a vote turns away the votes with its key and leaves the other votes as they were. -/
+/-- Recording a vote turns away the votes with its key and keeps the other votes accepted or not. -/
 theorem validatePayloadAttestationMessage_accept_after_record
     -- The fork is at least Gloas.
     {gloas : .glamsterdam ≤ fork}

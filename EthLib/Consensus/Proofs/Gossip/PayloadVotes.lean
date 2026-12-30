@@ -16,9 +16,7 @@ A wire message sets both votes at every position of its validator in the named b
 
 The store clock must be at the slot of the message, and the anchor block at the slot of its state.
 
-At one receiver, the support for a value lies between a forced and a possible count.
-
-This holds in every arrival order, and some order attains each count.
+In every arrival order at one receiver, the support for a value lies between two counts.
 
 [EIP-7732, Fork-Choice changes][epbs] sets both thresholds at half the committee size.
 
@@ -575,7 +573,7 @@ variable (root : Root) (ptc : PayloadTimelinessCommittee preset)
 def supports (m : PayloadAttestationMessage) : Bool :=
   m.data.beaconBlockRoot == root && bit m.data == value
 
-/-- Count positions with at least one candidate and no competing candidate. -/
+/-- Count positions with at least one candidate, all of which support the value at the root. -/
 def minimumSupport : Nat :=
   ptc.toList.countP fun index =>
     let votes := r.candidates initial arrivals index
@@ -605,13 +603,13 @@ private theorem candidatesAtCurrentSlot_perm {order : List PayloadAttestationMes
     r.CandidatesAtCurrentSlot initial order :=
   fun m mem => current m (perm.mem_iff.mp mem)
 
-/-- Every order gives support between the forced and possible counts. -/
+/-- Every order gives support between the minimum and maximum counts. -/
 theorem support_bounds
     -- The order keeps all arrivals, including repetitions.
     {order : List PayloadAttestationMessage} (perm : order.Perm arrivals) :
     -- Only the messages accepted in this order count.
     let count := votedPositions (r.acceptedArrivals initial order) root ptc bit value
-    -- All positions without a competing candidate contribute if they have a candidate.
+    -- Every position counted in the minimum contributes.
     r.minimumSupport initial arrivals root ptc bit value ≤ count ∧
       -- Only positions with a supporting candidate can contribute.
       count ≤ r.maximumSupport initial arrivals root ptc bit value := by
@@ -733,7 +731,9 @@ def deliverAccepted : Except ForkChoiceError (Store preset fork) :=
   (r.acceptedArrivals initial arrivals).foldlM
     (fun s m => s.onPayloadAttestationMessage r.config .bls gloas m false) r.store
 
-/-- A reachable receiver with a verified payload and no votes yet for the target block. -/
+/-- A reachable receiver at the slot of all candidates, with no votes yet for a verified payload.
+
+The committee comes from the state of the target block. -/
 structure ReadyForFirstVotes : Prop where
   /-- The fork choice handlers built the store from an anchor block at its state's slot. -/
   reachable : ∃ s b, Store.Reachable r.config s b r.store ∧ b.slot = s.slot
