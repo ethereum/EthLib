@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.OptimisticSync
+import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 
 /-!
 # Proofs: the two stores of optimistic sync through imports and invalidations
@@ -538,6 +539,134 @@ theorem Interleaved.removals_ok_of_lt_glamsterdam (before : fork < .glamsterdam)
   have ⟨after, forkChoiceOk⟩ :=
     Store.removeDescendants_ok holds.linked.parentsBelow holds.orphansLe first
   ⟨kept, after, optimisticOk, forkChoiceOk⟩
+
+/-- From Capella to Fulu, the payload facts that the steps keep. -/
+private structure PayloadsLinked (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
+    (store : Store preset fork) : Prop where
+  /-- The state of each held block holds the hash of the payload of that block. -/
+  hash : ∀ (root : Root) (block : BeaconBlock preset fork) (state : BeaconState preset fork),
+    store.blocks[root]? = some block → store.blockStates[root]? = some state →
+    (state.latestExecutionPayloadHeader range).blockHash =
+      (block.body.executionPayload range).blockHash
+  /-- The payload of each held block extends the payload of its held parent. -/
+  link : ∀ (root : Root) (block parent : BeaconBlock preset fork),
+    store.blocks[root]? = some block → store.blocks[block.parentRoot]? = some parent →
+    (block.body.executionPayload range).parentHash =
+      (parent.body.executionPayload range).blockHash
+
+/-- The facts pass to a store that holds fewer blocks and states. -/
+private theorem PayloadsLinked.mono {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    {store after : Store preset fork} (linked : PayloadsLinked range store)
+    (blocks : ∀ (root : Root) block, after.blocks[root]? = some block →
+      store.blocks[root]? = some block)
+    (states : ∀ (root : Root) state, after.blockStates[root]? = some state →
+      store.blockStates[root]? = some state) :
+    PayloadsLinked range after :=
+  ⟨fun r b s f g => linked.hash r b s (blocks r b f) (states r s g),
+    fun r b p f g => linked.link r b p (blocks r b f) (blocks _ p g)⟩
+
+private theorem Interleaved.payloadsLinked (capella : .shapella ≤ fork)
+    {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    (genuine : (anchorState.latestExecutionPayloadHeader range).blockHash =
+      (anchorBlock.body.executionPayload range).blockHash) :
+    PayloadsLinked range store := by
+  have noGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt range.2
+  induction interleaved with
+  | @start _ store reachable unknown _ _ =>
+    have hash : ∀ (r : Root) b s, store.blocks[r]? = some b → store.blockStates[r]? = some s →
+        (s.latestExecutionPayloadHeader range).blockHash =
+          (b.body.executionPayload range).blockHash := by
+      intro r b s f g
+      by_cases same : b = anchorBlock
+      · obtain ⟨post, postOk, isAnchor, -⟩ := reachable.blockStatesFromParents f
+        rw [g, Option.some.injEq] at postOk
+        rw [postOk, isAnchor same, same]
+        exact genuine
+      · exact (reachable.blockState_payloadHashes capella f g same).1
+    refine ⟨hash, fun r b p f g => ?_⟩
+    -- A block with a held parent is not the anchor, whose parent is unknown.
+    have other : b ≠ anchorBlock := by
+      rintro rfl
+      rw [unknown] at g
+      cases g
+    obtain ⟨s, stored, -⟩ := reachable.blockStatesFromParents f
+    obtain ⟨-, parentState, parentStored, onParent⟩ :=
+      reachable.blockState_payloadHashes capella f stored other
+    rw [onParent]
+    exact hash _ p parentState g parentStored
+  | frame _ blocks states ih =>
+    exact ih.mono (fun _ _ f => blocks ▸ f) (fun _ _ f => states ▸ f)
+  | @importBlock _ store after _ _ signed root prev hashed fresh added notOrphan ih =>
+    have new : ¬ store.blocks.contains root := by
+      simp [Std.TreeMap.contains_eq_isSome_getElem?, fresh]
+    obtain ⟨blocks, pre, state, parentState, transition, states⟩ :=
+      Store.onBlock_insert hashed new added
+    have hashes := stateTransition_payloadHashes capella (range := range) transition
+    have linked := (prev.holds anchorSlot fun gloas => absurd gloas noGloas).linked
+    -- The parent of the new block is held before it, so it is not the new block.
+    obtain ⟨parent, parentFound, -⟩ := linked.stateAfter _ _ parentState
+    have parentNe : signed.message.parentRoot ≠ root := fun same => by
+      rw [same, fresh] at parentFound
+      cases parentFound
+    refine ⟨fun r b s f g => ?_, fun r b p f g => ?_⟩
+    · rw [blocks, getElem?_insert_root] at f
+      rw [states, getElem?_insert_root] at g
+      by_cases same : root = r
+      · simp only [same, ↓reduceIte, Option.some.injEq] at f g
+        rw [← f, ← g]
+        exact hashes.1
+      · simp only [same, ↓reduceIte] at f g
+        exact ih.hash r b s f g
+    · rw [blocks, getElem?_insert_root] at f g
+      by_cases same : root = r
+      · simp only [same, ↓reduceIte, Option.some.injEq] at f
+        subst f
+        simp only [Ne.symm parentNe, ↓reduceIte] at g
+        rw [hashes.2]
+        exact ih.hash _ p pre g parentState
+      · simp only [same, ↓reduceIte] at f
+        -- An old block whose parent is the new root was an orphan, at the parent of the anchor.
+        have notNew : root ≠ b.parentRoot := fun isNew => by
+          have orphan := linked.orphan r b f (by rw [← isNew]; exact fresh)
+          exact notOrphan (isNew.trans orphan)
+        simp only [notNew, ↓reduceIte] at g
+        exact ih.link r b p f g
+  | importPayload _ _ ih => exact ih
+  | head _ ih => exact ih
+  | validated _ _ ih => exact ih
+  | invalidated gloas => exact absurd gloas noGloas
+  | invalidatedBefore _ _ _ removed ih =>
+    refine ih.mono (fun _ _ f => Store.blocks_of_removeDescendants removed f) fun r s f => ?_
+    rcases Store.removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
+    · exact f
+    · rw [Store.removeBlocks_blockStates] at f
+      split at f
+      · cases f
+      · exact f
+
+/-- From Capella to Fulu, after any steps, each held payload extends that of its held parent. -/
+theorem Interleaved.payload_parentHash (capella : .shapella ≤ fork)
+    {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    -- The two stores come from the anchor through the steps, in any order.
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Assume that the anchor state holds the hash of the payload of the anchor block.
+    (genuine : (anchorState.latestExecutionPayloadHeader range).blockHash =
+      (anchorBlock.body.executionPayload range).blockHash)
+    {root : Root} {block parent : BeaconBlock preset fork}
+    -- The fork choice store holds the block at the root,
+    (found : store.blocks[root]? = some block)
+    -- and the parent of that block.
+    (parentFound : store.blocks[block.parentRoot]? = some parent) :
+    -- The payload of the block builds on the payload of the parent.
+    (block.body.executionPayload range).parentHash =
+      (parent.body.executionPayload range).blockHash :=
+  (interleaved.payloadsLinked capella anchorSlot genuine).link root block parent found parentFound
 
 end OptimisticStore
 

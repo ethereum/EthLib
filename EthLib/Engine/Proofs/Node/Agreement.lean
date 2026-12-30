@@ -1192,4 +1192,66 @@ theorem Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision {config :
     exact validPostState_eq_some_iff.mpr ⟨b, entry, hv⟩
   · exact .inr clash
 
+/-- Two nodes from one starting block hold one block at each hash, or Keccak-256 collides. -/
+theorem Reachable.full_eq_or_collision {config : ChainConfig}
+    {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
+    {total : Nat} {start one two : Node}
+    -- Both nodes start from one block.
+    (starts : Node.ofAnchor config transition anchor post total = some start)
+    -- Both nodes are reached from the start by the steps of a node.
+    (reachedOne : Reachable start one) (reachedTwo : Reachable start two) :
+    -- Every hash that both nodes know holds one block in both,
+    (∀ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b →
+      two.blocks[hash]? = some c → b.full = c.full) ∨
+    -- or the two nodes hold two colliding blocks under one hash.
+    ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c := by
+  have sound := sound_of_ofAnchor starts
+  have named := consistent_of_ofAnchor starts
+  by_cases clash : ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c
+  · exact .inr clash
+  exact .inl fun hash b c hb hd =>
+    (one_block (sound.reach reachedOne) (sound.reach reachedTwo) (reachedOne.consistent named)
+      (reachedTwo.consistent named) (reachedTwo.config.trans reachedOne.config.symm) hb
+      hd).resolve_right fun h => clash ⟨hash, b, c, hb, hd, h⟩
+
+/-- A block invalid in one node has no valid state in another, or Keccak-256 collides. -/
+theorem Reachable.validPostState_eq_none_or_collision {config : ChainConfig}
+    {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
+    {total : Nat} {start one two : Node}
+    -- Both nodes start from one block.
+    (starts : Node.ofAnchor config transition anchor post total = some start)
+    -- Both nodes are reached from the start by the steps of a node.
+    (reachedOne : Reachable start one) (reachedTwo : Reachable start two)
+    -- Assumed: the first node knows no block under the parent hash of the starting block.
+    (unknownOne : one.blocks[anchor.header.parentHash]? = none)
+    -- Assumed: the second node knows no block under the parent hash of the starting block.
+    (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
+    -- Every block that the first node knows as invalid has no valid state in the second,
+    (∀ (hash : Hash32) (c : KnownBlock), one.blocks[hash]? = some c → c.validity = .invalid →
+      two.validPostState hash = none) ∨
+    -- or the two nodes hold two colliding blocks under one hash.
+    ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c := by
+  rcases pair_or_collision starts reachedOne reachedTwo unknownOne unknownTwo with pair | clash
+  · refine .inl fun hash c hc hi => ?_
+    cases hs : two.validPostState hash with
+    | none => rfl
+    | some s =>
+      -- Read from the second node, the block is valid there and judged in the first.
+      obtain ⟨b, hb, hv⟩ := validPostState_eq_some_iff.mp hs
+      obtain ⟨l, grown⟩ := pair.right.valid hash b s hb hv
+      have flipped : Pair anchor.header.parentHash start two one :=
+        ⟨pair.parents, pair.right, pair.left,
+          reachedTwo.consistent (consistent_of_ofAnchor starts), pair.config.symm,
+          pair.transition.symm, pair.unknownTwo, pair.unknownOne,
+          fun hash b c hb hc => (pair.oneBlock hash c b hc hb).symm⟩
+      obtain ⟨d, _, -, h₂, hd, _⟩ := flipped.agree grown c hc (by simp [hi, Validity.isAccepted])
+      rw [hc] at h₂
+      cases h₂
+      rw [hi] at hd
+      cases hd
+  · exact .inr clash
+
 end EthLib.Engine.Node

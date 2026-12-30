@@ -44,7 +44,7 @@ A block from Paris on needs nothing more.
 An older block is not accepted, and its total difficulty is at least its difficulty.
 
 The total that it records for its parent is then its own total minus its difficulty. -/
-@[expose] def Consistent (node : Node) : Prop :=
+def Consistent (node : Node) : Prop :=
   ∀ (hash : Hash32) b, node.blocks[hash]? = some b →
     b.toRecentBlock.header.hash = .ok hash ∧
       (.paris ≤ b.toRecentBlock.fork ∨ b.validity.isAccepted = false ∧

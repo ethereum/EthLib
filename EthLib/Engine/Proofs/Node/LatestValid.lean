@@ -324,6 +324,24 @@ private theorem Grounded.latestValidHash_recordBlock_invalid {hash : Hash32}
   rw [h1, h2]
   simp [payloadTree_lookup, hc, hk v c hc ha]
 
+/-- On a grounded node, the latest valid hash of the start of a path of invalid blocks is its end.
+
+It is zero instead when that end is a block of proof of work, from before Paris. -/
+theorem InvalidDescent.latestValidHash {l : List Hash32} {v : Hash32} (hg : node.Grounded)
+    -- A path of invalid blocks `l` down to the valid block `v`, with no repeat.
+    (h : node.InvalidDescent l v) (hn : (l ++ [v]).Nodup) :
+    -- The node knows `v` as a block `c`,
+    ∃ c, node.blocks[v]? = some c ∧
+      -- and the latest valid hash is `v`, or zero when `c` is from before Paris.
+      latestValidHash node.payloadTree (l.headD v) =
+        some (if c.toRecentBlock.fork < .paris then ZERO_HASH else v) := by
+  obtain ⟨c, hc, -⟩ := InvalidDescent.not_accepted h v (by simp)
+  refine ⟨c, hc, ?_⟩
+  unfold Engine.latestValidHash
+  rw [h.latestValidOnChain hn]
+  simp [payloadTree_lookup, hc, KnownBlock.toKnownPayload, KnownPayload.isPow,
+    ← hg.pow_iff v c hc]
+
 /-- On a grounded node, the latest valid hash of a known invalid block stays in later nodes. -/
 theorem Reachable.latestValidHash {later : Node} {hash : Hash32} {b : KnownBlock}
     (hg : node.Grounded) (hb : node.blocks[hash]? = some b) (hInvalid : b.validity = .invalid)

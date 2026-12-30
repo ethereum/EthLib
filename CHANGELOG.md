@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that an invalid payload answer removes no block known as valid at an execution node ([#7734](https://github.com/ethereum/EthLib/pull/7734)).
+  `Node.onInvalidPayload_keeps_valid` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) covers Capella through Fulu, after any steps of `OptimisticStore.Interleaved` from a genuine anchor.
+  When an execution node answers `INVALID` for the payload of a held block, `Store.onInvalidPayload` succeeds with the latest valid hash of the answer, and the stores stay interleaved.
+  The block of the payload leaves, and every held block valid at that node, or at any other node from the same starting block, stays.
+  Otherwise the two execution nodes hold two blocks under one hash that give a `BlockCollision`.
+  It assumes that the answering node knows the payload of every held block.
+  `Reachable.full_eq_or_collision` and `Reachable.validPostState_eq_none_or_collision` (new, `Engine/Proofs/Node/Agreement.lean`) give one block per hash, and no valid state for a block invalid in the other node.
+  `OptimisticStore.Interleaved.payload_parentHash` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) proves that each held payload builds on that of its held parent.
+  `stateTransition_payloadHashes` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) reads both payload hashes off one transition.
+  `Store.blocks_removeDescendants_eq_none_iff` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) characterizes the blocks that a removal drops.
+  `Node.InvalidDescent.latestValidHash` (new, `Engine/Proofs/Node/LatestValid.lean`) gives the latest valid hash at the end of a path of invalid blocks.
 - In Lean, characterize the P-256 peer shares that produce a given ECDHE shared secret ([#7733](https://github.com/ethereum/EthLib/pull/7733)).
   `sharedSecret_p256_eq_iff` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) takes a private key that reads as a valid scalar and an on-curve reference point.
   A peer share gives the same shared secret as that reference point exactly when it encodes the same uncompressed point or its negation.

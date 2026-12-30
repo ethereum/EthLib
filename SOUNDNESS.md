@@ -12956,6 +12956,19 @@ A forkchoice update of the second node to a block that it knows and that the fir
 Each theorem assumes that neither node, after its last step, knows a block under the parent hash of the starting block, as the theorems above do.
 The other conclusion of each theorem is a hash that both nodes know as two blocks whose header encodings, or encoded transactions or withdrawals, collide under Keccak-256 (`BlockCollision`).
 Two equal blocks give no such collision (`not_blockCollision_self`).
+The same nodes hold one block under each hash that both know (`Reachable.full_eq_or_collision`).
+A block that the first node knows as invalid has no valid state in the second (`Reachable.validPostState_eq_none_or_collision`), under the same assumption.
+
+From Capella to Fulu, an `INVALID` answer for the payload of a held block removes no block known as valid (`Node.onInvalidPayload_keeps_valid`, `Engine/Proofs/Node/InvalidPayloadUndo.lean`).
+The beacon node runs `Store.onInvalidPayload` with the latest valid hash of the answer, after any interleaved steps of its two stores.
+The removal succeeds, the stores stay interleaved, and the block of the payload leaves; no block that stays builds on it.
+Every held block whose payload the answering node, or any other node from the same starting block, knows as valid stays.
+The other conclusion is a hash that both execution nodes know as two blocks that collide (`BlockCollision`).
+The theorem assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state holds the hash of the anchor payload.
+It also assumes that the answering node, after the answer, knows the payload of every held block from Paris on, with a nonzero hash and the parent hash of the beacon payload.
+A node that answered `SYNCING` for some held payload need not know it, so the theorem does not cover that case.
+It assumes, as the theorems above do, that neither execution node knows a block under the parent hash of the starting block.
+Along the way, `OptimisticStore.Interleaved.payload_parentHash` shows that, from Capella to Fulu, the payload of each held block builds on the payload of its held parent.
 
 A node that gets the payloads of a valid chain from its starting block recovers on that chain, whatever calls it got before (`Node.validChain_recovery`, `Engine/Proofs/Node/ChainRecovery.lean`).
 It answers each payload `VALID` or `ACCEPTED`, with any other calls in between.

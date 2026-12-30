@@ -924,6 +924,49 @@ theorem ParentsBelow.removeDescendants {first : Root} {after : Store preset fork
     after.ParentsBelow :=
   below.mono fun _ _ found => blocks_of_removeDescendants removed found
 
+/-- A known block leaves at a removal of descendants exactly when it descends from the first root.
+
+Each known parent must sit below its child, and the first root must name a known block. -/
+theorem blocks_removeDescendants_eq_none_iff {first root : Root} {after : Store preset fork}
+    {firstBlock block : BeaconBlock preset fork}
+    -- Each known parent sits below its child.
+    (below : store.ParentsBelow)
+    -- The removal from the root `first` gives the store `after`.
+    (removed : store.removeDescendants first = .ok after)
+    -- The store knows the block of `first`, and the block at the root `root`.
+    (firstFound : store.blocks[first]? = some firstBlock)
+    (found : store.blocks[root]? = some block) :
+    -- The block leaves exactly when `first` is the root or one of its ancestors.
+    after.blocks[root]? = none ↔ (blockTree below).Ancestor (some first) (some root) := by
+  have known : store.blocks.contains first := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, firstFound]
+    rfl
+  have contains : store.blocks.contains root := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
+    rfl
+  -- The removal checked the descent of the root, and that check reads the tree.
+  have unfolded := removed
+  unfold removeDescendants at unfolded
+  simp only [known, Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at unfolded
+  obtain ⟨_, mapped, -⟩ := unfolded
+  obtain ⟨_, checked⟩ := filterMapM_ok_of_mem mapped root
+    (Std.TreeMap.mem_keys.mpr (Std.TreeMap.contains_iff_mem.mp contains))
+  obtain ⟨descends, computed, -⟩ := bind_ok_iff.mp checked
+  have tree := isAncestor_iff (lower := below) firstFound rfl computed
+  rcases removeDescendants_eq removed with ⟨absent, -⟩ | ⟨roots, -, members, rfl⟩
+  · rw [known] at absent
+    cases absent
+  rw [removeBlocks_blocks, ← tree]
+  by_cases member : root ∈ roots
+  · have checks := ((members root).mp member).2
+    rw [computed, Except.ok.injEq] at checks
+    simp [member, checks]
+  · have notDescends : descends = false := by
+      cases descends
+      · rfl
+      · exact absurd ((members root).mpr ⟨contains, computed⟩) member
+    simp [member, notDescends, found]
+
 /-- From Gloas, each block that stays after the removal on a payload is a block of the store.
 
 The block itself is unchanged. -/
