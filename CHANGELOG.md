@@ -14,7 +14,7 @@ Not yet released.
   Its net stake is its balance less what it owes and its reserve, and each bid that costs it something passed its signature check.
   The two exceptions are an exit request from its execution address, or no usable PQ key at the upgrade to PQ.
   `pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le` (new, `Consensus/Proofs/Transition/BuilderDebtGrowth.lean`) adds to the bound of a block what its withdrawals pay from the builder queue.
-  `BuilderDebtSettled.processWithdrawals_builderBalance_of_notExiting` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) says the withdrawals take from such a builder only what it owes in the queue entries they read.
+  `BuilderDebtSettled.processWithdrawals_builderBalance_of_notExiting` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) says the withdrawals take from a builder that has not started to exit only what it owes in the queue entries they read.
 - In Lean on the PQ branch, from Gloas, enough blocks on full parents in each complete epoch bound the builder pending withdrawal queue ([#7694](https://github.com/ethereum/EthLib/pull/7694)).
   It holds at most one epoch of payments, and up to one more in the epoch where the run enters PQ.
   `builderPendingWithdrawals_size_le_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderQueueThroughPq.lean`) holds for any preset with a positive payment quorum, for a run that starts from an empty queue.

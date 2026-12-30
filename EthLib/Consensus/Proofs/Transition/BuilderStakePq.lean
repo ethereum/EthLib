@@ -7,7 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderDebtGrowth
 /-!
 # Proofs: the net stake of a builder from Gloas through PQ
 
-From Gloas through PQ, the net stake of a builder that has not started to exit falls by its bids.
+From Gloas through PQ, the net stake of a non-exiting builder falls by at most its bids.
 
 Its net stake is its balance less what it owes and the value held back for its latest bid.
 
@@ -32,7 +32,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     BeaconState preset fork}
   {gloas : .glamsterdam ≤ fork} {i : BuilderIndex}
 
-/-- The builder `b'` is `b`, with no less balance: the keys and the address stay. -/
+/-- The builder `b'` is `b` with no less balance: the keys, address and withdrawable epoch stay. -/
 private def KeepsBuilder (b b' : Builder) : Prop :=
   b'.pubkey = b.pubkey ∧ b'.xmssPubkey = b.xmssPubkey ∧
     b'.executionAddress = b.executionAddress ∧ b'.withdrawableEpoch = b.withdrawableEpoch ∧
@@ -294,7 +294,7 @@ private theorem verifyExecutionPayloadBidSignature_congr {m : SignedExecutionPay
   cases h2
   rfl
 
-/-- In one block, a non-exiting builder exits only by request or loses at most its bid.
+/-- In one block, a builder exits only by request, or its net stake falls by at most its bid.
 
 A bid that costs the builder something passed the check of its signature. -/
 private theorem processBlock_builderStake
@@ -381,7 +381,7 @@ end
 section
 variable {preset : Preset} {config : Config} {checks : SignatureChecks} {i : BuilderIndex}
 
-/-- One slot at one fork: the registry stays, and what is held for a builder does not grow. -/
+/-- One slot keeps the registry, and what a builder owes plus its reserve does not grow. -/
 private theorem advanceSlot_builderStake {fork : Fork} {gloas : .glamsterdam ≤ fork} {s t :
     BeaconState preset fork}
     (positive : preset.PaymentQuorumPositive) (h : ParentPaymentFresh s gloas)
@@ -402,7 +402,9 @@ private theorem advanceSlot_builderStake {fork : Fork} {gloas : .glamsterdam ≤
   rw [n, Nat.add_sub_cancel_left]
   simp [advanceSlots, ok, bind, Except.bind, pure, Except.pure]
 
-/-- Entry `i` of `y` remains builder `b` with net balance at least `m - d`. -/
+/-- Entry `i` of `y` keeps the address of `b` and is not exiting.
+
+Its net stake is `m - d` or more. -/
 private def StakeTracked (i : BuilderIndex) (b : Builder) (m d : ℕ) (y : ForkedBeaconState preset)
     : Prop :=
   ∀ gloas : .glamsterdam ≤ y.fork, ∃ b', getBuilder y.state gloas i = .ok b' ∧
@@ -645,7 +647,7 @@ theorem Run.builderStake_lowerBound_through_pq {preset : Preset} {config : Confi
     (run : Run config checks x y)
     -- The starting state `x` is at or after Gloas.
     (gloas : .glamsterdam ≤ x.fork)
-    -- The ending state `y` is at or after Gloas.
+    -- The ending state `y` is at or after Gloas, which follows from the run.
     (gloas' : .glamsterdam ≤ y.fork)
     -- The registry of validators holds at most 2^40 entries at `y`.
     (validatorsFit : y.state.validators.data.size ≤ 2 ^ 40)
@@ -656,7 +658,7 @@ theorem Run.builderStake_lowerBound_through_pq {preset : Preset} {config : Confi
     (found : getBuilder x.state gloas i = .ok b)
     -- The builder has not started to exit at `x`.
     (staying : b.withdrawableEpoch = FAR_FUTURE_EPOCH) :
-    -- The address of the builder asked for its exit.
+    -- A block of the run holds an exit request from the builder's address, even a rejected one.
     (∃ (f : Fork) (h : .glamsterdam ≤ f) (s t : BeaconState preset f)
       (engine : ExecutionEngine preset f) (signed : SignedBeaconBlock preset f)
       (current : upgradeDue config ⟨f, s⟩ = false)
@@ -714,6 +716,5 @@ theorem Run.builderStake_lowerBound_through_pq {preset : Preset} {config : Confi
   · obtain ⟨b', e, a, w, k, n⟩ := tr gloas'
     rw [builderBalance_of_getBuilder e] at n
     exact .inr (.inr ⟨⟨b', e, a, w, k, by rw [Nat.add_assoc b'.balance.toNat]; exact n⟩, sg⟩)
-
 
 end EthLib.Consensus

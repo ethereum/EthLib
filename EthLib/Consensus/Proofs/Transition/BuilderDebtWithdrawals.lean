@@ -693,12 +693,13 @@ theorem BuilderDebtSettled.processWithdrawals_builderBalance
 
 /-- From Gloas, the withdrawals take from a builder that has not started to exit only its queue.
 
-What they take is what it owes in the queued withdrawals that they read. -/
+What they take is exactly what it owes in the queued withdrawals that they read. -/
 theorem BuilderDebtSettled.processWithdrawals_builderBalance_of_notExiting
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The withdrawals read the payload `payload`, which they ignore from Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The debt of each builder is covered, in the form inside a block.
     (holds : BuilderDebtSettled state gloas)

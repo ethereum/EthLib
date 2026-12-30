@@ -893,9 +893,9 @@ theorem pendingBuilderTotal_add_lateBidValue_processSlots_le
     ← builderPaymentAccount_eq_debt positive afterHolds]
   exact bound index
 
-/-- From Gloas, a block raises what a builder owes plus its reserve, and what it pays, by its bid.
+/-- From Gloas, a block raises what a builder owes plus its reserve by at most its bid.
 
-What it pays is what the builder owes in the queued withdrawals that the block reads.
+What its withdrawals pay from the queued withdrawals of the builder counts against the bid.
 
 The bid counts only when the builder made it. -/
 theorem pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le
@@ -923,10 +923,10 @@ theorem pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le
       (headed.builderPendingWithdrawals gloas).data.toList.drop read)
     -- The builder is at `index`.
     (index : BuilderIndex) :
-    -- What the builder owes and its reserve after, plus what it owes in the `read` withdrawals...
+    -- What the builder owes and its reserve after, plus what it owes in the first `read`
     pendingBuilderTotal after gloas index + lateBidValue after gloas index +
         owedBy index ((headed.builderPendingWithdrawals gloas).data.toList.take read) ≤
-      -- ...are at most what it owes and its reserve before, plus the bid of the block.
+      -- withdrawals, are at most what it owes and its reserve before, plus the bid of the block.
       pendingBuilderTotal state gloas index + lateBidValue state gloas index +
         builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
   have holds := AccountFacts.of_fresh positive fresh later
