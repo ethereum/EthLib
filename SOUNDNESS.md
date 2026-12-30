@@ -13809,7 +13809,7 @@ That rejection of the whole request is EthLib's choice, since the source gives n
 Otherwise the answer lists the subnet and slot of each aggregator in subscription order.
 `computeSubnetForAttestation_of_lt_committeeCountOf` (same file) shows that, with a nonzero subnet count, a committee index below a committee count gives the subnet formula without overflow.
 `aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
-It assumes that the duty state and the state used for gossip descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
+It assumes that the duty state and the voted block's state advanced to the target epoch descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
 The answer then lists the gossip subnet and the slot of each selected duty, in duty order, with repeated pairs kept.
 `syncAggregatingSelections` has no theorem.
 No test checks these definitions against a client, since no vector exists for them.
