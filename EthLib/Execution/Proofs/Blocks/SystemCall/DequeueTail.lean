@@ -373,7 +373,7 @@ set_option hygiene false in
 local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
 
-/-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count. -/
+/-- From `o + 74`, the code reads the count and sets the excess from it and the previous `p`. -/
 theorem spec_count
     -- The state, the substate, the memory, the gas, the previous excess `p` and the count `x`.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g p : Nat}
@@ -462,7 +462,7 @@ theorem spec_count
     exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
 
-/-- From `o + 29`, the code updates the excess for the target per block, and resets the count. -/
+/-- From `o + 29`, the code reads the excess and count, updates the excess, and resets the count. -/
 theorem spec_excess
     -- The state, the substate, the memory, the gas and the count `x` of requests taken.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
@@ -551,7 +551,7 @@ theorem spec_excess
     rw [hp]
     exact h
 
-/-- From `o`, the code moves the head of the queue, or empties it, then updates the excess. -/
+/-- From `o`, the code moves the head, or empties the queue, then reads and sets the excess. -/
 theorem spec_head
     -- The state, the substate, the memory, the gas, the most requests `max` and the storage `r`.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}

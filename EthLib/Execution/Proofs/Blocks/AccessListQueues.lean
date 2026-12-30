@@ -293,7 +293,7 @@ private theorem Tracked.dequeue {budget : Nat}
 
 /-! ## The entries of the final list -/
 
-/-- The changes to one queue slot, including the net change at the post-execution index. -/
+/-- The changes to one queue slot, with the net change of the queue's call at the index `p`. -/
 def RequestQueue.QueueContract.metadataChanges (q : QueueContract) (prev : BodyState)
     (p : BlockAccessIndex) (slot : U256) (j : BlockAccessIndex) : Option U256 :=
   let before := q.store prev.blockState
