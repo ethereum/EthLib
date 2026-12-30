@@ -105,7 +105,7 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset}
   simp [Store.checkpointState, kept, pure, Except.pure]
 
 /-- An up-to-date honest store holds the state of its justified checkpoint, or evidence holds. -/
-private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
+theorem Execution.justifiedState_or_evidence {Δ : ℕ}
     -- The bound on the times that the assumptions read.
     {last : ℕ}
     -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `last`.
@@ -308,7 +308,7 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   exact ⟨state, EthLib.Consensus.Store.checkpointState_ok_iff.mpr kept⟩
 
 /-- An honest store that holds its justified state computes its viable nodes. -/
-private theorem Execution.filteredTree_of_justifiedState {anchor : Store preset}
+theorem Execution.filteredTree_of_justifiedState {anchor : Store preset}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Each honest store starts from the anchor.

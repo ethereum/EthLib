@@ -14,6 +14,15 @@ Not yet released.
   It also proves the store has a head, and neither `produceAttestationData` nor `producePayloadAttestationData` fails with code 500.
   `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the slot advances, the registry bounds and the justified balance bound at any consensus fork.
   The proof for Electra and Fulu now uses it.
+
+- In Lean on the PQ branch, from Gloas, one slot of honest head agreement fixes the chain of its epoch ([#7705](https://github.com/ethereum/EthLib/pull/7705)).
+  `Models.Network.Execution.gloas_epoch_agreement` (new, `Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) starts from honest heads on a block at the attestation deadline of the first slot of an epoch.
+  The block must stay viable, and the boost plus the votes against it from outside recent honest duties must weigh less than those duties.
+  Then honest heads stay on the block until the end of the epoch.
+  Each honest finality vote of the epoch targets the block, with the justified checkpoint of the block's state as its source.
+  No up-to-date honest store justifies another checkpoint of the epoch.
+  Each claim holds unless honest stores collide on a root or direct-safety evidence appears.
+  `Execution.justifiedState_or_evidence` and `Execution.filteredTree_of_justifiedState` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean`) become public.
 - In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
   `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it.
   At each epoch transition, the chain has its timely source and target flags whenever it is eligible.
@@ -26,10 +35,6 @@ Not yet released.
   The leak voter epoch bound now uses it.
   `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers no balance of a validator whose seats have their bit set.
   `upgradeNext_balances_of_electra` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) replaces a private copy in `DirectSafety/ExitedBalance.lean`, and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) becomes public.
-- In Lean on the PQ branch, from Gloas through PQ, one slot of honest agreement fixes the epoch ([#7705](https://github.com/ethereum/EthLib/pull/7705)).
-  `Models.Network.Execution.gloas_epoch_agreement` (new, `Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) proves that honest heads stay on that chain throughout the epoch.
-  Every honest finality vote for the epoch shares one source and target.
-  No up-to-date honest store justifies another checkpoint of the epoch, unless roots collide or direct-safety evidence appears.
 
 - In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `stateBeforeOperations_externalBid_of_pq_le` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
