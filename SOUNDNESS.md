@@ -9465,7 +9465,8 @@ The rejection then needs Gloas, data index 1, a payload that the receiver's stor
 Both theorems assume that the target epoch starts at or after the anchor block.
 In the model every node imports blocks with the same block sources, so a disagreement between execution clients appears only through the status inputs.
 `attestationPayloadOutcome_eq_reject` (`Consensus/Proofs/Gossip/Attestation.lean`) gives the two rejection cases of the payload checks from Gloas: a vote in the slot of its block with a nonzero index, and a verified payload marked invalid.
-The receiver can still ignore the aggregate, for example for a covering aggregate already seen, a missing voted block, the clock, a different finalized checkpoint, or a payload that is unverified or optimistic.
+The receiver can still ignore the aggregate.
+It does so, for example, for a covering aggregate already seen, a missing voted block, the clock, a different finalized checkpoint, or a payload that is unverified or optimistic.
 Validation can also return an error.
 
 From Electra, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) takes a signed aggregate that gossip accepts with BLS checks.

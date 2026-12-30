@@ -8,19 +8,9 @@ import EthLib.Consensus.Proofs.Gossip.Attestation
 /-!
 # Proofs: forwarding single attestations and signed aggregates from Electra
 
-Both topics read the committee in the voted block's state at the target epoch, not in the head
-state.
+Both topics read the committee in the voted block's state at the target epoch, not the head state.
 
-So, for nodes from one anchor, another node rejects an accepted single attestation or aggregate
-only for a payload that its status input marks invalid.
-
-The single-attestation results assume that this does not happen.
-
-Both results assume that the target epoch starts at or after the anchor block.
-
-They also hold unless the two stores hold different blocks at one root.
-
-The other node can still ignore the vote or fail with an error.
+So a node from the same anchor rejects an accepted vote only for a payload that it marks invalid.
 -/
 
 @[expose] public section
@@ -217,8 +207,7 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
     invalidated_of_voteOutcome_reject secondReached sameBlocks blockFound aboveAnchor a h
   exact payload gloas one invalid
 
-/-- A reachable store agreeing on shared blocks rejects an accepted aggregate only for a payload
-that it marks invalid. -/
+/-- A reachable store that agrees on blocks rejects an accepted aggregate only on invalid status. -/
 theorem invalidated_of_validateAggregateAndProof_accept_reject (electra : .pectra ≤ fork)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {first second : Store preset fork}
@@ -342,8 +331,7 @@ theorem Execution.validateSingleAttestation_ne_reject_or_collision
     exact .inr ⟨root, (root, left, right),
       by simp [Store.findBlockCollision, heldLeft, heldRight, different]⟩
 
-/-- Another node from the anchor rejects an accepted aggregate only for a payload that it marks
-invalid, or stores collide. -/
+/-- A node from the anchor rejects an accepted aggregate only on invalid status or a collision. -/
 theorem Execution.invalidated_of_validateAggregateAndProof_accept_reject_or_collision
     -- The fork-choice model allows any choice of signed statements and send rule.
     {ν κ : Type*} [DecidableEq ν] {sources : BlockSources preset fork}
