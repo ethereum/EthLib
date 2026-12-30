@@ -34,10 +34,10 @@ Not yet released.
   `slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) counts twice each loss and once each gain of the validators slashed at the state of the weight, and `change_le_stateDrift_add_slashedChange` (new, same file) adds it to the drift.
   A slashed reference validator that stays active at the same effective balance adds zero; `slashedChange_add_three_mul_stake_eq` (new, same file) gives the exact saving over the whole-balance charge.
   `change_le_forkDrift_add_slashedChange_of_chainSteps` (new, same file) keeps it beside the a priori drift.
-  `accountable_safety_slack_of_forked_runs_slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) takes `forkedRunsSlashedChange`, the largest such correction across both branches between the finalized epochs (`windowSlashedChange` for one branch), with no caller bound on slashed weight.
+  `accountable_safety_slack_of_forked_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) takes `forkedRunsSlashedChange` (new, same file), the largest such correction across both branches between the finalized epochs (`windowSlashedChange`, new, same file, for one branch), with no caller bound on slashed weight.
   `forkedRunsSlashedChange_le_slashingCount` (new, same file) bounds that correction by the charge from slashing counts.
-  `accountable_safety_slack_of_forked_runs_recorded_slashedChange` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives hash evidence, or this bound together with the fact that the correction is at most the charge from slashing counts.
-  The drift and the queue bounds stay the same, and no existing public statement changes.
+  `accountable_safety_slack_of_forked_runs_recorded` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives hash evidence, or this bound together with the fact that the correction is at most the charge from slashing counts.
+  The drift and the queue bounds stay the same; "Changes that break callers" lists the statements that changed ([#7688](https://github.com/ethereum/EthLib/pull/7688)).
 
 - In Lean, `n` beacon-chain runs from a common prefix whose terminal views report pairwise distinct justified or finalized checkpoint roots at one epoch need a lower bound of stake held by keys with slashing evidence or accepted double votes ([#7689](https://github.com/ethereum/EthLib/pull/7689)).
   `DirectSafety.accountable_stake_many_branches` (new, `Consensus/Proofs/DirectSafety/ManyBranches.lean`) gives a single set of unslashed active keys at the split, each with tail slashing evidence or a double vote across two runs.
@@ -1313,13 +1313,6 @@ Not yet released.
   `AnchoredEpoch.of_callInvariant` (new, same file) builds `AnchoredEpoch`, which the inclusion and finality theorems of `VoteCoverage` read, when that limit reaches the end of the epoch.
   Neither theorem shows that a run has such a call.
   No existing statement changes.
-
-- In Lean, from Electra, the recorded FFG stake bound traces each counted validator to conflicting votes in the blocks the runs applied.
-  `accountable_safety_slack_of_forked_runs_recorded_votes` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives the pair under the validator's public key at the split, unless the runs give hash evidence.
-  It keeps the stake, window and queue assumptions and the same error terms.
-  `Run.slackFinalized_votes` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) shows that the finalized checkpoint of a validated run from genesis is slack-finalized in the model with just those votes.
-  `accountable_safety_slack_of_forked_runs_votes` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) combines two such runs under a caller's block order.
-  Existing public statements are unchanged.
 
 - In Lean, from Electra, FFG accountable safety applies to two branches of one run from genesis without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`, and that each finalize past that split.
@@ -9260,6 +9253,23 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, each Casper FFG bound on two validated branches has one form ([#7688](https://github.com/ethereum/EthLib/pull/7688)).
+  It counts only the votes of the blocks that each run applied, and its error has the slashed correction of [#7687](https://github.com/ethereum/EthLib/pull/7687).
+  `Run.stepVotes` is removed: it allowed the votes of any block that leads from one state of a step to the next.
+  `Run.slackFinalized` moves to `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean` and finalizes with `Run.votes`; its hypotheses are unchanged.
+  `accountable_safety_slack_of_forked_runs` (same file) is the former `accountable_safety_slack_of_forked_runs_slashedChange`, with `Run.votes`.
+  It takes `RunWindowQueueBounds` in place of `RunWindowBounds`, charges `forkedRunsSlashedChange` in place of `slashed`, and no longer takes `window` and `apart`, which `Parameters` implies.
+  `accountable_safety_slack_of_forked_runs_slashingCount`, `RunWindowBounds` and `RunWindowQueueBounds.toRunWindowBounds` are removed.
+  For the charge from slashing counts, apply `forkedRunsSlashedChange_le_slashingCount` (same file) to the error of `accountable_safety_slack_of_forked_runs`.
+  For a caller bound `slashed`, `windowSlashedChange_le_iff` with `slashedChange_le` gives `windowSlashedChange ≤ slashed` on each branch.
+  `accountable_safety_slack_of_forked_runs_recorded` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) is the former `accountable_safety_slack_of_forked_runs_recorded_slashedChange`, with `Run.votes`.
+  It charges `forkedRunsSlashedChange` in place of the charge from slashing counts.
+  Its result starts with the bound of that correction by the charge, so a caller that destructures it takes one more component.
+  `slashable_of_ffgVotes` (new, same file) traces each index that those bounds count to two votes with slashable data, accepted under its key at `x`.
+  `Run.slackFinalized_of_participation` (new, `Consensus/Proofs/Transition/FfgRun.lean`) finalizes with any votes that back the pending attestations and target flags after each step.
+  `inherited_participation_of_bounds` (new, `Consensus/Proofs/DirectSafety/Provenance.lean`) gives that backing from the buffer bounds that it needs, in place of `Parameters`.
+  `votedParticipation_chainStep`, `SlackChainInvariant.of_participation` (new, `Consensus/Proofs/Transition/FfgSlackChain.lean`) and `SlackFinalityInvariant.of_participation` (new, `Consensus/Proofs/Transition/FfgFinalityChain.lean`) split one step of a chain into the backing of participation and the rest.
 
 - In Lean, remove `heldA` and `heldB` between `same` and `bases` in calls to the three store theorems for head agreement ([#7680](https://github.com/ethereum/EthLib/pull/7680)).
   These are `Store.getHead_eq_of_shared_finalized`, `Store.getHead_eq_of_shared_finalized_of_gloas` and `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`).

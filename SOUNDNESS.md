@@ -10858,21 +10858,18 @@ An attester slashing may hold two attestations with one source and one target.
 That is no offence of the model, so its keys cannot move to the accountable side on its account.
 No theorem moves any offender to the accountable side.
 `Run.slashedTerms_le_of_contains` (same file) bounds the two terms at every step of a run after `x`, for each epoch at or after the current epoch of `x`.
-That is the form of the `slashedTerms` field when the window starts at or after that epoch.
+It is the per-step bound that `forkedRunsSlashedChange_le_slashingCount` uses when the window starts at or after that epoch.
 It counts the slashings of the whole run after `x`, and the keys slashed and active at `x`.
 A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSetAt_subset`).
 A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
 Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
 The registry of each state of a run from genesis fits 64-bit indices (`Run.invariant`), so neither asks it.
 No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
-`RunWindowQueueBounds.toRunWindowBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) turns the other caller bounds of a run into `RunWindowBounds`, with this bound as `slashed`.
-It needs the window to start at or after the current epoch of `x`.
-`accountable_safety_slack_of_forked_runs_slashingCount` (same file) is the form over two runs that uses the slashing counts.
-Its slashed charge counts three times the slashings of the branch with more of them.
+`forkedRunsSlashedChange_le_slashingCount` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) shows that the slashed correction of the form over two runs below is at most a charge from these counts.
+It needs the window to start at or after the current epoch of `x`, and a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+The charge counts three times the slashings of the branch with more of them.
 It adds the slashed keys active at `x`, each at `largestEffectiveBalance`.
-It adds a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` to the premises.
-It derives the root and RANDAO buffers of the base form from `Parameters`, so it does not ask them.
-The charge inherits the looseness above: one large attester slashing on either branch can push the error past the whole stake.
+The charge inherits the looseness above: one large attester slashing on either branch can push this charge past the whole stake, while the correction in the error may stay small.
 It also counts the slashings of each branch up to its last state, past the window.
 The chain form `accountable_safety_slack_of_runs` still takes the slashed bound from the caller.
 
@@ -10902,14 +10899,13 @@ The assumption can hold when `x` is a state of the chain whose epoch is at most 
 Each block step of the chain after `x` must also be validated with no upgrade due, as a step of a run requires.
 For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
 
-`accountable_safety_slack_of_forked_runs` (same file) gives the same bound for a fork: one validated run from genesis to `x`, and two validated runs from `x` to `left` and to `right`.
+`accountable_safety_slack_of_forked_runs` (same file) gives a bound of the same shape for a fork: one validated run from genesis to `x`, and two validated runs from `x` to `left` and to `right`.
 The two checkpoints are the finalized checkpoints of `left` and `right`, whose blocks conflict; let `lo` and `hi` be the smaller and the larger of their epochs.
 The window from `lo` to `hi` starts at or after the current epoch of `x` and ends by `high`, and the two justified checkpoints that the theorem returns lie in it.
 When `x` is the last common state, a real fork meets the start of the window: both finalized blocks come after the last common block, so their epochs are at least that of `x`.
 The guard of the window at `x` (`forkGuardAt`) takes the churns of Gloas when the window may reach Gloas, as in the chain form.
 Each branch finalizes its checkpoint under its own weights, `Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`).
-The vote set in `Run.slackFinalized` is `Run.stepVotes`, which allows any block that connects the same two states as a step.
-The form `accountable_safety_slack_of_forked_runs_votes` uses only votes from the blocks that each run applied.
+By `Run.slackFinalized` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`), each branch counts only the votes of the blocks that it applied (`Run.votes`).
 The theorem joins the two derivations under the unions of the weights and of the votes, by `SlackFinalized.union` (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
 That union needs one map of sets for both branches.
 The caller gives maps `V` and `U` that take, on each checkpoint that a branch weighs, the active sets of the last state of that branch.
@@ -10932,16 +10928,15 @@ For a split at the slot of `x`, the next epoch of such a checkpoint is then at m
 Each weight is read from the state before a step of its branch that leaves its epoch.
 `Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.
 So the run after `x` splits at that step, and its first part is the run from `x` to the state of the weight; no premise asks for that run.
-The caller bounds of each branch (`RunWindowBounds`) are those of the chain form, asked of the run after `x` and with one set of constants for both branches.
-The inherited, rise and slashed bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
+The caller bounds of each branch (`RunWindowQueueBounds`) are those of the chain form other than `slashed`, asked of the run after `x` and with one set of constants for both branches.
+The inherited and rise bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
 The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
 From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
-The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the bounds other than `slashed` (`RunWindowQueueBounds`).
 For each branch, `RunWindowChurnBounds.toRunWindowQueueBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives `inherited` as zero, with at least two slots per epoch.
 It asks that every exit already assigned at `x` falls at or before `lo` or after `hi + 1`.
 At the split state, that holds when every exit queued there falls at or before the smaller finalized epoch, or more than one epoch after the larger one.
-The form with slashing counts accepts any common state as `x`, so an earlier one whose exits all fall at or before `lo` can also serve.
-The price is in the rest of the bound: the drift, the queue terms and the slashings count from that earlier state, and the stake bounded is that of the earlier state.
+The form over two runs accepts any common state as `x`, so an earlier one whose exits all fall at or before `lo` can also serve.
+The price is in the rest of the bound: the drift, the queue terms and the slashed correction count from that earlier state, and the stake bounded is that of the earlier state.
 That state must still be at Electra or later and meet the guard of the window.
 No theorem shows when such a state exists, or bounds how far back it lies.
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
@@ -10953,9 +10948,10 @@ Take two runs from a genesis that cache different headers at a slot, the fork sl
 `toRecordedRoot_conflicting_finalized` (same file) then makes the two finalized roots conflict, unless the runs hold hash evidence.
 It asks that the fork slot is positive, that the buffer of roots covers two epochs, and that each run cached a header from the fork slot on by the first slot of its finalized epoch.
 The last condition makes the two finalized blocks conflict, and it implies the start of the window; the epochs of the window alone do not give it.
-For branches split at the slot of `x`, `accountable_safety_slack_of_forked_runs_recorded` (same file) gives the bound with slashing counts and the votes of `Run.stepVotes`.
+For branches split at the slot of `x`, `accountable_safety_slack_of_forked_runs_recorded` (same file) gives the bound of the form over two runs under the recorded order.
 Unless the runs hold hash evidence, it derives the root links of every step and the conflict of the finalized blocks.
 It also derives the two maps of active sets, the start of the window and the positive withdrawal delay, which the guard implies.
+With that delay, it proves that the slashed correction is at most the charge from slashing counts.
 Since `x` is at Electra or later and genesis is at Phase 0, `x` is past epoch 0.
 So neither justified checkpoint is the genesis checkpoint, and each is weighed by at least one branch.
 Besides the conditions on genesis, the preset and the fork of `x`, four conditions stay with the caller:
@@ -10965,33 +10961,29 @@ Besides the conditions on genesis, the preset and the fork of `x`, four conditio
 - the guard of the window at `x`, and both finalized epochs at or before its end;
 - the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included, which is zero when no exit already assigned at the split state falls after `lo` and by `hi + 1`.
 
-The error in this form keeps the charge from slashing counts.
-
-`accountable_safety_slack_of_forked_runs_slashedChange` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) uses the actual changes on both branches.
+The slashed correction in the error of `accountable_safety_slack_of_forked_runs` uses the actual changes on both branches.
 At each step after `x` that ends an epoch, `windowSlashedChange` reads the balances and slashed flags before the step.
 It considers the current and previous epochs separately and keeps each one that lies in `[lo, hi]`.
 It takes the largest correction over these choices, or zero if there are none.
 The active set for each epoch comes from the last state of that branch.
 `forkedRunsSlashedChange` takes the larger of the two branch maxima.
-This replaces `slashed` in the error of `accountable_safety_slack_of_forked_runs`, with the same a priori drift and twice the same queue terms.
+The error adds it to the a priori drift and twice the queue terms.
 The caller supplies the queue bounds and the order and maps of the forked form.
 The correction needs neither a caller bound on slashed weight nor a count of slashings.
 
-`accountable_safety_slack_of_forked_runs_recorded_slashedChange` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) uses this bound under the same hypotheses as the recorded form above.
-Unless the runs hold hash evidence, it also proves that the correction is at most the charge from slashing counts.
+The recorded form above has the same error.
 A saving at one step lowers this error only when that step gives the maximum.
 The correction reads the runs, and no theorem bounds it from `x` alone below the charge from slashing counts.
 A slashed validator that leaves the set of the checkpoint still costs twice its reference weight.
 
-With the same assumptions and hash alternative, `accountable_safety_slack_of_forked_runs_recorded_votes` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) uses only the votes of the applied blocks for both justification and the stake bound.
-For each index counted in that bound, `slashable_of_ffg_votes` (same file) gives a pair of conflicting votes accepted under the public key at that index in `x`.
+For each index counted in that bound, `slashable_of_ffgVotes` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives two votes with slashable data, accepted under the public key at that index in `x`.
 Each vote may come from either full run, including the shared prefix.
 Each vote uses the key at its index before its block.
 Each branch preserves the keys already at `x`.
 Attribution to a signer still needs the BLS checks and the assumption on aggregates.
 The bound does not imply that a slashing was included or that a penalty was applied.
 
-`accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
+`accountable_safety_slack_of_forked_runs` derives the slashed terms from the runs; the chain form takes them as a caller bound.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
 The slashable stake counts only validators unslashed at `x`, whose keys both branches share, and a new index counts as change.
 
@@ -11580,18 +11572,15 @@ They need a buffer of roots of three epochs, which both presets have.
 `slackFinalized_of_chainSteps`, `slackFinalized_activeSetAt_of_chainSteps` and `slackFinalized_chainRoot_of_chainSteps` (`FfgFinalityChain.lean`) carry this along a chain from the genesis state built from deposits, with the sets, weights and votes of the theorems on justified checkpoints.
 The weights of a checkpoint then hold the effective balances of each state before a slot that ends its epoch or the next one, on a run between genesis and the last state, when that state records the root of the checkpoint for that epoch.
 That genesis state exists only before Altair, so a chain whose genesis is later is out of scope.
-`Run.slackFinalized` (`Consensus/Proofs/Transition/FfgRun.lean`) gives a stronger form of this result for a validated run from that genesis state.
-`Run.checkpointWeights` takes the effective balances just before a step of the run moves the epoch.
+`Run.slackFinalized` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives a stronger form of this result for a validated run from that genesis state.
+`Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`) takes the effective balances just before a step of the run moves the epoch.
 That state must record the root of the checkpoint for its current or previous epoch.
-`Run.stepVotes` takes the votes of any block that leads from one state of the run to the next.
+The votes of `Run.slackFinalized` are `Run.votes` (`Consensus/Proofs/DirectSafety/Attestations.lean`), the votes of the blocks that the steps of the run applied.
 The chain theorems take weights and votes from every chain between genesis and the last state.
 `Run.slackFinalized` needs the stake and root order bounds of `SlackStepBounds` only on the steps of the run.
 The root order is an assumption on the map from roots to blocks.
-
-Under the same bounds, `Run.slackFinalized_votes` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) uses `Run.votes` (`Consensus/Proofs/DirectSafety/Attestations.lean`), which reads the block that each step actually applied.
-At every prefix, the pending attestations before Altair and the target flags from Altair come from votes of that prefix.
-This suffices for the justification and finality steps.
-`Run.votes_subset_stepVotes` shows that every vote of an applied block belongs to the larger set.
+After each step, the pending attestations before Altair and the target flags from Altair come from those votes (`inherited_participation_of_bounds`, `Consensus/Proofs/DirectSafety/Provenance.lean`).
+`Run.slackFinalized_of_participation` (`FfgRun.lean`) shows that this suffices for the justification and finality steps.
 
 Adding votes and allowed weights keeps slack links, justification and finalization (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
 `FfgFinalityMonotonicity.lean` puts the finalized checkpoint of a chain in such larger sets, with the same validator sets and second sets.

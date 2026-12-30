@@ -497,7 +497,7 @@ theorem invariant_justified_of_chainStep {forked after : ForkedBeaconState prese
     have frame := frame_processBlock blockOk
     exact ⟨frame.invariant holds, early.of_frame frame, separated.of_frame frame⟩
 
-/-- The votes of all blocks between the two states suffice to back the new participation. -/
+/-- A step keeps participation backed when the votes also hold those of its block. -/
 theorem votedParticipation_chainStep
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -510,7 +510,7 @@ theorem votedParticipation_chainStep
     (early : JustifiedEarly forked.state)
     -- Both kinds of participation come from the given votes before the step.
     (backed : PendingVoted attested forked.state ∧ TargetFlagsVoted attested forked.state)
-    -- Include the votes of any block between the two states.
+    -- The votes hold those of any block between the two states.
     (appliedVotes : blockStepVotes config checks forked after ⊆ attested)
     -- The step is a step of a chain from `forked` to `after`.
     (step : ChainStep config checks forked after) :
@@ -527,7 +527,7 @@ theorem votedParticipation_chainStep
     exact (votedParticipation_processBlock apart backed.2 backed.1 sub
       run.processedOk).symm
 
-/-- A step keeps justification when the votes back participation in the next state. -/
+/-- A step keeps the properties of a chain when the votes back participation after it. -/
 theorem SlackChainInvariant.of_participation
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)

@@ -87,13 +87,19 @@ private theorem run_participation {g a : ForkedBeaconState preset} (run : Run co
         Set.subset_union_right blockRun.processedOk
       exact ⟨pending.mono sub, flags.mono sub⟩
 
-/-- Each prefix has participation backed by the full run when the buffer covers two epochs. -/
+/-- Each prefix of a run from genesis has participation backed by the full run. -/
 theorem inherited_participation_of_bounds {g x a : ForkedBeaconState preset}
+    -- A run from `g` reaches the prefix end `x`, and a run goes on from `x` to `a`.
     (shared : Run config checks g x) (tail : Run config checks x a)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g) :
+    -- At `x`, the pending attestations and target flags hold votes of the whole run.
     ParticipationBacked (shared.append tail) x.state := by
   have backed := run_participation shared positive window apart genesis
   have sub : shared.votes ⊆ (shared.append tail).votes := by

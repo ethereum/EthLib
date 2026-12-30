@@ -40,13 +40,6 @@ def Run.checkpointWeights (run : Run config checks g last) (block : Root → β)
       c = { block := block root, epoch := epoch.toNat } ∧
       weights = fun index => balanceAt before.state index.toNat}
 
-/-- The votes of any block that leads from one state of this run to the next. -/
-def Run.stepVotes (run : Run config checks g last) :
-    Set (ValidatorIndex × AttestationData) :=
-  -- A vote reads as signed by its validator only under the BLS checks and unforgeable aggregates.
-  {vote | ∃ before after, ∃ step : Step config checks before after,
-    run.Contains step ∧ vote ∈ blockStepVotes config checks before after}
-
 /-- A slot step at the end of an epoch moves to a later epoch, even across upgrades. -/
 private theorem epoch_lt_of_boundary {before after : ForkedBeaconState preset}
     (step : ChainStep config checks before after) (moves : after.state.slot ≠ before.state.slot)
@@ -78,9 +71,8 @@ theorem Run.slackFinalized_of_participation [Preorder β] (run : Run config chec
     (meets : ∀ {u v} (step : Step config checks u v), run.Contains step →
       SlackStepBounds block u v)
     {attested : Set (ValidatorIndex × AttestationData)}
-    -- Each step keeps the pending attestations and target flags backed by the chosen votes.
+    -- After each step, the pending attestations and target flags come from the chosen votes.
     (backed : ∀ {u v} (step : Step config checks u v), run.Contains step →
-      JustifiedEarly u.state → PendingVoted attested u.state ∧ TargetFlagsVoted attested u.state →
       PendingVoted attested v.state ∧ TargetFlagsVoted attested v.state) :
     -- The finalized checkpoint of the last state is slack-finalized.
     SlackFinalized
@@ -114,46 +106,15 @@ theorem Run.slackFinalized_of_participation [Preorder β] (run : Run config chec
     obtain ⟨_, post, _⟩ := run.contains_split step here
     have original := SlackStepHypotheses.of_activeSetAt pre.chainSteps step.chainStep
       post.chainSteps (meets step here)
-    -- The state after this step has only participation backed by the same vote set.
+    -- The prefix before this step keeps the invariant, with the same votes.
     have prior := ih fun _ h => subset _ (.earlier h step)
     apply prior.of_participation positive window (meets step here) _
-      (backed step here prior.early ⟨prior.pendingVoted, prior.flagsVoted⟩) step.chainStep
+      (backed step here) step.chainStep
     intro moved ends current root read
     -- Keep the active sets and use this very step as the witness for its weight.
     obtain ⟨active, _, second⟩ := original.sets moved ends current root read
     refine ⟨active, ⟨middle, next, step, here, epoch_lt_of_boundary step.chainStep moved ends,
       _, root, ?_, read, rfl, rfl⟩, second⟩
     cases current <;> simp
-
-/-- The finalized checkpoint of a run from genesis is slack-finalized with that run's weights. -/
-theorem Run.slackFinalized [Preorder β] (run : Run config checks g last)
-    -- The state `g` is a genesis state, built from deposits at Phase 0.
-    (genesis : Genesis config checks g)
-    -- An epoch must have at least one slot.
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The buffer of roots must cover three epochs.
-    (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- The seed lookahead must leave room in the buffer of RANDAO mixes.
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Only the steps of the run must meet the bound on the stake and keep the root links in order.
-    (meets : ∀ {u v} (step : Step config checks u v), run.Contains step →
-      SlackStepBounds block u v) :
-    -- The finalized checkpoint of the last state is slack-finalized.
-    SlackFinalized
-      -- The validator set of a checkpoint is the active set of its epoch in the last state.
-      (fun c => activeSetAt last.state c.epoch)
-      -- The later set of a checkpoint is the active set of its next epoch in the last state.
-      (fun c => activeSetAt last.state (c.epoch + 1))
-      -- Its weights are the effective balances on the run at the end of its epoch or the next.
-      (run.checkpointWeights block)
-      -- The genesis block of the model is the block of the zero root.
-      (block (Vector.replicate 32 0))
-      -- Any block between the endpoints of a step may supply votes.
-      (ffgVotes block run.stepVotes)
-      (last.state.finalizedCheckpoint.toFfg block) := by
-  apply run.slackFinalized_of_participation genesis positive window meets
-  intro u v step member early backed
-  exact votedParticipation_chainStep positive (by omega) apart early backed
-    (fun _ cast => ⟨u, v, step, member, cast⟩) step.chainStep
 
 end EthLib.Consensus
