@@ -16566,18 +16566,19 @@ A block on a full parent advances it to the hash of the selected payload.
 For example, if B selects A, C skips B and D selects C, the ledger takes the payloads of A then C.
 C's payload names A's payload as its execution parent.
 
-`VerifiedParents.consecutive` (same file) runs those same ledger blocks in order on the chains of one execution node.
+`VerifiedParents.consecutive` (same file) shows that those same ledger blocks ran in order on the chains of one execution node.
 The node must start at an execution anchor.
 `VerifiedParent.AnsweredFreshValid` (same file) requires, between that start and the final node, a fresh `VALID` answer to `engine_newPayloadV5` for each selected envelope.
 The request carries the envelope's payload, the versioned hashes from its bid, the parent beacon root and the execution requests.
 A fresh answer means the node knew the payload at most as accepted before the call.
-In this model a fresh `VALID` answer needs the payload's parent to be the forkchoice head.
+In this model a fresh `VALID` answer needs the payload's parent to be known as valid and to be the forkchoice head.
 So the history must move the head to the parent of each selected payload before its call.
 A payload that the node first ran during a forkchoice update has no fresh answer, and the theorem does not cover it.
-The final node must know no block under the parent hash of its anchor, so the recent blocks used by each transition stay the same.
+The final node must know no block under the parent hash of its anchor, which would close a cycle.
+So the recent blocks used by each transition stay the same.
 
 A `Node.Consecutive` chain (same file) records, for each block, a successful transition on its parent's chain in the final node.
-The node stores the result under the block's hash, and the next block starts from it.
+In this model the node stores the result under the block's hash, and the next block starts from it.
 In the example, C runs on the state returned by A.
 These chains are the node's own; the theorem does not relate them to the chains supplied for the envelopes.
 So the balance increases above are still shown only on the supplied chains.
