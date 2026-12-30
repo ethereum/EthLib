@@ -347,9 +347,9 @@ theorem Store.ForwardReachableWith.target_run_of_vote
     ∃ boundary, lookaheadState config .bls targetBase start = .ok boundary ∧
       -- Its epoch is at least the target epoch.
       data.target.epoch.toNat ≤ (getCurrentEpoch boundary).toNat ∧
-      -- The run to the vote state keeps the committee inputs
+      -- The run to the vote state keeps the committee inputs.
       RunKept boundary state ∧
-      -- and the keys, fork versions and genesis validators root.
+      -- It also keeps the keys, fork versions and genesis validators root.
       SigningContextKept boundary state := by
   obtain ⟨base, start', baseHeld, startOk', advancedOk⟩ :=
     Store.blockStateAtEpoch_eq_ok_iff.mp voteState

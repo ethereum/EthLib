@@ -743,54 +743,6 @@ private theorem epoch_recent_at_next_slot {slot next : Slot}
       rw [step] at this
       exact Nat.eq_zero_of_le_zero (Nat.le_of_add_le_add_right this)
 
-open EthLib.Consensus.Store in
-/-- After the block, epoch and payload checks, a wire vote must wait for the next slot. -/
-theorem validateOnAttestation_eq_of_facts {store : Store preset fork}
-    {attestation : Attestation preset fork} {target voted : BeaconBlock preset fork}
-    -- The current slot of the store is `current`.
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- The target epoch is the current epoch or the one before it.
-    (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
-      attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
-    -- The target epoch is the epoch of the vote's slot.
-    (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
-    -- The store holds the target block `target`.
-    (targetKnown : store.blocks[attestation.data.target.root]? = some target)
-    -- The store holds the voted block `voted`.
-    (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
-    -- The voted block is at or before the vote's slot.
-    (notFuture : voted.slot ≤ attestation.data.slot)
-    -- From Gloas, the store accepts the payload status that the vote names.
-    (payload : ∀ gloas : .glamsterdam ≤ fork,
-      store.validatePayloadVote gloas attestation voted = .ok ())
-    -- The voted block's checkpoint at the target epoch is the target root.
-    (checkpoint : store.getCheckpointBlock attestation.data.beaconBlockRoot
-      attestation.data.target.epoch = .ok attestation.data.target.root)
-    -- The next slot fits in 64 bits.
-    (slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64) :
-    -- The store accepts a past vote and defers a vote whose slot has yet to end.
-    store.validateOnAttestation config attestation false =
-      if attestation.data.slot < current then .ok ()
-      else .error (.attestationNotYetDue attestation.data.slot current) := by
-  have dueOk := addChecked_of_lt (a := attestation.data.slot) (b := 1)
-    (by simpa using slotBound)
-  have dueBound : current < attestation.data.slot + 1 ↔ ¬ attestation.data.slot < current := by
-    rw [UInt64.lt_iff_toNat_lt, toNat_add_of_lt (by simpa using slotBound),
-      UInt64.lt_iff_toNat_lt, UInt64.toNat_one]
-    omega
-  have recentOk : store.validateTargetEpochAgainstCurrentTime config attestation = .ok () := by
-    simp [validateTargetEpochAgainstCurrentTime, getCurrentStoreEpoch, currentOk, recent,
-      bind, Except.bind, pure, Except.pure]
-  have targetOk := block_ok_iff.mpr targetKnown
-  have votedOk := block_ok_iff.mpr votedKnown
-  have notEarlier := UInt64.not_lt.mpr notFuture
-  unfold validateOnAttestation
-  by_cases gloas : .glamsterdam ≤ fork <;> by_cases past : attestation.data.slot < current <;>
-    simp [gloas, recentOk, targetOk, votedOk, notEarlier, payload,
-      ← epoch, checkpoint, dueOk, currentOk, dueBound, past, bind, Except.bind,
-      pure, Except.pure, throw, throwThe, MonadExceptOf.throw,
-      Except.mapError, discard, Functor.mapConst, Except.map]
-
 /-- A store that can compute the state of a target can store it and read it back. -/
 theorem Store.exists_storeTargetCheckpointState {store : Store preset fork}
     {target : Checkpoint} {state : BeaconState preset fork}
@@ -944,7 +896,7 @@ theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
     exact target_epoch_eq_of_getAttestationData made
   have fits : attestation.data.slot.toNat + 1 < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (UInt64.lt_iff_toNat_lt.mp past) current.toNat_lt
-  have valid := validateOnAttestation_eq_of_facts currentOk recent epoch targetKnown votedKnown
+  have valid := Store.validateOnAttestation_eq_of_facts currentOk recent epoch votedKnown
     notFuture payload checkpoint fits
   rw [ite_eq_left past] at valid
   exact vote.accepted_of_target_known anchored start honest receiver committees

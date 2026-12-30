@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.Gossip.Attestation
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
-import EthLib.Consensus.Proofs.OnChainAggregateAcrossStores
+import EthLib.Consensus.Proofs.OnChainAggregateStore
 
 /-!
 # From an accepted gossip aggregate to the wire attestation handler
@@ -54,12 +54,13 @@ private theorem storeTarget_of_computed {checks : SignatureChecks} {target : Che
     rw [computed, Except.ok.injEq] at freshOk
     exact Store.checkpointState_ok_iff.mpr (by simp [freshOk])
 
-/-- A gossip aggregate in its own slot still has to wait for the next slot. -/
-theorem onAttestation_notYetDue_of_gossip
+/-- From Electra, a gossip aggregate in its own slot still has to wait for the next slot. -/
+theorem onAttestation_notYetDue_of_gossip {gossipChecks handlerChecks : SignatureChecks}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- Gossip accepts the signed aggregate with the BLS checks.
-    (accepted : validateAggregateAndProof config .bls seen store statuses signed time = .ok .accept)
+    -- Gossip accepts the signed aggregate in this store, with any signature checks.
+    (accepted : validateAggregateAndProof config gossipChecks seen store statuses signed time =
+      .ok .accept)
     -- The store clock is in the slot of the vote.
     (current : store.getCurrentSlot config = .ok signed.message.aggregate.data.slot)
     -- The next slot fits in 64 bits.
@@ -67,8 +68,8 @@ theorem onAttestation_notYetDue_of_gossip
     -- The block that the vote names is no later than the vote.
     (notFuture : ∀ voted, store.blocks[signed.message.aggregate.data.beaconBlockRoot]? =
       some voted → voted.slot ≤ signed.message.aggregate.data.slot) :
-    -- The handler stops at the due slot check.
-    store.onAttestation config .bls signed.message.aggregate false =
+    -- The handler, with any signature checks, stops at the due slot check.
+    store.onAttestation config handlerChecks signed.message.aggregate false =
       .error (.attestationNotYetDue signed.message.aggregate.data.slot
         signed.message.aggregate.data.slot) := by
   obtain ⟨index, _, -, passed⟩ :=
@@ -78,8 +79,8 @@ theorem onAttestation_notYetDue_of_gossip
   obtain ⟨_, _, -, held, -, descends⟩ := Store.isAncestor_of_getCheckpointBlock target
   obtain ⟨voted, known, -⟩ := Store.slot_le_of_isAncestor held descends
   have epoch := slotEpoch_of_validateAggregateAndProof_eq_accept accepted
-  have valid := Models.Network.validateOnAttestation_eq_of_facts
-    (attestation := signed.message.aggregate) current (.inl epoch) epoch held known
+  have valid := Store.validateOnAttestation_eq_of_facts
+    (attestation := signed.message.aggregate) current (.inl epoch) epoch known
     (notFuture voted known)
     (fun gloas => validatePayloadVote_of_attestationPayloadOutcome gloas
       (Store.block_ok_iff.mpr known) index payload) target fits
@@ -93,7 +94,7 @@ theorem Store.ForwardReachableWith.onAttestation_of_gossip
     (aligned : anchorBlock.slot = anchorState.slot)
     -- The handlers build the store with the BLS checks and a forward clock.
     (reached : Store.ForwardReachableWith config .bls anchorState anchorBlock store)
-    -- The mix used to shuffle the target epoch cannot be overwritten in that epoch.
+    -- The ring of mixes is longer than the minimum lookahead plus one epoch.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- Gossip accepts the signed aggregate with the BLS checks in this store.
     (accepted : validateAggregateAndProof config .bls seen store statuses signed time = .ok .accept)
@@ -145,8 +146,8 @@ theorem Store.ForwardReachableWith.onAttestation_of_gossip
   have before := notFuture voted known
   have fits : aggregate.data.slot.toNat + 1 < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (UInt64.lt_iff_toNat_lt.mp past) current.toNat_lt
-  have valid := Models.Network.validateOnAttestation_eq_of_facts
-    (attestation := aggregate) currentOk recent checks.slotEpoch held known before
+  have valid := Store.validateOnAttestation_eq_of_facts
+    (attestation := aggregate) currentOk recent checks.slotEpoch known before
     (fun gloas => validatePayloadVote_of_attestationPayloadOutcome gloas
       (Store.block_ok_iff.mpr known) index payload) target fits
   rw [ite_eq_left past] at valid

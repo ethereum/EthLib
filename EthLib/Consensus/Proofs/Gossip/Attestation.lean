@@ -176,6 +176,24 @@ theorem voteOutcome_of_lt_gloas {data : AttestationData} (early : ¬ .glamsterda
   | error e => rfl
   | ok outcome => cases outcome <;> rfl
 
+/-- A vote that gossip accepts has the target of its voted block and passes the payload checks. -/
+theorem target_payload_of_voteOutcome {data : AttestationData}
+    -- The last checks of the vote accept at this store.
+    (outcome : voteOutcome store statuses data = .ok accept) :
+    -- The checkpoint of the voted block at the target epoch is the target root.
+    store.getCheckpointBlock data.beaconBlockRoot data.target.epoch = .ok data.target.root ∧
+      -- The payload checks of the vote accept.
+      attestationPayloadOutcome store statuses data = .ok accept := by
+  unfold voteOutcome at outcome
+  obtain ⟨ancestry, ancestryOk, outcome⟩ := bind_ok_iff.mp outcome
+  obtain ⟨rfl, payloadOk⟩ := andThenM_eq_ok_accept.mp outcome
+  unfold voteAncestryOutcome at ancestryOk
+  obtain ⟨targetRoot, gossipTarget, ancestryOk⟩ := bind_ok_iff.mp ancestryOk
+  obtain ⟨sameTarget, -⟩ := andThenM_eq_ok_accept.mp ancestryOk
+  rw [rejectUnless_eq_accept, beq_iff_eq] at sameTarget
+  subst sameTarget
+  exact ⟨gossipTarget, payloadOk⟩
+
 /-- From Gloas the payload checks of a vote on a known block accept exactly in these cases. -/
 theorem attestationPayloadOutcome_eq_accept {data : AttestationData}
     -- Let `voted` be a block.
@@ -1415,6 +1433,19 @@ theorem AggregateChecksPass.of_accept
     ⟨indexed, mapError_ok_iff.mp indexedOk, ?_⟩⟩
   rw [← validTrue]
   exact mapError_ok_iff.mp validOk
+
+/-- An aggregate that gossip accepts in a committee passed the last checks of its vote. -/
+theorem voteOutcome_of_validateAggregateInCommittee
+    -- Gossip accepts the aggregate in the committee `index`.
+    (accepted : validateAggregateInCommittee config checks seen store statuses signed index
+      currentTimeMs = .ok .accept) :
+    -- The checks of the ancestors, then from Gloas of the payload, accept.
+    voteOutcome store statuses signed.message.aggregate.data = .ok .accept := by
+  rw [validateAggregateInCommittee_eq_accessors] at accepted
+  -- Each read gives a value and each check accepts, down to the last one.
+  simp only [bind_ok_iff, andThenM_eq_ok_accept] at accepted
+  repeat obtain ⟨_, accepted⟩ := accepted
+  exact accepted
 
 /-- From Electra, gossip accepts an aggregate exactly when it names one committee and passes there.
 
