@@ -3212,6 +3212,22 @@ The child restores its entry reservoir and loses its execution gas before the ca
 The caller's meter on return then differs from its starting meter only in execution gas: it loses the price and the grant.
 It has empty return data, memory that covers the init code, the warm address and the state that the creation leaves.
 
+Three more rules in `MeterCreate.lean` cover CREATE and CREATE2 before a child starts, from Glamsterdam under the same meter.
+They start with the operands on the stack.
+If execution gas alone falls short of the price, `Logic.createStep_eq_error_of_gasLeft_lt` gives an error before any read.
+A static frame fails on the write before the charge, and any other frame fails out of gas.
+
+Suppose the frame is nonstatic, pays the price and has at most 131072 bytes of init code.
+Creation stops early if the balance falls short of the endowment, the nonce is `2^64 - 1` or the depth is at least 1024.
+Then `Logic.createStep_skip_of_preflight` gives the next instruction with zero on the stack and empty return data.
+The step adds only the creator read and keeps the meter after the price.
+
+When those checks pass, the step also reads the address derived from the operands and the creator (EIP-7928 §Scope and Inclusion).
+At a dead address, suppose the reservoir and the remaining execution gas together hold less than 183600.
+Then `Logic.createStep_halts_of_newAccount` gives the creator halted out of gas with both reads and the warm address.
+The nonce stays unchanged and no child starts.
+The halt consumes the remaining execution gas, clears the spill and restores the reservoir to its baseline.
+
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.
