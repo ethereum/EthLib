@@ -9,9 +9,9 @@ The theorems bound how far the base fee moves, in one block and over several.
 
 They also show which parents reach those bounds, and how the fee depends on each input.
 
-One more unit of gas moves the fee by at most 1 at or below a threshold on the fee.
+One more unit of gas moves the fee by at most 1 when the fee is at most eight times the target.
 
-At or above it, for a positive gas target, one more unit moves the fee by at least 1.
+When it is at least that and the target is positive, one more unit moves the fee by at least 1.
 
 The scaled distance is `base_fee * |used - target| / target`, and the fee moves by one eighth of it.
 -/
