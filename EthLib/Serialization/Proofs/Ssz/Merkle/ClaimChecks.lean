@@ -142,6 +142,33 @@ theorem rejectRelated_eq_ok_iff (indices : List Nat) :
   repeat' split
   all_goals simp_all
 
+/-- Nodes at one positive depth pass the index checks exactly when nonempty and without repeats. -/
+theorem rejectRelated_eq_ok_iff_of_uniform {indices : List Nat} {depth : Nat}
+    -- The claims sit below the root.
+    (positive : 1 ≤ depth)
+    -- Every claim sits at the same depth.
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
+    rejectRelated indices = .ok () ↔ indices ≠ [] ∧ indices.Nodup := by
+  rw [rejectRelated_eq_ok_iff]
+  refine ⟨fun accepted => ⟨accepted.1, accepted.2.1⟩, fun request => ⟨request.1, request.2, ?_⟩⟩
+  intro claim claimed
+  have claimDepth : Nat.log2 claim = depth := uniform claim claimed
+  refine ⟨two_le_of_level_positive claimDepth positive, fun ancestor onPath ancestorClaimed => ?_⟩
+  -- A strict ancestor lies above the claim's level, so it cannot sit at the same depth.
+  obtain ⟨step, _, reached⟩ := List.mem_map.mp onPath
+  have ancestorDepth : Nat.log2 ancestor = depth := uniform ancestor ancestorClaimed
+  have upper : claim < 2 ^ (depth + 1) := claimDepth ▸ Nat.lt_log2_self
+  have small : ancestor < 2 ^ depth := by
+    have := Nat.shiftRight_le (claim / 2) step
+    rw [Nat.pow_succ] at upper
+    omega
+  have nonzero : ancestor ≠ 0 := by
+    rintro rfl
+    simp at ancestorDepth
+    omega
+  have := (Nat.log2_lt nonzero).mpr small
+  omega
+
 /-- The index checks never report an incomplete reconstruction. -/
 theorem getHelperIndices_ne_proofIncomplete (indices : List Nat) :
     getHelperIndices indices ≠ .error .proofIncomplete := by

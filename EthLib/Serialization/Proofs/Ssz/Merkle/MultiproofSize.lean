@@ -1,7 +1,12 @@
 module
 
 public import EthLib.Serialization.Proofs.Ssz.Merkle.HelperUniqueness
+public import Mathlib.Data.Nat.Digits.Defs
 import EthLib.Base.Proofs.List
+import EthLib.Serialization.Proofs.Ssz.Merkle.ClaimChecks
+import Mathlib.Algebra.Group.Action.Defs
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Order.Interval.Finset.Nat
 
 /-! How many helper nodes a multiproof of several claims at one depth has to carry. -/
 
@@ -255,22 +260,27 @@ theorem sharedPaths_length_le {indices : List Nat} {depth : Nat}
   simpa [flatLength] using (sharedPaths_nodup indices).length_le_of_subset covered
 
 /--
-A proof of several nodes at one depth carries no helper for the levels the claims share.
+A proof of `k` nodes at depth `d` carries at most `k(d - c) - 2(k - 2^c)` helpers.
 
-The claims cover the top of the tree between them, so those levels cost nothing.
+Here `c = ⌊log₂ k⌋`.
 
-Only the levels below the logarithm of the claim count cost one helper each.
+The top `c` levels hold at most `2^(c+1) - 2` nodes in all, whichever claims are made.
+
+Below them each claim adds at most one node per level.
 -/
 theorem getHelperIndices_length_le_shared {indices helpers : List Nat} {depth : Nat}
+    -- The helper indices are accepted for the request.
     (built : getHelperIndices indices = .ok helpers)
+    -- Every claimed index sits at the same depth.
     (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
-    helpers.length ≤ indices.length * (depth - Nat.log2 indices.length) := by
-  obtain ⟨nonempty, valid, _⟩ := getHelperIndices_frontier built
-  have positive : 1 ≤ indices.length := List.length_pos_iff.mpr nonempty
+    -- The bound, with the saving moved to the left to avoid truncated subtraction.
+    helpers.length + 2 * indices.length ≤
+      indices.length * (depth - Nat.log2 indices.length) + 2 ^ (Nat.log2 indices.length + 1) := by
+  obtain ⟨_, valid, _⟩ := getHelperIndices_frontier built
   have children := getHelperIndices_length_add_le built uniform
   have shared := sharedPaths_length_le uniform valid (Nat.log2 indices.length)
-  have reaches : 2 ^ Nat.log2 indices.length ≤ indices.length := Nat.log2_self_le (by omega)
-  rw [Nat.mul_comm]
+  have two : 2 ≤ 2 ^ (Nat.log2 indices.length + 1) := Nat.le_self_pow (by omega) 2
+  rw [Nat.mul_comm indices.length]
   omega
 
 private theorem children_nodup {parents : List Nat} (distinct : parents.Nodup) :
@@ -353,100 +363,13 @@ theorem getHelperIndices_length_add_ge {indices helpers : List Nat} {depth : Nat
       omega
   omega
 
-/-- Bits set in a number, which is what repeated halving leaves behind. -/
-private def digitSum : Nat → Nat
-  | 0 => 0
-  | value + 1 => (value + 1) % 2 + digitSum ((value + 1) / 2)
-decreasing_by omega
-
-/-- A number and all its halvings added together. -/
-private def shiftSum : Nat → Nat → Nat
-  | 0, _ => 0
-  | levels + 1, value => value + shiftSum levels (value / 2)
-
-private theorem digitSum_step (value : Nat) (positive : 0 < value) :
-    digitSum value = value % 2 + digitSum (value / 2) := by
-  obtain ⟨below, rfl⟩ : ∃ below, value = below + 1 := ⟨value - 1, by omega⟩
-  rw [digitSum]
-
-private theorem digitSum_le : ∀ levels value : Nat, value < 2 ^ levels → digitSum value ≤ levels
-  | 0, value, small => by simp_all [digitSum]
-  | levels + 1, value, small => by
-    by_cases zero : value = 0
-    · simp [zero, digitSum]
-    · have half : value / 2 < 2 ^ levels := by rw [Nat.pow_succ] at small; omega
-      have below := digitSum_le levels (value / 2) half
-      rw [digitSum_step value (by omega)]
-      omega
-
-private theorem digitSum_le_pred :
-    ∀ levels value : Nat, value + 2 ≤ 2 ^ (levels + 1) → digitSum value ≤ levels
-  | 0, value, small => by simp_all [digitSum]
-  | levels + 1, value, small => by
-    by_cases zero : value = 0
-    · simp [zero, digitSum]
-    rw [digitSum_step value (by omega)]
-    rcases Nat.mod_two_eq_zero_or_one value with even | odd
-    · have half : value / 2 < 2 ^ (levels + 1) := by omega
-      have below := digitSum_le (levels + 1) (value / 2) half
-      omega
-    · have half : value / 2 + 2 ≤ 2 ^ (levels + 1) := by omega
-      have below := digitSum_le_pred levels (value / 2) half
-      omega
-
-private theorem shiftSum_zero (levels : Nat) : shiftSum levels 0 = 0 := by
-  induction levels <;> simp_all [shiftSum]
-
-private theorem shiftSum_digitSum :
-    ∀ levels value : Nat, value < 2 ^ levels → shiftSum levels value + digitSum value = 2 * value
-  | 0, value, small => by simp_all [digitSum, shiftSum]
-  | levels + 1, value, small => by
-    by_cases zero : value = 0
-    · simp [zero, digitSum, shiftSum, shiftSum_zero]
-    · have half : value / 2 < 2 ^ levels := by rw [Nat.pow_succ] at small; omega
-      have below := shiftSum_digitSum levels (value / 2) half
-      rw [digitSum_step value (by omega), shiftSum]
-      omega
-
-private theorem shiftSum_eq (levels value : Nat) :
-    shiftSum levels value = ((List.range levels).map fun step => value >>> step).sum := by
-  induction levels generalizing value with
-  | zero => simp [shiftSum]
-  | succ levels ih =>
-    -- Halving first is one more shift on every later term.
-    simp [shiftSum, ih, List.range_succ_eq_map, Function.comp_def, Nat.shiftRight_succ_inside]
-
-private theorem shift_add_le (first last shift : Nat) (ordered : first ≤ last) :
-    (last - first) >>> shift + first >>> shift ≤ last >>> shift := by
-  rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
-  refine (Nat.le_div_iff_mul_le (Nat.two_pow_pos shift)).mpr ?_
-  have spent := Nat.div_mul_le_self (last - first) (2 ^ shift)
-  have kept := Nat.div_mul_le_self first (2 ^ shift)
-  rw [Nat.add_mul]
-  omega
-
-private theorem nodup_flatMap_range {levels : Nat} {parts : Nat → List Nat} {tag mark : Nat → Nat}
-    (inner : ∀ step, step < levels → (parts step).Nodup)
-    (tagged : ∀ step, step < levels → ∀ node ∈ parts step, tag node = mark step)
-    (marks : ∀ i, i < levels → ∀ j, j < levels → mark i = mark j → i = j) :
-    ((List.range levels).flatMap parts).Nodup := by
-  induction levels with
-  | zero => simp
-  | succ levels ih =>
-    rw [List.range_succ, List.flatMap_append, List.nodup_append]
-    refine ⟨ih (fun step below => inner step (by omega))
-      (fun step below => tagged step (by omega))
-      (fun i first j second => marks i (by omega) j (by omega)), ?_, ?_⟩
-    · simpa using inner levels (by omega)
-    · intro node member other last same
-      obtain ⟨step, stepMember, inside⟩ := List.mem_flatMap.mp member
-      have below := List.mem_range.mp stepMember
-      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at last
-      have first := tagged step (by omega) node inside
-      have second := tagged levels (by omega) other last
-      rw [same, second] at first
-      have := marks levels (by omega) step (by omega) first
-      omega
+/-- The helper count and the claim count together fix how many ancestors the claims have. -/
+theorem getHelperIndices_length_add_eq {indices helpers : List Nat} {depth : Nat}
+    (built : getHelperIndices indices = .ok helpers)
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
+    helpers.length + 2 * indices.length = (sharedPaths indices).length + 2 :=
+  Nat.le_antisymm (getHelperIndices_length_add_le built uniform)
+    (getHelperIndices_length_add_ge built uniform)
 
 private theorem shift_lower {value depth shift : Nat} (lower : 2 ^ depth ≤ value)
     (below : shift ≤ depth) : 2 ^ (depth - shift) ≤ value >>> shift := by
@@ -460,123 +383,231 @@ private theorem shift_upper {value depth shift : Nat} (upper : value < 2 ^ (dept
   refine Nat.div_lt_of_lt_mul ?_
   rwa [← Nat.pow_add, show shift + (depth - shift + 1) = depth + 1 by omega]
 
-private theorem shift_monotone {small large shift : Nat} (ordered : small ≤ large) :
-    small >>> shift ≤ large >>> shift := by
-  simpa [Nat.shiftRight_eq_div_pow] using Nat.div_le_div_right ordered
+private theorem log2_shift {value depth shift : Nat} (lower : 2 ^ depth ≤ value)
+    (upper : value < 2 ^ (depth + 1)) (below : shift ≤ depth) :
+    Nat.log2 (value >>> shift) = depth - shift := by
+  have bottom := shift_lower lower below
+  exact (Nat.log2_eq_iff (by have := Nat.two_pow_pos (depth - shift); omega)).mpr
+    ⟨bottom, shift_upper upper below⟩
 
-private theorem run_mem_claimPaths {first count depth shift node : Nat}
-    (positive : 0 < count) (lower : 2 ^ depth ≤ first)
-    (upper : first + count ≤ 2 ^ (depth + 1)) (below : shift < depth)
-    (bottom : first >>> shift ≤ node) (top : node ≤ (first + count - 1) >>> shift) :
-    node ∈ claimPaths (List.range' first count) := by
-  have positivePow : 0 < 2 ^ shift := Nat.two_pow_pos shift
-  have mark : ∀ claim, first ≤ claim → claim < first + count → Nat.log2 claim = depth :=
-    fun claim atLeast atMost => (Nat.log2_eq_iff (by omega)).mpr ⟨by omega, by omega⟩
-  refine List.mem_flatMap.mpr ?_
-  by_cases start : node = first >>> shift
-  · exact ⟨first, List.mem_range'_1.mpr ⟨Nat.le_refl _, by omega⟩, List.mem_map.mpr
-      ⟨shift, List.mem_range.mpr (by rw [mark first (Nat.le_refl _) (by omega)]; omega),
-        start.symm⟩⟩
-  · have step : first / 2 ^ shift + 1 ≤ node := by omega
-    have atLeast : first ≤ node * 2 ^ shift := by
-      have grow : (first / 2 ^ shift + 1) * 2 ^ shift ≤ node * 2 ^ shift :=
-        Nat.mul_le_mul_right _ step
-      have room := Nat.lt_mul_div_succ first positivePow
-      rw [Nat.mul_comm] at room
-      omega
-    have atMost : node * 2 ^ shift ≤ first + count - 1 :=
-      (Nat.le_div_iff_mul_le positivePow).mp (by rw [← Nat.shiftRight_eq_div_pow]; exact top)
-    have recovered : (node * 2 ^ shift) >>> shift = node := by
-      rw [Nat.shiftRight_eq_div_pow, Nat.mul_div_cancel node positivePow]
-    exact ⟨node * 2 ^ shift, List.mem_range'_1.mpr ⟨atLeast, by omega⟩, List.mem_map.mpr
-      ⟨shift, List.mem_range.mpr (by rw [mark _ atLeast (by omega)]; omega), recovered⟩⟩
+private theorem claim_upper {indices : List Nat} {depth : Nat}
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) {claim : Nat}
+    (claimed : claim ∈ indices) : claim < 2 ^ (depth + 1) :=
+  (show Nat.log2 claim = depth from uniform claim claimed) ▸ Nat.lt_log2_self
 
-/--
-A run of consecutive claims has one shared ancestor per level, and more where the run is wide.
+/-- The distinct ancestors of the claims, `shift` levels above them. -/
+private def ancestorsAt (indices : List Nat) (shift : Nat) : Finset Nat :=
+  indices.toFinset.image (· >>> shift)
 
-The run halves as the levels rise.
-
-The counts add up to twice the claim count, less the bits of the run's width.
--/
-theorem sharedPaths_length_ge_run {first count depth : Nat}
-    (positive : 0 < count) (lower : 2 ^ depth ≤ first)
-    (upper : first + count ≤ 2 ^ (depth + 1)) :
-    depth + 2 * count
-      ≤ (sharedPaths (List.range' first count)).length + 2 + Nat.log2 count := by
-  have lastUpper : first + count - 1 < 2 ^ (depth + 1) := by omega
-  have ordered : first ≤ first + count - 1 := by omega
-  have inner : ∀ shift, shift < depth → (List.range' (first >>> shift)
-      ((first + count - 1) >>> shift - first >>> shift + 1)).Nodup :=
-    fun _ _ => List.nodup_range'
-  have tagged : ∀ shift, shift < depth → ∀ node ∈ List.range' (first >>> shift)
-      ((first + count - 1) >>> shift - first >>> shift + 1), Nat.log2 node = depth - shift := by
-    intro shift small node member
-    obtain ⟨atLeast, atMost⟩ := List.mem_range'_1.mp member
-    have bottom := shift_lower lower (Nat.le_of_lt small)
-    have top := shift_upper lastUpper (Nat.le_of_lt small)
-    have monotone := shift_monotone (shift := shift) ordered
-    exact (Nat.log2_eq_iff (by omega)).mpr ⟨by omega, by omega⟩
-  have distinct := nodup_flatMap_range (levels := depth)
-    (parts := fun shift => List.range' (first >>> shift)
-      ((first + count - 1) >>> shift - first >>> shift + 1))
-    (tag := Nat.log2) (mark := fun shift => depth - shift) inner tagged
-    (by intro i small j smaller same; omega)
-  have covered : ((List.range depth).flatMap fun shift => List.range' (first >>> shift)
-      ((first + count - 1) >>> shift - first >>> shift + 1))
-      ⊆ sharedPaths (List.range' first count) := by
-    intro node member
-    obtain ⟨shift, stepMember, inside⟩ := List.mem_flatMap.mp member
-    obtain ⟨atLeast, atMost⟩ := List.mem_range'_1.mp inside
-    have monotone := shift_monotone (shift := shift) ordered
-    exact mem_sharedPaths.mpr (run_mem_claimPaths positive lower upper
-      (List.mem_range.mp stepMember) atLeast (by omega))
-  have pigeon := distinct.length_le_of_subset covered
-  simp only [List.length_flatMap, List.length_range'] at pigeon
-  have terms : ∀ shift ∈ List.range depth, 1 + (count - 1) >>> shift
-      ≤ (first + count - 1) >>> shift - first >>> shift + 1 := by
-    intro shift _
-    have climbed := shift_add_le first (first + count - 1) shift ordered
-    rw [show first + count - 1 - first = count - 1 from by omega] at climbed
-    omega
-  have summed := Base.sum_map_le_sum_map terms
-  have split : ((List.range depth).map fun shift => 1 + (count - 1) >>> shift).sum
-      = depth + shiftSum depth (count - 1) := by
-    rw [Base.sum_map_add (fun _ => 1) (fun shift => (count - 1) >>> shift), sum_map_const,
-      List.length_range, shiftSum_eq]
-    omega
-  have digits : digitSum (count - 1) ≤ Nat.log2 count :=
-    digitSum_le_pred (Nat.log2 count) (count - 1) (by have := Nat.lt_log2_self (n := count); omega)
-  have whole : shiftSum depth (count - 1) + digitSum (count - 1) = 2 * (count - 1) :=
-    shiftSum_digitSum depth (count - 1) (by omega)
+private theorem sharedPaths_length_eq_sum {indices : List Nat} {depth : Nat}
+    (valid : ∀ index ∈ indices, 2 ≤ index)
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
+    (sharedPaths indices).length =
+      ∑ shift ∈ Finset.range depth, (ancestorsAt indices shift).card := by
+  rw [← List.toFinset_card_of_nodup (sharedPaths_nodup indices)]
+  have levels : (sharedPaths indices).toFinset =
+      (Finset.range depth).biUnion (ancestorsAt indices) := by
+    ext node
+    simp only [List.mem_toFinset, mem_sharedPaths, Finset.mem_biUnion, Finset.mem_range,
+      ancestorsAt, Finset.mem_image, claimPaths, List.mem_flatMap, List.mem_map, List.mem_range]
+    constructor
+    · rintro ⟨claim, claimed, shift, below, rfl⟩
+      exact ⟨shift, by have := uniform claim claimed; simp only [gindexDepthOf] at this; omega,
+        claim, claimed, rfl⟩
+    · rintro ⟨shift, below, claim, claimed, rfl⟩
+      exact ⟨claim, claimed, shift,
+        by have := uniform claim claimed; simp only [gindexDepthOf] at this; omega, rfl⟩
+  rw [levels, Finset.card_biUnion]
+  -- Ancestors at different levels have different depths, so the levels are disjoint.
+  intro first firstBelow second secondBelow apart
+  rw [Function.onFun, Finset.disjoint_left]
+  intro node inFirst inSecond
+  have depthAt : ∀ shift ∈ Finset.range depth, node ∈ ancestorsAt indices shift →
+      Nat.log2 node = depth - shift := by
+    intro shift below member
+    obtain ⟨claim, claimed, rfl⟩ := Finset.mem_image.mp member
+    have claimed := List.mem_toFinset.mp claimed
+    exact log2_shift (claim_lower valid uniform claimed) (claim_upper uniform claimed)
+      (Nat.le_of_lt (Finset.mem_range.mp below))
+  have := depthAt first firstBelow inFirst
+  have := depthAt second secondBelow inSecond
+  have := Finset.mem_range.mp firstBelow
+  have := Finset.mem_range.mp secondBelow
   omega
 
-/-- The helper count and the claim count together fix how many ancestors the claims have. -/
-theorem getHelperIndices_length_add_eq {indices helpers : List Nat} {depth : Nat}
-    (built : getHelperIndices indices = .ok helpers)
+private theorem card_le_ancestorsAt (indices : List Nat) (shift : Nat) :
+    indices.toFinset.card ≤ 2 ^ shift * (ancestorsAt indices shift).card := by
+  -- Each ancestor has at most `2 ^ shift` descendants `shift` levels down.
+  refine Finset.card_le_mul_card_image _ (2 ^ shift) fun ancestor _ => ?_
+  have below : indices.toFinset.filter (fun claim => claim >>> shift = ancestor) ⊆
+      Finset.Ico (2 ^ shift * ancestor) (2 ^ shift * ancestor + 2 ^ shift) := by
+    intro claim member
+    have reached := (Finset.mem_filter.mp member).2
+    rw [Nat.shiftRight_eq_div_pow] at reached
+    have split := Nat.div_add_mod claim (2 ^ shift)
+    have small := Nat.mod_lt claim (Nat.two_pow_pos shift)
+    rw [reached] at split
+    simp only [Finset.mem_Ico]
+    omega
+  exact (Finset.card_le_card below).trans (by simp)
+
+private theorem card_le_two_pow {indices : List Nat} {depth : Nat}
+    (valid : ∀ index ∈ indices, 2 ≤ index)
     (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
-    helpers.length + 2 * indices.length = (sharedPaths indices).length + 2 :=
-  Nat.le_antisymm (getHelperIndices_length_add_le built uniform)
-    (getHelperIndices_length_add_ge built uniform)
+    indices.toFinset.card ≤ 2 ^ depth := by
+  have level : indices.toFinset ⊆ Finset.Ico (2 ^ depth) (2 ^ depth + 2 ^ depth) := by
+    intro claim member
+    have claimed := List.mem_toFinset.mp member
+    have lower := claim_lower valid uniform claimed
+    have upper := claim_upper uniform claimed
+    rw [Nat.pow_succ] at upper
+    simp only [Finset.mem_Ico]
+    omega
+  exact (Finset.card_le_card level).trans (by simp)
+
+private theorem sum_div_two_pow_add_digits : ∀ (levels value : Nat), value < 2 ^ levels →
+    ∑ shift ∈ Finset.range levels, value / 2 ^ shift + (Nat.digits 2 value).sum = 2 * value
+  | 0, value, small => by
+    obtain rfl : value = 0 := by simpa using small
+    simp
+  | levels + 1, value, small => by
+    rw [Finset.sum_range_succ']
+    have half : value / 2 < 2 ^ levels := by
+      rw [Nat.pow_succ] at small
+      omega
+    have rest := sum_div_two_pow_add_digits levels (value / 2) half
+    have shifted : ∀ shift, value / 2 ^ (shift + 1) = value / 2 / 2 ^ shift := by
+      intro shift
+      rw [Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.mul_comm]
+    simp only [shifted, pow_zero, Nat.div_one]
+    rcases Nat.eq_zero_or_pos value with zero | positive
+    · subst zero
+      simp
+    -- The lowest digit is what halving drops.
+    · rw [Nat.digits_def' (by omega) positive, List.sum_cons]
+      have := Nat.div_add_mod value 2
+      omega
 
 /--
-A proof of consecutive nodes at one depth carries a helper for every unshared level.
+Claims at one depth have at least one path node per level, and more where they are many.
 
-The run shares a single branch above the levels its own length spans.
+At `shift` levels above them, `k` distinct claims have at least `⌈k / 2^shift⌉` path nodes.
 
-Each level of that branch costs one helper.
+Those counts add up to the depth plus `2(k - 1)`, less the binary digit sum of `k - 1`.
 -/
-theorem getHelperIndices_length_ge_run {first count depth : Nat} {helpers : List Nat}
-    (built : getHelperIndices (List.range' first count) = .ok helpers)
-    (positive : 0 < count) (lower : 2 ^ depth ≤ first)
-    (upper : first + count ≤ 2 ^ (depth + 1)) :
-    depth - Nat.log2 count ≤ helpers.length := by
-  have uniform : ∀ index ∈ List.range' first count, gindexDepthOf index = depth := by
+theorem sharedPaths_length_ge_digitSum {indices : List Nat} {depth : Nat}
+    -- At least one claim.
+    (nonempty : indices ≠ [])
+    -- No claim is repeated.
+    (distinct : indices.Nodup)
+    -- Every claim lies below the root.
+    (valid : ∀ index ∈ indices, 2 ≤ index)
+    -- Every claim sits at the same depth.
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
+    -- The bound, with the digit sum moved to the right to avoid truncated subtraction.
+    depth + 2 * (indices.length - 1) ≤
+      (sharedPaths indices).length + (Nat.digits 2 (indices.length - 1)).sum := by
+  have count : indices.toFinset.card = indices.length := List.toFinset_card_of_nodup distinct
+  have positive : 1 ≤ indices.length := List.length_pos_iff.mpr nonempty
+  have fits := card_le_two_pow valid uniform
+  rw [count] at fits
+  have perLevel : ∀ shift ∈ Finset.range depth,
+      (indices.length - 1) / 2 ^ shift + 1 ≤ (ancestorsAt indices shift).card := by
+    intro shift _
+    have spread := card_le_ancestorsAt indices shift
+    rw [count, Nat.mul_comm] at spread
+    have : (indices.length - 1) / 2 ^ shift < (ancestorsAt indices shift).card :=
+      (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos shift)).mpr (by omega)
+    omega
+  have summed := Finset.sum_le_sum perLevel
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]
+    at summed
+  have digits := sum_div_two_pow_add_digits depth (indices.length - 1) (by omega)
+  rw [sharedPaths_length_eq_sum valid uniform]
+  omega
+
+/--
+A proof of `k` nodes at depth `d` carries at least `d - s(k - 1)` helpers.
+
+Here `s` is the binary digit sum.
+
+An ancestor `shift` levels up covers at most `2^shift` claims, so the claims keep many path nodes.
+
+The helper count plus twice the claim count equals that node count plus two.
+-/
+theorem getHelperIndices_length_ge_digitSum {indices helpers : List Nat} {depth : Nat}
+    -- The helper indices are accepted for the request.
+    (built : getHelperIndices indices = .ok helpers)
+    -- Every claimed index sits at the same depth.
+    (uniform : ∀ index ∈ indices, gindexDepthOf index = depth) :
+    -- The bound, with the digit sum moved to the right to avoid truncated subtraction.
+    depth ≤ helpers.length + (Nat.digits 2 (indices.length - 1)).sum := by
+  obtain ⟨nonempty, valid, _⟩ := getHelperIndices_frontier built
+  have distinct := rejectRelated_nodup (getHelperIndices_ok built).1
+  have positive : 1 ≤ indices.length := List.length_pos_iff.mpr nonempty
+  have balance := getHelperIndices_length_add_eq built uniform
+  have shared := sharedPaths_length_ge_digitSum nonempty distinct valid uniform
+  omega
+
+private theorem shift_two_pow_add {depth shift offset : Nat} (below : shift ≤ depth) :
+    (2 ^ depth + offset) >>> shift = offset / 2 ^ shift + 2 ^ (depth - shift) := by
+  have split : 2 ^ depth = 2 ^ (depth - shift) * 2 ^ shift := by
+    rw [← Nat.pow_add, Nat.sub_add_cancel below]
+  rw [Nat.shiftRight_eq_div_pow, split, Nat.add_comm, Nat.add_mul_div_right _ _
+    (Nat.two_pow_pos shift)]
+
+/--
+A proof of the first `k` nodes at depth `d` carries exactly `d - s(k - 1)` helpers.
+
+Here `s` is the binary digit sum.
+
+At each level the run has as few ancestors as `k` claims allow, so it attains the lower bound.
+-/
+theorem getHelperIndices_range'_length {count depth : Nat}
+    -- The claims sit below the root.
+    (positive : 1 ≤ depth)
+    -- At least one claim.
+    (nonempty : 1 ≤ count)
+    -- The run fits in its level.
+    (fits : count ≤ 2 ^ depth) :
+    -- The helper indices exist, and their count is the lower bound exactly.
+    (getHelperIndices (List.range' (2 ^ depth) count)).map List.length =
+      .ok (depth - (Nat.digits 2 (count - 1)).sum) := by
+  have uniform : ∀ index ∈ List.range' (2 ^ depth) count, gindexDepthOf index = depth := by
     intro index member
-    obtain ⟨atLeast, atMost⟩ := List.mem_range'_1.mp member
-    exact (Nat.log2_eq_iff (by omega)).mpr ⟨by omega, by omega⟩
-  have children := getHelperIndices_length_add_ge built uniform
-  have ancestors := sharedPaths_length_ge_run positive lower upper
-  rw [List.length_range'] at children
+    obtain ⟨lower, upper⟩ := List.mem_range'_1.mp member
+    exact (Nat.log2_eq_iff (by omega)).mpr ⟨lower, by rw [Nat.pow_succ]; omega⟩
+  have accepted := (rejectRelated_eq_ok_iff_of_uniform positive uniform).mpr
+    ⟨List.ne_nil_of_length_pos (by rw [List.length_range']; omega), List.nodup_range'⟩
+  obtain ⟨helpers, built⟩ : ∃ helpers, getHelperIndices (List.range' (2 ^ depth) count) =
+      .ok helpers := ⟨_, getHelperIndices_of_rejectRelated accepted⟩
+  have lower := getHelperIndices_length_ge_digitSum built uniform
+  have balance := getHelperIndices_length_add_eq built uniform
+  rw [sharedPaths_length_eq_sum (getHelperIndices_frontier built).2.1 uniform] at balance
+  simp only [List.length_range'] at lower balance
+  -- At `shift` levels up, the run's ancestors form one block of consecutive nodes.
+  have perLevel : ∀ shift ∈ Finset.range depth,
+      (ancestorsAt (List.range' (2 ^ depth) count) shift).card ≤ (count - 1) / 2 ^ shift + 1 := by
+    intro shift below
+    have below := Finset.mem_range.mp below
+    have block : ancestorsAt (List.range' (2 ^ depth) count) shift ⊆
+        Finset.Ico (2 ^ (depth - shift)) (2 ^ (depth - shift) + ((count - 1) / 2 ^ shift + 1)) := by
+      intro node member
+      obtain ⟨claim, claimed, rfl⟩ := Finset.mem_image.mp member
+      obtain ⟨lowerClaim, upperClaim⟩ := List.mem_range'_1.mp (List.mem_toFinset.mp claimed)
+      obtain ⟨offset, rfl⟩ : ∃ offset, claim = 2 ^ depth + offset :=
+        ⟨claim - 2 ^ depth, by omega⟩
+      have : offset / 2 ^ shift ≤ (count - 1) / 2 ^ shift := Nat.div_le_div_right (by omega)
+      rw [shift_two_pow_add (Nat.le_of_lt below)]
+      exact Finset.mem_Ico.mpr ⟨Nat.le_add_left _ _, by omega⟩
+    exact (Finset.card_le_card block).trans (by simp)
+  have summed := Finset.sum_le_sum perLevel
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]
+    at summed
+  have digits := sum_div_two_pow_add_digits depth (count - 1) (by omega)
+  rw [built]
+  simp only [Except.map]
+  congr 1
   omega
 
 end EthLib.Serialization.Ssz
