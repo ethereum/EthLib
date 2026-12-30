@@ -13766,7 +13766,9 @@ Take a duty state and another state, both reached by chain steps from one state 
 `AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
 The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
 For gossip, the other state is the voted block's state, advanced to the target epoch if needed.
-No theorem derives such chain steps to that state from a store; within one fork, the next paragraphs cover it through a matching dependent root instead.
+No single theorem derives such chain steps from a store.
+Within one fork, `Store.Reachable.nonempty_run_of_blockState` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) and `run_of_processSlots` (`Consensus/Proofs/Transition/Trace.lean`) give them from the anchor state, which fixes activity only for epochs near the anchor.
+The next paragraphs cover the case through a matching dependent root instead.
 
 A validator client can check a cached duty against the voted branch, even after the node's head moves to another branch with the same dependent root.
 For epoch `e`, the [attester duties answer](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/attester.yaml#L10-L21) carries the block root at `start(e - 1) - 1` when that slot exists.

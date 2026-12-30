@@ -13,7 +13,7 @@ import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
 
 The [attester duties answer][duties] gives the root that fixes the committees of the epoch.
 
-When the voted block has that root, the duty gives the committee and subnet that gossip checks.
+When the voted branch has that root, the duty gives the committee and subnet that gossip checks.
 
 [duties]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/attester.yaml#L10-L21
 -/
@@ -148,7 +148,7 @@ theorem AttesterDuty.committee_and_voteSubnet_of_dependentRoot
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor state precedes the lookahead, so the API uses no genesis fallback.
     (history : anchorState.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
-    -- Every held block has a nonzero state root.
+    -- Assumed: every held block has a nonzero state root, so no held state hashes to zero.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork),
       context.store.blocks[root]? = some block →
         block.stateRoot ≠ Vector.replicate 32 0)

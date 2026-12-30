@@ -184,7 +184,8 @@ theorem AttesterDuty.committeesAtSlot_eq_of_chainSteps
     -- A chain of steps leads from `shared` to `dutyState`.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) shared ⟨dutyFork, dutyState⟩)
     -- A chain of steps leads from `shared` to `gossipState`.
-    (toGossip : Relation.ReflTransGen (ChainStep config checks) shared ⟨gossipFork, gossipState⟩)
+    (toGossip :
+      Relation.ReflTransGen (ChainStep config checks) shared ⟨gossipFork, gossipState⟩)
     -- Validator activity for `epoch` is already fixed at `shared`.
     (fixed : epoch ≤ activityFixedEpoch shared.state) :
     -- The count of the duty is that of `gossipState` at the epoch of the duty slot.
@@ -200,7 +201,7 @@ That state is any state that chain steps reach from an ancestor of the duty stat
 
 Gossip reads the voted block's state, advanced to the target epoch if needed.
 
-No theorem shows that chain steps reach that state. -/
+No single theorem derives those chain steps from a store. -/
 theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     -- The configuration `config`, the checks `checks` and the ancestor `shared`.
     {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
@@ -218,7 +219,8 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     -- A chain of steps leads from `shared` to `dutyState`.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) shared ⟨dutyFork, dutyState⟩)
     -- A chain of steps leads from `shared` to `gossipState`.
-    (toGossip : Relation.ReflTransGen (ChainStep config checks) shared ⟨gossipFork, gossipState⟩)
+    (toGossip :
+      Relation.ReflTransGen (ChainStep config checks) shared ⟨gossipFork, gossipState⟩)
     -- Validator activity for `epoch` is already fixed at `shared`.
     (fixed : epoch ≤ activityFixedEpoch shared.state) :
     -- The index is below the committee count of the other state at the slot epoch.
@@ -383,7 +385,8 @@ theorem aggregationSubnets_of_attesterDuties
     -- The duty state descends from a shared ancestor.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) shared ⟨dutyFork, dutyState⟩)
     -- The state used for gossip descends from the same ancestor.
-    (toGossip : Relation.ReflTransGen (ChainStep config checks) shared ⟨gossipFork, gossipState⟩)
+    (toGossip :
+      Relation.ReflTransGen (ChainStep config checks) shared ⟨gossipFork, gossipState⟩)
     -- Activity for this epoch was already fixed at that ancestor.
     (fixed : epoch ≤ activityFixedEpoch shared.state)
     -- The configuration has at least one attestation subnet.

@@ -14,6 +14,7 @@ Not yet released.
   The anchor state must precede the one-epoch lookahead, and held blocks must have nonzero state roots.
   The voted state must be available and retain the seed mix.
   The clock must allow the vote and the network must have at least one attestation subnet.
+  The preset needs `MIN_SEED_LOOKAHEAD = 1 ≤ MAX_SEED_LOOKAHEAD`, and the store must still hold the state of the block that answered.
   `Store.ForwardReachableWith.committees_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives committee agreement across skipped slots.
   `dependentRoot_atDependentSlot` (now public, moved to `Consensus/Proofs/BeaconApi/Duties.lean`) identifies the slot that the API and the store use.
   `uintJson_injective` and `AttesterDuty.toJson_injective` (new, `Consensus/Proofs/BeaconApi/CachedAttester.lean`) show that a row of the answer determines its duty.
