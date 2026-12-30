@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, SSZ boolean vectors and lists decode exactly the inputs under `2^32` bytes, within their length or limit, whose bytes are all 0 or 1 ([#7671](https://github.com/ethereum/EthLib/pull/7671)).
-  Each byte decodes to one boolean.
+- In Lean, SSZ boolean vectors and lists decode exactly the inputs whose bytes are all 0 or 1, one boolean a byte ([#7671](https://github.com/ethereum/EthLib/pull/7671)).
+  The input must be under `2^32` bytes and of the vector's length, or at most the list's limit.
   `deserialize_vector_bool`, `deserialize_list_bool` and `deserialize_progressiveList_none_bool` (new, `Serialization/Proofs/Ssz/Codec/BoolSequence.lean`) give the result for every input, refusals included.
   The last one covers the unbounded progressive list of [EIP-7916](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#serialization).
   The last one covers the unbounded progressive list of EIP-7916.
