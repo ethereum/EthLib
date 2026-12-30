@@ -593,12 +593,18 @@ theorem Execution.proposerBoostRoot_of_le
       keep nowOk]
 
 /-- Along an execution, a store keeps its time of genesis, and never sets its clock back. -/
-private theorem Execution.clock_of_le
+theorem Execution.clock_of_le
+    -- A fork choice execution, a validator and two events.
     (e : Execution (forkChoice config checks sources signed sends) J) (u : ν) {j k : ℕ}
+    -- Event k is at or after event j.
     (le : j ≤ k) :
+    -- The store keeps the same genesis time.
     ((e.world k).state u).genesisTimeMs = ((e.world j).state u).genesisTimeMs ∧
+      -- Its clock never goes back.
       ((e.world j).state u).timeMs ≤ ((e.world k).state u).timeMs ∧
+      -- If the store reads a slot at j,
       ∀ slot, ((e.world j).state u).getCurrentSlot config = .ok slot →
+        -- it reads that slot or a later one at k.
         ∃ later, ((e.world k).state u).getCurrentSlot config = .ok later ∧ slot ≤ later := by
   induction k, le using Nat.le_induction with
   | base => exact ⟨rfl, UInt64.le_refl _, fun slot ok => ⟨slot, ok, UInt64.le_refl _⟩⟩

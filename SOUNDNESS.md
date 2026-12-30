@@ -11696,6 +11696,17 @@ From Fulu, a block of the disabled epoch or later that the store newly validates
 If no two blocks share a root, the block is then from before activation or was stored without `onBlock`, as the anchor is.
 The handler keeps every earlier mark (`Store.mem_equivocatingIndices_of_onAttesterSlashing`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
 
+One snapshot of an honest fork choice store bounds all later additions to its equivocator list.
+From Fulu, take the snapshot when both the store epoch and the finalized epoch are at least the activation epoch.
+At the later event, assume that the view and store agree on the block body at each shared root.
+Then each validator added since the snapshot occurs in both votes of one attester slashing in a block the snapshot holds (`Execution.exists_slashing_of_new_equivocator`, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`).
+
+The store clock keeps standalone slashings closed.
+Finality rules out a new block from before activation because the block must follow the first slot of the finalized epoch.
+Until finality reaches activation, such a block can still arrive.
+The bound includes the trusted anchor without assuming that it passed block validation.
+A store can process a held block's slashing later, so its list can still grow.
+
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
 In that window, accountable safety means that evidence identifying the keys that signed conflicting votes exists, not that a block slashes them.
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
