@@ -3,7 +3,11 @@ module
 public import EthLib.Consensus.BeaconApi.ChainEvents
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.ForkChoice.Network
+public import EthLib.Consensus.Proofs.Transition.Chain
 import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
+import EthLib.Consensus.Proofs.Preset
+import EthLib.Consensus.Proofs.Transition.PtcKept
+import EthLib.Consensus.Proofs.Transition.RootLinks
 
 /-!
 # Proofs: the events of the fork choice
@@ -757,5 +761,206 @@ theorem fastConfirmationEvent_block {store : Store preset fork} {fcr : FastConfi
   cases h : store.block fcr.confirmedRoot <;>
     simp [h, bind, Except.bind, pure, Except.pure] at made
   exact ⟨_, rfl, made.symm⟩
+
+/-! ## Cached PTC duties at the Gloas fork
+
+The [PTC duties endpoint][ptc] uses the next-epoch root for the fork epoch.
+
+The upgrade to Gloas fills the committee window after the final Fulu epoch transition.
+
+[ptc]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L23-L27
+-/
+
+/-- The root just before Gloas determines the held Fulu state that entered the upgrade. -/
+private theorem held_of_gloas_root {config : Config} {checks : SignatureChecks}
+    {anchor held : BeaconState preset .fusaka} {anchorBlock : BeaconBlock preset .fusaka}
+    {store : Store preset .fusaka} {root genesisRoot dependent : Root} {start : Slot}
+    {first last : BeaconState preset .glamsterdam}
+    -- The handlers built the Fulu store from the anchor.
+    (reached : Store.Reachable config anchor anchorBlock store)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchor.slot)
+    -- No held block has a zero state root.
+    (nonzero : ∀ (r : Root) (b : BeaconBlock preset .fusaka), store.blocks[r]? = some b →
+      b.stateRoot ≠ Vector.replicate 32 0)
+    -- The store holds the state from which slot processing starts.
+    (stored : store.blockStates[root]? = some held)
+    -- The target is the first slot of Gloas.
+    (started : computeStartSlotAtEpoch preset config.GLOAS_FORK_EPOCH = .ok start)
+    -- The run takes the held state through the upgrade.
+    (run : processSlotsAcross config checks { fork := .fusaka, state := held } start =
+      .ok { fork := .glamsterdam, state := first })
+    -- Slots and blocks lead to the state that supplies the API root.
+    (steps : Relation.ReflTransGen (ChainStep config checks)
+      { fork := .glamsterdam, state := first } { fork := .glamsterdam, state := last })
+    -- The API reads the block root at the last slot before the fork epoch.
+    (read : dependentRoot last 0 config.GLOAS_FORK_EPOCH genesisRoot = .ok dependent) :
+    -- The store holds the starting state at the root that the API reads.
+    store.blockStates[dependent]? = some held ∨
+      -- Or the store has no state at that root and the starting state is the anchor.
+      (store.blockStates[dependent]? = none ∧ held = anchor) := by
+  obtain ⟨pre, advanced, upgraded⟩ := processSlotsAcross_to_forkStart rfl started run
+  have sameSlot := processUpgrades_slot upgraded
+  have sameRoots := processUpgrades_blockRoots upgraded
+  obtain ⟨earlier, atStart⟩ := processSlots_slot advanced
+  -- The held state precedes the fork, so there is no fallback to the genesis root.
+  have lt := UInt64.lt_iff_toNat_lt.mp earlier
+  have positive : (1 : Slot) ≤ start := UInt64.le_iff_toNat_le.mpr (by simp; omega)
+  have pred : (start - 1).toNat = start.toNat - 1 :=
+    UInt64.toNat_sub_of_le _ _ positive
+  rw [dependentRoot_eq (Nat.zero_le _) (by simpa using started)
+    (show start ≠ 0 by intro h; simp [h] at positive)] at read
+  -- Later Gloas steps and the upgrade itself keep the last Fulu history entry.
+  have before : start - 1 < first.slot := by
+    rw [sameSlot, atStart, UInt64.lt_iff_toNat_lt]
+    omega
+  have cached := getBlockRootAtSlot_of_chainSteps steps before (mapError_ok_iff.mp read)
+  change getBlockRootAtSlot first (start - 1) = .ok dependent at cached
+  rw [getBlockRootAtSlot_congr sameSlot sameRoots] at cached
+  -- The walk stops at the held block even if several Fulu slots were missed.
+  obtain ⟨block, found⟩ := reached.known_of_blockState stored
+  have later : held.slot ≤ start - 1 := UInt64.le_iff_toNat_le.mpr (by omega)
+  have above := UInt64.le_trans (reached.anchorSlot_le_of_blockState stored) later
+  have below := UInt64.le_trans (reached.slot_le_of_blockState anchorSlot found stored) later
+  have looked := lookaheadState_eq_ok_iff.mpr (.inl ⟨earlier, advanced⟩)
+  by_cases heldDependent : ∃ b, store.blocks[dependent]? = some b
+  · obtain ⟨_, dependentFound⟩ := heldDependent
+    have walk := reached.lookahead_history_ancestor anchorSlot nonzero stored dependentFound
+      looked cached above .pending
+    rw [Store.getAncestor_of_le found below] at walk
+    exact .inl ((show root = dependent from Except.ok.inj walk) ▸ stored)
+  · -- A non-anchor block would authenticate its own header and hence the root.
+    have isAnchor : block = anchorBlock := by
+      by_contra other
+      have walk := reached.lookahead_history_ancestor_of_ne_anchor anchorSlot nonzero stored
+        (by intro b h; rw [found, Option.some.injEq] at h; exact h ▸ other)
+        looked cached above .pending
+      rw [Store.getAncestor_of_le found below] at walk
+      exact heldDependent ⟨block, (show root = dependent from Except.ok.inj walk) ▸ found⟩
+    obtain ⟨_, kept, anchored, -⟩ := reached.blockStatesFromParents found
+    refine .inr ⟨?_, (Option.some.inj (stored.symm.trans kept)).trans (anchored isAnchor)⟩
+    cases h : store.blockStates[dependent]? with
+    | none => rfl
+    | some => exact (heldDependent (reached.known_of_blockState h)).elim
+
+/-- A matching next-epoch root fixes each PTC of the Gloas fork epoch.
+
+The other case is a held Fulu block with a zero state root. -/
+theorem chainEvents_ptc_duties_at_fork {config : Config} {checks : SignatureChecks}
+    {anchor dutyHeld headHeld : BeaconState preset .fusaka}
+    {anchorBlock : BeaconBlock preset .fusaka}
+    {store : Store preset .fusaka} {dutyRoot headRoot genesisRoot : Root} {start : Slot}
+    {dutyFirst headFirst dutyState headState : BeaconState preset .glamsterdam}
+    {indices : List ValidatorIndex} {envelope : ApiEnvelope}
+    {before after : Store preset .glamsterdam} {optimistic : OptimisticStore preset .glamsterdam}
+    {events : List ChainEvent} {event : HeadEvent}
+    -- The handlers built one Fulu store from the anchor.
+    (reached : Store.Reachable config anchor anchorBlock store)
+    -- Its anchor block is no later than its anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchor.slot)
+    -- The fork epoch starts at this slot.
+    (started : computeStartSlotAtEpoch preset config.GLOAS_FORK_EPOCH = .ok start)
+    -- The duty branch starts at a held Fulu state.
+    (dutyStored : store.blockStates[dutyRoot]? = some dutyHeld)
+    -- Empty slots take it through the upgrade.
+    (dutyRun : processSlotsAcross config checks { fork := .fusaka, state := dutyHeld } start =
+      .ok { fork := .glamsterdam, state := dutyFirst })
+    -- Slots and blocks lead to the state that answers the request.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks)
+      { fork := .glamsterdam, state := dutyFirst } { fork := .glamsterdam, state := dutyState })
+    -- The validator client caches a successful answer for the fork epoch.
+    (answer : dutiesResponse config dutyState .ptc config.GLOAS_FORK_EPOCH indices genesisRoot =
+      .ok envelope)
+    -- A change of the Gloas store produces these events.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- One is a head event.
+    (listed : .head event ∈ events)
+    -- Its head is in the fork epoch.
+    (atFork : computeEpochAtSlot preset event.slot = config.GLOAS_FORK_EPOCH)
+    -- The answer's root equals the event's next-epoch root.
+    (matchesRoot : envelope.dependentRoot = some event.nextEpochDependentRoot)
+    -- The head branch also starts at a held Fulu state.
+    (headStored : store.blockStates[headRoot]? = some headHeld)
+    -- It too advances through the upgrade.
+    (headRun : processSlotsAcross config checks { fork := .fusaka, state := headHeld } start =
+      .ok { fork := .glamsterdam, state := headFirst })
+    -- Its own slots and blocks lead to the head state.
+    (toHead : Relation.ReflTransGen (ChainStep config checks)
+      { fork := .glamsterdam, state := headFirst } { fork := .glamsterdam, state := headState })
+    -- The event reads this state at the root of its block.
+    (stored : after.blockState event.block = .ok headState)
+    -- The state is at the slot of the head block.
+    (headSlot : headState.slot = event.slot)
+    -- The last epoch in the duty state's lookahead fits in 64 bits.
+    (fits : (getCurrentEpoch dutyState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The number of slots in the PTC window fits in 64 bits.
+    (windowFits : (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    -- Each slot of the fork epoch has a committee in both states.
+    (∀ slot, computeEpochAtSlot preset slot = config.GLOAS_FORK_EPOCH →
+      ∃ committee, getPtc config dutyState (by decide) slot = .ok committee ∧
+        -- The head gives exactly the committee that the duty state gives.
+        getPtc config headState (by decide) slot = .ok committee) ∨
+    -- Or a block in the Fulu store has a zero state root.
+    ∃ (r : Root) (b : BeaconBlock preset .fusaka),
+      store.blocks[r]? = some b ∧ b.stateRoot = Vector.replicate 32 0 := by
+  apply or_iff_not_imp_right.mpr
+  intro noZero
+  have nonzero := fun r b found h => noZero ⟨r, b, found, h⟩
+  -- At the fork both API reads take the root at the last Fulu slot.
+  obtain ⟨dependent, dutyRead, carried⟩ := dutiesResponse_ptc_root answer
+  rw [ite_eq_left rfl, Option.some.inj (carried.symm.trans matchesRoot)] at dutyRead
+  obtain ⟨_, _, -, emitted⟩ := chainEvents_head_event made listed
+  obtain ⟨state, got, block, -, -, -, headRead, -⟩ := headEvent_spec emitted
+  rw [← block, stored, Except.ok.injEq] at got
+  rw [← got, atFork] at headRead
+  -- The same read determines one held state, even if the last Fulu slots were empty.
+  have dutyHeldCases := held_of_gloas_root reached anchorSlot nonzero dutyStored started dutyRun
+    toDuty dutyRead
+  have headHeldCases := held_of_gloas_root reached anchorSlot nonzero headStored started headRun
+    toHead headRead
+  have sameHeld : dutyHeld = headHeld := by
+    rcases dutyHeldCases with d | ⟨d, rfl⟩ <;> rcases headHeldCases with h | ⟨h, eq⟩
+    · exact Option.some.inj (d.symm.trans h)
+    · simp [d] at h
+    · simp [d] at h
+    · exact eq.symm
+  -- Processing the same empty slots and upgrade is deterministic.
+  subst headHeld
+  have sameFirst : dutyFirst = headFirst := by
+    cases Except.ok.inj (dutyRun.symm.trans headRun)
+    rfl
+  subst headFirst
+  obtain ⟨_, advanced, upgraded⟩ := processSlotsAcross_to_forkStart rfl started dutyRun
+  have firstEpoch : getCurrentEpoch dutyFirst = config.GLOAS_FORK_EPOCH := by
+    rw [getCurrentEpoch, processUpgrades_slot upgraded, (processSlots_slot advanced).2]
+    exact computeEpochAtSlot_computeStartSlotAtEpoch
+      (UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos) started
+  have headEpoch : getCurrentEpoch headState = config.GLOAS_FORK_EPOCH := by
+    rw [getCurrentEpoch, headSlot, atFork]
+  have lower : getCurrentEpoch dutyFirst ≤ getCurrentEpoch dutyState :=
+    currentEpoch_le_of_chainSteps toDuty
+  rw [firstEpoch, UInt64.le_iff_toNat_le] at lower
+  -- The API rejects requests for epochs before the previous one.
+  have recent : (getCurrentEpoch dutyState).toNat ≤ config.GLOAS_FORK_EPOCH.toNat + 1 := by
+    have gloas : Fork.glamsterdam ≤ .glamsterdam := by decide
+    simp only [dutiesResponse, gloas, ↓reduceDIte] at answer
+    obtain ⟨_, duties, -⟩ := bind_ok_iff.mp answer
+    exact (ptcDuties_ok_near duties).1
+  have headFits : (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 :=
+    by rw [headEpoch]; omega
+  intro slot inEpoch
+  -- The window bounds give both reads, including slots the assignment search skipped.
+  have forkLe := UInt64.le_of_eq inEpoch.symm
+  obtain ⟨assigned, dutyOk⟩ := getPtc_exists (state := dutyState) (config := config)
+    (slot := slot) (by decide) preset.slotsPerEpoch_toNat_pos fits windowFits
+    forkLe (by rw [inEpoch]; exact recent) (by rw [inEpoch]; omega)
+  obtain ⟨seated, headOk⟩ := getPtc_exists (state := headState) (config := config)
+    (slot := slot) (by decide) preset.slotsPerEpoch_toNat_pos headFits windowFits
+    forkLe (by rw [inEpoch, headEpoch]; omega)
+    (by rw [inEpoch, headEpoch]; omega)
+  -- Both committees trace back through their own branches to the first Gloas window.
+  have committeesAgree := getPtc_eq_of_chainSteps toDuty toHead (by dsimp only; decide)
+    (by dsimp only; rw [inEpoch, firstEpoch]; omega) fits headFits windowFits dutyOk headOk
+  exact ⟨assigned, dutyOk, committeesAgree ▸ headOk⟩
 
 end EthLib.Consensus.BeaconApi

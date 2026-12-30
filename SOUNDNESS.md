@@ -9333,7 +9333,23 @@ With an anchor state from `GLOAS_FORK_EPOCH` on, the epoch after the fork epoch 
 At the fork epoch itself the API reads the root one epoch later than the store's walk, so the theorem does not cover it.
 For a head in that epoch and duties answered from its state, `chainEvents_ptc_root_at_fork` shows that the answer carries the next-epoch root of the event.
 
-Take two held blocks with one such root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
+For a cached answer for the Gloas fork epoch, compare its root with the `next_epoch_dependent_root` of a head event in that epoch ([`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L23-L27)).
+The current-epoch field reads a root one epoch too early to reflect changes to effective balances in the last Fulu epoch.
+On a match, `chainEvents_ptc_duties_at_fork` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) gives two cases.
+Either a held Fulu block has a zero state root or both states give the same committee for each slot of the fork epoch.
+This includes slots that the search for a duty did not read.
+
+Each history starts at a state held in the same reachable Fulu store, whose anchor block is no later than its state.
+Both runs process slots through the upgrade at the first slot of Gloas, and later blocks, with the same signature checks.
+With nonzero state roots, the root at the last Fulu slot determines the starting state even if several slots were empty.
+If the store has no state at that root, both runs must start at the anchor.
+The upgrade therefore gives both branches the same initial committee window.
+The branches can then process different blocks on the way to the successful duty answer and the head state.
+The caller supplies these histories and shows that the state stored for the head is at the event slot.
+The last epoch of the duty state's lookahead and the length of the window in slots must fit in 64 bits.
+The theorem does not construct a store that spans the upgrade.
+
+Take two held blocks with the same shuffling dependent root for the epoch of a slot, perhaps on two branches, and their states, perhaps after empty slots.
 `Store.ForwardReachableWith.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows, from Gloas, that the second state gives the slot the committee that the first gives it.
 The slot must be in the lookahead of the second state, and not before its previous epoch.
 `Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignment_of_dependentRoot` (`Consensus/Proofs/HonestPtcSeat.lean`) takes a message signed under the state of the duty.
@@ -9347,7 +9363,7 @@ By inspection, a store finds no such root when the dependent slot is before the 
 Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
 The slot must be in the lookahead of the second state, and not before its previous epoch.
 The second state then gives the slot the same committee, or the two stores hold different blocks at one root, which is a hash collision (`Store.findBlockCollision_valid`).
-None of these theorems covers an upgrade or a state partway through a block.
+These shuffling dependent root theorems do not cover upgrades or states partway through a block.
 No theorem derives from the network model that two honest heads have one dependent root.
 Delivery within a delay does not fix which head a node chooses.
 A call of the fast confirmation rule can help: `CallInvariant` says that every up-to-date honest head descends from the root of the call, from the start of the next slot through a limit.
@@ -15034,7 +15050,8 @@ The payload status is the one that the debug view gives the head node.
 The source does not name the version of a head event; EthLib reads it as the fork of the head block.
 In a Gloas store, the nodes of a head block before Gloas can still move from empty to full.
 EthLib then sends a second head event that reads `full` again; the source neither asks for it nor forbids it.
-`chainEvents_ptc_root_at_fork` shows that, for a head in the Gloas fork epoch, the PTC duties of that epoch carry the next-epoch root of the head event, as the source says.
+At the Gloas fork epoch, `chainEvents_ptc_root_at_fork` concerns duties for that epoch answered from the head state.
+It shows that the answer carries the next-epoch root of the head event.
 `chainEvents_finalized_iff` shows that a finalized event comes exactly when the finalized checkpoint changes, and `chainEvents_finalized` that it names the block and the epoch of the new checkpoint.
 `chainEvents_finalized_epoch` shows that the epoch of a finalized event is above the finalized epoch of the earlier store, when the finalized checkpoint advances from one store to the other.
 `Store.CheckpointsAdvance` (`Consensus/Proofs/ForkChoice/Handlers.lean`) says that each of the justified and finalized checkpoints stays as it was or moves to one at a greater epoch.
