@@ -13,7 +13,7 @@ Not yet released.
   `Execution.foldlM_processAttestation_of_honest_votes` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that folding `processAttestation` over honest duty votes from honest nodes' own stores succeeds and sets each voter's target flag, unless two honest stores hold different blocks at one root.
   The advanced state must come at least the minimum inclusion delay after each vote, and within one epoch after its target epoch.
   `foldlM_processAttestation_of_accepted_from` (`Consensus/Proofs/HonestAttestationList.lean`) now takes any signature checks, not only BLS.
-  `Store.ForwardReachableWith.relation_of_checkpointLookahead` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) carries a relation from a checkpoint state to an advanced block state of a store.
+
 - In Lean, from Glamsterdam, CREATE and CREATE2 at a deployable address have an exact gas rule up to the child and after a halt of the child, under `StateGasMeter` ([#7661](https://github.com/ethereum/EthLib/pull/7661)).
   `createStep_of_deployable` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the child's grant and reservoir after the account charge, which is 183600 state gas at a dead address and 0 at an existing one.
   With zero spill or an empty reservoir on entry, a creation that halts other than by REVERT costs the caller only the execution price and the grant.
