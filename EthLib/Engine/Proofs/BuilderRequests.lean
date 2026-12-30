@@ -8,7 +8,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderFifo
 
 Each nonempty return gives one [typed row][row].
 
-The queues start empty.
+The records waiting at the start come first.
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
 [requests]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
@@ -22,6 +22,8 @@ namespace EthLib.Execution.Blocks.BuilderQueue
 open Base Consensus Evm RequestQueue Serialization.Ssz
 
 /-- The fields of a [deposit][deposit] in the original input, with the amount in gwei.
+
+The input has the 184 bytes of a deposit.
 
 [deposit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests -/
 def IsDeposit (call : Address × ByteArray) (r : BuilderDepositRequest) : Prop :=
@@ -87,7 +89,8 @@ private theorem deposit_record (caller : Address) (input : ByteArray)
 private theorem exit_record (caller : Address) (input : ByteArray) (size : input.size = 48) :
     ∃ r, IsExit (caller, input) r ∧ SszType.serialize r = .ok (Kind.exit.encode caller input) := by
   let r : BuilderExitRequest :=
-    { sourceAddress := caller, pubkey := { bytes := readBytes input 0 48 (by omega) } }
+    { sourceAddress := caller
+      pubkey := { bytes := readBytes input 0 48 (by omega) } }
   have key : bytesOfVector r.pubkey.bytes = input := by
     rw [show r.pubkey.bytes = readBytes input 0 48 (by omega) from rfl, bytesOfVector_readBytes]
     simpa only [size] using ByteArray.extract_zero_size (b := input)
@@ -184,69 +187,88 @@ private theorem Run.decode
       ∃ r, fields (caller, input) r ∧ SszType.serialize r = .ok (k.encode caller input))
     -- The storage links the calls.
     (run : Run k initial events returns final)
-    -- No earlier record is waiting.
-    (empty : queuedRecords k.contract.record initial = []) :
+    -- The inputs of the records live at the start, oldest first.
+    (waiting : List (Address × ByteArray))
+    -- The live records at the start are exactly their encodings.
+    (start : queuedRecords k.contract.record initial = waiting.map (Function.uncurry k.encode))
+    -- Each waiting input has the required size.
+    (sizes : ∀ c ∈ waiting, c.2.size = k.contract.inputSize) :
     -- Pair each batch with the corresponding system call return.
     List.Forall₂ (fun calls data =>
       -- The SSZ list holds one typed request per call in order.
       ∃ rs : LimitedProgressiveList α k.contract.maxPerBlock,
         SszType.deserialize _ data = .ok rs ∧ List.Forall₂ fields calls rs.data.toList)
-      (batches k.contract.maxPerBlock [] events) returns := by
+      (batches k.contract.maxPerBlock waiting events) returns := by
   -- Use the FIFO theorem for the actual bytes, keeping the input sizes from the run.
   have fifo := congrArg Prod.fst run.fifo
-  rw [empty] at fifo
+  rw [start] at fifo
   let paired := fun calls data =>
     ∃ rs : LimitedProgressiveList α k.contract.maxPerBlock,
       SszType.deserialize _ data = .ok rs ∧ List.Forall₂ fields calls rs.data.toList
-  suffices all : ∀ waiting : List (Address × ByteArray),
-      (∀ c ∈ waiting, c.2.size = k.contract.inputSize) →
-      List.Forall₂ paired (batches k.contract.maxPerBlock waiting events)
+  suffices all : ∀ queued : List (Address × ByteArray),
+      (∀ c ∈ queued, c.2.size = k.contract.inputSize) →
+      List.Forall₂ paired (batches k.contract.maxPerBlock queued events)
         (delivery k.contract.maxPerBlock k.encode
-          (waiting.map (Function.uncurry k.encode)) events).1 by
-    exact (show returns = _ from fifo).symm ▸ all [] (by simp)
-  clear empty fifo
+          (queued.map (Function.uncurry k.encode)) events).1 by
+    exact (show returns = _ from fifo).symm ▸ all waiting sizes
+  clear start sizes fifo waiting
   induction run with
   | nil => exact fun _ _ => .nil
   | @add _ msg _ _ _ _ _ _ _ _ call _ _ _ _ ih =>
-    intro waiting sizes
-    have next := ih (waiting ++ [(msg.caller, msg.calldata)]) (by
+    intro queued sizes
+    have next := ih (queued ++ [(msg.caller, msg.calldata)]) (by
       simpa only [List.forall_mem_append, List.forall_mem_singleton] using
         And.intro sizes call.size)
     simpa only [batches, delivery, List.map_append, List.map_singleton, Function.uncurry] using next
   | system _ _ ih =>
-    intro waiting sizes
+    intro queued sizes
     rw [batches, delivery, ← List.map_take, ← List.map_drop]
     exact .cons (deserialize_batch fixed fits fields record _ (List.length_take_le _ _)
       fun c hc => sizes c (List.mem_of_mem_take hc))
       (ih _ fun c hc => sizes c (List.mem_of_mem_drop hc))
 
-/-- Every deposit return decodes in order with the amount used to check payment. -/
+/-- Every deposit return decodes in order with the amount used to check payment.
+
+The deposits live at the start, such as those accepted before the fork, come first. -/
 theorem Run.deposits
     -- The surviving deposits and actual returns form a run.
     (run : Run .deposit initial events returns final)
-    -- No deposit was waiting at the start.
-    (empty : queuedRecords Kind.deposit.contract.record initial = []) :
+    -- The inputs of the records live at the start, oldest first.
+    (waiting : List (Address × ByteArray))
+    -- The live records at the start are exactly their encodings.
+    (start : queuedRecords Kind.deposit.contract.record initial =
+      waiting.map (Function.uncurry Kind.deposit.encode))
+    -- Each waiting input has the size of a deposit.
+    (sizes : ∀ c ∈ waiting, c.2.size = Kind.deposit.contract.inputSize) :
     -- Match one return to each drain, including empty drains.
     List.Forall₂ (fun calls data =>
       -- Each typed deposit carries the fields of the corresponding input.
       ∃ rs : BuilderDepositRequests .mainnet, SszType.deserialize _ data = .ok rs ∧
         List.Forall₂ IsDeposit calls rs.data.toList)
-      (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK [] events) returns :=
-  run.decode (k := .deposit) (width := 184) rfl (by decide) IsDeposit deposit_record empty
+      (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK waiting events) returns :=
+  run.decode (k := .deposit) (width := 184) rfl (by decide) IsDeposit deposit_record waiting start
+    sizes
 
-/-- Every exit return decodes in order with the caller and key of each submission. -/
+/-- Every exit return decodes in order with the caller and key of each submission.
+
+The exits live at the start come first. -/
 theorem Run.exits
     -- The surviving exits and actual returns form a run.
     (run : Run .exit initial events returns final)
-    -- No exit was waiting at the start.
-    (empty : queuedRecords Kind.exit.contract.record initial = []) :
+    -- The inputs of the records live at the start, oldest first.
+    (waiting : List (Address × ByteArray))
+    -- The live records at the start are exactly their encodings.
+    (start : queuedRecords Kind.exit.contract.record initial =
+      waiting.map (Function.uncurry Kind.exit.encode))
+    -- Each waiting input has the size of an exit.
+    (sizes : ∀ c ∈ waiting, c.2.size = Kind.exit.contract.inputSize) :
     -- Match one return to each drain, including empty drains.
     List.Forall₂ (fun calls data =>
       -- Each typed exit carries the caller and key at the corresponding position.
       ∃ rs : BuilderExitRequests .mainnet, SszType.deserialize _ data = .ok rs ∧
         List.Forall₂ IsExit calls rs.data.toList)
-      (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK [] events) returns :=
-  run.decode (k := .exit) (width := 68) rfl (by decide) IsExit exit_record empty
+      (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK waiting events) returns :=
+  run.decode (k := .exit) (width := 68) rfl (by decide) IsExit exit_record waiting start sizes
 
 end EthLib.Execution.Blocks.BuilderQueue
 
@@ -254,11 +276,11 @@ namespace EthLib.Engine
 
 open Base Consensus Execution.Blocks BuilderQueue RequestQueue Serialization.Ssz
 
-/-- A deposit list and an exit list that decode give rows `0x03` and `0x04`, each only if nonempty. -/
+/-- Reading rows `0x03` and `0x04` gives the two decoded lists; an empty list has no row. -/
 theorem getExecutionRequests_builderRows
     -- The bytes of both lists and the requests they decode to.
-    {depositData exitData : ByteArray} {deposits : BuilderDepositRequests .mainnet}
-    {exits : BuilderExitRequests .mainnet}
+    {preset : Preset} {depositData exitData : ByteArray}
+    {deposits : BuilderDepositRequests preset} {exits : BuilderExitRequests preset}
     -- The deposit bytes decode.
     (depositsRead : SszType.deserialize _ depositData = .ok deposits)
     -- The exit bytes decode.
@@ -266,7 +288,7 @@ theorem getExecutionRequests_builderRows
     -- The rows give exactly these two lists, with every other list empty.
     getExecutionRequests
         (requestList .builderDeposit depositData ++ requestList .builderExit exitData) =
-      .ok { ExecutionRequests.empty .mainnet .glamsterdam with
+      .ok { ExecutionRequests.empty preset .glamsterdam with
         builderDeposits := fun _ => deposits, builderExits := fun _ => exits } := by
   apply getExecutionRequests_eq_ok_iff.mpr
   have depositBytes := SszType.serialize_deserialize depositsRead
@@ -279,48 +301,5 @@ theorem getExecutionRequests_builderRows
       requestList, depositBytes, exitBytes, depositsEmpty, exitsEmpty, depositSize, exitSize,
       List.mapM_cons, bind, Except.bind, pure, Except.pure,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE]
-
-/-- The builder rows of the returns at one index of each run decode to the drained submissions.
-
-The two runs are not tied to one block. -/
-theorem getExecutionRequests_of_builderRuns
-    -- The storage, surviving submissions and actual returns of both queues.
-    {depositStart depositEnd exitStart exitEnd : U256 → U256}
-    {depositEvents exitEvents : List QueueEvent} {depositReturns exitReturns : List ByteArray}
-    -- The deposit calls form a run.
-    (depositRun : Run .deposit depositStart depositEvents depositReturns depositEnd)
-    -- The deposit queue starts empty.
-    (depositsEmpty : queuedRecords Kind.deposit.contract.record depositStart = [])
-    -- The exit calls form a run.
-    (exitRun : Run .exit exitStart exitEvents exitReturns exitEnd)
-    -- The exit queue starts empty.
-    (exitsEmpty : queuedRecords Kind.exit.contract.record exitStart = [])
-    -- Select the same drain index in both runs, counting empty returns.
-    (i : Nat) (depositIndex : i < depositReturns.length) (exitIndex : i < exitReturns.length) :
-    -- Take the submissions returned at that index in each queue.
-    ∃ depositCalls exitCalls requests,
-      (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK [] depositEvents)[i]? =
-        some depositCalls ∧
-      -- Take the exits returned at the same index, under the exit cap.
-      (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK [] exitEvents)[i]? = some exitCalls ∧
-      -- Row 0x03 precedes row 0x04, with each empty return omitted.
-      getExecutionRequests (requestList .builderDeposit depositReturns[i] ++
-          requestList .builderExit exitReturns[i]) =
-        .ok (requests : ExecutionRequests .mainnet .glamsterdam) ∧
-      -- The deposit amounts and all other fields match the inputs in order.
-      List.Forall₂ IsDeposit depositCalls (requests.builderDeposits (by decide)).data.toList ∧
-      -- The exits retain each caller and key in order.
-      List.Forall₂ IsExit exitCalls (requests.builderExits (by decide)).data.toList := by
-  have deposits := depositRun.deposits depositsEmpty
-  have exits := exitRun.exits exitsEmpty
-  have depositBatch :
-      i < (batches BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK [] depositEvents).length :=
-    deposits.length_eq.symm ▸ depositIndex
-  have exitBatch : i < (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK [] exitEvents).length :=
-    exits.length_eq.symm ▸ exitIndex
-  obtain ⟨_, depositsRead, depositFields⟩ := deposits.get depositBatch depositIndex
-  obtain ⟨_, exitsRead, exitFields⟩ := exits.get exitBatch exitIndex
-  exact ⟨_, _, _, List.getElem?_eq_getElem depositBatch, List.getElem?_eq_getElem exitBatch,
-    getExecutionRequests_builderRows depositsRead exitsRead, depositFields, exitFields⟩
 
 end EthLib.Engine

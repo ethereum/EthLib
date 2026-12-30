@@ -3453,16 +3453,17 @@ A rejected submission, including one while inhibited, reverts and leaves the sto
 The next empty system input clears the inhibitor.
 The proofs do not select surviving frames, prescribe a contract replacement or establish consensus acceptance.
 
-When the live queues start empty, `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (`Engine/Proofs/BuilderRequests.lean`) prove that each return decodes as an SSZ list under the mainnet limits.
-Each list matches the surviving submissions in order, including duplicates and submissions that an earlier drain of the run left in the queue.
+`BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (`Engine/Proofs/BuilderRequests.lean`) prove that each return of a run decodes as an SSZ list under the mainnet limits.
+The caller gives the inputs of the records live at the start, such as deposits accepted before the fork.
+Each list matches those inputs and then the surviving submissions in order, including duplicates and submissions that an earlier system call of the run left in the queue.
+Every system call counts, with any input, and an empty return gives an empty list.
 The deposit amount in gwei equals the amount the contract used to check payment.
 Each exit names the caller of that submission.
 
 `getExecutionRequests_builderRows` reads a deposit list and an exit list that decode as the builder rows alone, as Gloas requests.
 A nonempty deposit list gives row `0x03` and a nonempty exit list gives row `0x04`, in that order, the request types of [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants).
-Under the same empty start, `getExecutionRequests_of_builderRuns` applies it to the returns at the same index of both runs.
-An empty return counts as a drain but gives no row.
-The proofs do not tie the two runs to one block, and do not model the rows `0x00` to `0x02`.
+An empty list gives no row.
+The proofs do not tie a deposit return and an exit return to one block, and do not model the rows `0x00` to `0x02`.
 They do not establish transaction inclusion, signature validity or builder registration.
 
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
