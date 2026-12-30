@@ -1124,7 +1124,7 @@ theorem exists_mem_computeCommittee {preset : Preset} {indices : Array Validator
   exact ⟨index, List.mem_range.mp inRange, _,
     computeCommittee_of_mem small rounds fits index inRange, Array.mem_toList_iff.mp inCommittee⟩
 
-/-- A member of two committees cut from a list without repeats fixes the raw committee index.
+/-- A member of two committees cut from a list without repeats fixes the committee index.
 
 The committee indices need no bound: a cut past the count is empty. -/
 theorem index_eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}

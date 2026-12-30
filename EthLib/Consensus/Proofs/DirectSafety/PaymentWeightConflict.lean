@@ -12,7 +12,7 @@ import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 Two runs from one state can record different roots at slots of its epoch.
 
-The payment weight gains of both roots then force some committee members to vote for both.
+Large enough payment weight gains of both roots force some committee members to vote for both.
 -/
 
 @[expose] public section
@@ -26,7 +26,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- The least stake on the common state of members that two payment gains force onto both sides.
 
-Each side covers its gain with members weighed by their larger balance at either end. -/
+Each side covers its gain with members weighed by their larger balance at the start or its end. -/
 noncomputable def paymentWeightConflictPrice (common leftEnd rightEnd : BeaconState preset fork)
     (committee : Finset ValidatorIndex) (slot : Slot) : Nat :=
   let initial := fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat
@@ -35,7 +35,7 @@ noncomputable def paymentWeightConflictPrice (common leftEnd rightEnd : BeaconSt
   let before := (ForkedBeaconState.mk fork common).slotPaymentWeight slot
   let leftGain := (ForkedBeaconState.mk fork leftEnd).slotPaymentWeight slot - before
   let rightGain := (ForkedBeaconState.mk fork rightEnd).slotPaymentWeight slot - before
-  -- The value is zero when no members cover the gains; the theorems below rule that out.
+  -- The value is zero when no members cover the gains; two runs to the ends always give some.
   sInf {price : Nat | ∃ leftVoters rightVoters : Finset ValidatorIndex,
     leftVoters ⊆ committee ∧ rightVoters ⊆ committee ∧
     leftGain ≤ stake leftWeight leftVoters ∧ rightGain ≤ stake rightWeight rightVoters ∧
@@ -273,7 +273,7 @@ private theorem exists_slashable_voters {leftEnd rightEnd : BeaconState preset f
   exact ⟨leftData, rightData, Set.mem_union_left _ leftVoted, Set.mem_union_right _ rightVoted,
     isSlashableAttestationData_of_double distinct (leftEpoch.trans rightEpoch.symm)⟩
 
-/-- Two payment gains at conflicting roots are bounded by the committee stake, rises and price. -/
+/-- Two payment gains are at most the committee stake at the highest balances, rises and price. -/
 theorem paymentWeightGains_le_add_paymentWeightConflictPrice
     {leftEnd rightEnd : BeaconState preset fork}
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
@@ -282,13 +282,16 @@ theorem paymentWeightGains_le_add_paymentWeightConflictPrice
     (left : Run config checks ⟨fork, common⟩ ⟨fork, leftEnd⟩)
     -- The right run goes from the common state to `rightEnd`.
     (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
+    -- The slot is not zero, where every vote is same-slot.
+    (nonzero : slot ≠ 0)
     -- The slot lies in the current epoch of the common state.
     (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
     -- The slot has committee members `members` on the common state.
     {members : Array ValidatorIndex} (lookup : slotCommitteeMembers common slot = .ok members)
-    -- The two ends record different roots at the slot.
-    (conflict : ∃ leftRoot rightRoot, getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
-      getBlockRootAtSlot rightEnd slot = .ok rightRoot ∧ leftRoot ≠ rightRoot) :
+    -- The left end records some root `leftRoot` at the slot.
+    {leftRoot : Root} (leftRecorded : getBlockRootAtSlot leftEnd slot = .ok leftRoot)
+    -- The right end records some root `rightRoot` at the slot.
+    {rightRoot : Root} (rightRecorded : getBlockRootAtSlot rightEnd slot = .ok rightRoot) :
     -- The committee of the slot as a set.
     let committee := members.toList.toFinset
     -- Each member's effective balance on the common state.
@@ -304,8 +307,10 @@ theorem paymentWeightGains_le_add_paymentWeightConflictPrice
       stake highest committee + stake (fun member => highest member - initial member) committee +
         paymentWeightConflictPrice common leftEnd rightEnd committee slot := by
   intro committee initial highest before
-  obtain ⟨leftWitness, rightWitness, leftWitnessSub, rightWitnessSub, leftWitnessCover,
-    rightWitnessCover, -⟩ := exists_slashable_voters apart left right epoch lookup conflict
+  obtain ⟨leftWitness, leftWitnessSub, leftWitnessCover, -⟩ :=
+    exists_voters_cover_slotPaymentWeight apart left nonzero epoch lookup leftRecorded
+  obtain ⟨rightWitness, rightWitnessSub, rightWitnessCover, -⟩ :=
+    exists_voters_cover_slotPaymentWeight apart right nonzero epoch lookup rightRecorded
   -- The runs give covering voters, so the least overlap is reached by some pair of voters.
   obtain ⟨leftVoters, rightVoters, leftSub, rightSub, leftCover, rightCover, priceEq⟩ :=
     Nat.sInf_mem (s := {price : Nat | ∃ leftVoters rightVoters : Finset ValidatorIndex,
