@@ -432,7 +432,7 @@ theorem Config.lt_nextConsensusFork_of_consensusForkAtEpoch {preset : Preset} {c
 
 /-- From Electra, a block on a held state passes the checks of the store that it reads. -/
 theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config : Config}
-    {store : Store preset}
+    {checks : SignatureChecks} {store : Store preset}
     -- The fork is a consensus fork from Electra.
     (electra : .pectra ≤ fork) (consensus : fork.consensus = fork)
     {parent : Root} {pre after : BeaconState preset fork}
@@ -462,12 +462,12 @@ theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config 
     -- The block passes the attester slashing check.
     (allowed : attesterSlashingsAllowed config signed.message = true)
     -- The state transition accepts the block on the parent state, giving `after`.
-    (accepted : stateTransition config .bls sources.engine pre signed true = .ok after) :
+    (accepted : stateTransition config checks sources.engine pre signed true = .ok after) :
     -- The store's block validation accepts the block, with the state `after`.
-    store.validateOnBlock config .bls sources signed root = .ok after := by
+    store.validateOnBlock config checks sources signed root = .ok after := by
   have forked : store.forkedBlockState parent = .ok ⟨fork, pre⟩ :=
     Store.forkedBlockState_ok_iff.mpr held
-  have across : stateTransitionAcross config .bls sources.engine ⟨fork, pre⟩ signed true =
+  have across : stateTransitionAcross config checks sources.engine ⟨fork, pre⟩ signed true =
       .ok after := by
     rw [stateTransitionAcross_of_before consensus fun next scheduled =>
       (UInt64.le_iff_toNat_le.mp notFuture).trans_lt (early next scheduled)]
@@ -484,12 +484,13 @@ theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config 
 
 /-- A block that its proposer computes on the head passes the checks of its own store. -/
 theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
-    {preset : Preset} {fork : Fork} {config : Config} {store : Store preset}
+    {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
+    {store : Store preset}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     -- The fork is a consensus fork from Electra.
     (electra : .pectra ≤ fork) (consensus : fork.consensus = fork)
-    -- The store is forward-reachable from the anchor with signature checks on.
-    (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
+    -- The store is forward-reachable from the anchor with the signature checks `checks`.
+    (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- Slots have positive duration.
@@ -519,12 +520,12 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     (onHead : block.parentRoot = head.root) (inSlot : block.slot = current)
     {stateRoot : Root}
     -- Computing the new state root succeeds with `stateRoot`.
-    (computed : computeNewStateRoot config .bls sources.engine pre block = .ok stateRoot)
+    (computed : computeNewStateRoot config checks sources.engine pre block = .ok stateRoot)
     {signature : Until .pq fork Cryptography.Bls.BLSSignature}
     {xmssSignature : Since .pq fork Cryptography.Xmss.XMSSSignature}
     -- The proposer's signature verifies on the slotted pre-state.
-    (signed : ∀ slotted, processSlots config .bls pre block.slot = .ok slotted →
-      verifyBlockSignature config .bls slotted
+    (signed : ∀ slotted, processSlots config checks pre block.slot = .ok slotted →
+      verifyBlockSignature config checks slotted
         { message := { block with stateRoot }, signature, xmssSignature } = .ok true)
     -- From Gloas, a block that builds on the full payload of its parent finds it verified.
     (parentVerified : .glamsterdam ≤ fork → ∀ parent, store.blocks[head.root]? = some parent →
@@ -536,7 +537,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     -- The block satisfies the attester-slashing pause check.
     (allowed : attesterSlashingsAllowed config { block with stateRoot } = true) :
     -- The store's block validation accepts the proposed block.
-    ∃ state, store.validateOnBlock config .bls sources
+    ∃ state, store.validateOnBlock config checks sources
       { message := { block with stateRoot }, signature, xmssSignature } root = .ok state := by
   obtain ⟨state, transitioned, -⟩ := stateTransition_of_computeNewStateRoot computed signed
   refine ⟨state, ?_⟩

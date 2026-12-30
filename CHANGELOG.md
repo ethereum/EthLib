@@ -17,8 +17,7 @@ Not yet released.
   Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
   Otherwise a root of the chain is the parent root of the anchor, or a block, the anchor included, has a zero state root.
   `findBlockRootCollision` (new) comes with `findBlockRootCollision_valid` and `findBlockRootCollision_of_nodup`.
-  `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts a block from Electra on from the facts that the checks read.
-  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) no longer takes an upper fork bound.
+  `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts a block from Electra on, for any signature checks, from the facts that the checks read.
   `Config.lt_nextConsensusFork_of_consensusForkAtEpoch` (new, same file) puts a slot of a fork before the next scheduled fork.
   `Store.ForwardReachableWith.runAndSigningKept_target_to_duty` and `Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) become public.
 
@@ -8703,6 +8702,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the proposer's block check takes any signature checks and drops its PQ bound ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) no longer takes the hypothesis that the fork is before PQ.
 
 - In Lean on the PQ branch, the block of the honest proposer in the liveness theorems may carry the requests of a full parent payload from PQ ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
   `ProposalConditions.complete` (changed, `Consensus/Proofs/LivenessBlock.lean`) no longer asks, from PQ, for a block with no parent request.
