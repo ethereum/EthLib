@@ -15,9 +15,11 @@ import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 /-!
 # Proofs: two reachable stores choose the same fork-choice head
 
-From Gloas, the proof assumes zero boost and matching payload verification above finality.
+Two stores of one anchor choose one head when they agree on what the head rule reads.
 
-With no boosted block, the committee votes on payloads do not change the head.
+From Gloas, it also needs zero proposer boost and the same verified payloads above finality.
+
+With no boosted block, the payload committee votes do not change the head.
 
 Before Gloas, two quiet up-to-date honest nodes choose one head a delay past GST, or collide.
 -/
@@ -85,7 +87,7 @@ private theorem children_eq {tree : Root → Prop} (shared : Shared config fork 
   simp only [Store.getNodeChildren, pending, ↓reduceDIte, lists, Store.block_ok_iff.mpr one,
     Store.block_ok_iff.mpr two]
 
-/-- Each child stays at the same root or moves to a block built on it. -/
+/-- Each child of a node of the shared tree has its root in the tree. -/
 private theorem children_tree {tree : Root → Prop} (shared : Shared config fork tree a b)
     {node : ForkChoiceNode} (inside : tree node.root)
     {children : List ForkChoiceNode} (read : a.getNodeChildren node = .ok children)
@@ -140,7 +142,7 @@ private theorem filter_eq {tree : Root → Prop} (shared : Shared config fork tr
           exact ih _ (bound ▸ lower) child kept rfl
         · rfl
 
-/-- Two successful walks agree when the children receive the same comparison keys. -/
+/-- Two successful walks agree when the stores give each shared child the same keys. -/
 private theorem walk_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
     -- The walk considers only the nodes in this list.
     (nodes : List ForkChoiceNode)
@@ -391,10 +393,10 @@ private theorem group_root
         subst result
         exact ⟨vote, voteMem, message, hmsg, heq, Store.getSupportedNode_root supported⟩
 
-/-- Two stores agreeing on ancestry of voted nodes and boost assign equal node weights. -/
+/-- Two stores agreeing on ancestry, boost and payload decisions assign equal node weights. -/
 private theorem weight_same
     {tally : VoteTally} {node : ForkChoiceNode}
-    -- From Gloas neither store boosts a block.
+    -- From Gloas the first store boosts no block.
     (zero : .glamsterdam ≤ fork → a.proposerBoostRoot = Vector.replicate 32 0)
     -- Both stores agree on whether the payload decision replaces the weight.
     (decision : a.isPreviousSlotPayloadDecision config node =
@@ -577,30 +579,15 @@ private theorem viable_same {root : Root}
         simp only [one, two, Except.map, Except.ok.injEq] at source
         simp only [source]
 
-/-- With no boosted block, a successful choice to extend a payload is its local verification.
-
-The committee votes must be held, but their values do not matter. -/
-private theorem extend_of_zero {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
-    {root : Root} {extend : Bool}
-    -- No block is boosted.
-    (zero : store.proposerBoostRoot = Vector.replicate 32 0)
-    -- The store answers whether to extend the payload.
-    (read : store.shouldExtendPayload config gloas root = .ok extend) :
-    -- It extends exactly a payload that it has verified.
-    extend = store.isPayloadVerified gloas root := by
-  simp only [Store.shouldExtendPayload, bind, Except.bind, zero] at read
-  repeat' split at read
-  all_goals simp_all [pure, Except.pure, Except.mapError, throw, throwThe, MonadExceptOf.throw]
-
-/-- With no boosted block, the tiebreaker reads the block, the clock and local verification. -/
-private theorem tie_same {node : ForkChoiceNode} {block : BeaconBlock preset fork} {x y : UInt8}
-    -- Both stores hold the same block.
-    (one : a.blocks[node.root]? = some block) (two : b.blocks[node.root]? = some block)
-    -- Both stores read the same slot.
-    (clock : a.getCurrentSlot config = b.getCurrentSlot config)
-    -- From Gloas neither store boosts a block.
-    (zeroA : .glamsterdam ≤ fork → a.proposerBoostRoot = Vector.replicate 32 0)
-    (zeroB : .glamsterdam ≤ fork → b.proposerBoostRoot = Vector.replicate 32 0)
+/-- With no boosted block, stores sharing the payload decision and verification agree on ties. -/
+private theorem tie_same {node : ForkChoiceNode} {x y : UInt8}
+    -- From Gloas the first store boosts no block.
+    (zero : .glamsterdam ≤ fork → a.proposerBoostRoot = Vector.replicate 32 0)
+    -- Both stores boost the same block root.
+    (boost : a.proposerBoostRoot = b.proposerBoostRoot)
+    -- Both stores agree on whether the node is a payload decision.
+    (decision : a.isPreviousSlotPayloadDecision config node =
+      b.isPreviousSlotPayloadDecision config node)
     -- Both stores agree on verification at this root.
     (verified : ∀ g, a.isPayloadVerified g node.root = b.isPayloadVerified g node.root)
     -- The first store gives the node the tiebreaker `x`.
@@ -610,11 +597,7 @@ private theorem tie_same {node : ForkChoiceNode} {block : BeaconBlock preset for
     -- Both tiebreakers agree.
     x = y := by
   by_cases g : .glamsterdam ≤ fork
-  · have decision : a.isPreviousSlotPayloadDecision config node =
-        b.isPreviousSlotPayloadDecision config node := by
-      simp only [Store.isPreviousSlotPayloadDecision, Store.block_ok_iff.mpr one,
-        Store.block_ok_iff.mpr two, clock]
-    simp only [Store.tiebreaker, g, ↓reduceDIte, Store.getPayloadStatusTiebreaker, ← decision,
+  · simp only [Store.tiebreaker, g, ↓reduceDIte, Store.getPayloadStatusTiebreaker, ← decision,
       bind, Except.bind] at tieA tieB
     cases prev : a.isPreviousSlotPayloadDecision config node with
     | error fault => simp [prev] at tieA
@@ -632,17 +615,22 @@ private theorem tie_same {node : ForkChoiceNode} {block : BeaconBlock preset for
         | error fault => simp [extendB] at tieB
         | ok v =>
           -- Both answers are the shared local verification.
-          obtain rfl : u = v := (extend_of_zero (zeroA g) extendA).trans
-            ((verified g).trans (extend_of_zero (zeroB g) extendB).symm)
+          obtain rfl : u = v :=
+            (Store.shouldExtendPayload_eq_isPayloadVerified_of_zero (zero g) extendA).trans
+              ((verified g).trans (Store.shouldExtendPayload_eq_isPayloadVerified_of_zero
+                (boost ▸ zero g) extendB).symm)
           simp only [extendA, extendB] at tieA tieB
           cases u <;> simp_all [pure, Except.pure]
   · simp_all [Store.tiebreaker, pure, Except.pure]
 
-/-- A successful weight needs the justified state unless it is a payload decision. -/
+/-- A successful weight needs the justified state, except for a previous-slot payload decision. -/
 private theorem state_of_weight {store : Store preset fork} {node : ForkChoiceNode} {w : Gwei}
+    -- From Gloas the node is not the empty or full node of a block from the previous slot.
     (ordinary : .glamsterdam ≤ fork →
       store.isPreviousSlotPayloadDecision config node ≠ .ok true)
+    -- The store weighs the node.
     (read : store.getWeight config store.justifiedTally node = .ok w) :
+    -- The store holds the justified checkpoint state.
     ∃ state, store.checkpointState store.justifiedCheckpoint = .ok state := by
   cases held : store.checkpointState store.justifiedCheckpoint with
   | ok state => exact ⟨state, rfl⟩
@@ -788,7 +776,7 @@ private theorem shared_head
   obtain ⟨_, eq, walkB⟩ := chosenB
   cases eq
   rw [← justified] at walkB
-  -- An empty Gloas tree returns the empty node of the common justified root.
+  -- From Gloas, an empty filtered tree gives the empty node of the common justified root.
   split at walkA <;> rename_i fallback
   · simp only [fallback] at walkB
     exact Except.ok.inj (walkA.symm.trans walkB)
@@ -805,8 +793,7 @@ private theorem shared_head
       b.isPreviousSlotPayloadDecision config child := by
     simp only [Store.isPreviousSlotPayloadDecision, Store.block_ok_iff.mpr one,
       Store.block_ok_iff.mpr two, clock]
-  obtain rfl : tx = ty := tie_same one two clock zero (fun g => boost ▸ zero g)
-    (fun g => shared.verified g _ kept) tieA tieB
+  obtain rfl : tx = ty := tie_same zero boost decision (fun g => shared.verified g _ kept) tieA tieB
   suffices wx = wy by rw [this]
   -- Payload decisions weigh zero even when the justified checkpoint state is missing.
   by_cases special : .glamsterdam ≤ fork ∧
@@ -819,7 +806,7 @@ private theorem shared_head
     state_of_weight (fun g h => special ⟨g, decision.trans h⟩) weightB
   rw [← justified] at baseBOk
   obtain rfl := bases _ _ baseAOk baseBOk
-  -- The slot of a voted block determines whether its vote names a payload node.
+  -- Both stores hold the same voted block, so each shared vote supports the same node.
   have support : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
       b.latestMessages[i]? = some message →
       a.getSupportedNode message = b.getSupportedNode message := by
@@ -864,10 +851,9 @@ theorem Store.getHead_eq_of_shared_finalized
     finalized boost chain room same heldA heldB bases (fun g => absurd g early)
     (fun g => absurd g early) chosenA chosenB
 
-include gloas in
 /-- From Gloas, two unboosted stores that agree on payload verification choose the same head node.
 
-With no boosted block, the committee votes on payloads do not change the head.
+With no boosted block, the payload committee votes do not change the head.
 -/
 theorem Store.getHead_eq_of_shared_finalized_of_gloas
     -- The common proposer boost root is zero.

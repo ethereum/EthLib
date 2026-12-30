@@ -8869,15 +8869,15 @@ It also assumes that the anchor block is no later than the anchor state, and tha
 From Gloas, `Store.getHead_eq_of_shared_finalized_of_gloas` (same file) gives equality of the root and the payload status when both head reads succeed.
 It keeps the store premises above and requires zero proposer boost in both stores.
 The boost is zero from the start of each slot until the node boosts a timely block of that slot.
-The justified checkpoint states must agree if both stores have them.
-Neither store needs to read that state to return the empty node of the justified block when no leaf is viable.
+When no leaf is viable, neither store reads the justified checkpoint state to return the empty node of the justified block.
 
 The stores must also agree on which shared blocks on the finalized chain have a locally verified payload, from the start of the finalized epoch.
 That is an assumption: no theorem derives it for honest nodes, and it is where their Gloas heads can differ.
 Suppose both walks reach the same block of the previous slot and the block has no descendants.
 A store that verified the payload has a full and an empty child, and one that did not has only the empty child.
-With no boosted block, the fork choice extends every verified payload, so the first store chooses the full node whatever the payload committee votes.
-The heads then differ even though the roots match.
+Both nodes of a block of the previous slot weigh zero, and the tiebreaker then decides between them.
+With no boosted block, it prefers the full node exactly when the payload is verified, whatever the payload committee votes.
+So the store that verified the payload chooses the full node, and the heads differ even though the roots match.
 The theorem does not show that the network brings the stores into agreement.
 
 ### Balance-weighted draws

@@ -9,11 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the proof that two reachable stores agree on the head now covers Gloas with zero proposer boost ([#7642](https://github.com/ethereum/EthLib/pull/7642)).
+- In Lean, two reachable stores with zero proposer boost choose the same Gloas head when both reads succeed ([#7642](https://github.com/ethereum/EthLib/pull/7642)).
   `Store.getHead_eq_of_shared_finalized_of_gloas` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that two successful reads give the same root and payload status.
-  It keeps the premises of `Store.getHead_eq_of_shared_finalized` on shared blocks, states, checkpoints, clock and counted votes.
+  It takes every premise of `Store.getHead_eq_of_shared_finalized` except the fork bound.
   It also assumes that the stores agree on payload verification for shared blocks on the finalized chain, from the start of the finalized epoch.
-  The payload committee votes may differ between the stores: with no boosted block, they do not change the head.
+  The payload committee votes may differ between the stores.
+  `Store.shouldExtendPayload_eq_isPayloadVerified_of_zero` (new, `Consensus/Proofs/ForkChoice/PayloadVotes.lean`) shows why: with no boosted block, a successful answer of the rule that extends a payload is its local verification.
 
 - In Lean, every reachable QUIC TLS handshake state stays in its role's phases, and each accepted step follows the RFC 9846 Appendix A state machines ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
   A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved.
