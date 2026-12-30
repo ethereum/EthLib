@@ -153,11 +153,7 @@ theorem rejectRelated_eq_ok_iff_of_uniform {indices : List Nat} {depth : Nat}
   refine ⟨fun accepted => ⟨accepted.1, accepted.2.1⟩, fun request => ⟨request.1, request.2, ?_⟩⟩
   intro claim claimed
   have claimDepth : Nat.log2 claim = depth := uniform claim claimed
-  have two : 2 ≤ claim := by
-    refine Nat.le_of_not_lt fun small => ?_
-    rw [Base.log2_small claim (by omega)] at claimDepth
-    omega
-  refine ⟨two, fun ancestor onPath ancestorClaimed => ?_⟩
+  refine ⟨two_le_of_level_positive claimDepth positive, fun ancestor onPath ancestorClaimed => ?_⟩
   -- A strict ancestor lies above the claim's level, so it cannot sit at the same depth.
   obtain ⟨step, _, reached⟩ := List.mem_map.mp onPath
   have ancestorDepth : Nat.log2 ancestor = depth := uniform ancestor ancestorClaimed

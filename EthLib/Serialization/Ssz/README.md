@@ -134,7 +134,7 @@ The helper count plus twice the claim count equals that node count plus two.
 Claiming a whole level therefore needs no helpers.
 Claiming any `k` nodes of a level of depth `d` needs at most `k * (d - c) - 2 * (k - 2^c)` helpers, where `c = floor(log2 k)`.
 It needs at least `d - s(k - 1)`, where `s(n)` counts the ones in the binary form of `n`.
-The first `k` nodes of the level reach the lower bound, and a spread request reaches the upper bound.
+The first `k` nodes of the level need exactly that many.
 By [single claims](../Proofs/Ssz/Merkle/Singleton.lean), the helpers of one claim are its branch in the same order.
 The single-item and multi-item verifiers then give the same Boolean verdict.
 

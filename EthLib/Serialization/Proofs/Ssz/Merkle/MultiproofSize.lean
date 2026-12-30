@@ -3,13 +3,10 @@ module
 public import EthLib.Serialization.Proofs.Ssz.Merkle.HelperUniqueness
 public import Mathlib.Data.Nat.Digits.Defs
 import EthLib.Base.Proofs.List
-import EthLib.Base.Proofs.Nat
 import EthLib.Serialization.Proofs.Ssz.Merkle.ClaimChecks
+import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.Finset.Interval
-import Mathlib.Data.Nat.Digits.Lemmas
-import Mathlib.Tactic.Ring
+import Mathlib.Order.Interval.Finset.Nat
 
 /-! How many helper nodes a multiproof of several claims at one depth has to carry. -/
 
@@ -581,7 +578,7 @@ theorem getHelperIndices_range'_length {count depth : Nat}
     obtain ⟨lower, upper⟩ := List.mem_range'_1.mp member
     exact (Nat.log2_eq_iff (by omega)).mpr ⟨lower, by rw [Nat.pow_succ]; omega⟩
   have accepted := (rejectRelated_eq_ok_iff_of_uniform positive uniform).mpr
-    ⟨by simp; omega, List.nodup_range'⟩
+    ⟨List.ne_nil_of_length_pos (by rw [List.length_range']; omega), List.nodup_range'⟩
   obtain ⟨helpers, built⟩ : ∃ helpers, getHelperIndices (List.range' (2 ^ depth) count) =
       .ok helpers := ⟨_, getHelperIndices_of_rejectRelated accepted⟩
   have lower := getHelperIndices_length_ge_digitSum built uniform
@@ -612,167 +609,5 @@ theorem getHelperIndices_range'_length {count depth : Nat}
   simp only [Except.map]
   congr 1
   omega
-
-/--
-The subtree, of the `2^(c+1)` at level `c + 1`, that holds claim `i` of a spread request.
-
-The first `2^c` claims take the even subtrees, and the rest take the odd ones.
--/
-private def spreadPosition (c i : Nat) : Nat :=
-  if i < 2 ^ c then 2 * i else 2 * (i - 2 ^ c) + 1
-
-/-- A spread request: the leftmost node at depth `d` of each subtree that holds a claim. -/
-private def spreadIndices (depth c count : Nat) : List Nat :=
-  (List.range count).map fun i => 2 ^ depth + spreadPosition c i * 2 ^ (depth - c - 1)
-
-private theorem sum_two_pow_sub_add_two : ∀ c : Nat,
-    ∑ level ∈ Finset.range c, 2 ^ (c - level) + 2 = 2 ^ (c + 1)
-  | 0 => by simp
-  | c + 1 => by
-    rw [Finset.sum_range_succ']
-    have rest := sum_two_pow_sub_add_two c
-    have shifted : ∀ level, 2 ^ (c + 1 - (level + 1)) = 2 ^ (c - level) := fun level => by
-      rw [Nat.add_sub_add_right]
-    simp only [shifted, Nat.sub_zero]
-    rw [Nat.pow_succ 2 (c + 1)]
-    omega
-
-/--
-For every positive depth and claim count that fits, some request meets the upper bound exactly.
-
-Below the top levels its claims sit in distinct subtrees, and the top levels are full.
--/
-theorem exists_getHelperIndices_length_eq_max {depth count : Nat}
-    -- The claims sit below the root.
-    (positive : 1 ≤ depth)
-    -- At least one claim.
-    (nonempty : 1 ≤ count)
-    -- The claims fit in their level.
-    (fits : count ≤ 2 ^ depth) :
-    -- Some accepted request of `count` claims at `depth` has the largest helper count allowed.
-    ∃ indices helpers : List Nat,
-      indices.length = count ∧
-      (∀ index ∈ indices, gindexDepthOf index = depth) ∧
-      getHelperIndices indices = .ok helpers ∧
-      helpers.length + 2 * count = count * (depth - Nat.log2 count) + 2 ^ (Nat.log2 count + 1) := by
-  rcases Nat.lt_or_ge count (2 ^ depth) with notFull | full
-  case inr =>
-    -- The full level needs no helper at all.
-    obtain rfl : count = 2 ^ depth := by omega
-    have uniform : ∀ index ∈ List.range' (2 ^ depth) (2 ^ depth), gindexDepthOf index = depth := by
-      intro index member
-      obtain ⟨lower, upper⟩ := List.mem_range'_1.mp member
-      exact (Nat.log2_eq_iff (by omega)).mpr ⟨lower, by rw [Nat.pow_succ]; omega⟩
-    have accepted := (rejectRelated_eq_ok_iff_of_uniform positive uniform).mpr
-      ⟨by simp, List.nodup_range'⟩
-    have built := getHelperIndices_of_rejectRelated accepted
-    refine ⟨_, _, List.length_range', uniform, built, ?_⟩
-    have empty := getHelperIndices_full_level built uniform fun index lower upper =>
-      List.mem_range'_1.mpr ⟨lower, by rw [Nat.pow_succ] at upper; omega⟩
-    rw [empty, Nat.log2_two_pow, Nat.pow_succ]
-    simp
-    omega
-  case inl =>
-    have below : Nat.log2 count < depth := (Nat.log2_lt (by omega)).mpr notFull
-    have lowerCount : 2 ^ Nat.log2 count ≤ count := Nat.log2_self_le (by omega)
-    have upperCount : count < 2 ^ (Nat.log2 count + 1) := Nat.lt_log2_self
-    generalize hc : Nat.log2 count = c at below lowerCount upperCount
-    obtain ⟨e, rfl⟩ : ∃ e, depth = e + c := ⟨depth - c, by omega⟩
-    have position_lt : ∀ i < count, spreadPosition c i < 2 ^ (c + 1) := by
-      intro i small
-      unfold spreadPosition
-      rw [Nat.pow_succ] at upperCount ⊢
-      split <;> omega
-    have position_inj : ∀ i < count, ∀ j < count,
-        spreadPosition c i = spreadPosition c j → i = j := by
-      intro i _ j _ same
-      unfold spreadPosition at same
-      split at same <;> split at same <;> omega
-    have width : 2 ^ (c + 1) * 2 ^ (e + c - c - 1) = 2 ^ (e + c) := by
-      rw [← Nat.pow_add]
-      congr 1
-      omega
-    have mem : ∀ x ∈ spreadIndices (e + c) c count,
-        ∃ i < count, x = 2 ^ (e + c) + spreadPosition c i * 2 ^ (e + c - c - 1) := by
-      intro x member
-      obtain ⟨i, small, rfl⟩ := List.mem_map.mp member
-      exact ⟨i, List.mem_range.mp small, rfl⟩
-    have uniform : ∀ x ∈ spreadIndices (e + c) c count, gindexDepthOf x = e + c := by
-      intro x member
-      obtain ⟨i, small, rfl⟩ := mem x member
-      have : spreadPosition c i * 2 ^ (e + c - c - 1) < 2 ^ (e + c) :=
-        width ▸ Nat.mul_lt_mul_of_pos_right (position_lt i small) (Nat.two_pow_pos _)
-      exact Base.log2_two_pow_add this
-    have distinct : (spreadIndices (e + c) c count).Nodup := by
-      refine List.Nodup.map_on ?_ List.nodup_range
-      intro i first j second same
-      have := Nat.eq_of_mul_eq_mul_right (Nat.two_pow_pos _) (Nat.add_left_cancel same)
-      exact position_inj i (List.mem_range.mp first) j (List.mem_range.mp second) this
-    have length : (spreadIndices (e + c) c count).length = count := by simp [spreadIndices]
-    have accepted := (rejectRelated_eq_ok_iff_of_uniform (by omega) uniform).mpr
-      ⟨fun empty => by rw [empty] at length; simp at length; omega, distinct⟩
-    have built := getHelperIndices_of_rejectRelated accepted
-    refine ⟨_, _, length, uniform, built, ?_⟩
-    have upper := getHelperIndices_length_le_shared built uniform
-    rw [length, hc] at upper
-    have balance := getHelperIndices_length_add_eq built uniform
-    rw [sharedPaths_length_eq_sum (getHelperIndices_frontier built).2.1 uniform, length,
-      Finset.sum_range_add] at balance
-    have count' : (spreadIndices (e + c) c count).toFinset.card = count := by
-      rw [List.toFinset_card_of_nodup distinct, length]
-    -- Below the top `c` levels, the claims stay in distinct subtrees.
-    have low : ∀ shift ∈ Finset.range e,
-        count ≤ (ancestorsAt (spreadIndices (e + c) c count) shift).card := by
-      intro shift small
-      have small := Finset.mem_range.mp small
-      rw [ancestorsAt, Finset.card_image_of_injOn, count']
-      intro x first y second same
-      obtain ⟨i, hi, rfl⟩ := mem x (List.mem_toFinset.mp first)
-      obtain ⟨j, hj, rfl⟩ := mem y (List.mem_toFinset.mp second)
-      have split : 2 ^ (e + c - c - 1) = 2 ^ (e - 1 - shift) * 2 ^ shift := by
-        rw [← Nat.pow_add]
-        congr 1
-        omega
-      simp only at same
-      rw [shift_two_pow_add (by omega), shift_two_pow_add (by omega), split, ← Nat.mul_assoc,
-        ← Nat.mul_assoc, Nat.mul_div_cancel _ (Nat.two_pow_pos shift),
-        Nat.mul_div_cancel _ (Nat.two_pow_pos shift)] at same
-      have := Nat.eq_of_mul_eq_mul_right (Nat.two_pow_pos _) (Nat.add_right_cancel same)
-      rw [position_inj i hi j hj this]
-    -- In the top `c` levels, every node has a claim below it.
-    have high : ∀ level ∈ Finset.range c,
-        2 ^ (c - level) ≤ (ancestorsAt (spreadIndices (e + c) c count) (e + level)).card := by
-      intro level small
-      have small := Finset.mem_range.mp small
-      have full : Finset.Ico (2 ^ (c - level)) (2 ^ (c - level) + 2 ^ (c - level))
-          ⊆ ancestorsAt (spreadIndices (e + c) c count) (e + level) := by
-        intro node member
-        obtain ⟨lowerNode, upperNode⟩ := Finset.mem_Ico.mp member
-        obtain ⟨q, rfl⟩ : ∃ q, node = 2 ^ (c - level) + q := ⟨node - 2 ^ (c - level), by omega⟩
-        have qSmall : q < 2 ^ (c - level) := by omega
-        have iSmall : q * 2 ^ level < 2 ^ c := by
-          have := Nat.mul_lt_mul_of_pos_right qSmall (Nat.two_pow_pos level)
-          rwa [← Nat.pow_add, Nat.sub_add_cancel (Nat.le_of_lt small)] at this
-        refine Finset.mem_image.mpr
-          ⟨2 ^ (e + c) + spreadPosition c (q * 2 ^ level) * 2 ^ (e + c - c - 1), ?_, ?_⟩
-        · exact List.mem_toFinset.mpr
-            (List.mem_map.mpr ⟨q * 2 ^ level, List.mem_range.mpr (by omega), rfl⟩)
-        · have position : spreadPosition c (q * 2 ^ level) = 2 * (q * 2 ^ level) := by
-            simp [spreadPosition, iSmall]
-          have scaled : 2 * (q * 2 ^ level) * 2 ^ (e + c - c - 1) = q * 2 ^ (e + level) := by
-            rw [show e + level = (e + c - c - 1) + level + 1 by omega, Nat.pow_succ, Nat.pow_add]
-            ring
-          rw [position, scaled, shift_two_pow_add (by omega),
-            Nat.mul_div_cancel _ (Nat.two_pow_pos _), show e + c - (e + level) = c - level by omega]
-          omega
-      exact (Finset.card_le_card full).trans_eq' (by simp)
-    have lowSum := Finset.sum_le_sum low
-    have highSum := Finset.sum_le_sum high
-    have geometric := sum_two_pow_sub_add_two c
-    rw [Finset.sum_const, Finset.card_range, smul_eq_mul] at lowSum
-    have cancel : e + c - c = e := by omega
-    rw [cancel] at upper ⊢
-    rw [Nat.mul_comm] at lowSum
-    omega
 
 end EthLib.Serialization.Ssz
