@@ -68,9 +68,11 @@ private theorem isAncestor_getHead_of_support {store : Store preset fork}
     -- The store computes its viable nodes.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The pending node of `root` is viable.
-    (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) (S : Finset ValidatorIndex)
+    (viable : ({ root := root, payloadStatus := .pending } : ForkChoiceNode) ∈ nodes)
+    (S : Finset ValidatorIndex)
     -- The store counts each validator of `S` among the supporters of `root`.
-    (counted : ∀ v ∈ S, v ∈ store.supportersOf state ⟨root, .pending⟩)
+    (counted : ∀ v ∈ S,
+      v ∈ store.supportersOf state { root := root, payloadStatus := .pending })
     -- They outweigh the conflicting votes of validators outside `S`, plus the boost.
     (heavier : Models.stake (balanceAt state)
         ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
@@ -80,7 +82,7 @@ private theorem isAncestor_getHead_of_support {store : Store preset fork}
     -- The head walk succeeds.
     (found : store.getHead config = .ok head) :
     -- The head descends from `root`.
-    store.isAncestor head ⟨root, .pending⟩ = .ok true := by
+    store.isAncestor head { root := root, payloadStatus := .pending } = .ok true := by
   classical
   obtain ⟨belowJustified, ⟨block, held⟩, -⟩ := Store.filterNodeTree_ancestor
     (lower := lower) before tree _ viable |>.imp id
@@ -174,7 +176,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- Before Gloas, a block under every up-to-date honest head at one deadline stays under them.
 
-So do the parents of honest proposals, while the block stays viable and honest votes weigh more.
+So do the parents of honest proposals, while the block stays viable and recent honest votes win.
 
 Otherwise honest stores collide, or a store gives direct-safety evidence. -/
 theorem honestHeadsCover_of_agreed_or_evidence {Δ last : ℕ}
@@ -225,11 +227,7 @@ theorem honestHeadsCover_of_agreed_or_evidence {Δ last : ℕ}
     {root : Root} (voted : HonestHeadsCover (e := e) root voteTime (voteTime + 1))
     -- From the next slot to `last`, the justified block is on `root`, or `root` is a viable node.
     (viable : RootViable (e := e) root nextStart.toNat last)
-    -- From the next slot to `last`, each up-to-date honest store has a set of honest voters.
-    --
-    -- Each is unslashed and active in the justified state, with an ended duty from `slot` on.
-    --
-    -- Their stake exceeds the conflicting latest votes of the other validators, plus the boost.
+    -- Up to `last`, honest voters with ended duties since `slot` outweigh others' conflicts.
     (honestHeavier : ∀ w ∈ J, ∀ k, nextStart.toNat ≤ (e.world k).time → (e.world k).time ≤ last →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →

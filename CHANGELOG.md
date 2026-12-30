@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, before Gloas, a block under every up-to-date honest head at one attestation deadline stays under them while it stays viable and recent honest votes outweigh the rest ([#7704](https://github.com/ethereum/EthLib/pull/7704)).
+- In Lean, before Gloas, a block under every up-to-date honest head at one attestation deadline stays under them while it stays viable and recent honest votes outweigh the other conflicting votes ([#7704](https://github.com/ethereum/EthLib/pull/7704)).
   `Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (new, `Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) covers the honest heads and the parents of honest proposals from the next slot to a bound.
   It assumes a set of honest voters in each such store, unslashed and active in its justified state, with ended duties from that slot on.
   Their stake must exceed the conflicting latest votes of all other validators plus the proposer boost.
