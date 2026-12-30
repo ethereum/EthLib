@@ -13,6 +13,7 @@ Not yet released.
   `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (new, `Engine/Proofs/BuilderRequests.lean`) give one SSZ list per system call under the mainnet limits.
   `getExecutionRequests_builderRows` (new, same file) reads a deposit list and an exit list that decode as the two builder rows, omitting each empty one, for any preset.
   The proofs use the storage links and surviving submissions of `BuilderQueue.Run`.
+
 - In Lean, a Gloas run processes a due partial withdrawal once the places left by queued builder charges exceed its zero-based position ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `pendingPartialWithdrawal_processed_of_capacity` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis and a continuation from the state where the entry is due.
   `Run.partialWithdrawalCapacity` sums the places in the continuation.
