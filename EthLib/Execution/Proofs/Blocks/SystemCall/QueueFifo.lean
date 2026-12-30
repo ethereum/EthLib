@@ -171,6 +171,27 @@ theorem queuedRecords_congr
   have hk := List.mem_range.mp hk
   exact locality _ _ _ fun j hj => live _ j (by omega) (by omega) hj
 
+/-- A storage with the same head and old record slots, and no lower tail, keeps the old records. -/
+theorem queuedRecords_prefix
+    -- Each record reads only its own slots.
+    (locality : ReadsRecord width record)
+    -- The head agrees.
+    (head : post 2 = read 2)
+    -- The tail does not move back.
+    (tail : (read 3).toNat ≤ (post 3).toNat)
+    -- Every slot of an old live record agrees.
+    (live : ∀ i j, (read 2).toNat ≤ i → i < (read 3).toNat → j < width →
+      post (BitVec.ofNat 256 (firstSlot width i + j)) =
+        read (BitVec.ofNat 256 (firstSlot width i + j))) :
+    -- The old records are a prefix of the new ones.
+    queuedRecords record read <+: queuedRecords record post := by
+  rw [queuedRecords_eq, queuedRecords_eq, head, List.prefix_iff_eq_take, List.length_map,
+    List.length_range, ← List.map_take, List.take_range, Nat.min_eq_left (by omega)]
+  apply List.map_congr_left
+  intro k hk
+  have hk := List.mem_range.mp hk
+  exact locality _ _ _ fun j hj => (live _ j (by omega) (by omega) hj).symm
+
 /-- A write that keeps the head and the old records, and moves the tail by one, appends a record. -/
 theorem queuedRecords_of_append
     -- Each record reads only its own slots.

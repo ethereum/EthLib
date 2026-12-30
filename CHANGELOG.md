@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Pectra, a queued EIP-7002 or EIP-7251 request leaves the queue at its turn ([#7726](https://github.com/ethereum/EthLib/pull/7726)).
+  `Execution.Blocks.RequestQueue.request_served_at_block` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows the deployed contract code over a `ChainRunTo` whose blocks meet `QueueBlock`.
+  A request with `position` requests ahead of it is in the request list of block `position / maxPerBlock` of the run, when the run reaches it.
+  There it follows the records of the `position % maxPerBlock` requests ahead of it in that block.
+  `WithdrawalRequests.framesKeep_recordsAtFront` and `ConsolidationRequests.framesKeep_recordsAtFront` (new, `WithdrawalFrames.lean`, `ConsolidationFrames.lean`) show that each call of the code keeps the waiting records first, for any gas and any meter.
+  A reader in `QueueReader.lean` walks every path of each code, and the kernel checks the walk.
+  `WithdrawalRequests.codeHyp_CODE` and `ConsolidationRequests.codeHyp_CODE` (new) give `CodeHyp` for both codes.
+  `RequestQueue.queuedRecords_prefix` (new, `QueueFifo.lean`) keeps the old queued records at the front of a storage that keeps the head and the old record slots and does not lower the tail.
+  `ApplyBodyRun.goodAt_withdrawn` (new) keeps a storage invariant through the transactions and withdrawals of a block.
+  `WithdrawalRequests.reads_record` and `ConsolidationRequests.reads_record` are now public.
+
 - In Lean, before Gloas, a node started by checkpoint sync agrees with an older node on finality, head, and attestation data ([#7724](https://github.com/ethereum/EthLib/pull/7724)).
   `BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.
   The new store starts at an epoch-boundary block on the old store's finalized chain after the old anchor epoch, from the state that the old store holds for that block.

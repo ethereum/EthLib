@@ -787,7 +787,8 @@ theorem systemCall_reads_metadata
 
 /-! ## First-in, first-out delivery across blocks -/
 
-private theorem reads_record : ReadsRecord SLOTS_PER_REQUEST record := by
+/-- Each record reads only its own slots. -/
+theorem reads_record : ReadsRecord SLOTS_PER_REQUEST record := by
   intro r s i h
   have h0 := h 0 (by decide)
   have h1 := h 1 (by decide)

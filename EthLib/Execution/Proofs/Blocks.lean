@@ -87,12 +87,16 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryAgreement
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryReads
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryRing
 public import EthLib.Execution.Proofs.Blocks.SystemCall.ConsolidationRequests
+public import EthLib.Execution.Proofs.Blocks.SystemCall.ConsolidationFrames
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryStorage
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryTransition
 public import EthLib.Execution.Proofs.Blocks.SystemCall.HistoryWindow
 public import EthLib.Execution.Proofs.Blocks.SystemCall.LowGas
 public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueReader
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
+public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueueServed
+public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalFrames
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
 public import EthLib.Execution.Proofs.Blocks.TransactionsFromAccessList

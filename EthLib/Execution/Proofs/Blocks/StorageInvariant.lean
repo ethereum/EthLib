@@ -357,6 +357,49 @@ theorem ApplyBodyRun.goodAt_before_transaction
     (hTx b (t, index) inner txRun.included txRun.out txRun.includedOk txRun.outOk)
     hb) txRun.bodyOk
 
+/-- An invariant set by the opening calls holds after the withdrawals if transactions keep it. -/
+theorem ApplyBodyRun.goodAt_withdrawn
+    -- The body runs without overrides.
+    {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}
+    {start : BlockState} (run : ApplyBodyRun config env block start {})
+    -- The code names no delegate and has a different hash from empty code.
+    (hyp : CodeHyp code)
+    -- The body produces no code that collides with it.
+    (apart : BodyApart code config env block start)
+    -- Additional conditions at the calls and transactions of this body.
+    {other history : BlockState → Address → ByteArray → Prop}
+    {tx : BlockState → Included → Transaction → TransactionOutput → Prop}
+    (checks : BodyChecks config env block start other history tx)
+    -- Each transaction under these conditions keeps the invariant.
+    (transaction : ∀ {b included t out}, processTransaction env b included t = .ok out →
+      TransactionApart code env b included t out → tx b included t out →
+      GoodAt address code Inv (.ofBlock b) → GoodAt address code Inv out.state)
+    -- The invariant holds after the opening calls.
+    (h₁ : GoodAt address code Inv (.ofBlock run.started.blockState)) :
+    -- It holds after the withdrawals.
+    GoodAt address code Inv (.ofBlock run.withdrawn.blockState) := by
+  let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
+  obtain ⟨hTxApart, -⟩ := (apart run.transferred run.transferredOk).2.2 run.started run.startedOk
+  obtain ⟨hTx, -⟩ := (checks run.transferred run.transferredOk).2.2 run.started run.startedOk
+  -- The transactions.
+  have h₂ : P run.txs.body.blockState := by
+    have hTxs' := run.txsOk
+    rw [applyTransactions_unfold] at hTxs'
+    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.blockState)
+      (fun before item after visits hb hstep => ?_) h₁ hTxs'
+    obtain ⟨tx, index⟩ := item
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
+    exact goodAt_joinCall (transaction txRun.outOk
+      (hTxApart before (tx, index) visits txRun.included txRun.out txRun.includedOk txRun.outOk)
+      (hTx before (tx, index) visits txRun.included txRun.out txRun.includedOk txRun.outOk)
+      hb) txRun.bodyOk
+  -- The withdrawals.
+  by_cases hShapella : .shapella ≤ fork
+  · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
+    exact goodAt_joinCall (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
+  · rw [run.withdrawnBefore hShapella]
+    exact h₂
+
 /-- An invariant established by the opening calls persists if transactions and requests keep it. -/
 theorem ApplyBodyRun.goodAt_of_started
     -- The body runs without overrides.
@@ -383,29 +426,11 @@ theorem ApplyBodyRun.goodAt_of_started
     -- It holds at the end of the body.
     GoodAt address code Inv (.ofBlock run.rewarded) := by
   let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
-  obtain ⟨hTxApart, hRequestApart⟩ :=
+  obtain ⟨-, hRequestApart⟩ :=
     (apart run.transferred run.transferredOk).2.2 run.started run.startedOk
-  obtain ⟨hTx, hRequest⟩ :=
+  obtain ⟨-, hRequest⟩ :=
     (checks run.transferred run.transferredOk).2.2 run.started run.startedOk
-  -- The transactions.
-  have h₂ : P run.txs.body.blockState := by
-    have hTxs' := run.txsOk
-    rw [applyTransactions_unfold] at hTxs'
-    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.blockState)
-      (fun before item after visits hb hstep => ?_) h₁ hTxs'
-    obtain ⟨tx, index⟩ := item
-    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
-    exact goodAt_joinCall (transaction txRun.outOk
-      (hTxApart before (tx, index) visits txRun.included txRun.out txRun.includedOk txRun.outOk)
-      (hTx before (tx, index) visits txRun.included txRun.out txRun.includedOk txRun.outOk)
-      hb) txRun.bodyOk
-  -- The withdrawals.
-  have h₃ : P run.withdrawn.blockState := by
-    by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
-      exact goodAt_joinCall (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
-    · rw [run.withdrawnBefore hShapella]
-      exact h₂
+  have h₃ : P run.withdrawn.blockState := run.goodAt_withdrawn hyp apart checks transaction h₁
   -- The requests.
   have h₄ : P run.requested.blockState := by
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
