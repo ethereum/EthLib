@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the blocks of the withdrawal ledger run in order on one execution node that answered their requests ([#7657](https://github.com/ethereum/EthLib/pull/7657)).
+  `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
+  `VerifiedParents.consecutive` (new, same file) runs each block on the state that the node stores at its parent, as `Node.Consecutive` (new, same file) records.
+  It requires a fresh `VALID` answer to each selected envelope's `engine_newPayloadV5` request, `VerifiedParent.AnsweredFreshValid` (new, same file), on a node reached from an execution anchor.
+  The final node must know no block under the parent hash of that anchor.
+  The transitions run on the node's chains, not on the chains supplied for the envelopes.
+  `Node.stateTransition_of_fresh_valid` (new, `Engine/Proofs/Node/ConsensusStep.lean`) identifies the block and state that a fresh valid answer records.
+
 - In Lean, a cached Beacon API attester duty gives the validator's committee position and vote subnet when the dependent roots match ([#7655](https://github.com/ethereum/EthLib/pull/7655)).
   `AttesterDuty.committee_and_voteSubnet_of_dependentRoot` (new, `Consensus/Proofs/BeaconApi/CachedAttester.lean`) matches the answer's dependent root to the voted branch in one forward-reachable store.
   The anchor state must precede the one-epoch lookahead, and held blocks must have nonzero state roots.

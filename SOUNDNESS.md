@@ -16558,8 +16558,32 @@ The only alternative is a SHA-256 collision between the SSZ computations for a s
 In either case, `VerifiedParent.executed` (same file) gives a successful block transition on the execution chain supplied for that envelope.
 Each address gains the sum of its amounts in that block times `10^9` wei between the end of transactions and the end of withdrawals.
 Later system calls can change the balance.
-The theorem does not connect the execution chains across blocks or prove builder solvency.
-It gives no guarantee that a later block selects a payload to pay the pending suffix.
+These separate transitions alone do not show that one block starts from the state left by the preceding block.
+
+`VerifiedParents.parent_hashes` (`Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads from the opening execution hash to the closing one.
+A slot or a block on an empty parent keeps the hash.
+A block on a full parent advances it to the hash of the selected payload.
+For example, if B selects A, C skips B and D selects C, the ledger takes the payloads of A then C.
+C's payload names A's payload as its execution parent.
+
+`VerifiedParents.consecutive` (same file) shows that those same ledger blocks ran in order on the chains of one execution node.
+The node must start at an execution anchor.
+Between that start and the final node, it requires a fresh `VALID` answer to `engine_newPayloadV5` for each selected envelope, as `VerifiedParent.AnsweredFreshValid` (same file) states.
+The request carries the envelope's payload, the versioned hashes from its bid, the parent beacon root and the execution requests.
+A fresh answer means the node knew the payload at most as accepted before the call.
+In this model a fresh `VALID` answer needs the payload's parent to be known as valid and to be the forkchoice head.
+So the history must move the head to the parent of each selected payload before its call.
+A payload that the node first ran during a forkchoice update has no fresh answer, and the theorem does not cover it.
+The final node must know no block under the parent hash of its anchor, which would close a cycle.
+So the recent blocks used by each transition stay the same.
+
+A `Node.Consecutive` chain (same file) records, for each block, a successful transition on its parent's chain in the final node.
+In this model the node stores the result under the block's hash, and the next block starts from it.
+In the example, C runs on the state returned by A.
+These chains are the node's own; the theorem does not relate them to the chains supplied for the envelopes.
+So the balance increases above are still shown only on the supplied chains.
+The withdrawal equality still has the collision exception above.
+Neither result proves builder solvency or guarantees that a later block selects a payload to pay the pending suffix.
 
 `netIssuance_le_of_gloas_run` (`Consensus/Proofs/Transition/NetIssuance.lean`) bounds net staking issuance over a window of a mainnet run within Gloas.
 The run must reach the window from genesis, and each registry at the end must have at most `2^40` entries.

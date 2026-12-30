@@ -41,6 +41,7 @@ public import EthLib.Engine.Proofs.Testing
 public import EthLib.Engine.Proofs.TraceSlotnum
 public import EthLib.Engine.Proofs.TransitionConfiguration
 public import EthLib.Engine.Proofs.ValidatorDeposits
+public import EthLib.Engine.Proofs.WithdrawalHistory
 public import EthLib.Engine.Proofs.WithdrawalRun
 
 /-!
