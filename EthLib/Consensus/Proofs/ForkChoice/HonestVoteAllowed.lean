@@ -27,11 +27,13 @@ It takes five conditions that a caller meets:
 
 It takes two assumptions that can fail in reachable executions:
 - the anchor is at genesis, or the head state is not the anchor state;
-- each source of the validator's votes in its view is at most the justified epoch of the store.
+- each source of the validator's votes in its view for other slots is at most the justified epoch of
+  the store.
 
 The second assumption holds for each vote for a block of its target epoch or the one before.
 
-Then the honest vote passes the clause, unless the validator cast another vote in the slot.
+With the other premises, the validator may then sign the vote, unless it already cast another
+vote in the slot.
 -/
 
 @[expose] public section
@@ -239,8 +241,8 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
         ((e.world n).state v).blockStates[head.root]? ≠ some anchorState)
     -- Assumption, which can fail when a head state's advance justifies an epoch not pulled up.
     (sourceBound : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState
-      anchorBlock m, y.1 = v →
-      -- Each vote of `v` in its view has a source at most the justified epoch of the store.
+      anchorBlock m, y.1 = v → y.2.slot ≠ data.slot →
+      -- Each vote of `v` for another slot has a source at most the justified epoch of the store.
       y.2.source.epoch ≤ ((e.world n).state v).justifiedCheckpoint.epoch)
     -- Condition: the view holds no other vote of `v` for the slot.
     (alone : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
@@ -299,8 +301,9 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       .ok (computeEpochAtSlot preset data.slot) := by
     simp [Store.getCurrentStoreEpoch, nowSlot, bind, Except.bind, pure, Except.pure]
   have allowed := Store.isViableLeaf_justified (viable head headOk) newSourceOk nowEpoch
-  exact isSlashableAttestationData_eq_false_of_justified (sourceBound m inView y signed ofV)
-    oldSettled targets (UInt64.le_of_eq newTarget) allowed newEpoch
+  exact isSlashableAttestationData_eq_false_of_justified
+    (sourceBound m inView y signed ofV sameSlot) oldSettled targets (UInt64.le_of_eq newTarget)
+    allowed newEpoch
 
 /-- A state advanced into the next epoch has the justified checkpoint of its justification step. -/
 private theorem processSlots_justified_of_next_epoch {config : Config} {checks : SignatureChecks}
@@ -423,8 +426,8 @@ theorem HonestVoteData.source_epoch_le_justified {config : Config} {checks : Sig
 
 /-- The slashable clause does not stop an honest validator whose earlier votes were recent.
 
-Each earlier vote must be for a block of its target epoch or the one before, or have a source
-that the store has already justified. -/
+Each vote for another slot must be for a block of its target epoch or the one before, or have a
+source epoch at most the justified epoch of the store. -/
 theorem Execution.maySign_of_recent_votes {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {sources : BlockSources preset fork} {assignment : Assignment preset}
@@ -466,10 +469,11 @@ theorem Execution.maySign_of_recent_votes {config : Config} {checks : SignatureC
     -- Assumption: the anchor is at genesis, or the voted block state is not the anchor state.
     (pastAnchor : getCurrentEpoch anchorState = GENESIS_EPOCH ∨
       ((e.world n).state v).blockStates[data.beaconBlockRoot]? ≠ some anchorState)
-    -- Assumption, which fails after a head more than one epoch behind its vote: for each earlier
-    -- vote of `v` in its view,
+    -- Assumption, which can fail after a head more than one epoch behind its vote: for each vote
+    -- of `v` in its view for another slot,
     (recent : ∀ m ∈ (e.world n).view v,
-      ∀ y ∈ statements config checks anchorState anchorBlock m, y.1 = v →
+      ∀ y ∈ statements config checks anchorState anchorBlock m,
+        y.1 = v → y.2.slot ≠ data.slot →
         -- the voted block is from the vote's target epoch or the epoch before,
         (∀ block, ((e.world n).state v).blocks[y.2.beaconBlockRoot]? = some block →
           y.2.target.epoch.toNat ≤ (computeEpochAtSlot preset block.slot).toNat + 1) ∨
@@ -500,8 +504,8 @@ theorem Execution.maySign_of_recent_votes {config : Config} {checks : SignatureC
     genesis upToDate.1 made viable window notAnchor ?_
     fun m inView y signed mine same =>
       Classical.byContradiction fun other => voted ⟨m, inView, y, signed, mine, same, other⟩
-  rintro m inView ⟨w, vote⟩ signed rfl
-  rcases recent m inView _ signed rfl with near | settled
+  rintro m inView ⟨w, vote⟩ signed rfl other
+  rcases recent m inView _ signed rfl other with near | settled
   swap
   · exact settled
   -- `MaySign` allowed the earlier vote at an earlier event, whose store had the same blocks.
