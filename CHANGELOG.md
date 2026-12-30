@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, CREATE and CREATE2 at a deployable address have an exact gas rule under `StateGasMeter` ([#7661](https://github.com/ethereum/EthLib/pull/7661)).
+  `createStep_of_deployable` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the child's grant and reservoir after the account charge, which is 183600 state gas at a dead address and 0 at an existing one.
+  With zero spill or an empty reservoir on entry, a creation that halts other than by REVERT costs the caller only the execution price and the grant.
+  The caller then pushes 0 with empty return data, keeps the warm address and takes the state that the creation leaves.
+  `depositCode_of_chargeCodeDeposit_error` and `processCreateMessage_of_chargeCodeDeposit_error` (new, `Execution/Proofs/Evm/Logic/Deposit.lean`) show that a failed deposit charge halts the creation, under any meter.
 - In Lean, from Electra, fork choice accepts a BLS-checked gossip aggregate once its slot has passed ([#7652](https://github.com/ethereum/EthLib/pull/7652)).
   Its target epoch must still be current or previous.
   `Store.ForwardReachableWith.onAttestation_of_gossip` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the same indexed signers as gossip and the exact latest message update.
@@ -112,12 +117,6 @@ Not yet released.
   Here 8 is `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` (Electra presets) and 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1` (Capella presets).
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
-
-- In Lean, Glamsterdam has an exact gas rule for CREATE and CREATE2 at an absent address.
-  `createStep_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the grant and reservoir that the init code receives.
-  If the init code returns code that passes the size and prefix checks but costs too much to deposit, the creator recovers the account charge.
-  With zero spill or an empty reservoir on entry, the caller loses only the execution price and the grant.
-  It pushes 0 with empty return data and keeps the nonce increment and the warm address.
 
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.

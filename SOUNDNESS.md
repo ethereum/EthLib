@@ -3155,21 +3155,20 @@ This can happen only at a precompile address, since a message with empty code an
 The caller's meter on return then differs from its starting meter only in execution gas.
 It loses the access, the value charge, the growth of memory and the grant.
 
-`Logic.createStep_of_absent` (`Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the grant for CREATE and CREATE2 at Glamsterdam under the state gas meter.
-The stack must hold the operands and the address they give must have no account.
+From Glamsterdam, `Logic.createStep_of_deployable` (`Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the step of CREATE and CREATE2 under the state gas meter of EIP-8037.
+The stack must hold the operands, and the address they give must pass the collision check of EIP-684.
 The caller must be nonstatic, have enough balance and room for another frame, and have a nonce below `2^64 - 1`.
-The init code must fit in 131072 bytes (EIP-7954).
-Execution gas must cover the base price, init code, memory growth and, for CREATE2, the hash of the init code.
-Both pools together must then cover the 183600 state gas for the account.
-With `u` execution gas left after these charges, the child gets `u - floor(u / 64)` and the entire remaining reservoir.
+The init code must fit in 131072 bytes (EIP-7954 §Specification).
+Execution gas must cover `CREATE_ACCESS` of 12000 (EIP-8038 §CREATE/CREATE2), the init code, the growth of memory and, for CREATE2, the hash of the init code.
+The account charge is 183600 state gas at a dead address, 120 bytes at 1530 each (EIP-8037 §New parameters), and 0 at an existing account (EIP-8037 §Gas accounting for new accounts).
+Both pools together must cover it, the reservoir first.
+With `u` execution gas left after the price and the part of the charge beyond the reservoir, the child gets `u - floor(u / 64)` (EIP-150) and the rest of the reservoir.
 
-The failure rule assumes zero spill or an empty reservoir on entry to the opcode.
-It takes a normal run of that message from the prepared state, with at most 65536 bytes of output and no `0xEF` prefix.
-The deposit runs out of gas if execution gas cannot pay 6 gas a word to hash the output.
-It also runs out of gas if the two pools together cannot then pay 1530 gas a byte.
-The child loses its execution gas and restores its entry reservoir before the caller recovers the account charge (EIP-8037).
-The caller loses only the execution price and the grant, pushes 0 and has empty return data.
-The target stays warm and the accounts, storage, transient storage and code read as they did after the creator's nonce grew by one.
+If the caller started with zero spill or an empty reservoir and the creation halts other than by REVERT, the caller pushes 0 and the account charge is refilled.
+A failed code deposit is such a halt: `Logic.processCreateMessage_of_chargeCodeDeposit_error` (`Execution/Proofs/Evm/Logic/Deposit.lean`) gives it for an output that passes the size and prefix checks.
+The child restores its entry reservoir and loses its execution gas before the caller refills the charge (EIP-8037 §Gas accounting for halts and reverts).
+The caller's meter on return then differs from its starting meter only in execution gas: it loses the price and the grant.
+It has empty return data, memory that covers the init code, the warm address and the state that the creation leaves.
 
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
