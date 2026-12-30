@@ -1,13 +1,14 @@
 module
 
 public import EthLib.Execution.Network.Snap
+public import EthLib.Execution.Network.SnapFlatState
 public import EthLib.Execution.State.Root
 public import EthLib.Execution.State.Tracker
 
 /-!
 # `Execution.Network.SnapServing`
 
-A node answers requests for accounts, storage slots and bytecodes from its state.
+A node answers requests for accounts, storage slots and bytecodes from its state or flat state.
 
 For accounts see [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
 
@@ -53,16 +54,15 @@ def accountsUpToBytes (limit : Nat) : List (RangeEntry Item) → List (RangeEntr
     let size := accountEntryBytes entry
     entry :: if limit ≤ size then [] else accountsUpToBytes (limit - size) rest
 
-/-- The accounts and the proof with which a node that has `state` answers a GetAccountRange request.
+/-- The accounts and the proof of a GetAccountRange answer, from the complete list of slim accounts.
+
+The caller passes slim bodies that decode, in strictly increasing hash order, after the root check.
 
 EthLib's reading: the first account past the limit hash may follow others, when the bytes allow it.
 
 EthLib chooses to prove the starting hash of an empty state, and not to leave out the proof. -/
-def accountRangeOfState (state : State) (root start limit : Hash32) (responseBytes : Nat) :
-    Except TrieError (List (RangeEntry Item) × List ByteArray) := do
-  -- GetAccountRange: a node without the state of the root must send the empty reply.
-  if (← stateRoot keccak256 state) ≠ root then return ([], [])
-  let stored ← accountsByHash state
+def accountRangeOfAccounts (stored : List (RangeEntry Item)) (root start limit : Hash32)
+    (responseBytes : Nat) : Except TrieError (List (RangeEntry Item) × List ByteArray) := do
   -- The limit hash is the account hash after which to stop serving data.
   --
   -- With none between the hashes, the node must send the first account past the limit hash, if any.
@@ -87,6 +87,28 @@ def accountRangeOfState (state : State) (root start limit : Hash32) (responseByt
   let paths ← ends.mapM fun hash => trie.proof keccak256 ⟨hash.toArray⟩
   -- The two paths share their upper nodes, and each node goes once.
   return (sent, paths.flatten.eraseDups)
+
+/-- The accounts and the proof with which a node answers a GetAccountRange request from its state.
+
+The byte cut, the proof and EthLib's two choices are those of the shared cut. -/
+def accountRangeOfState (state : State) (root start limit : Hash32) (responseBytes : Nat) :
+    Except TrieError (List (RangeEntry Item) × List ByteArray) := do
+  -- GetAccountRange: a node without the state of the root must send the empty reply.
+  if (← stateRoot keccak256 state) ≠ root then return ([], [])
+  accountRangeOfAccounts (← accountsByHash state) root start limit responseBytes
+
+/-- The accounts and the proof of a GetAccountRange answer from a flat state, without preimages.
+
+It serves [snap/1 and snap/2][unchanged] alike.
+
+The byte cut, the proof and EthLib's two choices are those of the shared cut.
+
+[unchanged]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages -/
+def accountRangeOfFlatState (flat : FlatState) (root start limit : Hash32) (responseBytes : Nat) :
+    Except TrieError (List (RangeEntry Item) × List ByteArray) := do
+  -- GetAccountRange: a node without the state of the root must send the empty reply.
+  if (← flat.stateRoot) ≠ root then return ([], [])
+  accountRangeOfAccounts (← flat.accountsByHash) root start limit responseBytes
 
 /-! ## Storage ranges
 

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Blocks.ApplyAccessList
+public import EthLib.Execution.Network.Snap
 
 /-!
 # `Execution.Network.SnapFlatState`
@@ -30,6 +31,7 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Execution.Blocks (AccountChanges BlockAccessList)
 open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT State encodeAccount storageEntries)
 open EthLib.Execution.Trie (TrieError root)
+open EthLib.Serialization.Rlp (Item)
 
 /-- The state that a node on snap/2 holds: accounts and slots under hashes, and codes.
 
@@ -78,6 +80,16 @@ def storageRoot (slots : Std.ExtTreeMap Hash32 U256) : Except TrieError Hash32 :
   -- In `L_I(k, v) = (KEC(k), RLP(v))`, the key is already `KEC(k)`.
   let entries ← (storageEntries slots).mapError TrieError.rlp
   root keccak256 { secured := false, data := entries }
+
+/-- The [slim accounts][format] of the flat state in hash order.
+
+[format]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#data-format -/
+def accountsByHash (flat : FlatState) : Except TrieError (List (RangeEntry Item)) :=
+  -- The account map already orders the hashes by their bytes.
+  flat.accounts.toList.mapM fun (hash, account) => do
+    -- Rebuild the storage root from the words under the slot hashes; no slots give the empty root.
+    let storageHash ← storageRoot (flat.storage.getD hash ∅)
+    return { hash, data := slimAccount account storageHash }
 
 /-- The full account entries under their hashes, each storage root computed from its slots. -/
 def trieEntries (flat : FlatState) : Except TrieError (List (ByteArray × ByteArray)) :=

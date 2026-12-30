@@ -719,6 +719,20 @@ theorem stateRoot_congr {held flat : FlatState}
     simp only [storageRoot_congr (words entry.1 present)]
   rw [stateRoot, stateRoot, entries]
 
+/-- Flat states with the same accounts and the same words at each account list the same accounts. -/
+theorem accountsByHash_congr {held flat : FlatState}
+    -- The account maps agree.
+    (accounts : held.accounts = flat.accounts)
+    -- At each account, every slot hash has the same word in both, 0 when it is not set.
+    (words : ∀ hash ∈ flat.accounts, ∀ key,
+      (held.storage.getD hash ∅).getD key 0 = (flat.storage.getD hash ∅).getD key 0) :
+    -- The two lists are equal, or fail with the same error.
+    held.accountsByHash = flat.accountsByHash := by
+  rw [accountsByHash, accountsByHash, accounts]
+  refine mapM_congr fun entry member => ?_
+  have present := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
+  simp only [storageRoot_congr (words entry.1 present)]
+
 /-- Reading the same entries in hash order gives the secured root. -/
 private theorem root_of_hashed_keys {n : Nat} {β : Type}
     -- The flat map lists the same entries under the hashes of their keys.
@@ -750,7 +764,7 @@ private theorem word_encodes (v : U256) :
   exact ⟨e, he, one_le_encode_size _ _ he, bound⟩
 
 /-- Every storage trie has a root, since its keys and encoded words are short. -/
-private theorem storageRoot_ok (slots : Std.ExtTreeMap Hash32 U256) :
+theorem storageRoot_exists_ok (slots : Std.ExtTreeMap Hash32 U256) :
     ∃ hash, storageRoot slots = .ok hash := by
   have entries : ∃ data, storageEntries slots = .ok data ∧
       ∀ entry ∈ data, entry.1.size = 32 ∧ 1 ≤ entry.2.size ∧ entry.2.size ≤ 33 := by
@@ -794,6 +808,33 @@ private theorem storageRoot_underHashes {slots : Std.ExtTreeMap Bytes32 U256}
     (by rw [Std.ExtTreeMap.toList_filter, Std.ExtTreeMap.toList_filter]; exact order)
     (fun _ => bytes)
 
+/-- With distinct key hashes, the flat state lists the accounts under the hashes of their keys. -/
+theorem toList_accounts_ofState_perm
+    -- The search checks addresses and the slot keys at each address.
+    (search : findFlatCollision state [] = none) :
+    -- The flat map lists the accounts of the state under their address hashes, in some order.
+    (ofState state).accounts.toList.Perm
+      (state.accounts.toList.map fun entry => (keyHash entry.1, entry.2)) := by
+  obtain ⟨_, _, apart, -, known, -⟩ :=
+    apart_of_search (state := state) (parts := []) (bal := []) search
+  exact toList_underHashes_perm apart known.accounts
+
+/-- With distinct key hashes, each account keeps its storage root in the flat state. -/
+theorem storageRoot_getD_ofState
+    -- The search checks addresses and the slot keys at each address.
+    (search : findFlatCollision state [] = none)
+    -- Take an address with an account.
+    {a : Address} (h : a ∈ state.accounts) :
+    -- The flat map and the state give it the same storage root.
+    storageRoot ((ofState state).storage.getD (keyHash a) ∅) =
+      State.storageRoot keccak256 (state.storage.getD a ∅) := by
+  obtain ⟨_, _, apart, slots, known, -⟩ :=
+    apart_of_search (state := state) (parts := []) (bal := []) search
+  rw [getD_storage_ofState apart known.storage (known.accounts a h)]
+  -- The search covers all keys at this account, even those with a zero word.
+  exact storageRoot_underHashes fun _ _ x y =>
+    slots a (known.accounts a h) (known.slots a _ x) (known.slots a _ y)
+
 /-- The flat state gives the state root unless the search returns two keys with one hash. -/
 theorem stateRoot_ofState (state : State) :
     -- The flat state gives the same result as the state keyed by addresses and slot keys.
@@ -806,26 +847,10 @@ theorem stateRoot_ofState (state : State) :
   | some pair => exact .inr ⟨pair, rfl, findFlatCollision_valid search⟩
   | none =>
     left
-    simp only [findFlatCollision, findFlatCollisionWithParts, List.map_nil, List.append_nil,
-      List.filter_nil, List.flatMap_nil, Option.or_eq_none_iff] at search
-    obtain ⟨addresses, slots⟩ := search
-    have apart := apart_of_findKeyCollision addresses
-    have accounts (a : Address) (h : a ∈ state.accounts) :=
-      List.mem_append_left state.storage.keys (Std.ExtTreeMap.mem_keys.mpr h)
-    have storage (a : Address) (h : a ∈ state.storage) :=
-      List.mem_append_right state.accounts.keys (Std.ExtTreeMap.mem_keys.mpr h)
-    -- At each account the search covers all keys, including those with a zero word.
-    have same (a : Address) (h : a ∈ state.accounts) :
-        storageRoot ((ofState state).storage.getD (keyHash a) ∅) =
-          State.storageRoot keccak256 (state.storage.getD a ∅) := by
-      rw [getD_storage_ofState apart storage (accounts a h)]
-      have keys := apart_of_findKeyCollision
-        (List.findSome?_eq_none_iff.mp slots a (accounts a h))
-      exact storageRoot_underHashes fun _ _ x y =>
-        keys (Std.ExtTreeMap.mem_keys.mpr x) (Std.ExtTreeMap.mem_keys.mpr y)
+    have order := toList_accounts_ofState_perm search
     -- Fix the storage roots and account encodings for both orders of traversal.
     obtain ⟨digest, hashed⟩ := Classical.axiomOfChoice fun hash =>
-      storageRoot_ok ((ofState state).storage.getD hash ∅)
+      storageRoot_exists_ok ((ofState state).storage.getD hash ∅)
     obtain ⟨value, encoded⟩ := Classical.axiomOfChoice fun hash =>
       Classical.axiomOfChoice fun account =>
         (encodeAccount_exists_ok account (digest hash)).imp fun _ h => h.1
@@ -835,12 +860,13 @@ theorem stateRoot_ofState (state : State) :
       refine mapM_eq_ok_map ?_
       rintro ⟨a, v⟩ member
       have inside := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
-      simp only [← same a inside, hashed, encoded, bind, Except.bind, Except.mapError]
+      simp only [← storageRoot_getD_ofState search inside, hashed, encoded, bind, Except.bind,
+        Except.mapError]
       rfl
     rw [stateRoot, trieEntries, State.stateRoot_eq keccak256, ordinary]
     rw [mapM_eq_ok_map (g := fun p : Hash32 × Account =>
       ((⟨p.1.toArray⟩ : ByteArray), value p.1 p.2))]
-    · exact root_of_hashed_keys (toList_underHashes_perm apart accounts) value
+    · exact root_of_hashed_keys order value
     · rintro ⟨hash, v⟩ _
       simp only [hashed, encoded, bind, Except.bind, Except.mapError]
       rfl
