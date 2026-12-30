@@ -11962,9 +11962,22 @@ The two terms on the right count disjoint groups.
 So M is at most the total effective balance of the active unslashed validators on exactly one list.
 If each active unslashed validator on exactly one list has zero effective balance, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, same file as the pivot).
 
-The theorem does not cover an equivocator that neither store lists.
-During the pause it can give each store a different latest message (EIP-8560, §Security Considerations).
-It also stops before Gloas.
+During the pause a validator that neither store excludes can send different votes to the two stores (EIP-8560, §Security Considerations).
+`Store.exists_pivot_with_vote_bound_of_getHead_ne` (`Consensus/Proofs/ForkChoice/SlashingPivot.lean`) drops the agreement on latest messages and keeps the other hypotheses.
+It gives a parent where the walks choose different children, both weights of each child and the bound `0 < M <= E + 2D`.
+
+Count only active unslashed validators in the shared justified state, by effective balance.
+E is the stake of those with a nonexcluded latest message in just one store (`Store.oneSidedVoters`).
+The other store may lack the message or exclude the validator.
+D is the stake of those with nonexcluded latest messages in both stores for different roots (`Store.differentRootVoters`).
+If both stores count a vote for the same root, it contributes nothing even when the epochs differ.
+
+A vote in just one store can add to only one winning margin.
+Suppose a voter with 32 ETH of effective balance supports x in the first store and y in the second.
+That voter can add 32 ETH to each margin.
+The bound assigns no fault to the voter.
+
+Both bounds stop before Gloas.
 From Gloas, the boost test of a weak head counts listed equivocators.
 So one disputed voter can decide the whole boost, which its stake does not bound.
 

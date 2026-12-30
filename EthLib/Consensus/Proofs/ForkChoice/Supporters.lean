@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 public import EthLib.Consensus.Proofs.Transition.FfgStake
+import EthLib.Consensus.Proofs.ForkChoice.Head
 
 /-!
 # Proofs: the supporters of a node and their stake
@@ -174,6 +175,31 @@ theorem mem_supportersOf {state : BeaconState preset fork} {node : ForkChoiceNod
       i ∈ (unslashedActiveBalances state).map (·.1) ∧ store.voteCountsFor node i = true := by
   simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter, Prod.exists]
   grind
+
+/-- Before Gloas a nonexcluded vote supports a node through its root alone. -/
+theorem mem_supportersOf_iff_of_lt {state : BeaconState preset fork} {node : ForkChoiceNode}
+    {i : ValidatorIndex}
+    -- The fork precedes Gloas.
+    (before : fork < .glamsterdam) :
+    -- The store counts the validator as a supporter exactly under these conditions.
+    i ∈ store.supportersOf state node ↔
+      -- The validator is active and unslashed.
+      i ∈ (unslashedActiveBalances state).map (·.1) ∧
+      -- The store keeps its latest message and does not exclude it.
+      ∃ m, store.latestMessages[i]? = some m ∧ store.equivocatingIndices.contains i = false ∧
+        -- The block of that message descends from the node.
+        store.isAncestor { root := m.root } node = .ok true := by
+  rw [mem_supportersOf]
+  constructor
+  · rintro ⟨active, counts⟩
+    obtain ⟨m, n, latest, included, supported, descends⟩ := store.exists_of_voteCountsFor counts
+    rw [getSupportedNode_of_lt before, Except.ok.injEq] at supported
+    subst n
+    exact ⟨active, m, latest, included, descends⟩
+  · rintro ⟨active, m, latest, included, descends⟩
+    refine ⟨active, store.voteCountsFor_of_check latest included ?_⟩
+    rw [getSupportedNode_of_lt before]
+    exact descends
 
 /-- The stake of the supporters of a node that the other store excludes as equivocators. -/
 def excludedSupport (counting excluding : Store preset fork) (state : BeaconState preset fork)
