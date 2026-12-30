@@ -23,7 +23,7 @@ From Capella to Fulu, payloads above the anchor link the chains through their re
 
 From Gloas, [bids][bid] link the chains when the execution layer holds the verified payloads.
 
-Either block can then be a non-genesis anchor whose state agrees with its bid.
+Either block can then be the anchor block, when the anchor state agrees with its bid.
 
 The execution layer holds no block at the zero hash.
 
@@ -93,13 +93,20 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- The state records the two hashes of the bid and its parent hash as the latest block hash. -/
-private structure BidHashesMatch (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork)
+/-- From Gloas, the state holds both hashes of the bid of the block.
+
+Its latest bid names the same block and parent hashes, and its latest block hash is that parent.
+
+The block transition gives this; the anchor of a checkpoint sync must satisfy it separately. -/
+structure BidHashesMatch (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Prop where
+  -- The latest bid of the state names the block hash of the bid of the block.
   blockHash : (state.latestExecutionPayloadBid gloas).blockHash =
     (block.body.signedExecutionPayloadBid gloas).message.blockHash
+  -- It also names the parent hash of that bid.
   parentHash : (state.latestExecutionPayloadBid gloas).parentBlockHash =
     (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+  -- The latest block hash of the state is that parent hash.
   latest : state.latestBlockHash gloas =
     (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
 
@@ -110,7 +117,7 @@ private theorem bidHashesMatch_of_blockState (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block and its state.
     (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state)
-    -- If this is the anchor, its state has the hashes of its bid.
+    -- If this is the anchor block, the anchor state has the hashes of its bid.
     (aligned : block ≠ anchorBlock ∨ BidHashesMatch gloas anchorState anchorBlock) :
     -- The stored state has the hashes of the block's bid.
     BidHashesMatch gloas state block := by
@@ -131,7 +138,7 @@ private theorem hashes_of_verified (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork} {envelope : ExecutionPayloadEnvelope preset fork}
     -- The store holds the block.
     (found : store.blocks[root]? = some block)
-    -- If this is the anchor, its state has the hashes of its bid.
+    -- If this is the anchor block, the anchor state has the hashes of its bid.
     (aligned : block ≠ anchorBlock ∨ BidHashesMatch gloas anchorState anchorBlock)
     -- The store verified the payload of the block.
     (verified : (store.payloads gloas)[root]? = some envelope) :
@@ -396,7 +403,7 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
     {tree : PayloadTree} {root : Root} {block : BeaconBlock preset fork}
     -- The store holds the block at `root`.
     (found : store.blocks[root]? = some block)
-    -- If this is the anchor, its state has the hashes of its bid.
+    -- If this is the anchor block, the anchor state has the hashes of its bid.
     (aligned : block ≠ anchorBlock ∨ BidHashesMatch gloas anchorState anchorBlock)
     {top : Root} {topBlock : BeaconBlock preset fork}
     -- The store holds the block at `top`.
@@ -471,8 +478,12 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
   · rw [empty]
     exact lower
 
-/-- Both hashes of the prepared update are on the execution chain when its head is held. -/
-private theorem mem_chainOf_of_prepareExecutionPayloadGloas
+/-- From Gloas, the state checks of a forkchoice update give no error to the update of a proposer.
+
+The execution layer holds the verified payloads of the branch, and no block at the zero hash.
+
+The checks can still answer `SYNCING` or `INVALID`, or skip an update below the finalized block. -/
+theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     -- The handlers build the store from the anchor block and the anchor state.
@@ -489,6 +500,8 @@ private theorem mem_chainOf_of_prepareExecutionPayloadGloas
       (store.payloads gloas)[root]? = some envelope →
         (tree[envelope.payload.blockHash]?).map (·.parentHash) = some envelope.payload.parentHash ∧
           (tree[envelope.payload.parentHash]?).isSome)
+    -- The execution layer holds no block at the zero hash, a Keccak-256 preimage of zero.
+    (zeroFree : tree[ZERO_HASH]? = none)
     -- The store holds the state of the head block.
     (stored : store.blockStates[head.root]? = some post)
     -- The state of the proposer is that state after the empty slots up to its slot.
@@ -497,9 +510,9 @@ private theorem mem_chainOf_of_prepareExecutionPayloadGloas
     -- The safe and the finalized block are the head block or ancestors of it.
     (below : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
       store.isAncestor { root := head.root } { root } = .ok true)
-    -- If either block is the anchor, its state has the hashes of its bid.
-    (aligned : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
-      store.blocks[root]? ≠ some anchorBlock ∨ BidHashesMatch gloas anchorState anchorBlock)
+    -- Neither block is the anchor block, or the anchor state has the hashes of the anchor bid.
+    (anchored : (∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
+      store.blocks[root]? ≠ some anchorBlock) ∨ BidHashesMatch gloas anchorState anchorBlock)
     -- The safe hash is the one that the store reads for the safe block.
     (safeRead : store.executionBlockHashAt safeRoot (Nat.le_trans (by decide) gloas) = .ok safe)
     -- The finalized hash is that of the finalized block of the store.
@@ -509,15 +522,13 @@ private theorem mem_chainOf_of_prepareExecutionPayloadGloas
     -- The proposer prepares `update`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe final
       feeRecipient targetGasLimit = .ok (update, attributes))
-    -- The execution layer holds the head of the update.
-    (headHeld : (tree[update.headBlockHash]?).isSome) :
-    -- The safe hash is on the chain of the head.
-    update.safeBlockHash ∈ chainOf tree update.headBlockHash ∧
-      -- So is the finalized hash.
-      update.finalizedBlockHash ∈ chainOf tree update.headBlockHash := by
+    {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
+    -- The checks of the update give no error.
+    forkchoiceUpdated transition tree finalized update ≠ .error error := by
   obtain ⟨headBlock, headFound⟩ := reachable.known_of_blockState stored
   obtain ⟨base, withdrawals, parented, rfl, rfl, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
   have kept := processSlots_latestBid advanced
+  refine forkchoiceUpdated_ne_error_of_mem_chainOf zeroFree (fun headHeld => ?_) error
   -- A block on the branch builds on the execution chain of the head.
   have onChain {root : Root} {block : BeaconBlock preset fork}
       (descends : store.isAncestor { root := head.root } { root } = .ok true)
@@ -561,60 +572,9 @@ private theorem mem_chainOf_of_prepareExecutionPayloadGloas
     simp only [Store.executionBlockHashAt, Store.block_ok_iff.mpr found, gloas, bind, Except.bind,
       pure, Except.pure, ↓reduceDIte, Except.ok.injEq] at read
     subst read
-    exact onChain (below root among) found ((aligned root among).imp_left fun other same =>
-      other (same ▸ found))
+    exact onChain (below root among) found (anchored.imp_left fun past same =>
+      past root among (same ▸ found))
   exact ⟨one (by simp) safeRead, one (by simp) finalRead⟩
-
-/-- From Gloas, the state checks of a forkchoice update give no error to the update of a proposer.
-
-The execution layer holds the verified payloads of the branch, and no block at the zero hash.
-
-The checks can still answer `SYNCING` or `INVALID`, or skip an update below the finalized block. -/
-theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The handlers build the store from the anchor block and the anchor state.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor block is no later than its state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {head : ForkChoiceNode} {post state : BeaconState preset fork} {slot : Slot}
-    {tree : PayloadTree}
-    -- The execution layer holds each verified payload of the head block or its ancestors.
-    --
-    -- It also holds the parent of each, which a `VALID` answer to the payload gives.
-    (held : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
-      store.isAncestor { root := head.root } { root } = .ok true →
-      (store.payloads gloas)[root]? = some envelope →
-        (tree[envelope.payload.blockHash]?).map (·.parentHash) = some envelope.payload.parentHash ∧
-          (tree[envelope.payload.parentHash]?).isSome)
-    -- The execution layer holds no block at the zero hash, a Keccak-256 preimage of zero.
-    (zeroFree : tree[ZERO_HASH]? = none)
-    -- The store holds the state of the head block.
-    (stored : store.blockStates[head.root]? = some post)
-    -- The state of the proposer is that state after the empty slots up to its slot.
-    (advanced : processSlots config checks post slot = .ok state)
-    {safeRoot : Root} {safe final : Hash32}
-    -- The safe and the finalized block are the head block or ancestors of it.
-    (below : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
-      store.isAncestor { root := head.root } { root } = .ok true)
-    -- Neither block is the anchor block.
-    (pastAnchor : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
-      store.blocks[root]? ≠ some anchorBlock)
-    -- The safe hash is the one that the store reads for the safe block.
-    (safeRead : store.executionBlockHashAt safeRoot (Nat.le_trans (by decide) gloas) = .ok safe)
-    -- The finalized hash is that of the finalized block of the store.
-    (finalRead : store.getFinalizedExecutionBlockHash (Nat.le_trans (by decide) gloas) = .ok final)
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
-    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
-    -- The proposer prepares `update`.
-    (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe final
-      feeRecipient targetGasLimit = .ok (update, attributes))
-    {transition : TransitionConfiguration} {finalized : Option Hash32} (error : EngineError) :
-    -- The checks of the update give no error.
-    forkchoiceUpdated transition tree finalized update ≠ .error error := by
-  exact forkchoiceUpdated_ne_error_of_mem_chainOf zeroFree
-    (mem_chainOf_of_prepareExecutionPayloadGloas gloas reachable anchorSlot held stored advanced
-      below (fun root among => .inl (pastAnchor root among)) safeRead finalRead prepared) error
 
 /-- From Gloas, the state checks give no error to the update of a proposer on the head it selects.
 
@@ -649,9 +609,12 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     (viable : store.getFilteredNodeTree config ≠ .ok [])
     -- The safe block is the head block or an ancestor of it.
     (safeBelow : store.isAncestor { root := head.root } { root := safeRoot } = .ok true)
-    -- Neither block is the anchor block.
-    (pastAnchor : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
-      store.blocks[root]? ≠ some anchorBlock)
+    -- Neither block is the anchor block, or the anchor state has the hashes of the anchor bid.
+    (anchored : (∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
+      store.blocks[root]? ≠ some anchorBlock) ∨ BidHashesMatch gloas anchorState anchorBlock)
+    -- The finalized block is not the anchor block, or the anchor state is past the genesis epoch.
+    (finalizedPast : store.blocks[store.finalizedCheckpoint.root]? ≠ some anchorBlock ∨
+      getCurrentEpoch anchorState ≠ GENESIS_EPOCH)
     -- The safe hash is the one that the store reads for the safe block.
     (safeRead : store.executionBlockHashAt safeRoot (Nat.le_trans (by decide) gloas) = .ok safe)
     -- The finalized hash is that of the finalized block of the store.
@@ -665,81 +628,13 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     -- The checks of the update give no error.
     forkchoiceUpdated transition tree finalized update ≠ .error error := by
   refine forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas gloas reachable anchorSlot held
-    zeroFree stored advanced (fun root among => ?_) pastAnchor safeRead finalRead prepared error
+    zeroFree stored advanced (fun root among => ?_) anchored safeRead finalRead prepared error
   rcases List.mem_pair.mp among with rfl | rfl
   · exact safeBelow
-  exact isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable (pastAnchor _ among)
-
-/-- From Gloas, an update can name the anchor as safe or finalized without a state error. -/
-theorem forkchoiceUpdated_consistent_of_getHead
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The handlers build the store from the anchor block and the anchor state.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor block is no later than its state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The anchor state is past the genesis epoch.
-    (later : getCurrentEpoch anchorState ≠ GENESIS_EPOCH)
-    -- The latest bid of the anchor state names the block hash of the anchor bid.
-    (blockHash : (anchorState.latestExecutionPayloadBid gloas).blockHash =
-      (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash)
-    -- It also names the parent hash of the anchor bid.
-    (parentHash : (anchorState.latestExecutionPayloadBid gloas).parentBlockHash =
-      (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)
-    -- The latest block hash of the anchor state is that parent hash.
-    (latest : anchorState.latestBlockHash gloas =
-      (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)
-    {head : ForkChoiceNode} {post state : BeaconState preset fork} {slot : Slot}
-    {tree : PayloadTree}
-    -- The execution layer holds each verified payload of the head block or its ancestors.
-    --
-    -- It also holds the parent of each, which a `VALID` answer to the payload gives.
-    (held : ∀ (root : Root) (envelope : ExecutionPayloadEnvelope preset fork),
-      store.isAncestor { root := head.root } { root } = .ok true →
-      (store.payloads gloas)[root]? = some envelope →
-        (tree[envelope.payload.blockHash]?).map (·.parentHash) = some envelope.payload.parentHash ∧
-          (tree[envelope.payload.parentHash]?).isSome)
-    -- The store holds the state of the head block.
-    (stored : store.blockStates[head.root]? = some post)
-    -- The state of the proposer is that state after the empty slots up to its slot.
-    (advanced : processSlots config checks post slot = .ok state)
-    {safeRoot : Root} {safe final : Hash32}
-    -- The fork choice selects the head.
-    (selected : store.getHead config = .ok head)
-    -- Some leaf is viable.
-    (viable : store.getFilteredNodeTree config ≠ .ok [])
-    -- The safe block is the head block or an ancestor of it.
-    (safeBelow : store.isAncestor { root := head.root } { root := safeRoot } = .ok true)
-    -- The safe hash is the one that the store reads for the safe block.
-    (safeRead : store.executionBlockHashAt safeRoot (Nat.le_trans (by decide) gloas) = .ok safe)
-    -- The finalized hash is that of the finalized block of the store.
-    (finalRead : store.getFinalizedExecutionBlockHash (Nat.le_trans (by decide) gloas) = .ok final)
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
-    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
-    -- The proposer prepares `update`.
-    (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe final
-      feeRecipient targetGasLimit = .ok (update, attributes)) :
-    -- The selected head descends from the finalized block or is that block.
-    store.isAncestor { root := head.root } { root := store.finalizedCheckpoint.root } = .ok true ∧
-      -- When the execution layer holds the head, both hashes are on its chain.
-      ((tree[update.headBlockHash]?).isSome →
-        update.safeBlockHash ∈ chainOf tree update.headBlockHash ∧
-        update.finalizedBlockHash ∈ chainOf tree update.headBlockHash) ∧
-      -- With no block at the zero hash, the state checks give no error.
-      (tree[ZERO_HASH]? = none → ∀ transition finalized error,
-        forkchoiceUpdated transition tree finalized update ≠ .error error) := by
+  rcases finalizedPast with other | later
+  · exact isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable other
   -- The finalized epoch cannot precede the anchor epoch.
-  have finalBelow := Store.isAncestor_finalized_of_getHead selected viable (fun genesis =>
-    later (UInt64.le_antisymm (genesis ▸ reachable.anchor_le_finalized) UInt64.zero_le))
-  have below : ∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
-      store.isAncestor { root := head.root } { root } = .ok true := by
-    intro root among
-    rcases List.mem_pair.mp among with rfl | rfl
-    · exact safeBelow
-    · exact finalBelow
-  have both := mem_chainOf_of_prepareExecutionPayloadGloas gloas reachable anchorSlot held stored
-    advanced below (fun _ _ => .inr ⟨blockHash, parentHash, latest⟩) safeRead finalRead prepared
-  exact ⟨finalBelow, both, fun zeroFree _ _ error =>
-    forkchoiceUpdated_ne_error_of_mem_chainOf zeroFree both error⟩
+  exact Store.isAncestor_finalized_of_getHead selected viable fun genesis =>
+    later (UInt64.le_antisymm (genesis ▸ reachable.anchor_le_finalized) UInt64.zero_le)
 
 end EthLib.Engine

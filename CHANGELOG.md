@@ -58,16 +58,6 @@ Not yet released.
   `beaconBlockRoot_eq_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/HonestProposerVotes.lean`) proves that the voter heads the block at the attestation deadline, and that its vote names it.
   It holds unless roots collide or direct-safety evidence appears.
   It assumes that the votes against the block weigh less than the boost, that the voter holds no other block of the slot, and that its checkpoints are those of the block's state, after the anchor's.
-- In Lean, a Gloas proposer can use the checkpoint sync anchor as the safe block, the finalized block or both without a forkchoice state error.
-  `forkchoiceUpdated_consistent_of_getHead` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) takes a reachable store with a viable leaf and a selected head.
-  The safe block must be that head or an ancestor of it.
-  The proposer advances the head state to the proposal slot and prepares the update with both hashes from the store.
-  The anchor block must be no later than its state, whose epoch is after genesis.
-  The latest bid in that state must match both hashes of the anchor bid.
-  The state's latest block hash must equal the bid's parent hash.
-  The execution layer must hold each verified payload on the branch with its parent.
-  When it holds the execution head, the safe and finalized hashes lie on its chain.
-  If it holds no block at the zero hash, the state checks cannot return `-38002`.
 - In Lean, an execution node fed a valid chain after Paris answers each payload `VALID` or `ACCEPTED`, and one update then gives the state after each block ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
   `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris whose header commits to an empty body, after any Engine calls.
   It gets the payloads of a valid chain from the anchor, in order, with any calls in between, and answers each of them `VALID` or `ACCEPTED`.
@@ -9327,6 +9317,14 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, from Gloas, the forkchoice update of a proposer passes the state checks when the safe or finalized block is the checkpoint sync anchor ([#7712](https://github.com/ethereum/EthLib/pull/7712)).
+  `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` and `forkchoiceUpdated_ne_error_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) take `anchored` in place of `pastAnchor`.
+  It holds when neither block is the anchor block, or when the anchor state and block satisfy `BidHashesMatch` (new, same file).
+  That structure says that the latest bid of the state names the block and parent hashes of the bid of the block, and that the latest block hash of the state is that parent hash.
+  The second theorem also takes `finalizedPast`: the finalized block is not the anchor block, or the anchor state is past the genesis epoch.
+  A caller with the former `pastAnchor` passes `.inl pastAnchor`, and `.inl (pastAnchor _ (by simp))` as `finalizedPast`.
+  `Store.Reachable.verifyExecutionPayloadEnvelope_of_payload` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) proves that each stored envelope passed verification on the state that the store still holds at its root, also at the anchor.
 
 - In Lean, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) runs the wire handler in a second store `after` ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
   It takes `laterReached`, that `after` is built from the same anchor with BLS checks and a forward clock.
