@@ -26,6 +26,10 @@ Not yet released.
   The leak voter epoch bound now uses it.
   `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers no balance of a validator whose seats have their bit set.
   `upgradeNext_balances_of_electra` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) replaces a private copy in `DirectSafety/ExitedBalance.lean`, and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) becomes public.
+- In Lean on the PQ branch, from Gloas through PQ, one slot of honest agreement fixes the epoch ([#7705](https://github.com/ethereum/EthLib/pull/7705)).
+  `Models.Network.Execution.gloas_epoch_agreement` (new, `Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) proves that honest heads stay on that chain throughout the epoch.
+  Every honest finality vote for the epoch shares one source and target.
+  No up-to-date honest store justifies another checkpoint of the epoch, unless roots collide or direct-safety evidence appears.
 
 - In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `stateBeforeOperations_externalBid_of_pq_le` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.

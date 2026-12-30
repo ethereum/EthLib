@@ -7420,6 +7420,17 @@ Only mainnet is covered, as the chain bounds that `Store.ForwardReachableWith.he
 The theorem excludes code 500 only: an optimistic head still gets code 503.
 A slot before the head or after the current slot gets code 400.
 
+`Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas through PQ.
+If every up-to-date honest head lies on the first-slot block at its deadline, honest heads stay on that chain for the epoch.
+Every honest finality vote for the epoch shares one source and targets that checkpoint.
+No up-to-date honest store justifies a different checkpoint for that epoch.
+The conclusion keeps two alternatives: an honest-store collision or `HistoricalDirectSafetyEvidence`.
+It assumes synchrony within `Δ`, prompt honest stores, and validated duty votes.
+It assumes an epoch-starting anchor reached from genesis with no PQ legacy key collision.
+It assumes honestly signed justified checkpoints, nonzero state roots, an absent anchor parent, bounded store epochs, and direct-safety parameters.
+It assumes stake floors, 64-bit score and weight bounds, anchor registry room, and root viability.
+It also assumes opposing votes plus boost weigh less than recent honest duties.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.

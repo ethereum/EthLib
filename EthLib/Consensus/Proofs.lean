@@ -243,6 +243,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.ConsecutiveConfirmations
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 public import EthLib.Consensus.Proofs.ForkChoice.Ghost
+public import EthLib.Consensus.Proofs.ForkChoice.GloasEpochAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.ForkChoice.HeadAfterInvalidPayloads
