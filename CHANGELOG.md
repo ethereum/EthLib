@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ, an honest proposer gathers honest votes after any passing parent payload ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
+  `proposesIncluded_of_pq_parentRequests` (new, `Consensus/Proofs/LivenessPqRequests.lean`) proves `ProposesIncluded` with arbitrary parent execution requests.
+  It covers both current-epoch and late-vote windows without requiring empty parent requests.
 - In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
   `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it.
   At each epoch transition, the chain has its timely source and target flags whenever it is eligible.

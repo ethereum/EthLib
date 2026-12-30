@@ -10222,7 +10222,10 @@ The empty sync aggregate then passes.
 For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.
 
 At Gloas a full parent with requests remains outside these block theorems.
-The liveness proofs still require empty parent requests through `HonestBlock` before PQ and `ProposalConditions.complete` from PQ.
+The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
+`proposesIncluded_of_pq_parentRequests` (`Consensus/Proofs/LivenessPqRequests.lean`) lifts that restriction from PQ.
+It proves `ProposesIncluded` after any passing parent payload with arbitrary execution requests, for any late-vote selector.
+Withdrawals, the size of the post-block state, and budget room for deposit requests remain hypotheses.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.
