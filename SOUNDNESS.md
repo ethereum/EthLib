@@ -16568,7 +16568,7 @@ C's payload names A's payload as its execution parent.
 
 `VerifiedParents.consecutive` (same file) shows that those same ledger blocks ran in order on the chains of one execution node.
 The node must start at an execution anchor.
-`VerifiedParent.AnsweredFreshValid` (same file) requires, between that start and the final node, a fresh `VALID` answer to `engine_newPayloadV5` for each selected envelope.
+Between that start and the final node, it requires a fresh `VALID` answer to `engine_newPayloadV5` for each selected envelope, as `VerifiedParent.AnsweredFreshValid` (same file) states.
 The request carries the envelope's payload, the versioned hashes from its bid, the parent beacon root and the execution requests.
 A fresh answer means the node knew the payload at most as accepted before the call.
 In this model a fresh `VALID` answer needs the payload's parent to be known as valid and to be the forkchoice head.

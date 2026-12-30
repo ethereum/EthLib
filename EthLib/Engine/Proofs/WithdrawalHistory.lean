@@ -13,7 +13,7 @@ import EthLib.Engine.Proofs.Node.ConsensusStep
 
 The payloads that a Gloas branch selects run in order on the chains of one execution node.
 
-Each block names the selected payload before it as its parent, by the [state transition][epbs].
+Each selected payload names the one selected before it as parent, by the [state transition][epbs].
 
 A fresh [valid answer][api] from the node gives the state after each payload.
 
@@ -98,7 +98,7 @@ def VerifiedParent.AnsweredFreshValid (parent : VerifiedParent preset config che
     -- The method receives the parameters of the envelope's request.
     newPayloadRequestJson (envelope.newPayloadRequest bid.blobKzgCommitments.data bound) =
       some params ∧
-    -- The node knows the payload at most as accepted, so the call runs it.
+    -- The node knows the payload at most as accepted, so the answer is not a stored one.
     (∀ b, before.blocks[envelope.payload.blockHash]? = some b → b.validity.isAccepted = true) ∧
     -- The call gives this answer and the next node.
     before.newPayloadStep (newPayloadVersion .glamsterdam) params = (.ok answer, after) ∧
