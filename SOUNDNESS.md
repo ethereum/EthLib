@@ -7965,9 +7965,11 @@ The receiver's block handler then validates the delivered block as the voter's d
 
 `BeaconApi.checkpointSync_same_head_and_finality` (`Consensus/Proofs/BeaconApi/CheckpointSync.lean`) proves checkpoint sync equivalence before Gloas.
 Suppose a new store starts from an epoch-boundary block on the old store's finalized chain.
-Suppose it holds the old store's blocks and latest votes on that chain.
+Suppose it holds exactly the old store's blocks on that chain, and the same latest votes except votes off that chain that it lacks.
 Suppose both stores also share the current slot, proposer boost, and equivocator set.
-Assume the anchor invariant, a nonzero anchor root, a two-epoch historical window, and unique named checkpoints per epoch after the start.
+Assume the anchor invariant, a nonzero anchor state root, and a historical root window of at least two epochs.
+Assume also that no two distinct checkpoints that the old store's states justify or finalize share an epoch after the start.
+Under the double-vote rule of Casper FFG, two such checkpoints would make at least a third of the stake slashable.
 Then both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output.
 
 `Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (`Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) proves persistence of a block before Gloas.

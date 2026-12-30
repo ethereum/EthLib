@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Gloas, a node started by checkpoint sync agrees with an older node on finality, head, and attestation data ([#7724](https://github.com/ethereum/EthLib/pull/7724)).
+  `BeaconApi.checkpointSync_same_head_and_finality` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.
+  The new store starts at an epoch-boundary block on the old store's finalized chain.
+  It holds exactly the old store's blocks on that chain and the same latest votes, but it may lack a vote for a block off that chain.
+  Both stores share the current slot, the proposer boost, and the equivocators.
+  When no two distinct checkpoints that the old store's states name share an epoch after the start, both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` answer.
+
 - In Lean, before Gloas, two consecutive agreed epoch starts with included honest quorums finalize the first checkpoint ([#7723](https://github.com/ethereum/EthLib/pull/7723)).
   `Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` (new, `Consensus/Proofs/ForkChoice/HonestFinalization.lean`) takes a block at the first slot of an epoch under every up-to-date honest head at that slot's deadline.
   While the block stays viable and the honest votes outweigh the others, every honest vote of the epoch sent by the time bound targets it, with the justified checkpoint of the block's state as its source.
@@ -40,11 +47,6 @@ Not yet released.
   `HistoryStorage.Opening.before_transaction` (new, same file) gives the state before each indexed transaction, with the code and storage of the opening.
   `HistoryStorage.Opening.response_of_mem` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) is now public: it gives the word of an in-range query.
   `ChainRunTo.Admissible` (new, `Execution/Proofs/Blocks/Replay.lean`) says that each block of a list meets a condition on the chain that the blocks before it reach.
-- In Lean, before Gloas, a node started by checkpoint sync agrees with an older node on finality, head, and attestation data ([#7724](https://github.com/ethereum/EthLib/pull/7724)).
-  `BeaconApi.checkpointSync_same_head_and_finality` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.
-  The new store starts at an epoch-boundary block on the old store's finalized chain.
-  It holds the old store's blocks and latest votes on that chain, and shares the current slot, proposer boost, and equivocators.
-  When named checkpoints per epoch after the start are unique, both stores agree on their justified checkpoint, finalized checkpoint, head, and `produceAttestationData` answer.
 
 - In Lean, callers can prove that cached payload timeliness committee (PTC) duties for the Gloas fork epoch still hold against a head event in that epoch ([#7718](https://github.com/ethereum/EthLib/pull/7718)).
   The check compares the successful answer's root with the event's `next_epoch_dependent_root`.

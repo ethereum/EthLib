@@ -57,7 +57,7 @@ private theorem filter_toList {x y : Std.TreeMap Root (BeaconBlock preset fork)}
     · rintro ⟨held, ok⟩; exact ⟨(same root block ok).mp held, ok⟩
     · rintro ⟨held, ok⟩; exact ⟨(same root block ok).mpr held, ok⟩
 
-/-- Two stores share the tree above a set of roots. -/
+/-- Two stores share the tree above a set of roots and judge each of its leaves alike. -/
 private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
     (a b : Store preset fork) :
     Prop where
@@ -68,8 +68,8 @@ private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
   up : ∀ root, tree root → ∀ (next : Root) (block : BeaconBlock preset fork),
     block.parentRoot = root →
     a.blocks[next]? = some block → tree next
-  viable : ∀ root, tree root → a.isViableLeaf config { root := root } =
-    b.isViableLeaf config { root := root }
+  viable : ∀ node : ForkChoiceNode, tree node.root → a.getNodeChildren node = .ok [] →
+    a.isViableLeaf config { root := node.root } = b.isViableLeaf config { root := node.root }
   verified : ∀ (gloas : .glamsterdam ≤ fork) root, tree root →
     a.isPayloadVerified gloas root = b.isPayloadVerified gloas root
 
@@ -128,7 +128,7 @@ private theorem filter_eq {tree : Root → Prop} (shared : Shared config fork tr
       by_cases empty : children.isEmpty
       · -- Leaf viability reads only the root.
         have viable : a.isViableLeaf config node = b.isViableLeaf config node :=
-          shared.viable _ inside
+          shared.viable _ inside (by rw [read, List.isEmpty_iff.mp empty])
         simp only [empty, ↓reduceIte, viable]
       · simp only [empty, Bool.false_eq_true, ↓reduceIte]
         rw [flatMapM_congr (g := fun child =>
@@ -1000,10 +1000,11 @@ private theorem shared_head
         read_child right anchorSlot absentB startOk held heldRight above readRight
       exact (toA held read).1
     · exact fun root inside next block parent held => (upA root inside next block parent held).2
-    · rintro root ⟨block, one, two, -, readLeft, readRight⟩
+    · intro node inside _
+      obtain ⟨block, one, two, -, readLeft, readRight⟩ := inside
       obtain ⟨x, stateLeft, -⟩ := left.blockStatesFromParents one
       obtain ⟨y, stateRight, -⟩ := right.blockStatesFromParents two
-      obtain rfl := states root x y stateLeft stateRight
+      obtain rfl := states node.root x y stateLeft stateRight
       exact viable_same (source_epoch left right one two stateLeft stateRight epochs) epochs
         justified finalized (readLeft.trans readRight.symm)
     · rintro g root ⟨block, one, two, above, read, -⟩
