@@ -6,7 +6,7 @@ public import EthLib.Cryptography.Hash.Collision
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
 
 /-!
-# Proofs: block-by-block chain replay on mainnet before Gloas
+# Proofs: block-by-block chain replay on mainnet at Electra and Fulu
 
 On mainnet at Electra or Fulu, a node built from an anchor replays a valid chain block by block.
 
@@ -1421,21 +1421,25 @@ variable {fork : Fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
   {block : Nat → SignedBeaconBlock Preset.mainnet fork} {roots : Nat → Root}
 
 open Classical in
-/-- The earliest block that a later different block of the list shares a root with, and that one. -/
+/-- The earliest block with a root that a later different block of the list shares, and that one. -/
 public noncomputable def findBlockRootCollision {preset : Preset} {fork : Fork} :
     List (BeaconBlock preset fork) → Option (BeaconBlock preset fork × BeaconBlock preset fork)
   | [] => none
   | first :: rest =>
     match rest.find? fun other =>
-        other ≠ first ∧ SszType.hashTreeRoot other = SszType.hashTreeRoot first with
+        other ≠ first ∧ (∃ root, SszType.hashTreeRoot first = .ok root) ∧
+          SszType.hashTreeRoot other = SszType.hashTreeRoot first with
     | some other => some (first, other)
     | none => findBlockRootCollision rest
 
-/-- Every pair that the search returns is a collision. -/
+/-- Every pair that the search returns is a collision of two roots that the hash computes. -/
 public theorem findBlockRootCollision_valid {preset : Preset} {fork : Fork} :
     ∀ {blocks : List (BeaconBlock preset fork)} {pair}, findBlockRootCollision blocks = some pair →
+      -- The two blocks differ and have one hash result.
       Cryptography.Hash.IsCollision (fun block : BeaconBlock preset fork =>
-        SszType.hashTreeRoot block) pair
+        SszType.hashTreeRoot block) pair ∧
+      -- That result is a root, not an error.
+      ∃ root, SszType.hashTreeRoot pair.1 = .ok root
   | [], _, found => by cases found
   | first :: rest, pair, found => by
     unfold findBlockRootCollision at found
@@ -1444,7 +1448,7 @@ public theorem findBlockRootCollision_valid {preset : Preset} {fork : Fork} :
       cases found
       have other := List.find?_some otherFound
       simp only [ne_eq, decide_eq_true_eq] at other
-      exact ⟨fun same => other.1 same.symm, other.2.symm⟩
+      exact ⟨⟨fun same => other.1 same.symm, other.2.2.symm⟩, other.2.1⟩
     · exact findBlockRootCollision_valid found
 
 /-- Blocks with distinct roots have no collision, so the search can return none. -/
@@ -1457,35 +1461,35 @@ public theorem findBlockRootCollision_of_nodup {preset : Preset} {fork : Fork} :
     unfold findBlockRootCollision
     rw [List.find?_eq_none.mpr fun other member found => distinct.1 other member (by
       simp only [ne_eq, decide_eq_true_eq] at found
-      exact found.2)]
+      exact found.2.2)]
     exact findBlockRootCollision_of_nodup distinct.2
 
 /-- When the search finds nothing, two blocks of the list with one root are the same block. -/
 private theorem eq_of_findBlockRootCollision_none {preset : Preset} {fork : Fork} :
     ∀ {blocks : List (BeaconBlock preset fork)}, findBlockRootCollision blocks = none →
-      ∀ low ∈ blocks, ∀ high ∈ blocks,
+      ∀ low ∈ blocks, ∀ high ∈ blocks, (∃ root, SszType.hashTreeRoot low = .ok root) →
         SszType.hashTreeRoot low = SszType.hashTreeRoot high → low = high
-  | [], _, _, member, _, _, _ => by cases member
-  | first :: rest, empty, low, lowIn, high, highIn, same => by
+  | [], _, _, member, _, _, _, _ => by cases member
+  | first :: rest, empty, low, lowIn, high, highIn, lowOk, same => by
     unfold findBlockRootCollision at empty
     split at empty
     · cases empty
     · rename_i missing
       -- A block of the rest with the root of the first block is the first block.
-      have back : ∀ other ∈ rest,
+      have back : ∀ other ∈ rest, (∃ root, SszType.hashTreeRoot first = .ok root) →
           SszType.hashTreeRoot other = SszType.hashTreeRoot first → other = first := by
-        intro other member root
+        intro other member firstOk root
         have := List.find?_eq_none.mp missing other member
         simp only [ne_eq, decide_eq_true_eq, not_and] at this
-        exact Classical.byContradiction fun differs => this differs root
+        exact Classical.byContradiction fun differs => this differs firstOk root
       rcases List.mem_cons.mp lowIn with rfl | lowRest <;>
         rcases List.mem_cons.mp highIn with rfl | highRest
       · rfl
-      · exact (back high highRest same.symm).symm
-      · exact back low lowRest same
-      · exact eq_of_findBlockRootCollision_none empty low lowRest high highRest same
+      · exact (back high highRest lowOk same.symm).symm
+      · exact back low lowRest (same ▸ lowOk) same
+      · exact eq_of_findBlockRootCollision_none empty low lowRest high highRest lowOk same
 
-/-- Before Gloas on mainnet, a node replays a valid chain to a head, or a hash coincidence shows. -/
+/-- At Electra or Fulu on mainnet, a node replays a valid chain to a head unless hashes coincide. -/
 public theorem getForkchoiceStore_replays_chain_mainnet
     -- The fork is Electra or Fulu.
     (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
@@ -1558,14 +1562,16 @@ public theorem getForkchoiceStore_replays_chain_mainnet
         3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat ∧
           ∀ epoch, 3 * stake (fun v => balanceAt state v.toNat)
             {v ∈ quorumVoters state | v ∉ J epoch} < 2 * total.toNat)
-    -- Group votes past the anchor epoch match the target read and name an earlier chain block.
+    -- Group votes past the anchor epoch match the target root that the block's state records.
     (seen : ∀ i < n, ∀ advanced,
       processSlots Config.mainnet .bls (states i) (block i).message.slot = .ok advanced →
       ∀ vote ∈ blockVotes Config.mainnet advanced (block i).message,
         vote.1 ∈ J vote.2.target.epoch →
         getCurrentEpoch (states 0) < vote.2.target.epoch →
         getBlockRoot advanced vote.2.target.epoch = .ok vote.2.target.root ∧
+        -- Each such vote names a chain block at or before its own block, not after the vote slot.
         ∃ j ≤ i, vote.2.beaconBlockRoot = roots j ∧ (states j).slot ≤ vote.2.slot ∧
+          -- That block is the target, or the target epoch is not after the block's epoch.
           (roots j = vote.2.target.root ∨ vote.2.target.epoch ≤ getCurrentEpoch (states j))) :
     -- The handler accepts every block in turn; a vote inside a block that it refuses is skipped.
     (∃ stores : Nat → Store Preset.mainnet, stores 0 = store ∧
@@ -1584,7 +1590,7 @@ public theorem getForkchoiceStore_replays_chain_mainnet
     -- Or a search names two different blocks of the chain with one root.
     (∃ pair, findBlockRootCollision (anchorBlock :: (List.range n).map fun i => (block i).message) =
       some pair ∧ Cryptography.Hash.IsCollision (fun block : BeaconBlock Preset.mainnet fork =>
-        SszType.hashTreeRoot block) pair) ∨
+        SszType.hashTreeRoot block) pair ∧ ∃ root, SszType.hashTreeRoot pair.1 = .ok root) ∨
     -- Or a root of the chain is the parent root of the anchor block.
     (∃ i ≤ n, roots i = anchorBlock.parentRoot) ∨
     -- Or a block, the anchor included, has a zero state root, so its state hashes to zero.
@@ -1634,7 +1640,7 @@ public theorem getForkchoiceStore_replays_chain_mainnet
     refine fun i le => ⟨parentApart i le, fun j lt same => ?_⟩
     obtain ⟨high, highIn, highHash, highSlot⟩ := listed i le
     obtain ⟨low, lowIn, lowHash, lowSlot⟩ := listed j (by omega)
-    have eq := eq_of_findBlockRootCollision_none search low lowIn high highIn
+    have eq := eq_of_findBlockRootCollision_none search low lowIn high highIn ⟨_, lowHash⟩
       (by rw [lowHash, highHash, same])
     have := grows i le j lt
     rw [← highSlot, ← lowSlot, eq] at this
