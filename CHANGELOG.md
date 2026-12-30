@@ -15,9 +15,7 @@ Not yet released.
   It also takes the whole up-to-date store and an anchor block not after the anchor state.
   An up-to-date honest validator then either already cast another vote in the slot or satisfies `MaySign`.
   `Execution.notSlashable_of_viableHead` now asks its source assumption only of votes for other slots, so a proof of it takes one more argument.
-- In Lean, slashing protection does not stop an honest validator whose earlier votes did not lag past one epoch ([#7649](https://github.com/ethereum/EthLib/pull/7649)).
-  `HonestVoteData.source_epoch_le_justified` and `Execution.maySign_of_recent_votes` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) discharge the source-epoch assumption of `Execution.notSlashable_of_viableHead`.
-  They conclude that an up-to-date honest validator either already voted in the slot or satisfies `MaySign`.
+
 - In Lean, the JSON-RPC exact-fields check passes exactly when the field names of the object are the expected names in some order ([#7648](https://github.com/ethereum/EthLib/pull/7648)).
   This holds when the expected names are distinct.
   `hasExactly_iff_perm` (new, `Serialization/Proofs/JsonRpc.lean`) proves it without assuming that the field names of the object are distinct.
