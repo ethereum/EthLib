@@ -2546,6 +2546,18 @@ theorem frame_operationsInput {engine : ExecutionEngine preset fork}
     (fun _ ok => frame_processBlockExecution ok) frame_processRandao
     (fun _ ok => frame_processEth1Data ok)
 
+/-- From Gloas the parent payload keeps the size of the registry: its requests add no validator. -/
+theorem processParentExecutionPayload_validators_size {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (paid : processParentExecutionPayload config checks state gloas body = .ok after) :
+    after.validators.data.size = state.validators.data.size :=
+  processParentExecutionPayload_step_of
+    (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
+    (fun one two => two.trans one) (fun _ same => by rw [same])
+    (fun ok => (sameSizes_processWithdrawalRequest ok).1)
+    (fun ok => (sameSizes_processConsolidationRequest ok).1)
+    (fun ok => (sameSizes_processVoluntaryExitRequest ok).1) paid
+
 /-- The steps of a block before its operations keep the size of the registry.
 
 From Gloas they include the parent payload, whose requests add no validator. -/
@@ -2555,12 +2567,7 @@ theorem OperationsInput.validators_size_eq {engine : ExecutionEngine preset fork
     input.validators.data.size = state.validators.data.size :=
   started.step_of (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
     (fun one two => two.trans one)
-    (fun _ paid => processParentExecutionPayload_step_of
-      (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
-      (fun one two => two.trans one) (fun _ same => by rw [same])
-      (fun ok => (sameSizes_processWithdrawalRequest ok).1)
-      (fun ok => (sameSizes_processConsolidationRequest ok).1)
-      (fun ok => (sameSizes_processVoluntaryExitRequest ok).1) paid)
+    (fun _ paid => processParentExecutionPayload_validators_size paid)
     (fun ok => (sameSizes_processBlockHeader ok).1)
     (fun _ ok => processBlockExecution_step_of
       (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)

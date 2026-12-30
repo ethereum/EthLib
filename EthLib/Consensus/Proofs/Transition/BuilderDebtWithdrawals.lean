@@ -593,6 +593,19 @@ theorem processWithdrawals_builders_balanceOnly {gloas : .glamsterdam ≤ fork}
   processWithdrawals_of (BuildersKept gloas) rfl
     (fun _ applied => applyExpectedWithdrawals_kept gloas applied) computed
 
+/-- From Gloas, after the withdrawals of a block each builder is the one before, but its balance. -/
+theorem getBuilder_processWithdrawals {gloas : .glamsterdam ≤ fork}
+    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    (computed : processWithdrawals state capella payload = .ok after) {index : BuilderIndex}
+    {builder : Builder} (found : getBuilder state gloas index = .ok builder) :
+    ∃ current, getBuilder after gloas index = .ok current ∧
+      { current with balance := 0 } = { builder with balance := 0 } := by
+  have kept := congrArg (·[index.toNat]?)
+    (processWithdrawals_builders_balanceOnly (gloas := gloas) computed)
+  simp only [Array.getElem?_map, getBuilder_eq_ok_iff.mp found, Option.map_some] at kept
+  obtain ⟨current, read, same⟩ := Option.map_eq_some_iff.mp kept
+  exact ⟨current, getBuilder_eq_ok_iff.mpr read, same⟩
+
 /-- From Gloas, the withdrawals of a block keep the number of builders. -/
 theorem processWithdrawals_builders_size {gloas : .glamsterdam ≤ fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}

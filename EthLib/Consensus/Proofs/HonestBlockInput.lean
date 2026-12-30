@@ -11,6 +11,7 @@ import EthLib.Consensus.Proofs.HonestBuilder
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
 import EthLib.Consensus.Proofs.Transition.Block
+import EthLib.Consensus.Proofs.Transition.BuilderDebtBid
 import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.MixesKept
 import EthLib.Consensus.Proofs.Transition.Operations
@@ -952,13 +953,9 @@ theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset
 
 /-- From Heze the steps of a block before its operations pass, whatever builder made its bid.
 
-The parent payload, the withdrawals and the bid must pass, and the bid adds no payment weight.
+The parent payload, the withdrawals and the bid must pass, three assumptions.
 
-The state they reach names the proposer.
-
-It agrees with the state after the parent payload on what the attestations read.
-
-Its mixes are those of that state, but for the mix of the current epoch. -/
+The state reached keeps the proposer, what the attestations read, and all mixes but the current. -/
 theorem stateBeforeOperations_of_bidStep
     -- The block body has a lawful encoding and the fork is Heze or later.
     [LawfulSszType (BeaconBlockBody preset fork)] (heze : .hegota ≤ fork)
@@ -969,15 +966,22 @@ theorem stateBeforeOperations_of_bidStep
     {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
     -- The engine and the fork bound for the parent payload step.
     {engine : ExecutionEngine preset fork} {gloas : .glamsterdam ≤ fork}
-    -- The block is at the slot of the state, and names its proposer and the latest header.
+    -- The block is at the slot of the state.
     (slot : block.slot = state.slot)
+    -- It names the proposer of that slot.
     (proposer : getBeaconProposerIndex state = .ok block.proposerIndex)
+    -- Its parent is the latest block header of the state.
     (parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot)
     -- Before PQ its RANDAO reveal is the signature of the epoch of its slot by the key.
     (reveal : ∀ before : fork < .pq,
       getEpochSignature config state block key = .ok (block.body.randaoReveal before))
     -- From PQ its VRF reveal is the reveal of the slot of the state, from the seed.
     (vrfReveal : ∀ pq : .pq ≤ fork, block.body.vrfReveal pq = computeVrfProof vrfSeed state.slot)
+    -- Its bid builds on the latest block hash, or on the hash of the parent bid.
+    (bidParentHash : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        state.latestBlockHash gloas ∨
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (state.latestExecutionPayloadBid gloas).blockHash)
     -- Before PQ the reveal check uses BLS.
     (blsChecked : fork < .pq → checks.verify = Signatures.verify)
     -- The proposer is unslashed and owns the signing key or the committed VRF tree.
@@ -995,15 +999,16 @@ theorem stateBeforeOperations_of_bidStep
     (withdraws : ∀ headed, processBlockHeader parented block = .ok headed → ∃ withdrawn,
       processWithdrawals headed (Nat.le_trans (by decide) gloas)
         (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
-    -- After the withdrawals, the bid passes and raises the weight of no pending payment.
+    -- The bid passes after the withdrawals, given the slot, roots, mixes and hash it reads.
     (bidStep : ∀ headed withdrawn, processBlockHeader parented block = .ok headed →
       processWithdrawals headed (Nat.le_trans (by decide) gloas)
         (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn →
+      withdrawn.slot = state.slot → withdrawn.blockRoots = state.blockRoots →
+      withdrawn.randaoMixes = state.randaoMixes →
+      withdrawn.latestBlockHash gloas =
+        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash →
       ∃ bidded, processExecutionPayloadBid config checks withdrawn gloas
-          (block.body.signedExecutionPayloadBid gloas) = .ok bidded ∧
-        ∀ (position : Nat) (inside : position < 2 * preset.SLOTS_PER_EPOCH.toNat),
-          (bidded.builderPendingPayments gloas)[position].weight.toNat ≤
-            (withdrawn.builderPendingPayments gloas)[position].weight.toNat) :
+        (block.body.signedExecutionPayloadBid gloas) = .ok bidded) :
     -- The steps before the operations succeed.
     ∃ input, stateBeforeOperations config checks engine state block = .ok input ∧
       -- The proposer remains the same.
@@ -1032,9 +1037,22 @@ theorem stateBeforeOperations_of_bidStep
   obtain ⟨headed, headerOk⟩ := processBlockHeader_honest (slot.trans slotP.symm)
     (by rw [proposerP]; exact proposer) (by rw [headerP]; exact parent) registeredP
     (by rw [slashedP]; exact notSlashed) (by rw [headerP, slotP]; exact fresh) sized
-  -- The withdrawals and the bid pass by assumption.
+  -- A full parent records the hash of its bid, on which the bid of the block builds.
+  have hashP : parented.latestBlockHash gloas =
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
+    rcases processParentExecutionPayload_ok paid with ⟨empty, -, rfl⟩ |
+      ⟨full, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, rfl⟩
+    · exact (bidParentHash.resolve_right empty).symm
+    · exact full.symm
+  -- The withdrawals pass by assumption, and keep with the header what the bid reads.
   obtain ⟨withdrawn, withdrawnOk⟩ := withdraws headed headerOk
-  obtain ⟨bidded, biddedOk, biddedPayments⟩ := bidStep headed withdrawn headerOk withdrawnOk
+  have header := payloadInputs_processBlockHeader headerOk
+  have withdrawals := payloadInputs_processWithdrawals withdrawnOk
+  obtain ⟨bidded, biddedOk⟩ := bidStep headed withdrawn headerOk withdrawnOk
+    (withdrawals.slot.trans (header.slot.trans slotP))
+    (withdrawals.blockRoots.trans (header.blockRoots.trans inputsP.blockRoots))
+    (withdrawals.randaoMixes.trans (header.randaoMixes.trans inputsP.randaoMixes))
+    ((congrFun (withdrawals.latestBlockHash.trans header.latestBlockHash) gloas).trans hashP)
   have executionOk : processBlockExecution config checks engine headed block.body bellatrix =
       .ok bidded := by
     simp only [processBlockExecution, gloas, ↓reduceDIte]
@@ -1137,7 +1155,13 @@ theorem stateBeforeOperations_of_bidStep
         withdrawn.builderPendingPayments gloas' = parented.builderPendingPayments gloas' := by
       rw [withdrawnPayments, headedPayments]
     rw [revealedEq, ← same]
-    exact biddedPayments position inside
+    -- A bid writes at most one payment, of no weight.
+    have written := paymentAt_processExecutionPayloadBid biddedOk position
+    rw [paymentAt_of_lt inside, paymentAt_of_lt inside] at written
+    rcases written with kept | ⟨-, zero⟩
+    · rw [kept]
+    · rw [zero]
+      exact Nat.zero_le _
 
 /-- From Heze the steps of a self-built block before its operations pass after any parent payload.
 
@@ -1185,28 +1209,11 @@ theorem stateBeforeOperations_honestBlockWithRequests
       AttestationReadsKept config parented input ∧
       -- Only the current mix can differ.
       MixesKeptBut (getCurrentEpoch parented) parented input := by
-  refine stateBeforeOperations_of_bidStep heze apart honest.slot honest.proposer honest.parent
-    honest.reveal honest.vrfReveal blsChecked owned inTree fresh sized paid withdraws
-    fun headed withdrawn headerOk withdrawnOk => ?_
-  -- A full parent records the hash of its bid, on which the bid of the block builds.
-  have inputsP := payloadInputs_processParentExecutionPayload paid
-  have hashP : parented.latestBlockHash gloas =
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
-    rcases processParentExecutionPayload_ok paid with ⟨empty, -, rfl⟩ |
-      ⟨full, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, rfl⟩
-    · exact ((honest.bidParentHash gloas).resolve_right empty).symm
-    · exact full.symm
-  -- The header and the withdrawals keep what the bid reads, and a self-built bid writes no payment.
-  have header := payloadInputs_processBlockHeader headerOk
-  have withdrawals := payloadInputs_processWithdrawals withdrawnOk
-  obtain ⟨bidded, biddedOk⟩ := processExecutionPayloadBid_honest gloas honest fresh
-    (withdrawals.slot.trans (header.slot.trans inputsP.slot))
-    (withdrawals.blockRoots.trans (header.blockRoots.trans inputsP.blockRoots))
-    (withdrawals.randaoMixes.trans (header.randaoMixes.trans inputsP.randaoMixes))
-    ((congrFun (withdrawals.latestBlockHash.trans header.latestBlockHash) gloas).trans hashP)
-  refine ⟨bidded, biddedOk, fun position inside => Nat.le_of_eq ?_⟩
-  rw [builderPendingPayments_processExecutionPayloadBid_selfBuild biddedOk
-    (honest.selfBuilt gloas).1]
+  -- A self-built bid passes on any state with the slot, roots, mixes and hash it reads.
+  exact stateBeforeOperations_of_bidStep heze apart honest.slot honest.proposer honest.parent
+    honest.reveal honest.vrfReveal (honest.bidParentHash gloas) blsChecked owned inTree fresh sized
+    paid withdraws fun _ _ _ _ slot roots mixes hash =>
+      processExecutionPayloadBid_honest gloas honest fresh slot roots mixes hash
 
 /-- From PQ the steps of an honest block before its operations pass after any parent payload.
 

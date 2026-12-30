@@ -33,21 +33,31 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {gloas : .glamsterdam ≤ fork} {i : BuilderIndex}
 
 /-- The builder `b'` is `b` with no less balance: its keys, address, version and epochs stay. -/
-structure KeepsBuilder (b b' : Builder) : Prop where
+structure BuilderKeptWithBalance (b b' : Builder) : Prop where
+  /-- The BLS key stays. -/
   pubkey : b'.pubkey = b.pubkey
+  /-- The leanXMSS key stays. -/
   xmssPubkey : b'.xmssPubkey = b.xmssPubkey
+  /-- The execution address stays. -/
   executionAddress : b'.executionAddress = b.executionAddress
+  /-- The withdrawable epoch stays. -/
   withdrawableEpoch : b'.withdrawableEpoch = b.withdrawableEpoch
+  /-- The version stays. -/
   version : b'.version = b.version
+  /-- The deposit epoch stays. -/
   depositEpoch : b'.depositEpoch = b.depositEpoch
+  /-- The balance does not fall. -/
   balance : b.balance.toNat ≤ b'.balance.toNat
 
-theorem KeepsBuilder.refl (b : Builder) : KeepsBuilder b b :=
+/-- A builder keeps itself. -/
+theorem BuilderKeptWithBalance.refl (b : Builder) : BuilderKeptWithBalance b b :=
   { pubkey := rfl, xmssPubkey := rfl, executionAddress := rfl, withdrawableEpoch := rfl,
     version := rfl, depositEpoch := rfl, balance := le_rfl }
 
-theorem KeepsBuilder.trans {a b d : Builder} (h : KeepsBuilder a b) (k : KeepsBuilder b d) :
-    KeepsBuilder a d :=
+/-- A builder kept twice is kept. -/
+theorem BuilderKeptWithBalance.trans {a b d : Builder} (h : BuilderKeptWithBalance a b)
+    (k : BuilderKeptWithBalance b d) :
+    BuilderKeptWithBalance a d :=
   { pubkey := k.pubkey.trans h.pubkey, xmssPubkey := k.xmssPubkey.trans h.xmssPubkey
     executionAddress := k.executionAddress.trans h.executionAddress
     withdrawableEpoch := k.withdrawableEpoch.trans h.withdrawableEpoch
@@ -59,7 +69,7 @@ private def KeepsNonExiting (gloas : .glamsterdam ≤ fork) (n : ℕ) (s t : Bea
     : Prop :=
   t.slot = s.slot ∧ ∀ b : Builder, (s.builders gloas).data[n]? = some b →
     b.withdrawableEpoch = FAR_FUTURE_EPOCH →
-    ∃ b', (t.builders gloas).data[n]? = some b' ∧ KeepsBuilder b b'
+    ∃ b', (t.builders gloas).data[n]? = some b' ∧ BuilderKeptWithBalance b b'
 
 private theorem KeepsNonExiting.refl (n : ℕ) (s : BeaconState preset fork) : KeepsNonExiting gloas
     n s s :=
@@ -179,7 +189,7 @@ private theorem processBuilderExitRequest_keepsUnlessAsked {n : ℕ} {r : Builde
       b.withdrawableEpoch = FAR_FUTURE_EPOCH →
       (r.sourceAddress = b.executionAddress ∧
         builderExitRegistryKey fork r.pubkey = b.pubkey) ∨
-      ∃ b', (t.builders gloas).data[n]? = some b' ∧ KeepsBuilder b b' := by
+      ∃ b', (t.builders gloas).data[n]? = some b' ∧ BuilderKeptWithBalance b b' := by
   rcases processBuilderExitRequest_cases ok with rfl | ⟨k, fo, -, ad, -, ex⟩
   · exact ⟨rfl, fun b e _ => .inr ⟨b, e, .refl b⟩⟩
   have small : k.val.toUInt64.toNat = k.val := by
@@ -196,7 +206,7 @@ private theorem processBuilderExitRequest_keepsUnlessAsked {n : ℕ} {r : Builde
   · exact .inr ((initiateBuilderExit_keepsOther (by omega) ex).2 b e far)
 
 /-- The body holds a request for the exit of the builder `b`, sent from its own address. -/
-def ExitAsked (gloas : .glamsterdam ≤ fork) (body : BeaconBlockBody preset fork) (b :
+def BuilderExitRequested (gloas : .glamsterdam ≤ fork) (body : BeaconBlockBody preset fork) (b :
     Builder) : Prop :=
   ∃ r ∈ ((body.parentExecutionRequests gloas).builderExits gloas).data.toList,
     r.sourceAddress = b.executionAddress ∧ builderExitRegistryKey fork r.pubkey = b.pubkey
@@ -207,7 +217,7 @@ private theorem builderExitRequests_keepUnlessAsked {n : ℕ} : ∀ {l : List Bu
     (s.builders gloas).data[n]? = some b → b.withdrawableEpoch = FAR_FUTURE_EPOCH →
     (∃ r ∈ l, r.sourceAddress = b.executionAddress ∧
       builderExitRegistryKey fork r.pubkey = b.pubkey) ∨
-    ∃ b', (t.builders gloas).data[n]? = some b' ∧ KeepsBuilder b b'
+    ∃ b', (t.builders gloas).data[n]? = some b' ∧ BuilderKeptWithBalance b b'
   | [], s, t, ok, b, e, _ => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ok
     subst ok; exact .inr ⟨b, e, .refl b⟩
@@ -222,24 +232,33 @@ private theorem builderExitRequests_keepUnlessAsked {n : ℕ} : ∀ {l : List Bu
         h.2.trans s1.pubkey⟩
     · exact .inr ⟨b2, e2, s1.trans s2⟩
 
-/-- A parent payload starts a non-exiting builder's exit only by a request from its address. -/
-theorem processParentExecutionPayload_keepsUnlessAsked (two : 2 ≤
-    preset.SLOTS_PER_EPOCH.toNat) {body : BeaconBlockBody preset fork} {n : ℕ}
-    (ok : processParentExecutionPayload config checks s gloas body = .ok t) (b : Builder)
-    (e : (s.builders gloas).data[n]? = some b) (far : b.withdrawableEpoch = FAR_FUTURE_EPOCH) :
-    ExitAsked gloas body b ∨ ∃ b', (t.builders gloas).data[n]? = some b' ∧ KeepsBuilder b b' := by
-  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
+/-- A parent payload keeps a non-exiting builder, unless a request from its address asks its exit.
+
+The builder kept has the same keys, address, version and epochs, and no less balance. -/
+theorem processParentExecutionPayload_keepsUnlessAsked
+    -- Each epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {body : BeaconBlockBody preset fork} {n : ℕ}
+    -- The parent payload takes `s` to `t`.
+    (paid : processParentExecutionPayload config checks s gloas body = .ok t) (b : Builder)
+    -- The builder at position `n` is `b`.
+    (read : (s.builders gloas).data[n]? = some b)
+    -- It has not begun to exit.
+    (notExiting : b.withdrawableEpoch = FAR_FUTURE_EPOCH) :
+    -- Its address asked its exit, or it stays kept at position `n`.
+    BuilderExitRequested gloas body b ∨
+      ∃ b', (t.builders gloas).data[n]? = some b' ∧ BuilderKeptWithBalance b b' := by
+  rcases processParentExecutionPayload_ok paid with ⟨-, -, rfl⟩ |
     ⟨-, s1, _, _, s2, s3, s4, _, _, s5, _, o1, od, ow, oc, ob, ox, -, ov, -, rfl⟩
-  · exact .inr ⟨b, e, .refl b⟩
+  · exact .inr ⟨b, read, .refl b⟩
   have h1 : s1.builders = s.builders := settleParentPayment_builders o1
   have h2 : s2.builders = s1.builders := (builderFrame_validatorRequests od ow oc).builders
   have h5 := (processParentVoluntaryExits_rel BuilderFrame BuilderFrame.refl
     (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest ov).builders
   have h3 : KeepsNonExiting gloas n s2 s3 := foldlM_ok_rel (KeepsNonExiting gloas n)
       (KeepsNonExiting.refl n) KeepsNonExiting.trans
-    (fun _ _ _ ok => processBuilderDepositRequest_keepsNonExiting two ok) ob
-  obtain ⟨b1, e1, k1⟩ := h3.2 b (by rw [h2, h1]; exact e) far
-  rcases builderExitRequests_keepUnlessAsked ox b1 e1 (k1.withdrawableEpoch.trans far) with
+    (fun _ _ _ ok => processBuilderDepositRequest_keepsNonExiting twoSlots ok) ob
+  obtain ⟨b1, e1, k1⟩ := h3.2 b (by rw [h2, h1]; exact read) notExiting
+  rcases builderExitRequests_keepUnlessAsked ox b1 e1 (k1.withdrawableEpoch.trans notExiting) with
       ⟨r, m, h⟩ | ⟨b2, e2, k2⟩
   · exact .inl ⟨r, m, h.1.trans k1.executionAddress, h.2.trans k1.pubkey⟩
   · exact .inr ⟨b2, by change (s5.builders gloas).data[n]? = _; rw [h5]; exact e2, k1.trans k2⟩
@@ -326,7 +345,7 @@ private theorem processBlock_builderStake
     -- The builder is present and has not started to exit.
     (e : getBuilder s gloas i = .ok b) (far : b.withdrawableEpoch = FAR_FUTURE_EPOCH) :
     -- Either the builder's address requested exit,
-    ExitAsked gloas block.body b ∨
+    BuilderExitRequested gloas block.body b ∨
     -- or the builder stays and its net stake falls by at most its bid,
     ((∃ b', getBuilder t gloas i = .ok b' ∧ b'.pubkey = b.pubkey ∧
       b'.executionAddress = b.executionAddress ∧ b'.withdrawableEpoch = FAR_FUTURE_EPOCH) ∧
@@ -362,13 +381,10 @@ private theorem processBlock_builderStake
   obtain ⟨b2, e2, k2⟩ : ∃ b2, getBuilder w gloas i = .ok b2 ∧ b2.pubkey = b1.pubkey ∧
       b2.xmssPubkey = b1.xmssPubkey ∧
       b2.executionAddress = b1.executionAddress ∧ b2.withdrawableEpoch = b1.withdrawableEpoch := by
-    have kept := congrArg (·[i.toNat]?) (processWithdrawals_builders_balanceOnly (gloas := gloas)
-        wo)
-    simp only [Array.getElem?_map, getBuilder_eq_ok_iff.mp ev] at kept
-    obtain ⟨b2, e2, same⟩ := Option.map_eq_some_iff.mp kept
+    obtain ⟨b2, e2, same⟩ := getBuilder_processWithdrawals wo ev
     have field := fun {α : Type} (read : Builder → α) => congrArg read same
-    exact ⟨b2, getBuilder_eq_ok_iff.mpr e2, field (·.pubkey), field (·.xmssPubkey),
-      field (·.executionAddress), field (·.withdrawableEpoch)⟩
+    exact ⟨b2, e2, field (·.pubkey), field (·.xmssPubkey), field (·.executionAddress),
+      field (·.withdrawableEpoch)⟩
   refine ⟨⟨b2, getBuilder_eq_ok_iff.mpr (by rw [ht]; exact getBuilder_eq_ok_iff.mp e2),
     k2.1.trans k1.pubkey, k2.2.2.1.trans k1.executionAddress, k2.2.2.2.trans far1⟩, ?_,
     fun cost => ?_⟩
@@ -552,7 +568,7 @@ private def StakeOutcome (i : BuilderIndex) (b : Builder) (m d : ℕ) {x y : For
     (ok : applySignedBlock config checks engine s signed true = .ok t) (b' : Builder),
     run.Contains (.block engine signed due ok) ∧ getBuilder s h i = .ok b' ∧
     b'.executionAddress = b.executionAddress ∧ (fork < .pq → b'.pubkey = b.pubkey) ∧
-    ExitAsked h signed.message.body b') ∨
+    BuilderExitRequested h signed.message.body b') ∨
   (∃ (u v : ForkedBeaconState preset) (ok : advanceSlotAcross config checks u = .ok v),
     run.Contains (.slot ok) ∧ u.fork < .pq ∧ UnregisteredAtPq config i b v) ∨
   (StakeTracked i b m (d + (bidValues i run).sum) y ∧

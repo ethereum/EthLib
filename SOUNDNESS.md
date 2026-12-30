@@ -10197,6 +10197,7 @@ At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`
 An empty parent still requires empty requests.
 `stateBeforeOperations_honestBlockWithRequests` assumes the parent step succeeds and the withdrawals pass after the header.
 The parent step checks the request root and the empty requests itself, so this assumption already covers both rules.
+It follows from `stateBeforeOperations_of_bidStep` (same file), which takes a third assumption for a bid of any builder: the bid passes after the withdrawals.
 The block theorem takes both assumptions and the same churn and balance bounds as the PQ theorem.
 The payment and reward bounds use the budget raised by the sum of the parent deposit amounts.
 
@@ -10218,8 +10219,10 @@ The builder must be active, of the payload builder version, and able to cover th
 The bid must be for the slot of the state, after genesis, and match the state on its parent hash, parent root, RANDAO mix and blob limit, and its block hash must differ from its parent hash.
 The fork version of the state must be the one scheduled for the epoch of the bid, and the epoch must have at least one slot.
 The state after the bid then keeps what the attestations of a block read: a bid with a value records a pending payment of weight zero, so no pending payment gains weight.
-`stateBeforeOperations_externalBid_of_pq` (`Consensus/Proofs/HonestBlockExternalBid.lean`) runs that bid inside the steps of a PQ block before its operations.
-The builder must cover the bid before the block, with the value held back for its latest bid set aside, and no exit request from its address may name it in the parent requests.
+`stateBeforeOperations_externalBid_of_pq_le` (`Consensus/Proofs/HonestBlockExternalBid.lean`) runs that bid inside the steps of a PQ block before its operations, with the same leanXMSS assumption.
+An epoch must have at least two slots.
+The builder must cover the bid before the block, with the value held back for its latest bid set aside.
+No exit request from its address may name it in the parent requests.
 The debt of each builder must be covered, and both registries must fit 2^40 entries, with room for the builder deposits of the parent payload.
 The parent payload and the withdrawals must pass, two assumptions.
 The steps then pass, name the proposer, keep what the attestations read, and keep every mix but that of the current epoch.

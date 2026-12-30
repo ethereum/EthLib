@@ -24,72 +24,20 @@ open Base Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss Cryptogr
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
 
-/-- Settling the parent payment raises what a builder owes by at most the value held back for it. -/
-private theorem pendingBuilderTotal_settleParentPayment_le {gloas : .glamsterdam ≤ fork}
-    {state after : BeaconState preset fork}
-    (computed : settleParentPayment state gloas = .ok after) (index : BuilderIndex) :
-    pendingBuilderTotal after gloas index ≤
-      pendingBuilderTotal state gloas index + lateBidValue state gloas index := by
-  unfold settleParentPayment at computed
-  cases located : parentPaymentPosition state with
-  | some position =>
-    rw [located] at computed
-    rw [pendingBuilderTotal_settleBuilderPayment (liftAccessor_ok.mp computed)]
-    exact Nat.le_add_right _ _
-  | none =>
-    rw [located] at computed
-    dsimp only at computed
-    by_cases valued : 0 < (state.latestExecutionPayloadBid gloas).value
-    -- With no payment to settle, the value of the latest bid joins the queue of withdrawals.
-    · rw [ite_eq_left valued, Except.ok.injEq] at computed
-      subst computed
-      have lateOpen : latePaymentOpen state gloas = true := by simp [latePaymentOpen, located]
-      unfold pendingBuilderTotal lateBidValue
-      dsimp only
-      rw [Array.toList_push, owedBy_append, lateOpen]
-      by_cases same : (state.latestExecutionPayloadBid gloas).builderIndex = index
-      · simp [owedBy, same]
-        omega
-      · simp [owedBy, same]
-    · rw [ite_eq_right valued, Except.ok.injEq] at computed
-      subst computed
-      exact Nat.le_add_right _ _
-
-/-- From Gloas, the parent payload raises what a builder owes by at most the value held back. -/
-private theorem pendingBuilderTotal_processParentExecutionPayload_le {gloas : .glamsterdam ≤ fork}
-    {state parented : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    (paid : processParentExecutionPayload config checks state gloas body = .ok parented)
-    (index : BuilderIndex) :
-    pendingBuilderTotal parented gloas index ≤
-      pendingBuilderTotal state gloas index + lateBidValue state gloas index := by
-  rcases processParentExecutionPayload_ok paid with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, requested, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
-  · exact Nat.le_add_right _ _
-  -- After the settlement, the requests leave the payments and the queue of withdrawals as they are.
-  have validators := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
-  have voluntary := processParentVoluntaryExits_rel BuilderFrame BuilderFrame.refl
-    (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest requestedOk
-  obtain ⟨-, payments, withdrawals, -⟩ := builderRequests_paymentFields buildersOk exitsOk
-  have same :
-      pendingBuilderTotal requested gloas index = pendingBuilderTotal settled gloas index := by
-    unfold pendingBuilderTotal
-    rw [voluntary.withdrawals, voluntary.payments, withdrawals, payments, validators.withdrawals,
-      validators.payments]
-  change pendingBuilderTotal requested gloas index ≤ _
-  rw [same]
-  exact pendingBuilderTotal_settleParentPayment_le settledOk index
-
 /-- From Gloas, an active builder that asks no exit still covers its bid after the withdrawals.
 
 It must cover the bid before the block, with the value held back for its latest bid set aside. -/
 private theorem canBuilderCoverBid_processWithdrawals
-    -- Each epoch has at least two slots.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The states between the steps, the block, the builder and the value of the bid.
     {state parented headed withdrawn : BeaconState preset fork} {block : BeaconBlock preset fork}
-    {gloas : .glamsterdam ≤ fork} {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     {index : BuilderIndex} {builder : Builder} {value : Gwei}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    -- Each epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The debt of each builder is covered before the block.
     (covered : BuilderDebtCovered state gloas)
     -- The registry of validators holds at most 2^40 entries.
@@ -97,17 +45,20 @@ private theorem canBuilderCoverBid_processWithdrawals
     -- The registry of builders holds at most 2^40 entries, with room for the parent deposits.
     (buildersFit : (state.builders gloas).data.size +
       preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ≤ 2 ^ 40)
-    -- The builder at `index` is `builder`, and it is active.
+    -- The builder at `index` is `builder`.
     (found : getBuilder state gloas index = .ok builder)
+    -- It is active.
     (active : isActiveBuilder state gloas index = .ok true)
     -- No exit request from its address names it in the parent requests.
-    (notAsked : ¬ ExitAsked gloas block.body builder)
+    (notAsked : ¬ BuilderExitRequested gloas block.body builder)
     -- Its balance covers the minimum deposit, its debt, the value held back and the bid.
     (solvent : preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index +
       lateBidValue state gloas index + value.toNat ≤ builder.balance.toNat)
-    -- The parent payload, the header and the withdrawals pass.
+    -- The parent payload takes `state` to `parented`.
     (paid : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
     (headerOk : processBlockHeader parented block = .ok headed)
+    -- The withdrawals take `headed` to `withdrawn`.
     (withdrawnOk : processWithdrawals headed capella payload = .ok withdrawn) :
     -- The builder keeps its version and leanXMSS key.
     ∃ current, getBuilder withdrawn gloas index = .ok current ∧
@@ -128,15 +79,8 @@ private theorem canBuilderCoverBid_processWithdrawals
   have headedFound : getBuilder headed gloas index = .ok parentedBuilder := by
     rw [headedEq]
     exact getBuilder_eq_ok_iff.mpr parentedRead
-  have parentedValidators : parented.validators.data.size = state.validators.data.size :=
-    processParentExecutionPayload_step_of
-      (fun a b => b.validators.data.size = a.validators.data.size) (fun _ => rfl)
-      (fun one two => two.trans one) (fun _ same => by rw [same])
-      (fun ok => (sameSizes_processWithdrawalRequest ok).1)
-      (fun ok => (sameSizes_processConsolidationRequest ok).1)
-      (fun ok => (sameSizes_processVoluntaryExitRequest ok).1) paid
   have headedValidators : headed.validators.data.size ≤ 2 ^ 40 := by
-    rw [headedEq, parentedValidators]
+    rw [headedEq, processParentExecutionPayload_validators_size paid]
     exact validatorsFit
   have headedBuilders : (headed.builders gloas).data.size ≤ 2 ^ 40 := by
     have grown := processParentExecutionPayload_builders_le paid
@@ -150,13 +94,8 @@ private theorem canBuilderCoverBid_processWithdrawals
       headedValidators headedBuilders (getCurrentEpoch_ne_farFuture twoSlots headed) withdrawnOk
       headedFound far
   -- They change no builder but in its balance.
-  have keptFields := congrArg (·[index.toNat]?)
-    (processWithdrawals_builders_balanceOnly (gloas := gloas) withdrawnOk)
-  simp only [Array.getElem?_map, getBuilder_eq_ok_iff.mp headedFound, Option.map_some] at keptFields
-  obtain ⟨current, currentRead, same⟩ := Option.map_eq_some_iff.mp keptFields
+  obtain ⟨current, currentFound, same⟩ := getBuilder_processWithdrawals withdrawnOk headedFound
   have field := fun {α : Type} (read : Builder → α) => congrArg read same
-  have currentFound : getBuilder withdrawn gloas index = .ok current :=
-    getBuilder_eq_ok_iff.mpr currentRead
   -- What the builder owes falls by what the withdrawals pay it from the queue.
   have owed : pendingBuilderTotal withdrawn gloas index +
       owedBy index ((headed.builderPendingWithdrawals gloas).data.toList.take read) =
@@ -178,7 +117,7 @@ private theorem canBuilderCoverBid_processWithdrawals
       parentedBuilder.balance.toNat := by
     simpa [builderBalance, getBuilder_eq_ok_iff.mp headedFound] using balance
   have currentBalance : builderBalance withdrawn gloas index = current.balance.toNat := by
-    simp [builderBalance, currentRead]
+    simp [builderBalance, getBuilder_eq_ok_iff.mp currentFound]
   have lower := kept.balance
   -- The finalized checkpoint stays, so the builder stays active.
   have finalized : withdrawn.finalizedCheckpoint = state.finalizedCheckpoint :=
@@ -204,57 +143,65 @@ private theorem canBuilderCoverBid_processWithdrawals
 
 /-- From PQ, the steps of a block before its operations pass with the bid of an external builder.
 
-That builder signs the bid with leanXMSS, is active, and covers the bid before the block.
+The builder signs it with leanXMSS, asks no exit, and covers it; the parent steps must pass.
 
-The parent payload and the withdrawals after it must pass, two assumptions.
-
-The state they reach names the proposer.
-
-It agrees with the state after the parent payload on what the attestations read.
-
-Its mixes are those of that state, but for the mix of the current epoch. -/
-theorem stateBeforeOperations_externalBid_of_pq [LawfulSszType (BeaconBlockBody preset fork)]
+The state reached keeps the proposer, what the attestations read, and all mixes but the current. -/
+theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The states before and after the parent step, the block, its signed bid and its builder.
+    {state parented : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {engine : ExecutionEngine preset fork} {vrfSeed : Bytes32}
+    {signed : SignedExecutionPayloadBid preset fork} {builder : Builder}
+    -- The leanXMSS prover, secret key and leaf of the builder, and the state it signs from.
+    {prover : XMSSProver} {xmssKey : Bytes32} {leaf : UInt64}
+    {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
     -- The fork is PQ or later.
     (pq : .pq ≤ fork)
+    -- So it is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The reveal leaves the seed mixes of the current and previous epochs unchanged.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- Each epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The states before and after the parent step, and the block inputs.
-    {state parented : BeaconState preset fork} {block : BeaconBlock preset fork}
-    {engine : ExecutionEngine preset fork} {vrfSeed : Bytes32} {gloas : .glamsterdam ≤ fork}
-    -- The block is at the slot of the state, and names its proposer and the latest header.
+    -- The block is at the slot of the state.
     (slot : block.slot = state.slot)
+    -- It names the proposer of that slot.
     (proposer : getBeaconProposerIndex state = .ok block.proposerIndex)
+    -- Its parent is the latest block header of the state.
     (parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot)
     -- Its VRF reveal is the reveal of the slot of the state, from the seed.
     (vrfReveal : block.body.vrfReveal pq = computeVrfProof vrfSeed state.slot)
     -- The proposer is not slashed and holds the root of the VRF tree of the seed.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.slashed = false ∧ validator.vrfRoot = computeVrfRoot vrfSeed)
-    -- The slot lies inside the VRF tree, and comes after that of the latest header.
+    -- The slot lies inside the VRF tree.
     (inTree : state.slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat)
-    (fresh : state.latestBlockHeader.slot < state.slot) (sized : Sized block.body)
-    -- The block carries the signed bid `signed`, for the slot of the state.
-    {signed : SignedExecutionPayloadBid preset fork}
+    -- The slot comes after that of the latest header.
+    (fresh : state.latestBlockHeader.slot < state.slot)
+    -- The block body has a root.
+    (sized : Sized block.body)
+    -- The block carries the signed bid `signed`.
     (carried : block.body.signedExecutionPayloadBid gloas = signed)
+    -- The bid is for the slot of the state.
     (bidSlot : signed.message.slot = state.slot)
     -- The bid builds on the latest block hash, or on the hash of the parent bid.
     (bidParentHash : signed.message.parentBlockHash = state.latestBlockHash gloas ∨
       signed.message.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash)
     -- The payload of the bid is a new block of the execution layer.
     (bidBlockHash : signed.message.blockHash ≠ signed.message.parentBlockHash)
-    -- The bid names the block root of the slot before, and the mix of the current epoch.
+    -- The bid names the block root of the slot before.
     (bidParentRoot : getBlockRootAtSlot state (state.slot - 1) = .ok signed.message.parentBlockRoot)
+    -- The bid names the mix of the current epoch.
     (bidRandao : getRandaoMix state (getCurrentEpoch state) = .ok signed.message.prevRandao)
     -- The bid commits to at most the blobs of a block at the current epoch.
     (bidBlobs : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
-    -- The bid names `builder`, which is not the self-build index, is active and has the version.
-    {builder : Builder}
+    -- The bid names a builder by an index other than the self-build one.
     (notSelf : signed.message.builderIndex ≠ BUILDER_INDEX_SELF_BUILD)
+    -- The builder at that index is `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- It is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- It has the version of payload builders.
     (version : builder.version = PAYLOAD_BUILDER_VERSION)
     -- Its balance covers the minimum deposit, its debt, the value held back and the bid.
     (solvent : preset.MIN_DEPOSIT_AMOUNT.toNat +
@@ -262,10 +209,8 @@ theorem stateBeforeOperations_externalBid_of_pq [LawfulSszType (BeaconBlockBody 
       lateBidValue state gloas signed.message.builderIndex + signed.message.value.toNat ≤
         builder.balance.toNat)
     -- No exit request from its address names it in the parent requests.
-    (notAsked : ¬ ExitAsked gloas block.body builder)
-    -- The builder's leanXMSS key accepts the signatures of its secret key at the leaf used.
-    {prover : XMSSProver} {xmssKey : Bytes32} {leaf : UInt64}
-    {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
+    (notAsked : ¬ BuilderExitRequested gloas block.body builder)
+    -- Assume the leanXMSS verifier accepts the signatures of the key at the leaf, for every root.
     (keyPair : ∀ root,
       checks.xmss.verify builder.xmssPubkey root (prover.sign xmssKey leaf root) = true)
     -- The signing state has the genesis validators root of the state.
@@ -276,9 +221,11 @@ theorem stateBeforeOperations_externalBid_of_pq [LawfulSszType (BeaconBlockBody 
     -- The bid carries the leanXMSS signature of the builder at that leaf.
     (signedBy : getExecutionPayloadBidXmssSignature config signer prover signed.message
       xmssKey leaf = .ok (signed.xmssSignature pq))
-    -- The debt of each builder is covered, and the registries fit 2^40 entries.
+    -- The debt of each builder is covered before the block.
     (covered : BuilderDebtCovered state gloas)
+    -- The registry of validators holds at most 2^40 entries.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries, with room for the parent deposits.
     (buildersFit : (state.builders gloas).data.size +
       preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ≤ 2 ^ 40)
     -- The parent payload step succeeds.
@@ -299,26 +246,14 @@ theorem stateBeforeOperations_externalBid_of_pq [LawfulSszType (BeaconBlockBody 
   have late : ¬ fork < .pq := Nat.not_lt.mpr pq
   -- From PQ no BLS reveal is checked, so the BLS key passed is never read.
   refine stateBeforeOperations_of_bidStep (Nat.le_trans (by decide) pq) apart slot proposer parent
-    (fun early => absurd early late) (fun _ => vrfReveal) (key := ⟨1, by decide⟩)
-    (fun early => absurd early late)
+    (fun early => absurd early late) (fun _ => vrfReveal) (by rw [carried]; exact bidParentHash)
+    (key := ⟨1, by decide⟩) (fun early => absurd early late)
     ⟨validator, registered, notSlashed, fun early => absurd early late, fun _ => committed⟩
-    (fun _ => inTree) fresh sized paid withdraws fun headed withdrawn headerOk withdrawnOk => ?_
-  -- A full parent records the hash of its bid, on which the bid of the block builds.
-  have inputsP := payloadInputs_processParentExecutionPayload paid
-  have hashP : parented.latestBlockHash gloas = signed.message.parentBlockHash := by
-    rcases processParentExecutionPayload_ok paid with ⟨empty, -, rfl⟩ |
-      ⟨full, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, rfl⟩
-    · rw [carried] at empty
-      exact (bidParentHash.resolve_right empty).symm
-    · rw [carried] at full
-      exact full.symm
-  -- The header and the withdrawals keep what the checks of the bid read.
-  have header := payloadInputs_processBlockHeader headerOk
-  have withdrawals := payloadInputs_processWithdrawals withdrawnOk
+    (fun _ => inTree) fresh sized paid withdraws
+    fun headed withdrawn headerOk withdrawnOk slotW rootsW mixesW hashW => ?_
+  -- The steps before keep the fork versions and the genesis validators root.
   have frame := (frame_processParentExecutionPayload paid).trans
     ((frame_processBlockHeader headerOk).trans (frame_processWithdrawals withdrawnOk))
-  have slotW : withdrawn.slot = state.slot :=
-    withdrawals.slot.trans (header.slot.trans inputsP.slot)
   have epochW : getCurrentEpoch withdrawn = getCurrentEpoch state := by
     unfold getCurrentEpoch
     rw [slotW]
@@ -326,25 +261,16 @@ theorem stateBeforeOperations_externalBid_of_pq [LawfulSszType (BeaconBlockBody 
   obtain ⟨current, currentFound, currentVersion, currentKey, currentActive, currentCovers⟩ :=
     canBuilderCoverBid_processWithdrawals twoSlots covered validatorsFit buildersFit found active
       notAsked solvent paid headerOk withdrawnOk
-  obtain ⟨bidded, biddedOk, reads⟩ := processExecutionPayloadBid_exists_ok_of_xmssSign gloas pq
+  rw [carried] at hashW ⊢
+  obtain ⟨bidded, biddedOk, -⟩ := processExecutionPayloadBid_exists_ok_of_xmssSign gloas pq
     notSelf (by intro zero; rw [zero] at twoSlots; simp at twoSlots) currentFound currentActive
     (currentVersion.trans version) currentCovers (by rw [currentKey]; exact keyPair)
     (chain.trans frame.genesisValidatorsRoot.symm)
     (by rw [frame.forkVersions, epochW]; exact scheduled)
     signedBy (by rw [epochW]; exact bidBlobs) (bidSlot.trans slotW.symm)
-    (by rw [slotW]; exact UInt64.lt_of_le_of_lt UInt64.zero_le fresh)
-    ((congrFun (withdrawals.latestBlockHash.trans header.latestBlockHash) gloas).trans hashP).symm
-    bidBlockHash
-    (by
-      unfold getBlockRootAtSlot
-      rw [slotW, withdrawals.blockRoots, header.blockRoots, inputsP.blockRoots]
-      exact bidParentRoot)
-    (by
-      unfold getRandaoMix
-      rw [epochW, withdrawals.randaoMixes, header.randaoMixes, inputsP.randaoMixes]
-      exact bidRandao)
-  -- The bid adds no weight to a pending payment.
-  rw [carried]
-  exact ⟨bidded, biddedOk, reads.payments gloas⟩
+    (by rw [slotW]; exact UInt64.lt_of_le_of_lt UInt64.zero_le fresh) hashW.symm bidBlockHash
+    (by unfold getBlockRootAtSlot; rw [slotW, rootsW]; exact bidParentRoot)
+    (by unfold getRandaoMix; rw [epochW, mixesW]; exact bidRandao)
+  exact ⟨bidded, biddedOk⟩
 
 end EthLib.Consensus
