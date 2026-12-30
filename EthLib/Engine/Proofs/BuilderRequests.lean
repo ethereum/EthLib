@@ -546,7 +546,7 @@ theorem getExecutionRequests_of_applyBodyRun
       -- It also retains exactly the remaining exits.
       Live .exit (Kind.exit.contract.store run.result.body.blockState)
         (waitingExits.drop BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK) := by
-  obtain ⟨logs, parsed, rows, depositRun, exitRun⟩ :=
+  obtain ⟨depositData, parsed, rows, depositRun, exitRun⟩ :=
     run.builderQueues withdrawalReady consolidationReady depositReady exitReady slots
   -- Each run has one batch, even when its return is empty.
   have typedDeposits := depositRun.deposits waitingDeposits depositsLive.records depositsLive.sizes
@@ -561,7 +561,7 @@ theorem getExecutionRequests_of_applyBodyRun
     consolidationsRead, ?_, depositsPaired, exitsPaired, depositRun.live_drop depositsLive,
     exitRun.live_drop exitsLive⟩
   rw [rows]
-  exact getExecutionRequests_rows (logsRead logs parsed) withdrawalsRead consolidationsRead
+  exact getExecutionRequests_rows (logsRead depositData parsed) withdrawalsRead consolidationsRead
     depositsRead exitsRead
 
 end EthLib.Engine

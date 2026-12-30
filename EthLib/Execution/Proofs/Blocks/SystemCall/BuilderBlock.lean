@@ -160,10 +160,10 @@ theorem ApplyBodyRun.builderQueues
       firstSlot k.width (k.contract.store run.withdrawn.blockState 3).toNat ≤ 2 ^ 256) :
     -- All four payloads come from the state after withdrawals.
     let b := run.withdrawn.blockState
-    -- The logs give the validator deposits.
-    ∃ logs, depositRequests config.depositContractAddress run.txs.logs = .ok logs ∧
+    -- The logs give the bytes of the validator deposits.
+    ∃ depositData, depositRequests config.depositContractAddress run.txs.logs = .ok depositData ∧
       -- The block emits just the nonempty rows in type order.
-      run.requests = requestList .deposit logs ++
+      run.requests = requestList .deposit depositData ++
         requestList .withdrawal (WITHDRAWAL_REQUEST.payload b) ++
         requestList .consolidation (CONSOLIDATION_REQUEST.payload b) ++
         requestList .builderDeposit (Kind.deposit.contract.payload b) ++
@@ -174,7 +174,7 @@ theorem ApplyBodyRun.builderQueues
       -- The exit queue runs between the same two states.
       Run .exit (Kind.exit.contract.store b) [.endBlock] [Kind.exit.contract.payload b]
         (Kind.exit.contract.store run.result.body.blockState) := by
-  obtain ⟨logs, read, parsed, calls, result⟩ :=
+  obtain ⟨depositData, read, parsed, calls, result⟩ :=
     (blockRequests_eq_ok run.requestedOk).2 (by decide)
   -- Break the successful fold at the actual input to each call.
   rw [requestContracts_of_pectra (by decide), ite_eq_left (by decide)] at calls
@@ -217,7 +217,7 @@ theorem ApplyBodyRun.builderQueues
   rw [estore] at erow ex
   obtain ⟨body, rows⟩ := RequestsOutput.mk.inj result
   dsimp only at body rows ⊢
-  refine ⟨logs, parsed, ?_, ?_, ?_⟩
+  refine ⟨depositData, parsed, ?_, ?_, ?_⟩
   · rw [rows, erow, drow, crow, wr, List.nil_append]
     simp only [List.append_assoc]
     rfl
