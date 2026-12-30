@@ -313,6 +313,11 @@ Not yet released.
   `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) asks `Π` once (`digestForger_perm_bound`) and asks for no signature (`digestForger_sign_bound`).
   `forgeAdvantage_digestForger` (new, same file) gives its exact advantage with `H` the identity, `(n - 2) / n · (2^256 - 2) / 2^256` with `n` the group order of SEC 2 v2 §2.4.2, for any fuel.
 
+- In Lean, the opcode trace of `debug_traceTransaction` relates the cost of a call to the gas its child receives.
+  `traceRun_call_gas` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes a CALL, CALLCODE, DELEGATECALL or STATICCALL entry followed by an entry one level deeper.
+  The child starts with the gas granted plus any stipend.
+  The caller's `gasCost` includes the grant and the execution charges for memory, accesses, value and any new account.
+
 - In Lean, from Glamsterdam, the opcode trace shows how state gas moves the gas between two entries ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
   `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes two consecutive entries at one depth, the first with no error and no call or creation.
   The gas falls by the cost of the first plus the change of the state gas taken from the gas left.

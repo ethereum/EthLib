@@ -13383,6 +13383,14 @@ A SELFDESTRUCT that completes costs its price alone too, without the state gas o
 From Glamsterdam, for two such entries, the gas falls by the cost of the first plus the change of the state gas taken from the gas left (`traceRun_gas_spill`).
 That change is 0 except at SSTORE.
 There it is the part of the state gas of a new slot that the reservoir cannot pay, minus the part of a refill that goes back to the gas left, as [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level) fixes them.
+
+Take a CALL, CALLCODE, DELEGATECALL or STATICCALL entry in a successful trace run.
+If the next entry is one level deeper, `traceRun_call_gas` (`Proofs/Rpc/TraceGas.lean`) identifies the sending step and the first step of its child in that same run.
+The child's `gas` is the grant plus any stipend, even if its first step fails.
+The caller's `gasCost` adds the grant to the execution charges for memory growth, target and delegate access, value and any new account.
+It adds neither a separate stipend nor state gas.
+A skipped call or a trace limit reached at the call leaves no child entry to which the rule applies.
+
 A transaction that the body of a block runs has a trace (`traceTransaction_ok`), and from Byzantium its receipt says it succeeded exactly when the trace says it did not fail (`traceTransaction_failed`).
 The trace of a block has one entry per transaction, and each entry is the trace of that transaction alone, after those before it (`traceBlock_eq_ok`).
 A block whose transactions run after the start of its body has a trace (`traceBlock_ok`).

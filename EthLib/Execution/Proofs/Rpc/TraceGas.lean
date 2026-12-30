@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Evm.Call.Charges
 public import EthLib.Execution.Proofs.Evm.Call.ChildGas
 public import EthLib.Execution.Proofs.Evm.Call.StepRules
 public import EthLib.Execution.Proofs.Rpc.Trace
@@ -17,11 +18,18 @@ import EthLib.Execution.Proofs.Transactions.Process
 /-!
 # Proofs: the gas of the entries of the opcode trace
 
-Take two consecutive entries at one depth, the first a completed step, no call or creation.
+At one depth, take a completed step other than a call or creation and the entry after it.
 
 The gas falls by its cost and, from Glamsterdam, by the change of the spill of state gas.
 
-Sources: from Glamsterdam, the [reservoir model][reservoir] and [SSTORE][sstore] of EIP-8037.
+From a call to its child, the [logger][schema] counts the grant in the cost and the child's gas.
+
+Only the child gets the [stipend][call] on top of the grant.
+
+From Glamsterdam, see the [reservoir model][reservoir] and [SSTORE][sstore] of EIP-8037.
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L149-L175
+[call]: https://eips.ethereum.org/EIPS/eip-150#specification
 
 [reservoir]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 [sstore]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
@@ -360,45 +368,89 @@ private def recordBoth (cfg : TraceConfig) (e : RunEvent fork Meter) (s : PairSt
 /-- The recorded steps of frames with code, which the logger turns into entries. -/
 private def loggedSteps (s : PairState fork Meter) := s.2.filter (fun e => countSteps e 0 == 1)
 
-/-- Each two consecutive plain entries at one depth log consecutive steps of one frame. -/
+/-- On return the last entry can still be the sending instruction if the child logged nothing. -/
+private def Returned (depth : Nat) (x : StructLog) : Prop :=
+  depth < x.depth ∨ (x.depth = depth ∧ x.op ∈ messageOps)
+
+/-- The last entry records the step that sent this message and supplied its initial meter. -/
+private def Sent (e : Option (RunEvent fork Meter)) (m : Message fork) (gas : Meter)
+    (x : StructLog) : Prop :=
+  x.depth = m.depth ∧ x.op ∈ messageOps ∧ gas = GasMeter.start m.gas m.reservoir ∧
+  ∃ u caller resume, e = some (.step u (.ok (.child caller m resume))) ∧
+    step fork u = .ok (.child caller m resume) ∧
+    x.op = mnemonicOf fork (stepByte u) (stepOp u) ∧ x.gas = GasMeter.gasLeft u.gas ∧
+    x.gasCost = stepCost u (.ok (.child caller m resume))
+
+/-- A plain predecessor gives the current frame directly.
+
+A predecessor one level up must have sent the message whose first step is about to run. -/
+private def Pending (e : Option (RunEvent fork Meter)) (v : Evm fork Meter)
+    (x : StructLog) : Prop :=
+  Returned v.message.depth x ∧ (v.code.size ≠ 0 →
+    (x.depth = v.message.depth + 1 → x.error = none → x.op ∉ messageOps →
+      ∃ u, e = some (.step u (.ok (.next v))) ∧ LoggedStep x u v) ∧
+    (x.depth = v.message.depth → Sent e v.message v.gas x ∧
+      ∃ st sub, v = startFrame v.message st sub v.gas))
+
+/-- The first step in a fresh frame follows the step that sent the message. -/
+private theorem Sent.pending {e : Option (RunEvent fork Meter)} {m : Message fork}
+    {gas : Meter} {x : StructLog} (sent : Sent e m gas x) (st sub) :
+    Pending e (startFrame m st sub gas) x := by
+  refine ⟨.inr ⟨sent.1, sent.2.1⟩, fun _ => ⟨?_, fun _ => ⟨sent, st, sub, rfl⟩⟩⟩
+  intro bad
+  exact absurd (sent.1.symm.trans bad) (Nat.ne_of_lt (Nat.lt_succ_self _))
+
+/-- A resumed caller follows a deeper entry or its own sending instruction. -/
+private theorem Returned.pending {e : Option (RunEvent fork Meter)} {v : Evm fork Meter}
+    {x : StructLog} (past : Returned (v.message.depth + 1) x) : Pending e v x := by
+  rcases past with lt | ⟨eq, op⟩
+  · exact ⟨.inl (by omega), fun _ => ⟨fun bad => by omega, fun bad => by omega⟩⟩
+  · exact ⟨.inl (by omega), fun _ => ⟨fun _ _ plain => absurd op plain, fun bad => by omega⟩⟩
+
+/-- The second entry of each pair logs a step whose frame fits the preceding event. -/
 private def Linked (logs : Array StructLog) (l : List (RunEvent fork Meter)) : Prop :=
-  ∀ i x y, logs[i]? = some x → logs[i+1]? = some y → x.depth = y.depth →
-    x.error = none → x.op ∉ messageOps → ∃ v w z,
-      l[i]? = some (.step v (.ok (.next w))) ∧ l[i+1]? = some (.step w z) ∧
-      LoggedStep x v w ∧ w.running = true ∧ y.gas = GasMeter.gasLeft w.gas
+  ∀ i x y, logs[i]? = some x → logs[i+1]? = some y → ∃ w z,
+    l[i+1]? = some (.step w z) ∧ step fork w = z ∧ w.running = true ∧ w.code.size ≠ 0 ∧
+    y.depth = w.message.depth + 1 ∧ y.gas = GasMeter.gasLeft w.gas ∧ Pending l[i]? w x
 
 /-- More events after the logged ones keep the links. -/
 private theorem Linked.append {logs : Array StructLog} {l : List (RunEvent fork Meter)}
     (h : Linked logs l) (tail : List (RunEvent fork Meter)) : Linked logs (l ++ tail) := by
-  intro i x y hx hy hd he hp
-  obtain ⟨v, w, z, hv, hw, hr⟩ := h i x y hx hy hd he hp
-  exact ⟨v, w, z, (List.getElem?_append_left (List.getElem?_eq_some_iff.mp hv).choose).trans hv,
-    (List.getElem?_append_left (List.getElem?_eq_some_iff.mp hw).choose).trans hw, hr⟩
+  intro i x y hx hy
+  obtain ⟨w, z, hw, rest⟩ := h i x y hx hy
+  have lt := (List.getElem?_eq_some_iff.mp hw).choose
+  refine ⟨w, z, (List.getElem?_append_left lt).trans hw, ?_⟩
+  rwa [List.getElem?_append_left (by omega : i < l.length)]
 
-/-- Until the log fills, its length counts the logged steps.
+/-- Two consecutive plain entries at one depth log consecutive steps of one frame. -/
+private theorem Linked.plain {logs : Array StructLog} {l : List (RunEvent fork Meter)}
+    -- Take two entries of the linked log.
+    (h : Linked logs l) (i : Nat) (x y : StructLog)
+    -- They are consecutive.
+    (hx : logs[i]? = some x) (hy : logs[i+1]? = some y)
+    -- The first step completed at the same depth and sent no message.
+    (hd : x.depth = y.depth) (he : x.error = none) (hp : x.op ∉ messageOps) :
+    -- The step of the first entry gives the frame of the second.
+    ∃ v w z, l[i]? = some (.step v (.ok (.next w))) ∧ l[i+1]? = some (.step w z) ∧
+      LoggedStep x v w ∧ w.running = true ∧ y.gas = GasMeter.gasLeft w.gas := by
+  obtain ⟨w, z, hw, -, run, code, depth, gas, prev⟩ := h i x y hx hy
+  obtain ⟨v, hv, logged⟩ := (prev.2 code).1 (hd.trans depth) he hp
+  exact ⟨v, w, z, hv, hw, logged, run, gas⟩
 
-If its last entry has no error and is no call or creation, that entry must satisfy `p`.
+/-- Until the log fills, its length counts the logged steps and its last entry satisfies `p`.
 
 Once the log fills, only the pairs already in the log matter. -/
 private def Ready (cfg : TraceConfig) (s : PairState fork Meter) (p : Nat → StructLog → Prop) :
     Prop :=
   Linked s.1.logs (loggedSteps s) ∧ ((cfg.limit ≠ 0 ∧ cfg.limit ≤ s.1.logs.size) ∨
     s.1.logs.size = (loggedSteps s).length ∧ ∀ i x, i + 1 = s.1.logs.size →
-      s.1.logs[i]? = some x → x.error = none → x.op ∉ messageOps → p i x)
-
-/-- A deeper entry can precede a resumed caller.
-
-At equal depth the last plain step must have produced this very frame. -/
-private def Pending (s : PairState fork Meter) (v : Evm fork Meter) (i : Nat)
-    (x : StructLog) : Prop :=
-  v.message.depth + 1 < x.depth ∨ (x.depth = v.message.depth + 1 ∧ v.code.size ≠ 0 ∧
-    ∃ u, (loggedSteps s)[i]? = some (.step u (.ok (.next v))) ∧ LoggedStep x u v)
+      s.1.logs[i]? = some x → p i x)
 
 /-- A weaker condition on the last entry keeps the log ready. -/
 private theorem Ready.weaken {cfg : TraceConfig} {s : PairState fork Meter}
     {p q : Nat → StructLog → Prop} (h : Ready cfg s p) (imp : ∀ i x, p i x → q i x) :
     Ready cfg s q :=
-  ⟨h.1, h.2.imp id fun g => ⟨g.1, fun i x a b c d => imp i x (g.2 i x a b c d)⟩⟩
+  ⟨h.1, h.2.imp id fun g => ⟨g.1, fun i x a b => imp i x (g.2 i x a b)⟩⟩
 
 /-- A step of a frame with code, with room in the log, adds one entry with its fields. -/
 private theorem record_fields (cfg : TraceConfig) (s : PairState fork Meter)
@@ -415,13 +467,15 @@ private theorem record_fields (cfg : TraceConfig) (s : PairState fork Meter)
 private theorem ready_record {cfg : TraceConfig} {s : PairState fork Meter} {v : Evm fork Meter}
     {r : Except EvmError (StepResult fork Meter)} {p : Nat → StructLog → Prop}
     -- The next step starts in a running frame that fits the last entry.
-    (h : Ready cfg s (Pending s v)) (run : v.running = true)
-    -- Empty code gives no entry and cannot follow a step of this frame.
-    (skip : v.code.size = 0 → ∀ i x, v.message.depth + 1 < x.depth → p i x)
+    (h : Ready cfg s (fun i => Pending (loggedSteps s)[i]? v)) (run : v.running = true)
+    -- The interpreter gives the result that the logger records.
+    (stepped : step fork v = r)
+    -- Empty code gives no entry and cannot follow a logged step of this frame.
+    (skip : v.code.size = 0 → ∀ i x, Returned v.message.depth x → p i x)
     -- A new last entry must satisfy the next condition on the log.
     (last : ∀ i x, x.gas = GasMeter.gasLeft v.gas → x.gasCost = stepCost v r →
-      x.depth = v.message.depth + 1 → stepError r = none →
-      x.op = mnemonicOf fork (stepByte v) (stepOp v) → x.op ∉ messageOps → v.code.size ≠ 0 →
+      x.depth = v.message.depth + 1 → x.error = stepError r →
+      x.op = mnemonicOf fork (stepByte v) (stepOp v) → v.code.size ≠ 0 →
       (loggedSteps (recordBoth cfg (.step v r) s))[i]? = some (.step v r) → p i x) :
     -- Every pair remains linked.
     Ready cfg (recordBoth cfg (.step v r) s) p := by
@@ -432,7 +486,7 @@ private theorem ready_record {cfg : TraceConfig} {s : PairState fork Meter} {v :
       simp [recordBoth, loggedSteps, countSteps]; simpa using empty
     unfold Ready
     rw [logs, same]
-    exact h.weaken fun i x a => skip empty i x (a.resolve_right fun b => b.2.1 empty)
+    exact h.weaken fun i x a => skip empty i x a.1
   have next : loggedSteps (recordBoth cfg (.step v r) s) = loggedSteps s ++ [.step v r] := by
     simp [recordBoth, loggedSteps, countSteps]; simpa using empty
   by_cases full : cfg.limit ≠ 0 ∧ cfg.limit ≤ s.1.logs.size
@@ -449,7 +503,7 @@ private theorem ready_record {cfg : TraceConfig} {s : PairState fork Meter} {v :
   unfold Ready
   rw [logs, next]
   refine ⟨?_, .inr ⟨by simp [length], ?_⟩⟩
-  · intro i x y hx hy hd he hp
+  · intro i x y hx hy
     have lt := (Array.getElem?_eq_some_iff.mp hy).choose
     rw [Array.size_push] at lt
     rw [Array.getElem?_push, ite_eq_right (by omega)] at hx
@@ -457,44 +511,47 @@ private theorem ready_record {cfg : TraceConfig} {s : PairState fork Meter} {v :
     split at hy
     · rename_i eq
       cases hy
-      rcases prev i x eq hx he hp with bad | ⟨-, -, u, hu, logged⟩
-      · omega
       rw [next] at atEnd
-      exact ⟨u, v, r, (List.getElem?_append_left (by omega)).trans hu, eq.symm ▸ atEnd,
-        logged, run, gas⟩
-    · exact h.1.append _ i x y hx hy hd he hp
-  · intro i x hi hx he hp
+      refine ⟨v, r, eq.symm ▸ atEnd, stepped, run, empty, depth, gas, ?_⟩
+      rw [List.getElem?_append_left (by omega : i < (loggedSteps s).length)]
+      exact prev i x eq hx
+    · exact h.1.append _ i x y hx hy
+  · intro i x hi hx
     rw [Array.size_push, Nat.succ.injEq] at hi
     subst i
     rw [Array.getElem?_push, ite_eq_left rfl] at hx
     cases hx
-    exact last _ _ gas cost depth (err.symm.trans he) name hp empty atEnd
+    exact last _ _ gas cost depth err name empty atEnd
 
 /-- A step to the next frame leaves the log ready for that frame. -/
 private theorem ready_next {cfg : TraceConfig} {s : PairState fork Meter}
-    {v w : Evm fork Meter} (h : Ready cfg s (Pending s v)) (run : v.running = true)
+    {v w : Evm fork Meter}
+    (h : Ready cfg s (fun i => Pending (loggedSteps s)[i]? v)) (run : v.running = true)
     (hs : step fork v = .ok (.next w)) :
     let t := recordBoth cfg (.step v (.ok (.next w))) s
-    Ready cfg t (Pending t w) := by
+    Ready cfg t (fun i => Pending (loggedSteps t)[i]? w) := by
   have keep := stepRules_messageCode.step hs
-  apply ready_record h run
-  · intro _ i x lt
-    exact .inl (by rw [keep.1]; exact lt)
-  · intro i x gas cost depth err name _ code event
-    exact .inr ⟨by rw [keep.1]; exact depth, by rw [keep.2]; exact code,
-      v, event, run, hs, gas, cost, err, name⟩
+  apply ready_record h run hs
+  · intro empty i x past
+    exact ⟨by rw [keep.1]; exact past, fun code => False.elim (code (by rw [keep.2, empty]))⟩
+  · intro i x gas cost depth err name _ event
+    rw [← keep.1] at depth
+    refine ⟨.inl (by omega), fun _ => ⟨?_, fun bad => by omega⟩⟩
+    exact fun _ ok _ => ⟨v, event, run, hs, gas, cost, err.symm.trans ok, name⟩
 
-/-- A step that sends a message leaves a last entry that is a call or a creation. -/
+/-- A step that sends a message leaves its event pending until the first step of the child. -/
 private theorem ready_child {cfg : TraceConfig} {s : PairState fork Meter}
     {v caller : Evm fork Meter} {message resume}
-    (h : Ready cfg s (Pending s v)) (run : v.running = true)
+    (h : Ready cfg s (fun i => Pending (loggedSteps s)[i]? v)) (run : v.running = true)
     (hs : step fork v = .ok (.child caller message resume)) :
-    Ready cfg (recordBoth cfg (.step v (.ok (.child caller message resume))) s)
-      (fun _ _ => False) := by
+    let t := recordBoth cfg (.step v (.ok (.child caller message resume))) s
+    Ready cfg t (fun i => Sent (loggedSteps t)[i]? message
+      (GasMeter.start message.gas message.reservoir)) := by
   rcases step_ok_cases hs with ⟨code, op⟩ | ⟨_, _, _, -, -, -, bad⟩
-  · refine ready_record h run (fun empty => absurd empty code) ?_
-    intro i x _ _ _ _ name outside _ _
-    exact outside (name.symm ▸ op)
+  · refine ready_record h run hs (fun empty => absurd empty code) ?_
+    intro i x gas cost depth _ name _ event
+    exact ⟨depth.trans (depth_of_step_eq_child hs).symm, name.symm ▸ op, rfl,
+      v, caller, resume, event, hs, name, gas, cost⟩
   · cases bad
 
 /-- The end of a message adds no entry and keeps the log ready. -/
@@ -533,24 +590,25 @@ private theorem frame_cases {α : Type} {x : Except EvmError (StepResult fork Me
 
 variable [LawfulGasMeter Meter]
 
-/-- A frame run leaves a last plain entry at the depth of the frame or deeper. -/
+/-- A frame run preserves the links and bounds the depth of the last entry. -/
 private theorem runFrameWith_ready (cfg : TraceConfig) {bound : Nat}
     {runChild : MessageRunnerIn (StateT (PairState fork Meter) (Except EvmError))
       fork Meter bound}
-    -- Until the log fills, a child leaves no eligible last entry at its caller's depth.
+    -- A child that logs no step can leave the sending instruction last.
     (children : ∀ caller (message : Message fork) lt s r,
-      Ready cfg s (fun _ _ => False) →
-      runChild caller message lt s = .ok r → Ready cfg r.2 (fun _ x => message.depth < x.depth))
+      Ready cfg s (fun i => Sent (loggedSteps s)[i]? message
+        (GasMeter.start message.gas message.reservoir)) →
+      runChild caller message lt s = .ok r → Ready cfg r.2 (fun _ => Returned message.depth))
     -- The frame holds at most the gas bound.
     (v : Evm fork Meter) (within : GasMeter.gasHeld v.gas ≤ bound)
     -- The log is ready for this step.
-    {s : PairState fork Meter} (pre : Ready cfg s (Pending s v))
+    {s : PairState fork Meter} (pre : Ready cfg s (fun i => Pending (loggedSteps s)[i]? v))
     {r : { w : Evm fork Meter // GasMeter.gasHeld w.gas ≤ bound } × PairState fork Meter}
     -- The observed frame returns a result and a final record.
     (run : runFrameWith (fun e => modify (recordBoth cfg e)) (step fork)
       (step_decreases fork) bound runChild v within s = .ok r) :
-    -- If the log has space and its last entry qualifies, it is at least as deep as this frame.
-    Ready cfg r.2 (fun _ x => v.message.depth < x.depth) := by
+    -- If the frame logged nothing, the last entry can still be the step that sent its message.
+    Ready cfg r.2 (fun _ => Returned v.message.depth) := by
   induction h : measure v using Nat.strongRecOn generalizing v s r with
   | _ n ih =>
   subst h
@@ -567,8 +625,9 @@ private theorem runFrameWith_ready (cfg : TraceConfig) {bound : Nat}
           modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, throw, throwThe,
           MonadExceptOf.throw, StateT.lift] at run
       subst run
-      refine ready_record pre running (fun _ _ _ lt => by omega) ?_
-      intro i x _ _ _ err; cases err
+      refine ready_record pre running hs (fun _ _ _ past => past) ?_
+      intro i x _ _ depth _ _ _ _
+      exact .inl (by omega)
     · simp only [bind, StateT.bind, modify, modifyGet, MonadStateOf.modifyGet,
         StateT.modifyGet, pure, Except.bind, Except.pure] at run
       have same : w.message = v.message := (stepRules_messageCode.step hs).1
@@ -595,7 +654,7 @@ private theorem runFrameWith_ready (cfg : TraceConfig) {bound : Nat}
           simp [aborts, pure, StateT.pure, throw, throwThe, MonadExceptOf.throw,
             StateT.lift, Except.pure, bind, Except.bind] at run
         subst run
-        exact done'.weaken fun i x lt => by omega
+        exact done'.weaken fun i x past => .inl (by rcases past with lt | ⟨eq, -⟩ <;> omega)
       | ok w =>
         rw [runFrameWith_match_ok hres] at run
         have same : w.message = v.message := by
@@ -605,38 +664,41 @@ private theorem runFrameWith_ready (cfg : TraceConfig) {bound : Nat}
           · cases hne
           · exact (hkeep.2 _ _ hres trivial).1
         have post := ih _ ((step_decreases fork running hs).2 child _ used hres) w _
-          (done'.weaken fun i x lt => .inl (by rw [same]; exact lt))
+          (done'.weaken fun _ _ past => Returned.pending (by rw [same]; exact past))
           run rfl
         rwa [same] at post
   · simp only [running] at hm
     subst hm
     cases run
-    refine pre.weaken fun i x hx => ?_
-    rcases hx with lt | ⟨eq, -⟩ <;> omega
+    exact pre.weaken fun _ _ hx => hx.1
 
-/-- Unless the log fills, a message or creation leaves a last plain entry at its depth or deeper. -/
+/-- A message or creation preserves the links from its sending step through its return. -/
 private theorem process_ready (cfg : TraceConfig) (n : Nat) :
     -- The message has the induction gas.
     ∀ m : Message fork, m.gas = n →
-      -- Unless the log fills, its last eligible entry is at this depth or deeper.
-      (∀ st sub (gas : Meter) held s r, Ready cfg s (fun _ _ => False) →
+      -- Track the sending step through a message call.
+      (∀ st sub (gas : Meter) held s r,
+        Ready cfg s (fun i => Sent (loggedSteps s)[i]? m gas) →
         processMessageWith (M := StateT (PairState fork Meter) (Except EvmError)) fork
           (fun e => modify (recordBoth cfg e)) m st sub gas held s = .ok r →
-        Ready cfg r.2 (fun _ x => m.depth < x.depth)) ∧
+        Ready cfg r.2 (fun _ => Returned m.depth)) ∧
       -- The same holds for creation, including code deposit.
-      (∀ st sub (gas : Meter) held s r, Ready cfg s (fun _ _ => False) →
+      (∀ st sub (gas : Meter) held s r,
+        Ready cfg s (fun i => Sent (loggedSteps s)[i]? m gas) →
         processCreateMessageWith (M := StateT (PairState fork Meter) (Except EvmError)) fork
           (fun e => modify (recordBoth cfg e)) m st sub gas held s = .ok r →
-        Ready cfg r.2 (fun _ x => m.depth < x.depth)) := by
+        Ready cfg r.2 (fun _ => Returned m.depth)) := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
   intro m size
-  have call : ∀ st sub (gas : Meter) held s r, Ready cfg s (fun _ _ => False) →
+  have call : ∀ st sub (gas : Meter) held s r,
+      Ready cfg s (fun i => Sent (loggedSteps s)[i]? m gas) →
       processMessageWith (M := StateT (PairState fork Meter) (Except EvmError)) fork
         (fun e => modify (recordBoth cfg e)) m st sub gas held s = .ok r →
-      Ready cfg r.2 (fun _ x => m.depth < x.depth) := by
+      Ready cfg r.2 (fun _ => Returned m.depth) := by
     intro st sub gas held s r fresh h
-    have done' : Ready cfg s (fun _ x => m.depth < x.depth) := fresh.weaken fun _ _ a => a.elim
+    have done' : Ready cfg s (fun _ => Returned m.depth) :=
+      fresh.weaken fun _ _ a => .inr ⟨a.1, a.2.1⟩
     rw [processMessageWith] at h
     obtain ⟨r', run, hr⟩ := Base.stateT_map_eq_ok h
     rw [hr]
@@ -656,7 +718,7 @@ private theorem process_ready (cfg : TraceConfig) (n : Nat) :
       | none =>
         simp only [hp] at run
         refine runFrameWith_ready cfg (bound := m.gas) ?_ _ held
-          (fresh.weaken fun _ _ a => a.elim) run
+          (fresh.weaken fun _ _ a => a.pending _ _) run
         intro caller child lt t b start running
         have rec' := ih _ (size ▸ lt : child.gas < n) child rfl
         cases ht : child.target <;> simp only [ht] at running
@@ -707,8 +769,8 @@ private theorem processMessageCallWith_linked {cfg : TraceConfig} {m : Message f
       obtain ⟨⟨⟨v, used⟩, mid⟩, h, rest⟩ := Base.stateT_bind_eq_ok run
       cases rest
       first
-      | exact (both.1 _ _ _ _ _ _ initial h).1
-      | exact (both.2 _ _ _ _ _ _ initial h).1
+      | exact (both.1 _ _ _ _ _ _ (initial.weaken fun _ _ a => a.elim) h).1
+      | exact (both.2 _ _ _ _ _ _ (initial.weaken fun _ _ a => a.elim) h).1
 
 /-- The entries of a logged transaction log the steps of the same run, recorded in full. -/
 private theorem runTransactionWith_linked (cfg : TraceConfig)
@@ -784,8 +846,8 @@ theorem traceRun_gas
   have pre : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt early
   rw [processTransactionWith, withForkMeter, ite_eq_right pre] at h
   obtain ⟨_, -, linked⟩ := runTransactionWith_linked config h
-  obtain ⟨v, w, -, -, -, logged, -, gas⟩ := linked i _ _ (Array.getElem?_eq_getElem (by omega))
-    (Array.getElem?_eq_getElem hi) depth ok plain
+  obtain ⟨v, w, -, -, -, logged, -, gas⟩ := linked.plain i _ _
+    (Array.getElem?_eq_getElem (by omega)) (Array.getElem?_eq_getElem hi) depth ok plain
   obtain ⟨cost, le, -⟩ := logged.plain plain
   have left := logged.2.2.1
   simp only [GasMeter.gasLeft, GasMeter.gasHeld] at cost le left gas
@@ -991,8 +1053,275 @@ theorem traceRun_gas_spill
   rw [processTransactionWith, withForkMeter, ite_eq_left late] at h
   obtain ⟨events, run, linked⟩ := runTransactionWith_linked config h
   refine ⟨events, run, fun i x y hx hy hd he hp => ?_⟩
-  obtain ⟨v, w, z, hv, hw, logged, go, gas⟩ := linked i x y hx hy hd he hp
+  obtain ⟨v, w, z, hv, hw, logged, go, gas⟩ := linked.plain i x y hx hy hd he hp
   exact ⟨v, w, z, hv, hw, logged.2.1, go, logged.2.2.2.2.2, logged.2.2.2.1, logged.2.2.1, gas,
     residual_eq_spill logged hp go gas⟩
+
+section Call
+
+variable {fork : Fork} {Meter : Type} [GasMeter Meter]
+
+/-- A call mnemonic on a step that sent a message identifies the call instruction it ran. -/
+private theorem call_of_child
+    -- Take the frame, caller, message and continuation.
+    {v caller : Evm fork Meter} {m resume}
+    -- The step sends a message.
+    (step : step fork v = .ok (.child caller m resume))
+    -- The entry names a call.
+    (name : mnemonicOf fork (stepByte v) (stepOp v) ∈
+      ["CALL", "CALLCODE", "DELEGATECALL", "STATICCALL"]) :
+    -- The decoded opcode selects the kind of call and that call gives the same result.
+    ∃ op kind, stepOp v = some op ∧ callInstructionFor id fork op = some kind ∧
+      callStep kind v = .ok (.child caller m resume) := by
+  rcases step_eq_ok_iff.mp step with
+    ⟨-, bad⟩ | ⟨pc, op, byte, ⟨_, _, -, -, bad⟩ | ⟨f, -, dispatch, run⟩⟩
+  · cases bad
+  · cases bad
+  have decoded : stepOp v = some op := by simp [stepOp, pc, byte]
+  rw [decoded, mnemonicOf] at name
+  -- The creation branches have different names.
+  simp only [messageInstruction, Option.orElse_eq_orElse, Option.orElse_eq_or,
+    Option.or_eq_some_iff] at dispatch
+  rcases dispatch with call | ⟨-, create⟩
+  · refine ⟨op, ?_⟩
+    cases op <;> simp only [callInstruction, callInstructionFor, reduceCtorEq] at call
+    all_goals (try split at call) <;> cases call
+    all_goals exact ⟨_, decoded, by simp [callInstructionFor, *], run⟩
+  · cases op <;> simp only [createInstruction, reduceCtorEq] at create
+    all_goals simp [opMnemonic] at name
+
+/-- Both transaction meters charge execution gas exactly.
+
+Only the meter from Glamsterdam can take a separate state charge in a call. -/
+private structure CallMeter (fork : Fork) (Meter : Type) [GasMeter Meter] : Prop where
+  start (gas reservoir : Nat) :
+    GasMeter.gasLeft (GasMeter.start (Meter := Meter) gas reservoir) = gas
+  execution {v w : Evm fork Meter} {n : Nat} : chargeGas v n = .ok w →
+    GasMeter.gasHeld w.gas + n = GasMeter.gasHeld v.gas
+  state {v w : Evm fork Meter} {n : Nat} : fork ≥ .glamsterdam → chargeStateGas v n = .ok w →
+    GasMeter.gasHeld w.gas = GasMeter.gasHeld v.gas
+
+private theorem early_callMeter (early : ¬fork ≥ .glamsterdam) : CallMeter fork Nat where
+  start _ _ := rfl
+  execution h := by
+    obtain ⟨le, rfl⟩ := chargeGas_eq_ok_iff.mp h
+    exact Nat.sub_add_cancel le
+  state late := (early late).elim
+
+private theorem late_callMeter : CallMeter fork StateGasMeter where
+  start _ _ := rfl
+  execution h := by
+    obtain ⟨_, charge, rfl⟩ := chargeGas_eq_ok_iff_charge.mp h
+    obtain ⟨le, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp charge
+    simp only [GasMeter.gasHeld, StateGasMeter.gasHeld]
+    omega
+  state _ h := by
+    obtain ⟨_, charge, done'⟩ := Base.bind_ok_iff.mp h
+    cases done'
+    exact StateGasMeter.budget_chargeState charge
+
+/-- The execution gas paid for a call equals the extra price plus memory and the grant. -/
+private theorem held_payCall
+    -- Use the meter of this fork.
+    (meter : CallMeter fork Meter)
+    -- Take the call, memory cost, extra price, state charge and grant.
+    {kind : CallKind} {call : CallOperands} {memory extra state grant : Nat}
+    -- Take the frames before and after payment.
+    {v w : Evm fork Meter}
+    -- The payment passes the grant plus any stipend to the callee.
+    (paid : payCall kind call memory extra state v =
+      .ok (grant + (if call.value = 0 then 0 else GasCosts.CALL_STIPEND), w)) :
+    -- The stipend adds no separate charge.
+    GasMeter.gasHeld w.gas + (extra + memory + grant) = GasMeter.gasHeld v.gas := by
+  rcases payCall_steps paid with ⟨⟨late, -⟩, a, b, first, second, third, gas⟩ | ⟨-, one, gas⟩
+  · have price := meter.execution first
+    have keep := meter.state late second
+    have cap := meter.execution third
+    rw [subCall_eq_cost_add_stipend] at gas
+    omega
+  · have price := meter.execution one
+    simp only [messageCallGas, messageCallGasUsing] at price gas
+    omega
+
+/-- The optional delegate charge records exactly the extra access in the price of the call. -/
+private theorem delegate_cost {v w : Evm fork Meter} {a known} {callee : Callee}
+    (h : accessDelegation v a known = .ok (callee, w)) :
+    callee.accessCost = if callee.delegated then
+      accountAccessCost fork (accessAddress v callee.codeAddress).1 else 0 := by
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    rfl
+  · cases h
+    rfl
+
+/-- Recover the charges of the call that actually sent the message. -/
+private theorem charges_of_call [LawfulGasMeter Meter]
+    -- Take the meter of the fork and the frames on either side of the charge.
+    (meter : CallMeter fork Meter) {v caller : Evm fork Meter} {kind m resume}
+    -- The ordinary step sent this message.
+    (step : callStep kind v = .ok (.child caller m resume)) :
+    -- The charged step sends the same message, with the same caller and continuation.
+    ∃ charge call popped,
+      callStepWithCharges kind v = .ok (.child caller m resume, some charge) ∧
+      -- Its operands determine the growth of memory.
+      popCallOperands kind v = .ok (call, popped) ∧
+      -- The message gets the grant plus the stipend.
+      m.gas = charge.grantedGas + charge.stipend ∧
+      -- The price includes the grant and all the execution charges.
+      let growth := extendMemory popped.memory.size
+        [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
+      stepCost v (.ok (.child caller m resume)) =
+        charge.targetAccess.cost + charge.delegateAccess.elim 0 (·.cost) +
+          charge.newAccountExecutionGas + charge.valueCost + growth.cost + charge.grantedGas := by
+  -- Dropping the record gives the ordinary call, so its result fixes the charged result.
+  obtain ⟨⟨result, evidence⟩, charged, same⟩ :=
+    Base.map_ok_iff.mp ((callStepWithCharges_fst kind v).trans step)
+  change result = _ at same
+  subst result
+  cases evidence with
+  | none =>
+    obtain ⟨_, _, bad⟩ := callStepWithCharges_ok charged
+    cases bad
+  | some charge =>
+    obtain ⟨call, popped, callee, accessed, paid, pop, delegation, target, delegate, value,
+      account, state, stipend, -, -, payment, gas, -, -⟩ := callStepWithCharges_ok charged
+    refine ⟨charge, call, popped, charged, pop, gas, ?_⟩
+    -- Popping the operands and resolving the callee leave the meter unchanged.
+    have sameGas : accessed.gas = v.gas := by
+      rw [gas_accessDelegation delegation]
+      simp only [recordAccountRead, gas_accessAddress]
+      rw [popCallOperands_eq_ok pop]
+    -- Match the paid frame to the caller at the end of this same step.
+    rw [callStep_eq] at step
+    obtain ⟨_, pop', step⟩ := Base.bind_ok_iff.mp step
+    rw [pop] at pop'
+    cases pop'
+    dsimp only at step
+    split at step
+    · cases step
+    obtain ⟨_, -, step⟩ := Base.bind_ok_iff.mp step
+    rcases keepReads_eq_ok step with step | ⟨_, bad⟩
+    · obtain ⟨_, read, step⟩ := Base.bind_ok_iff.mp step
+      rw [delegation] at read
+      cases read
+      rcases keepReads_eq_ok step with step | ⟨_, bad⟩
+      · obtain ⟨_, pay, finish⟩ := Base.bind_ok_iff.mp step
+        rw [state, stipend] at payment
+        rw [payment] at pay
+        cases pay
+        rcases (finishCall_eq_ok finish).2 with ⟨_, bad, -⟩ | ⟨-, -, sent⟩
+        · cases bad
+        cases sent
+        -- Draining the reservoir keeps the gas held, so its decrease is the execution price.
+        have price := held_payCall meter payment
+        rw [sameGas] at price
+        simp only [stepCost, stepError, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          target_callMessage, Option.isNone_some, gas_callerFrame, LawfulGasMeter.gasHeld_drain,
+          target, delegate, account, value]
+        rw [← price, Nat.add_sub_cancel_left, callExtraGas, delegate_cost delegation]
+        split <;> rfl
+      · cases bad
+    · cases bad
+
+/-- Prove a trace property with the exact charges and the linked events of the fork's meter. -/
+private theorem traceRun_linked
+    -- Take the trace inputs, output and logger.
+    {config : TraceConfig} {env : BlockEnvironment fork} {block : BlockState}
+    {included : Included} {tx : Transaction} {precompiles : Address → Option Address}
+    {lifted : LiftedRules} {output : TransactionOutput} {tracer : Tracer}
+    -- The transaction ran with the opcode logger.
+    (h : traceRun config env block included tx precompiles lifted = .ok (output, tracer))
+    -- The property can depend on the meter.
+    {P : (M : Type) → [GasMeter M] → [LawfulGasMeter M] → Prop}
+    -- It follows from the meter's charges and the record of this run.
+    (prove : ∀ (M : Type) [GasMeter M] [LawfulGasMeter M], CallMeter fork M →
+      ∀ events : List (RunEvent fork M),
+      (runTransactionWith M (M := StateT (List (RunEvent fork M)) (Except EvmError))
+        (fun e => modify (fun es => es ++ [e])) env block included tx precompiles lifted).run [] =
+          .ok (output, events) →
+      Linked tracer.logs (events.filter (fun e => countSteps e 0 == 1)) → P M) :
+    -- It holds for the meter the transaction used.
+    withForkMeter fork P := by
+  rw [traceRun, processTransactionWith, withForkMeter] at h
+  rw [withForkMeter]
+  split
+  · rename_i late
+    rw [ite_eq_left late] at h
+    obtain ⟨_, run, linked⟩ := runTransactionWith_linked config h
+    exact prove _ late_callMeter _ run linked
+  · rename_i early
+    rw [ite_eq_right early] at h
+    obtain ⟨_, run, linked⟩ := runTransactionWith_linked config h
+    exact prove _ (early_callMeter early) _ run linked
+
+/-- A call charges its grant and the first entry of its child shows the grant plus the stipend. -/
+theorem traceRun_call_gas
+    -- Take the trace configuration and the inputs of the transaction.
+    (config : TraceConfig) {env : BlockEnvironment fork} {block : BlockState}
+    {included : Included} {tx : Transaction} {precompiles : Address → Option Address}
+    {lifted : LiftedRules}
+    -- Take the output and the logger at the end of the trace.
+    {output : TransactionOutput} {tracer : Tracer}
+    -- The trace returns both.
+    (h : traceRun config env block included tx precompiles lifted = .ok (output, tracer)) :
+    -- Record every event of that transaction with the meter of the fork.
+    withForkMeter fork fun M =>
+      let Event := RunEvent fork M
+      ∃ events : List Event,
+        (runTransactionWith M (M := StateT (List Event) (Except EvmError))
+          (fun e => modify (fun es : List Event => es ++ [e])) env block included tx precompiles
+          lifted).run [] = .ok (output, events) ∧
+        -- Only steps of frames with code count towards the log.
+        let steps := events.filter (fun e => countSteps e 0 == 1)
+        -- Both consecutive entries are in the log, even when the trace has a limit.
+        ∀ (i : Nat) (x y : StructLog), tracer.logs[i]? = some x → tracer.logs[i + 1]? = some y →
+          -- A call is followed by an entry one level deeper.
+          x.op ∈ ["CALL", "CALLCODE", "DELEGATECALL", "STATICCALL"] → y.depth = x.depth + 1 →
+          -- The step at the first index sends the message of the call.
+          ∃ v caller m resume st sub z op kind charge call popped,
+            steps[i]? = some (.step v (.ok (.child caller m resume))) ∧
+            -- The next logged step starts that message, even if the step fails.
+            let child := startFrame m st sub (GasMeter.start (Meter := M) m.gas m.reservoir)
+            steps[i + 1]? = some (.step child z) ∧ step fork child = z ∧
+            -- The opcode selects this kind of call at this fork.
+            stepOp v = some op ∧ x.op = opMnemonic fork op ∧
+            callInstructionFor id fork op = some kind ∧
+            -- The ordinary and charged steps agree on the caller, message and continuation.
+            step fork v = .ok (.child caller m resume) ∧
+            callStepWithCharges kind v = .ok (.child caller m resume, some charge) ∧
+            -- The parent entry shows the gas before the call.
+            x.gas = GasMeter.gasLeft v.gas ∧
+            -- The child starts with the grant plus any stipend.
+            y.gas = m.gas ∧ y.gas = charge.grantedGas + charge.stipend ∧
+            -- The operands give the growth of memory for input and output.
+            popCallOperands kind v = .ok (call, popped) ∧
+            let growth := extendMemory popped.memory.size
+              [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
+            -- The execution cost adds the grant once, with no separate stipend or state charge.
+            x.gasCost = charge.targetAccess.cost + charge.delegateAccess.elim 0 (·.cost) +
+              charge.newAccountExecutionGas + charge.valueCost + growth.cost +
+              charge.grantedGas := by
+  apply traceRun_linked h
+  intro M inst lawful meter events run linked
+  refine ⟨events, run, fun i x y hx hy name depth => ?_⟩
+  obtain ⟨w, z, second, ran, -, code, level, gas, prev⟩ := linked i x y hx hy
+  -- A rise in depth rules out a direct step and a return to the caller.
+  obtain ⟨⟨-, -, start, v, caller, resume, first, step, opName, left, cost⟩, st, sub, frame⟩ :=
+    (prev.2 code).2 (by omega)
+  obtain ⟨op, kind, decoded, dispatch, callStep⟩ := call_of_child step (opName ▸ name)
+  obtain ⟨charge, call, popped, charged, pop, grant, price⟩ := charges_of_call meter callStep
+  rw [decoded, mnemonicOf] at opName
+  rw [start, meter.start] at gas
+  rw [start] at frame
+  rw [frame] at second ran
+  exact ⟨v, caller, w.message, resume, st, sub, z, op, kind, charge, call, popped,
+    first, second, ran, decoded, opName, dispatch, step, charged, left, gas, gas.trans grant, pop,
+    cost.trans price⟩
+
+end Call
 
 end EthLib.Execution.Rpc
