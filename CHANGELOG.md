@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the two endpoint fees of a gas-use interval decide exact EIP-1559 fee coverage and unique gas reconstruction ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
+  `calculateBaseFeePerGas_interval_surjective_iff` and `calculateBaseFeePerGas_interval_strictMono_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) characterize when `calculateBaseFeePerGas` hits every integer fee in the endpoint range and when it is strictly increasing on `[lo, hi]`.
 - In Lean, Casper FFG accountable safety on two branches from `x` can charge slashed validators only for the weight they lose or gain ([#7687](https://github.com/ethereum/EthLib/pull/7687), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) counts twice each loss and once each gain of the validators slashed at the state of the weight, and `change_le_stateDrift_add_slashedChange` (new, same file) adds it to the drift.
   A slashed reference validator that stays active at the same effective balance adds zero; `slashedChange_add_three_mul_stake_eq` (new, same file) gives the exact saving over the whole-balance charge.
