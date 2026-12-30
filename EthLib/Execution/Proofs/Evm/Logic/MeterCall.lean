@@ -17,6 +17,10 @@ Its caller keeps execution gas that covers the counter, and the two callers resu
 
 After GAS, the call under the state gas meter asks for more gas, by exactly its excess.
 
+A CALL with value to an absent account pays the new account before the cap, reservoir first.
+
+After its child halts exceptionally, a repaid caller loses only execution gas.
+
 Sources: the cap of [EIP-150][eip150] and the reservoir of [EIP-8037][eip8037].
 
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -929,20 +933,6 @@ A [halt][halt] restores the child's reservoir before the caller refills that cha
 [halt]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
 -/
 
-/-- Only the part of a state charge beyond the reservoir adds to the spill. -/
-private theorem chargeState_of_le {m : StateGasMeter} {n : Nat}
-    (enough : n ≤ m.reservoir + m.gasLeft) :
-    m.chargeState n = .ok { m with
-      gasLeft := m.gasLeft - (n - m.reservoir)
-      reservoir := m.reservoir - n
-      spill := m.spill + (n - m.reservoir) } := by
-  simp only [StateGasMeter.chargeState, enough, ite_true]
-  split
-  · rename_i covered
-    simp only [Nat.sub_eq_zero_of_le covered, Nat.sub_zero, Nat.add_zero]
-  · rename_i short
-    rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_le short)]
-
 /-- An exceptional halt returns the child's initial reservoir and none of its execution gas. -/
 private theorem resumeCall_of_halt
     -- The waiting caller, the message, the charge for a new account and the output range.
@@ -1039,7 +1029,7 @@ theorem callStep_value_of_absent
             newAccountExecutionGas := 0, newAccountStateGas := NEW_ACCOUNT_STATE_GAS
             requestedGas := g.toNat, grantedGas := grant, stipend := CALL_STIPEND
             returnedReservoir := none }) ∧
-          -- For a repaid meter, a child that halts exceptionally undoes the whole state charge.
+          -- After a child halts exceptionally, a repaid caller loses only execution gas.
           (evm.gas.Repaid → ∀ child e,
             processMessage fork msg caller.state caller.substate.child = .ok child →
             child.val.error = some e → e ≠ .revert →
@@ -1109,7 +1099,7 @@ theorem callStep_value_of_absent
     subst result
     rfl
   rename_i covered
-  have paid := chargeState_of_le (m := m) (Nat.le_of_not_lt covered)
+  have paid := StateGasMeter.chargeState_eq_ok_of_le (meter := m) (Nat.le_of_not_lt covered)
   rw [paid] at run
   -- The cap after the spill keeps the grant within the remaining execution gas.
   let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
@@ -1140,7 +1130,8 @@ theorem callStep_value_of_absent
     unfold spill at fits
     omega
   have restore := StateGasMeter.refill_chargeState
-    (meter := { evm.gas with gasLeft := left - grant }) repaid (chargeState_of_le still)
+    (meter := { evm.gas with gasLeft := left - grant }) repaid
+    (StateGasMeter.chargeState_eq_ok_of_le still)
   rw [gas]
   simp only [callerFrame, recordAccountRead, GasMeter.drain, StateGasMeter.drain,
     callMessage, Nat.zero_add]

@@ -13,7 +13,7 @@ From Glamsterdam, that counter also pays the state gas of a new account.
 
 From Glamsterdam the protocol counts gas with the meter of EIP-8037.
 
-For the exact grant and refill of a CALL with value to an absent account, see `MeterCall.lean`.
+`MeterCall.lean` gives the exact grant of a CALL with value to an absent account under it.
 
 For checked code, a rule here carries to that meter when the assumption under that meter gives this one.
 
