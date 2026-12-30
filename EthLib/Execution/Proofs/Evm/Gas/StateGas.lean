@@ -86,6 +86,20 @@ theorem chargeState_eq_error_iff {meter : StateGasMeter} {amount : Nat} {e : Evm
       · rintro ⟨-, rfl⟩
         rfl
 
+/-- A charge of state gas within both pools adds to the spill only its part beyond the reservoir. -/
+theorem chargeState_eq_ok_of_le {meter : StateGasMeter} {amount : Nat}
+    (enough : amount ≤ meter.reservoir + meter.gasLeft) :
+    meter.chargeState amount = .ok { meter with
+      gasLeft := meter.gasLeft - (amount - meter.reservoir)
+      reservoir := meter.reservoir - amount
+      spill := meter.spill + (amount - meter.reservoir) } := by
+  simp only [chargeState, enough, ite_true]
+  split
+  · rename_i covered
+    simp only [Nat.sub_eq_zero_of_le covered, Nat.sub_zero, Nat.add_zero]
+  · rename_i short
+    rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_le short)]
+
 /-- A charge of state gas raises the net state gas by its amount. -/
 theorem stateGasUsed_chargeState {meter after : StateGasMeter} {amount : Nat}
     (h : meter.chargeState amount = .ok after) :

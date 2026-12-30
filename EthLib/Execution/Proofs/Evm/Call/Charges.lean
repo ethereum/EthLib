@@ -294,7 +294,8 @@ private theorem map_keepReads {α β : Type} (f : α → β) (evm : Evm fork Met
   | error e =>
     cases h : e.aborts <;> simp [keepReads, h, Functor.map, Except.map]
 
-private theorem callStepWithCharges_fst (kind : CallKind) (evm : Evm fork Meter) :
+/-- Dropping the charge record of a call gives its ordinary step. -/
+theorem callStepWithCharges_fst (kind : CallKind) (evm : Evm fork Meter) :
     Prod.fst <$> callStepWithCharges kind evm = callStep kind evm := by
   unfold callStepWithCharges callStep callStepUsing
   rw [map_bind]

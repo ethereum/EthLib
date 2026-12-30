@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
+  `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
+  It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
+  If the child halts exceptionally and the caller started with an empty reservoir or zero spill, it also gives the exact meter on return.
+  `callStepWithCharges_fst` (now public, `Execution/Proofs/Evm/Call/Charges.lean`) recovers the ordinary step from the step with charges.
+  `StateGasMeter.chargeState_eq_ok_of_le` (new, `Execution/Proofs/Evm/Gas/StateGas.lean`) gives the meter after a state charge that both pools cover.
+
 - In Lean, two reachable stores with zero proposer boost choose the same Gloas head when both reads succeed ([#7642](https://github.com/ethereum/EthLib/pull/7642)).
   `Store.getHead_eq_of_shared_finalized_of_gloas` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that two successful reads give the same root and payload status.
   It takes every premise of `Store.getHead_eq_of_shared_finalized` except the fork bound.
