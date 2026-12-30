@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
+  `stateBeforeOperations_externalBid_of_pq` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
+  `stateBeforeOperations_of_bidStep` (new, `Consensus/Proofs/HonestBlockInput.lean`) gives the steps for any bid that passes and adds no payment weight; the self-built case now uses it.
+  `processParentExecutionPayload_keepsUnlessAsked` (`Consensus/Proofs/Transition/BuilderStakePq.lean`) is now public and also keeps the version and deposit epoch of the builder.
 - In Lean on the PQ branch, from PQ, a block with a signed external builder bid passes its pre-operation steps ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `processBlock_externalBid_of_pq` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) joins a leanXMSS-signed external bid into `stateBeforeOperations`, `processBlock`, and `applySignedBlock`.
   It keeps attestation reads, other RANDAO mixes, the latest bid, and its weight-zero pending payment slot.

@@ -10218,12 +10218,12 @@ The builder must be active, of the payload builder version, and able to cover th
 The bid must be for the slot of the state, after genesis, and match the state on its parent hash, parent root, RANDAO mix and blob limit, and its block hash must differ from its parent hash.
 The fork version of the state must be the one scheduled for the epoch of the bid, and the epoch must have at least one slot.
 The state after the bid then keeps what the attestations of a block read: a bid with a value records a pending payment of weight zero, so no pending payment gains weight.
-`processBlock_externalBid_of_pq` (`Consensus/Proofs/HonestBlockExternalBid.lean`) joins that external bid into a PQ block.
-It assumes passing parent payload and withdrawals, with no parent builder exit naming that builder.
-Then pre-operation steps pass, keeping attestation reads, other RANDAO mixes, and the latest bid.
-A positive bid also records a weight-zero pending payment.
-When operations pass on a sized state, the signed block passes and keeps `BuilderDebtCovered`.
-Withdrawals, block operations, and the size of the resulting state remain hypotheses.
+`stateBeforeOperations_externalBid_of_pq` (`Consensus/Proofs/HonestBlockExternalBid.lean`) runs that bid inside the steps of a PQ block before its operations.
+The builder must cover the bid before the block, with the value held back for its latest bid set aside, and no exit request from its address may name it in the parent requests.
+The debt of each builder must be covered, and both registries must fit 2^40 entries, with room for the builder deposits of the parent payload.
+The parent payload and the withdrawals must pass, two assumptions.
+The steps then pass, name the proposer, keep what the attestations read, and keep every mix but that of the current epoch.
+The operations of such a block remain outside the theorem.
 
 `exists_epochContinuation` (`Consensus/Proofs/LivenessContinuation.lean`) builds the continuation of one epoch, from Altair.
 Its run starts at the first slot of the epoch and walks it slot by slot to the last slot.
