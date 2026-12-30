@@ -39,7 +39,7 @@ theorem Execution.exists_maySign_of_signed {n : ℕ} {m : Message preset fork}
     e.exists_first_send_of_signed sent signed honest
   have allowed := e.allowed_world k
   rw [sends] at allowed
-  rcases allowed.2 honest (v, data) carries rfl with ⟨earlier, seen, carried⟩ | duty
+  rcases (allowed.2 honest).2 (v, data) carries rfl with ⟨earlier, seen, carried⟩ | duty
   · exact (fresh earlier (e.view_subset_sent k v seen) carried).elim
   · exact ⟨k, before, duty⟩
 
