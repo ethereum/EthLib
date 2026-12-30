@@ -155,6 +155,57 @@ private theorem BuilderIndicesLe.build {bound : Nat} {b : AccessListBuilder}
 
 variable {fork : Fork}
 
+-- Before the withdrawals, every index is at most the number of transactions.
+private theorem indicesLe_txs {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {overrides : BodyOverrides}
+    (run : ApplyBodyRun config env block start overrides) {bound : Nat}
+    (enough : block.transactions.length ≤ bound) :
+    BuilderIndicesLe bound run.txs.body.accessListBuilder := by
+  have hinit : BuilderIndicesLe bound
+      (BodyState.init run.transferred).accessListBuilder :=
+    BuilderIndicesLe.init _ _
+  -- The system calls before the transactions record at position 0.
+  obtain ⟨mid, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok run.startedOk
+  have hmid : BuilderIndicesLe bound mid.accessListBuilder := by
+    by_cases hd : .dencun ≤ fork
+    · obtain ⟨_, _, joined⟩ := first hd
+      exact hinit.join joined
+    · exact noFirst hd ▸ hinit
+  have hstarted : BuilderIndicesLe bound
+      run.started.accessListBuilder := by
+    by_cases hp : .pectra ≤ fork
+    · obtain ⟨_, _, joined⟩ := second hp
+      exact hmid.join joined
+    · exact noSecond hp ▸ hmid
+  -- Each transaction records at its own position, at most the number of transactions.
+  exact
+    foldlM_ok_invariant_of_mem
+      (fun out : BodyOutput fork =>
+        BuilderIndicesLe bound out.body.accessListBuilder)
+      (fun _ ⟨_, index⟩ _ mem hb step => by
+        obtain ⟨txRun, rfl⟩ := applyTransaction_steps step
+        have hlt := List.mem_zipIdx' mem
+        -- The position wraps at `2^32`, which only lowers it.
+        have hidx : (UInt32.ofNat (index + 1)).toNat ≤ bound := by
+          rw [UInt32.toNat_ofNat']
+          exact (Nat.mod_le _ _).trans (by omega)
+        exact (hb.begin hidx).join txRun.bodyOk)
+      (b := { body := run.started, gas := .zero, cumulativeGasUsed := 0, receipts := []
+              logs := [], transactionResults := [] })
+      hstarted run.txsOk
+
+/-- The transactions leave no storage change at an index above their number. -/
+theorem ApplyBodyRun.slotChanges_txs_eq_none {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {overrides : BodyOverrides}
+    (run : ApplyBodyRun config env block start overrides) (address : Address) (key : Bytes32)
+    {j : BlockAccessIndex} (hj : block.transactions.length < j.toNat) :
+    (run.txs.body.accessListBuilder.slotChanges address key)[j]? = none := by
+  cases h : (run.txs.body.accessListBuilder.slotChanges address key)[j]? with
+  | none => rfl
+  | some v =>
+    exact absurd ((indicesLe_txs run (Nat.le_refl _)).storage address key j v h)
+      (Nat.not_le_of_lt hj)
+
 /-- Every index in the list built by a block body is at most the number of transactions plus one. -/
 theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnvironment fork}
     -- The block, the state before the body, and the output of the body.
@@ -164,38 +215,7 @@ theorem applyBody_accessList_indicesLe {config : ChainConfig} {env : BlockEnviro
     -- Every block access index in the built list is at most the number of transactions plus one.
     output.body.accessListBuilder.build.IndicesLe (block.transactions.length + 1) := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
-  have hinit : BuilderIndicesLe (block.transactions.length + 1)
-      (BodyState.init run.transferred).accessListBuilder :=
-    BuilderIndicesLe.init _ _
-  -- The system calls before the transactions record at position 0.
-  obtain ⟨mid, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok run.startedOk
-  have hmid : BuilderIndicesLe (block.transactions.length + 1) mid.accessListBuilder := by
-    by_cases hd : .dencun ≤ fork
-    · obtain ⟨_, _, joined⟩ := first hd
-      exact hinit.join joined
-    · exact noFirst hd ▸ hinit
-  have hstarted : BuilderIndicesLe (block.transactions.length + 1)
-      run.started.accessListBuilder := by
-    by_cases hp : .pectra ≤ fork
-    · obtain ⟨_, _, joined⟩ := second hp
-      exact hmid.join joined
-    · exact noSecond hp ▸ hmid
-  -- Each transaction records at its own position, at most the number of transactions.
-  have htxs : BuilderIndicesLe (block.transactions.length + 1) run.txs.body.accessListBuilder :=
-    foldlM_ok_invariant_of_mem
-      (fun out : BodyOutput fork =>
-        BuilderIndicesLe (block.transactions.length + 1) out.body.accessListBuilder)
-      (fun _ ⟨_, index⟩ _ mem hb step => by
-        obtain ⟨txRun, rfl⟩ := applyTransaction_steps step
-        have hlt := List.mem_zipIdx' mem
-        -- The position wraps at `2^32`, which only lowers it.
-        have hidx : (UInt32.ofNat (index + 1)).toNat ≤ block.transactions.length + 1 := by
-          rw [UInt32.toNat_ofNat']
-          exact (Nat.mod_le _ _).trans (by omega)
-        exact (hb.begin hidx).join txRun.bodyOk)
-      (b := { body := run.started, gas := .zero, cumulativeGasUsed := 0, receipts := []
-              logs := [], transactionResults := [] })
-      hstarted run.txsOk
+  have htxs := indicesLe_txs run (Nat.le_succ _)
   -- The withdrawals and the requests record at the number of transactions plus one.
   have hpost : (UInt32.ofNat (block.transactions.length + 1)).toNat ≤
       block.transactions.length + 1 := by

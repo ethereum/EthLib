@@ -30,7 +30,7 @@ theorem getCode_ne_noAccount (state : TransactionState) (codeHash : Hash32)
   cases State.TransactionState.error_getCode h
 
 /-- Code that is not empty is read at a hash other than that of empty code. -/
-private theorem codeHash_ne_of_getCode {state : TransactionState} {codeHash : Hash32}
+theorem codeHash_ne_of_getCode {state : TransactionState} {codeHash : Hash32}
     {code : ByteArray} (h : state.getCode codeHash = .ok code) (size : code.size ≠ 0) :
     codeHash ≠ State.EMPTY_CODE_HASH := by
   rintro rfl

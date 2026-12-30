@@ -574,6 +574,10 @@ private theorem deq_rest
     -- From byte 233, with 0, the count taken, the head and the tail on the stack, the code stops.
     Spec fork (At CODE message 233 [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 2 r), r 2,
         r 3] .empty g S ss returnData) fun evm =>
+      -- The frame reads the excess.
+      U256.toBeBytes 0 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+      -- It also reads the count.
+      U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
       -- The frame has no error.
       evm.error = none ∧
       -- It returns the records of the requests it took.
@@ -594,7 +598,8 @@ private theorem deq_rest
     rw [hw'.2.2.1]; exact hacc
   refine Spec.consequence (dequeueTailCode_CODE.spec_head hfork hstatic hacc' (funext hw'.1) hb
     (by decide) (by rw [hM's]; omega)
-    (by omega)) (fun _ h => h) fun evm ⟨h1, h2, h3⟩ => ⟨h1, ?_, WritesStorage.trans hw' h3⟩
+    (by omega)) (fun _ h => h) fun evm ⟨excess, count, h1, h2, h3⟩ =>
+      ⟨excess, count, h1, ?_, WritesStorage.trans hw' h3⟩
   rw [h2]
   have := hM'.2
   rw [size_taken size_record] at this
@@ -628,7 +633,9 @@ theorem spec_dequeue
         state evm.state := by
   exact CONSOLIDATION_REQUEST.spec_dequeue (rest := 140000)
     feePathCode_CODE.systemJump dequeueStartCode_CODE
-    (fun _ _ _ _ hacc' hr hb hg => deq_rest hfork hstatic hacc' hr hb hg) hfork hcaller hacc
+    (fun _ _ _ _ hacc' hr hb hg =>
+      (deq_rest hfork hstatic hacc' hr hb hg).consequence (fun _ h => h) (fun _ h => h.2.2))
+    hfork hcaller hacc
     hbounded (Nat.le_trans (Nat.mul_le_mul_right _ (by decide)) hgas)
 
 /-- The consolidation request address is not a precompile. -/
@@ -669,6 +676,33 @@ theorem systemCall_dequeue
     (dequeues (Nat.le_trans (by decide) hfork))
     (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
     hcode hbounded
+
+/-- From Pectra, the system call records the reads of all four metadata slots of the queue. -/
+theorem systemCall_reads_metadata
+    -- The environment of the block, the state of the block and the data of the call.
+    {env : BlockEnvironment fork} {block : State.BlockState}
+    {data : ByteArray} {out : SystemCallOutput}
+    -- The fork is Pectra or later.
+    (hfork : .pectra ≤ fork)
+    -- The account at the consolidation request address must hold the code of EIP-7251.
+    (hcode : (TransactionState.ofBlock block).getAccountCode
+      CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
+    -- The counters of its storage meet the bounds under which the code computes as the EIP.
+    (hbounded : Bounded (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS))
+    -- The call on that block state returns this output.
+    (ran : systemCall env block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out) :
+    -- The output state records each metadata slot at the contract address.
+    ∀ slot : U256, slot < 4 →
+      U256.toBeBytes slot ∈ out.postState.storageReads.getD
+        CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS ∅ := by
+  have active : .shapella ≤ fork := Nat.le_trans (by decide) hfork
+  refine CONSOLIDATION_REQUEST.systemCall_reads_metadata (rest := 140000)
+    feePathCode_CODE.systemJump dequeueStartCode_CODE ?_ active
+    (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
+    hcode hbounded ran
+  intro msg S ss g r static acc storage bounded gas
+  exact (deq_rest active static acc storage bounded gas).consequence
+    (fun _ h => h) fun _ ⟨excess, count, ok, _⟩ => ⟨ok, excess, count⟩
 
 /-! ## First-in, first-out delivery across blocks -/
 

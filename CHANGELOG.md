@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a Glamsterdam body now gives the exact block access list entries for slots 0 to 3 of the withdrawal and consolidation queues ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
+  `ApplyBodyRun.queueMetadata` (new, `Execution/Proofs/Blocks/AccessListQueues.lean`) requires the deployed code and bounded counters of all four request queues after withdrawals.
+  The post-execution index must fit in 32 bits.
+  Each slot keeps its earlier changes, and gains its new word at that index when the call changes the word.
+  A slot with no changes anywhere in the block appears once among the reads.
+  `WithdrawalRequests.systemCall_reads_metadata` and `ConsolidationRequests.systemCall_reads_metadata` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) prove that each system call reads the four slots.
+
 - In Lean, callers can prove where CREATE and CREATE2 stop before a child starts under `StateGasMeter` from Glamsterdam ([#7714](https://github.com/ethereum/EthLib/pull/7714)).
   `createStep_of_stack` (new, `Execution/Proofs/Evm/Logic/Create.lean`) reduces both instructions to the static check, the execution charge and the creation with its operands, under any meter.
   `createStep_eq_error_of_gasLeft_lt` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the error when execution gas alone falls short of the price.
@@ -9326,6 +9333,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the end of a dequeue also records its reads of the excess and the count ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
+  `DequeueTailCode.spec_head` and `DequeueTailCode.spec_excess` (`Execution/Proofs/Blocks/SystemCall/DequeueTail.lean`) now first conclude that the stopped frame holds the reads of slots 0 and 1.
+  `DequeueTailCode.spec_count` (same file) now first concludes that it holds the read of slot 1.
+  Their hypotheses are unchanged; a caller that destructures the result skips the new leading components.
 
 - From Altair, sync committee gossip and selection proofs use the fork version scheduled for the signed slot and the state's genesis validators root ([#7710](https://github.com/ethereum/EthLib/pull/7710)).
   This follows [consensus-specs#6110](https://github.com/ethereum/consensus-specs/pull/6110) ahead of the pinned `v1.7.4` fixtures.

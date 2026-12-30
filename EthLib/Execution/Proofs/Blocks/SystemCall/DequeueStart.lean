@@ -101,50 +101,41 @@ set_option hygiene false in
 local macro "jump_code" : tactic => `(tactic| evm_code [ht0, hp0, ht, hl₂, ne_eq,
   Nat.reduceEqDiff, not_false_eq_true, DEQUEUE_JUMP_NUMBER, Nat.add_assoc])
 
-/-- A call from the system address takes requests from the queue, from the start of the code. -/
-theorem spec_dequeue {system wsys wstart rest : Nat}
+/-- The start records the tail and the head before the loop, for any result of the loop. -/
+private theorem spec_dequeue_then {system wsys wstart rest : Nat}
     -- The caller check jumps to `system` for the system address, with a PUSH of `wsys` bytes.
     (hsys : SystemJumpCode c.code wsys system)
     -- The start at `system` reaches the loop head, with a PUSH of `wstart` bytes.
     (hstart : DequeueStartCode c.code system wstart c.maxPerBlock)
-    -- From the loop head at `system + 21 + wstart`, the code ends the call.
-    (hrest : ∀ (S : TransactionState) (ss : Substate) (g : Nat) (r : U256 → U256),
-      -- The account of the contract exists.
-      (S.getAccountOptional message.currentTarget).isSome = true →
-      -- The storage of the contract reads as `r`.
-      storageOf S message.currentTarget = r →
-      -- The counters of the queue meet its bounds.
-      Bounded r →
-      -- The gas `g` is at least `rest`, scaled from Glamsterdam.
+    -- The postcondition of the code after the two loads.
+    {Q : Evm fork Nat → Prop}
+    -- The rest of the code meets it from each state at the loop head.
+    (hrest : ∀ (ss : Substate) (g : Nat) (r : U256 → U256),
+      -- The storage of the contract reads as `r`, which the two loads keep.
+      storageOf state message.currentTarget = r →
+      -- The gas covers the budget of the remaining code.
       rest * storageGasScale fork ≤ g →
-      -- The loop starts with 0, the count to take, the head and the tail on the stack.
+      -- The loop starts with both reads and the number of requests to take.
       Spec fork (At c.code message (system + 21 + wstart) [BitVec.ofNat 256 0,
-          BitVec.ofNat 256 (numDequeued c.maxPerBlock r), r 2, r 3] .empty g S ss returnData)
-        -- The frame stops with no error.
-        fun evm => evm.error = none ∧
-          -- It returns the records of the requests it takes.
-          evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
-          -- The state holds the storage after the call with its input, and keeps the rest.
-          WritesStorage message.currentTarget (c.after message.calldata r) S evm.state)
+          BitVec.ofNat 256 (numDequeued c.maxPerBlock r), r 2, r 3] .empty g
+          ((state.recordStorageRead message.currentTarget (U256.toBeBytes 3)
+            ).recordStorageRead message.currentTarget (U256.toBeBytes 2)) ss returnData) Q)
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
     -- The caller is the system address.
     (hcaller : message.caller = SYSTEM_ADDRESS)
-    -- The account of the contract exists.
-    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The counters of the queue meet its bounds.
     (hbounded : Bounded (storageOf state message.currentTarget))
     -- The frame has 5,000 gas more than the rest of the call needs, scaled from Glamsterdam.
     (hgas : (rest + 5000) * storageGasScale fork ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At c.code message 0 [] .empty gas state substate returnData) fun evm =>
-      -- The frame stops with no error.
-      evm.error = none ∧
-      -- It returns the records of the requests it takes.
-      evm.output = dequeued c.maxPerBlock c.record (storageOf state message.currentTarget) ∧
-      -- The state holds the storage after the call with its input, and keeps the rest.
-      WritesStorage message.currentTarget
-        (c.after message.calldata (storageOf state message.currentTarget)) state evm.state := by
+      -- The stopped frame holds the read of the tail.
+      U256.toBeBytes 3 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+      -- It also holds the read of the head.
+      U256.toBeBytes 2 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+      -- It meets the postcondition.
+      Q evm := by
   have hscale := one_le_storageGasScale fork
   -- The gas of the rest of the call as one number, so that each bound on gas is linear.
   have hgas' : rest * storageGasScale fork + 5000 ≤ gas := by
@@ -168,7 +159,7 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
   generalize hr : storageOf state message.currentTarget = r
   have hb' := hbounded
   rw [hr] at hb'
-  obtain ⟨hht, hex⟩ := hb'
+  obtain ⟨hht, _⟩ := hb'
   -- The caller check, from byte 0 to the PUSH of `wsys` bytes at byte 23.
   evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.push1]
   evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.push1]
@@ -195,18 +186,12 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
   -- The start reads the tail and the head of the queue.
   start_step
   start_step
-  refine sload_then (Nat.le_trans (by decide) hfork) (by start_code) (by start_code) (by omega)
-    fun g₁ ss₁ hg₁ _ => ?_
+  refine sload_then_read (Nat.le_trans (by decide) hfork) (by start_code) (by start_code)
+    (by omega) fun g₁ ss₁ hg₁ _ => ?_
   start_step
-  refine sload_then (Nat.le_trans (by decide) hfork) (by start_code) (by start_code) (by omega)
-    fun g₂ ss₂ hg₂ _ => ?_
+  refine sload_then_read (Nat.le_trans (by decide) hfork) (by start_code) (by start_code)
+    (by omega) fun g₂ ss₂ hg₂ _ => ?_
   simp only [storageOf_recordStorageRead, hr]
-  have hS : storageOf ((state.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
-      ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) message.currentTarget =
-      r := hr
-  have hacc' : (((state.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
-      ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)).getAccountOptional
-      message.currentTarget).isSome = true := hacc
   have hsubv : sub (r 3#256) (r 2#256) = BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat) := by
     show sub (r 3) (r 2) = _
     apply BitVec.eq_of_toNat_eq
@@ -216,19 +201,6 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
     rw [show 2 ^ 256 - (r 2).toNat + (r 3).toNat =
       ((r 3).toNat - (r 2).toNat) + 2 ^ 256 by omega, Nat.add_mod_right,
       Nat.mod_eq_of_lt (by omega)]
-  -- The reads of the two slots keep the storage and the rest of the state.
-  have post : ∀ evm : Evm fork Nat,
-      (evm.error = none ∧ evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
-      WritesStorage message.currentTarget (c.after message.calldata r)
-        ((state.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
-          ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) evm.state) →
-      evm.error = none ∧ evm.output = dequeued c.maxPerBlock c.record r ∧
-        WritesStorage message.currentTarget (c.after message.calldata r) state evm.state :=
-    fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, WritesStorage.trans (WritesStorage.trans
-      (WritesStorage.recordStorageRead message.currentTarget state message.currentTarget
-        (U256.toBeBytes 3#256))
-      (WritesStorage.recordStorageRead message.currentTarget _ message.currentTarget
-        (U256.toBeBytes 2#256))) h3⟩
   -- The start takes the number of requests in the queue, or the maximum if it is smaller.
   start_step
   start_step
@@ -277,7 +249,7 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
     jump_step
     jump_step
     rw [← hn]
-    exact Spec.consequence (hrest' _ ss₂ _ r hacc' hS ⟨hht, hex⟩ (by omega)) (fun _ h => h) post
+    exact hrest' ss₂ _ r hr (by omega)
   · -- At least the maximum: the code takes the maximum.
     have hz : greaterThan (BitVec.ofNat 256 c.maxPerBlock)
         (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)) = 0 := by
@@ -289,7 +261,144 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
     iterate 5 jump_step
     refine Spec.reshape (s' := [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued c.maxPerBlock r),
       r 2, r 3]) (by rw [hn]; rfl) rfl rfl ?_
-    exact Spec.consequence (hrest' _ ss₂ _ r hacc' hS ⟨hht, hex⟩ (by omega)) (fun _ h => h) post
+    exact hrest' ss₂ _ r hr (by omega)
+
+/-- A call from the system address takes requests from the queue, from the start of the code. -/
+theorem spec_dequeue {system wsys wstart rest : Nat}
+    -- The caller check jumps to `system` for the system address, with a PUSH of `wsys` bytes.
+    (hsys : SystemJumpCode c.code wsys system)
+    -- The start at `system` reaches the loop head, with a PUSH of `wstart` bytes.
+    (hstart : DequeueStartCode c.code system wstart c.maxPerBlock)
+    -- From the loop head at `system + 21 + wstart`, the code ends the call.
+    (hrest : ∀ (S : TransactionState) (ss : Substate) (g : Nat) (r : U256 → U256),
+      -- The account of the contract exists.
+      (S.getAccountOptional message.currentTarget).isSome = true →
+      -- The storage of the contract reads as `r`.
+      storageOf S message.currentTarget = r →
+      -- The counters of the queue meet its bounds.
+      Bounded r →
+      -- The gas `g` is at least `rest`, scaled from Glamsterdam.
+      rest * storageGasScale fork ≤ g →
+      -- The loop starts with 0, the count to take, the head and the tail on the stack.
+      Spec fork (At c.code message (system + 21 + wstart) [BitVec.ofNat 256 0,
+          BitVec.ofNat 256 (numDequeued c.maxPerBlock r), r 2, r 3] .empty g S ss returnData)
+        -- The frame stops with no error.
+        fun evm => evm.error = none ∧
+          -- It returns the records of the requests it takes.
+          evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
+          -- The state holds the storage after the call with its input, and keeps the rest.
+          WritesStorage message.currentTarget (c.after message.calldata r) S evm.state)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is the system address.
+    (hcaller : message.caller = SYSTEM_ADDRESS)
+    -- The account of the contract exists.
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The counters of the queue meet its bounds.
+    (hbounded : Bounded (storageOf state message.currentTarget))
+    -- The frame has 5,000 gas more than the rest of the call needs, scaled from Glamsterdam.
+    (hgas : (rest + 5000) * storageGasScale fork ≤ gas) :
+    -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
+    Spec fork (At c.code message 0 [] .empty gas state substate returnData) fun evm =>
+      -- The frame stops with no error.
+      evm.error = none ∧
+      -- It returns the records of the requests it takes.
+      evm.output = dequeued c.maxPerBlock c.record (storageOf state message.currentTarget) ∧
+      -- The state holds the storage after the call with its input, and keeps the rest.
+      WritesStorage message.currentTarget
+        (c.after message.calldata (storageOf state message.currentTarget)) state evm.state := by
+  refine Spec.consequence (c.spec_dequeue_then (rest := rest) hsys hstart
+    (Q := fun evm => evm.error = none ∧
+      evm.output = dequeued c.maxPerBlock c.record (storageOf state message.currentTarget) ∧
+      WritesStorage message.currentTarget
+        (c.after message.calldata (storageOf state message.currentTarget)) state evm.state)
+    ?_ hfork hcaller hbounded hgas) (fun _ h => h) (fun _ h => h.2.2)
+  rintro ss g _ rfl hg
+  -- The two reads leave the storage, accounts and code of the initial state intact.
+  let loaded := (state.recordStorageRead message.currentTarget (U256.toBeBytes 3)
+    ).recordStorageRead message.currentTarget (U256.toBeBytes 2)
+  refine Spec.consequence (hrest loaded ss g _ hacc rfl hbounded hg) (fun _ h => h) ?_
+  exact fun _ ⟨ok, output, writes⟩ => ⟨ok, output, WritesStorage.trans (WritesStorage.trans
+    (WritesStorage.recordStorageRead message.currentTarget state message.currentTarget
+      (U256.toBeBytes 3))
+    (WritesStorage.recordStorageRead message.currentTarget _ message.currentTarget
+      (U256.toBeBytes 2))) writes⟩
+
+/-- A queue that loads the excess and count after the loop records all four metadata reads. -/
+theorem systemCall_reads_metadata
+    -- The block, the data and the result of the system call.
+    {env : BlockEnvironment fork} {block : State.BlockState} {data : ByteArray}
+    {out : SystemCallOutput} {system wsys wstart rest : Nat}
+    -- The caller check jumps to the start of the dequeue.
+    (hsys : SystemJumpCode c.code wsys system)
+    -- The code there loads the tail and head.
+    (hstart : DequeueStartCode c.code system wstart c.maxPerBlock)
+    -- The remaining code runs to completion with both other reads.
+    (hrest : ∀ (message : Message fork) (S : TransactionState) (ss : Substate) (g : Nat)
+      (r : U256 → U256),
+      -- The frame may write to the contract and its account exists.
+      message.isStatic = false → (S.getAccountOptional message.currentTarget).isSome = true →
+      -- The storage meets the bounds and the gas covers the remaining code.
+      storageOf S message.currentTarget = r → Bounded r → rest * storageGasScale fork ≤ g →
+      -- The loop starts with both pointers and the number of requests to take.
+      Spec fork (At c.code message (system + 21 + wstart) [BitVec.ofNat 256 0,
+          BitVec.ofNat 256 (numDequeued c.maxPerBlock r), r 2, r 3] .empty g S ss .empty)
+        -- The frame stops without an error.
+        fun evm => evm.error = none ∧
+          -- The state records the read of the excess.
+          U256.toBeBytes 0 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
+          -- The state records the read of the count.
+          U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The budget includes the 5,000 gas for the start of the call.
+    (hbudget : (rest + 5000) * storageGasScale fork ≤ SYSTEM_TRANSACTION_GAS)
+    -- The contract holds its specified code.
+    (hcode : (TransactionState.ofBlock block).getAccountCode c.entry.address = .ok c.code)
+    -- Its counters meet the bounds of the queue.
+    (hbounded : Bounded (storageOf (.ofBlock block) c.entry.address))
+    -- The system call gives this result.
+    (ran : systemCall env block c.entry.address data = .ok out) :
+    -- The tracker records the read of each slot from 0 through 3.
+    ∀ slot : U256, slot < 4 →
+      U256.toBeBytes slot ∈ out.postState.storageReads.getD c.entry.address ∅ := by
+  -- Carry the four reads from the frame to the call with the gas meter of its fork.
+  have spec := systemCall_of_spec (env := env) (data := data)
+    (Q := fun _ post _ => ∀ slot : U256, slot < 4 →
+      U256.toBeBytes slot ∈ post.storageReads.getD c.entry.address ∅)
+    (Nat.le_trans (by decide) hfork) (fun _ => c.supported) hcode c.size_ne_zero c.addedAt
+    c.delegatedAddress_eq_none fun msg S ss caller target static _ _ gas acc initial => by
+      have bounds : Bounded (storageOf S msg.currentTarget) := by
+        rw [target, initial]
+        exact hbounded
+      refine Spec.consequence (c.spec_dequeue_then (rest := rest) hsys hstart
+        (Q := fun evm => evm.error = none ∧
+          U256.toBeBytes 0 ∈ evm.state.storageReads.getD msg.currentTarget ∅ ∧
+          U256.toBeBytes 1 ∈ evm.state.storageReads.getD msg.currentTarget ∅)
+        ?_ hfork caller bounds (gas ▸ hbudget)) (fun _ h => h) ?_
+      · rintro ss' g _ rfl hg
+        refine hrest msg _ ss' g _ static ?_ rfl bounds hg
+        change (S.getAccountOptional msg.currentTarget).isSome = true
+        rw [target]
+        exact acc
+      · -- Match the four slots to their loads in execution order.
+        rintro evm ⟨tail, head, ok, excess, count⟩
+        refine ⟨ok, ?_⟩
+        intro slot small
+        rw [← target]
+        change slot.toNat < 4 at small
+        have cases : slot = 0 ∨ slot = 1 ∨ slot = 2 ∨ slot = 3 := by
+          simp only [← BitVec.toNat_inj]
+          change slot.toNat = 0 ∨ slot.toNat = 1 ∨ slot.toNat = 2 ∨ slot.toNat = 3
+          omega
+        rcases cases with rfl | rfl | rfl | rfl
+        · exact excess
+        · exact count
+        · exact head
+        · exact tail
+  obtain ⟨result, call, _, reads⟩ := spec
+  cases Except.ok.inj (call.symm.trans ran)
+  exact reads
 
 end QueueContract
 
