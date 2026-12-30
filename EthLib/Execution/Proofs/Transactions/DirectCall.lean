@@ -8,7 +8,7 @@ public import EthLib.Execution.Proofs.Transactions.StorageAt
 
 A direct call to nonempty code pays no [new account charge][setup].
 
-A [revert][gas] restores storage before gas settlement.
+A [revert or an exceptional halt][gas] restores storage before gas settlement.
 
 [Deletion][deletion] cannot clear a contract that already held code.
 
@@ -101,7 +101,7 @@ private theorem frame_of_message
 
 /-- An installed contract needs neither a new account nor a delegate access. -/
 private theorem prepare_direct_call
-    -- Take the message, substate, chain and accounts whose first write is paid.
+    -- Take the message, substate, chain ID and accounts whose first write is paid.
     {msg : Message fork} {ss : Substate} {chainId : Nat} {paid : Std.ExtTreeSet Address}
     -- The message calls the recipient.
     (to : msg.target = some target)
@@ -150,7 +150,7 @@ private theorem prepare_direct_call
 private theorem contract_entered
     -- Take the message and the states at entry.
     {msg : Message fork} {ss sub : Substate} {entry : TransactionState}
-    -- From Paris, entry no longer touches the target.
+    -- From Paris, entry does not create an absent target.
     (active : .paris ≤ fork)
     -- The code is nonempty.
     (size : code.size ≠ 0)
@@ -177,7 +177,7 @@ private theorem contract_entered
 variable {env : BlockEnvironment fork} {block : BlockState} {included : Included}
   {tx : Transaction} {out : TransactionOutput}
 
-/-- The state and substate at entry to the transaction's first frame, after the value transfer. -/
+/-- The state and substate at entry to the transaction's first frame, after any value transfer. -/
 def DirectEntry (env : BlockEnvironment fork) (block : BlockState) (included : Included)
     (tx : Transaction) (msg : Message fork) (entry : TransactionState) (sub : Substate) : Prop :=
   let gas := allocateGas fork tx included.intrinsicGas
@@ -214,13 +214,14 @@ theorem exists_runFrame_of_processTransaction
     (size : code.size ≠ 0)
     -- The code names no delegate.
     (direct : delegatedAddress code = none)
-    -- No precompile replaces that code.
+    -- No fork places a precompile at the recipient.
     (plain : Precompiles.addedAt target.toU256.toNat = none)
     -- The transaction returns an output under the ordinary rules.
     (run : processTransaction env block included tx = .ok out) :
     -- The top-level call runs the installed code at the recipient.
     ∃ (msg : Message fork) (entry : TransactionState) (sub : Substate)
         (stopped : Evm fork StateGasMeter),
+      -- The frame starts after the gas purchase, the first message and any value transfer.
       DirectEntry env block included tx msg entry sub ∧
       -- The message runs the code at the recipient at depth zero.
       msg.depth = 0 ∧

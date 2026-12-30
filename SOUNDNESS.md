@@ -3488,18 +3488,18 @@ An exit record holds the 20 bytes of the caller followed by the 48 bytes of the 
 For a direct transaction, `BuilderQueue.Direct.submission` derives a surviving frame from an output of `processTransaction` under the ordinary rules.
 The sender must differ from the system address, the transaction must have no authorizations and the recipient must hold the specified code.
 The data must have 184 bytes for a deposit or 48 for an exit.
-The bounds below apply to the allocated execution gas and to the fee loop on the storage before the transaction.
+The gas bound below applies to the allocated execution gas, and the fee loop bound to the storage before the transaction.
 
 `DirectEntry` (`Execution/Proofs/Transactions/DirectCall.lean`) links the frame to the gas purchase, the first message and the transfer of value, if any.
 `exists_runFrame_of_processTransaction` gives the recipient's storage in the transaction output.
 A successful frame leaves its writes in place.
 A failed frame rolls back before gas settlement, so the output has the original storage.
-The contract already held code, so deletion cannot clear it.
+The recipient already held code, so deletion cannot clear it.
 For the builder contracts, `BuilderQueue.Direct.accepted` gives the exact storage after one insertion, including the new count.
 The deposit amount stays big-endian in storage.
 `BuilderQueue.Direct.queued` gives the new live record, under ordered pointers and room for its slots.
 An inhibited, underpaid or understaked request reverts without changing any slot (`BuilderQueue.Direct.rejected`).
-Rejection needs no room for another record or a larger count, but it still assumes the execution gas of an insertion.
+Neither the exact storage nor the rejection needs ordered pointers or room for another record, but both assume the execution gas of an insertion.
 
 For a sequence of calls, the caller still supplies the surviving frames in order, the system calls and the storage links between them.
 The direct transaction proof does not cover nested callers or prove transaction inclusion.

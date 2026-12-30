@@ -10,7 +10,9 @@ public import EthLib.Execution.Proofs.Transactions.DirectCall
 
 Each [system call][queue] returns the oldest surviving requests, up to the cap, and keeps the rest.
 
-Direct transactions run submissions under the [state gas meter][gas] and settle the queue writes.
+Each submission runs under the [state gas meter][gas].
+
+A direct transaction settles the queue writes of its first frame.
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#request-queue-and-system-call
 [gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
@@ -252,10 +254,14 @@ open EthLib.Execution.Transactions
 
 /-- The inputs and output of a direct [submission][write] under the ordinary transaction rules.
 
-[write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path -/
+The data has the size of a [deposit][deposit] or an [exit][exit].
+
+[write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path
+[deposit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests
+[exit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests -/
 structure Direct (k : Kind) {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (steps : Nat) (out : TransactionOutput) : Prop where
-  /-- The transaction uses the state gas meter. -/
+  /-- The fork is Glamsterdam or later, so the state gas meter applies. -/
   active : .glamsterdam ≤ fork
   /-- The transaction itself calls the contract. -/
   target : tx.to = some k.contract.entry.address
@@ -268,7 +274,7 @@ structure Direct (k : Kind) {fork : Fork} (env : BlockEnvironment fork) (block :
   caller : included.sender ≠ SYSTEM_ADDRESS
   /-- The data has 184 bytes for a deposit or 48 for an exit. -/
   size : tx.data.size = k.contract.inputSize
-  /-- Unless inhibited, the fee loop fits for the count before the transaction. -/
+  /-- Unless inhibited, the fee loop fits the excess and count before the transaction. -/
   fits : let r := storageOf (.ofBlock block) k.contract.entry.address
     r 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -286,7 +292,7 @@ variable {env : BlockEnvironment fork} {block : BlockState} {included : Included
 theorem Direct.submission
     -- The transaction meets the input and gas bounds and returns an output.
     (call : Direct k env block included tx steps out) :
-    -- The first frame starts after the actual gas purchase and transfer.
+    -- The first frame starts after the gas purchase and any value transfer.
     ∃ (msg : Message fork) (entry : TransactionState) (sub : Substate)
         (stopped : Evm fork StateGasMeter),
       DirectEntry env block included tx msg entry sub ∧
@@ -339,7 +345,7 @@ theorem Direct.submission
 
 /-- An inhibited, underpaid or understaked request reverts and leaves every slot unchanged. -/
 theorem Direct.rejected
-    -- The transaction returns an output.
+    -- The transaction meets the input and gas bounds and returns an output.
     (call : Direct k env block included tx steps out)
     -- The inhibitor is set or the value or stake fails the payment check.
     (reject : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
@@ -356,7 +362,7 @@ theorem Direct.rejected
 
 /-- A paid transaction succeeds and leaves the storage of a single insertion. -/
 theorem Direct.accepted
-    -- The transaction returns an output.
+    -- The transaction meets the input and gas bounds and returns an output.
     (call : Direct k env block included tx steps out)
     -- The value pays the counted fee and any required stake.
     (paid : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
@@ -375,7 +381,7 @@ theorem Direct.accepted
 
 /-- A paid transaction appends its record after all earlier records. -/
 theorem Direct.queued
-    -- The transaction returns an output.
+    -- The transaction meets the input and gas bounds and returns an output.
     (call : Direct k env block included tx steps out)
     -- The value pays the counted fee and any required stake.
     (paid : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
