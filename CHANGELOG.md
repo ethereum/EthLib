@@ -16,8 +16,7 @@ Not yet released.
   Each source has at most one target across all queues of the run, not only within one queue.
   No path of observed consolidations leads back from the target of an entry to its source.
   `findValidatorByPubkey_indices_ne` (new, `Consensus/Proofs/Transition/PendingConsolidations.lean`) proves that two different pubkeys found in the registry sit at different indices.
-  No path of listed consolidations leads back from the target of an entry to its source.
-  `consolidationRequest_indices_ne` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) is now public.
+
 - In Lean, two reachable fork choice stores can measure accountable safety from a common block after their anchor ([#7692](https://github.com/ethereum/EthLib/pull/7692)).
   The finalized block of one store and the justified or unrealized justified block of the other must descend from that block, and the first store must hold its state.
   When the finalized epoch is at most the justified epoch, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (new, `Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) gives a read of the finalized root from the justified block, the stake bound from the common state or hash evidence, or a SHA-256 collision of the two stores at the common root.
