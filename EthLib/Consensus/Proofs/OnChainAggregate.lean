@@ -652,7 +652,7 @@ theorem onChainAggregate_checks_of_gossip
     obtain ⟨_, _, _, _, acceptedOne, voteState⟩ := accepted signed signedMember
     obtain ⟨validIndex, index, one, inCommittee⟩ :=
       (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp acceptedOne
-    obtain ⟨other, otherOk, pass⟩ := AggregateChecksPass.of_accept inCommittee
+    obtain ⟨other, otherOk, pass, -⟩ := AggregateChecksPass.of_accept inCommittee
     -- Gossip reads the state of the vote, which is the state.
     rw [sameData signed signedMember, voteState, Except.ok.injEq] at otherOk
     subst otherOk

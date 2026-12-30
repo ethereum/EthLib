@@ -134,7 +134,7 @@ theorem Store.ForwardReachableWith.onAttestation_of_gossip
   intro aggregate
   obtain ⟨index, committee, one, passed⟩ :=
     (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp accepted
-  obtain ⟨state, voteState, checks⟩ := AggregateChecksPass.of_accept passed
+  obtain ⟨state, voteState, checks, -⟩ := AggregateChecksPass.of_accept passed
   change AggregateChecksPass config .bls state aggregate committee at checks
   obtain ⟨target, payload⟩ :=
     target_payload_of_voteOutcome (voteOutcome_of_validateAggregateInCommittee passed)

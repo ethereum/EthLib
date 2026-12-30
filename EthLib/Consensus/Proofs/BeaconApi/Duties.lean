@@ -4,6 +4,7 @@ public import EthLib.Consensus.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.Transition.StateTransition
 public import EthLib.Consensus.Proofs.Transition.Totality.ProposerLookahead
+import EthLib.Consensus.Proofs.Preset
 
 /-!
 # Proofs: the duty answers of the Beacon API
@@ -96,6 +97,30 @@ theorem attesterDuties_committee {state : BeaconState preset fork} {epoch : Epoc
   rcases committee with ⟨members⟩
   simp only [List.idxOf_toArray, List.getElem?_toArray]
   exact List.getElem?_idxOf (List.mem_toArray.mp member)
+
+/-- The 64-bit committee length of a returned attester duty is its committee size, never wrapped. -/
+theorem attesterDuties_committeeLength_toNat {state : BeaconState preset fork} {epoch : Epoch}
+    {indices : List ValidatorIndex} {duties : List AttesterDuty} {duty : AttesterDuty}
+    {committee : Array ValidatorIndex}
+    -- The attester duties of the requested validators in the epoch.
+    (computed : attesterDuties state epoch indices = .ok duties)
+    -- The duty is one of them.
+    (mem : duty ∈ duties)
+    -- The committee at the slot and the index of the duty is `committee`.
+    (read : getBeaconCommittee state duty.slot duty.committeeIndex = .ok committee) :
+    -- Its size is the committee length of the duty.
+    duty.committeeLength.toNat = committee.size := by
+  obtain ⟨answered, -, answeredRead, length, -⟩ := attesterDuties_committee computed mem
+  rw [read, Except.ok.injEq] at answeredRead
+  subst answeredRead
+  -- Each slot has at least one committee, so the size is at most the active count, below `2 ^ 64`.
+  have fits : committee.size < 2 ^ 64 := by
+    refine lt_of_le_of_lt (size_le_of_getBeaconCommittee read ?_)
+      (length_getActiveValidatorIndices_lt_of_getBeaconCommittee read)
+    have count := UInt64.le_iff_toNat_le.mp
+      (one_le_getCommitteeCountPerSlot state (computeEpochAtSlot preset duty.slot))
+    exact Nat.le_mul_of_pos_left _ (Nat.mul_pos count preset.slotsPerEpoch_toNat_pos)
+  exact length ▸ Uint64.toNat_toUInt64 fits
 
 /-- A requested validator in a committee of the epoch has exactly one duty. -/
 theorem attesterDuties_complete {state : BeaconState preset fork} {epoch : Epoch}

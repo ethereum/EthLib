@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an aggregate that gossip accepts selects the matching attester duty of the Beacon API, when the first selection for the duty carries its selection proof ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
+  `mem_aggregatingDuties_of_validateAggregateAndProof` (new, `Consensus/Proofs/BeaconApi/Preparation.lean`) proves this at every fork.
+  It assumes that the duty state and the voted block's state that gossip reads descend by chain steps from one state that fixes validator activity for the duty epoch.
+  `AttesterDuty.committeeLength_toNat_eq_of_chainSteps` (new, same file) proves that the committee length of the duty is then the size of the committee in the vote state.
+  `attesterDuties_committeeLength_toNat` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) proves that the 64-bit committee length of a returned duty is its committee size, never wrapped.
+  `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) also gives the aggregator test that gossip passed, as "Changes that break callers" says.
+
 - In Lean, from Gloas, EIP-7732 payment weight gains at conflicting block roots bound from below the stake of committee members that cast slashable vote pairs ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflict_slashable_stake` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) proves this for two runs in one fork from one state that record different roots at slots of its epoch.
   `paymentWeightConflictPrice` (new, same file) is the least stake on that state of committee members that the two gains force to vote on both sides.
@@ -9058,6 +9065,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) has one more conjunct: the selection proof passes the aggregator test for the size of each committee that the state of the vote gives ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
+  A caller that destructures its result takes one more component.
 
 - In Lean, from Fulu, honest validators running fork choice or fast confirmation cannot broadcast a block with attester slashings if its slot falls in the EIP-8560 pause ([#7659](https://github.com/ethereum/EthLib/pull/7659)).
   The sender's clock does not affect this check.
