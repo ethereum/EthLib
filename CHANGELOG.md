@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, from Pectra, a queued EIP-7002 or EIP-7251 request leaves the queue at its turn ([#7726](https://github.com/ethereum/EthLib/pull/7726)).
   `Execution.Blocks.RequestQueue.request_served_at_block` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows the deployed contract code over a `ChainRunTo` whose blocks meet `QueueBlock`.
-  A request with `position` requests ahead of it is in block `position / maxPerBlock` of the run, after `position % maxPerBlock` earlier records.
+  A request with `position` requests ahead of it is in block `position / maxPerBlock` of the run, after the records of the `position % maxPerBlock` requests ahead of it in that block.
   `QueueFifo.queuedRecords_prefix` (new) keeps the queued records at the front of a storage that keeps the head and the old record slots.
   `ApplyBodyRun.goodAt_withdrawn` (new) keeps a storage invariant through the transactions and withdrawals of a block, and `reads_record` of both request contracts is now public.
 

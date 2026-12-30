@@ -10,9 +10,9 @@ import EthLib.Execution.Proofs.Evm.Logic.NatCode
 /-!
 # Proofs: queued EIP-7002 and EIP-7251 requests are served in order across blocks
 
-From Pectra on, no block can drop, change, or overtake a queued request.
+From Pectra on, a queued request comes out unchanged, in order, in the block of its turn.
 
-The block at its queue position divided by the per-block cap returns it at its exact offset.
+That block is its position divided by the per-block cap, where it follows the requests ahead.
 -/
 
 namespace EthLib.Execution.Blocks.RequestQueue
@@ -1516,7 +1516,7 @@ public structure QueueBlock (c : QueueContract) (chain : BlockChain) (fork : For
   active : .pectra ≤ fork
   /-- Assumed: no frame or authorization outputs another code with the hash of the code of `c`. -/
   apart : BlockApart c.code chain block
-  /-- Assumed: the frames at `c` are ordinary, except the call of the block to `c`. -/
+  /-- Assumed: the frames at `c` are ordinary, and the call of the block to `c` keeps its bounds. -/
   checks : ∀ hashes, recentHashes chain.recent = .ok hashes →
     let env := blockEnvironment chain.config hashes block.header
     BodyChecks chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ (QueueCallChecks c env)
@@ -1790,11 +1790,12 @@ end
 
 /-! ## The turn of a record -/
 
-/-- The concatenation of records of one size has record `i` after `i` records. -/
+/-- The concatenation of records of one size has record `i` after the first `i` records. -/
 private theorem foldl_split {size : Nat} :
     ∀ {xs : List ByteArray} {i : Nat} {R : ByteArray}, (∀ x ∈ xs, x.size = size) →
       xs[i]? = some R →
-      ∃ front back, xs.foldl (· ++ ·) .empty = front ++ R ++ back ∧ front.size = size * i := by
+      ∃ front back, xs.foldl (· ++ ·) .empty = front ++ R ++ back ∧
+        front = (xs.take i).foldl (· ++ ·) .empty ∧ front.size = size * i := by
   have shift : ∀ (xs : List ByteArray) (acc : ByteArray),
       xs.foldl (· ++ ·) acc = acc ++ xs.foldl (· ++ ·) .empty := by
     intro xs
@@ -1813,12 +1814,13 @@ private theorem foldl_split {size : Nat} :
     cases i with
     | zero =>
       cases at_
-      exact ⟨.empty, ys.foldl (· ++ ·) .empty, by rw [ByteArray.empty_append], rfl⟩
+      exact ⟨.empty, ys.foldl (· ++ ·) .empty, by rw [ByteArray.empty_append], rfl, rfl⟩
     | succ i =>
-      obtain ⟨front, back, eq, len⟩ :=
+      obtain ⟨front, back, eq, taken, len⟩ :=
         ih (fun x mem => sizes x (List.mem_cons_of_mem _ mem)) at_
-      refine ⟨y ++ front, back, by rw [eq]; simp only [ByteArray.append_assoc], ?_⟩
-      rw [ByteArray.size_append, len, sizes y List.mem_cons_self, Nat.mul_succ, Nat.add_comm]
+      refine ⟨y ++ front, back, by rw [eq]; simp only [ByteArray.append_assoc], ?_, ?_⟩
+      · rw [List.take_succ_cons, List.foldl_cons, shift, ByteArray.empty_append, taken]
+      · rw [ByteArray.size_append, len, sizes y List.mem_cons_self, Nat.mul_succ, Nat.add_comm]
 
 section
 
@@ -1841,9 +1843,10 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
           ChainRunTo chain earlier mid ∧ recentHashes mid.recent = .ok hashes ∧
           applyBody mid.config (blockEnvironment mid.config hashes block.header) block
             ⟨mid.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-          -- and its request list of `c` has `R` after `p % maxPerBlock` records.
+          -- and its request list of `c` has `R` after the records of `L` ahead of it in the block.
           ∃ front back, ByteArray.mk #[c.type.toByte] ++ (front ++ R ++ back) ∈ output.requests ∧
-            front.size = size * (p % c.maxPerBlock) := by
+            front = ((L.drop (p / c.maxPerBlock * c.maxPerBlock)).take (p % c.maxPerBlock)).foldl
+              (· ++ ·) .empty ∧ front.size = size * (p % c.maxPerBlock) := by
   intro chain last blocks run
   induction run with
   | nil => intro _ _ _ _ _ _ no; exact absurd no (Nat.not_lt_zero _)
@@ -1870,7 +1873,7 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
         intro x mem
         obtain ⟨_, -, rfl⟩ := List.mem_map.mp mem
         exact facts.recordSize _ _
-      obtain ⟨front, back, eq, len⟩ :=
+      obtain ⟨front, back, eq, ahead, len⟩ :=
         foldl_split (fun x mem => sizes x (List.mem_of_mem_take mem)) taken
       have data : dequeued c.maxPerBlock c.record read = front ++ R ++ back :=
         (dequeued_eq_take_queuedRecords _).trans eq
@@ -1880,9 +1883,12 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
         have := facts.positive
         omega
       refine ⟨[], fork, block, rest, chain, hashes, output, rfl, (Nat.div_eq_of_lt now).symm,
-        .nil _, hh, hb, front, back, serves _ ?_, by rw [Nat.mod_eq_of_lt now]; exact len⟩
-      rw [data, requestList]
-      simp only [nonzero, ↓reduceIte, List.mem_singleton]
+        .nil _, hh, hb, front, back, serves _ ?_, ?_, by rw [Nat.mod_eq_of_lt now]; exact len⟩
+      · rw [data, requestList]
+        simp only [nonzero, ↓reduceIte, List.mem_singleton]
+      · obtain ⟨t, e⟩ := prefix_
+        rw [ahead, Nat.div_eq_of_lt now, Nat.zero_mul, List.drop_zero, Nat.mod_eq_of_lt now,
+          List.take_take, Nat.min_eq_left now.le, ← e, List.take_append_of_le_length within.le]
     · -- The block takes the records ahead, and the record moves up by that many.
       have later := Nat.le_of_not_lt now
       have at' : (L.drop c.maxPerBlock)[p - c.maxPerBlock]? = some R := by
@@ -1894,10 +1900,13 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
         have : p / c.maxPerBlock < rest.length + 1 := enough
         omega
       obtain ⟨earlier, f, b, tail, mid, hashes', output', split, len, reach, recent, ran, front,
-        back, mem, place⟩ := ih (allowed.tail transition) (goodAt_applyChanges kept) at' inside
+        back, mem, ahead, place⟩ :=
+        ih (allowed.tail transition) (goodAt_applyChanges kept) at' inside
       refine ⟨⟨fork, block⟩ :: earlier, f, b, tail, mid, hashes', output', by rw [split]; rfl,
         by rw [List.length_cons, len, less], .cons checkSeal transition reach, recent, ran, front,
-        back, mem, by rw [Nat.mod_eq_sub_mod later]; exact place⟩
+        back, mem, ?_, by rw [Nat.mod_eq_sub_mod later]; exact place⟩
+      rw [ahead, List.drop_drop, less, Nat.succ_mul, Nat.add_comm _ c.maxPerBlock,
+        ← Nat.mod_eq_sub_mod later]
 
 end
 
@@ -2024,9 +2033,13 @@ public theorem request_served_at_block
       ChainRunTo chain earlier mid ∧ recentHashes mid.recent = .ok hashes ∧
       applyBody mid.config (blockEnvironment mid.config hashes block.header) block
         ⟨mid.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      -- and its request list of the queue has the record, after `position % maxPerBlock` others.
+      -- and its request list of the queue has the record, after the requests ahead of it there.
       ∃ front back, ByteArray.mk #[queue.type.toByte] ++ (front ++ record ++ back) ∈
           output.requests ∧
+        front = (((queuedRecords queue.record
+          (storageOf (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) queue.entry.address)).drop
+            (position / queue.maxPerBlock * queue.maxPerBlock)).take
+              (position % queue.maxPerBlock)).foldl (· ++ ·) .empty ∧
         front.size = record.size * (position % queue.maxPerBlock) := by
   obtain ⟨D, size, n, long, marks, facts⟩ :
       ∃ D size n long marks, QueueFacts queue D size n long marks := by

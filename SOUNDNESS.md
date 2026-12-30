@@ -3595,7 +3595,6 @@ The rules of a call that adds a request to the contracts of EIP-7002 and EIP-725
 A charge of state gas lowers the reservoir first and then the gas left, and a refill raises them, while the counter ignores refills.
 `Logic.Costs.covered` (`Logic/MeterCost.lean`) turns a cost under one counter into the same bound on the sum of the execution gas and the reservoir.
 `WithdrawalRequests.costs_add_covered` gives that bound for a call that adds a withdrawal request.
-
 `Logic.HoareUnder.meterCovers` and `Logic.SpecUnder.covered` lift a triple with messages, under an assumption on the frames that end messages under each meter.
 The assumption under the state gas meter must give the one under one counter, for a frame that ends a covering message, seen under one counter with its gas capped by that message.
 
@@ -3690,9 +3689,9 @@ It includes `BlockApart` for that code, so it assumes that no frame or authoriza
 `OrdinaryQueueFrame` asks that each frame at the queue address, in the transactions and the other system calls, has a caller other than the system address and a tail counter below `2^250`.
 It is an assumption: such a call needs code or a key at the system address, and each added request raises the tail by one.
 `QueueCallChecks` covers the request call of the block to the queue.
-There the excess and the count of the fee rule must fit in 256 bits, and the tail must be below `2^250`.
+There the previous excess plus the count must be below `2^256`, and the tail must be below `2^250`.
 A request with `position` requests ahead of it is in the request list of block `position / maxPerBlock` of the run, with `maxPerBlock` the per-block cap of the contract.
-There its bytes follow `position % maxPerBlock` earlier records of the same size.
+There its bytes follow the records of the `position % maxPerBlock` requests ahead of it in that block.
 The proof reads every path of the deployed code for a caller other than the system address, under any gas meter.
 No path writes the head or a stored record.
 

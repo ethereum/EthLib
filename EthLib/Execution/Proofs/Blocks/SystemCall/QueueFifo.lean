@@ -171,7 +171,7 @@ theorem queuedRecords_congr
   have hk := List.mem_range.mp hk
   exact locality _ _ _ fun j hj => live _ j (by omega) (by omega) hj
 
-/-- A storage that keeps the head and the old record slots, and a tail as far, keeps the records. -/
+/-- A storage with the same head and old record slots, and no lower tail, keeps the old records. -/
 theorem queuedRecords_prefix
     -- Each record reads only its own slots.
     (locality : ReadsRecord width record)
