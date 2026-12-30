@@ -1,10 +1,10 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Charges
 public import EthLib.Execution.Proofs.Evm.Call.ChildGas
 public import EthLib.Execution.Proofs.Evm.Call.StepRules
 public import EthLib.Execution.Proofs.Rpc.Trace
 import EthLib.Execution.Proofs.Evm.Call.ChargeSteps
+import EthLib.Execution.Proofs.Evm.Call.Charges
 import EthLib.Execution.Proofs.Evm.Call.Observe
 import EthLib.Execution.Proofs.Evm.Gas.StateGas
 import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
@@ -18,18 +18,17 @@ import EthLib.Execution.Proofs.Transactions.Process
 /-!
 # Proofs: the gas of the entries of the opcode trace
 
-At one depth, take a completed step other than a call or creation and the entry after it.
+Take a completed step other than a call or creation and the next entry at the same depth.
 
 The gas falls by its cost and, from Glamsterdam, by the change of the spill of state gas.
 
 From a call to its child, the [logger][schema] counts the grant in the cost and the child's gas.
 
-Only the child gets the [stipend][call] on top of the grant.
+Only the child gets the stipend, `G_callstipend` of Yellow Paper Appendix G, on top of the grant.
 
 From Glamsterdam, see the [reservoir model][reservoir] and [SSTORE][sstore] of EIP-8037.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L149-L175
-[call]: https://eips.ethereum.org/EIPS/eip-150#specification
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L148-L172
 
 [reservoir]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 [sstore]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
@@ -1062,7 +1061,7 @@ section Call
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- A call mnemonic on a step that sent a message identifies the call instruction it ran. -/
-private theorem call_of_child
+private theorem callInstruction_of_step_eq_child
     -- Take the frame, caller, message and continuation.
     {v caller : Evm fork Meter} {m resume}
     -- The step sends a message.
@@ -1090,17 +1089,17 @@ private theorem call_of_child
   · cases op <;> simp only [createInstruction, reduceCtorEq] at create
     all_goals simp [opMnemonic] at name
 
-/-- Both transaction meters charge execution gas exactly.
-
-Only the meter from Glamsterdam can take a separate state charge in a call. -/
+/-- Both transaction meters charge execution gas exactly. -/
 private structure CallMeter (fork : Fork) (Meter : Type) [GasMeter Meter] : Prop where
   start (gas reservoir : Nat) :
     GasMeter.gasLeft (GasMeter.start (Meter := Meter) gas reservoir) = gas
   execution {v w : Evm fork Meter} {n : Nat} : chargeGas v n = .ok w →
     GasMeter.gasHeld w.gas + n = GasMeter.gasHeld v.gas
+  -- Only the meter from Glamsterdam can take a separate state charge in a call.
   state {v w : Evm fork Meter} {n : Nat} : fork ≥ .glamsterdam → chargeStateGas v n = .ok w →
     GasMeter.gasHeld w.gas = GasMeter.gasHeld v.gas
 
+/-- Before Glamsterdam the plain meter takes no state charge. -/
 private theorem early_callMeter (early : ¬fork ≥ .glamsterdam) : CallMeter fork Nat where
   start _ _ := rfl
   execution h := by
@@ -1108,6 +1107,7 @@ private theorem early_callMeter (early : ¬fork ≥ .glamsterdam) : CallMeter fo
     exact Nat.sub_add_cancel le
   state late := (early late).elim
 
+/-- From Glamsterdam a state charge keeps the gas held by the meter. -/
 private theorem late_callMeter : CallMeter fork StateGasMeter where
   start _ _ := rfl
   execution h := by
@@ -1116,12 +1116,12 @@ private theorem late_callMeter : CallMeter fork StateGasMeter where
     simp only [GasMeter.gasHeld, StateGasMeter.gasHeld]
     omega
   state _ h := by
-    obtain ⟨_, charge, done'⟩ := Base.bind_ok_iff.mp h
-    cases done'
+    obtain ⟨_, charge, charged⟩ := Base.bind_ok_iff.mp h
+    cases charged
     exact StateGasMeter.budget_chargeState charge
 
 /-- The execution gas paid for a call equals the extra price plus memory and the grant. -/
-private theorem held_payCall
+private theorem gasHeld_payCall
     -- Use the meter of this fork.
     (meter : CallMeter fork Meter)
     -- Take the call, memory cost, extra price, state charge and grant.
@@ -1133,7 +1133,7 @@ private theorem held_payCall
       .ok (grant + (if call.value = 0 then 0 else GasCosts.CALL_STIPEND), w)) :
     -- The stipend adds no separate charge.
     GasMeter.gasHeld w.gas + (extra + memory + grant) = GasMeter.gasHeld v.gas := by
-  rcases payCall_steps paid with ⟨⟨late, -⟩, a, b, first, second, third, gas⟩ | ⟨-, one, gas⟩
+  rcases payCall_steps paid with ⟨⟨late, -⟩, _, _, first, second, third, gas⟩ | ⟨-, one, gas⟩
   · have price := meter.execution first
     have keep := meter.state late second
     have cap := meter.execution third
@@ -1143,23 +1143,8 @@ private theorem held_payCall
     simp only [messageCallGas, messageCallGasUsing] at price gas
     omega
 
-/-- The optional delegate charge records exactly the extra access in the price of the call. -/
-private theorem delegate_cost {v w : Evm fork Meter} {a known} {callee : Callee}
-    (h : accessDelegation v a known = .ok (callee, w)) :
-    callee.accessCost = if callee.delegated then
-      accountAccessCost fork (accessAddress v callee.codeAddress).1 else 0 := by
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    rfl
-  · cases h
-    rfl
-
 /-- Recover the charges of the call that actually sent the message. -/
-private theorem charges_of_call [LawfulGasMeter Meter]
+private theorem callStepWithCharges_of_callStep [LawfulGasMeter Meter]
     -- Take the meter of the fork and the frames on either side of the charge.
     (meter : CallMeter fork Meter) {v caller : Evm fork Meter} {kind m resume}
     -- The ordinary step sent this message.
@@ -1169,6 +1154,8 @@ private theorem charges_of_call [LawfulGasMeter Meter]
       callStepWithCharges kind v = .ok (.child caller m resume, some charge) ∧
       -- Its operands determine the growth of memory.
       popCallOperands kind v = .ok (call, popped) ∧
+      -- The stipend is 0 for a call with no value, and the call stipend otherwise.
+      charge.stipend = (if call.value = 0 then 0 else GasCosts.CALL_STIPEND) ∧
       -- The message gets the grant plus the stipend.
       m.gas = charge.grantedGas + charge.stipend ∧
       -- The price includes the grant and all the execution charges.
@@ -1188,44 +1175,26 @@ private theorem charges_of_call [LawfulGasMeter Meter]
     cases bad
   | some charge =>
     obtain ⟨call, popped, callee, accessed, paid, pop, delegation, target, delegate, value,
-      account, state, stipend, -, -, payment, gas, -, -⟩ := callStepWithCharges_ok charged
-    refine ⟨charge, call, popped, charged, pop, gas, ?_⟩
+      account, -, stipend, -, -, payment, gas, -, -, sentFrom⟩ := callStepWithCharges_ok charged
+    refine ⟨charge, call, popped, charged, pop, stipend, gas, ?_⟩
     -- Popping the operands and resolving the callee leave the meter unchanged.
     have sameGas : accessed.gas = v.gas := by
       rw [gas_accessDelegation delegation]
       simp only [recordAccountRead, gas_accessAddress]
       rw [popCallOperands_eq_ok pop]
-    -- Match the paid frame to the caller at the end of this same step.
-    rw [callStep_eq] at step
-    obtain ⟨_, pop', step⟩ := Base.bind_ok_iff.mp step
-    rw [pop] at pop'
-    cases pop'
-    dsimp only at step
-    split at step
-    · cases step
-    obtain ⟨_, -, step⟩ := Base.bind_ok_iff.mp step
-    rcases keepReads_eq_ok step with step | ⟨_, bad⟩
-    · obtain ⟨_, read, step⟩ := Base.bind_ok_iff.mp step
-      rw [delegation] at read
-      cases read
-      rcases keepReads_eq_ok step with step | ⟨_, bad⟩
-      · obtain ⟨_, pay, finish⟩ := Base.bind_ok_iff.mp step
-        rw [state, stipend] at payment
-        rw [payment] at pay
-        cases pay
-        rcases (finishCall_eq_ok finish).2 with ⟨_, bad, -⟩ | ⟨-, -, sent⟩
-        · cases bad
-        cases sent
-        -- Draining the reservoir keeps the gas held, so its decrease is the execution price.
-        have price := held_payCall meter payment
-        rw [sameGas] at price
-        simp only [stepCost, stepError, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-          target_callMessage, Option.isNone_some, gas_callerFrame, LawfulGasMeter.gasHeld_drain,
-          target, delegate, account, value]
-        rw [← price, Nat.add_sub_cancel_left, callExtraGas, delegate_cost delegation]
-        split <;> rfl
-      · cases bad
-    · cases bad
+    -- Draining the reservoir keeps the gas held, so its decrease is the execution price.
+    rw [stipend] at payment
+    have price := gasHeld_payCall meter payment
+    rw [sameGas] at price
+    have targeted : m.target.isNone = false := by
+      cases h : m.target
+      · exact absurd h (callStep_target_ne step)
+      · rfl
+    subst sentFrom
+    simp only [stepCost, stepError, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+      targeted, gas_callerFrame, LawfulGasMeter.gasHeld_drain, target, delegate, account, value]
+    rw [← price, Nat.add_sub_cancel_left, callExtraGas, accessDelegation_accessCost delegation]
+    split <;> rfl
 
 /-- Prove a trace property with the exact charges and the linked events of the fork's meter. -/
 private theorem traceRun_linked
@@ -1296,9 +1265,11 @@ theorem traceRun_call_gas
             -- The parent entry shows the gas before the call.
             x.gas = GasMeter.gasLeft v.gas ∧
             -- The child starts with the grant plus any stipend.
-            y.gas = m.gas ∧ y.gas = charge.grantedGas + charge.stipend ∧
+            y.gas = m.gas ∧ m.gas = charge.grantedGas + charge.stipend ∧
             -- The operands give the growth of memory for input and output.
             popCallOperands kind v = .ok (call, popped) ∧
+            -- The stipend is 0 for a call with no value, and the call stipend otherwise.
+            charge.stipend = (if call.value = 0 then 0 else GasCosts.CALL_STIPEND) ∧
             let growth := extendMemory popped.memory.size
               [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
             -- The execution cost adds the grant once, with no separate stipend or state charge.
@@ -1312,15 +1283,17 @@ theorem traceRun_call_gas
   -- A rise in depth rules out a direct step and a return to the caller.
   obtain ⟨⟨-, -, start, v, caller, resume, first, step, opName, left, cost⟩, st, sub, frame⟩ :=
     (prev.2 code).2 (by omega)
-  obtain ⟨op, kind, decoded, dispatch, callStep⟩ := call_of_child step (opName ▸ name)
-  obtain ⟨charge, call, popped, charged, pop, grant, price⟩ := charges_of_call meter callStep
+  obtain ⟨op, kind, decoded, dispatch, callStep⟩ :=
+    callInstruction_of_step_eq_child step (opName ▸ name)
+  obtain ⟨charge, call, popped, charged, pop, stipend, grant, price⟩ :=
+    callStepWithCharges_of_callStep meter callStep
   rw [decoded, mnemonicOf] at opName
   rw [start, meter.start] at gas
   rw [start] at frame
   rw [frame] at second ran
   exact ⟨v, caller, w.message, resume, st, sub, z, op, kind, charge, call, popped,
-    first, second, ran, decoded, opName, dispatch, step, charged, left, gas, gas.trans grant, pop,
-    cost.trans price⟩
+    first, second, ran, decoded, opName, dispatch, step, charged, left, gas, grant, pop,
+    stipend, cost.trans price⟩
 
 end Call
 
