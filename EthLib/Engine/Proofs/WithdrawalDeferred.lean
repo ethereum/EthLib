@@ -142,7 +142,7 @@ theorem AcceptedSubmissions.full_of_update
     {parent : VerifiedParent preset config checks}
     -- The node accepted the envelopes in order.
     (calls : AcceptedSubmissions before (pre ++ parent :: post) pending)
-    -- No later call reuses its hash, which would replace its block.
+    -- No later call reuses its hash, since a call with another block would replace this one.
     (fresh : parent.signed.message.payload.blockHash ∉
       post.map (·.signed.message.payload.blockHash))
     -- Any reply, including a method error.

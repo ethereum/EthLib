@@ -16977,7 +16977,7 @@ So no later selected payload has its hash, since the node would then hold a bloc
 The theorem needs every answer to be `ACCEPTED`.
 In this model a payload that the node has not validated can be `VALID` only when its parent is the valid head, and a child sent before the next update is `ACCEPTED`.
 Neither execution theorem covers such a mixed sequence.
-`AcceptedSubmissions.full_of_update` (same file) shows that the node keeps each submitted block even if the update fails.
+`AcceptedSubmissions.full_of_update` (same file) shows that the node keeps the exact block of a hash that no later call reuses, whatever the update answers.
 
 For example, the node can accept A on a valid parent off the head and then accept C on A.
 A valid answer for C gives the state after C, even when the update leaves the head unchanged (`Node.validPostState_of_forkchoiceUpdatedCustodyStep`, `Engine/Proofs/Node/Accepted.lean`).
