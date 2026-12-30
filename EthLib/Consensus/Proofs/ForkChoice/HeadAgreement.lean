@@ -13,21 +13,15 @@ import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 
 /-!
-# Proofs: two quiet honest nodes choose one fork-choice head
+# Proofs: two reachable stores choose the same fork-choice head
 
-Before Gloas, two stores of one anchor choose one head when they agree on what the head rule reads.
+Two stores of one anchor choose one head when they agree on what the head rule reads.
 
-Two quiet up-to-date honest nodes do so a delay past GST, or collide.
+From Gloas, it also needs zero boost and the same verified payloads from the finalized epoch.
 
-They must agree on clock, checkpoints, boost and equivocators.
+With no boosted block, the payload committee votes do not change the head.
 
-Each vote must match or be seen a delay earlier.
-
-They assume the justified block is on the finalized chain, from the finalized epoch start.
-
-A dishonest voter that the first store does not count as an equivocator votes once per target epoch.
-
-From Gloas the head also reads payload nodes and votes, which these premises leave out.
+Before Gloas, two quiet up-to-date honest nodes choose one head a delay past GST, or collide.
 -/
 
 @[expose] public section
@@ -75,31 +69,42 @@ private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
     a.blocks[next]? = some block → tree next
   viable : ∀ root, tree root → a.isViableLeaf config { root := root } =
     b.isViableLeaf config { root := root }
+  verified : ∀ (gloas : .glamsterdam ≤ fork) root, tree root →
+    a.isPayloadVerified gloas root = b.isPayloadVerified gloas root
 
 /-- A node of the shared tree has the same children in both stores. -/
 private theorem children_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
-    (before : fork < .glamsterdam) {node : ForkChoiceNode} (inside : tree node.root) :
+    {node : ForkChoiceNode} (inside : tree node.root) :
     a.getNodeChildren node = b.getNodeChildren node := by
-  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  simp only [Store.getNodeChildren, later, false_and, ↓reduceIte]
+  by_cases pending : .glamsterdam ≤ fork ∧ node.payloadStatus = .pending
+  · rw [Store.getNodeChildren_of_pending pending.1 pending.2,
+      Store.getNodeChildren_of_pending pending.1 pending.2, shared.verified _ _ inside]
+  obtain ⟨block, one, two⟩ := shared.held _ inside
   have lists := filter_toList (x := a.blocks) (y := b.blocks)
     (test := fun block => decide (block.parentRoot = node.root))
     (fun root block ok => shared.child _ inside root block (of_decide_eq_true ok))
-  exact congrArg (fun l =>
-    (pure (l.map fun p => ({ root := p.1 } : ForkChoiceNode)) :
-      Except ForkChoiceError (List ForkChoiceNode))) lists
+  -- The same child blocks build on the same payload status of their common parent.
+  simp only [Store.getNodeChildren, pending, ↓reduceDIte, lists, Store.block_ok_iff.mpr one,
+    Store.block_ok_iff.mpr two]
 
-/-- The children of a node of the shared tree are in the tree. -/
+/-- Each child of a node of the shared tree has its root in the tree. -/
 private theorem children_tree {tree : Root → Prop} (shared : Shared config fork tree a b)
-    (before : fork < .glamsterdam) {node : ForkChoiceNode} (inside : tree node.root)
-    {children : List ForkChoiceNode} (read : a.getNodeChildren node = .ok children) :
-    ∀ child ∈ children, tree child.root ∧ child = { root := child.root } := by
-  intro child mem
-  obtain ⟨status, block, found, parent⟩ := (Store.mem_getNodeChildren before read).mp mem
-  refine ⟨shared.up _ inside _ _ parent found, ?_⟩
-  cases child
-  simp only at status
-  rw [status]
+    {node : ForkChoiceNode} (inside : tree node.root)
+    {children : List ForkChoiceNode} (read : a.getNodeChildren node = .ok children)
+    (child : ForkChoiceNode) (mem : child ∈ children) : tree child.root := by
+  by_cases gloas : .glamsterdam ≤ fork
+  · by_cases pending : node.payloadStatus = .pending
+    · rw [Store.getNodeChildren_of_pending gloas pending, Except.ok.injEq] at read
+      subst children
+      split at mem <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+      · rcases mem with rfl | rfl <;> exact inside
+      · subst child; exact inside
+    obtain ⟨-, block, _, found, parent, -⟩ :=
+      (Store.mem_getNodeChildren_of_gloas gloas pending read).mp mem
+    exact shared.up _ inside _ _ parent found
+  obtain ⟨-, block, found, parent⟩ :=
+    (Store.mem_getNodeChildren (Nat.lt_of_not_le gloas) read).mp mem
+  exact shared.up _ inside _ _ parent found
 
 /-- A node of the shared tree has the same rank in both stores. -/
 private theorem rank_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
@@ -109,111 +114,84 @@ private theorem rank_eq {tree : Root → Prop} (shared : Shared config fork tree
 
 /-- The filtered tree of a shared node is the same in both stores. -/
 private theorem filter_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
-    (before : fork < .glamsterdam) (root : Root) (inside : tree root) :
-    a.filterNodeTree config { root := root } =
-      b.filterNodeTree config { root := root } := by
-  generalize bound : a.nodeRank { root := root } = n
-  induction n using Nat.strong_induction_on generalizing root with
+    (node : ForkChoiceNode) (inside : tree node.root) :
+    a.filterNodeTree config node = b.filterNodeTree config node := by
+  generalize bound : a.nodeRank node = n
+  induction n using Nat.strong_induction_on generalizing node with
   | _ n ih =>
-    rw [Store.filterNodeTree, Store.filterNodeTree, ← children_eq shared before inside]
-    cases read : a.getNodeChildren { root := root } with
+    rw [Store.filterNodeTree, Store.filterNodeTree, ← children_eq shared inside]
+    cases read : a.getNodeChildren node with
     | error fault => rfl
     | ok children =>
-      have inner := children_tree shared before inside read
       simp only [bind, Except.bind]
       by_cases empty : children.isEmpty
-      · simp only [empty, ↓reduceIte, shared.viable root inside]
+      · -- Leaf viability reads only the root.
+        have viable : a.isViableLeaf config node = b.isViableLeaf config node :=
+          shared.viable _ inside
+        simp only [empty, ↓reduceIte, viable]
       · simp only [empty, Bool.false_eq_true, ↓reduceIte]
         rw [flatMapM_congr (g := fun child =>
-          if _lower : b.nodeRank child < b.nodeRank { root := root } then
+          if _lower : b.nodeRank child < b.nodeRank node then
             b.filterNodeTree config child
           else throw (.parentSlotNotLower child.root))]
         intro child mem
-        obtain ⟨kept, form⟩ := inner child mem
-        rw [rank_eq shared kept, rank_eq shared (node := { root := root }) inside]
-        by_cases lower : b.nodeRank child < b.nodeRank { root := root }
-        · simp only [lower, ↓reduceDIte]
-          rw [form]
-          refine ih _ ?_ _ kept rfl
-          rw [← bound, ← form, rank_eq shared kept,
-            rank_eq shared (node := { root := root }) inside]
-          exact lower
-        · simp only [lower, ↓reduceDIte]
-
-/-- The walk to the head is the same in both stores. -/
-private theorem walk_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
-    (before : fork < .glamsterdam) {tally : Except ForkChoiceError VoteTally}
-    (weigh : ∀ root, tree root → a.getWeight config tally { root := root } =
-      b.getWeight config tally { root := root })
-    (nodes : List ForkChoiceNode) (root : Root) (inside : tree root) :
-    a.getHeadFrom config tally nodes { root := root } =
-      b.getHeadFrom config tally nodes { root := root } := by
-  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  generalize bound : a.nodeRank { root := root } = n
-  induction n using Nat.strong_induction_on generalizing root with
-  | _ n ih =>
-    have heaviest : a.heaviestChild config tally nodes { root := root } =
-        b.heaviestChild config tally nodes { root := root } := by
-      rw [Store.heaviestChild, Store.heaviestChild, ← children_eq shared before inside]
-      cases read : a.getNodeChildren { root := root } with
-      | error fault => rfl
-      | ok children =>
-        have inner := children_tree shared before inside read
-        simp only [bind, Except.bind]
-        rw [Base.mapM_congr (g := b.weighNode config tally)]
-        intro child mem
-        obtain ⟨kept, form⟩ := inner child (List.mem_of_mem_filter mem)
-        rw [form]
-        simp only [Store.weighNode, Store.tiebreaker, later, ↓reduceDIte, weigh _ kept]
-    rw [Store.getHeadFrom, Store.getHeadFrom, ← heaviest]
-    cases chosen : a.heaviestChild config tally nodes { root := root } with
-    | error fault => rfl
-    | ok result =>
-      cases result with
-      | none => rfl
-      | some child =>
-        obtain ⟨children, weighted, read, weighed, choice⟩ := Store.heaviestChild_eq chosen
-        obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
-        obtain ⟨source, member, pair⟩ := mapM_ok_mem weighed _ mem
-        obtain ⟨rfl, -⟩ := Store.weighNode_ok_iff.mp pair
-        obtain ⟨kept, form⟩ := children_tree shared before inside read _
-          (List.mem_of_mem_filter member)
-        simp only [bind, Except.bind]
-        rw [rank_eq shared kept, rank_eq shared (node := { root := root }) inside]
+        have kept := children_tree shared inside read child mem
+        rw [← rank_eq shared kept, ← rank_eq shared inside]
         split
         · rename_i lower
-          simp only at form kept lower
-          rw [form]
-          refine ih _ ?_ _ kept rfl
-          rw [← bound, ← form, rank_eq shared kept,
-            rank_eq shared (node := { root := root }) inside]
-          exact lower
+          exact ih _ (bound ▸ lower) child kept rfl
         · rfl
 
-/-- Two stores that share the tree, the tally and the weights above the justified root agree. -/
-private theorem head_eq {tree : Root → Prop}
-    -- The two stores share the subtree rooted at `tree`.
-    (shared : Shared config fork tree a b)
-    -- The fork is before Gloas.
-    (before : fork < .glamsterdam)
-    -- Both stores have the same justified checkpoint.
-    (justified : a.justifiedCheckpoint = b.justifiedCheckpoint)
-    -- The justified root lies in the shared subtree.
-    (inside : tree a.justifiedCheckpoint.root)
-    -- Both stores compute the same justified vote tally.
-    (tally : a.justifiedTally = b.justifiedTally)
-    -- Both stores assign the same weight to every root in the shared subtree.
-    (weigh : ∀ root, tree root →
-      a.getWeight config (a.justifiedTally) { root := root } =
-        b.getWeight config (a.justifiedTally) { root := root }) :
-    -- Both stores return the same head result.
-    a.getHead config = b.getHead config := by
-  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  simp only [Store.getHead, Store.getFilteredNodeTree, later, false_and, ↓reduceIte,
-    ← justified, ← tally, filter_eq shared before _ inside]
-  congr 1
-  funext nodes
-  exact walk_eq shared before weigh nodes _ inside
+/-- Two successful walks agree when the stores give each shared child the same keys. -/
+private theorem walk_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
+    -- The walk considers only the nodes in this list.
+    (nodes : List ForkChoiceNode)
+    -- Two successful comparison keys of a shared child agree.
+    (weigh : ∀ child ∈ nodes, tree child.root →
+      ∀ x y, a.weighNode config a.justifiedTally child = .ok x →
+        b.weighNode config b.justifiedTally child = .ok y → x = y)
+    -- The starting node belongs to the shared tree.
+    (node : ForkChoiceNode) (inside : tree node.root) {headA headB : ForkChoiceNode}
+    -- The first walk returns a head.
+    (one : a.getHeadFrom config a.justifiedTally nodes node = .ok headA)
+    -- The second walk also returns a head.
+    (two : b.getHeadFrom config b.justifiedTally nodes node = .ok headB) :
+    -- Both the root and payload status agree.
+    headA = headB := by
+  generalize bound : a.nodeRank node = n
+  induction n using Nat.strong_induction_on generalizing node with
+  | _ n ih =>
+    rw [Store.getHeadFrom, bind_ok_iff] at one two
+    obtain ⟨best, step, one⟩ := one
+    obtain ⟨other, next, two⟩ := two
+    obtain ⟨children, xs, read, left, first⟩ := Store.heaviestChild_eq step
+    obtain ⟨more, ys, readB, right, second⟩ := Store.heaviestChild_eq next
+    rw [← children_eq shared inside, read, Except.ok.injEq] at readB
+    subst more
+    have same : best = other := by
+      rw [← first, ← second]
+      rw [Base.mapM_congr (g := b.weighNode config b.justifiedTally)] at left
+      · exact congrArg chooseHeaviest (Except.ok.inj (left.symm.trans right))
+      intro child mem
+      obtain ⟨x, _, hx⟩ := exists_mem_of_mapM_ok left mem
+      obtain ⟨y, _, hy⟩ := exists_mem_of_mapM_ok right mem
+      rw [hx, hy, Except.ok.injEq]
+      obtain ⟨hc, hn⟩ := List.mem_filter.mp mem
+      exact weigh child (of_decide_eq_true hn) (children_tree shared inside read child hc)
+        x y hx hy
+    rw [← same] at two
+    cases best with
+    | none => exact Except.ok.inj (one.symm.trans two)
+    | some child =>
+      have kept := children_tree shared inside read child
+        (Store.mem_children_of_heaviestChild read step)
+      simp only [← rank_eq shared kept, ← rank_eq shared inside] at two
+      simp only at one
+      split at one
+      · rename_i lower
+        simp only [lower, ↓reduceDIte] at two
+        exact ih _ (bound ▸ lower) child kept one two rfl
+      · cases one
 
 end
 
@@ -353,14 +331,21 @@ def Store.SameVote (a b : Store preset fork) (validator : ValidatorIndex) : Prop
       a.latestMessages[validator]? = b.latestMessages[validator]?)
 
 /-- Two stores that count the same votes group them alike. -/
-private theorem group_same (before : fork < .glamsterdam) :
+private theorem group_same
+    -- A message held by both stores supports the same node.
+    (support : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
+      b.latestMessages[i]? = some message →
+      a.getSupportedNode message = b.getSupportedNode message) :
+    -- Both stores start with the same voters, nodes and balance sums.
     ∀ (votes : List (ValidatorIndex × Gwei)) (nodes : List ForkChoiceNode)
         (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare),
+      -- The stores agree on equivocation and on each vote they count.
       (∀ vote ∈ votes, Store.SameVote a b vote.1) →
+      -- They return the same groups in the same order.
       a.groupVotes votes nodes sums = b.groupVotes votes nodes sums
   | [], _, _, _ => rfl
   | (index, balance) :: rest, nodes, sums, same => by
-    have next := fun nodes sums => group_same before rest nodes sums
+    have next := fun nodes sums => group_same support rest nodes sums
       (fun vote mem => same vote (List.mem_cons_of_mem _ mem))
     obtain ⟨known, counted⟩ := same _ List.mem_cons_self
     dsimp only at known counted
@@ -370,17 +355,19 @@ private theorem group_same (before : fork < .glamsterdam) :
       cases a.latestMessages[index]? <;> cases b.latestMessages[index]? <;> simp [next]
     | false =>
       rw [← counted skipped]
-      cases a.latestMessages[index]? with
+      cases found : a.latestMessages[index]? with
       | none => simp [next]
       | some message =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Store.getSupportedNode_of_lt before, next]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [support index message found ((counted skipped).symm.trans found)]
+        cases b.getSupportedNode message <;> simp [next]
 
 /-- The groups of a tally name roots of counted votes. -/
-private theorem group_root (before : fork < .glamsterdam)
+private theorem group_root
     {state : BeaconState preset fork} {node : ForkChoiceNode} {weight : Nat}
     (mem : (node, weight) ∈ (a.tallyVotes state).groups) :
     ∃ vote ∈ unslashedActiveBalances state, ∃ message, a.latestMessages[vote.1]? = some message ∧
-      a.equivocatingIndices.contains vote.1 = false ∧ node = { root := message.root } := by
+      a.equivocatingIndices.contains vote.1 = false ∧ node.root = message.root := by
   simp only [Store.tallyVotes, List.mem_map, Prod.mk.injEq] at mem
   obtain ⟨other, inside, rfl, -⟩ := mem
   rw [(Store.groupVotes_eq (store := a) (votes := unslashedActiveBalances state) (nodes := [])
@@ -398,14 +385,22 @@ private theorem group_root (before : fork < .glamsterdam)
       simp only [hmsg, heq, ↓reduceIte, Option.bind_some, Option.bind_none] at supp
       cases supp
     | false =>
-      simp only [hmsg, heq, Bool.false_eq_true, ↓reduceIte, Option.bind_some,
-        Store.getSupportedNode_of_lt before, Except.toOption, Option.some.injEq] at supp
-      exact ⟨vote, voteMem, message, hmsg, heq, supp.symm⟩
+      simp only [hmsg, heq, Bool.false_eq_true, ↓reduceIte, Option.bind_some] at supp
+      cases supported : a.getSupportedNode message with
+      | error fault => simp [supported, Except.toOption] at supp
+      | ok result =>
+        simp only [supported, Except.toOption, Option.some.injEq] at supp
+        subst result
+        exact ⟨vote, voteMem, message, hmsg, heq, Store.getSupportedNode_root supported⟩
 
-/-- Two stores agreeing on ancestry of voted nodes and boost assign equal node weights. -/
+/-- Two stores agreeing on ancestry, boost and payload decisions assign equal node weights. -/
 private theorem weight_same
-    -- The fork is before Gloas.
-    (before : fork < .glamsterdam) {tally : VoteTally} {node : ForkChoiceNode}
+    {tally : VoteTally} {node : ForkChoiceNode}
+    -- From Gloas the first store boosts no block.
+    (zero : .glamsterdam ≤ fork → a.proposerBoostRoot = Vector.replicate 32 0)
+    -- Both stores agree on whether the payload decision replaces the weight.
+    (decision : a.isPreviousSlotPayloadDecision config node =
+      b.isPreviousSlotPayloadDecision config node)
     -- Both stores agree on ancestry for every voted node in the tally.
     (votes : ∀ group ∈ tally.groups,
       a.isAncestor group.1 node = b.isAncestor group.1 node)
@@ -419,7 +414,6 @@ private theorem weight_same
     (score : a.getProposerScore config = b.getProposerScore config) :
     -- Both stores assign the same weight to `node`.
     a.getWeight config (.ok tally) node = b.getWeight config (.ok tally) node := by
-  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   have scores : a.scoreFromTally tally node = b.scoreFromTally tally node := by
     unfold Store.scoreFromTally
     rw [Base.foldlM_congr_mem (g := fun total group => do
@@ -427,6 +421,10 @@ private theorem weight_same
       return total)]
     · rintro ⟨supported, weight⟩ mem total
       simp only [votes _ mem]
+  by_cases later : .glamsterdam ≤ fork
+  · simp [Store.getWeight, later, decision, scores, bind, Except.bind, pure, Except.pure,
+      Store.shouldApplyProposerBoost_of_zero later (zero later),
+      Store.shouldApplyProposerBoost_of_zero later (boost ▸ zero later)]
   by_cases none : a.proposerBoostRoot = Vector.replicate 32 0
   · simp [Store.getWeight, bind, Except.bind, pure, Except.pure, later, scores, ← boost, none]
   · simp [Store.getWeight, bind, Except.bind, pure, Except.pure, later, scores, ← boost, none,
@@ -581,10 +579,78 @@ private theorem viable_same {root : Root}
         simp only [one, two, Except.map, Except.ok.injEq] at source
         simp only [source]
 
-/-- Two reachable stores sharing blocks above finality, checkpoints and votes choose one head. -/
-theorem Store.getHead_eq_of_shared_finalized
-    -- The fork is before Gloas.
-    (before : fork < .glamsterdam)
+/-- With no boosted block, stores sharing the payload decision and verification agree on ties. -/
+private theorem tie_same {node : ForkChoiceNode} {x y : UInt8}
+    -- From Gloas the first store boosts no block.
+    (zero : .glamsterdam ≤ fork → a.proposerBoostRoot = Vector.replicate 32 0)
+    -- Both stores boost the same block root.
+    (boost : a.proposerBoostRoot = b.proposerBoostRoot)
+    -- Both stores agree on whether the node is a payload decision.
+    (decision : a.isPreviousSlotPayloadDecision config node =
+      b.isPreviousSlotPayloadDecision config node)
+    -- Both stores agree on verification at this root.
+    (verified : ∀ g, a.isPayloadVerified g node.root = b.isPayloadVerified g node.root)
+    -- The first store gives the node the tiebreaker `x`.
+    (tieA : a.tiebreaker config node = .ok x)
+    -- The second store gives it the tiebreaker `y`.
+    (tieB : b.tiebreaker config node = .ok y) :
+    -- Both tiebreakers agree.
+    x = y := by
+  by_cases g : .glamsterdam ≤ fork
+  · simp only [Store.tiebreaker, g, ↓reduceDIte, Store.getPayloadStatusTiebreaker, ← decision,
+      bind, Except.bind] at tieA tieB
+    cases prev : a.isPreviousSlotPayloadDecision config node with
+    | error fault => simp [prev] at tieA
+    | ok previous =>
+      simp only [prev] at tieA tieB
+      cases previous
+      · simp_all [pure, Except.pure]
+      by_cases empty : node.payloadStatus = .empty
+      · simp_all [pure, Except.pure]
+      simp only [empty, ↓reduceIte] at tieA tieB
+      cases extendA : a.shouldExtendPayload config g node.root with
+      | error fault => simp [extendA] at tieA
+      | ok u =>
+        cases extendB : b.shouldExtendPayload config g node.root with
+        | error fault => simp [extendB] at tieB
+        | ok v =>
+          -- Both answers are the shared local verification.
+          obtain rfl : u = v :=
+            (Store.shouldExtendPayload_eq_isPayloadVerified_of_no_boost (zero g) extendA).trans
+              ((verified g).trans (Store.shouldExtendPayload_eq_isPayloadVerified_of_no_boost
+                (boost ▸ zero g) extendB).symm)
+          simp only [extendA, extendB] at tieA tieB
+          cases u <;> simp_all [pure, Except.pure]
+  · simp_all [Store.tiebreaker, pure, Except.pure]
+
+/-- A successful weight needs the justified state, except for a previous-slot payload decision. -/
+private theorem state_of_weight {store : Store preset fork} {node : ForkChoiceNode} {w : Gwei}
+    -- From Gloas the node is not the empty or full node of a block from the previous slot.
+    (ordinary : .glamsterdam ≤ fork →
+      store.isPreviousSlotPayloadDecision config node ≠ .ok true)
+    -- The store weighs the node.
+    (read : store.getWeight config store.justifiedTally node = .ok w) :
+    -- The store holds the justified checkpoint state.
+    ∃ state, store.checkpointState store.justifiedCheckpoint = .ok state := by
+  cases held : store.checkpointState store.justifiedCheckpoint with
+  | ok state => exact ⟨state, rfl⟩
+  | error fault =>
+    have missing : store.justifiedTally = .error fault := by
+      simp [Store.justifiedTally, held, bind, Except.bind]
+    by_cases g : .glamsterdam ≤ fork
+    · cases prev : store.isPreviousSlotPayloadDecision config node with
+      | error e => simp [Store.getWeight, g, prev, bind, Except.bind] at read
+      | ok decision =>
+        cases decision
+        · simp [Store.getWeight, g, prev, missing, bind, Except.bind] at read
+        · exact absurd prev (ordinary g)
+    · simp [Store.getWeight, g, missing, bind, Except.bind, pure, Except.pure] at read
+
+/-! ## Store agreement before and from Gloas -/
+
+variable
+    -- The two theorems use opposite sides of the Gloas fork.
+    (before : fork < .glamsterdam) (gloas : .glamsterdam ≤ fork)
     -- The first store is reachable from the anchor.
     (left : Store.Reachable config anchorState anchorBlock a)
     -- The second store is reachable from the anchor.
@@ -641,6 +707,21 @@ theorem Store.getHead_eq_of_shared_finalized
     -- Both stores agree on the justified checkpoint state when both hold it.
     (bases : ∀ x y, a.checkpointState a.justifiedCheckpoint = .ok x →
       b.checkpointState a.justifiedCheckpoint = .ok y → x = y)
+
+include left right anchorSlot absentA absentB agree states toB toA clock justified finalized
+  boost chain room same heldA heldB bases
+
+/-- Compare the successful reads of the two stores along their common walk. -/
+private theorem shared_head
+    -- From Gloas the common boost root is zero.
+    (zero : .glamsterdam ≤ fork → a.proposerBoostRoot = Vector.replicate 32 0)
+    -- From Gloas the stores agree on local payload verification above finality.
+    (verified : ∀ (g : .glamsterdam ≤ fork) {root : Root} {block : BeaconBlock preset fork}
+      {first : Slot}, a.blocks[root]? = some block → b.blocks[root]? = some block →
+      computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
+      first ≤ block.slot →
+      a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root →
+      a.isPayloadVerified g root = b.isPayloadVerified g root)
     {headA headB : ForkChoiceNode}
     -- The first store chooses `headA`.
     (chosenA : a.getHead config = .ok headA)
@@ -648,7 +729,6 @@ theorem Store.getHead_eq_of_shared_finalized
     (chosenB : b.getHead config = .ok headB) :
     -- Both stores choose the same head.
     headA = headB := by
-  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   have epochs : a.getCurrentStoreEpoch config = b.getCurrentStoreEpoch config := by
     simp only [Store.getCurrentStoreEpoch, clock]
   obtain ⟨first, base, startOk, walk, -⟩ :=
@@ -663,7 +743,7 @@ theorem Store.getHead_eq_of_shared_finalized
       have moved := toB held (finalized ▸ read)
       exact ⟨moved.1, block, held, moved.1, UInt64.le_of_lt past, read, by
         rw [finalized]; exact moved.2⟩
-    refine ⟨?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · rintro root ⟨block, one, two, -⟩
       exact ⟨block, one, two⟩
     · intro root inside next block parent
@@ -680,49 +760,74 @@ theorem Store.getHead_eq_of_shared_finalized
       obtain rfl := states root x y stateLeft stateRight
       exact viable_same (source_epoch left right one two stateLeft stateRight epochs) epochs
         justified finalized (readLeft.trans readRight.symm)
+    · rintro g root ⟨block, one, two, above, read, -⟩
+      exact verified g one two startOk above read
   obtain ⟨justifiedBlock, justifiedHeld, -⟩ := Store.getAncestor_ok_cases walk
   have inside : Tree fork a b first a.justifiedCheckpoint.root := by
     have moved := toB justifiedHeld (finalized ▸ chain)
     exact ⟨justifiedBlock, justifiedHeld, moved.1, room _ _ justifiedHeld startOk, chain, by
       rw [finalized]; exact moved.2⟩
-  have trees := filter_eq shared before _ inside
-  have copyA := chosenA
-  have copyB := chosenB
-  simp only [Store.getHead, Store.getFilteredNodeTree, later, false_and, ↓reduceIte,
-    bind_ok_iff] at copyA copyB
-  obtain ⟨nodes, treeA, walkA⟩ := copyA
-  obtain ⟨nodes', treeB, walkB⟩ := copyB
-  rw [← justified] at treeB walkB
-  obtain rfl := Except.ok.inj (treeA.symm.trans (trees.trans treeB))
-  by_cases lone : ∀ x ∈ nodes, x = { root := a.justifiedCheckpoint.root }
-  · have endA : headA = { root := a.justifiedCheckpoint.root } :=
-      (Store.getHeadFrom_mem walkA).elim id (lone _)
-    have endB : headB = { root := a.justifiedCheckpoint.root } :=
-      (Store.getHeadFrom_mem walkB).elim id (lone _)
-    rw [endA, endB]
-  push Not at lone
-  obtain ⟨other, member, differs⟩ := lone
-  obtain ⟨baseA, baseAOk⟩ := Store.checkpointState_justified_of_getHead treeA chosenA member
-    differs (fun gloas => absurd gloas later)
-  obtain ⟨baseB, baseBOk⟩ := Store.checkpointState_justified_of_getHead
-    (store := b) (by rw [Store.getFilteredNodeTree, ← justified]; exact treeB) chosenB member
-    (by rw [← justified]; exact differs) (fun gloas => absurd gloas later)
+  have trees : a.getFilteredNodeTree config = b.getFilteredNodeTree config := by
+    rw [Store.getFilteredNodeTree, Store.getFilteredNodeTree, ← justified]
+    exact filter_eq shared _ inside
+  rw [Store.getHead, bind_ok_iff] at chosenA chosenB
+  obtain ⟨nodes, treeA, walkA⟩ := chosenA
+  rw [← trees, treeA] at chosenB
+  obtain ⟨_, eq, walkB⟩ := chosenB
+  cases eq
+  rw [← justified] at walkB
+  -- From Gloas, an empty filtered tree gives the empty node of the common justified root.
+  split at walkA <;> rename_i fallback
+  · simp only [fallback] at walkB
+    exact Except.ok.inj (walkA.symm.trans walkB)
+  simp only [fallback, ↓reduceIte] at walkB
+  refine walk_eq shared nodes ?_ _ inside walkA walkB
+  intro child mem kept
+  obtain ⟨block, one, two⟩ := shared.held _ kept
+  rintro ⟨x, wx, tx⟩ ⟨y, wy, ty⟩ hx hy
+  obtain ⟨ex, weightA, tieA⟩ := Store.weighNode_ok_iff.mp hx
+  obtain ⟨ey, weightB, tieB⟩ := Store.weighNode_ok_iff.mp hy
+  dsimp only at ex ey weightA weightB tieA tieB
+  subst x y
+  have decision : a.isPreviousSlotPayloadDecision config child =
+      b.isPreviousSlotPayloadDecision config child := by
+    simp only [Store.isPreviousSlotPayloadDecision, Store.block_ok_iff.mpr one,
+      Store.block_ok_iff.mpr two, clock]
+  obtain rfl : tx = ty := tie_same zero boost decision (fun g => shared.verified g _ kept) tieA tieB
+  suffices wx = wy by rw [this]
+  -- Payload decisions weigh zero even when the justified checkpoint state is missing.
+  by_cases special : .glamsterdam ≤ fork ∧
+      a.isPreviousSlotPayloadDecision config child = .ok true
+  · rw [Store.getWeight_of_payloadDecision special.1 special.2] at weightA
+    rw [Store.getWeight_of_payloadDecision special.1 (decision.symm.trans special.2)] at weightB
+    exact Except.ok.inj (weightA.symm.trans weightB)
+  obtain ⟨baseA, baseAOk⟩ := state_of_weight (fun g h => special ⟨g, h⟩) weightA
+  obtain ⟨baseB, baseBOk⟩ :=
+    state_of_weight (fun g h => special ⟨g, decision.trans h⟩) weightB
   rw [← justified] at baseBOk
   obtain rfl := bases _ _ baseAOk baseBOk
-  have tallyA : a.justifiedTally = .ok (a.tallyVotes baseA) := by
-    simp only [Store.justifiedTally, baseAOk, bind, Except.bind, pure, Except.pure]
-  have tallyB : b.justifiedTally = .ok (a.tallyVotes baseA) := by
-    simp only [Store.justifiedTally, ← justified, baseBOk, bind, Except.bind, pure, Except.pure,
-      Store.tallyVotes, group_same before _ [] ∅ (same baseA baseAOk)]
-  refine Except.ok.inj (chosenA.symm.trans (Eq.trans ?_ chosenB))
-  refine head_eq shared before justified inside (tallyA.trans tallyB.symm) ?_
-  rintro root ⟨block, one, two, -⟩
-  rw [tallyA]
-  refine weight_same before ?_ boost ?_ ?_
-  · rintro ⟨node, weight⟩ mem
-    obtain ⟨vote, member, message, held, counted, rfl⟩ := group_root before mem
+  -- Both stores hold the same voted block, so each shared vote supports the same node.
+  have support : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
+      b.latestMessages[i]? = some message →
+      a.getSupportedNode message = b.getSupportedNode message := by
+    intro i message ma mb
+    obtain ⟨x, ha⟩ := heldA i message ma
+    obtain ⟨y, hb⟩ := heldB i message mb
+    obtain rfl := agree _ _ _ ha hb
+    simp only [Store.getSupportedNode, Store.block_ok_iff.mpr ha, Store.block_ok_iff.mpr hb]
+  have groups := group_same support _ [] ∅ (same baseA baseAOk)
+  simp only [Store.justifiedTally, ← justified, baseAOk, baseBOk, bind, Except.bind, pure,
+    Except.pure] at weightA weightB
+  have tally : a.tallyVotes baseA = b.tallyVotes baseA := by
+    simp only [Store.tallyVotes, groups]
+  rw [← tally] at weightB
+  refine Except.ok.inj (weightA.symm.trans (Eq.trans ?_ weightB))
+  refine weight_same zero decision ?_ boost ?_ ?_
+  · rintro ⟨node, weight⟩ member
+    obtain ⟨vote, member, message, held, counted, root⟩ := group_root member
     obtain ⟨x, voted⟩ := heldA _ _ held
     obtain ⟨y, votedB⟩ := heldB _ _ (((same baseA baseAOk vote member).2 counted).symm.trans held)
+    rw [← root] at voted votedB
     exact ancestor_same left right anchorSlot absentA agree voted votedB one two
   · intro boosted
     obtain ⟨x, -, heldBoost, -⟩ := left.proposerBoostRoot_held.resolve_left boosted
@@ -730,6 +835,48 @@ theorem Store.getHead_eq_of_shared_finalized
     exact ancestor_same left right anchorSlot absentA agree heldBoost
       (boost ▸ heldBoostB) one two
   · simp only [Store.getProposerScore, ← justified, baseAOk, baseBOk]
+
+include before in
+/-- Two reachable stores sharing blocks above finality, checkpoints and votes choose one head. -/
+theorem Store.getHead_eq_of_shared_finalized
+    {headA headB : ForkChoiceNode}
+    -- The first store chooses `headA`.
+    (chosenA : a.getHead config = .ok headA)
+    -- The second store chooses `headB`.
+    (chosenB : b.getHead config = .ok headB) :
+    -- Both stores choose the same head.
+    headA = headB := by
+  have early : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  exact shared_head left right anchorSlot absentA absentB agree states toB toA clock justified
+    finalized boost chain room same heldA heldB bases (fun g => absurd g early)
+    (fun g => absurd g early) chosenA chosenB
+
+/-- From Gloas, two unboosted stores that agree on payload verification choose the same head node.
+
+With no boosted block, the payload committee votes do not change the head.
+-/
+theorem Store.getHead_eq_of_shared_finalized_of_gloas
+    -- The common proposer boost root is zero.
+    (zero : a.proposerBoostRoot = Vector.replicate 32 0)
+    -- An assumption: the stores agree on which payloads they have verified.
+    --
+    -- It covers shared blocks on the finalized chain from the start of the finalized epoch.
+    (verified : ∀ {root : Root} {block : BeaconBlock preset fork} {first : Slot},
+      a.blocks[root]? = some block → b.blocks[root]? = some block →
+      computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
+      first ≤ block.slot →
+      a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root →
+      a.isPayloadVerified gloas root = b.isPayloadVerified gloas root)
+    {headA headB : ForkChoiceNode}
+    -- The first store chooses `headA`.
+    (chosenA : a.getHead config = .ok headA)
+    -- The second store chooses `headB`.
+    (chosenB : b.getHead config = .ok headB) :
+    -- Both stores choose the same head.
+    headA = headB := by
+  exact shared_head left right anchorSlot absentA absentB agree states toB toA clock justified
+    finalized boost chain room same heldA heldB bases (fun _ => zero)
+    (fun _ _ _ _ one two start above read => verified one two start above read) chosenA chosenB
 
 end
 

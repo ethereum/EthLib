@@ -269,6 +269,21 @@ theorem shouldExtendPayload_of_votes_or_no_boost
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk,
     ite_eq_left_of_eq_true _ _ (eq_true passed)]
 
+/-- With no boosted block, a successful answer of the rule is the local verification.
+
+The votes of a verified payload must be held, but their values do not matter. -/
+theorem shouldExtendPayload_eq_isPayloadVerified_of_no_boost {gloas : .glamsterdam ≤ fork}
+    {root : Root} {extend : Bool}
+    -- No block is boosted, since the boost root is zero.
+    (unboosted : store.proposerBoostRoot = Vector.replicate 32 0)
+    -- The rule answers `extend`.
+    (read : store.shouldExtendPayload config gloas root = .ok extend) :
+    -- It extends exactly a payload that the store has verified.
+    extend = store.isPayloadVerified gloas root := by
+  simp only [shouldExtendPayload, bind, Except.bind, unboosted] at read
+  repeat' split at read
+  all_goals simp_all [pure, Except.pure, Except.mapError, throw, throwThe, MonadExceptOf.throw]
+
 /-- A boosted block that the store does not hold is an error, once the votes do not decide. -/
 theorem shouldExtendPayload_of_unknown_boost
     -- The fork is Gloas or later.

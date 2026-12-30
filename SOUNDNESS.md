@@ -8864,7 +8864,21 @@ No dishonest voter that the first store does not count as an equivocator signs t
 The justified block must be on the finalized chain and not before the first slot of the finalized epoch, which fails when both checkpoints name a block from before that slot.
 `Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
 It takes the same two premises on the justified block, and latest votes that name held blocks; no theorem yet derives the latter from reachability.
-From Gloas the head also reads payload nodes and payload votes, which these premises do not cover.
+It also assumes that the anchor block is no later than the anchor state, and that neither store holds the parent of the anchor block.
+
+From Gloas, `Store.getHead_eq_of_shared_finalized_of_gloas` (same file) gives equality of the root and the payload status when both head reads succeed.
+It keeps the store premises above and requires zero proposer boost in both stores.
+The boost is zero from the start of each slot until the node boosts a timely block of that slot.
+When no leaf is viable, both stores return the empty node of the common justified block.
+
+The stores must also agree on which shared blocks on the finalized chain have a locally verified payload, from the start of the finalized epoch.
+That is an assumption: no theorem derives it for honest nodes, and the heads can differ when it fails.
+Suppose both walks reach the same block of the previous slot and the block has no descendants.
+A store that verified the payload has a full and an empty child, and one that did not has only the empty child.
+Both nodes of a block of the previous slot weigh zero, and the tiebreaker then decides between them.
+With no boosted block, it prefers the full node exactly when the payload is verified, whatever the payload committee votes.
+So the store that verified the payload chooses the full node, and the heads differ even though the roots match.
+The theorem does not show that the network brings the stores into agreement.
 
 ### Balance-weighted draws
 
