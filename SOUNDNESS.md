@@ -8129,6 +8129,18 @@ It concludes that one delay after an honest proposal, an up-to-date honest recei
 It assumes that the receiver's finalized checkpoint is the proposer's or lies on the parent's chain, as above, and that the root of the block is not the parent root of the anchor block.
 The other cases are another block at the root of the block, a collision, or direct-safety evidence.
 
+`beaconBlockRoot_eq_of_synchronous_proposal` (`Consensus/Proofs/ForkChoice/HonestProposerVotes.lean`) carries the proposal to the honest vote of its slot, before Gloas.
+An up-to-date honest voter, reached by the block before the attestation deadline, heads the block at the deadline, and its vote names it.
+Its conclusion keeps three alternatives: another block at that root in the voter's store, an honest-store collision, or `HistoricalDirectSafetyEvidence`.
+It assumes the premises of `Execution.proposal_held_of_synchronous`, that the block's root is not zero, and that attestations are due inside the slot.
+It also assumes facts about the voter's view.
+At a time at least `Δ` after the proposal and before the deadline, the voter's finalized checkpoint is on the block's chain, and it holds no other block of the slot.
+Until then, while in the slot it lacks the block, its head shares the parent's dependent root.
+At the deadline its checkpoints equal those of the block's state, and it has finalized an epoch after the anchor's.
+The opposing votes there weigh less than the proposer boost.
+The checkpoint assumption is stronger than the viability test of the fork choice, which reads the voting source window and finalized ancestry.
+So the result does not cover a voter whose checkpoints differ from those of the block's state.
+
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.
 The synchronous head theorems state the dependent-root condition of the boost as that condition on blocks.

@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Gloas, an up-to-date honest voter votes for a timely honest block ([#7703](https://github.com/ethereum/EthLib/pull/7703)).
+  `beaconBlockRoot_eq_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/HonestProposerVotes.lean`) proves that the voter heads the block at the attestation deadline, and that its vote names it.
+  It holds unless roots collide or direct-safety evidence appears, and it assumes facts about the voter's view.
 - In Lean, an execution node fed a valid chain after Paris answers each payload `VALID` or `ACCEPTED`, and one update then gives the state after each block ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
   `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris whose header commits to an empty body, after any Engine calls.
   It gets the payloads of a valid chain from the anchor, in order, with any calls in between, and answers each of them `VALID` or `ACCEPTED`.
