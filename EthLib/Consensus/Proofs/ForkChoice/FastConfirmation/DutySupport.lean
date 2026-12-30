@@ -34,6 +34,126 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
+/-- A latest honest vote supports a block that the voter's up-to-date heads descend from.
+
+It assumes that honest stores agree on the blocks they both hold. -/
+theorem Execution.mem_supportersOf_of_latest_of_agree {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor, and `last` bounds the times read.
+    (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
+    -- The voter `v` is honest.
+    {v w : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ}
+    -- A latest message.
+    {message : LatestMessage fork}
+    -- At event `k`, the receiver's store holds that message as the latest one of `v`.
+    (latest : ((e.world k).state w).latestMessages[v]? = some message)
+    -- The receiver's store does not count `v` as an equivocator.
+    (counted : v ∉ ((e.world k).state w).equivocatingIndices)
+    -- The receiver's store is up to date at event `k`.
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
+      ((e.world k).state w))
+    -- The time of event `k` is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The fork's attestation deadline is `due`, into the slot.
+    {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The deadline falls before the end of the slot.
+    (inSlot : due < config.SLOT_DURATION_MS) {root : Root}
+    -- At each signed origin's deadline before `k`, the voter's up-to-date head is on `root`.
+    (safe : ∀ (attestation : Attestation preset fork) (signedIn : Message preset fork) n head,
+      message = LatestMessage.ofAttestation attestation → signedIn ∈ (e.world k).view w →
+      (v, attestation.data) ∈ statements config checks anchorState anchorBlock signedIn →
+      IsAttestationDeadline fork config genesisTimeMs attestation.data.slot (e.world n).time →
+      (e.world n).time < (e.world k).time →
+      UpToDate config checks sources (e.world n).time ((e.world n).view v)
+        ((e.world n).state v) →
+      ((e.world n).state v).getHead config = .ok head →
+      ((e.world n).state v).isAncestor head { root } = .ok true)
+    -- The block of `root`.
+    {rootBlock : BeaconBlock preset fork}
+    -- The receiver's store holds that block at `root`.
+    (known : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The block is at or after the slot of the anchor block.
+    (aboveAnchor : anchorBlock.slot ≤ rootBlock.slot) {state : BeaconState preset fork}
+    -- The voter is unslashed and active in `state`.
+    (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset)
+    -- Honest stores up to `last` hold the same block at each root they both hold.
+    (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
+      ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ((e.world i).state a).blocks[r]? = some left →
+      ((e.world j).state b).blocks[r]? = some right → left = right) :
+    -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
+    v ∈ ((e.world k).state w).supportersOf state { root } := by
+  obtain ⟨attestation, m, seen, rfl, signed, origin⟩ :=
+    e.exists_signed_origin_of_latestMessages anchored start receiver latest
+  obtain ⟨n, earlier, duty⟩ :=
+    e.exists_maySign_of_signed (e.view_subset_sent k w seen) signed honest
+  obtain ⟨committee, _, deadline, genesis, current, honestData, _⟩ := duty
+  obtain ⟨startTime, due', startOk, dueOk', timeEq⟩ := deadline
+  have dueEq := Except.ok.inj (dueOk'.symm.trans dueOk)
+  subst due'
+  obtain ⟨head, block, headState, headState', headOk, _, _, _, made⟩ := honestData
+  have before : (e.world n).time < (e.world k).time := by
+    apply lt_of_le_of_ne (e.monotone_time earlier.le)
+    intro sameTime
+    have genesisEq := e.genesisTimeMs_eq_of_honest start honest genesis receiver k
+    have sameClock : ((e.world k).state w).timeMs = ((e.world n).state v).timeMs :=
+      UInt64.toNat_inj.mp (upToDate.1.trans (sameTime.symm.trans current.1.symm))
+    have slotOk : ((e.world k).state w).getCurrentSlot config =
+        .ok attestation.data.slot := by
+      unfold Store.getCurrentSlot
+      rw [genesisEq, sameClock]
+      exact mapError_ok_iff.mpr (computeSlotAtTimeMs_inside startOk
+        (current.1.trans timeEq) inSlot)
+    obtain ⟨slot, slotOk', past⟩ := origin.past
+    have eq := Except.ok.inj (slotOk'.symm.trans slotOk)
+    subst slot
+    exact UInt64.lt_irrefl _ past
+  obtain ⟨_, _, _, dataRoot, _, _⟩ := getAttestationData_eq_ok_iff.mp made
+  -- The honest signer then chose its head inside the safe interval.
+  have supported := safe attestation m n head rfl seen signed
+    ⟨startTime, due, startOk, dueOk, timeEq⟩ before current headOk
+  obtain ⟨sourceBlock, sourceKnown⟩ :
+      ∃ b, ((e.world n).state v).blocks[root]? = some b := by
+    unfold Store.isAncestor at supported
+    simp only [bind_ok_iff] at supported
+    obtain ⟨b, found, _⟩ := supported
+    exact ⟨b, Store.block_ok_iff.mp found⟩
+  have sameBlock := agree v honest w receiver n k
+    ((e.monotone_time earlier.le).trans bounded) bounded root sourceBlock rootBlock sourceKnown
+    known
+  subst sourceBlock
+  have reached := e.reachable
+    (fun u hu => (start u hu) ▸ Store.Reachable.anchor anchored) k w receiver
+  obtain ⟨tip, tipKnown, _⟩ := origin.voted
+  have descends := Store.isAncestor_of_same_blocks reached
+    (agree v honest w receiver n k ((e.monotone_time earlier.le).trans bounded) bounded)
+    sourceKnown aboveAnchor ⟨tip, dataRoot ▸ tipKnown⟩ supported
+  -- The voter's head is the voted block; from Gloas only its root counts toward a pending node.
+  have votedDescends : ((e.world k).state w).isAncestor
+      ⟨attestation.data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ = .ok true := by
+    by_cases gloas : .glamsterdam ≤ fork
+    · rw [Store.isAncestor_head_pending gloas] at descends
+      simpa [dataRoot] using descends
+    · have pending := Store.getHead_pending (Nat.lt_of_not_le gloas) headOk
+      have headEq : head = ⟨attestation.data.beaconBlockRoot, .pending⟩ := by
+        cases head
+        simp_all
+      rwa [headEq] at descends
+  obtain ⟨supported, supportedOk⟩ := Store.getSupportedNode_exists
+    (message := LatestMessage.ofAttestation attestation) tipKnown
+  have check : ((e.world k).state w).voteCountsFor ⟨root, .pending⟩ v = true := by
+    apply Store.voteCountsFor_of_check _ latest (by simpa using counted)
+    simp only [supportedOk, bind, Except.bind]
+    rw [Store.isAncestor_getSupportedNode supportedOk]
+    exact votedDescends
+  simp only [List.mem_toFinset, List.mem_map] at active
+  obtain ⟨entry, member, eq⟩ := active
+  simp only [Store.supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter]
+  exact ⟨entry, ⟨member, eq ▸ check⟩, eq⟩
+
 /-- A latest honest vote supports the safe prefix, or bounded honest stores name a collision. -/
 theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
@@ -95,79 +215,14 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
   swap
   · obtain ⟨⟨u, n⟩, ⟨hu, hn⟩, ⟨v, m⟩, ⟨hv, hm⟩, root, collision, found⟩ := collision
     exact .inr ⟨u, hu, v, hv, n, m, hn, hm, root, collision, found⟩
-  have oneBlock (v : ValidatorIndex) (hv : v ∈ J) (u : ValidatorIndex) (hu : u ∈ J)
-      (n k : ℕ) (hn : (e.world n).time ≤ last) (hk : (e.world k).time ≤ last) :=
-    agree (v, n) ⟨hv, hn⟩ (u, k) ⟨hu, hk⟩
   left
-  obtain ⟨attestation, m, seen, rfl, signed, origin⟩ :=
-    e.exists_signed_origin_of_latestMessages anchored start receiver latest
-  obtain ⟨n, earlier, duty⟩ :=
-    e.exists_maySign_of_signed (e.view_subset_sent k w seen) signed honest
-  obtain ⟨committee, _, deadline, genesis, current, honestData, _⟩ := duty
-  obtain ⟨startTime, due', startOk, dueOk', timeEq⟩ := deadline
-  have dueEq := Except.ok.inj (dueOk'.symm.trans dueOk)
-  subst due'
-  obtain ⟨head, block, headState, headState', headOk, _, _, _, made⟩ := honestData
-  have firstLe : first ≤ (e.world n).time := by
-    have bound := fresh attestation m startTime rfl seen signed startOk
-    omega
-  have before : (e.world n).time < (e.world k).time := by
-    apply lt_of_le_of_ne (e.monotone_time earlier.le)
-    intro sameTime
-    have genesisEq := e.genesisTimeMs_eq_of_honest start honest genesis receiver k
-    have sameClock : ((e.world k).state w).timeMs = ((e.world n).state v).timeMs :=
-      UInt64.toNat_inj.mp (upToDate.1.trans (sameTime.symm.trans current.1.symm))
-    have slotOk : ((e.world k).state w).getCurrentSlot config =
-        .ok attestation.data.slot := by
-      unfold Store.getCurrentSlot
-      rw [genesisEq, sameClock]
-      exact mapError_ok_iff.mpr (computeSlotAtTimeMs_inside startOk
-        (current.1.trans timeEq) inSlot)
-    obtain ⟨slot, slotOk', past⟩ := origin.past
-    have eq := Except.ok.inj (slotOk'.symm.trans slotOk)
-    subst slot
-    exact UInt64.lt_irrefl _ past
-  obtain ⟨_, _, _, dataRoot, _, _⟩ := getAttestationData_eq_ok_iff.mp made
-  -- The honest signer then chose its head inside the safe interval.
-  have supported := safe _ firstLe before v honest n head rfl current headOk
-  obtain ⟨sourceBlock, sourceKnown⟩ :
-      ∃ b, ((e.world n).state v).blocks[root]? = some b := by
-    unfold Store.isAncestor at supported
-    simp only [bind_ok_iff] at supported
-    obtain ⟨b, found, _⟩ := supported
-    exact ⟨b, Store.block_ok_iff.mp found⟩
-  have sameBlock := oneBlock v honest w receiver n k
-    ((e.monotone_time earlier.le).trans bounded) bounded root sourceBlock rootBlock sourceKnown
-    known
-  subst sourceBlock
-  have reached := e.reachable
-    (fun u hu => (start u hu) ▸ Store.Reachable.anchor anchored) k w receiver
-  obtain ⟨tip, tipKnown, _⟩ := origin.voted
-  have descends := Store.isAncestor_of_same_blocks reached
-    (oneBlock v honest w receiver n k ((e.monotone_time earlier.le).trans bounded) bounded)
-    sourceKnown aboveAnchor ⟨tip, dataRoot ▸ tipKnown⟩ supported
-  -- The voter's head is the voted block; from Gloas only its root counts toward a pending node.
-  have votedDescends : ((e.world k).state w).isAncestor
-      ⟨attestation.data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ = .ok true := by
-    by_cases gloas : .glamsterdam ≤ fork
-    · rw [Store.isAncestor_head_pending gloas] at descends
-      simpa [dataRoot] using descends
-    · have pending := Store.getHead_pending (Nat.lt_of_not_le gloas) headOk
-      have headEq : head = ⟨attestation.data.beaconBlockRoot, .pending⟩ := by
-        cases head
-        simp_all
-      rwa [headEq] at descends
-  obtain ⟨supported, supportedOk⟩ := Store.getSupportedNode_exists
-    (message := LatestMessage.ofAttestation attestation) tipKnown
-  have check : ((e.world k).state w).voteCountsFor ⟨root, .pending⟩ v = true := by
-    apply Store.voteCountsFor_of_check _ latest (by simpa using counted)
-    simp only [supportedOk, bind, Except.bind]
-    rw [Store.isAncestor_getSupportedNode supportedOk]
-    exact votedDescends
-  simp only [List.mem_toFinset, List.mem_map] at active
-  obtain ⟨entry, member, eq⟩ := active
-  simp only [Store.supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter]
-  exact ⟨entry, ⟨member, eq ▸ check⟩, eq⟩
+  refine e.mem_supportersOf_of_latest_of_agree anchored start honest receiver latest counted
+    upToDate bounded dueOk inSlot (fun attestation signedIn n head same seen signed deadline
+      before current headOk => ?_) known aboveAnchor active
+    fun a ha b hb i j hi hj => agree (a, i) ⟨ha, hi⟩ (b, j) ⟨hb, hj⟩
+  obtain ⟨startTime, due', startOk, -, timeEq⟩ := deadline
+  have bound := fresh attestation signedIn startTime same seen signed startOk
+  exact safe _ (by omega) before v honest n head rfl current headOk
 
 /-- Finality compatibility admits the head, covers the prefix, or names a store collision. -/
 private theorem blocks_or_justified_covers {Δ : ℕ}

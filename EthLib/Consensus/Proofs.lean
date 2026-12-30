@@ -207,6 +207,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.HeadAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.HeadFailure
 public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
 public import EthLib.Consensus.Proofs.ForkChoice.HeadsFromVotes
+public import EthLib.Consensus.Proofs.ForkChoice.HonestBlockPersistence
 public import EthLib.Consensus.Proofs.ForkChoice.HonestConfirmations
 public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
 public import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators

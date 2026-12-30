@@ -7904,6 +7904,25 @@ Each of these reaches the receiver by synchrony, since the voter held it at its 
 The receiver's block handler then validates the delivered block as the voter's did.
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
+`Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (`Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) proves persistence of a block before Gloas.
+If every up-to-date honest head descends from a root at one attestation deadline, the heads from the next slot to a bound still do.
+So do the parents of honest proposals in that window.
+The conclusion keeps two alternatives: an honest-store collision or `HistoricalDirectSafetyEvidence`.
+Its main premise is a tally inside each up-to-date honest store.
+It names honest voters, unslashed and active in the store's justified state, with ended duties from that slot on.
+Their stake exceeds the conflicting latest votes of all other validators plus the proposer boost.
+The theorem proves that the votes of that set do not conflict.
+The opposing side holds the votes of validators outside the set: adversarial votes at full stake, and honest votes the set leaves out, such as older ones.
+At the first slot only one committee can be in the set.
+The opposing side must then weigh less than the honest stake of that committee minus the boost.
+That side still counts older honest votes that conflict with the root, and the boost is charged even when it supports the root.
+No premise bounds adversarial stake directly; a caller derives the tally from such a bound and a bound on older conflicting votes.
+The agreement at the first deadline and the root's viability (the justified block is on the root, or the root is a viable node) are premises, not results.
+It assumes synchrony within `Δ` with votes inside their slot, prompt honest stores, validated duty votes, and an epoch-starting anchor reached from genesis.
+It assumes held states before the next fork, honestly signed justified checkpoints, nonzero state roots, and an absent anchor parent.
+It also assumes bounded store epochs, direct-safety parameters, and stake floors.
+It assumes a `2 * 10^17` Gwei checkpoint stake ceiling and 64-bit fits of the proposer score and of epochs.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.
