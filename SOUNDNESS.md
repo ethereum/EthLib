@@ -12455,7 +12455,8 @@ A payload whose parent is unknown is `SYNCING` (`newPayloadStep_syncing_of_unkno
 Those checks also read the other parameters of the request, so the node does not record such a payload.
 `validPostState_of_newPayloadStep` shows that a `VALID` payload is then known as valid under its own hash.
 `forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep` shows that the next update, with that payload as the head, is not `SYNCING`.
-An update first runs the accepted blocks of the chain of its head, oldest first, each with its own request on the chain of its parent, as step 4 of `engine_forkchoiceUpdatedV1` asks.
+Step 4 of `engine_forkchoiceUpdatedV1` requires a valid head before the update and permits validation during the call.
+EthLib runs the accepted blocks of the requested chain oldest first, each with its own request on the chain of its parent.
 A block whose parent is then invalid is recorded as invalid too, by step 1 of payload validation.
 That validation keeps every valid block valid and the forkchoice state as it was (`validateHead_validPostState`, `validateHead_forkchoice`).
 A head that stays accepted, because its run or that of an ancestor aborted, is `SYNCING` (`forkchoiceUpdatedStep_of_headAccepted`).
@@ -16965,10 +16966,27 @@ A payload that the node first ran during a forkchoice update has no fresh answer
 The final node must know no block under the parent hash of its anchor, which would close a cycle.
 So the recent blocks used by each transition stay the same.
 
-A `Node.Consecutive` chain (same file) records, for each block, a successful transition on its parent's chain in the final node.
+For deferred execution, `VerifiedParents.consecutive_of_accepted` (`Engine/Proofs/WithdrawalDeferred.lean`) gives the same chain of transitions from one `VALID` answer to `engine_forkchoiceUpdatedV4`.
+Start at a node reachable from an execution anchor.
+Send the payload requests of the selected envelopes in order to `engine_newPayloadV5`.
+Each must receive an `ACCEPTED` answer.
+The next call must request the closing execution hash as head.
+`AcceptedSubmissions` (same file) links each call to the node returned by the preceding call.
+The submitted hashes must be distinct because another submission at an accepted hash can replace the block there.
+`AcceptedSubmissions.full_of_update` (same file) shows that the node keeps each submitted block even if the update fails.
+
+For example, the node can accept A on a valid parent off the head and then accept C on A.
+A valid answer for C gives the state after C, even when the update leaves the head unchanged (`Node.validPostState_of_forkchoiceUpdatedCustodyStep`, `Engine/Proofs/Node/Accepted.lean`).
+`Node.stateTransition_of_accepted` (same file) gives the transition for C and the stored state after A, then the transition for A and the state after its parent.
+If validation finds A invalid, the update cannot answer `VALID` for C.
+Validation preserves the full block under each hash (`Node.full_of_forkchoiceUpdatedCustodyStep`, same file).
+So the recent blocks stay the same during the update without a condition on the parent hash of the anchor.
+
+A `Node.Consecutive` chain (`Engine/Proofs/WithdrawalHistory.lean`) records, for each block, a successful transition on its parent's chain in the final node.
 In this model the node stores the result under the block's hash, and the next block starts from it.
 In the example, C runs on the state returned by A.
-These chains are the node's own; the theorem does not relate them to the chains supplied for the envelopes.
+Both execution theorems use the node's own chains.
+Neither equates them with the chains supplied for the envelopes.
 So the balance increases above are still shown only on the supplied chains.
 The withdrawal equality still has the collision exception above.
 Neither result proves builder solvency or guarantees that a later block selects a payload to pay the pending suffix.

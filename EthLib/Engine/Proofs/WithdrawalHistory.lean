@@ -107,6 +107,40 @@ def VerifiedParent.AnsweredFreshValid (parent : VerifiedParent preset config che
     -- The given node is reached from the node after the call.
     Node.Reachable after node
 
+/-- The node checks the same full block as the envelope's execution chain. -/
+private theorem VerifiedParent.checked_eq
+    -- A selected parent and its execution block.
+    {parent : VerifiedParent preset config checks}
+    {block : Block .glamsterdam Execution.Transactions.Transaction}
+    -- The ledger pairs the envelope with this block.
+    (paid : parent.Executed block)
+    -- The configuration and parameters of the call.
+    {cfg : ChainConfig} {params : Lean.Json}
+    -- The parameters encode the request with the commitments of the bid.
+    (json : ∃ bound, newPayloadRequestJson (parent.signed.message.newPayloadRequest
+      (parent.post.latestExecutionPayloadBid (by decide)).blobKzgCommitments.data bound) =
+        some params)
+    -- The result of the checks.
+    {checked : CheckedBlock (newPayloadVersion .glamsterdam)}
+    -- The node checks that request before execution.
+    (check : checkNewPayload cfg (newPayloadVersion .glamsterdam) params = .ok (.ok checked)) :
+    -- The two blocks agree at the same fork.
+    (⟨checked.fork, checked.block⟩ : (f : Fork) × Block f Execution.Transactions.Transaction) =
+      ⟨.glamsterdam, block⟩ := by
+  obtain ⟨bound, json⟩ := json
+  obtain ⟨lists, encoded, built, -⟩ := payloadBlock_of_checkNewPayload (by decide) json check
+  obtain ⟨_, lists', encoded', built'⟩ := paid.1
+  rw [encoded, Except.ok.injEq] at encoded'
+  subst lists'
+  -- Both configurations chose Amsterdam, the only configuration input to block construction.
+  obtain ⟨any, payload, -, rest⟩ := payloadBlock_eq_some_iff.mp built'
+  obtain ⟨_, -, active', -⟩ := payloadBlock_eq_some_iff.mp built
+  rw [fork_of_payloadBlock_of_gloas (by decide) built] at active'
+  have same : payloadBlock cfg parent.signed.message.payload
+      (fun _ => parent.signed.message.parentBeaconBlockRoot) lists = some ⟨.glamsterdam, block⟩ :=
+    payloadBlock_eq_some_iff.mpr ⟨any, payload, active', rest⟩
+  exact Option.some.inj (built.symm.trans same)
+
 /-- The answered call ran the same block that the envelope's request builds. -/
 private theorem VerifiedParent.transition_of_answered
     -- The execution node starts from one anchor.
@@ -133,18 +167,9 @@ private theorem VerifiedParent.transition_of_answered
   obtain ⟨bound, before, after, params, answer, prior, json, fresh, step, valid, later⟩ := answered
   obtain ⟨checked, check, pre, post, known, passed, recorded⟩ :=
     Node.stateTransition_of_fresh_valid (by decide) json fresh step valid
-  obtain ⟨lists, encoded, built, -⟩ := payloadBlock_of_checkNewPayload (by decide) json check
-  obtain ⟨_, lists', encoded', built'⟩ := paid.1
-  rw [encoded, Except.ok.injEq] at encoded'
-  subst lists'
-  -- Both configurations chose Amsterdam, the only configuration input to block construction.
-  obtain ⟨any, payload, -, rest⟩ := payloadBlock_eq_some_iff.mp built'
-  obtain ⟨_, -, active', -⟩ := payloadBlock_eq_some_iff.mp built
-  rw [fork_of_payloadBlock_of_gloas (by decide) built] at active'
-  have same : payloadBlock before.config parent.signed.message.payload
-      (fun _ => parent.signed.message.parentBeaconBlockRoot) lists = some ⟨.glamsterdam, block⟩ :=
-    payloadBlock_eq_some_iff.mpr ⟨any, payload, active', rest⟩
-  obtain ⟨parentHash, hash⟩ := header_of_payloadBlock same
+  have eq := VerifiedParent.checked_eq paid ⟨bound, json⟩ check
+  obtain ⟨_, _, -, built⟩ := paid.1
+  obtain ⟨parentHash, hash⟩ := header_of_payloadBlock built
   -- The call itself is a step between the two nodes.
   have called : Node.Reachable before after := by
     have reached := Node.Reachable.newPayload (newPayloadVersion .glamsterdam) params
@@ -156,7 +181,6 @@ private theorem VerifiedParent.transition_of_answered
   refine ⟨parentHash, hash, pre, post, suffix.validPostState known, ?_,
     later.validPostState (Node.validPostState_eq_some_iff.mpr ⟨_, recorded, rfl⟩)⟩
   rw [Node.Reachable.chainAt_eq made prior suffix root known pre]
-  have eq := Option.some.inj (built.symm.trans same)
   obtain ⟨fork, accepted, checkedBlock⟩ := checked
   cases eq
   exact passed

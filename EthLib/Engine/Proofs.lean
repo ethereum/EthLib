@@ -20,6 +20,7 @@ public import EthLib.Engine.Proofs.Jwt
 public import EthLib.Engine.Proofs.NewPayload
 public import EthLib.Engine.Proofs.NewPayloadRequests
 public import EthLib.Engine.Proofs.Node
+public import EthLib.Engine.Proofs.Node.Accepted
 public import EthLib.Engine.Proofs.Node.Agreement
 public import EthLib.Engine.Proofs.Node.Ancestry
 public import EthLib.Engine.Proofs.Node.Bodies
@@ -42,6 +43,7 @@ public import EthLib.Engine.Proofs.Testing
 public import EthLib.Engine.Proofs.TraceSlotnum
 public import EthLib.Engine.Proofs.TransitionConfiguration
 public import EthLib.Engine.Proofs.ValidatorDeposits
+public import EthLib.Engine.Proofs.WithdrawalDeferred
 public import EthLib.Engine.Proofs.WithdrawalHistory
 public import EthLib.Engine.Proofs.WithdrawalRun
 
