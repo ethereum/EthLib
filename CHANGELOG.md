@@ -17,6 +17,7 @@ Not yet released.
   `forkedRunsSlashedChange_le_slashingCount` (new, same file) bounds that correction by the charge from slashing counts.
   `accountable_safety_slack_of_forked_runs_recorded_slashedChange` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives hash evidence, or this bound together with the fact that the correction is at most the charge from slashing counts.
   The drift and the queue bounds stay the same, and no existing public statement changes.
+
 - In Lean, `n` beacon-chain runs from a common prefix whose terminal views report pairwise distinct justified or finalized checkpoint roots at one epoch need a lower bound of stake held by keys with slashing evidence or accepted double votes ([#7689](https://github.com/ethereum/EthLib/pull/7689)).
   `DirectSafety.accountable_stake_many_branches` (new, `Consensus/Proofs/DirectSafety/ManyBranches.lean`) gives a single set of unslashed active keys at the split, each with tail slashing evidence or a double vote across two runs.
   `(2n - 3)` times the unslashed active stake at the split is at most `3(n - 1)` times the stake of that set plus the sum of the tails' observed drifts, so with no drift and `n ≥ 2` the set holds at least `(2n - 3) / (3n - 3)` of it.
