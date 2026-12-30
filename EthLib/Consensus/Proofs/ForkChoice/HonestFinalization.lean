@@ -321,9 +321,9 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- By `last`, an honest store holds the block at the second root, and it is of `nextSlot`.
     (nextAtFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
       ((e.world j).state u).blocks[nextCheckpoint.root]? = some block ∧ block.slot = nextSlot)
-    -- After `nextSlot`, to `nextFinal`, the justified block is on the second root, or it is viable.
+    -- From `nextSlotAfter` to `nextFinal`, the justified block is on that root, or it is viable.
     (nextViable : RootViable (e := e) nextCheckpoint.root nextSlotAfterStart.toNat nextFinal)
-    -- Up to `nextFinal`, honest voters with duties since `nextSlot` outweigh others' conflicts.
+    -- Up to `nextFinal`, honest voters with ended duties since `nextSlot` outweigh the others.
     (nextHonestHeavier : HonestVotersOutweigh (e := e) nextCheckpoint.root nextSlot
       nextSlotAfterStart.toNat nextFinal)
     -- A run of the chain goes from `opening` to `closing`.

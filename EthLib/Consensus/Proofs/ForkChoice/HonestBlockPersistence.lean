@@ -174,7 +174,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- Over a time window, honest voters with duties since a slot outweigh the votes against a root.
+/-- Over a time window, honest voters with ended duties since a slot outweigh votes against a root.
 
 In each up-to-date honest store, their stake beats the other conflicting votes plus the boost. -/
 def HonestVotersOutweigh (root : Root) (slot : Slot) (first last : ℕ) : Prop :=
