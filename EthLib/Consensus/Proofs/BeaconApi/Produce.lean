@@ -4,6 +4,7 @@ public import EthLib.Consensus.BeaconApi.Produce
 public import EthLib.Consensus.Proofs.BeaconApi.Rewards
 public import EthLib.Consensus.Proofs.BuilderApi
 public import EthLib.Consensus.Proofs.BuilderApi.GloasBid
+import EthLib.Consensus.Proofs.Gossip.Bid
 
 /-!
 # Proofs: the value of a produced block
@@ -492,6 +493,44 @@ theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureCh
   obtain ⟨builder, -, made⟩ := bind_ok_iff.mp candidate
   cases made
   exact bidEligible_eq_true_iff.mpr ⟨fee, gas⟩
+
+/-- Under any terms, a gossip-accepted bid gives a candidate fitting the preferences gossip read. -/
+theorem exists_bidEligible_of_validateExecutionPayloadBid_eq_accept
+    -- The node's configuration, signature checks, seen messages and fork choice store.
+    {config : Config} {checks : SignatureChecks} {seen : Seen} {store : Store preset fork}
+    -- The store is from Gloas and the node receives a signed bid at the given time.
+    {gloas : .glamsterdam ≤ fork} {signed : SignedExecutionPayloadBid preset fork}
+    {currentTimeMs : UInt64}
+    -- The terms to apply to the candidate.
+    (terms : BidTerms)
+    -- Gossip accepts the signed bid.
+    (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
+      .ok .accept) :
+    -- Gossip supplies the inputs to build the candidate and check its eligibility.
+    ∃ state advanced dependentRoot preferences parentGasLimit bid,
+      -- The store holds the state of the parent block.
+      store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+      -- Processing the slots advances that state to the slot of the bid.
+      processSlots config checks state signed.message.slot = .ok advanced ∧
+      -- The dependent root is for the proposal epoch on the chain of the parent block.
+      store.getShufflingDependentRoot signed.message.parentBlockRoot
+        (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot ∧
+      -- The node has the preferences for the slot and that root.
+      seen.proposerPreferencesFor (signed.message.slot, dependentRoot) = some preferences ∧
+      -- The gas limit comes from the verified payload with the parent hash.
+      store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash = some parentGasLimit ∧
+      -- The candidate takes its signer from the advanced state and uses that gas limit.
+      CandidateBid.ofBid advanced gloas signed terms parentGasLimit = .ok bid ∧
+      -- It fits the fee recipient and the target gas limit of those preferences.
+      bidEligible preferences.feeRecipient preferences.targetGasLimit bid = true := by
+  obtain ⟨state, advanced, builder, held, slots, found, -⟩ :=
+    builderMayExit_of_validateExecutionPayloadBid_eq_accept valid
+  obtain ⟨dependentRoot, preferences, parentGasLimit, dependent, preferred, fee, payload, gas⟩ :=
+    exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept valid
+  refine ⟨state, advanced, dependentRoot, preferences, parentGasLimit, ?_⟩
+  -- The registry entry that gossip checked supplies the signer of the candidate.
+  rw [CandidateBid.ofBid, getBuilder_eq_ok_iff.mpr found]
+  exact ⟨_, held, slots, dependent, preferred, payload, rfl, bidEligible_eq_true_iff.mpr ⟨fee, gas⟩⟩
 
 /-- An execution payment at or above its cap counts as the cap, whatever its size. -/
 theorem cappedBidValue_cap {bid : CandidateBid} {payment : Gwei}
