@@ -6,15 +6,11 @@ import EthLib.Networking.Proofs.Quic.Tls
 /-!
 # Proof: a server accepts the client's TLS flight
 
-A client that accepts the server's flight answers with its final flight of three messages.
+A server with an authenticated client chain accepts the client's final flight of three messages.
 
-A server with an authenticated client chain accepts those three messages in order.
+Each completion reports the other side's peer ID, which for the client is the expected one.
 
-The server's completion reports the client's peer ID.
-
-The client's completion reports the peer ID that the client expected.
-
-Both completions hold the same negotiated values, with the key schedule of RFC 9846 §7.1.
+Both hold the same negotiated values, with the key schedule of RFC 9846 §7.1.
 
 An active attacker is out of scope.
 -/
