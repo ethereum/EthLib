@@ -9414,7 +9414,7 @@ Not yet released.
   When that block's parent hash is zero, it then checks only the terminal total difficulty and fails with `notTerminalPowBlock` below it.
   Before, it looked up a block of the zero hash as that parent, and failed with `unknownPowBlock` when none was known.
   On every network that EthLib configures, the check accepts and refuses the same blocks as before.
-  Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
+  Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/README.md#L21), so it runs no merge check.
   The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
   This removes the mismatch with `Engine/PreparePayload.lean`, which already treats a block whose parent hash is zero as terminal.
   So when it reads the same chain of proof of work as the proposer, the fork choice now accepts the terminal block that the proposer picks.
@@ -12695,7 +12695,7 @@ Not yet released.
   So an era-0 file of such a network with total difficulties now fails with `totalDifficultyAfterMerge`, code 20, where it was accepted.
   In Lean, `preMergeHistory` and `checkTotalDifficulties` (`Execution/History/Ere.lean`) state the rule, and `EreError` gains `totalDifficultyMissing`.
 
-- Hoodi activates Glamsterdam at time 1797361944, the `amsterdamTime` of its genesis file at eth-clients/hoodi `615af5e` (`ChainConfig.hoodi`, `Base/ChainConfig.lean`).
+- Hoodi activates Glamsterdam at time 1797361944, the `amsterdamTime` of its genesis file at eth-clients/hoodi `766d69e` (`ChainConfig.hoodi`, `Base/ChainConfig/Networks.lean`).
   `chain.hoodi_active_fork` answers `glamsterdam` from that time, where it answered `bpo2`.
 
 - `networking.snappy.compress` refuses an input of more than 2^32 - 1 bytes with `SnappyError` code 9, `inputTooLarge`, as the reference compressor of google/snappy does at the pinned commit.

@@ -5,7 +5,7 @@ This file gives the genesis header fields and the allocation of the Hoodi test n
 It comes from the network's own repository:
 
 - Repository: [`eth-clients/hoodi`](https://github.com/eth-clients/hoodi)
-- Commit: `615af5e5c734f1515f1ee1b9f935220bb2601b50`
+- Commit: `766d69ecc412b969d036535df8ef88e30e175113`
 - File: `metadata/genesis.json`, copied without change
 - Licence: MIT
 

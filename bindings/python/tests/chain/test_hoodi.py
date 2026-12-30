@@ -17,7 +17,7 @@ from rlp_items import as_list
 #
 # File: metadata/genesis.json
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 GENESIS_TIME = 1_742_212_800
 
 # The first timestamp of each later fork, with the fork before it.
@@ -45,7 +45,7 @@ EIP_7773_OLD_GLAMSTERDAM = 1_793_036_568
 #
 # File: metadata/genesis.json
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 GLAMSTERDAM = 1_797_361_944
 
 
@@ -79,7 +79,7 @@ def test_timestamp_out_of_range() -> None:
 #
 # Files: metadata/genesis.json, README.md
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 FILES = archives.REPO / "tests" / "execution" / "hoodi"
 GENESIS = json.loads((FILES / "genesis.json").read_text())
 PUBLISHED_GENESIS_HASH = "bbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b"

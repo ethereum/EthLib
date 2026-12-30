@@ -93,7 +93,7 @@ The Hoodi row of [EIP-7773][eip-7773] gives Glamsterdam no time, so the genesis 
 
 Fusaka keeps the blob schedule of Pectra, and Glamsterdam that of BPO2.
 
-[hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json
+[hoodi]: https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json
 [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
 -/
 def hoodi : ChainConfig where
@@ -141,8 +141,8 @@ Sources:
 - The Sepolia rows of [EIP-7569][eip-7569] and [EIP-7600][eip-7600]: the times of Dencun and Pectra.
 - The Sepolia rows of [EIP-7607][eip-7607] and [EIP-7773][eip-7773]: the times from Fusaka on.
 
-[genesis]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/genesis.json
-[config]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/config.yaml#L28
+[genesis]: https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/metadata/genesis.json
+[config]: https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/metadata/config.yaml#L28
 [eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#transition-block-validity
 [eip-7569]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7569.md#activation
 [eip-7600]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7600.md#activation

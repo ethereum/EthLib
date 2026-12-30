@@ -7019,7 +7019,7 @@ The document requires a total difficulty in every block of a file that holds blo
 It says that a network that starts as proof of stake has no history before the Merge.
 A file does not name its network, so EthLib reads its history from the difficulties of the blocks (`preMergeHistory`, `Execution/History/Ere.lean`).
 After the Merge the difficulty is zero, as [EIP-3675](https://eips.ethereum.org/EIPS/eip-3675#block-structure) requires.
-The genesis block of a network that starts as proof of stake may still carry a nonzero difficulty: that of the [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json) is 1.
+The genesis block of a network that starts as proof of stake may still carry a nonzero difficulty: that of the [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json) is 1.
 So EthLib's reading is that a file holds history before the Merge when its first block other than block 0 has a nonzero difficulty.
 An era-0 file of block 0 alone does not tell: of zero difficulty it holds no such history, and otherwise EthLib accepts it with or without total difficulties.
 Where the blocks tell, a block of an accepted file holds a total difficulty exactly when the file holds such history (`decodeEre_totalDifficulty_iff`).
@@ -9640,7 +9640,7 @@ Without one, the fork choice must look blocks up in the same chain, and its hash
 Without a configured terminal block hash, a terminal block whose parent hash is zero needs only the terminal total difficulty, as in the [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/bellatrix/fork-choice.md#validate_merge_block) from consensus-specs PR 5952.
 So, under its hypotheses, `validateMergeBlock_of_payloadHeadBlockHash_of_difficulty` covers each terminal block that the search of the guide returns, one whose parent hash is zero included.
 On every network that EthLib configures, the check accepts and refuses the same blocks as before.
-Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md#L21), so it runs no merge check.
+Sepolia configures a terminal block hash, which is checked first, and Hoodi has the merge [at genesis](https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/README.md#L21), so it runs no merge check.
 The genesis block of mainnet has the difficulty `2^34` of the [Yellow Paper, Appendix I](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L2822-L2829), far below the terminal total difficulty of mainnet, so the check still refuses it, now with `notTerminalPowBlock`.
 Before Gloas, no theorem covers the payload that the execution layer builds: the link from preparation to block processing assumes that the payload follows the update.
 The safe and finalized blocks come from the fork choice.
@@ -11612,6 +11612,8 @@ The pairs of headers are left out: they arise only from a proposer slashing that
 The relation of signatures is an argument; the theorems say who signed only when it is the relation of real signatures.
 
 From Fulu, EIP-8560 pauses attester slashings from `ATTESTER_SLASHINGS_DISABLED_EPOCH`, 501248 on mainnet and `FAR_FUTURE_EPOCH` on minimal (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End; the Fulu fork choice specification, §Configs).
+The [Sepolia configuration](https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/metadata/config.yaml#L137) sets this epoch to 373880 and the [Hoodi configuration](https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/config.yaml#L136) to 148672.
+`bindings/python/tests/consensus/test_parameters.py` checks both epochs against the configurations that Lean exports.
 `Store.validateOnBlock` fails on a block of that epoch or later whose body holds an attester slashing (`validateOnBlock_attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
 The block topic rejects such a block, after it ignores a block of an already seen slot and proposer (`validateBeaconBlock_eq`, `validateGloasBeaconBlock_eq`, `Consensus/Proofs/Gossip/Block.lean`).
 The check uses the epoch of the block's slot.
@@ -12386,7 +12388,7 @@ The reader takes a reading where its sources leave a choice:
 
 - EIP-7840 leaves a missing or incomplete entry to the client.
   A fork without an entry keeps the blob schedule of the latest fork before it that has one.
-  The [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json) needs this reading, since it times Osaka and gives it no entry.
+  The [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json) needs this reading, since it times Osaka and gives it no entry.
   EIP-7892 asks a fork that changes the blob schedule for an entry.
   A file that breaks that rule runs the fork under the blob schedule before it, such as Prague under that of Cancun.
   The reader refuses an entry that is not three natural numbers within the bounds of a blob schedule.

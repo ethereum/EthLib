@@ -178,14 +178,14 @@ directories = [
 ]
 
 [repositories."eth-clients/hoodi"]
-commit = "615af5e5c734f1515f1ee1b9f935220bb2601b50"
+commit = "766d69ecc412b969d036535df8ef88e30e175113"
 directories = ["tests/consensus/hoodi", "tests/execution/hoodi"]
 
 [repositories."eth-clients/mainnet"]
 commit = "3a84741ff96881da10c59bc120a3636a3a6a5ecc"
 
 [repositories."eth-clients/sepolia"]
-commit = "7b1b9d9549787b6bbf538f943304c4cf84f7e39e"
+commit = "3963e1bb391a91ad70ccb2ea879d64b8ec284591"
 directories = ["tests/execution/sepolia"]
 
 [repositories."ethereum/ssz-specs"]

@@ -5,7 +5,7 @@ These files give the activations of Sepolia, and the block at which Paris activa
 `genesis.json` and `config.yaml` come from the network's own repository:
 
 - Repository: [`eth-clients/sepolia`](https://github.com/eth-clients/sepolia)
-- Commit: `7b1b9d9549787b6bbf538f943304c4cf84f7e39e`
+- Commit: `3963e1bb391a91ad70ccb2ea879d64b8ec284591`
 - Files: `metadata/genesis.json` and `metadata/config.yaml`, copied without change
 - Licence: Unlicense
 
