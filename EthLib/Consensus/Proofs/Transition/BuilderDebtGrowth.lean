@@ -358,12 +358,6 @@ private theorem account_processSlots (positive : preset.PaymentQuorumPositive)
       ⟨lastHolds, fun index => Nat.le_trans (second index) (first index)⟩)
     (fun ok holds => account_advanceSlot positive holds ok) computed holds
 
-private theorem owedBy_drop_le (index : BuilderIndex) (queue : List BuilderPendingWithdrawal)
-    (count : Nat) : owedBy index (queue.drop count) ≤ owedBy index queue := by
-  have parts := owedBy_append (index := index) (queue.take count) (queue.drop count)
-  rw [List.take_append_drop] at parts
-  omega
-
 private theorem parentPayment_value_le (holds : AccountFacts state gloas)
     {position : Nat} (found : parentPosition state = some position) (index : BuilderIndex) :
     paymentValue state gloas index position ≤
@@ -620,13 +614,27 @@ private theorem account_bid {signed : SignedExecutionPayloadBid preset fork}
     subst recorded
     exact ⟨slot, rfl, fun i => ⟨0, (by simp [paid, paymentAt])⟩⟩
 
-private theorem account_processBlock (positive : preset.PaymentQuorumPositive)
+private theorem account_processBlock
+    -- The payment quorum is positive.
+    (positive : preset.PaymentQuorumPositive)
+    -- The facts on the account hold at `state`.
     {block : BeaconBlock preset fork} (holds : AccountFacts state gloas)
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The facts on the account hold at `after`.
     AccountFacts after gloas ∧
-      ∀ index, builderPaymentAccount after gloas index ≤
-        builderPaymentAccount state gloas index +
-          builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
+      -- The parent payload, the header and the withdrawals of the block give these states.
+      ∃ parented headed withdrawn, ∃ payload,
+        processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+        processBlockHeader parented block = .ok headed ∧
+        processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
+        -- When the withdrawals drop the first `read` queued withdrawals,
+        ∀ read, paymentQueue withdrawn gloas = (paymentQueue headed gloas).drop read →
+        -- the account after, plus what each builder owes in those, grows by at most the bid.
+        ∀ index, builderPaymentAccount after gloas index +
+            owedBy index ((paymentQueue headed gloas).take read) ≤
+          builderPaymentAccount state gloas index +
+            builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
   obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
     withdrawnOk, bidOk, votedFrame, operatedOk, syncedFrame, -, -⟩ :=
     processBlock_gloas_steps gloas computed
@@ -638,11 +646,6 @@ private theorem account_processBlock (positive : preset.PaymentQuorumPositive)
   obtain ⟨_, -, rfl⟩ := processBlockHeader_eq headedOk
   have withdrawInputs := payloadInputs_processWithdrawals withdrawnOk
   have withdrawPayments := processWithdrawals_payments gloas withdrawnOk
-  obtain ⟨dropped, dropEq⟩ := processWithdrawals_of
-    (fun s t => ∃ n, paymentQueue t gloas = (paymentQueue s gloas).drop n)
-    ⟨0, rfl⟩
-    (fun _ applied => ⟨_, (applyExpectedWithdrawals_builderQueues gloas applied).2⟩)
-    withdrawnOk
   obtain ⟨-, bidQueue, bidPayments⟩ := account_bid bidOk
   have bidInputs := payloadInputs_processExecutionPayloadBid bidOk
   have bidSlot : bidded.slot = withdrawn.slot := bidInputs.slot
@@ -664,7 +667,9 @@ private theorem account_processBlock (positive : preset.PaymentQuorumPositive)
   have finalBid : after.latestExecutionPayloadBid gloas = bid := by
     rw [syncedFrame.bid, opsInputs.latestExecutionPayloadBid, votedFrame.bid]
     exact latestExecutionPayloadBid_processExecutionPayloadBid bidOk
-  have finalQueue : paymentQueue after gloas = (paymentQueue parented gloas).drop dropped := by
+  have finalQueue : ∀ read, paymentQueue withdrawn gloas = (paymentQueue parented gloas).drop read →
+      paymentQueue after gloas = (paymentQueue parented gloas).drop read := by
+    intro read dropEq
     rw [show paymentQueue after gloas = paymentQueue operated gloas by
       simp only [paymentQueue, syncedFrame.withdrawals], operations.queue,
       show paymentQueue voted gloas = paymentQueue bidded gloas by
@@ -741,7 +746,8 @@ private theorem account_processBlock (positive : preset.PaymentQuorumPositive)
       exact ⟨rfl, rfl⟩
     · dsimp only [position, currentPaymentPosition, epochSize] at earlier ⊢
       omega
-  · intro index
+  · refine ⟨parented, _, withdrawn, _, parentOk, headedOk, withdrawnOk,
+      fun read dropEq index => ?_⟩
     -- The new entry is already counted by the latest bid.
     have pending : sumPositions (2 * epochSize preset) (pendingAccount after gloas index) ≤
         sumPositions (2 * epochSize preset) (paymentValue parented gloas index) := by
@@ -756,10 +762,14 @@ private theorem account_processBlock (positive : preset.PaymentQuorumPositive)
         · simp only [paymentValue, empty, withdrawalValue_empty, Nat.zero_le]
         · simp only [paymentValue, withdrawal, votedOther i same, Nat.le_refl]
         · simp only [paymentValue, emptyW, withdrawalValue_empty, Nat.zero_le]
-    have queue := owedBy_drop_le index (paymentQueue parented gloas) dropped
+    -- The withdrawals pay the queued withdrawals that they read.
+    have queue := owedBy_append (index := index) ((paymentQueue parented gloas).take read)
+      ((paymentQueue parented gloas).drop read)
+    rw [List.take_append_drop] at queue
+    change _ + owedBy index ((paymentQueue parented gloas).take read) ≤ _
     have parent := parentBound index
     simp only [builderPaymentAccount_eq] at parent ⊢
-    rw [finalQueue, finalBid]
+    rw [finalQueue read dropEq, finalBid]
     dsimp only [bid]
     omega
 
@@ -883,6 +893,57 @@ theorem pendingBuilderTotal_add_lateBidValue_processSlots_le
     ← builderPaymentAccount_eq_debt positive afterHolds]
   exact bound index
 
+/-- From Gloas, a block raises what a builder owes plus its reserve by at most its bid.
+
+What its withdrawals pay from the queued withdrawals of the builder counts against the bid.
+
+The bid counts only when the builder made it. -/
+theorem pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le
+    -- The payment quorum is positive.
+    (positive : preset.PaymentQuorumPositive) {block : BeaconBlock preset fork}
+    -- The payment of the parent is fresh.
+    (fresh : ParentPaymentFresh state gloas)
+    -- The payments after the latest block are empty.
+    (later : LaterPaymentsEmpty state gloas)
+    -- The block takes `state` to `after`.
+    (computed : processBlock config checks engine state block = .ok after)
+    {parented headed withdrawn : BeaconState preset fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    -- The withdrawals read the payload `payload`, which they ignore from Gloas.
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The parent payload of the block takes `state` to `parented`.
+    (parentOk : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header of the block takes `parented` to `headed`.
+    (headedOk : processBlockHeader parented block = .ok headed)
+    -- The withdrawals of the block take `headed` to `withdrawn`.
+    (withdrawnOk : processWithdrawals headed capella payload = .ok withdrawn) {read : Nat}
+    -- The withdrawals drop the first `read` queued withdrawals.
+    (dropped : (withdrawn.builderPendingWithdrawals gloas).data.toList =
+      (headed.builderPendingWithdrawals gloas).data.toList.drop read)
+    -- The builder is at `index`.
+    (index : BuilderIndex) :
+    -- What the builder owes and its reserve after, plus what it owes in the first `read`
+    pendingBuilderTotal after gloas index + lateBidValue after gloas index +
+        owedBy index ((headed.builderPendingWithdrawals gloas).data.toList.take read) ≤
+      -- withdrawals, are at most what it owes and its reserve before, plus the bid of the block.
+      pendingBuilderTotal state gloas index + lateBidValue state gloas index +
+        builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
+  have holds := AccountFacts.of_fresh positive fresh later
+  obtain ⟨afterHolds, parented', headed', withdrawn', payload', parentOk', headedOk',
+    withdrawnOk', bound⟩ := account_processBlock positive holds computed
+  cases parentOk.symm.trans parentOk'
+  cases headedOk.symm.trans headedOk'
+  -- From Gloas, the withdrawals do not read the payload.
+  have same : withdrawn' = withdrawn := by
+    unfold processWithdrawals at withdrawnOk withdrawnOk'
+    rw [dite_eq_left gloas] at withdrawnOk withdrawnOk'
+    exact Except.ok.inj (withdrawnOk'.symm.trans withdrawnOk)
+  subst same
+  rw [← builderPaymentAccount_eq_debt positive holds.parent,
+    ← builderPaymentAccount_eq_debt positive afterHolds.parent]
+  exact bound read dropped index
+
 /-- From Gloas, a block raises what a builder owes plus its reserve by at most the block's bid.
 
 The bid counts only when the builder made it.
@@ -897,10 +958,16 @@ theorem pendingBuilderTotal_add_lateBidValue_processBlock_le
     pendingBuilderTotal after gloas index + lateBidValue after gloas index ≤
       pendingBuilderTotal state gloas index + lateBidValue state gloas index +
         builderPaymentBidValue index (block.body.signedExecutionPayloadBid gloas).message := by
-  have holds := AccountFacts.of_fresh positive fresh later
-  obtain ⟨afterHolds, bound⟩ := account_processBlock positive holds computed
-  rw [← builderPaymentAccount_eq_debt positive holds.parent,
-    ← builderPaymentAccount_eq_debt positive afterHolds.parent]
-  exact bound index
+  obtain ⟨parented, headed, withdrawn, _, _, _, _, parentOk, headedOk, withdrawnOk, -⟩ :=
+    processBlock_gloas_steps gloas computed
+  obtain ⟨read, dropped⟩ := processWithdrawals_of
+    (fun s t => ∃ n, (t.builderPendingWithdrawals gloas).data.toList =
+      (s.builderPendingWithdrawals gloas).data.toList.drop n)
+    ⟨0, rfl⟩
+    (fun _ applied => ⟨_, (applyExpectedWithdrawals_builderQueues gloas applied).2⟩)
+    withdrawnOk
+  have bound := pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le positive fresh later
+    computed parentOk headedOk withdrawnOk dropped index
+  omega
 
 end EthLib.Consensus
