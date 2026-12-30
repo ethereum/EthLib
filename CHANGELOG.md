@@ -8954,6 +8954,7 @@ Not yet released.
   After the imports, `gossipCaseStore` caches the state of the justified checkpoint, which the weights of the head read, and `apiPostOf` (`Consensus/Exports/BeaconApiPost.lean`) caches it again after each tick.
   In `consensus.gossip_validation` and `consensus.api_post`, the outcome of a message can change against the later checkpoints.
   The optional `finalized` argument still overrides the finalized checkpoint after all imports.
+
 - In Python, `consensus.fork_choice_with_sampling` now accepts every fork from Fulu on, Gloas included ([#7645](https://github.com/ethereum/EthLib/pull/7645)).
   Use `("execution_payload_with_columns", envelope, columns)` to supply a signed envelope and its column sidecars in SSZ.
   For a bid with blobs, a missing sampling column gives error 32.
