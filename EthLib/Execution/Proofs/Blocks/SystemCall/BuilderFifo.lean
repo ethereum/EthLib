@@ -3,16 +3,17 @@ module
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
+public import EthLib.Execution.Proofs.Transactions.DirectCall
 
 /-!
 # Proofs: first-in, first-out delivery of the builder queues of EIP-8282
 
 Each [system call][queue] returns the oldest surviving requests, up to the cap, and keeps the rest.
 
-The submissions run under the [state gas meter][gas].
+Direct transactions run submissions under the [state gas meter][gas] and settle the queue writes.
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#request-queue-and-system-call
-[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions
+[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
 
 @[expose] public section
@@ -61,7 +62,8 @@ def Kind.addGas : Kind → Nat
   | .deposit => 300000
   | .exit => 200000
 
-private def Kind.words : Kind → Address → ByteArray → List U256
+/-- The words written at the tail, with the deposit amount still in big-endian order. -/
+def Kind.words : Kind → Address → ByteArray → List U256
   | .deposit => fun _ => BuilderDeposits.requestWords
   | .exit => BuilderExits.requestWords
 
@@ -243,6 +245,154 @@ theorem Submission.accepted
   rw [result.2, counted, BitVec.toNat_add, show (1 : U256).toNat = 1 from rfl,
     Nat.mod_eq_of_lt count]
   exact ⟨result.1, excess, rfl⟩
+
+/-! ## Direct transactions -/
+
+open EthLib.Execution.Transactions
+
+/-- The inputs and output of a direct [submission][write] under the ordinary transaction rules.
+
+[write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path -/
+structure Direct (k : Kind) {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
+    (included : Included) (tx : Transaction) (steps : Nat) (out : TransactionOutput) : Prop where
+  /-- The transaction uses the state gas meter. -/
+  active : .glamsterdam ≤ fork
+  /-- The transaction itself calls the contract. -/
+  target : tx.to = some k.contract.entry.address
+  /-- No authorization precedes the message. -/
+  auths : tx.authorizations = []
+  /-- The contract holds the specified code before the transaction. -/
+  installed : (TransactionState.ofBlock block).getAccountCode k.contract.entry.address =
+    .ok k.contract.code
+  /-- The sender cannot take the system branch. -/
+  caller : included.sender ≠ SYSTEM_ADDRESS
+  /-- The data has 184 bytes for a deposit or 48 for an exit. -/
+  size : tx.data.size = k.contract.inputSize
+  /-- Unless inhibited, the fee loop fits for the count before the transaction. -/
+  fits : let r := storageOf (.ofBlock block) k.contract.entry.address
+    r 0 ≠ EXCESS_INHIBITOR →
+      FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
+        (effectiveExcess k.contract.targetPerBlock r) steps
+  /-- The allocated execution gas covers the writes and the fee loop without the reservoir. -/
+  gas : k.addGas * storageGasScale fork + 100 * steps ≤
+    (allocateGas fork tx included.intrinsicGas).execution
+  /-- The transaction returns an output, which may report a revert. -/
+  ran : processTransaction env block included tx = .ok out
+
+variable {env : BlockEnvironment fork} {block : BlockState} {included : Included}
+  {tx : Transaction} {out : TransactionOutput}
+
+/-- The transaction supplies the submission frame and both storage links of the queue. -/
+theorem Direct.submission
+    -- The transaction meets the input and gas bounds and returns an output.
+    (call : Direct k env block included tx steps out) :
+    -- The first frame starts after the actual gas purchase and transfer.
+    ∃ (msg : Message fork) (entry : TransactionState) (sub : Substate)
+        (stopped : Evm fork StateGasMeter),
+      DirectEntry env block included tx msg entry sub ∧
+      -- This frame runs the submission with the initial meter.
+      Submission k msg entry sub (StateGasMeter.start msg.gas msg.reservoir) steps stopped ∧
+      -- It receives the transaction sender, data and value.
+      msg.caller = included.sender ∧
+      msg.calldata = tx.data ∧
+      msg.value = tx.value ∧
+      -- Its storage starts at the queue before the transaction.
+      storageOf entry msg.currentTarget = storageOf (.ofBlock block) k.contract.entry.address ∧
+      -- Its error reaches the transaction output.
+      out.error = stopped.error ∧
+      -- The settled queue reads as the stopped frame, even on rejection.
+      storageOf out.state k.contract.entry.address = storageOf stopped.state msg.currentTarget := by
+  obtain ⟨msg, entry, sub, stopped, entered, _, target, code, writable, caller, data, value,
+    gas, _, installed, before, ran, err, after⟩ :=
+    exists_runFrame_of_processTransaction call.active call.target call.auths call.installed
+      k.contract.size_ne_zero k.contract.delegatedAddress_eq_none k.contract.addedAt call.ran
+  have start : storageOf entry msg.currentTarget =
+      storageOf (.ofBlock block) k.contract.entry.address := by
+    unfold storageOf
+    rw [target, before]
+  have frame : Submission k msg entry sub (StateGasMeter.start msg.gas msg.reservoir)
+      steps stopped := by
+    refine ⟨call.active, target, target.symm ▸ installed, code, caller.symm ▸ call.caller,
+      writable, data.symm ▸ call.size, ?_, ?_, ?_, Nat.le_refl _, ran⟩
+    · rw [start]
+      exact call.fits
+    · change _ ≤ msg.gas
+      rw [gas]
+      exact call.gas
+    · change msg.gas < 2 ^ 256
+      rw [gas]
+      exact Nat.lt_of_le_of_lt (allocateGas_execution_le call.active tx included.intrinsicGas)
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))
+  refine ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, err, ?_⟩
+  -- On rejection the bytecode already left the queue unchanged before rollback.
+  split at after
+  · rename_i failed
+    have result := frame.result
+    split at result
+    · simp [result.1] at failed
+    · rw [result.2, start]
+      unfold storageOf
+      rw [after]
+  · rw [target]
+    unfold storageOf
+    rw [after]
+
+/-- An inhibited or underpaid request reverts and leaves every slot unchanged. -/
+theorem Direct.rejected
+    -- The transaction returns an output.
+    (call : Direct k env block included tx steps out)
+    -- The inhibitor is set or the value or stake fails the payment check.
+    (reject : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
+      tx.data tx.value = false) :
+    -- The transaction reports a revert.
+    out.error = some .revert ∧
+    -- The whole storage of the contract is unchanged.
+    storageOf out.state k.contract.entry.address =
+      storageOf (.ofBlock block) k.contract.entry.address := by
+  obtain ⟨_, _, _, _, _, frame, _, data, value, start, err, finish⟩ := call.submission
+  rw [← start, ← data, ← value] at reject
+  rw [err, finish, ← start]
+  exact frame.rejected reject
+
+/-- A paid transaction leaves exactly one more record and counts it for the next fee. -/
+theorem Direct.accepted
+    -- The transaction returns an output.
+    (call : Direct k env block included tx steps out)
+    -- The value pays the counted fee and any required stake.
+    (paid : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
+      tx.data tx.value = true)
+    -- The head has not passed the tail.
+    (order : let r := storageOf (.ofBlock block) k.contract.entry.address
+      (r 2).toNat ≤ (r 3).toNat)
+    -- The new record fits in storage.
+    (slots : firstSlot k.width (storageOf (.ofBlock block) k.contract.entry.address 3).toNat +
+      k.width ≤ 2 ^ 256)
+    -- The count can increase without overflow.
+    (count : (storageOf (.ofBlock block) k.contract.entry.address 1).toNat + 1 < 2 ^ 256) :
+    -- Read the queue before the transaction and after settlement.
+    let r := storageOf (.ofBlock block) k.contract.entry.address
+    let post := storageOf out.state k.contract.entry.address
+    -- The transaction reports success.
+    out.error = none ∧
+    -- Every slot reads as after the single insertion.
+    post = afterAdd k.width (k.words included.sender tx.data) r ∧
+    -- The stored excess stays.
+    post 0 = r 0 ∧
+    -- The count increases by one.
+    (post 1).toNat = (r 1).toNat + 1 ∧
+    -- The live records gain the submitted record at the tail.
+    queuedRecords k.contract.record post =
+      queuedRecords k.contract.record r ++ [k.encode included.sender tx.data] := by
+  obtain ⟨msg, entry, sub, stopped, _, frame, caller, data, value, start, err, finish⟩ :=
+    call.submission
+  dsimp only at order ⊢
+  rw [← start, ← data, ← value] at paid
+  rw [← start] at order slots count
+  obtain ⟨ok, excess, added⟩ := frame.accepted paid slots count
+  have result := frame.result
+  rw [ite_eq_left paid] at result
+  rw [err, finish, ← start, ← caller, ← data]
+  exact ⟨ok, result.2, excess, added, frame.queued paid order slots⟩
 
 /-! ## The system call -/
 
