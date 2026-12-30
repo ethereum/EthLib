@@ -54,9 +54,13 @@ def accountsUpToBytes (limit : Nat) : List (RangeEntry Item) → List (RangeEntr
     let size := accountEntryBytes entry
     entry :: if limit ≤ size then [] else accountsUpToBytes (limit - size) rest
 
-/-- Cut the range and build its boundary proof from the complete list of slim accounts.
+/-- The accounts and the proof of a GetAccountRange answer, from the complete list of slim accounts.
 
-The caller supplies valid bodies in hash order and has already checked the requested root. -/
+The caller supplies slim bodies that decode, strictly increasing by hash, and checks the root.
+
+EthLib's reading: the first account past the limit hash may follow others, when the bytes allow it.
+
+EthLib chooses to prove the starting hash of an empty state, and not to leave out the proof. -/
 def accountRangeOfAccounts (stored : List (RangeEntry Item)) (root start limit : Hash32)
     (responseBytes : Nat) : Except TrieError (List (RangeEntry Item) × List ByteArray) := do
   -- The limit hash is the account hash after which to stop serving data.
@@ -86,9 +90,7 @@ def accountRangeOfAccounts (stored : List (RangeEntry Item)) (root start limit :
 
 /-- The accounts and the proof with which a node that has `state` answers a GetAccountRange request.
 
-EthLib's reading: the first account past the limit hash may follow others, when the bytes allow it.
-
-EthLib chooses to prove the starting hash of an empty state, and not to leave out the proof. -/
+It makes the choices of the shared cut above. -/
 def accountRangeOfState (state : State) (root start limit : Hash32) (responseBytes : Nat) :
     Except TrieError (List (RangeEntry Item) × List ByteArray) := do
   -- GetAccountRange: a node without the state of the root must send the empty reply.
@@ -96,6 +98,8 @@ def accountRangeOfState (state : State) (root start limit : Hash32) (responseByt
   accountRangeOfAccounts (← accountsByHash state) root start limit responseBytes
 
 /-- Answer GetAccountRange on [snap/1 and snap/2][unchanged] without address or slot preimages.
+
+It makes the choices of the shared cut above.
 
 [unchanged]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages -/
 def accountRangeOfFlatState (flat : FlatState) (root start limit : Hash32) (responseBytes : Nat) :

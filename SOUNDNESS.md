@@ -4418,6 +4418,7 @@ At each address it checks the slot keys, including keys with zero words.
 The flat form of that state gives the same ordered slim accounts (`FlatState.accountsByHash_ofState`, `Execution/Proofs/Network/SnapServing.lean`).
 So for every request the two servers agree on the byte cut and the exact list of proof nodes (`accountRangeOfFlatState_ofState`, same file).
 With a different root both send the empty reply.
+The flat server gives an answer to every request from every flat state (`accountRangeOfFlatState_ok`, same file).
 
 A downloaded flat state need only agree with that flat form on the account map and the words of those accounts (`accountRangeOfFlatState_congr`, same file).
 An absent slot reads as zero.

@@ -352,6 +352,27 @@ private theorem encodeAccount_size_lt {account : Account} {storageRoot : Hash32}
   cases h.symm.trans encoded
   omega
 
+/-- The shared cut answers every request when the full bodies of its accounts form a trie. -/
+private theorem accountRangeOfAccounts_ok {stored : List (RangeEntry Item)} {digest : Hash32}
+    -- The trie of the full bodies has a root.
+    (hplain : Trie.root keccak256 { secured := false, data := stored.filterMap (fun entry =>
+      (fullAccount entry.data).map fun value => ((⟨entry.hash.toArray⟩ : ByteArray), value)) } =
+      .ok digest)
+    -- Take any request.
+    (requested start limit : Hash32) (responseBytes : Nat) :
+    -- The cut gives an answer.
+    ∃ answer, accountRangeOfAccounts stored requested start limit responseBytes = .ok answer := by
+  simp only [accountRangeOfAccounts]
+  split
+  · exact ⟨_, rfl⟩
+  · -- The trie can be prepared, and it has a proof for each key.
+    obtain ⟨trie, htrie, -⟩ :=
+      map_ok_iff.mp ((root_eq_map_prepareProof keccak256 _).symm.trans hplain)
+    obtain ⟨paths, hpaths⟩ := mapM_exists_ok fun (hash : Hash32) _ =>
+      (getProof_ok keccak256 hplain ⟨hash.toArray⟩).imp fun _ h =>
+        (getProof_of_prepareProof htrie _).symm.trans h
+    exact ⟨_, bind_ok_iff.mpr ⟨trie, htrie, bind_ok_iff.mpr ⟨paths, hpaths, rfl⟩⟩⟩
+
 /-- A node gives an answer to every request, from every state. -/
 theorem accountRangeOfState_ok (state : State)
     -- Take any request, also one for another root.
@@ -363,25 +384,18 @@ theorem accountRangeOfState_ok (state : State)
   by_cases other : held = root
   · subst other
     obtain ⟨data, hstored, -⟩ := accountsByHash_eq_witnesses hheld
-    simp only [accountRangeOfState, accountRangeOfAccounts, hheld, hstored, ok_bind,
-      ne_eq, not_true_eq_false, ↓reduceIte, filterMap_fullAccount]
-    split
-    · exact ⟨_, rfl⟩
-    · -- The trie has short keys and short values, and no value is empty, so it has a root.
-      obtain ⟨digest, hplain⟩ := (root_exists_ok_iff keccak256
-        { secured := false, data := data.map fun a => (⟨(keccak256 a.key).toArray⟩, a.full) }
-        (List.forall_mem_map.mpr fun a _ =>
-          ⟨by rw [ByteArray.size, Vector.size_toArray]; decide,
-            encodeAccount_size_lt a.encode_full⟩)).mpr
-        (List.forall_mem_map.mpr fun a _ =>
-          Nat.ne_of_gt (one_le_encode_size _ _ a.encode_full))
-      -- So it can be prepared, and it has a proof for each key.
-      obtain ⟨trie, htrie, -⟩ :=
-        map_ok_iff.mp ((root_eq_map_prepareProof keccak256 _).symm.trans hplain)
-      obtain ⟨paths, hpaths⟩ := mapM_exists_ok fun (hash : Hash32) _ =>
-        (getProof_ok keccak256 hplain ⟨hash.toArray⟩).imp fun _ h =>
-          (getProof_of_prepareProof htrie _).symm.trans h
-      exact ⟨_, bind_ok_iff.mpr ⟨trie, htrie, bind_ok_iff.mpr ⟨paths, hpaths, rfl⟩⟩⟩
+    simp only [accountRangeOfState, hheld, hstored, ok_bind, ne_eq, not_true_eq_false,
+      ↓reduceIte]
+    -- The trie has short keys and short values, and no value is empty, so it has a root.
+    obtain ⟨digest, hplain⟩ := (root_exists_ok_iff keccak256
+      { secured := false, data := data.map fun a => (⟨(keccak256 a.key).toArray⟩, a.full) }
+      (List.forall_mem_map.mpr fun a _ =>
+        ⟨by rw [ByteArray.size, Vector.size_toArray]; decide,
+          encodeAccount_size_lt a.encode_full⟩)).mpr
+      (List.forall_mem_map.mpr fun a _ =>
+        Nat.ne_of_gt (one_le_encode_size _ _ a.encode_full))
+    rw [← filterMap_fullAccount] at hplain
+    exact accountRangeOfAccounts_ok hplain _ _ _ _
   · -- Without the state of the root, the answer is the empty reply.
     simp only [accountRangeOfState, hheld, ok_bind, ne_eq, other, not_false_eq_true, ↓reduceIte]
     exact ⟨_, rfl⟩
@@ -559,12 +573,14 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
 
 /-- With distinct key hashes, the flat map gives the same slim accounts in the same order. -/
 theorem FlatState.accountsByHash_ofState {state : State}
+    -- The search checks addresses and the slot keys at each address.
     (search : findFlatCollision state [] = none) :
+    -- The flat form lists the accounts of the state, in the same order and with the same bodies.
     (FlatState.ofState state).accountsByHash = Network.accountsByHash state := by
-  obtain ⟨order, same⟩ := FlatState.accounts_and_storageRoot_ofState search
+  have order := FlatState.toList_accounts_ofState_perm search
   -- Use the same storage root for each account in the two traversals.
   obtain ⟨digest, hashed⟩ := Classical.axiomOfChoice fun hash =>
-    FlatState.storageRoot_ok ((FlatState.ofState state).storage.getD hash ∅)
+    FlatState.storageRoot_exists_ok ((FlatState.ofState state).storage.getD hash ∅)
   let slim (p : Hash32 × Account) : RangeEntry Item :=
     { hash := p.1, data := slimAccount p.2 (digest p.1) }
   let entry (p : Address × Account) := slim (FlatState.keyHash p.1, p.2)
@@ -582,7 +598,7 @@ theorem FlatState.accountsByHash_ofState {state : State}
     rintro ⟨a, account⟩ member
     have inside : a ∈ state.accounts := Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
       (by rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member]; rfl)
-    simp only [← same a inside, hashed, ok_bind]
+    simp only [← FlatState.storageRoot_getD_ofState search inside, hashed, ok_bind]
     rfl
   rw [flat, ordinary]
   -- The map compares hashes by the same bytes as the sort.
@@ -619,25 +635,74 @@ theorem accountRangeOfFlatState_congr {held flat : FlatState}
     -- Both the accounts and the proof agree.
     accountRangeOfFlatState held root start limit bytes =
       accountRangeOfFlatState flat root start limit bytes := by
-  have stored : held.accountsByHash = flat.accountsByHash := by
-    rw [FlatState.accountsByHash, FlatState.accountsByHash, accounts]
-    refine mapM_congr fun entry member => ?_
-    have found := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member
-    have present : entry.1 ∈ flat.accounts :=
-      Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by rw [found]; rfl)
-    simp only [FlatState.storageRoot_congr (words entry.1 present)]
   rw [accountRangeOfFlatState, accountRangeOfFlatState, FlatState.stateRoot_congr accounts words,
-    stored]
+    FlatState.accountsByHash_congr accounts words]
 
 /-- With distinct address and slot hashes, both servers send the same accounts and proof nodes. -/
 theorem accountRangeOfFlatState_ofState {state : State}
-    (search : findFlatCollision state [] = none) (root start limit : Hash32) (bytes : Nat) :
+    -- The search checks addresses and the slot keys at each address.
+    (search : findFlatCollision state [] = none)
+    -- Take any request, including a request for another root.
+    (root start limit : Hash32) (bytes : Nat) :
+    -- The flat form gives the same accounts and proof nodes, or fails with the same error.
     accountRangeOfFlatState (FlatState.ofState state) root start limit bytes =
       accountRangeOfState state root start limit bytes := by
   rcases FlatState.stateRoot_ofState state with same | ⟨_, found, -⟩
   · rw [accountRangeOfFlatState, accountRangeOfState, same, FlatState.accountsByHash_ofState search]
-  · rw [search] at found
-    contradiction
+  · simp [search] at found
+
+/-- A node gives an answer to every request, from every flat state. -/
+theorem accountRangeOfFlatState_ok (flat : FlatState)
+    -- Take any request, also one for another root.
+    (root start limit : Hash32) (responseBytes : Nat) :
+    -- The node gives an answer.
+    ∃ answer, accountRangeOfFlatState flat root start limit responseBytes = .ok answer := by
+  -- Fix the storage root and the full body of each account.
+  obtain ⟨digest, hashed⟩ := Classical.axiomOfChoice fun hash =>
+    FlatState.storageRoot_exists_ok (flat.storage.getD hash ∅)
+  obtain ⟨value, encoded⟩ := Classical.axiomOfChoice fun hash =>
+    Classical.axiomOfChoice fun account => encodeAccount_exists_ok account (digest hash)
+  let slim (p : Hash32 × Account) : RangeEntry Item :=
+    { hash := p.1, data := slimAccount p.2 (digest p.1) }
+  let data := flat.accounts.toList.map fun p => ((⟨p.1.toArray⟩ : ByteArray), value p.1 p.2)
+  have entries : flat.trieEntries = .ok data := by
+    refine mapM_eq_ok_map ?_
+    rintro ⟨hash, account⟩ _
+    simp only [hashed, (encoded hash account).1, bind, Except.bind, Except.mapError]
+    rfl
+  have stored : flat.accountsByHash = .ok (flat.accounts.toList.map slim) := by
+    refine mapM_eq_ok_map ?_
+    rintro ⟨hash, account⟩ _
+    simp only [hashed, ok_bind]
+    rfl
+  -- The trie has short keys and short values, and no value is empty, so it has a root.
+  obtain ⟨held, hplain⟩ := (root_exists_ok_iff keccak256 { secured := false, data }
+    (List.forall_mem_map.mpr fun p _ =>
+      ⟨by rw [ByteArray.size, Vector.size_toArray]; decide,
+        encodeAccount_size_lt (encoded p.1 p.2).1⟩)).mpr
+    (List.forall_mem_map.mpr fun p _ =>
+      Nat.ne_of_gt (one_le_encode_size _ _ (encoded p.1 p.2).1))
+  have held_root : flat.stateRoot = .ok held := by
+    rw [FlatState.stateRoot, entries]
+    exact hplain
+  by_cases other : held = root
+  · subst other
+    simp only [accountRangeOfFlatState, held_root, stored, ok_bind, ne_eq, not_true_eq_false,
+      ↓reduceIte]
+    -- The full bodies of the slim accounts are the entries of the state trie.
+    have full : ((flat.accounts.toList.map slim).filterMap fun entry =>
+        (fullAccount entry.data).map fun v => ((⟨entry.hash.toArray⟩ : ByteArray), v)) = data := by
+      rw [List.filterMap_map]
+      show _ = List.map _ _
+      rw [← List.filterMap_eq_map]
+      refine congrArg (List.filterMap · _) (funext fun p => ?_)
+      simp [slim, fullAccount_slimAccount (encoded p.1 p.2).1]
+    rw [← full] at hplain
+    exact accountRangeOfAccounts_ok hplain _ _ _ _
+  · -- Without the state of the root, the answer is the empty reply.
+    simp only [accountRangeOfFlatState, held_root, ok_bind, ne_eq, other, not_false_eq_true,
+      ↓reduceIte]
+    exact ⟨_, rfl⟩
 
 /-! ## The storage ranges that the answer sends
 
