@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a due pending partial withdrawal is read once the blocks on full parents outweigh the opening builder queue, the epoch boundaries and its position ([#7676](https://github.com/ethereum/EthLib/pull/7676)).
+  `pendingPartialWithdrawal_processed_of_fullParentCount` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds on any preset whose sweep reads at least one pending partial.
+  Let `L = MAX_WITHDRAWALS_PER_PAYLOAD - 1`, `P = MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `S = SLOTS_PER_EPOCH`.
+  The continuation stays in one fork, Gloas or later.
+  Let `Q` be its opening builder queue length and `i` the zero-based position of the entry in its opening queue of pending partials.
+  Let `E` be its number of epoch boundaries and `F` its number of blocks on full parents.
+  It suffices that `(L - 1) * F > Q + S * E + i + (L - P) * (i / P)`, with integer division and subtraction stopping at zero.
+  On mainnet, the presets of the Capella, Electra and Phase 0 beacon chain specifications give `L = 15`, `P = 8` and `S = 32`, so `14 * F > Q + 32 * E + i + 7 * (i / 8)` suffices.
+
 - In Lean, callers can derive a surviving builder submission from the output of a direct Glamsterdam transaction ([#7675](https://github.com/ethereum/EthLib/pull/7675)).
   `BuilderQueue.Direct.submission` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) links the first frame to the queue before the transaction and after settlement.
   `Direct.accepted` gives success and the storage after one insertion, with the count plus one modulo `2^256`.
