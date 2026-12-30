@@ -251,6 +251,7 @@ public import EthLib.Consensus.Proofs.Exports.Parameters
 public import EthLib.Consensus.Proofs.ForkDigest
 public import EthLib.Consensus.Proofs.ForkSchedule
 public import EthLib.Consensus.Proofs.Gossip.Attestation
+public import EthLib.Consensus.Proofs.Gossip.AttestationPortability
 public import EthLib.Consensus.Proofs.Gossip.AttesterSlashingOrder
 public import EthLib.Consensus.Proofs.Gossip.Bid
 public import EthLib.Consensus.Proofs.Gossip.Block

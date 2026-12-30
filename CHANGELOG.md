@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, a single attestation that one node accepts on a subnet is never rejected there by another node from the same anchor ([#7650](https://github.com/ethereum/EthLib/pull/7650)).
+  `validateSingleAttestation_ne_reject_of_accept` and `Execution.validateSingleAttestation_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) prove this for any preset, seen keys and clock times.
+  The second theorem gives this unless the two nodes' stores hold different blocks at one root.
+  The other node may still ignore the attestation, or fail with an error.
+  The proof relies on the committees read in the voted block's state, as [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/42b5c82bcd57cf2389b2232025c243144b9fa9b0/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) specifies, not in the head state as in `v1.7.3`.
+  Both assume that the target epoch starts at or after the anchor block.
+  From Gloas, for a vote of index 1, both also assume that the receiver has not invalidated the voted payload.
+
 - In Lean, the slashable clause of the honest signing rule does not stop an honest validator whose earlier votes were recent ([#7649](https://github.com/ethereum/EthLib/pull/7649)).
   `HonestVoteData.source_epoch_le_justified` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) bounds the source of an honest vote by the justified epoch of the store when the voted block is from the target epoch or the epoch before.
   `Execution.maySign_of_recent_votes` (new, same file) uses it in place of the source assumption of `Execution.notSlashable_of_viableHead`, and keeps its viable head and anchor assumption.

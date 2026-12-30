@@ -5422,6 +5422,8 @@ touched dencun EthLib.Consensus.PayloadStatuses
 touched pectra EthLib.Consensus.PayloadStatuses
 touched fusaka EthLib.Consensus.PayloadStatuses
 touched glamsterdam EthLib.Consensus.PayloadStatuses
+touched pectra EthLib.Consensus.PayloadStatuses.get
+touched fusaka EthLib.Consensus.PayloadStatuses.get
 touched glamsterdam EthLib.Consensus.PayloadStatuses.get
 touched phase0 EthLib.Consensus.PayloadTimelinessCommittee
 touched altair EthLib.Consensus.PayloadTimelinessCommittee

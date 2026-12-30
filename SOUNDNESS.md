@@ -91,8 +91,8 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1540 | 103 |
 | shapella | 1551 | 103 |
 | dencun | 1563 | 103 |
-| pectra | 1590 | 103 |
-| fusaka | 1598 | 103 |
+| pectra | 1591 | 103 |
+| fusaka | 1599 | 103 |
 | glamsterdam | 1714 | 113 |
 <!-- end generated -->
 
@@ -9317,6 +9317,14 @@ In that state they reject a committee index that is not below its count of commi
 The two vote topics also reject a subnet that is not the one of the committee by that count.
 They read the committee, its members and the signatures in the same state.
 These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) in the pinned release `v1.7.4`.
+
+From Electra, `validateSingleAttestation_ne_reject_of_accept` (`Consensus/Proofs/Gossip/AttestationPortability.lean`) relies on this reading of the voted block's state.
+A single attestation accepted by one store is never rejected by another reachable store that agrees on every block both hold and on the voted block's state.
+The other store may still ignore it, or fail with an error.
+`Execution.validateSingleAttestation_ne_reject_or_collision` lifts this to any two nodes started from one anchor, unless their two stores hold different blocks at one root.
+Both theorems assume that the target epoch starts at or after the anchor block.
+From Gloas, for a vote of index 1, they also assume that the receiver has not invalidated the voted payload.
+The statuses of payloads are inputs of each node, outside the network model.
 
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
