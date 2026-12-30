@@ -14,7 +14,7 @@ Every block is accepted by the block handler while refused votes are skipped.
 
 At the end the store holds every block, the final state and its justified state.
 
-Its head is then a block of the chain.
+Its head is then the anchor block or a block of the chain.
 
 Otherwise the chain shows a hash coincidence, which the statement names.
 -/
@@ -193,7 +193,7 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
     · obtain ⟨s, ok⟩ := advance base start baseFound lt startNow
       exact ⟨s, lookaheadState_eq_ok_iff.mpr (.inl ⟨lt, ok⟩)⟩
     · exact ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp lt, rfl⟩)⟩
-  have kept := reached.kept_target_to_duty anchorSlot walk startOk startBlock baseFound
+  have kept := reached.runAndSigningKept_target_to_duty anchorSlot walk startOk startBlock baseFound
     parentHeld targetOk (lookaheadState_eq_ok_iff.mpr (.inl ⟨parentLt, slots⟩))
   have low : attestation.data.target.epoch.toNat ≤ (getCurrentEpoch targetState).toNat := by
     have startLe' : start ≤ targetState.slot := by
@@ -1542,8 +1542,6 @@ public theorem getForkchoiceStore_replays_chain_mainnet
     (anchorRoot : SszType.hashTreeRoot anchorBlock = .ok (roots 0))
     -- Each block in the chain hashes to its corresponding root.
     (hashed : ∀ i < n, SszType.hashTreeRoot (block i).message = .ok (roots (i + 1)))
-    -- The state root that the anchor block carries is not zero.
-    (anchorNonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
     -- Each state of the chain meets the signer, draw and spending bounds up to the present.
     (runs : ∀ i ≤ n,
       SignersAtEnds Config.mainnet .bls ⟨fork, states i⟩
@@ -1553,14 +1551,14 @@ public theorem getForkchoiceStore_replays_chain_mainnet
         count spent ⟨fork, states i⟩ → spent ≤ BlockStep.mainnet.allowance)
     -- A group of validators for each target epoch.
     {J : Epoch → Set ValidatorIndex} [∀ epoch, DecidablePred (· ∈ J epoch)]
-    -- The active stake exceeds 1.5 increments, and outside each group lies under two thirds of it.
+    -- The total active balance exceeds 1.5 increments, and outside each group lies under 2/3 of it.
     (stakes : ∀ i ≤ n, ∀ state total, (state = states i ∨ ∃ slot ≤ current,
         processSlots Config.mainnet .bls (states i) slot = .ok state) →
         getTotalActiveBalance state = .ok total →
         3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat ∧
           ∀ epoch, 3 * stake (fun v => balanceAt state v.toNat)
             {v ∈ quorumVoters state | v ∉ J epoch} < 2 * total.toNat)
-    -- Votes past the anchor epoch, by the group of their target epoch, stay on the chain.
+    -- Group votes past the anchor epoch match the target read and name an earlier chain block.
     (seen : ∀ i < n, ∀ advanced,
       processSlots Config.mainnet .bls (states i) (block i).message.slot = .ok advanced →
       ∀ vote ∈ blockVotes Config.mainnet advanced (block i).message,
@@ -1579,7 +1577,7 @@ public theorem getForkchoiceStore_replays_chain_mainnet
       -- The node then holds every block, and the state after the last one.
       (∀ i < n, (stores n).blocks[roots (i + 1)]? = some ⟨fork, (block i).message⟩) ∧
       (stores n).blockStates[roots n]? = some ⟨fork, states n⟩ ∧
-      -- It holds the state of its justified checkpoint, and its head is a block of the chain.
+      -- It holds its justified checkpoint state, and its head is the anchor or a chain block.
       (∃ justified, (stores n).checkpointState (stores n).justifiedCheckpoint =
         .ok ⟨fork, justified⟩) ∧
       ∃ head, (stores n).getHead Config.mainnet fork = .ok head ∧ ∃ i ≤ n, head.root = roots i) ∨
@@ -1589,16 +1587,21 @@ public theorem getForkchoiceStore_replays_chain_mainnet
         SszType.hashTreeRoot block) pair) ∨
     -- Or a root of the chain is the parent root of the anchor block.
     (∃ i ≤ n, roots i = anchorBlock.parentRoot) ∨
-    -- Or a block of the chain has a zero state root, the root of a state that hashes to zero.
-    ∃ i < n, (block i).message.stateRoot = Vector.replicate 32 0 := by
+    -- Or a block, the anchor included, has a zero state root, so its state hashes to zero.
+    ∃ value ∈ anchorBlock :: (List.range n).map fun i => (block i).message,
+      value.stateRoot = Vector.replicate 32 0 := by
   by_cases parentHit : ∃ i ≤ n, roots i = anchorBlock.parentRoot
   · exact .inr (.inr (.inl parentHit))
-  by_cases zeroRoot : ∃ i < n, (block i).message.stateRoot = Vector.replicate 32 0
+  by_cases zeroRoot : ∃ value ∈ anchorBlock :: (List.range n).map fun i => (block i).message,
+      value.stateRoot = Vector.replicate 32 0
   · exact .inr (.inr (.inr zeroRoot))
   have parentApart : ∀ i ≤ n, roots i ≠ anchorBlock.parentRoot :=
     fun i le same => parentHit ⟨i, le, same⟩
+  have anchorNonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0 :=
+    fun same => zeroRoot ⟨anchorBlock, List.mem_cons_self, same⟩
   have nonzero : ∀ i < n, (block i).message.stateRoot ≠ Vector.replicate 32 0 :=
-    fun i lt same => zeroRoot ⟨i, lt, same⟩
+    fun i lt same => zeroRoot ⟨_, List.mem_cons_of_mem _
+      (List.mem_map.mpr ⟨i, List.mem_range.mpr lt, rfl⟩), same⟩
   have consensus : fork.consensus = fork := atFork ▸ Config.consensusForkAtEpoch_consensus _
   have early := Config.lt_nextConsensusFork_of_consensusForkAtEpoch (by decide) atFork
   cases search : findBlockRootCollision

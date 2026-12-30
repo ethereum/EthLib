@@ -119,7 +119,7 @@ private theorem lookahead_split {base first second : BeaconState preset fork} {l
     · exact Kept.refl _
 
 /-- The state at the start of a target epoch runs on to the state that a voter reads. -/
-theorem Store.ForwardReachableWith.kept_target_to_duty {store : Store preset}
+theorem Store.ForwardReachableWith.runAndSigningKept_target_to_duty {store : Store preset}
     -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor block is not after the anchor state.
@@ -178,7 +178,7 @@ theorem Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- No held block has a zero state root.
+    -- No held block has a zero state root, so no held state hashes to zero.
     (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
     -- The anchor state records the header of the anchor block, before its state root is filled.
@@ -484,8 +484,8 @@ theorem Store.ForwardReachableWith.vote_accepted_of_head
   obtain ⟨targetValue, rfl⟩ := reachable.block_of_fork targetKnown
   obtain ⟨base, baseFound, -, -⟩ := reachable.blockStatesFromParents targetKnown
   obtain ⟨targetState, targetOk⟩ := lookahead _ _ _ baseFound startLe
-  have kept := reached.kept_target_to_duty anchorLe walk startOk startLe baseFound headFound
-    targetOk stateOk
+  have kept := reached.runAndSigningKept_target_to_duty anchorLe walk startOk startLe baseFound
+    headFound targetOk stateOk
   have startEpochLe : (computeEpochAtSlot preset current).toNat ≤
       (getCurrentEpoch targetState).toNat := by
     have startLe' : start ≤ targetState.slot := by

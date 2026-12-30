@@ -419,7 +419,7 @@ theorem Config.lt_nextConsensusFork_of_consensusForkAtEpoch {preset : Preset} {c
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The epoch of the slot is in the fork.
     (atFork : config.consensusForkAtEpoch (computeEpochAtSlot preset current) = fork) :
-    -- The slot is before the first slot of each fork scheduled after it.
+    -- The slot is before the first slot of the next consensus fork, if one is scheduled.
     ∀ next ∈ config.nextConsensusFork fork,
       current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat := by
   rintro ⟨next, first⟩ scheduled

@@ -7458,15 +7458,17 @@ Starting from an anchor via `getForkchoiceStore` and `onTick`, it feeds a valid 
 After each block, it feeds the block attestations to `onAttestation` and skips refused votes.
 It does not feed the attester slashings of the blocks to the store.
 Every block succeeds in turn, leaving the store with every block, the final state and its justified checkpoint state.
-The store then has a head, which is a block of the chain.
+The store then has a head, which is the anchor block or a block of the chain.
 Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
-Otherwise a root of the chain is the parent root of the anchor block, or a block of the chain has a zero state root.
-A block of the chain carries the root of its state, so the last case names a state that hashes to zero.
+Otherwise a root of the chain is the parent root of the anchor block, or a block, the anchor included, has a zero state root.
+In the first case, the anchor hashes to its own parent root, or a block collides with the anchor's parent.
+The statement does not hold that parent block.
+Each block carries the root of its state, so the second case names a state that hashes to zero.
 The clock stays at one slot, at or after every block and two epochs or more after a non-genesis anchor.
 That slot is at most 6500 epochs after the first epoch.
 The anchor block starts an epoch, and the anchor state is its state before any later slot.
 It assumes the mainnet bounds of a chain run, data availability, the EIP-8560 check and the block limits.
-It assumes a total active balance above one and a half increments, and that the anchor block has a nonzero state root.
+It assumes a total active balance above one and a half increments.
 For each target epoch, it assumes a group of validators.
 Outside the group, the unslashed active validators hold less than two thirds of the total active balance.
 The votes of that group for that epoch in the blocks must be on the chain.

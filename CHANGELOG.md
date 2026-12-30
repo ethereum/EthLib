@@ -12,13 +12,14 @@ Not yet released.
 - In Lean on the PQ branch, prove a mainnet node before Gloas replays a valid chain block by block and ends with a head ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
   `getForkchoiceStore_replays_chain_mainnet` (new, `Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) starts from `getForkchoiceStore` and `onTick` at Electra or Fulu.
   It proves `onBlock` accepts every block of a valid chain in turn, while the replay skips votes that `onAttestation` refuses.
-  At the end, the store holds every block, the final state and its justified checkpoint state, and its head is a block of the chain.
+  At the end, the store holds every block, the final state and its justified checkpoint state.
+  Its head is the anchor block or a block of the chain.
   Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
-  Otherwise a root of the chain is the parent root of the anchor, or a block of the chain has a zero state root.
+  Otherwise a root of the chain is the parent root of the anchor, or a block, the anchor included, has a zero state root.
   `findBlockRootCollision` (new) comes with `findBlockRootCollision_valid` and `findBlockRootCollision_of_nodup`.
   `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts a block before Gloas from the facts that the checks read.
   `Config.lt_nextConsensusFork_of_consensusForkAtEpoch` (new, same file) puts a slot of a fork before the next scheduled fork.
-  `Store.ForwardReachableWith.kept_target_to_duty` and `Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) become public.
+  `Store.ForwardReachableWith.runAndSigningKept_target_to_duty` and `Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) become public.
 
 - In Lean on the PQ branch, the block admission proofs reach Gloas: on mainnet the block handler of a reachable store finishes every checked block within the mainnet bounds ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) now covers Electra through Gloas.
