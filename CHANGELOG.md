@@ -103,6 +103,12 @@ Not yet released.
   `digestForger` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) asks `Π` once (`digestForger_perm_bound`) and asks for no signature (`digestForger_sign_bound`).
   `forgeAdvantage_digestForger` (new, same file) gives its exact advantage with `H` the identity, `(n - 2) / n · (2^256 - 2) / 2^256` with `n` the group order of SEC 2 v2 §2.4.2, for any fuel.
 
+- In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule under `StateGasMeter`.
+  `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
+  It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
+  If the child halts exceptionally and the caller started with an empty reservoir or zero spill, it also gives the exact meter on return.
+  `callStepWithCharges_fst` (now public, `Execution/Proofs/Evm/Call/Charges.lean`) recovers the ordinary step from the step with charges.
+
 - In Lean, from Glamsterdam, the opcode trace shows how state gas moves the gas between two entries ([#7626](https://github.com/ethereum/EthLib/pull/7626)).
   `traceRun_gas_spill` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes two consecutive entries at one depth, the first with no error and no call or creation.
   The gas falls by the cost of the first plus the change of the state gas taken from the gas left.

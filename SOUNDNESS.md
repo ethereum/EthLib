@@ -3125,6 +3125,25 @@ The call then also pays the access to the delegate.
 Its message runs the code of the delegate, with the delegate as its code address and no precompile.
 The value still moves to the address, and the price of a new account is still that of the address.
 `Logic.callValue` is its case with no delegation.
+
+From Glamsterdam, `Logic.callStep_value_of_absent` (`Execution/Proofs/Evm/Logic/MeterCall.lean`) gives the step of CALL under the state gas meter of EIP-8037.
+The stack must hold the seven operands, the value must be nonzero and the destination account must be absent.
+The caller must be nonstatic, have the balance for the transfer and be below the depth limit.
+Execution gas alone must cover the access, the value charge of 11300 and the growth of memory, or the call fails before the account read.
+The new account costs 183600 state gas.
+If the reservoir and the remaining execution gas together fall short, the frame halts out of gas and keeps the read.
+
+Otherwise the reservoir pays first.
+Only the excess, called spill, comes from execution gas.
+With `u` execution gas left after both charges, the grant is the smaller of the request and `u - floor(u / 64)`.
+The step and its charge record agree on the child, which gets the grant plus the stipend of 2300 and the entire remaining reservoir.
+
+If the child halts exceptionally, the caller pushes 0 and the new account charge is refilled.
+The rule assumes the actual message run ended with an error other than REVERT.
+This can happen at a precompile address even when the account is absent.
+If the caller started with zero spill or an empty reservoir, its meter on return differs from its starting meter only in execution gas.
+It loses the access, the value charge, the growth of memory and the grant.
+
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.
