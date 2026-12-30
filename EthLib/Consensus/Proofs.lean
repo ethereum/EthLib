@@ -65,6 +65,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrap
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrapReachable
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientRun
 public import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
+public import EthLib.Consensus.Proofs.BeaconApi.OnBlockMainnet
 public import EthLib.Consensus.Proofs.BeaconApi.Outcome
 public import EthLib.Consensus.Proofs.BeaconApi.Pool
 public import EthLib.Consensus.Proofs.BeaconApi.Preparation

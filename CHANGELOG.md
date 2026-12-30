@@ -17,6 +17,11 @@ Not yet released.
   `Store.ReachableAt.recordPtcVotes_exists_ok` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) proves that, from Gloas, a reachable store records committee votes for a known block.
   `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` (changed) also bounds the registry of each state that the empty slots reach, in a fifth conjunct.
 
+- In Lean, on mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
+  `Store.ForwardReachableWith.onBlock_exists_mainnet` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves `onBlock` succeeds once `validateOnBlock` succeeds under the mainnet chain bounds, reusing `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves for any preset at Electra or Fulu that a proposer's block computed on the head passes `validateOnBlock`.
+  `Store.ForwardReachableWith.chain_of_held` and `ChainHolds.effectiveBalanceSum_le` (now public in `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) are shared with the mainnet slot-advance proof.
+
 - In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).
   `Store.ForwardReachableWith.gloas_vote_data_mainnet` (new, `Consensus/Proofs/BeaconApi/GloasVoteData.lean`) proves that each held state advances through empty slots up to the current slot.
   It also proves the store has a head, and neither `produceAttestationData` nor `producePayloadAttestationData` fails with code 500.
