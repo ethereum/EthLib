@@ -91,8 +91,8 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1540 | 103 |
 | shapella | 1551 | 103 |
 | dencun | 1563 | 103 |
-| pectra | 1590 | 103 |
-| fusaka | 1598 | 103 |
+| pectra | 1591 | 103 |
+| fusaka | 1599 | 103 |
 | glamsterdam | 1714 | 113 |
 <!-- end generated -->
 
