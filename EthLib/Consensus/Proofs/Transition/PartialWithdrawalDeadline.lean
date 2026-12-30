@@ -11,11 +11,11 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 /-!
 # Proofs: a deadline for queued pending partial withdrawals
 
-From Electra to before Gloas, a due queued partial withdrawal is read in time ([EIP-7251]).
+From Electra on, a due queued partial withdrawal is read in time ([EIP-7251]).
 
-Each payload reads that queue first and pays at most `c` of its entries, the limit set below.
+Before Gloas, each payload reads that queue first and pays at most `c` of its entries, set below.
 
-From Gloas, builder withdrawals come first, and an empty parent withdraws nothing ([EIP-7732]).
+From Gloas, queued builder withdrawals come first, and an empty parent withdraws none ([EIP-7732]).
 
 So the Gloas bound counts the places that blocks on full parents leave after the builders.
 
@@ -419,7 +419,7 @@ def PaysQueuePrefixFrom (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Wi
       -- Otherwise it is dropped with no withdrawal.
       else J (n + 1) = J n
 
-/-- Before Gloas the payload processes the queue prefix from withdrawal zero.
+/-- The queue prefix processed from withdrawal zero, as a payload does before Gloas.
 
 Positions past the end of the queue are unconstrained. -/
 def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdrawal) (k : ℕ) :
@@ -456,13 +456,13 @@ private theorem builderWithdrawals_size {g : .glamsterdam ≤ f} {prior : Array 
   simp only [queuedBuilderCharges, g, ↓reduceDIte]
   omega
 
-/-- The sweep reads at least the smaller of the due prefix length and the available places. -/
+/-- The payload reads at least the smaller of the due prefix length and the available places. -/
 private theorem getExpectedWithdrawals_readsQueue {cap : .shapella ≤ f}
     -- The fork is Electra or later.
     (el : .pectra ≤ f)
     -- The expected withdrawals of the state are `e`.
     {e : ExpectedWithdrawals} (ok : getExpectedWithdrawals s cap = .ok e) :
-    -- Among the first `m` due entries only eligible ones consume places.
+    -- If the first `m` entries are due, it reads `m` of them or at least as many as the places.
     (∀ m ≤ (s.pendingPartialWithdrawals el).data.toList.length,
       (∀ w ∈ (s.pendingPartialWithdrawals el).data.toList.take m,
         w.withdrawableEpoch ≤ getCurrentEpoch s) →
@@ -759,7 +759,7 @@ theorem Step.partialWithdrawalCapacity_block_mainnet
         if (Step.block E B current ok).onFullParent then
           -- Electra sets `2^3` in §Presets, Withdrawals processing.
           --
-          -- Capella sets `2^4` in §Presets, Execution.
+          -- Capella sets `2^4` in §Presets, Execution, and one place stays for the validator sweep.
           min 8 (15 - queuedBuilderCharges parented) else 0 := by
   obtain ⟨sr, rfl⟩ := applySignedBlock_steps ok
   obtain ⟨parented, _, _, _, parentOk, -⟩ :=
@@ -787,7 +787,7 @@ def Run.partialWithdrawalCapacity {x y : ForkedBeaconState p} : Run c K x y → 
   | .nil => 0
   | .snoc pre step => pre.partialWithdrawalCapacity + step.partialWithdrawalCapacity
 
-/-- The entries read along the Gloas part of a run, counting equal entries separately. -/
+/-- The number of entries read along the Gloas part of a run, counting equal entries apart. -/
 def Run.partialsProcessed {x y : ForkedBeaconState p} : Run c K x y → ℕ
   | .nil => 0
   | .snoc pre step => pre.partialsProcessed + step.partialsProcessed
@@ -816,7 +816,7 @@ private theorem keeps_afterWithdrawals {g : .glamsterdam ≤ f} {B : BeaconBlock
   · rw [(processSyncAggregate_eq sync).choose_spec]
     rfl
 
-/-- A Gloas block appends at settlement, then reads a prefix at the capacity left by builders. -/
+/-- A Gloas block appends only while processing its parent, then reads a prefix of the queue. -/
 private theorem gloas_block_queue {E : ExecutionEngine p f} {B : SignedBeaconBlock p f}
     -- No upgrade is due at the start of this Gloas block.
     (g : .glamsterdam ≤ f) (current : upgradeDue c { fork := f, state := s } = false)
@@ -832,7 +832,7 @@ private theorem gloas_block_queue {E : ExecutionEngine p f} {B : SignedBeaconBlo
     QueueSorted c t ∧
     -- The withdrawals read the state after the parent and header.
     ∃ parented headed, processParentExecutionPayload c K s g B.message.body = .ok parented ∧
-      -- The header leaves the queues unchanged.
+      -- The header step then gives the state that the withdrawals read.
       processBlockHeader parented B.message = .ok headed ∧
       -- Only the parent appends.
       (∃ a, (headed.pendingPartialWithdrawals el).data.toList =
@@ -1242,7 +1242,7 @@ theorem pendingPartialWithdrawal_processed_of_capacity
       some w)
     -- The entry is due at the start of the continuation.
     (due : w.withdrawableEpoch ≤ getCurrentEpoch x.state)
-    -- Only full parents contribute places, after settlement and the queued builder charges.
+    -- The places along the continuation exceed `i`; only blocks on full parents offer any.
     (capacity : i < run.partialWithdrawalCapacity) :
     -- A block reads the entry and records its withdrawal if eligible, dropping it otherwise.
     run.ProcessesPartialWithdrawal gl i w := by

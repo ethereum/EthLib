@@ -16364,13 +16364,14 @@ Take a run from genesis to a Gloas state, and a due entry at zero-based position
 `Run.partialWithdrawalCapacity` adds the places open to partial withdrawals in the continuation.
 Only blocks on full parents contribute.
 On mainnet a block on a full parent contributes `min(8, 15 - b)` (`Step.partialWithdrawalCapacity_block_mainnet`, same file).
+Here 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, one place below the payload limit.
 Here `b` counts queued builder withdrawals charged after settling the parent.
 For example, if the parent adds one payment to a queue of 14, all 15 places go to builders.
 With only 14 charges, one place remains.
 
 When the sum exceeds `i`, `pendingPartialWithdrawal_processed_of_capacity` (same file) identifies a block that reads the entry.
 The number of entries read before the block fixes its position among equal entries, and later requests join behind it.
-The block records a withdrawal up to the excess balance left after earlier withdrawals if the validator is eligible.
+If the validator is eligible, the block records a withdrawal up to the balance above `MIN_ACTIVATION_BALANCE` left after earlier withdrawals.
 Otherwise it removes the entry without using a place, so the block can read more entries than its capacity.
 The result concerns the consensus record and gives no deadline for execution layer credit.
 

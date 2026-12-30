@@ -12,7 +12,8 @@ Not yet released.
 - In Lean, a Gloas run processes a due partial withdrawal once the places left by queued builder charges exceed its zero-based position ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `pendingPartialWithdrawal_processed_of_capacity` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis and a continuation from the state where the entry is due.
   `Run.partialWithdrawalCapacity` sums the places in the continuation.
-  On mainnet a block on a full parent contributes `min(8, 15 - b)` for `b` queued builder charges after parent settlement.
+  On mainnet a block on a full parent contributes `min(8, 15 - b)` for `b` queued builder charges after parent settlement (`Step.partialWithdrawalCapacity_block_mainnet`, same file).
+  Here 8 is `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` (Electra presets) and 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1` (Capella presets).
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
@@ -8943,7 +8944,7 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the queue of pending partial withdrawals stays sorted, with each entry due by the end of the exit queue plus the withdrawability delay, from Electra on, Gloas included ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
-  `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) no longer take a final state before Gloas, so callers drop that argument.
+  `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) no longer require the final state to be before Gloas, so callers drop that argument.
 - In Lean, from Fulu, honest validators running fork choice or fast confirmation stop broadcasting standalone attester slashings when their store reads an epoch of the EIP-8560 pause or cannot read its epoch ([#7646](https://github.com/ethereum/EthLib/pull/7646)).
   `HonestSends` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) is now a conjunction.
   Pair a proof of `StandaloneSlashingsOpen` for a standalone slashing, or `trivial` for any other constructor, with the existing proof about the sender's votes.
