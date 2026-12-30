@@ -50,6 +50,11 @@ Not yet released.
   The next call must be an update of any version (Gloas calls `engine_forkchoiceUpdatedV4`) for the closing execution hash and return `VALID`.
   The resulting node must know no block under the parent hash of the anchor.
   `VerifiedParents.consecutive_of_mixed` (new, same file) then shows that the ledger blocks ran in order on the states that node stores.
+- In Lean, from Altair, a sync committee message or contribution accepted by one honest node is not rejected by another ([#7716](https://github.com/ethereum/EthLib/pull/7716)).
+  `Models.Network.Execution.validateSyncCommitteeMessage_ne_reject_of_accept` and `Models.Network.Execution.validateContributionAndProof_ne_reject_of_accept` (new, `Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) cover heads on different branches with a shared ancestor.
+  The alternative conclusion is `HonestCollision`, where two honest nodes hold different blocks under one root.
+  They assume a nonzero sync committee period, a genesis-to-anchor run, no pending upgrade at held states, and a slot within one period of the shared ancestor.
+
 - In Lean, from Electra, a node can defer a gossip aggregate and process it after other fork choice events ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
   `Models.Network.Execution.onAttestation_of_gossip_of_le` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the original indexed attestation and the exact update to the later store.
   It takes the anchor, preset, BLS and voted block conditions of `Store.ForwardReachableWith.onAttestation_of_gossip` at the gossip store.

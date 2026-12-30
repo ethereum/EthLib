@@ -9442,6 +9442,11 @@ It is the next committee of the state when the slot after it starts a period, an
 The Python suite checks each duty signature against py_ecc, on signing roots computed in the test, and each committee against the shuffle export.
 It checks each payload timeliness assignment and the upcoming proposal slots against the window and the lookahead that it reads from a Gloas state.
 
+`Execution.validateSyncCommitteeMessage_ne_reject_of_accept` and `Execution.validateContributionAndProof_ne_reject_of_accept` in `Consensus/Proofs/Gossip/SyncCommitteePortability.lean` prove cross-node portability from Altair.
+Any sync committee message or contribution accepted by one honest node is not rejected by another whose head shares a recent ancestor block.
+The alternative is `HonestCollision`, where two honest nodes hold different blocks under one root.
+Both theorems assume a nonzero sync committee period, a genesis-to-anchor run, no pending fork upgrade at held states, and a slot within one period of the shared ancestor.
+
 ### Honest aggregation
 
 `Consensus/HonestAggregation.lean` holds the attestation data and the vote of an honest attester, and the aggregates that an honest aggregator builds from votes.
