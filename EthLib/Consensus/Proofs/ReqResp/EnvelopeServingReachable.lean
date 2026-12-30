@@ -296,6 +296,61 @@ theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_
 
 /-! ## The messages in a range answer -/
 
+/-- Every stored message names the root it is held at.
+
+Some signed envelope with it passed verification on the state still held at that root. -/
+theorem _root_.EthLib.Consensus.Store.Reachable.verifyExecutionPayloadEnvelope_of_payload
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The handlers built the store from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- Take a beacon block root and a payload envelope.
+    {root : Root} {message : ExecutionPayloadEnvelope preset fork}
+    -- The store holds this message at that root.
+    (held : (store.payloads gloas)[root]? = some message) :
+    -- The message names the root it is held at, even at the anchor.
+    message.beaconBlockRoot = root ∧
+    -- The store still holds the state that the handler used.
+    ∃ state, store.blockStates[root]? = some state ∧
+      -- Some signed envelope with this message passed the checks of that handler.
+      ∃ checks engine, ∃ signed : SignedExecutionPayloadEnvelope preset fork,
+        signed.message = message ∧
+        verifyExecutionPayloadEnvelope config checks engine state gloas signed = .ok () := by
+  induction reachable with
+  | anchor made =>
+    obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
+    simp [(fields gloas).2.1] at held
+  | tick _ ticked ih =>
+    rw [onTick_payloads ticked gloas] at held
+    rw [(QuietStep.of_onTick ticked).blockStates]
+    exact ih held
+  | block earlier added ih =>
+    rw [onBlock_payloads added gloas] at held
+    obtain ⟨named, state, stored, verified⟩ := ih held
+    obtain ⟨_, found⟩ := earlier.known_of_blockState stored
+    exact ⟨named, state, (onBlock_blockStates_of_found added found).trans stored, verified⟩
+  | attestation _ attested ih =>
+    rw [onAttestation_payloads attested gloas] at held
+    rw [(QuietStep.of_onAttestation attested).blockStates]
+    exact ih held
+  | attesterSlashing _ slashed ih =>
+    rw [onAttesterSlashing_payloads slashed gloas] at held
+    rw [(QuietStep.of_onAttesterSlashing slashed).blockStates]
+    exact ih held
+  | payloadAttestation _ voted ih =>
+    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
+    exact ih held
+  | envelope _ accepted ih =>
+    rw [onExecutionPayloadEnvelope_payloads accepted] at held
+    rw [(QuietStep.of_onExecutionPayloadEnvelope accepted).blockStates]
+    split_ifs at held with same
+    · -- At the written root use the new verification, even if the old payload was verified.
+      subst root
+      cases held
+      obtain ⟨state, stored, -, verified, -⟩ := onExecutionPayloadEnvelope_ok accepted
+      exact ⟨rfl, state, stored, _, _, _, rfl, verified⟩
+    · exact ih held
+
 /-- Each stored message agrees with its block on the four response fields, except at the anchor. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
     -- The fork is Gloas or later.
@@ -318,47 +373,17 @@ theorem _root_.EthLib.Consensus.Store.Reachable.ofBlock_eq_ok_of_payload
             beaconBlockRoot := message.beaconBlockRoot
             parentHash := message.payload.parentHash
             blockHash := message.payload.blockHash }) := by
-  induction reachable with
-  | anchor made =>
-    obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields made
-    simp [(fields gloas).2.1] at held
-  | tick _ ticked ih =>
-    rw [onTick_payloads ticked gloas] at held
-    rw [(QuietStep.of_onTick ticked).blocks]
-    exact ih held
-  | block _ added ih =>
-    rw [onBlock_payloads added gloas] at held
-    obtain ⟨named, block, found, agrees⟩ := ih held
-    exact ⟨named, block, onBlock_blocks_of_found added found, agrees⟩
-  | attestation _ attested ih =>
-    rw [onAttestation_payloads attested gloas] at held
-    rw [(QuietStep.of_onAttestation attested).blocks]
-    exact ih held
-  | attesterSlashing _ slashed ih =>
-    rw [onAttesterSlashing_payloads slashed gloas] at held
-    rw [(QuietStep.of_onAttesterSlashing slashed).blocks]
-    exact ih held
-  | payloadAttestation _ voted ih =>
-    obtain ⟨_, _, rfl⟩ := onPayloadAttestationMessage_onlyPtcVotes voted
-    exact ih held
-  | envelope earlier accepted ih =>
-    rw [onExecutionPayloadEnvelope_payloads accepted] at held
-    rw [(QuietStep.of_onExecutionPayloadEnvelope accepted).blocks]
-    split_ifs at held with same
-    · -- At the written root use the new verification, even if the old payload was verified.
-      subst root
-      cases held
-      obtain ⟨state, stored, -, verified, -⟩ := onExecutionPayloadEnvelope_ok accepted
-      obtain ⟨block, found⟩ := earlier.known_of_blockState stored
-      refine ⟨rfl, block, found, fun other => ?_⟩
-      -- The handler checked the envelope against the state that this block produced.
-      obtain ⟨_, kept, -, produced⟩ := earlier.blockStatesFromParents found
-      rw [stored, Option.some.injEq] at kept
-      obtain ⟨_, _, _, _, -, named, -, transition⟩ := produced other
-      rw [← named]
-      exact ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope
-        (kept ▸ transition) verified
-    · exact ih held
+  obtain ⟨named, state, stored, _, _, signed, rfl, verified⟩ :=
+    reachable.verifyExecutionPayloadEnvelope_of_payload gloas held
+  obtain ⟨block, found⟩ := reachable.known_of_blockState stored
+  refine ⟨named, block, found, fun other => ?_⟩
+  -- Above the anchor, the state that verified the envelope came from the block transition.
+  obtain ⟨_, kept, -, produced⟩ := reachable.blockStatesFromParents found
+  rw [stored, Option.some.injEq] at kept
+  obtain ⟨_, _, _, _, -, message, -, transition⟩ := produced other
+  rw [← message]
+  exact ResponseEnvelope.ofBlock_eq_ok_of_verifyExecutionPayloadEnvelope
+    (kept ▸ transition) verified
 
 /-- Each envelope served from the selected head has a stored message.
 

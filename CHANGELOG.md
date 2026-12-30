@@ -9318,6 +9318,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Gloas, the forkchoice update of a proposer passes the state checks when the safe or finalized block is the checkpoint sync anchor ([#7712](https://github.com/ethereum/EthLib/pull/7712)).
+  `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` and `forkchoiceUpdated_ne_error_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) take `anchored` in place of `pastAnchor`.
+  `anchored` holds when neither block is the anchor block, or when the anchor state and block satisfy `BidHashesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
+  That structure says that the latest bid of the state names the block and parent hashes of the bid of the block.
+  It also says that the latest block hash of the state is that parent hash.
+  The second theorem also takes `finalizedPast`: the finalized block is not the anchor block, or the finalized epoch is after genesis.
+  A caller with the former `pastAnchor` passes `.inl pastAnchor`, and `.inl (pastAnchor _ (by simp))` as `finalizedPast`.
+  `Store.Reachable.bidHashesMatch_of_blockState` (new, same file as `BidHashesMatch`) gives it for each held block state, given it at the anchor.
+  `Store.Reachable.verifyExecutionPayloadEnvelope_of_payload` (new, `Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) proves that each stored envelope passed verification on the state that the store still holds at its root, also at the anchor.
+
 - In Lean, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) runs the wire handler in a second store `after` ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
   It takes `laterReached`, that `after` is built from the same anchor with BLS checks and a forward clock.
   It takes `blocks`, that `after` keeps every block of the gossip store, and `payloads`, that from Gloas it keeps the voted payload verified.
