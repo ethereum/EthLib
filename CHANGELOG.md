@@ -14,7 +14,6 @@ Not yet released.
   `(2n - 3)` times the unslashed active stake at the split is at most `3(n - 1)` times the stake of that set plus the sum of the tails' observed drifts, so with no drift and `n ≥ 2` the set holds at least `(2n - 3) / (3n - 3)` of it.
   `DirectSafety.view_drift` (now public) and `DirectSafety.view_quorum_slashed_evidence` (new, both `Consensus/Proofs/DirectSafety/Safety.lean`) bound the drift at a quorum of a terminal view by the tail's observed drift, and trace each validator slashed at that quorum to a slashing at `x` or to slashing evidence in the tail.
   `DirectSafety.view_target_prefix` (now public) and `DirectSafety.view_quorum_target_epoch_pos` (new, both `Consensus/Proofs/DirectSafety/Fields.lean`) read the target root of a quorum at the end of a prefix of its run, and show that a quorum never targets the genesis epoch.
-  `DirectSafety.view_drift` (now public, `Consensus/Proofs/DirectSafety/Safety.lean`) bounds the drift at a terminal view quorum by the tail's observed drift.
 - In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4`, or an update of any version, for the closing execution hash ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
   `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
   Start at a node reachable from an execution anchor.
