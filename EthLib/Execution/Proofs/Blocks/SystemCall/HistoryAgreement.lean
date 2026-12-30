@@ -47,7 +47,7 @@ structure DirectRead (env : BlockEnvironment fork) (m : Message fork) : Prop whe
   size : m.calldata.size < 2 ^ 256
   /-- This gas covers every path of the read. -/
   gas : 5000 ≤ m.gas
-  /-- The state gas meter proof needs the execution gas to fit in one word. -/
+  /-- From Glamsterdam, the execution gas fits in a word. -/
   gasFits : .glamsterdam ≤ fork → m.gas < 2 ^ 256
 
 /-- The error and output of a direct call from a state, with no authorizations. -/
@@ -75,26 +75,8 @@ theorem Opening.response_eq :
   unfold directResponse withForkMeter
   split
   · rename_i late
-    -- The first frame runs the installed code with the gas and reservoir of this message.
-    have prepared := prepareFirstFrame_of_value_eq_zero (Meter := StateGasMeter)
-      (chainId := m.blockEnv.chainId.toNat) (state := state) (substate := sub) (paid := paid)
-      call.target call.value same.code (fun _ => delegatedAddress_CODE)
-    dsimp only
-    rw [processMessageCall_error_output call.target prepared]
-    obtain ⟨ended, ran, -, answer⟩ := processMessage_getHash
-      (message := { m with code := CODE })
-      (state := state.recordAccountRead HISTORY_STORAGE_ADDRESS)
-      (substate := sub) late call.caller call.address call.precompiles rfl call.value pos bound
-      call.size call.gas (call.gasFits late)
-    erw [ran]
-    rw [← call.current]
-    dsimp only at answer
-    rw [show storageOf (state.recordAccountRead HISTORY_STORAGE_ADDRESS) = storageOf state
-      from rfl] at answer
-    -- A revert keeps its error and empty output even though it rolls back storage.
-    revert answer
-    cases getHash m.blockEnv.number (storageOf state m.currentTarget) m.calldata <;>
-      exact fun h => by simp [Except.map, readResult, h.1, h.2]
+    exact processMessageCall_query paid late call.caller call.current call.target call.address
+      call.precompiles same.code call.value pos bound call.size call.gas (call.gasFits late)
   · exact processMessageCall_query_of_lt_glamsterdam paid (Nat.le_trans (by decide) opening.active)
       (Nat.lt_of_not_le ‹_›) call.caller call.current call.target call.address call.precompiles
       same.code call.value pos bound call.size call.gas
@@ -104,8 +86,12 @@ variable (size : m.calldata.size = 32) (query : (inputWord m.calldata).toNat = q
 include opening call same size query
 
 /-- An in-range query returns exactly one word, even when the word is zero. -/
-theorem Opening.response_of_mem (lt : q < block.header.number)
+theorem Opening.response_of_mem
+    -- The number is below the current block.
+    (lt : q < block.header.number)
+    -- It is within the 8191-block window.
     (within : block.header.number ≤ q + HISTORY_SERVE_WINDOW) :
+    -- The call returns the word of its slot.
     directResponse state m sub paid = .ok (none, wordBytes
       (storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS (slot q))) := by
   rw [Opening.response_eq sub paid opening call same]

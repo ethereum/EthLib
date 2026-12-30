@@ -153,76 +153,14 @@ theorem goodAt_systemCall (hyp : CodeHyp code)
 def StorageMatches (read : U256 → U256) (storage : Bytes32 → U256) : Prop :=
   ∀ s, storage (U256.toBeBytes s) = read s
 
-/-- Before Glamsterdam, a system call whose frames meet a condition keeps the invariant. -/
-theorem goodAt_systemCall_of_all {P : Evm fork Nat → Prop}
-    -- The system call uses the one-counter meter.
-    (counter : fork < .glamsterdam)
-    -- The code names no delegate and its hash differs from the empty code hash.
-    (hyp : CodeHyp code)
-    -- Each frame that meets the condition preserves the invariant.
-    (frames : FramesKeepCodeOn address code fork Nat Inv (fun e => ¬Collides code e.output ∧ P e))
-    -- The block state, target, input and output.
-    {env : BlockEnvironment fork} {b : BlockState} {target : Address} {data : ByteArray}
-    {out : SystemCallOutput}
-    -- The system call returns this output.
-    (h : systemCall env b target data = .ok out)
-    -- No frame produces a code that collides.
-    (apart : SystemCallApart code env b target data)
-    -- Every frame meets the condition.
-    (only : CallAll P env.chainId.toNat (systemMessage env target data) (.ofBlock b)
-      (systemSubstate env target) [] ∅)
-    -- The account holds the code and meets the invariant.
-    (good : GoodAt address code Inv (.ofBlock b)) :
-    -- Both facts still hold after the call.
-    GoodAt address code Inv out.postState := by
-  rw [systemCall_unfold] at h
-  dsimp only at h
-  split at h
-  · exact absurd (by assumption) (Nat.not_le_of_lt counter)
-  obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
-  cases h
-  refine (goodAt_processMessageCall_of_all hyp frames (fun _ he => he.1)
-    (fun _ ht => (Option.some.inj ht).symm) (by simp [systemMessage]) hcall
-    (apart.1 counter).1 ?_ good (by simp [TransactionState.ofBlock])).1
-  exact fun first hf e hr => ⟨(apart.1 counter).2 first hf e hr, only first hf e hr⟩
-
-/-- From Dencun to Glamsterdam, a transaction whose frames meet a condition keeps the invariant. -/
-theorem goodAt_processTransaction_of_all {P : Evm fork Nat → Prop}
-    -- From Dencun, the transaction deletes only accounts it created.
-    (active : .dencun ≤ fork)
-    -- Before Glamsterdam, the meter has one counter.
-    (counter : fork < .glamsterdam)
-    -- The code names no delegate and its hash differs from the empty code hash.
-    (hyp : CodeHyp code)
-    -- Each frame that meets the condition preserves the invariant.
-    (frames : FramesKeepCodeOn address code fork Nat Inv (fun e => ¬Collides code e.output ∧ P e))
-    -- The block state, inclusion, transaction and output.
-    {env : BlockEnvironment fork} {b : BlockState} {included : Included} {t : Transaction}
-    {out : TransactionOutput}
-    -- The transaction gives this output.
-    (h : processTransaction env b included t = .ok out)
-    -- No authorization or frame produces a code that collides.
-    (apart : TransactionApart code env b included t out)
-    -- Every frame meets the condition.
-    (only : TransactionAll Nat P env b included t out)
-    -- The account holds the code and meets the invariant.
-    (good : GoodAt address code Inv (.ofBlock b)) :
-    -- Both facts still hold after the transaction.
-    GoodAt address code Inv out.state := by
-  rw [processTransaction_of_lt_glamsterdam counter] at h
-  refine goodAt_runTransaction_of_all hyp frames (fun _ he => he.1)
-    active h (apart.1 counter).1 ?_ good
-  intro _ _ _ _ _ run first hf e hr
-  exact ⟨(apart.1 counter).2 run first hf e hr, only run first hf e hr⟩
-
-section
-
 /-! ## Frame conditions with the gas meter of the fork
 
 [EIP-8037][gas] gives each system message a separate reservoir for 16 new slots.
 
 [gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions
 -/
+
+section
 
 variable (P : (Meter : Type) → Evm fork Meter → Prop)
 
@@ -239,68 +177,87 @@ def TransactionAllAtFork (env : BlockEnvironment fork) (b : BlockState) (include
   withForkMeter fork fun Meter => TransactionAll Meter (P Meter) env b included t out
 
 variable {P}
+  -- The code names no delegate and its hash differs from the empty code hash.
   (hyp : CodeHyp code)
-  (frames : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter],
-    FramesKeepCodeOn address code fork Meter Inv (fun e => ¬Collides code e.output ∧ P Meter e))
+  -- Before Glamsterdam, each frame that meets the condition preserves the invariant.
+  (frames : fork < .glamsterdam →
+    FramesKeepCodeOn address code fork Nat Inv (fun e => ¬Collides code e.output ∧ P Nat e))
+  -- From Glamsterdam, so does each frame under the state gas meter.
+  (framesState : .glamsterdam ≤ fork →
+    FramesKeepCodeOn address code fork StateGasMeter Inv
+      (fun e => ¬Collides code e.output ∧ P StateGasMeter e))
 
-include hyp frames
+include hyp frames framesState
 
-/-- A system call keeps the invariant if each of its frames meets the condition. -/
-theorem goodAt_systemCall_of_all_at_fork
+/-- A system call whose frames meet a condition keeps the invariant. -/
+theorem goodAt_systemCall_of_all
     -- The block state, target, input and output.
     {env : BlockEnvironment fork} {b : BlockState} {target : Address} {data : ByteArray}
     {out : SystemCallOutput}
     -- The system call returns this output.
     (h : systemCall env b target data = .ok out)
-    -- No frame produces code that collides.
+    -- No frame produces a code that collides.
     (apart : SystemCallApart code env b target data)
-    -- The condition holds on the actual run.
+    -- Every frame meets the condition, under the meter of the fork.
     (only : SystemCallAll P env b target data)
     -- The account holds the code and meets the invariant.
     (good : GoodAt address code Inv (.ofBlock b)) :
     -- Both facts still hold after the call.
     GoodAt address code Inv out.postState := by
   unfold SystemCallAll withForkMeter at only
-  split at only
+  rw [systemCall_unfold] at h
+  dsimp only at h
+  split at h
   · rename_i late
-    rw [systemCall_unfold] at h
-    dsimp only at h
-    rw [ite_eq_left late] at h
+    rw [ite_eq_left late] at only
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    refine (goodAt_processMessageCall_of_all hyp (frames (Meter := StateGasMeter))
-      (fun _ he => he.1) (fun _ ht => (Option.some.inj ht).symm) (by simp [systemMessage])
-      hcall (apart.2 late).1 ?_ good (by simp [TransactionState.ofBlock])).1
+    refine (goodAt_processMessageCall_of_all hyp (framesState late) (fun _ he => he.1)
+      (fun _ ht => (Option.some.inj ht).symm) (by simp [systemMessage]) hcall
+      (apart.2 late).1 ?_ good (by simp [TransactionState.ofBlock])).1
     exact fun first hf e hr => ⟨(apart.2 late).2 first hf e hr, only first hf e hr⟩
-  · exact goodAt_systemCall_of_all (Nat.lt_of_not_le ‹_›) hyp frames h apart only good
+  · rename_i early
+    rw [ite_eq_right early] at only
+    have counter := Nat.lt_of_not_le early
+    obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
+    cases h
+    refine (goodAt_processMessageCall_of_all hyp (frames counter) (fun _ he => he.1)
+      (fun _ ht => (Option.some.inj ht).symm) (by simp [systemMessage]) hcall
+      (apart.1 counter).1 ?_ good (by simp [TransactionState.ofBlock])).1
+    exact fun first hf e hr => ⟨(apart.1 counter).2 first hf e hr, only first hf e hr⟩
 
-/-- A transaction keeps the invariant if each of its frames meets the condition. -/
-theorem goodAt_processTransaction_of_all_at_fork
-    -- The transaction deletes only accounts it created.
+/-- From Dencun, a transaction whose frames meet a condition keeps the invariant. -/
+theorem goodAt_processTransaction_of_all
+    -- From Dencun, the transaction deletes only accounts it created.
     (active : .dencun ≤ fork)
     -- The block state, inclusion, transaction and output.
     {env : BlockEnvironment fork} {b : BlockState} {included : Included} {t : Transaction}
     {out : TransactionOutput}
     -- The transaction gives this output.
     (h : processTransaction env b included t = .ok out)
-    -- No authorization or frame produces code that collides.
+    -- No authorization or frame produces a code that collides.
     (apart : TransactionApart code env b included t out)
-    -- The condition holds with the gas allocated to this transaction.
+    -- Every frame meets the condition, under the meter of the fork.
     (only : TransactionAllAtFork P env b included t out)
     -- The account holds the code and meets the invariant.
     (good : GoodAt address code Inv (.ofBlock b)) :
     -- Both facts still hold after the transaction.
     GoodAt address code Inv out.state := by
   unfold TransactionAllAtFork withForkMeter at only
-  split at only
-  · rename_i late
+  by_cases late : .glamsterdam ≤ fork
+  · rw [ite_eq_left late] at only
     rw [processTransaction_of_glamsterdam late] at h
-    refine goodAt_runTransaction_of_all hyp (frames (Meter := StateGasMeter)) (fun _ he => he.1)
+    refine goodAt_runTransaction_of_all hyp (framesState late) (fun _ he => he.1)
       active h (apart.2 late).1 ?_ good
     intro _ _ _ _ _ run first hf e hr
     exact ⟨(apart.2 late).2 run first hf e hr, only run first hf e hr⟩
-  · exact goodAt_processTransaction_of_all active (Nat.lt_of_not_le ‹_›) hyp frames h apart
-      only good
+  · rw [ite_eq_right late] at only
+    have counter := Nat.lt_of_not_le late
+    rw [processTransaction_of_lt_glamsterdam counter] at h
+    refine goodAt_runTransaction_of_all hyp (frames counter) (fun _ he => he.1)
+      active h (apart.1 counter).1 ?_ good
+    intro _ _ _ _ _ run first hf e hr
+    exact ⟨(apart.1 counter).2 run first hf e hr, only run first hf e hr⟩
 
 end
 

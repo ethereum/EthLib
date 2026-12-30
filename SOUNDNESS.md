@@ -3625,14 +3625,13 @@ So `HistoryStorage.framesKeepCode` holds under every lawful meter: the one-count
 From Cancun onward, every slot at or above 16382 reads 0 in every state that a chain reaches from a state where the contract holds its code and that property.
 `BeaconRoots.framesKeepCode` covers every lawful gas meter.
 
-For both contracts, the proofs of exact reads below follow the gas meter of each block through Glamsterdam.
-At Glamsterdam, each system call starts with 30,000,000 execution gas and a separate [EIP-8037 reservoir](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions) for 16 new slots.
-Transactions use their own gas allocation.
-For direct queries at this fork, the proofs require execution gas below `2^256` and allow any initial reservoir.
+For both contracts, the proofs of exact reads below use the gas meter of the fork of each block, before and from Glamsterdam.
+From Glamsterdam, each system call starts with 30,000,000 execution gas and a separate [EIP-8037 reservoir](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions) for 16 new slots.
+For direct queries from that fork, the proofs require execution gas below `2^256` and allow any initial reservoir.
 
 ### Beacon root reads
 
-From Dencun through Glamsterdam, `BeaconRoots.opening_of_chainRunTo` (`Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the EIP-4788 writes from a run of accepted blocks and the current accepted block.
+From Dencun, `BeaconRoots.opening_of_chainRunTo` (`Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the EIP-4788 writes from a run of accepted blocks and the current accepted block.
 The initial storage is arbitrary and the account must hold the deployed code under its hash.
 Each block must meet `BlockApart` for that code.
 It assumes that no frame or authorization outputs other code with its hash, a Keccak-256 collision.
@@ -3654,7 +3653,7 @@ The result does not cover the state after gas purchase, nested queries, genesis 
 
 ### History reads and BLOCKHASH
 
-From Pectra through Glamsterdam, `HistoryStorage.opening_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the contents of the history slots after the opening calls of an accepted block.
+From Pectra, `HistoryStorage.opening_of_reaches` (`Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the contents of the history slots after the opening calls of an accepted block.
 It starts from a chain with `HistoryOk` and the EIP-2935 code installed under its hash.
 Each block must pass its transition, have a number below `2^256` and meet `BlockApart` for that code.
 It assumes that no frame or authorization outputs other code with its hash, a Keccak-256 collision.

@@ -22,7 +22,7 @@ Source: [EIP-2935][eip-2935-contract].
 
 namespace EthLib.Execution.Blocks.HistoryStorage
 
-open EthLib.Base (Fork Hash32 U256)
+open EthLib.Base (Address Fork Hash32 U256)
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (BlockState TransactionState)
@@ -181,7 +181,7 @@ section MeteredRead
 variable {message : Message fork} {state : TransactionState} {substate : Substate}
 
 /-- From Glamsterdam, a message that runs the code returns what the read of EIP-2935 gives. -/
-theorem processMessage_getHash
+private theorem processMessage_getHash
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
     -- The caller is not the system address.
@@ -336,6 +336,61 @@ theorem processMessage_revert_of_invalid
       message.calldata = none := by simp [getHash, hinvalid]
   rw [hget] at hanswer
   exact ⟨ended, hrun, hreads, hanswer⟩
+
+/-- From Glamsterdam, a direct call to the contract returns the read of EIP-2935. -/
+theorem processMessageCall_query
+    -- The chain identifier and any set of paid writes.
+    {chainId : Nat} (paid : Std.ExtTreeSet Address)
+    -- The fork is Glamsterdam or later, where the state gas meter of EIP-8037 applies.
+    (hfork : .glamsterdam ≤ fork)
+    -- The caller is not the system address, so the code takes its read path.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The message reads storage at the history storage address.
+    (htarget : message.currentTarget = HISTORY_STORAGE_ADDRESS)
+    -- The call goes to the contract.
+    (hto : message.target = some HISTORY_STORAGE_ADDRESS)
+    -- Its code address is the contract address.
+    (haddress : message.codeAddress = some HISTORY_STORAGE_ADDRESS)
+    -- The transaction maps this address to itself in its table of precompiles.
+    (hprecompiles :
+      message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
+    -- The account holds the code of EIP-2935.
+    (hcode : state.getAccountCode HISTORY_STORAGE_ADDRESS = .ok CODE)
+    -- The call sends no value.
+    (hvalue : message.value = 0)
+    -- The block number is positive.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The NUMBER opcode reads the block number without truncation.
+    (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The input length fits in a word.
+    (hsize : message.calldata.size < 2 ^ 256)
+    -- The call has at least 5,000 gas, a bound that covers every read path.
+    (hgas : 5000 ≤ message.gas)
+    -- The execution gas fits in a word.
+    (hfits : message.gas < 2 ^ 256) :
+    -- With no authorizations, the call returns the stored word or reverts with no output.
+    (Transactions.processMessageCall (Meter := StateGasMeter) chainId message state substate
+        [] paid).map (fun out => (out.error, out.output)) =
+      .ok (readResult (getHash message.blockEnv.number (storageOf state HISTORY_STORAGE_ADDRESS)
+        message.calldata)) := by
+  have prepared := Transactions.prepareFirstFrame_of_value_eq_zero (Meter := StateGasMeter)
+    (chainId := chainId) (substate := substate) (paid := paid) hto hvalue hcode
+    (fun _ => delegatedAddress_CODE)
+  rw [Transactions.processMessageCall_error_output hto prepared]
+  obtain ⟨ended, ran, -, answer⟩ := processMessage_getHash
+    (message := { message with code := CODE })
+    (state := state.recordAccountRead HISTORY_STORAGE_ADDRESS) (substate := substate) hfork hcaller
+    haddress hprecompiles rfl hvalue hnumber hbound hsize hgas hfits
+  erw [ran]
+  rw [← htarget]
+  dsimp only at answer
+  -- Recording the read of the account leaves its storage unchanged.
+  rw [show storageOf (state.recordAccountRead HISTORY_STORAGE_ADDRESS) = storageOf state
+    from rfl] at answer
+  -- A revert keeps its error and empty output even though it rolls back storage.
+  revert answer
+  cases getHash message.blockEnv.number (storageOf state message.currentTarget) message.calldata <;>
+    exact fun h => by simp [Except.map, readResult, h.1, h.2]
 
 end MeteredRead
 

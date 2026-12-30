@@ -471,6 +471,36 @@ theorem ChainRun.iff_exists_chainRunTo {chain : BlockChain}
     ChainRun chain blocks ↔ ∃ last, ChainRunTo chain blocks last :=
   ⟨ChainRun.exists_chainRunTo, fun ⟨_, run⟩ => run.chainRun⟩
 
+/-- A block with its fork, as in a run of blocks. -/
+abbrev ForkBlock := (fork : Fork) × Block fork Transaction
+
+/-- Each block meets `allowed` on the chain that the blocks before it reach from `start`. -/
+def ChainRunTo.Admissible (allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop)
+    (start : BlockChain) (blocks : List ForkBlock) : Prop :=
+  ∀ {pre rest : List ForkBlock} {fork} {block : Block fork Transaction} {chain},
+    blocks = pre ++ ⟨fork, block⟩ :: rest → ChainRunTo start pre chain → allowed chain fork block
+
+variable {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
+  {start : BlockChain} {block : Block fork Transaction} {rest : List ForkBlock}
+
+/-- The first block of an admissible list meets the condition on the starting chain. -/
+theorem ChainRunTo.Admissible.head
+    -- Each block of the list, the first included, is admissible.
+    (admissible : ChainRunTo.Admissible allowed start (⟨fork, block⟩ :: rest)) :
+    allowed start fork block :=
+  admissible (pre := []) rfl (.nil _)
+
+/-- After the first block passes its transition, the other blocks stay admissible. -/
+theorem ChainRunTo.Admissible.tail
+    -- Each block of the list, the first included, is admissible.
+    (admissible : ChainRunTo.Admissible allowed start (⟨fork, block⟩ :: rest))
+    -- The first block passes its transition from the starting chain.
+    {checkSeal : Bool} {post : State}
+    (transition : stateTransition start block checkSeal = .ok post) :
+    ChainRunTo.Admissible allowed (start.addBlock block post) rest :=
+  fun split run =>
+    admissible (pre := ⟨fork, block⟩ :: _) (by rw [split]; rfl) (.cons checkSeal transition run)
+
 /-- The first `i` blocks reach a chain on which the block at position `i` passes its transition.
 
 The rest of the run goes from the chain after that block to the end of the run. -/

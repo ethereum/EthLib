@@ -42,18 +42,16 @@ def NoOtherSystemWrite (chain : BlockChain) (block : Block fork Transaction) : P
     BodyChecks chain.config env block (blockStart chain.state) (NoSystemWriteCall env)
       (fun _ _ _ => True) (TransactionAllAtFork (fun _ => NoSystemWrite) env)
 
-/-- Conditions on each accepted block from Pectra through Glamsterdam. -/
+/-- Conditions on each accepted block from Pectra. -/
 structure HistoryBlock (chain : BlockChain) (fork : Fork) (block : Block fork Transaction) :
     Prop where
   /-- The history call runs. -/
   active : .pectra ≤ fork
-  /-- The last fork covered is Glamsterdam. -/
-  supported : fork ≤ .glamsterdam
   /-- NUMBER can push the height. -/
   fits : block.header.number < 2 ^ 256
   /-- Assumed: no frame or authorization outputs other code with the hash of the history code. -/
   apart : BlockApart CODE chain block
-  /-- No other call takes the write path. -/
+  /-- Assumed: no other call takes the write path. -/
   only : NoOtherSystemWrite chain block
 
 private def Safe {Meter : Type} (e : Evm fork Meter) : Prop :=
@@ -81,7 +79,8 @@ private theorem goodAt_other
     (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Inv (.ofBlock b)) :
     -- Both facts still hold after the call.
     GoodAt HISTORY_STORAGE_ADDRESS CODE Inv out.postState :=
-  goodAt_systemCall_of_all_at_fork codeHyp_CODE (frames active) h apart only good
+  goodAt_systemCall_of_all codeHyp_CODE (fun _ => frames active) (fun _ => frames active) h apart
+    only good
 
 /-- Each transaction keeps the code and the storage invariant, even if it reads history. -/
 private theorem goodAt_transaction
@@ -99,7 +98,7 @@ private theorem goodAt_transaction
     (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Inv (.ofBlock b)) :
     -- Both facts still hold after the transaction.
     GoodAt HISTORY_STORAGE_ADDRESS CODE Inv out.state :=
-  goodAt_processTransaction_of_all_at_fork codeHyp_CODE (frames active)
+  goodAt_processTransaction_of_all codeHyp_CODE (fun _ => frames active) (fun _ => frames active)
     (Nat.le_trans (by decide) active) h apart only good
 
 /-- The word at the parent's slot changes to the parent hash. -/
@@ -239,8 +238,6 @@ structure Opening (start chain : BlockChain) (parent : RecentBlock)
     (block : Block fork Transaction) (hashes : List Hash32) (body : BodyState) : Prop where
   /-- The history contract is active. -/
   active : .pectra ≤ fork
-  /-- The last fork covered is Glamsterdam. -/
-  supported : fork ≤ .glamsterdam
   /-- The current block has a parent. -/
   positive : 1 ≤ block.header.number
   /-- The block number fits a word. -/
@@ -255,7 +252,7 @@ structure Opening (start chain : BlockChain) (parent : RecentBlock)
   /-- The account holds the history code. -/
   code : (TransactionState.ofBlock body.blockState).getAccountCode HISTORY_STORAGE_ADDRESS =
     .ok CODE
-  /-- The transactions run from that same opening. -/
+  /-- The transactions of the block run from this opening. -/
   executed : ∃ out, applyTransactions (blockEnvironment chain.config hashes block.header)
     body block.transactions = .ok out
   /-- The block state before each transaction keeps the code and storage of the opening. -/
@@ -337,7 +334,7 @@ theorem opening_of_reaches
       (fun pre allowed h => (transition allowed (installed_of_reaches pre code (fun a => a)) h).1.2)
       run ok first tr hh opened.2 lt within
   have ordered := (recent_of_reaches run ok first).1
-  refine ⟨hashes, body, adm.active, adm.supported, by omega, adm.fits, hh,
+  refine ⟨hashes, body, adm.active, by omega, adm.fits, hh,
     stateTransition_window ordered tr, started, (sameHistory_of_matches opened opened).code,
     executed, fun _ _ visits => sameHistory_of_matches opened (before _ _ visits),
     fun _ h lt within => (window lt within).1 h, fun _ h lt within => (window lt within).2 h,
@@ -346,44 +343,33 @@ theorem opening_of_reaches
 
 /-! ## The header that supplied a stored hash -/
 
-/-- An execution block with its fork, as supplied to a chain run. -/
-abbrev ForkBlock := (f : Fork) × Block f Transaction
-
-/-- Each block meets the restrictions on the chain reached by the preceding blocks. -/
-def Admissible (start : BlockChain) (blocks : List ForkBlock) : Prop :=
-  ∀ {pre rest : List ForkBlock} {f} {b : Block f Transaction} {c},
-    blocks = pre ++ ⟨f, b⟩ :: rest → ChainRunTo start pre c → HistoryBlock c f b
-
-/-- Retain the conditions at the actual prefix of each accepted block. -/
+/-- A run whose blocks are admissible reaches its end through blocks that meet the condition. -/
 private theorem reaches_of_chainRunTo
     {P : BlockChain → (f : Fork) → Block f Transaction → Prop}
     {prior : List ForkBlock} (run : ChainRunTo start prior chain)
-    (allowed : ∀ {pre rest : List ForkBlock} {f} {b : Block f Transaction} {c},
-      prior = pre ++ ⟨f, b⟩ :: rest → ChainRunTo start pre c → P c f b) :
+    (allowed : ChainRunTo.Admissible P start prior) :
     start.Reaches P chain := by
   induction run with
   | nil => exact .refl _
-  | @cons c last f b s rest verify accepted tail ih =>
-    refine .step (allowed (pre := []) (rest := rest) rfl (.nil _)) verify accepted (ih ?_)
-    intro pre later _ _ _ split preRun
-    exact allowed (pre := ⟨f, b⟩ :: pre) (rest := later)
-      (by rw [split]; rfl) (.cons verify accepted preRun)
+  | cons verify accepted _ ih =>
+    exact .step allowed.head verify accepted (ih (allowed.tail accepted))
 
-/-- Each written hash still in range comes from the block at height q + 1 in this run. -/
+/-- Each written hash in range is the parent hash at height `q + 1`, in the run or this block. -/
 theorem opening_of_chainRunTo
     -- The starting history is linked and ends at the first parent.
     (ok : HistoryOk start) (first : start.recent.getLast? = some parent)
     -- The history code is installed before the run.
     (code : Installed start.state)
     -- Each block in the prefix passes its transition and meets the call restrictions.
-    {prior : List ForkBlock} (run : ChainRunTo start prior chain) (allowed : Admissible start prior)
+    {prior : List ForkBlock} (run : ChainRunTo start prior chain)
+    (allowed : ChainRunTo.Admissible HistoryBlock start prior)
     -- The current block meets the same restrictions.
     (adm : HistoryBlock chain fork block)
     -- Its transition succeeds.
     (tr : stateTransition chain block checkSeal = .ok post) :
     -- The opening and the states before transactions share the history of this run.
     ∃ hashes body, Opening start chain parent block hashes body ∧
-      -- For every written number still in range, identify the writer in the supplied list.
+      -- For every written number still in range, find the writer in the run or the current block.
       ∀ q, parent.header.number ≤ q → q < block.header.number →
         block.header.number ≤ q + HISTORY_SERVE_WINDOW →
         ∃ writer ∈ prior ++ [(⟨fork, block⟩ : ForkBlock)], writer.2.header.number = q + 1 ∧
@@ -397,7 +383,7 @@ theorem opening_of_chainRunTo
   have reached := reaches_of_chainRunTo (P := HistoryBlock) run allowed
   obtain ⟨hashes, body, opened⟩ := opening_of_reaches ok first code reached adm tr
   refine ⟨hashes, body, opened, fun q written lt within => ?_⟩
-  -- Retain membership so the source of the hash must belong to this particular list.
+  -- Keep membership so that the source of the hash belongs to this list.
   let listed := fun c f b => HistoryBlock c f b ∧ (⟨f, b⟩ : ForkBlock) ∈ prior
   have named : start.Reaches listed chain := by
     apply reaches_of_chainRunTo run
