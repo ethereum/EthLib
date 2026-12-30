@@ -8,9 +8,9 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 
 CREATE and CREATE2 send a message that runs init code from memory at a new address, or push 0.
 
-The step that sends the message, and the resume of the creator, hold under any gas meter.
+Popping operands, sending the message and resuming the creator work under any gas meter.
 
-The other rules pay all gas from one counter; those that send a message hold from Berlin to BPO5.
+The other rules use one counter and send messages only from Berlin to BPO5.
 
 Out of scope: the deposit, and a creation that goes on in a static frame (see `Logic/Static.lean`).
 
@@ -43,6 +43,41 @@ private theorem maxInitCodeSize_any_lt_eq_false {size length : Nat}
   revert hsize
   cases maxInitCodeSize fork <;> simp
   omega
+
+/-- With its operands on the stack, a creation pays for the instruction before it can launch. -/
+theorem createStep_of_stack {Meter : Type} [GasMeter Meter]
+    -- The frame and the operands, including the salt for CREATE2.
+    {scheme : CreateScheme} {evm : Evm fork Meter} {value start size : U256} {rest : List U256}
+    -- The instruction can pop every operand.
+    (stack : evm.stack.val = value :: start :: size :: (scheme.words ++ rest)) :
+    -- Popping the operands leaves room for the result.
+    ∃ tail : Stack, tail.val = rest ∧ rest.length < STACK_LIMIT ∧
+      -- From Glamsterdam a static frame fails before it pays.
+      createStep scheme.kind evm =
+        if fork ≥ .glamsterdam ∧ evm.message.isStatic then .error .writeInStaticContext
+        else (do
+          -- The execution price includes memory growth, the hash for CREATE2 and the init code.
+          let paid ← chargeGasAndMemory { evm with stack := tail }
+            (createBaseCost fork + scheme.kind.hashCost size.toNat +
+              (if fork ≥ .shapella then initCodeCost size.toNat else 0)) [(start, size)]
+          -- The creation reads the init code from the grown memory.
+          genericCreate paid value
+            (memoryReadBytes paid.memory start.toNat size.toNat) scheme) := by
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, data,
+    state, substate, error⟩
+  simp only at stack
+  subst stack
+  have room : rest.length < STACK_LIMIT := by
+    simp only [List.length_cons, List.length_append] at hl
+    omega
+  refine ⟨⟨rest, Nat.le_of_lt room⟩, rfl, room, ?_⟩
+  -- The static check precedes the pops from Glamsterdam.
+  by_cases early : fork ≥ .glamsterdam ∧ message.isStatic = true
+  · simp [createStep, createStepUsing, early]
+    rfl
+  cases scheme <;>
+    simp [createStep, createStepUsing, early, CreateScheme.kind, CreateScheme.words, popWord,
+      Stack.pop, CreateKind.popScheme, bind, Except.bind, pure, Except.pure, genericCreate]
 
 /-- From Berlin, the step of CREATE or CREATE2 sends a message that runs init code, under any meter.
 
@@ -144,28 +179,19 @@ theorem createStep_sends {Meter : Type} [GasMeter Meter]
   have hna : ∀ (tx : State.TransactionState) (x : Address),
       createNewAccountStateGas fork (tx.recordAccountRead x) address =
         createNewAccountStateGas fork tx address := fun _ _ => rfl
-  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
-    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
-  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
-    state, substate, error⟩
-  simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hpaid hstaked hread ⊢
-  subst hst
-  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
+  obtain ⟨tail, words, -, step⟩ := createStep_of_stack hst
+  subst rest
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit (size_memoryReadBytes_le
+    (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
+    start.toNat size.toNat)
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
-    ((state.recordAccountRead message.currentTarget).recordAccountRead address)
-    message.currentTarget
-  cases scheme <;>
-  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
-    Nat.add_zero, ge_iff_le,
-    List.nil_append, List.cons_append] at haddr hpaid ⊢ <;>
-  simp [createStep, createStepUsing, hstatic, popWord, Stack.pop,
-    CreateKind.popScheme, CreateKind.hashCost,
-    bind, Except.bind, pure,
-    Except.pure, chargeGasAndMemory, chargeGas, hpaid,
-    genericCreateUsing, hlim, launchCreateUsing, recordAccountRead, hgd,
-    BitVec.not_lt.mpr hbal, hnonce,
-    Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads,
-    chargeStateGas, hna, hstaked, hsent, hdeploy, hinc, Except.mapError] <;>
+    ((evm.state.recordAccountRead evm.message.currentTarget).recordAccountRead address)
+    evm.message.currentTarget
+  rw [step]
+  simp [hstatic, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas, hpaid,
+    genericCreate, genericCreateUsing, hlim, launchCreateUsing, recordAccountRead, hgd,
+    BitVec.not_lt.mpr hbal, hnonce, Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads,
+    chargeStateGas, hna, hstaked, hsent, hdeploy, hinc, Except.mapError]
   exact ⟨_, _, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -322,26 +348,16 @@ theorem createStep_skip {scheme : CreateScheme}
       after.state = evm.state.recordAccountRead evm.message.currentTarget ∧
       -- The substate stays, so no address joins the accessed addresses.
       after.substate = evm.substate := by
-  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
-    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
-  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
-    state, substate, error⟩
-  simp only at hst hstatic hskip hgas hread ⊢
-  subst hst
-  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
-  have hlen : rest.length ≠ STACK_LIMIT := by
-    cases scheme <;> simp [CreateScheme.words] at hl <;> omega
-  -- At every fork, the frame passes the static checks and the limit of init code, then skips.
-  cases scheme <;>
-  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
-    Nat.add_zero, ge_iff_le,
-    List.nil_append, List.cons_append] at hgas ⊢ <;>
-  simp [createStep, createStepUsing, hstatic, popWord, Stack.pop,
-    CreateKind.popScheme, CreateKind.hashCost,
-    bind, Except.bind, pure,
-    Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
-    genericCreateUsing, hlim, launchCreateUsing, recordAccountRead, hskip, skipCall,
-    GasMeter.credit, pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
+  obtain ⟨tail, words, room, step⟩ := createStep_of_stack hst
+  subst rest
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit (size_memoryReadBytes_le
+    (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
+    start.toNat size.toNat)
+  rw [step]
+  simp [hstatic, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
+    GasMeter.charge, Nat.not_lt.mpr hgas, genericCreate, genericCreateUsing, hlim,
+    launchCreateUsing, recordAccountRead, hskip, skipCall, GasMeter.credit, pushWord,
+    Stack.push, Nat.ne_of_lt room, advance, Functor.map, Except.map]
 
 /-- A step of CREATE or CREATE2 at an address with code or a nonce sends no message, by EIP-684. -/
 theorem createStep_collision {scheme : CreateScheme}
@@ -466,21 +482,11 @@ theorem createStep_eq_error_of_gas_lt
     -- From Glamsterdam, a static frame fails before the pops, and otherwise the charge fails.
     createStep scheme.kind evm = .error (if fork ≥ .glamsterdam ∧ evm.message.isStatic then
       .writeInStaticContext else .outOfGas) := by
-  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
-    state, substate, error⟩
-  simp only at hst hgas ⊢
-  subst hst
-  by_cases hS : fork ≥ .glamsterdam ∧ message.isStatic = true
-  · rw [ite_eq_left hS]
-    simp [createStep, createStepUsing, hS]
-    rfl
-  rw [ite_eq_right hS]
-  cases scheme <;>
-  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
-    List.nil_append, List.cons_append] at hgas ⊢ <;>
-  simp [createStep, createStepUsing, hS, popWord, Stack.pop, CreateKind.popScheme,
-    CreateKind.hashCost, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
-    GasMeter.charge, hgas]
+  obtain ⟨_, -, -, step⟩ := createStep_of_stack hst
+  rw [step]
+  split
+  · rfl
+  simp [chargeGasAndMemory, chargeGas, GasMeter.charge, hgas, bind, Except.bind]
 
 /-- From Glamsterdam, with one counter of gas, a creation that cannot pay a new account fails. -/
 theorem createStep_fails_of_newAccount
@@ -526,40 +532,29 @@ theorem createStep_fails_of_newAccount
       (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       (extendMemory evm.memory.size [(start, size)]).cost
   · exact .inl ⟨_, createStep_eq_error_of_gas_lt hst h1⟩
-  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
-    state, substate, error⟩
-  simp only [ge_iff_le, hsh, ite_true] at hst hbal hnonce hdepth haddr halive hgas h1 ⊢
-  subst hst
-  -- A static frame fails before the pops.
-  by_cases hS : message.isStatic = true
-  · left
-    exact ⟨.writeInStaticContext, by simp [createStep, createStepUsing, hfork, hS]; rfl⟩
-  have hS' : message.isStatic = false := by simpa using hS
-  -- Init code over the limit of EIP-3860 fails as out of gas.
-  by_cases hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = true
-  · left
-    cases scheme <;>
-    simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
-      List.nil_append, List.cons_append] at h1 hlim ⊢ <;>
-    exact ⟨.outOfGas, by simp [createStep, createStepUsing, hS', popWord, Stack.pop,
-      CreateKind.popScheme, CreateKind.hashCost, bind, Except.bind, pure, Except.pure,
-      chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr (Nat.le_of_not_lt h1),
-      genericCreateUsing, hsh, hlim]⟩
-  -- Otherwise the charge of the state gas of the new account fails, and the frame halts.
-  right
-  cases scheme <;>
-  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
-    List.nil_append, List.cons_append] at haddr hgas h1 hlim ⊢ <;>
-  simp [createStep, createStepUsing, hS', popWord, Stack.pop, CreateKind.popScheme,
-    CreateKind.hashCost, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
-    GasMeter.charge, Nat.not_lt.mpr (Nat.le_of_not_lt h1), genericCreateUsing, hsh, hlim,
-    launchCreateUsing, recordAccountRead, BitVec.not_lt.mpr hbal, hnonce,
-    Nat.not_lt.mpr hdepth, haddr, accessAddress, hbe, keepReads, createNewAccountStateGas,
-    hfork, halive, chargeStateGas, GasMeter.chargeState, GasMeter.gasLeft] <;>
-  (rw [ite_eq_left]
-   · simp [EvmError.aborts, exceptionalHalt]
-   · omega)
+  obtain ⟨_, -, -, step⟩ := createStep_of_stack hst
+  rw [step]
+  split
+  · exact .inl ⟨_, rfl⟩
+  · rename_i dynamic
+    have writable : evm.message.isStatic = false :=
+      Bool.eq_false_iff.mpr fun h => dynamic ⟨hfork, h⟩
+    -- The frame pays the price and checks the size of the init code.
+    simp only [ge_iff_le, hsh, ite_true] at h1
+    simp only [chargeGasAndMemory, chargeGas, GasMeter.charge, h1, ite_false,
+      bind, Except.bind, pure, Except.pure, genericCreate, genericCreateUsing, writable,
+      Bool.false_eq_true]
+    split
+    · exact .inl ⟨_, rfl⟩
+    -- With the size in bounds, the account charge fails after the destination read.
+    right
+    simp [launchCreateUsing, recordAccountRead, BitVec.not_lt.mpr hbal, hnonce,
+      Nat.not_lt.mpr hdepth, haddr, accessAddress, hbe, keepReads, createNewAccountStateGas,
+      hfork, halive, chargeStateGas, GasMeter.chargeState, GasMeter.gasLeft,
+      bind, Except.bind, pure, Except.pure]
+    rw [ite_eq_left]
+    · simp [EvmError.aborts, exceptionalHalt]
+    · omega
 
 /-- From Tangerine Whistle, a creation passes on all but one 64th of the gas left, by EIP-150. -/
 theorem createMessageGas_of_tangerineWhistle (hfork : .tangerineWhistle ≤ fork) (gas : Nat) :
