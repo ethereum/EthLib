@@ -15,9 +15,6 @@ Not yet released.
   `calculateBaseFeePerGas_strictMono_iff` (new) shows that, for a positive target, the next base fee strictly rises with the gas used exactly in the second case.
   `calculateBaseFeePerGas_interval_surjective_iff` (new) characterizes by the two end fees of a range of gas used when the next base fee takes every integer value between them.
   `calculateBaseFeePerGas_interval_strictMono_iff` (new) characterizes by the same two fees when it strictly rises on the range.
-  `calculateBaseFeePerGas_strictMono_iff` (new) shows that the next base fee determines the gas used of the parent exactly in the second case.
-  `calculateBaseFeePerGas_interval_surjective_iff` and `calculateBaseFeePerGas_interval_strictMono_iff` (new) decide from the two end fees of a range of gas used whether the next base fee takes every integer value between them, and whether it strictly rises on the range.
-- In Lean, the two endpoint fees of a gas-use interval decide exact EIP-1559 fee coverage and unique gas reconstruction ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
 - In Lean, Casper FFG accountable safety on two branches from `x` can charge slashed validators only for the weight they lose or gain ([#7687](https://github.com/ethereum/EthLib/pull/7687), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) counts twice each loss and once each gain of the validators slashed at the state of the weight, and `change_le_stateDrift_add_slashedChange` (new, same file) adds it to the drift.
   A slashed reference validator that stays active at the same effective balance adds zero; `slashedChange_add_three_mul_stake_eq` (new, same file) gives the exact saving over the whole-balance charge.
