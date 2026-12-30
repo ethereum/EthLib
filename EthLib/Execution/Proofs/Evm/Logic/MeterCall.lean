@@ -923,7 +923,7 @@ To a dead account under [EIP-161][dead], the value also costs state gas.
 
 [EIP-8037][new] charges the account before the cap of CALL in the [Yellow Paper][yp], Appendix H.2.
 
-The caller refills that charge after a skip, or after a [halt][halt] restores the child's reservoir.
+A skip, a revert or a [halt][halt] (after the child's reservoir returns) refills that charge.
 
 [price]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#callcallcode
 [dead]: https://eips.ethereum.org/EIPS/eip-161#specification
